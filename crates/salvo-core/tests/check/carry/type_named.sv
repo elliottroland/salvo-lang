@@ -48,9 +48,10 @@ fn Bad<T canbe linear>(value: T) [] -> +Good T => !value {
 }
 
 // [qual-arm-infer] A bare value that is the payload of exactly one
-// provenance-tagged arm is wrapped into it: `return n` for an
-// `Ok Int | Err Str` return is implicitly `Ok(n)`. Over std's own `Ok`/`Err`.
-fn classify(n: Int) -> Ok Int | Err Str {
+// provenance-tagged arm is wrapped into it: `return n` for a
+// `Good Int | Bad Str` return is implicitly `Good(n)`. (std's `Ok Int | Err
+// Str` is `Result<Int, Str>`, whose tagged arms take only a tagged value.)
+fn classify(n: Int) -> Good Int | Bad Str {
     if n < 0 {
         return "neg"
     }

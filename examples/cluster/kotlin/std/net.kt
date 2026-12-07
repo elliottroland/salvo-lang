@@ -1612,7 +1612,7 @@ class __Actor_MemNetwork_(private val handler: MemNetwork) : salvo.SalvoActor {
 class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transport {
     override fun listen(at: NodeEndpoint, sink: Int): salvo.Union2<Unit, salvo.Union2<Unreachable, WireFailed>> {
         salvo.SalvoSched.sendWire(net, __Msg_MemNet_.Attach(at, sink), __PROTO_MemNet_, __Codec___Msg_MemNet__)
-        return salvo.Union2.U1<Unit, salvo.Union2<Unreachable, WireFailed>>(salvo.std.core.result.ok(Unit))
+        return salvo.Union2.U1<Unit, salvo.Union2<Unreachable, WireFailed>>(Unit)
     }
     override fun unlisten(at: NodeEndpoint) {
         salvo.SalvoSched.sendWire(net, __Msg_MemNet_.Detach(at), __PROTO_MemNet_, __Codec___Msg_MemNet__)
@@ -1630,7 +1630,7 @@ class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transpo
         }
         val sink__1_: Int = sink!!
         salvo.SalvoSched.sendWire(sink__1_, __Msg_Inbound_.ReceiveFrame(me, frame), __PROTO_Inbound_, __Codec___Msg_Inbound__)
-        return salvo.Union2.U1<Unit, salvo.Union2<Unreachable, WireFailed>>(salvo.std.core.result.ok(Unit))
+        return salvo.Union2.U1<Unit, salvo.Union2<Unreachable, WireFailed>>(Unit)
     }
     override fun localEndpoint(): NodeEndpoint {
         return me

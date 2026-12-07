@@ -207,7 +207,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let mut lowered: Vec<Option<Ty>> = Vec::new();
-            for part in &alt.parts {
+            let saved_tags = self.provenance_tags;
+            for (k, part) in alt.parts.iter().enumerate() {
+                // [result-bridge] A part over a `Result` position reads its `Ok` and `Err` as
+                // tags; a part over a legacy set's position keeps them claims.
+                let over_result = if alt.tuple {
+                    positions.get(k).is_some_and(|p| crate::types::reads_result_tags(&p.ty))
+                } else {
+                    positions.iter().any(|p| crate::types::reads_result_tags(&p.ty))
+                };
+                self.provenance_tags = saved_tags || over_result;
                 lowered.push(match part {
                     OverPart::Star(_) => None,
                     // A list's types are its declaration's to report on.
@@ -232,6 +241,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 });
             }
+            self.provenance_tags = saved_tags;
             let mut sels = Vec::new();
             let mut star = false;
             for (n, pos) in positions.iter().enumerate() {

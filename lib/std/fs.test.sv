@@ -20,7 +20,8 @@ test "a Path reaches the filesystem without spelling its text" {
     expect(exists(dir), "the directory exists")
     let back = read_to_str(file)
     if back is Ok {
-        expect_eq(back, "hello")
+        let text: Str = back
+        expect_eq(text, "hello")
     } else {
         ignore(back)
         throw(Failure { message: "read failed" })

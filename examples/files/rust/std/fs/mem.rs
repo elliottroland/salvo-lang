@@ -222,13 +222,13 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
     }
     fn create_dirs(&mut self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn delete(&mut self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         if crate::std_core_map::contains_key_platform_::<String, crate::std_core_bytes::Bytes>(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) {
             crate::std_core_map::remove_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-            return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+            return crate::unions::Union2::U1(());
         };
         if crate::std_fs_mem::fs_has_children(&self.files, &path_text) {
             return crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(crate::unions::Union7::U6(crate::std_fs::IoError { path: (path_text).to_string(), message: String::from("directory not empty") }))));
@@ -246,7 +246,7 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         let mut bytes: crate::std_core_bytes::Bytes = (content__1_).clone();
         crate::std_core_map::remove_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, &from_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (to_text).to_string(), bytes, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
 }
 
@@ -308,7 +308,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         if failed {
             return crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U1(crate::std_stream::InvalidUtf8 { source: source }))));
         };
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn write(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         return crate::std_fs_mem::mem_append(&mut self.writes, s.handle, &crate::std_core_bytes::to_bytes_platform_(text));
@@ -328,13 +328,13 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
     fn flush(&mut self, s: &crate::std_stream::OutStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
         let mut open: crate::std_fs_mem::MemWrite = crate::std_fs_mem::mem_write_state(&self.writes, s.handle);
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (open.path).to_string(), (open.buffer).clone(), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn close__OutStream_(&mut self, s: crate::std_stream::OutStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
         let mut open: crate::std_fs_mem::MemWrite = crate::std_fs_mem::mem_write_state(&self.writes, s.handle);
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (open.path).to_string(), (open.buffer).clone(), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemWrite>(&mut self.writes, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn receive(&mut self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply) {
         let mut got: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, 65536i32);

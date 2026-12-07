@@ -18,21 +18,28 @@ fn note(text: Str) [] -> None => text {}
 fn read(p: Person) [] -> None => p {}
 fn touch(p: Mut Person) [] -> None => p: Mut {}
 
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+
 // [qual-retype] The motivating case: after the arm test, dropping the claim
 // opens the qualified union inside the arm.
-fn nested() [] -> Ok (Ok Int | Err Str) | Err Str { return err("e") }
+fn nested() [] -> Good (Ok Int | Err Str) | Bad Str { return bad("e") }
 
 fn a_dropped_claim_opens_a_nested_union() [] -> None {
     let o = nested()
     when o {
-        is Ok {
-            o ::= -Ok
+        is Good {
+            o ::= -Good
             when o {
                 is Ok { note("value") }
                 is Err { note("inner error") }
             }
         }
-        is Err { note("outer error") }
+        is Bad { note("outer error") }
     }
 }
 
@@ -93,7 +100,14 @@ struct Person canbe Mut {
 
 qualifier Surname for Person
 
-fn two() [] -> Ok Int | Err Str { return err("e") }
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+
+fn two() [] -> Good Int | Bad Str { return bad("e") }
 fn made() [] -> Mut Person { return Mut Person { name: "a" } }
 
 fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
@@ -114,13 +128,13 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // [qual-retype] On a union every value arm must carry what is dropped…
     let o = two()
     //~ error[qual-retype:arm-not-carried]
-    let _d = o :: -Ok
+    let _d = o :: -Good
     // …and a base type names one arm, which a union is not: a conversion
     // to it leaves the other arms with no home.
     //~ error[qual-retype:missing-arms]
-    let _e = o :: Ok Int
+    let _e = o :: Good Int
     //~ error[qual-retype:missing-arms]
-    o ::= Ok Int
+    o ::= Good Int
     // [qual-retype] The single exclusion list, shared with `Qual T <: T`.
     //~ error[qual-retype:cannot-remove]
     let _g = f :: -once

@@ -105,15 +105,20 @@ fn a_set_in_a_type_argument_or_a_local_is_looked_up() {
 
 #[test]
 fn tagged_arms_find_a_generic_union_by_their_tags() {
-    // Provenance names are claims in an old declaration; the lookup reads them as tags.
+    // Provenance names are claims in an old declaration, which gives way to std's `Result`,
+    // whose tags they are [result-type] [result-bridge].
     let src = "type Either<T, E> = Ok T | Err E\nfn f(x: Ok Int | Err Str) -> Int { return 1 }";
+    assert_eq!(one(src), Unique("Result".into()));
+    let src = "type Either<T, E> = Good T | Bad E\nfn f(x: Good Int | Bad Str) -> Int { return 1 }";
     assert_eq!(one(src), Unique("Either".into()));
 }
 
 #[test]
-fn a_tagged_set_with_two_holders_is_several() {
+fn old_declarations_of_the_provenance_names_give_way_to_result() {
+    // [result-bridge] Two old declarations hold `Ok`/`Err` as claims: std's `Result` holds
+    // them as tags, and the set is its.
     let src = "type Either<T, E> = Ok T | Err E\ntype Outcome = Ok Int | Err Str\nfn f(x: Ok Int | Err Str) -> Int { return 1 }";
-    assert_eq!(one(src), Several(names(&["Either", "Outcome"])));
+    assert_eq!(one(src), Unique("Result".into()));
 }
 
 #[test]

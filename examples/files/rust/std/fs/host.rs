@@ -406,7 +406,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut r: crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> = self.__dep0_.raw_create_dirs(&path_text);
         return if matches!(r, crate::unions::Union2::U1(_)) {
             let mut r__1_ = match &r { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+            return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             return crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(r__2_)));
@@ -419,7 +419,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut r: crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> = self.__dep0_.raw_delete(&path_text);
         return if matches!(r, crate::unions::Union2::U1(_)) {
             let mut r__1_ = match &r { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+            return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             return crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(r__2_)));
@@ -433,7 +433,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut r: crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> = self.__dep0_.raw_rename_path(&from_text, &to_text);
         return if matches!(r, crate::unions::Union2::U1(_)) {
             let mut r__1_ = match &r { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+            return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             return crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(r__2_)));

@@ -53,7 +53,7 @@ fn widening(n: Int?) [] -> Str | Int {
 // route on it.
 fn routed(t: Str) [] -> Ok Int | Err Str
 => !t {
-    let n: Ok Int = parse(t) ?: return _
+    let n: Result.Ok Int = parse(t) ?: return _
     return n
 }
 
@@ -130,8 +130,8 @@ fn valued(t: Str?) [] -> None {
 fn guarding_pick(text: Str) [] -> None
 => !text {
     let r = parse(text)
-    let _n: Ok Int = r ?: return
-    let _again: Ok Int = r
+    let _n: Result.Ok Int = r ?: return
+    let _again: Result.Ok Int = r
 }
 
 type AnyIntStrBool = Int | Str | Bool

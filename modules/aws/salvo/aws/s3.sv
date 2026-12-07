@@ -399,7 +399,7 @@ export linear struct PutObjectInput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [PutObjectInput] [linear-group].
-export fn close(value: PutObjectInput) [Streams] -> Ok None | Err Checked<StreamError> => !value {
+export fn close(value: PutObjectInput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return close(value.body)
 }
 
@@ -735,7 +735,7 @@ export linear struct GetObjectOutput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [GetObjectOutput] [linear-group].
-export fn close(value: GetObjectOutput) [Streams] -> Ok None | Err Checked<StreamError> => !value {
+export fn close(value: GetObjectOutput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return close(value.body)
 }
 
@@ -777,11 +777,11 @@ export type S3Failure = S3Error | AwsError
 // [S3Failure].
 export effect S3 {
     // Adds an object to a bucket.
-    fn put_object(input: PutObjectInput, reply: Reply<Ok PutObjectOutput | Err Checked<S3Failure>>) -> None
+    fn put_object(input: PutObjectInput, reply: Reply<Result<PutObjectOutput, Checked<S3Failure>>>) -> None
     => !input, !reply
 
     // Retrieves an object from Amazon S3.
-    fn get_object(input: GetObjectInput, reply: Reply<Ok GetObjectOutput | Err Checked<S3Failure>>) -> None
+    fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None
     => !input, !reply
 }
 
@@ -802,7 +802,7 @@ export handler FakeS3() [Streams] for S3, S3Calls {
         recorded: Mut List<Str> = Mut List()
     }
 
-    fn put_object(input: PutObjectInput, reply: Reply<Ok PutObjectOutput | Err Checked<S3Failure>>) -> None => !input, !reply {
+    fn put_object(input: PutObjectInput, reply: Reply<Result<PutObjectOutput, Checked<S3Failure>>>) -> None => !input, !reply {
         recorded.add("put_object")
         let unsized = input.content_length is None
         let closed = close(input)
@@ -816,7 +816,7 @@ export handler FakeS3() [Streams] for S3, S3Calls {
         reply.send(ok(PutObjectOutput {}))
     }
 
-    fn get_object(input: GetObjectInput, reply: Reply<Ok GetObjectOutput | Err Checked<S3Failure>>) -> None => !input, !reply {
+    fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None => !input, !reply {
         recorded.add("get_object")
         reply.send(ok(GetObjectOutput { body: from_bytes(bytes_of()) }))
     }

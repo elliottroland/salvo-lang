@@ -184,7 +184,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
         reply.send(salvo.Union2.U1<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.sqs.ReceiveMessageOutput(messages = messages))))
     }
     override fun deleteMessage(input: salvo.aws.sqs.DeleteMessageInput, reply: salvo.SalvoReply) {
-        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(Unit), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun deleteQueue(input: salvo.aws.sqs.DeleteQueueInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.map.containsKeyPlatform_(queues, input.queueUrl, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
@@ -193,7 +193,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
             return
         }
         salvo.std.core.map.removePlatform_(queues, input.queueUrl, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(Unit), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
 }
 

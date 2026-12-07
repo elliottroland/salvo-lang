@@ -1,28 +1,34 @@
 // Provenance arms whose payload is itself a union [qual-group] [qual-arm-infer].
 
 //--- a_provenance_arm_holding_a_union
-// `ok(ok(1))` carries one flat `Ok` (a qualifier applied twice
-// deduplicates), which arm inference reads as the payload of the outer `Ok`
-// arm; that payload is the union `Ok Int | Err Str`, so the value is wrapped
-// into it first. Found 2026-10-28: both backends were handed the value
+// `good(ok(1))` carries the flat `Good Ok`, which arm inference reads as the
+// payload of the outer `Good` arm; that payload is the union `Ok Int | Err
+// Str` (std's `Result<Int, Str>`, which the `Ok` claim enters by its tag), so
+// the value is wrapped into it first. (Before std's `Result`, the outer arm
+// was `Ok` too: `ok(ok(1))`, one flat `Ok`.) Found 2026-10-28: both backends were handed the value
 // wrapped once, and rustc and kotlinc refused it.
-fn step(n: Int) [] -> Ok (Ok Int | Err Str) | Err Str {
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+
+fn step(n: Int) [] -> Good (Ok Int | Err Str) | Bad Str {
     if n == 0 {
-        return ok(ok(1))
+        return good(ok(1))
     }
-    return err("outer")
+    return bad("outer")
 }
 
-fn show(s: Ok (Ok Int | Err Str) | Err Str) -> Str {
+fn show(s: Good (Ok Int | Err Str) | Bad Str) -> Str {
     when s {
-        is Ok {
+        is Good {
             let inner: Ok Int | Err Str = s
             when inner {
                 is Ok { return "ok ok ${inner}" }
                 is Err { return "ok err ${inner}" }
             }
         }
-        is Err { return "err ${s}" }
+        is Bad { return "err ${s}" }
     }
 }
 

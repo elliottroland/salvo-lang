@@ -511,10 +511,19 @@ Derived `eq`/`hash`/`cmp`/`to_str` on a union with tags are built (N8c, [union-d
   both rule changes: rank a subset (`Json` as an arm of `Pair`) against a lifted optional, or drop the function being stamped from the
   candidates of its arm calls (the user decided on 2026-12-02 that a stamp reaching itself gets **no** resolution rule, only the
   `fn-recursion-same` warning). The file keeps the hand-written `eq` until one is chosen.
-- **Per-instance stamping of a union with a row** (std's `Result`, N9a): a clause on a union with a row is `union-derive:row-clause`, and
+### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
+
+- **Per-instance stamping of a union with a row** (std's `Result`): a clause on a union with a row is `union-derive:row-clause`, and
   its functions are written at each instance (`fn eq(a: Outcome<Int, A | B>, b: …) -> Bool by eq@auto`). NAMED_UNIONS.md 6.2 says
   `Result<Int, A | B>` *has* an `eq`, stamped per instance: that needs the checker to stamp at the instance a call needs (the comptime
-  expansion runs before resolution, so it cannot know the instances). Owner N9a, before std's `Result` takes `by auto`.
+  expansion runs before resolution, so it cannot know the instances). Until then `result.sv`'s `eq`, `hash`, `cmp` and `to_str` are
+  hand-written over `Ok T | Err E`. Owner unassigned (before std's `Result` takes `by auto`).
+- **A tag application at a call argument gets no expected type**: `take(Err "x")` for `fn take(r: Result<Int, Str>)` is
+  `union-tag-apply:no-expected` (a `let`, a return, a field and a `when`/`if` branch give it one since N9a). Loud; owner unassigned.
+- **`r?.f` on a `Result`** needs a written type for the link's result (a language question asked of the user; built as is).
+- **The `is` head's `Ok`/`Err` reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
+  subject reads `Result`'s tags): an `Ok`/`Err` nested in the head's type arguments reads as a tag too. `over` sets it per position
+  (N9a). Nothing in the repository writes such a head; untested.
 
 ### 0cz — Left by N8a, rows and free unions (2026-12-13)
 
@@ -528,17 +537,11 @@ Derived `eq`/`hash`/`cmp`/`to_str` on a union with tags are built (N8c, [union-d
   `call-resolve:cannot-infer` for `E`. N8c tried binding `E` to no types: the checker then accepts it, but the one-arm subset is its
   payload at run time (`Int`) while the generic body takes the whole union (`Union2<T, E>`), and rustc and kotlinc refuse the call.
   Needs the same boundary conversion as the row above (the payload wrapped into the arm going in, read out coming back); same owner.
-- **A `when` whose branch values are tag applications gets no expected type** (predates N8c, any union): `let out: Pick<Int> = when n {
-  is Int { Got n } is None { Lost "x" } }` is `union-tag-apply:no-expected` and `union-arm-entry:several`; the same branches as
-  `return`s work. Loud; owner unassigned.
-- **A call argument that widens a row is refused as `call-resolve:no-overload` with the `over` hint** (`takes(r)` for `r:
-  Outcome<Int, A | B>` and a `takes` of `A | B | C`): the text says `over`, where the fix is `takes(r ::)`. The same for a named
-  union across ceilings. Wording only; owner N9a (messages with `Result`).
 - **Joining two instances of one union** (`if c { narrow(1) } else { wide(2) }` over `Outcome<Int, A>` and `Outcome<Int, A | B>`)
   reports `a union holds one payload type per tag` and a generic `add(xs, r ::)` into a `List` of the wider instance is
   `call-resolve:no-overload` (as for two named unions): a rebuild at a join or a generic parameter is not built. Loud; no owner.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End`, `Other` are std types or claims, so a test union cannot declare them as
-  tags (`union-decl:tag-taken`); `Ok`/`Err` are the provenance claims until N9a, so the row test unions use `Done`/`Fail`.
+  tags (`union-decl:tag-taken`).
 
 ### 0cy — Left by N7c, nested optionals (2026-12-12)
 
@@ -571,8 +574,6 @@ N14b (Kotlin) must build or check when they lift the refusal:
 - **A pick over a read-only `Str` payload on Rust** (`let kept = x ?: return …` over `type Mid = A Int | ?B Str | C Bool`) emits `x.clone()` of a
   `Union3<i32, &str, bool>` into a `Union3<i32, String, bool>`: rustc refuses, Kotlin runs (`run/named_unions/marked_arms.sv#a_kept_str_arm_survives_the_pick`
   is Kotlin-only). Owner N13a1 (owned and read-only forms), with 0cp.
-- **`Ok T | ?Err E` as a test-local union** (the plan's acceptance spelling) waits for N9a: `Ok` and `Err` are provenance qualifiers, so its
-  type is the legacy `Ok Int | Err Str` and its tags are `union-decl:not-yet`. N9a re-runs `marked_arms.sv` with `Either` spelled that way.
 - **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
   marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
   is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).

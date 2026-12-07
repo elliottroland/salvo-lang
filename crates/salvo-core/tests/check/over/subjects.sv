@@ -176,10 +176,10 @@ type IntOrStr = Int | Str
 // the trap `else` (which cannot run) owes nothing.
 linear struct Lines { name: Str }
 
-fn close_or(l: Ok Lines) -> None => !l {}
-fn close_or(e: Err Str) -> None {}
-fn spend(l: Ok Lines) -> None => !l {}
-fn spend(l: Err Lines) -> None => !l {}
+fn close_or(l: Result.Ok Lines) -> None => !l {}
+fn close_or(e: Result.Err Str) -> None {}
+fn spend(l: Result.Ok Lines) -> None => !l {}
+fn spend(l: Result.Err Lines) -> None => !l {}
 
 fn settle(r: Ok Lines | Err Str) -> None => !r {
     close_or(r) over Ok Lines | Err Str
@@ -235,3 +235,17 @@ fn exits_not(p: Int | Str, u: Int | Str) [] -> Int {
 }
 
 type IntOrStr = Int | Str
+
+//--- a_result_position_beside_a_legacy_position
+// [result-bridge] In a tuple `over`, a part over a `Result` position reads `Ok` and `Err` as its
+// tags, and a part over a legacy set's position keeps them claims.
+import std.stream.End
+
+fn both(a: Result.Ok Int, b: Ok Int) [] -> Int { return 1 }
+fn both(a: Result.Ok Int, b: End) [] -> Int { return 2 }
+fn both(a: Result.Ok Int, b: Err Str) [] -> Int { return 3 }
+fn both(a: Result.Err Str, b: Ok Int | End | Err Str) [] -> Int { return 4 }
+
+fn pairs(r: Ok Int | Err Str, l: Ok Int | End | Err Str) [] -> Int {
+    return both(r, l) over (Ok Int, Ok Int) | (Ok Int, End) | (Ok Int, Err Str) | (Err Str, *)
+}

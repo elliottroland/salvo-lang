@@ -1,0 +1,46 @@
+// [result-type] [union-subset] R6 on std's `Result`: `Result.Ok Int` is the one-arm subset of
+// `Result<Int, ?>`, its other argument inferred from what it annotates; a parameter's is
+// inferred at the call, and a return type, a field or an alias with nothing to infer from is
+// refused, asking for the full type.
+
+//--- a_let_infers_the_other_argument
+fn read(n: Int) [] -> Ok Int | Err Str {
+    return Ok(n)
+}
+
+fn unwrapped(n: Int) [] -> Int {
+    let r = read(n)
+    let v: Result.Ok Int = r ?: return 0
+    //~ type[Result.Ok Int]
+    type?(v)
+    return v
+}
+
+//--- overloads_by_tag
+// As at `check/over/subjects.sv`: each call picks its overload by the arm's tag, though
+// both arms hold a `Lines`.
+linear struct Lines { name: Str }
+
+fn spend(l: Result.Ok Lines) [] -> Int => !l { return 1 }
+fn spend(l: Result.Err Lines) [] -> Int => !l { return 2 }
+
+fn pick(r: Ok Lines | Err Lines) [] -> Int => !r {
+    if r is Ok {
+        return spend(r)
+    }
+    return spend(r)
+}
+
+//--- nothing_to_infer_from
+//~ error[union-set:cannot-infer]
+fn no_full() [] -> Result.Ok Int {
+    return Ok(1)
+}
+
+struct Holder {
+    //~ error[union-set:cannot-infer]
+    held: Result.Ok Int
+}
+
+//~ error[union-set:cannot-infer]
+type Half = Result.Ok Int

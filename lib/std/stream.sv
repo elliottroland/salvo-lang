@@ -749,7 +749,8 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
     let n: Int = len
     let data = read_bytes(s, n)
     if data is Err {
-        return data
+        let failed: Checked<StreamError> = data
+        return err(failed)
     }
     let bytes: Bytes = data
     if size(bytes) < n {
@@ -797,7 +798,8 @@ fn fixed_bytes(v: Long, width: Int) [] -> Bytes => v, width {
 fn read_fixed(s: InStream, width: Int) [Streams] -> Ok Long | End | Err Checked<StreamError> => s, width {
     let r = read_bytes(s, width)
     if r is Err {
-        return r
+        let failed: Checked<StreamError> = r
+        return err(failed)
     }
     let data: Bytes = r
     if size(data) == 0 {

@@ -45,7 +45,7 @@ fn parse(n: Int) [] -> Ok Int | Err Str {
 }
 
 fn routed(n: Int) [] -> Str {
-    let kept: Ok Int = parse(n) ?: return "failed: ${_}"
+    let kept: Result.Ok Int = parse(n) ?: return "failed: ${_}"
     return "ok ${kept}"
 }
 

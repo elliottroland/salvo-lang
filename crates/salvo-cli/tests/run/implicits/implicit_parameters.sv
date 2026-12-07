@@ -766,21 +766,27 @@ fn main() [use] {
 //= twin false true
 
 //--- a_lift_binding
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
-fn classify(n: Int) -> Ok Int | Err Str {
+fn classify(n: Int) -> Good Int | Bad Str {
     if n == 0 {
-        return err("zero")
+        return bad("zero")
     }
-    return ok(n)
+    return good(n)
 }
 
 fn describe(n: Int) [Console] -> None {
     let outcome = classify(n)
-    if outcome is Ok {
-        let value = outcome :: -Ok
+    if outcome is Good {
+        let value = outcome :: -Good
         println("ok ${value}")
     }
-    if outcome is Err {
+    if outcome is Bad {
         println("err ${outcome}")
     }
 }
@@ -915,6 +921,12 @@ type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 //= n 5
 
 //--- mutation_through_a_narrowed_mut_arm
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
 struct Shelf canbe Mut {
     items: Mut List<Int>? = None
@@ -927,28 +939,28 @@ effect Bag {
 
 handler Holder for Bag {
     state {
-        held: Ok Mut List<Int> | Err Str = ok(Mut List(0))
+        held: Good Mut List<Int> | Bad Str = good(Mut List(0))
     }
 
     fn stash(n: Int) -> None {
-        if held is Ok {
-            held ::= -Ok
+        if held is Good {
+            held ::= -Good
             add(held, n)
         }
     }
 
     fn dump() -> Str {
-        if held is Ok {
-            held ::= -Ok
+        if held is Good {
+            held ::= -Good
             return to_str(held)
         }
         return "err"
     }
 }
 
-fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
-    if o is Ok {
-        o ::= -Ok
+fn eat(o: Good Mut List<Int> | Bad Str) [] -> Str => !o {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
         return to_str(o)
     }
@@ -967,34 +979,34 @@ fn main() [use] {
     if b.items is Mut { add(b.items, 9) }
     if b.items is Mut { println("field ${to_str(b.items)}") }
 
-    let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
-    if c is Ok {
-        c ::= -Ok
+    let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
+    if c is Good {
+        c ::= -Good
         add(c, 9)
     }
-    if c is Ok {
-        c ::= -Ok
+    if c is Good {
+        c ::= -Good
         println("widen ${to_str(c)}")
     }
 
-    let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
-    when d { is Ok { add(d, 9) } is Err { } }
-    if d is Ok {
-        d ::= -Ok
+    let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
+    when d { is Good { add(d, 9) } is Bad { } }
+    if d is Good {
+        d ::= -Good
         println("when ${to_str(d)}")
     }
 
-    let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
-    if e is Ok {
-        e ::= -Ok
+    let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
+    if e is Good {
+        e ::= -Good
         add(e, 9)
     }
-    if e is Ok {
-        e ::= -Ok
+    if e is Good {
+        e ::= -Good
         println("nullable ${to_str(e)}")
     }
 
-    println("moved ${eat(ok(Mut List(1)))}")
+    println("moved ${eat(good(Mut List(1)))}")
     stash(5)
     println("state ${dump()}")
 }
@@ -1126,21 +1138,27 @@ fn main() [use] {
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
 //--- peeling_a_mut_arm_out_of_a_borrowed_parameter
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
-fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
-    if o is Ok {
-        o ::= -Ok
+fn bump(o: Good Mut List<Int> | Bad Str) [] -> None {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let r: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let r: Good Mut List<Int> | Bad Str = good(Mut List(1))
     bump(r)
     bump(r)
-    if r is Ok {
-        r ::= -Ok
+    if r is Good {
+        r ::= -Good
         println("${size(r)}")
     }
 }
@@ -1157,8 +1175,8 @@ fn parse(text: Str) -> Ok Int | Err Str {
 }
 
 fn doubled(text: Str) -> Ok Int | Err Str {
-    let got: Ok Int = parse(text) ?: return _
-    let n = got :: -Ok
+    let got: Result.Ok Int = parse(text) ?: return _
+    let n: Int = got
     return ok(n * 2)
 }
 
@@ -1170,11 +1188,11 @@ fn show(label: Str, r: Ok Int | Err Str) [Console] -> None {
 }
 
 // [op-elvis-guard] After a guarding pick the subject reads as the matched *arm*:
-// `r` is an `Ok Int` below, so it needs no further check.
+// `r` is a `Result.Ok Int` below, so it needs no further check.
 fn guarded(text: Str) [Console] -> None {
     let r = parse(text)
-    let n: Ok Int = r ?: return
-    let same: Ok Int = r
+    let n: Result.Ok Int = r ?: return
+    let same: Result.Ok Int = r
     println("guarded ${n} ${same}")
 }
 

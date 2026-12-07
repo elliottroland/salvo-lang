@@ -75,7 +75,8 @@ test "pipe copies a stream into a file" {
     let back = read_to_str(path("copy.txt"))
     when back {
         is Ok {
-            expect_eq(back, "a\nb\n")
+            let text: Str = back
+            expect_eq(text, "a\nb\n")
         }
         is Err {
             ignore(back)

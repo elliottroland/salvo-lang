@@ -791,9 +791,12 @@ both:
 
 * **Authority**: `Authenticated Request`, an environment id. The value came
   through a checkpoint, and holding the tag *is* the proof.
-* **Protocol role**: the tags `Ok`, `Err`, `Thrown` and `Emitted` are
-  provenance qualifiers. `ok(x)` is where an `Ok` comes from, and nothing in
-  an `Int`'s bits could ever say which arm it is. That classification is what
+* **Protocol role**: `Ok`, `Err`, `Thrown` and `Emitted` are provenance
+  qualifiers. `ok(x)` is where an `Ok` comes from, and nothing in an `Int`'s
+  bits could ever say which arm it is. (`Ok` and `Err` are also the tags of
+  std's [`Result`](../../lib/std/core/result.sv#type-result): there they name
+  its arms, and a value claimed `Ok` enters the `Ok` arm; on a union that is no
+  `Result`, such as `Ok T | End | Err E`, they are the claims.) That classification is what
   you would want anyway: an `Ok Mut List<T>` stays `Ok` through an `add`
   (mutating the payload cannot change which arm it came in), and a tag stacks
   with any content claim: `Ok NonEmpty List<T>`.

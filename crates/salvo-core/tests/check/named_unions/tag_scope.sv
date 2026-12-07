@@ -33,7 +33,7 @@ fn main() -> None {
 type Mine<T, E> = Ok T | ?Err E
 
 fn main() -> None {
-    //~ error[union-decl:not-yet]
+    //~ error[union-tag-apply:no-expected]
     let _v = Ok 3
 }
 
@@ -51,7 +51,7 @@ fn main() -> None {
 type Mine<T, E> = Ok T | ?Err E
 
 fn main() -> None {
-    //~ error[union-decl:not-yet]
+    //~ error[union-tag-apply:no-expected]
     let _v = .Ok 3
 }
 
@@ -61,6 +61,7 @@ type Old1 = Ok Int | Err Str
 type Old2 = Ok Str | Err Int
 
 fn main() -> None {
-    //~ error[union-tag-apply:not-a-tag]
+    // `Ok` is std's `Result`'s tag: nothing here says which `Result`.
+    //~ error[union-tag-apply:no-expected]
     let _v = Ok 3
 }

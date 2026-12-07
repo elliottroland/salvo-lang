@@ -101,6 +101,12 @@ fn main() [use] {
 type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 
 //--- a_mut_payload_is_peeled_by_borrowing_the_storage
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 // [rs-narrow-mut] The other two halves of the same rule, found 2026-09-20
 // while designing `?.` and silently wrong until then: the **intrinsic**
 // argument path and the **branch shadow** of a dropped claim [rs-widen-shadow].
@@ -119,7 +125,7 @@ type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 // Both disagreed with Kotlin, which casts the storage and mutates the real
 // value — the repro and the reasoning are in COMPLETED.md. The shapes here are
 // the ones that were wrong, each with a different storage: a variable and a
-// struct field over the nullable representation, a wrapper arm through `::= -Ok` and
+// struct field over the nullable representation, a wrapper arm through `::= -Good` and
 // through `when`/`is`, a wrapper behind an `Option`, a **moved** union
 // parameter (whose binder needs `mut`), and a handler **state field**
 // (`self.held`).
@@ -138,21 +144,21 @@ effect Bag {
 
 handler Holder for Bag {
     state {
-        held: Ok Mut List<Int> | Err Str = ok(Mut List(0))
+        held: Good Mut List<Int> | Bad Str = good(Mut List(0))
     }
 
     fn stash(n: Int) -> None {
         // A handler state field peels through `self`.
         //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-        if held is Ok {
-            held ::= -Ok
+        if held is Good {
+            held ::= -Good
             add(held, n)
         }
     }
 
     fn dump() -> Str {
-        if held is Ok {
-            held ::= -Ok
+        if held is Good {
+            held ::= -Good
             return to_str(held)
         }
         return "err"
@@ -161,9 +167,9 @@ handler Holder for Bag {
 
 // A moved union parameter binds `mut`, or the peel cannot borrow it.
 //~ emits: pub fn eat(mut o: 
-fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
-    if o is Ok {
-        o ::= -Ok
+fn eat(o: Good Mut List<Int> | Bad Str) [] -> Str => !o {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
         return to_str(o)
     }
@@ -188,66 +194,72 @@ fn main() [use] {
     if b.items is Mut { add(b.items, 9) }
     if b.items is Mut { println("field ${to_str(b.items)}") }
 
-    let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // The arm's shadow: a borrow into the storage.
     //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
-    if c is Ok {
-        c ::= -Ok
+    if c is Good {
+        c ::= -Good
         add(c, 9)
     }
-    if c is Ok {
-        c ::= -Ok
+    if c is Good {
+        c ::= -Good
         println("widen ${to_str(c)}")
     }
 
-    let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
     //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-    when d { is Ok { add(d, 9) } is Err { } }
-    if d is Ok {
-        d ::= -Ok
+    when d { is Good { add(d, 9) } is Bad { } }
+    if d is Good {
+        d ::= -Good
         println("when ${to_str(d)}")
     }
 
-    let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
+    let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
     //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
-    if e is Ok {
-        e ::= -Ok
+    if e is Good {
+        e ::= -Good
         add(e, 9)
     }
-    if e is Ok {
-        e ::= -Ok
+    if e is Good {
+        e ::= -Good
         println("nullable ${to_str(e)}")
     }
 
-    println("moved ${eat(ok(Mut List(1)))}")
+    println("moved ${eat(good(Mut List(1)))}")
     stash(5)
     println("state ${dump()}")
 }
 
 //--- peeling_a_mut_arm_out_of_a_borrowed_parameter
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
 // is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
 //~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
-fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
-    if o is Ok {
-        o ::= -Ok
+fn bump(o: Good Mut List<Int> | Bad Str) [] -> None {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let r: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let r: Good Mut List<Int> | Bad Str = good(Mut List(1))
     bump(r)
     bump(r)
-    if r is Ok {
-        r ::= -Ok
+    if r is Good {
+        r ::= -Good
         println("${size(r)}")
     }
 }

@@ -1205,7 +1205,13 @@ Conventions:
   where the position names its type (an annotated `let`, a returned value, a field, a
   default) a value that is no union enters the union's most specific accepting arm
   [union-arm-entry], several equally specific arms or none being the errors of that
-  rule; an arm told apart by a tag takes only the value that carries it (`Done 3`).
+  rule. A tagged arm takes a value that carries its tag (`Done 3`), and a bare value
+  that fits its payload when it is the only such arm, by the same most-specific rule
+  (`return n` for `-> Result<Int, Str>` is `Ok n`, `return "odd"` is `Err "odd"`);
+  two arms whose payloads take it equally (`Result<Int, Int>`) are
+  `type-union:ambiguous-arm`, and the tag is written. A tagged value, a union or a set is
+  no bare value, and a union listing a literal keeps its open arm behind the tag
+  [type-literal]. Checker: `tagged_payload_arms`, `lifts_into_tagged_arm`.
   **At a call, a function or an operator alike, an argument that is no union passed
   where a union other than `Option` is expected is `union-lift:explicit`** unless the
   argument is a tagged value or already a value of that union (or of a subset of it),
@@ -1518,7 +1524,49 @@ Conventions:
   again (`Checker::passed_straight_on`, both spellings of a tag's application), only for
   a one-arm subset of the union the application is expected to be: another union's `Fail` is a payload like any. Tests:
   `widening.sv`, `propagation.sv`; `run/named_unions/propagate.sv`, `free_widen.sv`.
-  (`Err _` and `throw(_)` as std's `Result` and `throw` come with N9a and N10a.)
+  `Err _` of std's `Result` is the same rule (N9a, `result.sv`); `throw(_)` comes with N10a.
+  The refusal of a call whose argument would be rebuilt names `::`, not `over`
+  (`call_widen_by_retype`, `Checker::rebuilt_operand`).
+* [result-type] **std's `Result<T canbe linear, ...E> = Ok T | ?Err ...E`** (N9a;
+  NAMED_UNIONS.md 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
+  (the provenance qualifiers of the same names stay, [result-bridge]); `Err` is the `?` arm, so
+  `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
+  the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads), and `Ok T |
+  Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | End | Err E`, `Ok T |
+  Thrown M`, `Errs`) is a legacy provenance set until its package. `Result<T>` (an empty row)
+  is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row
+  carries no written bound, and a `Result` is linear when a payload is. `Result.Ok Int` is the
+  one-arm subset (R6): its other argument inferred from what it annotates, and refused
+  (`union-set:cannot-infer`) where nothing says it (a return type, a field, an alias).
+  Overloads tell `Result.Ok Lines` and `Result.Err Lines` apart by tag. A branch of an `if` or
+  `when` whose value applies a tag (`Ok n`, `Err "x"`) is checked against the branch's
+  expected type (`tail_lambda`), and a join of tag applications finds a union with a row only
+  through the expected type (`join_in_ceiling`). Host factories of a tagged arm are named by
+  its tag (`Open::err`, `abi::factory_name`). Tests: `named_unions/result.sv`,
+  `result_one_arm.sv`, `result_marked_arms.sv`, `generic_ceiling.sv`; run
+  `named_unions/result_basics.sv` (both backends).
+* [result-bridge] **The old provenance forms beside `Result`** (N9a, transitional: the `Err`
+  side goes with N9d, the `Ok` side with N10b). The names `Ok` and `Err` are tags where the
+  type being lowered or the subject tested is a `Result` (a union whose declared arm carries
+  the tag, `reads_result_tags`), and the claims everywhere else (`Checker::provenance_tags`:
+  set while a declaration that declares tags is lowered, a written set a new-style union holds
+  is lowered, an `is` head on a `Result` subject is parsed, an `over` part over one is
+  lowered). Five rules: **(1)** a value carrying the `Ok` or `Err` claim (`ok(x)`, `Ok(x)`,
+  `err(e)`) enters the arm of the same tag as its payload (`types::result_bridge_claim`, in
+  `is_subtype`, `unify` and `coerce_repr`: an ordinary `WrapUnion` of the arm, the claim being
+  erased); a one-arm subset under the claim (`Ok(v)` of a narrowed `v`) is its payload.
+  **(2)** `is Ok`, `is Err` and `when` heads on a `Result` are tag tests (narrowing to the
+  one-arm subset); on a legacy set they stay claim tests, as on a value claimed `Ok` over a
+  `Result` (`try`'s `Ok (…) | Thrown M`). **(3)** a `Result` value where a legacy provenance
+  set or a lone `Ok T` / `Err E` is expected is refused, `result-bridge:into-legacy`
+  (`result_into_legacy`). **(4)** `?:` and `?.` take the marked `Err`, the arm the old rule
+  took as the last. **(5)** a claim operation naming `Ok` or `Err` (`:: -Ok`, `::= -Err`) on
+  a `Result` is refused, `result-bridge:claim-op`; on a legacy value it is the claim. A bare
+  value lifts into the one arm whose payload takes it [union-lift] (`return n` for `-> Ok Int
+  | Err Str`, which is `Result<Int, Str>`, is `Ok n`), so [qual-arm-infer] applies to legacy
+  sets only. Tests: `named_unions/result_bridge_lift.sv`,
+  `result_bridge_tests.sv`, `result_bridge_refused.sv`, `result_bridge_elvis.sv`,
+  `result_bridge_claim_ops.sv`.
 * [literal-qualified] **A literal named through the union that lists it**
   (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
@@ -4937,8 +4985,10 @@ Conventions:
     emit a dead `core/basic.{kt,rs}` into every output
     [mod-used-only]. `std.core.result` is reached only by programs that
     mention its names.
-  * There is no `Result` type: the union *is* the result. A `type
-    Result<T, E> = Ok T | Err E` alias would only hide the arms.
+  * Since N9a std declares `Result<T, ...E> = Ok T | ?Err ...E` beside them
+    [result-type]: the two-arm set is that union, whose `Ok` and `Err` are tags,
+    and the qualifiers keep their claim meaning on the legacy sets
+    [result-bridge] until N9d (`Err`) and N10b (`Ok`).
 * [type-result-errs] **The accumulating outcome, `Ok T | Errs NonEmpty List<E>`**
   (the CLI design record X12, Q11, the arm's name `Errs`; built 2026-10-20), in
   `std.core.result`: every error, not the first. `provenance qualifier Errs<T> for

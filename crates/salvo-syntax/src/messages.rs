@@ -156,6 +156,12 @@ pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
     }
 }
 
+/// [free-widen] [union-convert] What a refused call adds when an argument is a union a
+/// parameter takes only as a rebuild (another ceiling, or a wider row): `::` at the argument.
+pub fn call_widen_by_retype(name: &str, position: usize) -> String {
+    format!(" — argument {position} is rebuilt as the parameter's union only where the call says so: write `::` after it (`{name}(x ::)`)")
+}
+
 /// [call-over] What a refused call adds when it has union operands: a
 /// call runs once per arm only where `over` says so. The refusal keeps its
 /// own id [diag-id].
@@ -5793,6 +5799,17 @@ messages! {
     /// [literal-qualified] `Method."GET"`, until literal unions are named.
     literal_qualified_not_yet = "literal-qualified:not-yet" (written: &str) => format!(
         "`{written}`, a literal named through its union, is not supported yet"
+    );
+    /// [result-bridge] A value of std's `Result` (or a one-arm subset of it) where a legacy
+    /// provenance set or a lone provenance claim (`Ok Int`) is expected.
+    result_bridge_into_legacy = "result-bridge:into-legacy" (value: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
+        "a `{value}` is a value of `Result`, and `{expected}` names `Ok`/`Err` as claims of a legacy set: \
+         write the `Result` type instead (`Result<..>`, or `Result.Ok T` for its one arm), or drop the annotation"
+    );
+    /// [result-bridge] A claim operation (`:: -Ok`, `:: Ok`) on a value whose `Ok` or `Err` is a tag of `Result`.
+    result_bridge_claim_op = "result-bridge:claim-op" (tag: &str, value: &dyn std::fmt::Display) => format!(
+        "`{tag}` is a tag of `{value}`, not a claim, so it cannot be dropped or kept: \
+         narrow with `is {tag}` (the one-arm subset reads as its payload) or take the payload with `?:`"
     );
     /// [union-tag-apply] A tag of a generic union applied where nothing fixes
     /// the union's other arguments (`let r = Ok 3`).

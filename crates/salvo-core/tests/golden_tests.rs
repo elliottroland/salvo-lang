@@ -656,20 +656,24 @@ struct Person canbe Mut {
     name: Str
 }
 
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+
 struct H {
-    result: Ok (Ok Int | Err Str) | Err Str
+    result: Good (Ok Int | Err Str) | Bad Str
 }
 
 fn read(p: Person) -> None => p {}
-fn nested() -> Ok (Ok Int | Err Str) | Err Str { return err(\"e\") }
+fn nested() -> Good (Ok Int | Err Str) | Bad Str { return bad(\"e\") }
 
 fn main() {
     let p = Mut Person { name: \"a\" }
     p ::= -Mut
     read(p)
     let h = H { result: nested() }
-    if h.result is Ok {
-        h.result ::= -Ok
+    if h.result is Good {
+        h.result ::= -Good
     }
 }
 ";

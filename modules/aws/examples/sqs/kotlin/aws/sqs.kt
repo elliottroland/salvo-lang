@@ -275,11 +275,11 @@ class FakeSqs : Sqs, SqsCalls {
     }
     override fun deleteMessage(input: DeleteMessageInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_message")
-        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>>(Unit), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_queue")
-        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>>(Unit), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

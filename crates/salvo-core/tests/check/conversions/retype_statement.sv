@@ -11,14 +11,19 @@ struct Person canbe Mut {
 }
 
 struct H {
-    result: Ok (Ok Int | Err Str) | Err Str
+    result: Good (Ok Int | Err Str) | Bad Str
 }
 
 fn read(p: Person) [] -> None => p {}
 fn touch(p: Mut Person) [] -> None => p: Mut {}
 type Text = Proved NonEmpty Str | Unproved Str | Str
 fn texts(n: Int) [] -> Text { return Unproved "" }
-fn nested() [] -> Ok (Ok Int | Err Str) | Err Str { return err("e") }
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+fn nested() [] -> Good (Ok Int | Err Str) | Bad Str { return bad("e") }
 fn pick() [] -> Int | Str { return 1 }
 
 fn drops_mut(p: Mut Person, q: Mut Person) [] -> None => p: Mut, q: Mut {
@@ -47,9 +52,9 @@ fn no_collapse() [] -> None {
 
 fn a_field_path() [] -> None {
     let h = H { result: nested() }
-    if h.result is Ok {
-        h.result ::= -Ok
-        //~ type[Ok Int | Err Str]
+    if h.result is Good {
+        h.result ::= -Good
+        //~ type[Result<Int, Str>]
         type?(h.result)
     }
 }
@@ -67,8 +72,8 @@ fn the_bare_form_forgets_a_narrowing() [] -> None {
 
 fn places_that_cannot_be_assigned(p: Text, h: H) [] -> None {
     // A drop list writes nothing…
-    if h.result is Ok {
-        h.result ::= -Ok
+    if h.result is Good {
+        h.result ::= -Good
     }
     // …a conversion writes the place, which a parameter and a field of an
     // immutable value refuse.
@@ -78,7 +83,7 @@ fn places_that_cannot_be_assigned(p: Text, h: H) [] -> None {
     //~ error[fn-param-const:assigned]
     p ::=
     //~ error[struct-mut:immutable-field-assign]
-    h.result ::= Ok (Ok Int | Err Str) | Err Str
+    h.result ::= Good (Ok Int | Err Str) | Bad Str
 }
 
 fn a_keep_list_re_types_too(p: Mut Person) [] -> None => p: Mut {

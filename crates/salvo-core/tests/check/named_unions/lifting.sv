@@ -49,13 +49,12 @@ fn broken() -> Outcome<Int, Str> {
     return Failed "no"
 }
 
-//--- a_tagged_arm_takes_no_bare_value
-// A bare `Int` fits neither `Done Int` nor `Failed Int`: the tag says which.
+//--- two_tagged_arms_taking_a_bare_value_ask_for_the_tag
+// [union-lift] A bare `Int` fits both `Done Int` and `Failed Int`: the tag says which.
 type Outcome<T, E> = Done T | Failed E
 
 fn bare() -> Int {
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
+    //~ error[type-union:ambiguous-arm]
     let _r: Outcome<Int, Int> = 3
     return 1
 }

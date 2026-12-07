@@ -1,20 +1,23 @@
-// The tags for the result of a function that can fail: `Ok` marks the
-// success arm of a union and `Err` the failure arm. A function that can fail
-// returns `Ok T | Err E`, and its caller tells the arms apart with `is` or
-// `when`, as on any union.
+// The result of a function that can fail: [Result], whose `Ok` arm holds the
+// success and whose `Err` arm the failure. A function that can fail returns
+// `Result<T, E>`, written out as the set `Ok T | Err E` just as well, and its
+// caller tells the arms apart with `is` or `when`, as on any union.
 //
-// There is no `Result` type: the union *is* the result. Each arm keeps its
-// own payload type, so a result composes like any other union
-// (`Ok Int | Err Str | None` is a result that may also be absent), and a
-// caller may handle one arm and pass the rest on.
+// `Result<T, ...E>` is a named union with a row: `Result<Int, Str>` is
+// `Ok Int | Err Str`, `Result<Int, ParseError | HttpError>` has one `Err` arm
+// per member, and `Result<Int>` (no error type) is its `Ok` arm alone. `Err`
+// is marked with `?`, so `?:`, `?.` and `?>` take it out: `r ?: 0` is the
+// success or `0`, and `r ?: return _` hands the failure to the caller. A
+// result composes like any union (`Ok Int | Err Str | None` is a
+// `Result<Int, Str>?`).
 //
 // ```
 // fn parse_port(s: Str) [] -> Ok Int | Err Str => s {
 //     let n = parse_int(s)
 //     if n is None {
-//         return err("not a number: ${s}")
+//         return Err "not a number: ${s}"
 //     }
-//     return ok(n)
+//     return Ok(n)
 // }
 //
 // fn main() [use] -> None {
@@ -27,33 +30,35 @@
 // }
 // ```
 //
-// **A tag is earned, not assumed.** `Ok` and `Err` are qualifiers: an
-// `Ok Int` *is* an `Int`, tagged, and reads as one once narrowed. A plain
-// `Int` never becomes an `Ok Int` by itself; it gains the tag only through
-// [ok] or [Ok] (and [err] or [Err] for failures). That is what keeps the two
-// arms of `Ok Str | Err Str` apart even though both hold a string. At run
-// time the tags are erased: the union's own representation records which arm
-// a value is in.
+// **Narrowing reads the payload.** After `is Ok` the value is the one-arm
+// subset `Result.Ok Int`, which passes where an `Int` is wanted; the tag is
+// what keeps the arms of `Ok Str | Err Str` apart even though both hold a
+// string. At run time a result is one value of its union, its arm recorded
+// beside the payload.
 //
-// **Passing a failure on.** `?:` keeps every arm of a union but the last and
-// runs its right side otherwise, with `_` standing for the last arm, so with
-// the failure written last a function can unwrap the success and hand the
-// failure to its own caller in one line:
+// **Passing a failure on.** `?:` keeps every arm but `Err` and runs its right
+// side otherwise, with `_` standing for the `Err` arm, so a function can
+// unwrap the success and hand the failure to its own caller in one line:
 //
 // ```
 // fn parse_port(s: Str) [] -> Ok Int | Err Str => s {
 //     let n = parse_int(s)
 //     if n is None {
-//         return err("not a number: ${s}")
+//         return Err "not a number: ${s}"
 //     }
-//     return ok(n)
+//     return Ok(n)
 // }
 //
 // fn next_port(s: Str) [] -> Ok Int | Err Str => s {
-//     let p: Ok Int = parse_port(s) ?: return _
-//     return ok(p + 1)
+//     let p = parse_port(s) ?: return _
+//     return Ok(p + 1)
 // }
 // ```
+//
+// **The constructors.** `Ok x` and `Err e` apply the tags where the type is
+// known (a return, an annotated `let`, a branch of one); [ok], [Ok], [err]
+// and [Err] make a value claimed `Ok` or `Err`, which enters the arm of the
+// same tag wherever a `Result` is expected.
 //
 // **Every error, not the first.** A result stops at its first failure, and so
 // does `throw`. When a user should see every problem at once (each bad flag,
@@ -86,15 +91,18 @@
 //
 // For a failure that should leave several frames at once instead of being
 // returned from each, see [std.throw].
-// @compilerrules [qual-result-tags, mod-used-only]
+// @compilerrules [result-type, qual-result-tags, mod-used-only]
 
-// The success arm of a result union: `Ok T` is a `T` that a function
-// answered as its successful result. Made by [ok] or [Ok].
+// The success claim: `Ok T` is a `T` that a function answered as its
+// successful result, made by [ok] or [Ok]. A value carrying it enters the
+// `Ok` arm of a [Result]; on a union that is no `Result` (`Ok T | End |
+// Err E`) it is the claim that tells the arm apart.
 // @compilerrules [qual-constructive, qual-ctor-same-file, qual-erasure]
 // @compilerknown
 export provenance qualifier Ok<T> for T
-// The failure arm of a result union: `Err E` is an `E` that a function
-// answered as its failure. Made by [err] or [Err].
+// The failure claim: `Err E` is an `E` that a function answered as its
+// failure, made by [err] or [Err]. A value carrying it enters the `Err` arm
+// of a [Result].
 export provenance qualifier Err<T> for T
 
 // Tags a value as the success arm of a result union.
@@ -136,6 +144,32 @@ export fn Ok<T canbe linear>(value: T) [] -> +Ok T => !value {
 export fn Err<T canbe linear>(value: T) [] -> +Err T => !value {
     return value
 }
+
+// The result of a function that can fail: `Ok T` on success, or `Err E` for
+// each type `E` of the row on failure.
+//
+// `Result<Int, Str>` is the union `Ok Int | Err Str`, and that set written
+// out names it. `Err` is the `?` arm, so a `?:` takes it out. With two or
+// more error types the row is a free union, one `Err` arm per member
+// (`Result<Int, ParseError | HttpError>`); with none, `Result<Int>` is the
+// `Ok` arm alone. The result holds a linear value when its `T` or an error
+// type is linear.
+//
+// ```
+// fn half(n: Int) [] -> Result<Int, Str> {
+//     if n % 2 != 0 {
+//         return Err "odd: ${n}"
+//     }
+//     return Ok(n / 2)
+// }
+//
+// fn quarter(n: Int) [] -> Result<Int, Str> {
+//     let h = half(n) ?: return _                   // the Err goes back as it is
+//     return half(h)
+// }
+// ```
+// @compilerrules [result-type, result-bridge]
+export type Result<T canbe linear, ...E> = Ok T | ?Err ...E
 
 export fn eq<T, E>(a: Ok T | Err E, b: Ok T | Err E, ?eq: (T, T) -> Bool, ?eq: (E, E) -> Bool) -> Bool => a, b {
     return when {

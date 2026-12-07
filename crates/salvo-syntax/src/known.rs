@@ -50,6 +50,18 @@ pub const THROWN_QUALIFIER: &str = "Thrown";
 /// The success provenance qualifier.
 pub const OK_QUALIFIER: &str = "Ok";
 
+/// The failure provenance qualifier.
+pub const ERR_QUALIFIER: &str = "Err";
+
+/// [result-type] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
+pub const RESULT_TYPE: &str = "Result";
+
+/// [result-bridge] Whether `name` is a provenance qualifier that is also a tag of std's
+/// `Result`: a value carrying the claim enters the arm of the same tag.
+pub fn is_result_bridge_name(name: &str) -> bool {
+    name == OK_QUALIFIER || name == ERR_QUALIFIER
+}
+
 // ===== std.test =====
 
 /// [test-run] A test's failure, which the harness builds.

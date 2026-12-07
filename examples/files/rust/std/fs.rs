@@ -196,7 +196,7 @@ pub fn to_str(mut kind: crate::unions::Union7<&crate::std_fs::NotFound, &crate::
         let mut kind__7_ = match kind { crate::unions::Union7::U7(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::to_str((&kind__7_.error).as_ref());
     } else {
-        panic!("salvo: unhandled union arm at std.fs:204:5");
+        panic!("salvo: unhandled union arm at std.fs:205:5");
     };
 }
 

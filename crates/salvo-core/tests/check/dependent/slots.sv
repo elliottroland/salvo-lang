@@ -197,6 +197,6 @@ fn classify(k: Key) [] -> Ok Key | Err Key
 
 fn a_leaving_right_side_keeps_its_consumptions(k: Key, prize: Key) [] -> Key => !prize, !k {
     let r = classify(k)
-    let _hit: Ok Key = r ?: return prize
+    let _hit: Result.Ok Key = r ?: return prize
     return prize
 }

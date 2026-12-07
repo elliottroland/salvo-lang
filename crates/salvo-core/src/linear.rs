@@ -53,6 +53,22 @@ pub fn linear_opt_in_positions(symbols: &Symbols, name: &str) -> Vec<usize> {
             .filter_map(|(id, _)| t.generics.iter().position(|g| g.name == id.name))
             .collect();
     }
+    // [result-type] [union-row] A named union takes a linear argument where it says `canbe
+    // linear`, and at its row, which carries no written bound: the union is linear when an
+    // arm's payload is [linear-union-arm] (`Result<T canbe linear, ...E>`, whose `Err` may
+    // hold a `Checked<E>`).
+    if let Some(t) = symbols.type_aliases.get(name) {
+        let mut at: Vec<usize> = t
+            .generic_canbe
+            .iter()
+            .filter(|(_, q)| q.name.name == "linear")
+            .filter_map(|(id, _)| t.generics.iter().position(|g| g.name == id.name))
+            .collect();
+        if let Some(row) = &t.row {
+            at.extend(t.generics.iter().position(|g| g.name == row.name));
+        }
+        return at;
+    }
     Vec::new()
 }
 

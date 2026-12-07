@@ -641,7 +641,7 @@ final class Generator {
 
     private String replyPayload(OperationShape op) {
         String out = output(op).map(s -> structs.get(s.getId())).orElse("None");
-        return "Ok " + out + " | Err Checked<" + errorUnion() + ">";
+        return "Result<" + out + ", Checked<" + errorUnion() + ">>";
     }
 
     /** The answer to a streamed input without its length, in Salvo. */
@@ -864,7 +864,7 @@ final class Generator {
             out.append(comment("Gives up [value] without reading its " + field + ": the stream is closed and "
                     + "the other members are dropped. The discharger of [" + name + "] [linear-group].", ""));
             out.append("export fn close(value: ").append(name)
-                    .append(") [Streams] -> Ok None | Err Checked<StreamError> => !value {\n");
+                    .append(") [Streams] -> Result<None, Checked<StreamError>> => !value {\n");
             out.append("    return close(value.").append(field).append(")\n}\n");
         }
         return out.toString();

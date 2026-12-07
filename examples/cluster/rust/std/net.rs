@@ -2126,7 +2126,7 @@ impl MemTransport {
 impl crate::std_net::__Stateless_Transport_ for MemTransport {
     fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
         crate::scheduler::salvo_send_wire(self.net, crate::std_net::__Msg_MemNet_::Attach((at).clone(), sink), crate::std_net::__PROTO_MemNet_);
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn unlisten(&self, at: &crate::std_net::NodeEndpoint) {
         crate::scheduler::salvo_send_wire(self.net, crate::std_net::__Msg_MemNet_::Detach((at).clone()), crate::std_net::__PROTO_MemNet_);
@@ -2143,7 +2143,7 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
         };
         let mut sink__1_ = sink.unwrap();
         crate::scheduler::salvo_send_wire(sink__1_, crate::std_net::__Msg_Inbound_::ReceiveFrame((self.me).clone(), frame), crate::std_net::__PROTO_Inbound_);
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
+        return crate::unions::Union2::U1(());
     }
     fn local_endpoint(&self) -> crate::std_net::NodeEndpoint {
         return (self.me).clone();

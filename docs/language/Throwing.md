@@ -7,7 +7,8 @@ Kotlin, Python) leaves the function at once and unwinds to whoever catches
 it, so the code in between stays clean, but usually nothing in a signature
 says it can happen (Java's checked exceptions are the rare case that does).
 A **result value**
-(Rust's `Result`, Salvo's `Ok T | Err E`) is returned like any other value,
+(Rust's `Result`, Salvo's [`Result<T, E>`](../../lib/std/core/result.sv#type-result),
+the union `Ok T | Err E`) is returned like any other value,
 so the signature says it all, but every caller has to unwrap or forward it.
 
 Salvo's `throw` takes the control flow of an exception and the honesty of a
@@ -88,9 +89,11 @@ both.
 `if`. It is an expression of type `Ok T | Thrown M`, where `T` is the body's
 value type and `M` the message type.
 
-Both arms are qualified. `Ok` is the same tag
-[`std.core.result`](../../lib/std/core/result.sv#qualifier-ok) uses; `Err` is
-deliberately *not* reused, because a throw is not an error value.
+Both arms are qualified, with the provenance claims `Ok` and `Thrown`: the
+`Ok` is the claim [`std.core.result`](../../lib/std/core/result.sv#qualifier-ok)
+declares beside its `Result`, so on this union `is Ok` tests the claim, not
+`Result`'s tag. `Err` is deliberately *not* reused, because a throw is not an
+error value. (A `try` that gives a `Result` is planned.)
 
 ## Rules and caveats
 

@@ -2816,9 +2816,28 @@ pub fn converts_by_arms(a: &Ty, b: &Ty) -> bool {
     is_subtype(a, b) || (a.is_union_like() && a.value_arms().iter().all(|x| is_subtype(x, b)) && (!a.has_none_arm() || b.has_none_arm()))
 }
 
+/// [result-bridge] Whether `a` carries the provenance claim named like the `Result` tag `tag`.
+pub fn result_bridge_claim(a: &Ty, tag: &str) -> bool {
+    let base = a.strip_quals();
+    salvo_syntax::known::is_result_bridge_name(tag) && (!base.is_union_like() || base.is_set()) && a.quals().iter().any(|q| q.name == tag && q.args.is_empty())
+}
+
+/// [result-bridge] `a` without the claim `tag`: the payload the `Result` arm holds.
+/// A one-arm subset left (`Ok(v)` of a `v` narrowed to `Result.Ok Int`) is its payload, as
+/// it is at run time [union-unwrap].
+pub fn without_bridge_claim(a: &Ty, tag: &str) -> Ty {
+    let rest = a.clone().remove_quals(&std::iter::once(tag.to_string()).collect());
+    if rest.is_one_arm_subset() { rest.untag().clone() } else { rest }
+}
+
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
+    }
+    // [result-bridge] Rule 3: a value of std's `Result` is no value of a legacy provenance set
+    // or claim, whose `Ok` and `Err` are claims (`result-bridge:into-legacy`).
+    if result_into_legacy(a, b) {
+        return false;
     }
     // [option-arms] [union-nominal] Two `Option`s compare by their payloads: equality reads them as
     // the flat optional they erase to, so `P1?` and `P2?` of two unions with the same arms are equal
@@ -2873,6 +2892,13 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                     }
                 }
             }
+        }
+    }
+    // [result-bridge] `ok(r)` of a value that is itself a union (a `Result` in a `Result`)
+    // enters the `Ok` arm whose payload takes it, before a claimed group drops its claim.
+    if let (Ty::Qualified { .. }, Ty::Union(arms)) = (a, b.union_view()) {
+        if arms.iter().any(|arm| matches!(arm, Ty::Tagged { tag, payload } if result_bridge_claim(a, tag) && payload_fits(&without_bridge_claim(a, tag), payload))) {
+            return true;
         }
     }
     match (a.union_view(), b.union_view()) {
@@ -2948,6 +2974,10 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
+        // [result-bridge] A value carrying the `Ok` or `Err` claim (`ok(x)`) fits the arm of
+        // std's `Result` of the same tag, as its payload: the claim is erased, so the value is
+        // the payload at run time.
+        (Ty::Qualified { .. }, Ty::Tagged { tag, payload }) if result_bridge_claim(a, tag) => payload_fits(&without_bridge_claim(a, tag), payload),
         // [union-tag-type] A tag is its own type: it fits the same tag over a
         // payload that fits, and no other tag.
         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && payload_fits(pa, pb),
@@ -5370,4 +5400,39 @@ pub fn narrowed_into_payload(stored: &Ty, logical: &Ty) -> bool {
             l @ Ty::Subset { .. } => !l.is_option() && ceiling(l) != ceiling(stored),
             _ => false,
         }
+}
+
+/// [result-bridge] Whether a value of `ty` holds an arm tagged like a provenance qualifier
+/// (std's `Result`, or a union one of whose arms is one): there `Ok` and `Err` name tags.
+pub fn reads_result_tags(ty: &Ty) -> bool {
+    // A value claimed `Ok` (a `try`'s `Ok (…) | Thrown M`) is a legacy claim over whatever it holds.
+    if ty.quals().iter().any(|q| salvo_syntax::known::is_result_bridge_name(&q.name)) {
+        return false;
+    }
+    let bare = ty.strip_quals();
+    let bare = bare.option_payload().unwrap_or(bare);
+    if let Ty::Subset { ceiling, .. } = bare.strip_quals() {
+        return ceiling.info.arms.iter().any(|a| !a.auto_tagged && salvo_syntax::known::is_result_bridge_name(&a.tag));
+    }
+    match bare.strip_quals().union_view() {
+        Ty::Union(arms) => arms.iter().any(reads_result_tags),
+        _ => false,
+    }
+}
+
+/// [result-bridge] Whether `ty` is a legacy provenance set or claim: a structural union with an
+/// arm claimed `Ok` or `Err`, or a lone `Ok T` / `Err E`, where a `Result` value cannot go.
+pub fn legacy_result_claims(ty: &Ty) -> bool {
+    if let Ty::Qualified { quals, base } = ty {
+        return quals.iter().any(|q| q.args.is_empty() && salvo_syntax::known::is_result_bridge_name(&q.name)) || legacy_result_claims(base);
+    }
+    match ty.union_view() {
+        Ty::Union(arms) if !ty.is_set() => arms.iter().any(legacy_result_claims),
+        _ => false,
+    }
+}
+
+/// [result-bridge] A value of std's `Result` where a legacy provenance set is expected (rule 3).
+pub fn result_into_legacy(value: &Ty, expected: &Ty) -> bool {
+    reads_result_tags(value) && !reads_result_tags(expected) && legacy_result_claims(expected)
 }

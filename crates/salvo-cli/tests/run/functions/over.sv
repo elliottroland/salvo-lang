@@ -294,11 +294,11 @@ type AnyPQInt = Mut P | Mut Q | Int
 // block runs once, for the cells no alternative claims.
 linear struct Lines { name: Str }
 
-fn close_or(l: Ok Lines) [use] -> None => !l {
+fn close_or(l: Result.Ok Lines) [use] -> None => !l {
     use StdConsole()
     println("closed ${l.name}")
 }
-fn close_or(e: Err Str) [use] -> None {
+fn close_or(e: Result.Err Str) [use] -> None {
     use StdConsole()
     println("kept ${e}")
 }

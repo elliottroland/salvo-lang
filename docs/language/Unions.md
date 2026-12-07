@@ -221,8 +221,10 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 ```
 
 - **Lifting.** Where the position names its type (an annotated `let`, a return, a field) a value that is
-  no union enters the most specific arm that takes it. An arm with a tag (`Done Int`) takes only a
-  value that carries the tag (`Done 3`), so `let r: Outcome<Int, Int> = 3` is an error asking for it.
+  no union enters the most specific arm that takes it. An arm with a tag (`Done Int`) takes a value
+  that carries the tag (`Done 3`), and a bare value that fits its payload when no other arm takes it as
+  well: `return n` for `-> Result<Int, Str>` is `Ok n`, and `return "odd"` is `Err "odd"`. Where two
+  arms take it alike, `let r: Outcome<Int, Int> = 3` is an error asking for the tag.
 - **Widening.** A subset of a union passes anywhere a wider subset, or the whole union, is expected: a
   call, an assignment, a return. A `::` there does nothing and is not an error. What does not widen by
   itself is a value somebody may write through: under `Mut`, and a union of `Mut` or borrowed arms, which

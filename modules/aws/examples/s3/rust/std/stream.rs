@@ -484,7 +484,8 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
     let mut data: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.read_bytes(s, n);
     if matches!(data, crate::unions::Union2::U2(_)) {
         let mut data__4_ = match data { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union3::U3(data__4_);
+        let mut failed: crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> = data__4_;
+        return crate::unions::Union3::U3(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(failed));
     };
     let mut data__5_ = match &data { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut bytes = data__5_;
@@ -527,7 +528,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.stream:790:34")
+                panic!("salvo: unreachable at std.stream:791:34")
             }
         });
         j = i32::wrapping_sub(j, 1i32);
@@ -539,7 +540,8 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
     let mut r: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.read_bytes(s, width);
     if matches!(r, crate::unions::Union2::U2(_)) {
         let mut r__1_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union3::U3(r__1_);
+        let mut failed: crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> = r__1_;
+        return crate::unions::Union3::U3(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(failed));
     };
     let mut r__2_ = match &r { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut data = r__2_;
@@ -555,7 +557,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
             let mut __pick2__3_ = __pick2_.unwrap();
             __pick2__3_
         } else {
-            panic!("salvo: unreachable at std.stream:809:48")
+            panic!("salvo: unreachable at std.stream:811:48")
         }
     }) as i32)) as i64);
     if (first >= 128i64) {
@@ -573,7 +575,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                 let mut __pick3__4_ = __pick3_.unwrap();
                 __pick3__4_
             } else {
-                panic!("salvo: unreachable at std.stream:816:55")
+                panic!("salvo: unreachable at std.stream:818:55")
             }
         }) as i32)) as i64));
         i = i32::wrapping_add(i, 1i32);

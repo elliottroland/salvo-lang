@@ -4,8 +4,9 @@
 // rewrites the case with the change.
 
 //--- bare_value_into_a_tagged_union
-// [qual-arm-infer] A bare value is not given an arm at a call argument, an
-// annotated `let` or a typed-local assignment.
+// [union-lift] `Ok Int | Err Str` is std's `Result<Int, Str>`: a bare value lifts
+// into the one arm whose payload takes it at an annotated `let` and a
+// typed-local assignment, and a call argument says where it lifts.
 fn takes_r(r: Ok Int | Err Str) [] -> Int { return 1 }
 
 fn at_a_call() [] -> Int {
@@ -13,15 +14,13 @@ fn at_a_call() [] -> Int {
     return takes_r(3)
 }
 
-fn at_a_let_and_an_assignment() [] -> None {
-    //~ error[var-let-infer:annotation-mismatch]
+fn lifts_at_a_let_and_an_assignment() [] -> None {
     let _r: Ok Int | Err Str = 3
     let _s: Ok Int | Err Str = err("x")
-    //~ error[var-no-widen:assign-mismatch]
     _s = 4
-    //~ type[Ok Int | Err Str]
+    //~ type[Result<Int, Str>]
     type?(_r)
-    //~ type[Ok Int | Err Str]
+    //~ type[Result<Int, Str>]
     type?(_s)
 }
 

@@ -48,14 +48,13 @@ fn claim(s: Str) [] -> None => !s {
     let _e: Either = Right s
 }
 
-//--- no_arm_accepts_a_value_with_neither_claim
+//--- a_value_with_both_claims_asks_for_the_tag
 qualifier P for Str
 qualifier Q for Str
 type Which = Pp P Str | Qq Q Str
 
-fn neither(s: P Q Str) [] -> None {
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
+fn both(s: P Q Str) [] -> None {
+    //~ error[type-union:ambiguous-arm]
     let _u: Which = s
 }
 

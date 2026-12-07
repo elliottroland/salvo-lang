@@ -186,7 +186,7 @@ fn main() [use] {
 // reaches the code after the `when` (any-fall-through-path rule), while a
 // consuming arm that always exits contributes nothing.
 // `Ok`/`Err` and their constructors come from `std.core.result`.
-fn consume(v: Ok Str) -> None => !v {
+fn consume(v: Result.Ok Str) -> None => !v {
 }
 
 fn main() [use] {
@@ -206,7 +206,7 @@ fn main() [use] {
 
 //--- when_arm_that_consumes_and_exits_contributes_nothing
 // The consuming arm always exits -> usable after the `when`.
-fn consume(v: Ok Str) -> None => !v {
+fn consume(v: Result.Ok Str) -> None => !v {
 }
 
 fn main() [use] {

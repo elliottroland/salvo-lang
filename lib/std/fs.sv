@@ -71,7 +71,8 @@
 //     expect(wrote is Ok, "wrote the file")
 //     let back = read_to_str(path("data/a.txt"))
 //     if back is Ok {
-//         expect_eq(back, "hello")
+//         let text: Str = back
+//         expect_eq(text, "hello")
 //     } else {
 //         ignore(back)
 //         throw(Failure { message: "read failed" })

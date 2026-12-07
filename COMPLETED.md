@@ -164,6 +164,41 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-16 — std's `Result` becomes a named union, with bridges from the old provenance forms (NAMED_UNIONS_BUILD.md package N9a; [result-type] [result-bridge] [union-lift] [union-tag-apply])
+
+**What was built.** `lib/std/core/result.sv` declares `type Result<T canbe linear, ...E> = Ok T | ?Err ...E` (its docs
+rewritten), and a written `Ok T | Err E` reads as it (`Checker::provenance_tags`, `types::reads_result_tags`,
+`ceiling::declares_tags`; `locate` prefers a holder whose arms are tags, so std's three-arm legacy sets stay claim sets). The old
+provenance forms keep working beside it through five bridge rules ([result-bridge], transitional until N9d/N10b): a value carrying the
+`Ok`/`Err` claim (`ok(x)`, `Ok(x)`) enters the arm of the same tag as its payload (`types::result_bridge_claim`); `is Ok`/`is Err` on a
+`Result` are tag tests (`parse_check`; an `over` part reads its position's way, per position); a `Result` where a legacy set or a lone
+claim is expected is `result-bridge:into-legacy` (this closed a wrong-code `return r` that `modules/aws/check.sh` caught); `?:` and
+`?.` take the marked `Err`; a claim operation naming `Ok`/`Err` on a `Result` is `result-bridge:claim-op`. `Err _` passes a payload
+straight on; `when`/`if` branch tag applications take the expected type (closes the 0cz item); a row widened at a call argument now says
+`::`, not `over`; host factories are named by tag; the aws generator emits `Result<…>` (`ddb`/`s3`/`sqs.sv` and the host project
+regenerated, new `modules/aws/salvo/platform/std/core/result.sv.{kt,rs}`). **The lift into `Result`** (user decision 6 and Q4, answered
+by the orchestrator mid-package): a bare value lifts into the one tagged arm whose payload takes it, by the most-specific rule, at a
+return, an annotated `let`, a field and an assignment (`return n` for `-> Result<Int, Str>` is `Ok n`); two arms that take it alike
+(`Result<Int, Int>`) are one `type-union:ambiguous-arm` (`Checker::tagged_payload_arms`, `lifts_into_tagged_arm`). A call still follows
+the call-lift rule.
+
+**Tests.** Warm nextest 987/988 (265 s, 4m45 wall), the red test `run_data::every_program_runs` holding the same seven Rust programs
+(ROADMAP 0cp, owner N13a1); the run before it (320 s) also caught a stale `examples/files` tree and wiki, regenerated. `modules/aws/check.sh` passes after regenerating `examples/s3`. Check data `named_unions/result.sv`,
+`result_one_arm.sv`, `result_marked_arms.sv`, `result_bridge_lift.sv` (with the bare-value lift, its ambiguity, a field, an assignment
+and an arm beside an untagged arm), `result_bridge_tests.sv`, `result_bridge_refused.sv` (a call argument, a field and a lone `Err`
+added), `result_bridge_elvis.sv`, `result_bridge_claim_ops.sv`, `generic_ceiling.sv` (with a row taking a linear member),
+`over/subjects.sv#a_result_position_beside_a_legacy_position`; `lifting.sv`, `conversions/baseline.sv`, `arm_map.sv` rewritten for the
+lift; run data `named_unions/result_basics.sv` (2 programs). Many Result-bound test sites were rewritten to the tags. Two local reviews
+(round 1: the ambiguous lift reported twice, the `over` reading set for every position, misplaced message docs, missing refusal cases).
+
+**Deviations and what fell out.** (1) Std's `stream.sv` and `fs.sv` (and their tests) were rewritten where an `is Err` now narrows a
+`Result` (`let failed: Checked<StreamError> = data; return err(failed)`; `let text: Str = back` before `expect_eq`): the same break
+reaches user code that hands a narrowed `Result` arm to a legacy set. (2) Left (ROADMAP 0da): per-instance stamping of `Result`'s
+`eq`/`hash`/`cmp`/`to_str`; a tag application at a call argument getting no expected type; `r?.f` on a `Result` needing a written type
+(a question for the user); the `is` head's tag reading is one flag for the whole head. **Gotcha:** `coerce_repr` drops a tagged
+value's tag before the arm match ([union-unwrap]), so a rule about bare values there must look at the logical type, not the effective
+one: the first cut of the lift took `Broke 3` for a bare `3`.
+
 ### 2026-12-15 — Member tags, `when` and `over` through row arms; derived functions for unions with tags (NAMED_UNIONS_BUILD.md package N8c; [free-union] [union-row] [union-derive] [union-set])
 
 **What was built.** *One rule for free unions wherever they are held* (the user's fourteenth batch): any arm whose payload is a row

@@ -6,29 +6,35 @@
 // retype_statement.sv.
 
 //--- conversions_to_a_written_or_an_expected_type
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 struct Timeout {}
 
-fn read() [] -> Ok Int | Err Str { return ok(1) }
-fn both() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Good Int | Bad Str { return good(1) }
+fn both() [] -> Good Int | Bad Int { return good(1) }
 
-fn wide(x: Ok Int | Err Str | Timeout) [] -> Int { return 1 }
+fn wide(x: Good Int | Bad Str | Timeout) [] -> Int { return 1 }
 fn takes(n: Int) [] -> Int { return n }
 
-fn widens() [] -> Ok Int | Err Str | Timeout {
+fn widens() [] -> Good Int | Bad Str | Timeout {
     let r = read()
     // A typed `let`, a call argument, a typed local and a return.
-    let w: Ok Int | Err Str | Timeout = r ::
-    //~ type[Ok Int | Err Str | Timeout]
+    let w: Good Int | Bad Str | Timeout = r ::
+    //~ type[Good Int | Bad Str | Timeout]
     type?(w)
     let _t = wide(r ::) + wide(w)
     // The local reads as the value written, as after any assignment.
-    let _l: Ok Int | Err Str | Timeout = Timeout {}
+    let _l: Good Int | Bad Str | Timeout = Timeout {}
     _l = r ::
-    //~ type[Ok Int | Err Str]
+    //~ type[Good Int | Bad Str]
     type?(_l)
     // A written union type.
-    let _v = r :: Ok Int | Err Str | Timeout
-    //~ type[Ok Int | Err Str | Timeout]
+    let _v = r :: Good Int | Bad Str | Timeout
+    //~ type[Good Int | Bad Str | Timeout]
     type?(_v)
     return r ::
 }

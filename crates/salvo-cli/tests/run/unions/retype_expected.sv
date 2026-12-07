@@ -4,20 +4,26 @@
 // spells the core's conversion.
 
 //--- widen
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 struct Timeout {}
 
-fn read(n: Int) -> Ok Int | Err Str {
-    if n > 0 { return ok(n) }
-    return err("e${n}")
+fn read(n: Int) -> Good Int | Bad Str {
+    if n > 0 { return good(n) }
+    return bad("e${n}")
 }
 
-fn show(x: Ok Int | Err Str | Timeout) -> Str {
+fn show(x: Good Int | Bad Str | Timeout) -> Str {
     if x is Timeout { return "timeout" }
-    if x is Ok { return "ok ${x}" }
+    if x is Good { return "ok ${x}" }
     return "err ${x}"
 }
 
-fn wider(n: Int) -> Ok Int | Err Str | Timeout {
+fn wider(n: Int) -> Good Int | Bad Str | Timeout {
     return read(n) ::
 }
 
@@ -25,9 +31,9 @@ fn main() [use] -> None {
     use StdConsole
     println(show(read(1) ::))
     println(show(read(-2) ::))
-    let w: Ok Int | Err Str | Timeout = read(3) ::
+    let w: Good Int | Bad Str | Timeout = read(3) ::
     println(show(w))
-    let v = read(-4) :: Ok Int | Err Str | Timeout
+    let v = read(-4) :: Good Int | Bad Str | Timeout
     println(show(v))
     println(show(wider(5)))
 }

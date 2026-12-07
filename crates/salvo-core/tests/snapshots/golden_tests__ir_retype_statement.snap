@@ -8,6 +8,12 @@ struct Person canbe Mut wire {
   name: Str
 }
 
+fn bad@main<T canbe linear>(moved value: T) -> T {
+  obligation gain-params [value]
+  obligation release [value]
+  return !read value
+}
+
 struct H wire {
   result: (Int | Str) | Str
 }
@@ -16,7 +22,7 @@ fn read@main(lent p: Person@main) -> None {
 }
 
 fn nested@main() -> (Int | Str) | Str {
-  return make_union[(Int | Str) | Str]#1(call err@std.core.result<Str>("e"))
+  return make_union[(Int | Str) | Str]#1(call bad@main<Str>("e"))
 }
 
 fn main@main() -> None {

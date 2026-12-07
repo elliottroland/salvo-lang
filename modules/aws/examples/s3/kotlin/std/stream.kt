@@ -407,7 +407,8 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
     val data: salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>> = streams_.readBytes(s, n)
     if ((data is salvo.Union2.U2<*, *>)) {
         val data__4_: salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>> = ((data as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>)
-        return salvo.Union3.U3<T, End, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>>(data__4_)
+        val failed: salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>> = data__4_
+        return salvo.Union3.U3<T, End, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>>(salvo.std.core.result.err(failed))
     }
     val data__5_: salvo.platform.std.core.bytes.Bytes = ((data as salvo.Union2.U1<*, *>).value as salvo.platform.std.core.bytes.Bytes)
     val bytes: salvo.platform.std.core.bytes.Bytes = data__5_
@@ -452,7 +453,7 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:790:34")
+                    throw AssertionError("salvo: unreachable at std.stream:791:34")
                 }
             }
         })
@@ -466,7 +467,8 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): salvo.Union3<Long, En
     val r: salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>> = streams_.readBytes(s, width)
     if ((r is salvo.Union2.U2<*, *>)) {
         val r__1_: salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>> = ((r as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>)
-        return salvo.Union3.U3<Long, End, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>>(r__1_)
+        val failed: salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>> = r__1_
+        return salvo.Union3.U3<Long, End, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>>(salvo.std.core.result.err(failed))
     }
     val r__2_: salvo.platform.std.core.bytes.Bytes = ((r as salvo.Union2.U1<*, *>).value as salvo.platform.std.core.bytes.Bytes)
     val data: salvo.platform.std.core.bytes.Bytes = r__2_
@@ -484,7 +486,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): salvo.Union3<Long, En
                 __pick2__3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.stream:809:48")
+                throw AssertionError("salvo: unreachable at std.stream:811:48")
             }
         }
     }).toInt()).toLong()
@@ -505,7 +507,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): salvo.Union3<Long, En
                     __pick3__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:816:55")
+                    throw AssertionError("salvo: unreachable at std.stream:818:55")
                 }
             }
         }).toInt()).toLong())

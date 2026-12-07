@@ -1409,7 +1409,7 @@ export effect Ddb {
     // The GetItem operation returns a set of attributes for the item with the
     // given primary key. If there is no matching item, GetItem does not return
     // any data and there will be no Item element in the response.
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // Creates a new item, or replaces an old item with a new item. If an item
@@ -1419,27 +1419,27 @@ export effect Ddb {
     // specified primary key doesn't exist), or replace an existing item if it
     // has certain attribute values. You can return the item's attribute values
     // in the same operation, using the ReturnValues parameter.
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // Deletes a single item in a table by primary key. You can perform a
     // conditional delete operation that deletes the item if it exists, or if it
     // has an expected attribute value.
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // You must provide the name of the partition key attribute and a single
     // value for that attribute. Query returns all items with that partition key
     // value. Optionally, you can provide a sort key attribute and use a
     // comparison operator to refine the search results.
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // The CreateTable operation adds a new table to your account. In an Amazon
     // Web Services account, table names must be unique within each Region. That
     // is, you can have two tables with same name if you create the tables in
     // different Regions.
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // The DeleteTable operation deletes a table and all of its items. After a
@@ -1449,7 +1449,7 @@ export effect Ddb {
     // DynamoDB returns a ResourceInUseException. If the specified table does
     // not exist, DynamoDB returns a ResourceNotFoundException. If table is
     // already in the DELETING state, no error is returned.
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 }
 
@@ -1468,32 +1468,32 @@ export handler FakeDdb() for Ddb, DdbCalls {
         recorded: Mut List<Str> = Mut List()
     }
 
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("get_item")
         reply.send(ok(GetItemOutput {}))
     }
 
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("put_item")
         reply.send(ok(PutItemOutput {}))
     }
 
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_item")
         reply.send(ok(DeleteItemOutput {}))
     }
 
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("query")
         reply.send(err(checked<DdbFailure>(AwsError { code: "NotStubbed", message: "FakeDdb cannot answer query" })))
     }
 
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("create_table")
         reply.send(ok(CreateTableOutput {}))
     }
 
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_table")
         reply.send(ok(DeleteTableOutput {}))
     }

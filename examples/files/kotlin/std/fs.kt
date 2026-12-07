@@ -123,7 +123,7 @@ fun toStr(kind: salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADire
             return salvo.std.stream.toStr(kind__7_.error)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:204:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:205:5"))
         }
     }
 }

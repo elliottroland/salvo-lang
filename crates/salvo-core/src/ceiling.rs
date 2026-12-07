@@ -143,6 +143,12 @@ enum Lead {
     Fresh,
 }
 
+/// [result-bridge] Whether a declaration is new-style by what it writes: a row parameter or a
+/// `?`-marked arm. A provenance qualifier's name leading an arm there is a tag it declares.
+pub fn declares_tags(t: &TypeDecl) -> bool {
+    t.row.is_some() || matches!(&t.alias, Some(Type::Marked { .. })) || matches!(&t.alias, Some(Type::Union { arms, .. }) if arms.iter().any(|a| matches!(a, Type::Marked { .. })))
+}
+
 fn lead_of(q: &TypeRef, scope: &ModuleScope<'_>) -> Lead {
     lead_by(q, |n| scope.qualifiers.get(n).map(|decls| decls.iter().all(|d| d.subject == QualSubject::Provenance)))
 }
@@ -207,7 +213,11 @@ pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
         for item in &unit.ast.items {
             let Item::Type(t) = item else { continue };
             let Some(alias) = t.alias.as_ref() else { continue };
-            let lead = |q: &TypeRef| lead_by(q, |n| qualifiers.get(n).copied());
+            let tagged = declares_tags(t);
+            let lead = |q: &TypeRef| match lead_by(q, |n| qualifiers.get(n).copied()) {
+                Lead::Provenance if tagged => Lead::Fresh,
+                other => other,
+            };
             let single = |ty: &Type| matches!(split_lead(marked(ty).0).0, Some(q) if matches!(lead(q), Lead::Fresh));
             let nodes: Vec<&'p Type> = match alias {
                 Type::Union { arms, .. } => arms.iter().collect(),
@@ -457,12 +467,16 @@ fn build_arms<'p>(
         payload: Type,
     }
     let mut raws: Vec<Raw<'p>> = Vec::new();
+    let tagged = declares_tags(t);
     for node in nodes {
         let (inner, is_marked) = marked(node);
         let (lead, payload) = split_lead(inner);
         let (written, fresh) = match lead {
             Some(q) => match lead_of(q, scope) {
                 Lead::Fresh => (Some(q.name.name.clone()), true),
+                // [result-bridge] A provenance qualifier's name leading an arm of a declaration
+                // that declares tags (a row or a `?` arm) is that tag: std's `Result`.
+                Lead::Provenance if tagged => (Some(q.name.name.clone()), true),
                 // A provenance name is a claim in an old declaration; its tag for lookups.
                 Lead::Provenance => (Some(q.name.name.clone()), false),
                 Lead::Known => (None, false),
@@ -839,6 +853,12 @@ impl<'p> UnionTable<'p> {
             if holds {
                 found.push((d, used));
             }
+        }
+        // [result-bridge] An old declaration whose arms a provenance name leads holds them as
+        // claims (`Received = Ok Packet | End | Err …`): where a union declares those names as
+        // tags (std's `Result`), the written set is that union's.
+        if found.iter().any(|(d, _)| d.new_style) {
+            found.retain(|(d, used)| d.new_style || !used.iter().any(|&i| !d.arms[i].declared && !d.arms[i].auto_tagged));
         }
         Some(Held::By(found))
     }

@@ -261,7 +261,8 @@ pub struct Factories {
 }
 
 /// [platform-factory] The snake-case name of a factory for a runtime arm of
-/// type `ty`: a qualified arm by its qualifier (`Ok Int` → `ok`), a struct or
+/// type `ty`: a qualified arm by its qualifier (`Ok Int` → `ok`), a tagged arm by its
+/// tag, a struct or
 /// a named union by its name (`NotFound` → `not_found`), a base type by its
 /// own (`Str` → `str`, `List<T>` → `list`). `None` for an arm with no name.
 pub fn factory_name(ty: &crate::types::Ty) -> Option<String> {
@@ -277,6 +278,8 @@ pub fn factory_name(ty: &crate::types::Ty) -> Option<String> {
             let name = crate::typekey::plain(name);
             Some(snake(name.rsplit('.').next().unwrap_or(name)))
         }
+        // [union-tag-type] A tagged arm by its tag (`Err Problem` of a `Result` → `err`).
+        Ty::Tagged { tag, .. } => Some(snake(tag)),
         Ty::Tuple(_) => Some("tuple".to_string()),
         Ty::Array(_) => Some("array".to_string()),
         Ty::Lit(l) => Some(snake(l.base())),

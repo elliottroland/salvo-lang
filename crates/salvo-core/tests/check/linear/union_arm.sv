@@ -83,12 +83,12 @@ fn an_arm_that_leaves_without_reading_still_owes(flag: Bool, n: Str) -> Int
 }
 
 // The same through a `?:`, whose right side holds what the pick left.
-fn open_rev(flag: Bool, n: Str) -> Err Str | Ok Lines
+fn open_rev(flag: Bool, n: Str) -> Ok Str | Err Lines
 => !n {
     if flag {
-        return ok(open_lines(n))
+        return err(open_lines(n))
     }
-    return err("empty")
+    return ok("empty")
 }
 
 fn a_pick_that_leaves_on_the_linear_arm_leaks(flag: Bool, n: Str) -> Str

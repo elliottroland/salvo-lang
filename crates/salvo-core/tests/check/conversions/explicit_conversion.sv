@@ -11,13 +11,19 @@
 // `(A | B)?` is its `Some`); an interpolation runs per arm.
 
 //--- widening_at_a_call
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 struct A { n: Int }
 struct B { s: Str }
 struct C {}
 
 fn wide(v: A | B | C) [] -> Int { return 1 }
 fn maybe(v: (A | B)?) [] -> Int { return 2 }
-fn grouped(v: Ok (A | B) | Err Str) [] -> Int { return 3 }
+fn grouped(v: Good (A | B) | Bad Str) [] -> Int { return 3 }
 fn pick(v: A | B | C) [] -> Int { return 4 }
 fn pick(v: Str) [] -> Int { return 5 }
 // Per-arm candidates do not make the widening a dispatch.
@@ -25,7 +31,7 @@ fn spread(v: A | B | C) [] -> Int { return 6 }
 fn spread(v: A) [] -> Int { return 7 }
 fn spread(v: B) [] -> Int { return 8 }
 
-fn calls(u: A | B, o: Ok A | Ok B | Err Str) [] -> Int {
+fn calls(u: A | B, o: Good A | Good B | Bad Str) [] -> Int {
     // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
     let _w = wide(u)
     // Into its `Option` it is lifted into `Some`: no `::`.
@@ -39,7 +45,7 @@ fn calls(u: A | B, o: Ok A | Ok B | Err Str) [] -> Int {
 
 // Arms merged and added at once, and a written type that is not the
 // parameter's, are changes too; so is a call through a fn value.
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Good Int | Bad Int { return good(1) }
 fn either(v: Int | Str) [] -> Int { return 9 }
 fn takes(n: Int) [] -> Int { return n }
 
@@ -48,7 +54,7 @@ fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
     let _e = either(read())
     let _a = wide(u :: A | B)
     //~ error[type-union:no-whole]
-    let _t = takes(read() :: Ok Int | Err Int)
+    let _t = takes(read() :: Good Int | Bad Int)
     let _f = f(u)
     return either(read() ::) + wide(u :: A | B | C) + f(u ::)
 }
@@ -158,7 +164,13 @@ fn pair() [] -> (A | B, Int) { return (A { n: 1 }, 3) }
 type AnyABC = A | B | C
 
 //--- a_union_into_a_non_union
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+// Two provenance claims of this file: std's `Ok Int | Err Str` is `Result<Int, Str>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+fn read() [] -> Good Int | Bad Int { return good(1) }
 fn takes(n: Int) [] -> Int { return n }
 
 fn argument() [] -> Int {
@@ -178,7 +190,7 @@ fn argument() [] -> Int {
 }
 
 // An interpolation runs `to_str` per arm; an explicit call needs `over`.
-fn texts(u: Ok Int | Err Int) [] -> Str {
+fn texts(u: Good Int | Bad Int) [] -> Str {
     let a = "${u}"
     //~ error[type-union:no-whole]
     let _b = to_str(u)
