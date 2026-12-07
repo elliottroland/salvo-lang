@@ -14,9 +14,9 @@ import aws
 
 // QueueAttributeName, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type QueueAttributeName = (
     "All"
     | "Policy"
@@ -45,9 +45,9 @@ export type QueueAttributeName = (
 
 // MessageSystemAttributeName, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type MessageSystemAttributeName = (
     "All"
     | "SenderId"

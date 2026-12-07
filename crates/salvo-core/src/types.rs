@@ -2971,7 +2971,13 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // Str`, every tag dropped).
         (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
         // A non-union is a subtype of a union when it fits some arm.
-        (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
+        // [literal-other] A value of the literals' base is in the open arm `Other` of a union of
+        // literals, which tells it from the listed literals by value. (A written literal the union
+        // does not list is refused where it is written, `literal_refusal`.)
+        (_, Ty::Union(arms)) => {
+            arms.iter().any(|arm| is_subtype(a, arm))
+                || crate::literal::open_arm(&arms.iter().collect::<Vec<_>>()).is_some_and(|p| is_subtype(a, p))
+        }
         // [union-tag-type] A tag is its own type: it fits the same tag over a
         // payload that fits, and no other tag.
         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && payload_fits(pa, pb),

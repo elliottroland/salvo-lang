@@ -5841,6 +5841,10 @@ messages! {
     literal_qualified_not_a_union = "literal-qualified:not-a-union" (name: &str) => format!(
         "`{name}` names no union of literals, so `{name}.` cannot name one of its literals"
     );
+    /// [literal-other] `Other "A"` where the union lists `"A"`.
+    literal_other_listed = "literal-other:listed" (lit: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
+        "`{lit}` is one of the values `{want}` lists, so a value of it is that listed arm and never `Other`: write `{lit}`"
+    );
     /// [union-tag-apply] A tag of a generic union applied where nothing fixes
     /// the union's other arguments (`let r = Ok 3`).
     union_tag_apply_no_expected = "union-tag-apply:no-expected" (tag: &str, union: &str) => format!(

@@ -303,19 +303,6 @@ fn provenance_arm_is_inferred_from_a_bare_value() {
         ambig.contains(&"type-union:ambiguous-arm") && !ambig.contains(&"type-union:no-arm"),
         "a bare value matching two provenance arms is refused as ambiguous: {ambig:?}"
     );
-
-    // [qual-arm-infer] Not for a literal union with an open provenance arm: a
-    // plain value must be wrapped explicitly with the open constructor.
-    let open = errors(
-        "provenance qualifier Other<T> for T\n\
-         fn other<T>(v: T) [] -> +Other T => !v {\n    return v\n}\n\
-         type Class = \"A\" | \"B\" | Other Str\n\
-         fn f(s: Str) -> Class => s {\n    return s\n}\n",
-    );
-    assert!(
-        !open.is_empty(),
-        "a plain value is not auto-wrapped into an open literal-union arm: {open:?}"
-    );
 }
 
 /// [diag-id] The ids of the errors of `src` checked over **std's own**

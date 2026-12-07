@@ -68,6 +68,11 @@ pub const NEXT_GROUP: &str = "Next";
 /// [iter-mint] The group a `for` mints an iterator through (`iter`).
 pub const ITER_GROUP: &str = "Iter";
 
+// ===== literal unions =====
+
+/// [literal-other] The tag of the open arm of a union of literals: `Other Str` in `"A" | "B" | Other Str`.
+pub const OTHER_TAG: &str = "Other";
+
 // ===== std.core.option =====
 
 /// [option-arms] `T?`: the union `Some T | ?None` every optional type is.

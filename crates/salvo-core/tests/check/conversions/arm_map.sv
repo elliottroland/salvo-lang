@@ -91,18 +91,19 @@ fn unknown(s: Str | Int) [] -> None {
 
 type StrOrInt = Str | Int
 
-//--- one_runtime_arm_into_two
-// [type-literal] `Other Str` shares the literals' runtime arm in `"a" |
-// Other Str` but has one of its own in `"a" | Other Str | Valid Str`: a value
-// does not say which arm it enters.
-fn src(b: Bool) [] -> "a" | Other Str {
+//--- the_open_arm_shares_the_literals_runtime_arm
+// [type-literal] [literal-other] The open arm `Other Str` shares the literals'
+// runtime arm in `"a" | Other Str` and in `"a" | Other Str | Valid Str`, where
+// the tagged `Valid Str` has one of its own: a value of the first enters the
+// second's literal arm, classified there by value.
+type Open = "a" | Other Str
+type Wider = "a" | Other Str | Valid Str
+
+fn src(b: Bool) [] -> Open {
     if b { return "a" }
-    return other("zzz")
+    return Other "zzz"
 }
 
-fn split() [] -> None {
-    //~ error[union-arm-entry:split]
-    let _u: "a" | Other Str | Valid Str = src(true)
+fn widen() [] -> None {
+    let _u: Wider = src(true)
 }
-
-provenance qualifier Valid<T> for T

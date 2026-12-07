@@ -64,18 +64,6 @@ fn classify(n: Int) -> Good Int | Bad Str {
 // ("no arm … accepts a value of type `Int`", when two do) beside the return
 // mismatch.
 
-// [qual-arm-infer] Not for a literal union with an open provenance arm: a
-// plain value must be wrapped explicitly with the open constructor. Over
-// std's own `Other`. (Reported twice, the narrowing advice and the return
-// mismatch, as `type-union:no-arm` is — ROADMAP §0ar.)
-type Class = "A" | "B" | Other Str
-
-fn open_arm(s: Str) -> Class => !s {
-    //~ error[type-literal:needs-narrowing]
-    //~ error[fn-syntax:return-mismatch]
-    return s
-}
-
 // [deduce-conditional] A `-> list is NonEmpty` fn returns Bool; its body
 // must prove the claim on the `true` path. Over std's own `NonEmpty`.
 fn non_empty<T>(list: List<T>) -> list is NonEmpty => list {

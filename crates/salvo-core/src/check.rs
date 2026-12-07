@@ -6912,7 +6912,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // factory of the base, unchecked since any value is admitted.
                 Some(j) => (
                     Some(crate::abi::snake(lits[0].base())),
-                    crate::literal::collapse_ty(j).strip_quals().clone(),
+                    crate::literal::collapse_ty(crate::literal::open_payload(j).unwrap_or(j)).strip_quals().clone(),
                     None,
                 ),
                 None => (
@@ -7066,7 +7066,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let rt = group
                         .iter()
                         .find(|i| crate::literal::arm_lit(values[**i]).is_none())
-                        .map(|i| crate::literal::collapse_ty(values[*i]))
+                        .map(|i| {
+                            // [literal-other] The open arm joined with its literals is its payload.
+                            let v = values[*i];
+                            crate::literal::collapse_ty(if group.len() > 1 { crate::literal::open_payload(v).unwrap_or(v) } else { v })
+                        })
                         .unwrap_or_else(|| crate::literal::collapse_ty(values[group[0]]));
                     runtime_tys.push(rt);
                     let lits: Vec<salvo_syntax::ast::TypeLit> = group
@@ -7078,7 +7082,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // An open arm (`"A" | Other Str`): anything of the base
                         // is admitted, so only its own claims are checked.
                         Some(j) => {
-                            let arm = values[*j].clone();
+                            let arm = crate::literal::open_payload(values[*j]).unwrap_or(values[*j]).clone();
                             self.boundary_plan(&arm, what, span, visiting)
                         }
                         None if !lits.is_empty() => Some(C::OneOf(lits)),
@@ -32172,14 +32176,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [union-lift] The tagged arms whose payload takes a bare `value`, by index into `arms`:
-    /// a value that is no union, set or tagged value, where no arm takes it as it is and no arm
-    /// is a literal (the literal union's open arm is entered only by its tag [type-literal]).
+    /// a value that is no union, set or tagged value, where no arm takes it as it is. Beside a
+    /// literal arm only the open arm `Other` takes one: a value of its base, classified by value
+    /// [literal-other]; any other union with a literal arm is entered by narrowing [type-literal].
     /// Of several, the most specific is the one [union-arm-entry]; several equally specific
     /// are all returned, the ambiguity the tag resolves.
     fn tagged_payload_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
         let bare = value.strip_quals();
         if bare.is_set() || bare.is_union_like() || matches!(bare, Ty::Tagged { .. } | Ty::Unknown | Ty::Never) {
             return Vec::new();
+        }
+        // [literal-other] A plain value of the literals' base enters the open arm `Other`.
+        if let Some(payload) = crate::literal::open_arm(arms).filter(|p| is_subtype(value, p)) {
+            if !arms.iter().any(|arm| is_subtype(value, arm)) {
+                return arms.iter().position(|a| crate::literal::open_payload(a) == Some(payload)).into_iter().collect();
+            }
         }
         if arms.iter().any(|arm| crate::literal::mentions_lit(arm) || is_subtype(value, arm)) {
             return Vec::new();
@@ -32230,12 +32241,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if arms.iter().any(|arm| is_subtype(value, arm)) {
             return Vec::new();
         }
-        // [qual-arm-infer] A *literal* union with an open provenance arm
-        // (`"A" | "B" | Other Str`) is the deliberate escape-hatch shape: a
-        // plain `Str` must be narrowed to a listed literal or wrapped
-        // *explicitly* with `other(…)` [type-literal], never auto-wrapped
-        // into the open arm. So inference does not fire when any arm is a
-        // literal type.
+        // [qual-arm-infer] A union with a literal arm is never inferred into: a
+        // plain value must be narrowed to a listed literal or name its arm
+        // [type-literal].
         if arms.iter().any(|arm| crate::literal::mentions_lit(arm)) {
             return Vec::new();
         }
@@ -34432,6 +34440,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => None,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
+        // [literal-other] `Other "A"`, where the union lists `"A"`: the value is classified by what
+        // it is, so it would be the `"A"` arm and not `Other`.
+        // With no union expected, any union of literals in scope that lists it is where the value
+        // would be that arm.
+        if tag.name == salvo_syntax::known::OTHER_TAG {
+            if let Some(lit) = expr_literal(payload) {
+                let listed_by = match expected.filter(|e| !e.is_unknown()) {
+                    Some(e) => adopt_literal(Some(e), lit.clone()).map(|_| e.to_string()),
+                    None => self.unions.and_then(|u| {
+                        let writer = crate::ceiling::Writer { module: self.writer_module() };
+                        u.open_unions_listing(self.scope, &writer, &lit).into_iter().next()
+                    }),
+                };
+                if let Some(union) = listed_by {
+                    self.error(payload.span(), messages::literal_other_listed(&lit, &union));
+                }
+            }
+        }
         // [tag-optional-payload] A payload the check already lifted into its optional (`Held 3`
         // for `Held (Int?)`) is that optional: the tag's conversion does not lift it again.
         let lifted = matches!(self.out.converts.get(&self.key(payload.span())).and_then(|c| c.steps.last()), Some(ConvertStep::WrapOption { .. }));
@@ -44531,8 +44557,9 @@ pub(crate) fn most_specific_arm(arms: &[&Ty], cands: &[usize]) -> Result<usize, 
 /// [type-literal] Why a value of type [got] does not fit the union of literals
 /// [want], when that is the reason: a literal it does not list (a typo, most
 /// often), or a plain value of the literals' base, which must be narrowed to
-/// one of them first — or, where the union has an open arm, wrapped with
-/// `other(…)`. `None` when the mismatch is something else.
+/// one of them first. A union with the open arm (`Other Str`) takes a plain
+/// value of its base [literal-other], so only a written literal is refused
+/// there. `None` when the mismatch is something else.
 fn literal_refusal(want: &Ty, got: &Ty, written: Option<&TypeLit>) -> Option<Message> {
     let lits: Vec<&TypeLit> = want
         .arms()
@@ -44547,21 +44574,25 @@ fn literal_refusal(want: &Ty, got: &Ty, written: Option<&TypeLit>) -> Option<Mes
     if got != &Ty::named(base) {
         return None;
     }
+    let open = open_arm_of(want, base);
+    if open && written.is_none() {
+        return None;
+    }
     let listed: Vec<String> = lits.iter().filter(|l| l.base() == base).map(|l| l.to_string()).collect();
-    let open = want.arms().iter().any(|a| {
-        !matches!(a, Ty::Lit(_)) && a.strip_quals() == &Ty::named(base) && a.quals().iter().any(|q| q.name == "Other")
-    });
     let listed = listed.join(", ");
     Some(match written {
         Some(lit) => {
-            let hint = if open { format!(" — or `other({lit})` for the open arm") } else { String::new() };
+            let hint = if open { format!(" — or `Other {lit}` for the open arm") } else { String::new() };
             messages::type_literal_not_listed(&lit, &want, &listed, &hint)
         }
-        None => {
-            let hint = if open { ", or wrap it with `other(…)` for the open arm" } else { "" };
-            messages::type_literal_needs_narrowing(&base, &want, &listed, &hint)
-        }
+        None => messages::type_literal_needs_narrowing(&base, &want, &listed, &""),
     })
+}
+
+/// [literal-other] Whether the union [want] has the open arm `Other` over [base].
+fn open_arm_of(want: &Ty, base: &str) -> bool {
+    let arms = want.arms();
+    crate::literal::open_arm(&arms.iter().collect::<Vec<_>>()).is_some_and(|p| p.strip_quals() == &Ty::named(base))
 }
 
 /// [type-literal] The literal a plain literal expression writes: a string with
@@ -45838,6 +45869,10 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     // [union-unwrap] A tagged union payload meets the union
                     // as its payload, every tag dropped.
                     || matches!(arg, Ty::Tagged { .. }) && arg.untag().is_union_like() && unify(param, arg.untag(), subst)
+                    // [literal-other] A value of the literals' base meets the open arm (tried on a
+                    // copy first, as the arms above are, so a failure binds nothing).
+                    || !matches!(arg, Ty::Tagged { .. })
+                        && crate::literal::open_arm(&parms.iter().collect::<Vec<_>>()).is_some_and(|pl| unify(pl, arg, &mut subst.clone()) && unify(pl, arg, subst))
             }
         },
         // `Qual T` can be passed where `T` is expected — except `once`,
@@ -50212,6 +50247,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if expr_literal(e).is_some_and(|lit| adopt_literal(Some(param), lit).is_some()) {
                 continue;
             }
+            // [literal-other] A plain value of the literals' base enters the open arm of a union
+            // of literals, classified by value: no lift to mark.
+            if self.enters_open_arm(arg, param) {
+                continue;
+            }
             // A join lifted into the parameter's union branch by branch is a lift too.
             let span = e.span();
             let joined = self.join_lift_spans.iter().any(|(f, t)| *f == self.file_idx && t.start >= span.start && t.end <= span.end && t.is_written() == span.is_written());
@@ -50227,6 +50267,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             self.error(e.span(), messages::union_lift_explicit(arg, param));
         }
+    }
+
+    /// [literal-other] Whether `arg`, a value of a base (`Str`, or a literal of it), meets a union
+    /// of literals with the open arm over that base (`Other Str`).
+    fn enters_open_arm(&self, arg: &Ty, param: &Ty) -> bool {
+        let lits = param.arms().iter().filter_map(|a| if let Ty::Lit(l) = a { Some(l.base()) } else { None }).collect::<Vec<_>>();
+        !arg.is_union_like() && !arg.is_set() && lits.iter().any(|&b| is_subtype(arg, &Ty::named(b)) && open_arm_of(param, b))
     }
 
     /// [union-lift] Whether passing a value of type `arg` where `param` is

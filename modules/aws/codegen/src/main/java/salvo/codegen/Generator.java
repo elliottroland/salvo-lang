@@ -798,8 +798,9 @@ final class Generator {
         StringBuilder out = new StringBuilder();
         out.append(comment(docText(e).isEmpty() ? name + ", one literal per value the model names." : docText(e), ""));
         out.append("//\n");
-        out.append(comment("Open, as Smithy enums are: a value this model does not name arrives as the `Other` arm "
-                + "[type-literal]. At run time a plain string, the value as it is on the wire.", ""));
+        out.append(comment("Open, as Smithy enums are: a value this model does not name is in the `Other` arm "
+                + "[literal-other], told apart by its value. At run time a plain string, the value as it is on the "
+                + "wire.", ""));
         List<String> arms = new ArrayList<>();
         for (String v : e.getEnumValues().values()) arms.add("\"" + v.replace("\"", "\\\"") + "\"");
         arms.add("Other Str");

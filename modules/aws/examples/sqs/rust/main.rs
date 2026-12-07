@@ -41,8 +41,6 @@ pub mod std_core_list;
 pub mod std_core_map;
 #[path = "std/core/nonempty.rs"]
 pub mod std_core_nonempty;
-#[path = "std/core/other.rs"]
-pub mod std_core_other;
 #[path = "std/core/result.rs"]
 pub mod std_core_result;
 #[path = "std/core/set.rs"]

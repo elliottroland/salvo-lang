@@ -17,9 +17,9 @@ import std.time.Instant
 
 // ObjectCannedACL, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectCannedACL = (
     "private"
     | "public-read"
@@ -33,9 +33,9 @@ export type ObjectCannedACL = (
 
 // ChecksumAlgorithm, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumAlgorithm = (
     "CRC32"
     | "CRC32C"
@@ -52,9 +52,9 @@ export type ChecksumAlgorithm = (
 
 // ServerSideEncryption, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ServerSideEncryption = (
     "AES256"
     | "aws:fsx"
@@ -66,9 +66,9 @@ export type ServerSideEncryption = (
 
 // StorageClass, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type StorageClass = (
     "STANDARD"
     | "REDUCED_REDUNDANCY"
@@ -95,9 +95,9 @@ export type StorageClass = (
 // objects from Requester Pays buckets, see Downloading Objects in Requester
 // Pays Buckets in the Amazon S3 User Guide.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type RequestPayer = (
     "requester"
     | Other Str
@@ -105,9 +105,9 @@ export type RequestPayer = (
 
 // ObjectLockMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockMode = (
     "GOVERNANCE"
     | "COMPLIANCE"
@@ -116,9 +116,9 @@ export type ObjectLockMode = (
 
 // ObjectLockLegalHoldStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockLegalHoldStatus = (
     "ON"
     | "OFF"
@@ -127,9 +127,9 @@ export type ObjectLockLegalHoldStatus = (
 
 // ObjectLockEventHold, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockEventHold = (
     "ON"
     | "OFF"
@@ -138,9 +138,9 @@ export type ObjectLockEventHold = (
 
 // ChecksumType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumType = (
     "COMPOSITE"
     | "FULL_OBJECT"
@@ -151,9 +151,9 @@ export type ChecksumType = (
 // request. For more information, see Using Requester Pays buckets for storage
 // transfers and usage in the Amazon Simple Storage Service user guide.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type RequestCharged = (
     "requester"
     | Other Str
@@ -161,9 +161,9 @@ export type RequestCharged = (
 
 // ChecksumMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumMode = (
     "ENABLED"
     | Other Str
@@ -171,9 +171,9 @@ export type ChecksumMode = (
 
 // ReplicationStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReplicationStatus = (
     "COMPLETE"
     | "PENDING"
@@ -185,9 +185,9 @@ export type ReplicationStatus = (
 
 // IntelligentTieringAccessTier, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type IntelligentTieringAccessTier = (
     "ARCHIVE_ACCESS"
     | "DEEP_ARCHIVE_ACCESS"

@@ -147,7 +147,7 @@ fn part_one() [Console] {
     let a: Class = "STANDARD"
     println(describe_class(a))
     println(describe_class("GLACIER"))
-    println(describe_class(other("DEEP")))
+    println(describe_class(Other "DEEP"))
     let later: Class? = None
     later = "GLACIER"
     if later is None {
@@ -194,7 +194,7 @@ fn main() [use] {
     part_one()
     println(kind("KmsThrottled"))
     println(kind("QueueDoesNotExist"))
-    println(kind(other("Throttling")))
+    println(kind(Other "Throttling"))
     let c: Code = "KmsDisabled"
     println(shout(c))
     if c == "KmsDisabled" {

@@ -502,6 +502,21 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
+
+- **A base and its open literal union overload ambiguously** (DECISION, the user's): with `fn f(s: Str)` and `fn f(c: Code)` for
+  `type Code = "A" | Other Str`, both `f(s)` (a `Str`) and `f(c)` (a `Code`) are `fn-overload-ambiguous:call`: a `Str` fits `Code`
+  (classified) and a `Code` fits `Str` (widened), and the ranking orders a literal union against its base in neither direction (a
+  closed `"A" | "B"` against `Str` was already unranked for a `Code` argument). Options: (a) leave it ambiguous (loud, today);
+  (b) an argument's own type wins (`f(Str)` for a `Str`, `f(Code)` for a `Code`), a rule about exact matches that ranking does not
+  have; (c) rank the literal union above its base (`f(Code)` for both, which classifies a `Str` the caller may not have meant to).
+  Recommendation (b) for the `Code` argument at least, which no conversion reaches. Pinned in `check/named_unions/other.sv`
+  (`a_base_and_its_open_union_overload_ambiguously`).
+- **A named union in a Rust host position** is refused, `rs-platform-factory:named-like-type` (its factories would be named like the
+  type), for any named union of several runtime arms (`type Shape = Circle | Square`, and `"a" | Other Str | Valid Str`); a literal
+  union of one runtime arm crosses as its base. The open-arm-beside-a-tag program of `run/platform/boundary.sv` is Kotlin-only
+  until the factories get a name of their own (N15a, host positions of named unions).
+
 ### 0de — Left by N10a, `Throw` rows (2026-12-21)
 
 - **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->
@@ -566,8 +581,8 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joining two instances of one union** (`if c { narrow(1) } else { wide(2) }` over `Outcome<Int, A>` and `Outcome<Int, A | B>`)
   reports `a union holds one payload type per tag` and a generic `add(xs, r ::)` into a `List` of the wider instance is
   `call-resolve:no-overload` (as for two named unions): a rebuild at a join or a generic parameter is not built. Loud; no owner.
-- **Std names taken as tags**: `NotFound`, `Missing`, `End`, `Other` are std types or claims, so a test union cannot declare them as
-  tags (`union-decl:tag-taken`).
+- **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
+  tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
 ### 0cy — Left by N7c, nested optionals (2026-12-12)
 
@@ -1209,7 +1224,7 @@ qualifier's own file declares it. An incompatible pair:
 - **has no common type** (section 3), so std's structural functions keep `Ok 1` and `Err 1` apart.
 
 Nothing else: tags never steer dispatch or conversions. std declares `Ok`, `Err` and `Errs` mutually
-incompatible (`std.core.result`); `Emitted` needs nothing (`Finished` is a struct); `Thrown`, `Other`,
+incompatible (`std.core.result`); `Emitted` needs nothing (`Finished` is a struct); `Thrown`,
 `Authenticated`, `EnvironmentId`, `Ordered`, `ShardKeyOrdered` and `Dedicated` stay compatible. This
 amends `[qual-subject]`'s "Composes without `with`" bullet for declared pairs.
 

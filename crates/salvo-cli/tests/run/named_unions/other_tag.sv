@@ -1,0 +1,115 @@
+// [literal-other] `Other` is the tag of the open arm of a union of literals: the value is a plain
+// string on both backends, a non-literal `Str` enters the union classified by its value, and
+// `Other "C"` builds an unlisted value deliberately.
+
+//--- a_plain_str_is_classified_by_value
+type Region = "us-east-1" | "eu-west-1" | Other Str
+
+fn city(r: Region) -> Str {
+    return when r {
+        is "us-east-1" { "Virginia" }
+        is "eu-west-1" { "Dublin" }
+        is Other { "somewhere else (${r})" }
+    }
+}
+
+fn region(s: Str) -> Region => !s {
+    return s
+}
+
+fn shout(s: Str) -> Str {
+    return "${s}!"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let names = List<Str>("us-east-1", "ap-south-1")
+    for n in names {
+        println(city(copy(n)))
+    }
+    println(city(region("eu-west-1")))
+    println(city(Other "mars-1"))
+    let r: Region = "eu-west-1"
+    println(shout(r))
+    let o = Other "moon-2"
+    println(city(o))
+    println(r == "eu-west-1")
+}
+//= stdout
+//= Virginia
+//= somewhere else (ap-south-1)
+//= Dublin
+//= somewhere else (mars-1)
+//= eu-west-1!
+//= somewhere else (moon-2)
+//= true
+
+//--- the_open_arm_is_one_type_across_literal_unions
+// Two unions of literals with an open arm over `Str`: `Other x` needs no union named, and a
+// value of one enters the other classified there.
+type Small = "a" | Other Str
+type Wide = "a" | "b" | Other Str
+
+fn wide(w: Wide) -> Int {
+    return when w {
+        is "a" { 1 }
+        is "b" { 2 }
+        is Other { 3 }
+    }
+}
+
+fn small(b: Bool) -> Small {
+    if b {
+        return Other "b"
+    }
+    return Other "z"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let s = small(true)
+    let w: Wide = s
+    println(wide(w))
+    let t: Wide = small(false)
+    println(wide(t))
+}
+//= stdout
+//= 2
+//= 3
+
+//--- is_other_first_does_not_take_the_listed_literals
+type Code = "A" | "B" | Other Str
+
+fn first(c: Code) -> Int {
+    return when c {
+        is Other { 3 }
+        is "A" { 1 }
+        is "B" { 2 }
+    }
+}
+
+fn test_one(c: Code) -> Int {
+    if c is Other {
+        return 3
+    }
+    return 0
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let s = "B"
+    let t = "Q"
+    println("${first("A")} ${first(s)} ${first(t)} ${first(Other "R")}")
+    println("${test_one("A")} ${test_one(t)}")
+    if t is "C" {
+        println("unreachable")
+    }
+    let u = "C"
+    if u is "C" {
+        println("${first(u)}")
+    }
+}
+//= stdout
+//= 1 2 3 3
+//= 0 3
+//= 3

@@ -46,7 +46,7 @@ fn main() [use] {
 // generation until the backends spell it (emit/unions/nested_option_refused.sv).
 
 //--- f_an_open_literal_union_is_a_plain_string
-// (f) `"A" | "B" | Other Str` is one `Str` at run time, `other(s)` builds
+// (f) `"A" | "B" | Other Str` is one `Str` at run time, `Other s` builds
 // the open arm, and the literals are plain strings in `==` and calls.
 type Letter = "A" | "B" | Other Str
 
@@ -65,7 +65,7 @@ fn shout(s: Str) -> Str => s {
 fn main() [use] {
     use StdConsole()
     let a: Letter = "A"
-    let z = other("zzz")
+    let z = Other "zzz"
     println(code(a))
     println(code("B"))
     println(code(z))

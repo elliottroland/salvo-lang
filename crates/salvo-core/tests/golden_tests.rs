@@ -727,7 +727,7 @@ fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Swap
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
-        "let _x: Str | Int = rewrap[Int | Str -> Str | Int]#[1, 0](read y)",
+        "let _x: Str | Int = rewrap[Int | Str -> Str | Int]#[1, 0](!read y)",
         "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0(read s)",
     ] {
         assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");

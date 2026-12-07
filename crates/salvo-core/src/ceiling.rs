@@ -677,6 +677,24 @@ impl<'p> UnionTable<'p> {
         self.bodies.contains(&(ty as *const Type as usize))
     }
 
+    /// [literal-other] The unions of literals in scope with the open arm `Other` that list `lit`,
+    /// through a named arm too (`Kms | "X" | Other Str`): where `Other lit` would be the listed arm.
+    pub fn open_unions_listing(&self, scope: &ModuleScope<'p>, writer: &Writer<'_>, lit: &salvo_syntax::ast::TypeLit) -> Vec<String> {
+        let visible = self.visible(scope, writer);
+        fn lists(d: &Declared<'_>, lit: &salvo_syntax::ast::TypeLit, visible: &[(String, &Declared<'_>)], depth: usize) -> bool {
+            depth < 16
+                && d.arms.iter().any(|a| match marked(a.ty).0 {
+                    Type::Literal { value, .. } => value == lit,
+                    Type::Named { qualifiers, base, .. } if qualifiers.is_empty() && base.args.is_empty() => {
+                        visible.iter().any(|(n, o)| *n == base.name.name && lists(o, lit, visible, depth + 1))
+                    }
+                    _ => false,
+                })
+        }
+        let open = |d: &Declared<'p>| d.arms.iter().any(|a| a.tag == salvo_syntax::known::OTHER_TAG) && d.arms.iter().any(|a| matches!(marked(a.ty).0, Type::Literal { .. }));
+        visible.iter().filter(|(_, d)| open(d) && lists(d, lit, &visible, 0)).map(|(n, _)| n.clone()).collect()
+    }
+
     /// The declared unions visible in `scope` to a writer in `writer`, each
     /// with the name it is visible under. A std writer sees std's unions only.
     pub fn visible<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>) -> Vec<(String, &'a Declared<'p>)> {
@@ -753,9 +771,24 @@ impl<'p> UnionTable<'p> {
                 return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
             }
         }
+        // [literal-other] The open arm of a union of literals is the same type in every union that
+        // has it over one payload (a union of literals is a subset of its base, not a nominal
+        // type), so several of them are no ambiguity: among all, or among those the expected type
+        // fits.
+        let open = |d: &Declared<'p>, arm: usize| d.arms[arm].tag == salvo_syntax::known::OTHER_TAG && d.arms.iter().any(|a| matches!(marked(a.ty).0, Type::Literal { .. }));
+        let one_open = |among: &[&(&String, &'a Declared<'p>, usize)]| {
+            among.len() > 1 && among.iter().all(|(_, d, arm)| open(d, *arm) && d.arms[*arm].erased == among[0].1.arms[among[0].2].erased)
+        };
+        if one_open(&found.iter().collect::<Vec<_>>()) {
+            return Looked::Hit(TagHit { declared: found[0].1, arm: found[0].2, visible: found[0].0.clone(), qualified: false });
+        }
         if let (Some(fits), true) = (fits, found.len() > 1) {
             let holders: Vec<_> = found.iter().filter(|(_, d, _)| fits(d)).collect();
             if let [(vis, d, arm)] = holders.as_slice() {
+                return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
+            }
+            if one_open(&holders) {
+                let (vis, d, arm) = holders[0];
                 return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
             }
         }

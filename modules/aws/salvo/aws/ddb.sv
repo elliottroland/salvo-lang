@@ -20,9 +20,9 @@ import std.time.Instant
 // Determines the level of detail about either provisioned or on-demand
 // throughput consumption that is returned in the response:
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnConsumedCapacity = (
     "INDEXES"
     | "TOTAL"
@@ -32,9 +32,9 @@ export type ReturnConsumedCapacity = (
 
 // ComparisonOperator, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ComparisonOperator = (
     "EQ"
     | "NE"
@@ -54,9 +54,9 @@ export type ComparisonOperator = (
 
 // ReturnValue, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnValue = (
     "NONE"
     | "ALL_OLD"
@@ -68,9 +68,9 @@ export type ReturnValue = (
 
 // ReturnItemCollectionMetrics, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnItemCollectionMetrics = (
     "SIZE"
     | "NONE"
@@ -79,9 +79,9 @@ export type ReturnItemCollectionMetrics = (
 
 // ConditionalOperator, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ConditionalOperator = (
     "AND"
     | "OR"
@@ -90,9 +90,9 @@ export type ConditionalOperator = (
 
 // ReturnValuesOnConditionCheckFailure, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnValuesOnConditionCheckFailure = (
     "ALL_OLD"
     | "NONE"
@@ -101,9 +101,9 @@ export type ReturnValuesOnConditionCheckFailure = (
 
 // Select, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type Select = (
     "ALL_ATTRIBUTES"
     | "ALL_PROJECTED_ATTRIBUTES"
@@ -114,9 +114,9 @@ export type Select = (
 
 // ScalarAttributeType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ScalarAttributeType = (
     "S"
     | "N"
@@ -126,9 +126,9 @@ export type ScalarAttributeType = (
 
 // KeyType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type KeyType = (
     "HASH"
     | "RANGE"
@@ -137,9 +137,9 @@ export type KeyType = (
 
 // ProjectionType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ProjectionType = (
     "ALL"
     | "KEYS_ONLY"
@@ -149,9 +149,9 @@ export type ProjectionType = (
 
 // BillingMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type BillingMode = (
     "PROVISIONED"
     | "PAY_PER_REQUEST"
@@ -160,9 +160,9 @@ export type BillingMode = (
 
 // StreamViewType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type StreamViewType = (
     "NEW_IMAGE"
     | "OLD_IMAGE"
@@ -173,9 +173,9 @@ export type StreamViewType = (
 
 // SSEType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SSEType = (
     "AES256"
     | "KMS"
@@ -184,9 +184,9 @@ export type SSEType = (
 
 // TableClass, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type TableClass = (
     "STANDARD"
     | "STANDARD_INFREQUENT_ACCESS"
@@ -195,9 +195,9 @@ export type TableClass = (
 
 // GlobalTableSettingsReplicationMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type GlobalTableSettingsReplicationMode = (
     "ENABLED"
     | "DISABLED"
@@ -207,9 +207,9 @@ export type GlobalTableSettingsReplicationMode = (
 
 // SearchSchemaElementType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SearchSchemaElementType = (
     "HASH"
     | "INLINE_FILTER"
@@ -218,9 +218,9 @@ export type SearchSchemaElementType = (
 
 // VectorDistanceFunction, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type VectorDistanceFunction = (
     "COSINE"
     | "DOT_PRODUCT"
@@ -230,9 +230,9 @@ export type VectorDistanceFunction = (
 
 // TableStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type TableStatus = (
     "CREATING"
     | "UPDATING"
@@ -247,9 +247,9 @@ export type TableStatus = (
 
 // IndexStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type IndexStatus = (
     "CREATING"
     | "UPDATING"
@@ -260,9 +260,9 @@ export type IndexStatus = (
 
 // ReplicaStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReplicaStatus = (
     "CREATING"
     | "CREATION_FAILED"
@@ -279,9 +279,9 @@ export type ReplicaStatus = (
 
 // WitnessStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type WitnessStatus = (
     "CREATING"
     | "DELETING"
@@ -291,9 +291,9 @@ export type WitnessStatus = (
 
 // SSEStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SSEStatus = (
     "ENABLING"
     | "ENABLED"
@@ -305,9 +305,9 @@ export type SSEStatus = (
 
 // MultiRegionConsistency, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type MultiRegionConsistency = (
     "EVENTUAL"
     | "STRONG"

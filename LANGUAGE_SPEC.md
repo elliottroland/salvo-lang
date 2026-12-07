@@ -452,9 +452,9 @@ Conventions:
   * **Literals collapse** [type-literal] (user decision 2026-09-30): a
     base type's literals share one runtime arm of that base, at the
     position of the first of them; a non-literal arm whose base is the
-    literals' base (`Other Str`) joins them when it is the only such arm —
-    two of them (`Ok Str | Err Str | "a"`) keep their wrapper tags, and the
-    literals take an arm of their own. A union left with one value arm is
+    literals' base joins them when it is the only such arm — the open arm
+    `Other Str` [literal-other], whose tag is static, or a claim-qualified
+    `Str`; any other tagged arm (`Valid Str`) keeps its own runtime arm. A union left with one value arm is
     that arm (`"A" | "B"` is a `Str`; with `None`, a `Str?`).
     `salvo_core::literal` is the one definition (`collapse_ty`,
     `collapse_ast`, `runtime_arm`).
@@ -498,10 +498,10 @@ Conventions:
     of the target nothing could type takes what no other arm takes
     [type-unknown-lenient].
   * **One runtime arm into two**: arms of the value that share one runtime
-    arm [type-literal] but enter different arms of the target (`"a" | Other
-    Str` into `"a" | Other Str | Ok Str`, where `Other Str` joins the
-    literals only in the value) are `union-arm-entry:split`: the value does
-    not say which it is.
+    arm [type-literal] but enter different arms of the target are
+    `union-arm-entry:split`: the value does not say which it is. (The open arm
+    `Other Str` joins its literals in every union that lists them, so it is
+    never split.)
   * [qual-arm-infer] is unchanged: it applies only where no arm accepts the
     value by subtyping.
 * [union-convert] **`::` rebuilds a value of one named union as another** (the plan's N6b;
@@ -1472,7 +1472,7 @@ Conventions:
   with `E` bound to `Box<Int>` at a call) is judged by the same three rules where the
   expression's type is made, and is unknown from there on (`refuse_free_problem`).
   A declared union whose arms have no ceiling yet (it leads an arm with a provenance
-  claim, std's `Other` for one) is a structural union, so it is no member.
+  claim) is a structural union, so it is no member.
   **A free union is never a value a program writes** (Q10, Q16): a set of members is only
   a row argument, so `let x: A | B`, a parameter, a field or a list element of it is
   `union-set:none`, and a check that names the row arm (`r is Fail`, `is Fail e`)
@@ -1591,6 +1591,31 @@ Conventions:
   one arm per base. A literal union is not a free-union member. A literal subset
   in a wire or host position keeps today's unchecked decode until N15a
   [union-wire]. Tests: as [literal-qualified].
+* [literal-other] **`Other` is the tag of the open arm of a union of literals**
+  (user decision 2026-12, NAMED_UNIONS.md 4.7, Q25 (a)): `type Code = "A" | "B" |
+  Other Str` is `Str` divided into the listed literals and the rest; the tag is
+  static, and the arm shares the literals' runtime arm [type-literal], so a
+  `Code` is a plain string on both backends and on the wire. A written literal
+  must be listed (`type-literal:not-listed`, which offers `Other "C"`): a typo
+  is caught where it is written, and `Other "C"` says an unlisted value is
+  deliberate. `Other "A"` where the union lists `"A"` (the expected union, or
+  with none expected any union of literals in scope with the open arm, through
+  a named arm too: `UnionTable::open_unions_listing`) is
+  `literal-other:listed`: classification is by value, so the value would be the
+  `"A"` arm. `Other s` over a non-literal `s` is `s`, classified where it enters
+  a union like any `Str`. A value narrowed to an unlisted literal (`if s is
+  "C"`) is no written literal and enters the open arm. A non-literal `Str` enters the union with no `::` and no ceremony
+  (a let, a return, an argument: `check_call_lifts` skips it), and `is Other`
+  is decided by value (one comparison per listed literal). `Other` is the open
+  arm only beside literals of its payload's base (`literal::open_arm`); in a
+  union with none (`Held Int | Other Int`) it is an ordinary tag. The open
+  arm is the same type in every union of literals that has it over one
+  payload, so a bare `Other x` among several of them is no ambiguity
+  (`UnionTable::lookup`). A written set that holds `Other` needs a declared
+  union with the tag in scope, as every tag does [union-tag-scope]. Checker:
+  `literal_refusal`, `enters_open_arm`, `tagged_payload_arms`, the open-arm
+  cases of `is_subtype` and `unify`. Tests: check `named_unions/other.sv`,
+  `literals/literals.sv`; run `named_unions/other_tag.sv` (both backends).
 * [union-model] **A named union and a free union are types beside the structural
   union** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
   `Ty::Subset` is a named union or a subset of one, its ceiling (key, arguments,
@@ -1631,10 +1656,9 @@ Conventions:
     variable binds the base).
   * **What fits**: a literal the union lists, or a value already of a
     listed literal type. A literal it does not list is an error naming the
-    listed values (with `other(…)` offered when the union is open); a plain
-    base value must be narrowed first. A value reaches an `Other` arm only
-    through `std.core.other`'s `other(…)` — `Other` is an ordinary
-    `provenance qualifier Other<T> for T` with no rules of its own.
+    listed values (with `Other "…"` offered when the union is open); a plain
+    base value must be narrowed first into a closed union, and enters an open
+    one's `Other` arm by value [literal-other].
   * **Narrowing**: `is "A"` (the check is the literal alone), `is Kms` for
     a named literal sub-union, `is Other` for the rest; `when` over a
     subject is exhaustive over the literals as over any arms.
@@ -4996,10 +5020,8 @@ Conventions:
   unwrapped — then the explicit constructor (`good(x)`) is required and *works*
   (it is not an error to write it). Applies at every union-expected position
   (a `return`, an argument to a union parameter, an annotated `let`), the same
-  rule everywhere. **Not** for a *literal* union with an open provenance arm
-  (`"A" | "B" | Other Str`): there a plain value must be narrowed to a listed
-  literal or wrapped explicitly with `other(…)` [type-literal], never
-  auto-wrapped into the open arm.
+  rule everywhere. **Not** for a union with a literal arm [type-literal]; its
+  open arm `Other` is a tag [literal-other].
 * [qual-result-tags] std ships the result tags in `std.core.result`: `Ok` and
   `Err` are the tags of `Result`, and no qualifier answers to either (N9d
   removed `Err`'s, N10b `Ok`'s with its constructor). A file may still
@@ -8669,7 +8691,7 @@ Conventions:
   given, and both spell the same target type, so it is passed as written —
   no adapter (`types::fn_param_fits`).
   * **Erased** is every declared qualifier, a claim (`NonEmpty`,
-    `Sorted(cmp)`, `Idx(c)`) or a provenance qualifier (`Ok`, `Other`)
+    `Sorted(cmp)`, `Idx(c)`) or a provenance qualifier
     [qual-erasure]; **not** the compiler's own, which choose a
     representation or a convention: `Mut`, `proj`, `once`,
     `linear`, and an effect claim (`types::is_erased_qual`).
@@ -20079,8 +20101,8 @@ replaced the working document TESTING.md).
     arm (`"gold" | "silver"`; an open one, `| Other Str`, admits any value of
     its base); a **state** qualifier, by running its `qualifies`; and these
     inside lists, sets, arrays, maps, struct fields, tuple elements,
-    nullable values and union arms. A **provenance** qualifier is trusted
-    (`Ok`, `Other` are provenance); a **constructive** one (no
+    nullable values and union arms. A **provenance** qualifier is trusted;
+    a **constructive** one (no
     `qualifies`) is trusted when declared in the platform declaration's
     module — for a handler, the effect's — and refused otherwise. A
     `qualifies` that needs effects, slot values or an implicit (`NonEmpty`'s

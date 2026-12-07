@@ -194,8 +194,9 @@ a `Reply<T>`. A failure panics (Rust) or throws (Kotlin) where the value
 crosses, naming the declaration, the way Kotlin meets a Java `null` it was
 promised would not come.
 
-* `Ok` and `Other` say where a value came from rather than what it
-  holds, so they are taken on trust; a qualifier with no `qualifies` is
+* A provenance qualifier says where a value came from rather than what it
+  holds, so it is taken on trust (an open literal arm, `| Other Str`, admits
+  any value of its base); a qualifier with no `qualifies` is
   trusted only from its own module.
 * A check that has to walk a collection is a warning on the declaration, since
   its cost grows with what the host returns.

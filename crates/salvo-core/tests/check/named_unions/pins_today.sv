@@ -99,7 +99,7 @@ fn outcome() [] -> Int {
 
 //--- f_literal_unions_with_other
 // (f) `"A" | "B" | Other Str` is one `Str` arm at run time; a literal it does
-// not list is refused by name and `other(s)` is the only way to the open arm.
+// not list is refused by name, and a plain `Str` enters the open arm by value.
 type Letter = "A" | "B" | Other Str
 
 fn by_letter(l: Letter) [] -> Int => l {
@@ -113,7 +113,7 @@ fn by_letter(l: Letter) [] -> Int => l {
 fn letters(s: Str) [] -> Int => !s {
     //~ error[type-literal:not-listed]
     let _c: Letter = "C"
-    return by_letter(other(s))
+    return by_letter(s)
 }
 
 // (i) moved: `Ok Int | Err Str` is std's `Result` from N9a, and `Err` only its tag from N9d

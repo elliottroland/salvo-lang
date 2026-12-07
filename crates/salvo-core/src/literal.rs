@@ -34,11 +34,30 @@ struct Layout {
 /// The base name a type erases to when it is a plain named type with no
 /// arguments (qualifiers stripped): `Other Str` → `Str`.
 fn plain_base(ty: &Ty) -> Option<&str> {
-    match ty.strip_quals() {
+    match open_payload(ty).unwrap_or(ty).strip_quals() {
         Ty::Named { name, args, .. } if args.is_empty() => Some(name.as_str()),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
+}
+
+/// [literal-other] The payload of the open arm `Other Str` of a union of literals: the tag is
+/// static, and the arm is its payload at run time.
+pub fn open_payload(ty: &Ty) -> Option<&Ty> {
+    match ty.strip_quals() {
+        Ty::Tagged { tag, payload } if tag == salvo_syntax::known::OTHER_TAG => Some(payload),
+        _ => None,
+    }
+}
+
+/// [literal-other] The open arm among a union's arms, `Other Str` beside literals of `Str`:
+/// its payload. `None` when no arm is `Other` over a base the union lists literals of.
+pub fn open_arm<'a>(arms: &[&'a Ty]) -> Option<&'a Ty> {
+    arms.iter().find_map(|a| {
+        let payload = open_payload(a)?;
+        let base = plain_base(payload)?;
+        arms.iter().any(|b| arm_lit(b).is_some_and(|l| l.base() == base)).then_some(payload)
+    })
 }
 
 /// [type-literal-qualified] The literal an arm holds, qualified or not:
@@ -98,11 +117,11 @@ fn layout(value_arms: &[&Ty]) -> Layout {
                     // A joining non-literal arm keeps its own spelling (and
                     // qualifiers, which erase) in the runtime union.
                     if arm_lit(arm).is_none() {
-                        runtime[*slot] = collapse_ty(arm);
+                        runtime[*slot] = collapse_ty(open_payload(arm).unwrap_or(arm));
                     }
                 } else {
                     // A literal, qualified or not, is its plain base.
-                    let ty = if arm_lit(arm).is_some() { Ty::named(b) } else { collapse_ty(arm) };
+                    let ty = if arm_lit(arm).is_some() { Ty::named(b) } else { collapse_ty(open_payload(arm).unwrap_or(arm)) };
                     runtime.push(ty);
                     base_slot.push((b, runtime.len() - 1));
                     to_runtime.push(runtime.len() - 1);
@@ -176,7 +195,7 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
 
 /// [type-literal] The *widened* reading of a type with literals, for where
 /// its base is expected: like [`collapse_ty`], but an arm that holds literals
-/// is its plain base — the open arm's qualifier included, so `"A" | "B" |
+/// is its plain base — the open arm's tag included, so `"A" | "B" |
 /// Other Str` widens to `Str`. The widening rule is exactly this: a value of a
 /// literal union is its runtime shape.
 pub fn widen(ty: &Ty) -> Ty {

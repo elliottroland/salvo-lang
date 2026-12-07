@@ -16,7 +16,7 @@ fn y_of(b: Bool) [] -> Answer {
 fn main() [] -> None {
     let y = y_of(true)
     let _x: Swapped = y
-    //~ emits: let mut _x: crate::unions::Union2<String, i32> = (match y.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+    //~ emits: let mut _x: crate::unions::Union2<String, i32> = (match y { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
 }
 
 //--- a_narrowed_claim_enters_its_own_arm

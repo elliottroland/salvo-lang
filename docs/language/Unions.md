@@ -1550,16 +1550,43 @@ compares and hashes as the `Str` it is.
 
 ### Open sets: `Other`
 
-Many sets of values are open: a service may add a code this program has never heard of.
-[`Other`](../../lib/std/core/other.sv#qualifier-other), a qualifier in `std.core`, is the open arm:
-`"A" | "B" | Other Str` is the listed values and any other string. A value reaches the `Other` arm only
-by being built with [`other("…")`](../../lib/std/core/other.sv#fn-other), so everything else still has
-to be one of the listed literals; `is Other` narrows to the rest.
+Many sets of values are open: a service may add a code this program has never heard of, or a cloud a
+region. The tag `Other` names the open arm: `type Region = "us-east-1" | "eu-west-1" | Other Str` is
+`Str` divided into the listed values and the rest.
+
+```salvo
+type Region = "us-east-1" | "eu-west-1" | Other Str
+
+fn region(s: Str) [] -> Region => !s {
+    return s                             // any string: classified by its value
+}
+
+fn city(r: Region) [] -> Str => r {
+    when r {
+        is "us-east-1" { return "Virginia" }
+        is "eu-west-1" { return "Dublin" }
+        is Other { return "somewhere else (${r})" }
+    }
+}
+```
+
+A written literal still has to be listed, so a typo such as `"us-esat-1"` is caught where it is
+written; `Other "mars-1"` says that an unlisted value is deliberate. A value that is not a literal, a
+`Str` read from a file or a response, enters the union as it is, with no `::`: it is the `"us-east-1"`
+arm when it is that string and the `Other` arm otherwise, and `is Other` is decided by the value (one
+comparison per listed literal). For the same reason `Other "us-east-1"` is an error: the value would be
+the listed arm, never `Other`.
+
+The open arm of a union of literals is the same in every union that has it over one base, so `Other x`
+needs no union named where several are in scope, and a value of one such union enters another,
+classified there. A tag is declared by a union, so a set written in place (`"a" | Other Str`) needs a
+declared union with `Other` in scope. Beside no literals of its base (`Held Int | Other Int`), `Other`
+is an ordinary tag.
 
 ### Literals at run time
 
 **At run time a literal is its base.** A union of one base type's literals is that base type on both
-backends (`Direction` is a `String`), and the `Other` arm, being a `Str` too, collapses with them. In a
+backends (`Direction` is a `String`), and the `Other` arm, whose tag is static, collapses with them. In a
 union that mixes bases, each base's literals share one arm: `"name" | 3 | "other" | Person` is a `Str |
 Int | Person` at run time, its arms in the order they first appear.
 

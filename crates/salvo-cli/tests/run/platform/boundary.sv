@@ -1311,3 +1311,89 @@ fn main() [use] {
 //= 101
 //= 101
 
+
+// [literal-other] [platform-check] A union of literals with the open arm `Other Str` crosses as a
+// plain string, unchecked since any string is admitted, and is classified by value on the Salvo
+// side.
+//--- an_open_literal_union_crosses_as_its_base
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+use crate::unions::*;
+
+pub fn region(n: i32) -> String {
+    if n == 1 { "us".to_string() } else { "mars".to_string() }
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.*
+import salvo.main.*
+fun region(n: Int): String {
+    return if (n == 1) "us" else "mars"
+}
+// FILE: main.sv
+type Region = "us" | "eu" | Other Str
+
+platform fn region(n: Int) [] -> Region
+
+fn show(r: Region) -> Str {
+    return when r {
+        is "us" { "US" }
+        is "eu" { "EU" }
+        is Other { "other ${r}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("${show(region(1))} ${show(region(2))}")
+}
+//= stdout
+//= US other mars
+
+// [literal-other] [platform-factory] Beside a tagged `Valid Str` the open arm shares the
+// literals' runtime arm (factory `str`) and `Valid` has its own (factory `valid`). Kotlin only:
+// on Rust a named union's factories in a host position are named like the type
+// (`platform-factory`'s clash, ROADMAP).
+//--- an_open_arm_beside_a_tagged_arm_crosses_by_its_factory
+// BACKENDS: kotlin
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.*
+import salvo.main.*
+fun wider(n: Int): salvo.Union2<String, String> {
+    @Suppress("UNCHECKED_CAST")
+    return (when (n) { 1 -> Wider.str("a"); 2 -> Wider.str("zz"); else -> Wider.valid("v") }) as salvo.Union2<String, String>
+}
+// FILE: main.sv
+type Wider = "a" | Other Str | Valid Str
+
+platform fn wider(n: Int) [] -> Wider
+
+fn wide(w: Wider) -> Str {
+    return when w {
+        is "a" { "A" }
+        is Other { "other ${w}" }
+        is Valid { "valid ${w}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("${wide(wider(1))} ${wide(wider(2))} ${wide(wider(3))}")
+}
+//= stdout
+//= A other zz valid v

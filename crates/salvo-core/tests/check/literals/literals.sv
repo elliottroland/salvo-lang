@@ -27,21 +27,19 @@ fn uses() [] -> Int {
     if later is None {
         return 0
     }
-    return describe(later) + describe("GLACIER") + describe(other("DEEP"))
+    return describe(later) + describe("GLACIER") + describe(Other "DEEP")
 }
 
 // A literal the union does not list is refused by name, and the message
-// offers `other("STANDRD")`.
+// offers `Other "STANDRD"`.
 fn misspelt() [] -> None {
     //~ error[type-literal:not-listed]
     let _c: Class = "STANDRD"
 }
 
-// Open or closed, a `Str` is not one of the literals until narrowed — only
-// `other(…)` reaches the open arm (the user's rule): the open union's message
-// names it, the closed one's does not.
+// A `Str` is not one of a closed union's literals until narrowed; an open
+// union takes it in its `Other` arm, classified by value [literal-other].
 fn plain_values(s: Str) [] -> None => s {
-    //~ error[type-literal:needs-narrowing]
     let _open: Class = s
     //~ error[type-literal:needs-narrowing]
     let _closed: Closed = s
