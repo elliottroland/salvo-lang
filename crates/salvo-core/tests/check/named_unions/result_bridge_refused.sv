@@ -2,20 +2,20 @@
 // provenance claim (`Ok Int`) is expected is refused, naming the `Result` type to write.
 
 //--- a_result_into_a_legacy_set
-import std.stream.End
+struct Eof {}
 
 fn half(n: Int) [] -> Ok Int | Err Str {
     return ok(n)
 }
 
-fn into_return(r: Ok Int | Err Str) [] -> Ok Int | End | Err Str => !r {
+fn into_return(r: Ok Int | Err Str) [] -> Ok Int | Eof | Err Str => !r {
     //~ error[result-bridge:into-legacy]
     return r
 }
 
 fn into_let(n: Int) [] -> None {
     //~ error[result-bridge:into-legacy]
-    let _l: Ok Int | End | Err Str = half(n)
+    let _l: Ok Int | Eof | Err Str = half(n)
 }
 
 fn into_a_lone_claim(n: Int) [] -> Int {
@@ -29,11 +29,11 @@ fn into_a_lone_claim(n: Int) [] -> Int {
 }
 
 //--- a_result_into_a_legacy_set_at_a_call_and_a_field
-import std.stream.End
+struct Eof {}
 
-struct Legacy { r: Ok Int | End | Err Str }
+struct Legacy { r: Ok Int | Eof | Err Str }
 
-fn take(r: Ok Int | End | Err Str) [] -> Int { return 1 }
+fn take(r: Ok Int | Eof | Err Str) [] -> Int { return 1 }
 
 fn half(n: Int) [] -> Ok Int | Err Str {
     return ok(n)

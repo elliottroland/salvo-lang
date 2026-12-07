@@ -173,7 +173,7 @@ export struct WireFailed {
 // `Err`.
 //
 // ```
-// fn report(outcome: Ok None | Err NetError) [Console] -> None => outcome {
+// fn report(outcome: Result<None, NetError>) [Console] -> None => outcome {
 //     when outcome {
 //         is Ok { println("sent") }
 //         is Err {
@@ -281,13 +281,13 @@ export effect Transport {
     // [sink]. A second `listen` at the same endpoint replaces the sink. Over
     // TCP, `Err` when the port cannot be bound; and while a TCP listener is
     // open the program is not considered idle, since a frame may arrive.
-    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Ok None | Err NetError => at, !sink
+    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Result<None, NetError> => at, !sink
     // Stops receiving at [at]. Frames still on their way there are lost.
     fn unlisten(at: NodeEndpoint) -> None => at
     // Hands [frame] to the wire for [to]: `Ok` when the transport took it.
     // Over TCP the first frame to an endpoint opens the connection, and the
     // caller's thread waits while it connects.
-    fn deliver(to: NodeEndpoint, frame: Bytes) -> Ok None | Err NetError => to, !frame
+    fn deliver(to: NodeEndpoint, frame: Bytes) -> Result<None, NetError> => to, !frame
     // The endpoint this node's frames carry as their `from`: the one the
     // handler was made with.
     fn local_endpoint() -> NodeEndpoint
@@ -2125,24 +2125,24 @@ export handler MemNetwork for Ordered MemNet {
 // ```
 // @compilerrules [effect-handle, waitfor-pump]
 export handler MemTransport(me: NodeEndpoint, net: eff[MemNet]) for Transport {
-    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Ok None | Err NetError => at, !sink {
+    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Result<None, NetError> => at, !sink {
         net.attach(copy(at), sink)
-        return ok(None)
+        return Ok(None)
     }
 
     fn unlisten(at: NodeEndpoint) -> None => at {
         net.detach(copy(at))
     }
 
-    fn deliver(to: NodeEndpoint, frame: Bytes) -> Ok None | Err NetError => to, !frame {
+    fn deliver(to: NodeEndpoint, frame: Bytes) -> Result<None, NetError> => to, !frame {
         let sink = waitfor out: Reply<eff[Inbound]?> {
             net.route(copy(me), copy(to), out)
         }
         if sink is None {
-            return err(Unreachable { to: copy(to) })
+            return Err(Unreachable { to: copy(to) })
         }
         sink.receive_frame(copy(me), frame)
-        return ok(None)
+        return Ok(None)
     }
 
     fn local_endpoint() -> NodeEndpoint {

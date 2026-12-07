@@ -58,7 +58,7 @@ import std.fs.mem
 import std.stream
 import std.stream.host
 
-fn describe(r: Ok Long | Err Checked<StreamError>) [] -> Str => !r {
+fn describe(r: Result<Long, Checked<StreamError>>) [] -> Str => !r {
     when r {
         is Ok { return "piped ${r} bytes" }
         is Err { return "failed: ${detach(r)}" }
@@ -71,7 +71,7 @@ fn copy_in(body: InStream, path: Path) [Fs] -> Str => !body, path {
     let out = open_write(path)
     when out {
         is Ok {
-            let result = waitfor done: Reply<Ok Long | Err Checked<StreamError>> {
+            let result = waitfor done: Reply<Result<Long, Checked<StreamError>>> {
                 pipe(body, out, done)
             }
             return describe(result)

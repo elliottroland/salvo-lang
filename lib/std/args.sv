@@ -127,7 +127,7 @@
 //
 // [parse_args] is the same parse without the exit, for a test or for a
 // program that reports errors itself: it answers `Ok` with the struct, or
-// `Errs` with every [ArgError], a request for help as a [HelpRequested].
+// `Err` with every [ArgError], a request for help as a [HelpRequested].
 // [message] is an error as one line, as above.
 //
 // **Groups, sub-commands and validation.** A struct-typed field is a group
@@ -369,8 +369,8 @@ export struct UnknownCommand {
 //
 // fn show_help() [Console] -> None {
 //     // `<to>` is missing, but help was asked for, so help is the answer.
-//     let r: Ok Copy | Errs NonEmpty List<ArgError> = parse_args(List("a", "--help"))
-//     if r is Errs {
+//     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("a", "--help"))
+//     if r is Err {
 //         for e in r {
 //             let one = copy(e)
 //             if one is HelpRequested {
@@ -1575,7 +1575,7 @@ export fns FromArgs<T> {
     // What `T`'s command line accepts.
     fn arg_spec() -> Spec<T>
     // `T` from what a scan of its command line found, or every error in it.
-    fn from_found(found: Found) -> Ok T | Errs NonEmpty List<ArgError>
+    fn from_found(found: Found) -> Result<T, NonEmpty List<ArgError>>
 }
 
 // Parses a command line into a `T`, a struct that derives `FromArgs`, and
@@ -1584,7 +1584,7 @@ export fns FromArgs<T> {
 //
 // `T` is the type the call is expected to answer, so the result is bound
 // with its type written out. When `--help` or `-h` was given the answer is
-// an `Errs` holding one [HelpRequested], whatever else is wrong. Otherwise
+// an `Err` holding one [HelpRequested], whatever else is wrong. Otherwise
 // the errors the scan sees come first (unknown, repeated and missing
 // options and positionals), then values that do not parse as their field's
 // type or fail its qualifiers.
@@ -1599,10 +1599,10 @@ export fns FromArgs<T> {
 // }
 //
 // fn try_it() [Console] -> None {
-//     let r: Ok Copy | Errs NonEmpty List<ArgError> = parse_args(List("-f", "a.txt", "b.txt"))
+//     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("-f", "a.txt", "b.txt"))
 //     when r {
 //         is Ok { println("${r.from} -> ${r.to}, force ${r.force}") }   // a.txt -> b.txt, force true
-//         is Errs {
+//         is Err {
 //             for e in r {
 //                 println("error: ${message(copy(e))}")
 //             }
@@ -1614,7 +1614,7 @@ export fns FromArgs<T> {
 // @param args  the arguments, without the program name: `args()`, or a
 //              list a test writes
 // @compilerrules [args-derive]
-export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Ok T | Errs NonEmpty List<ArgError> => args {
+export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Result<T, NonEmpty List<ArgError>> => args {
     return parse_named(args, None)
 }
 
@@ -1631,8 +1631,8 @@ export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Ok T | Errs NonEmpt
 // }
 //
 // fn clone_help() [Console] -> None {
-//     let r: Ok Clone | Errs NonEmpty List<ArgError> = parse_named(List("--help"), "git")
-//     if r is Errs {
+//     let r: Result<Clone, NonEmpty List<ArgError>> = parse_named(List("--help"), "git")
+//     if r is Err {
 //         for e in r {
 //             let one = copy(e)
 //             if one is HelpRequested {
@@ -1649,7 +1649,7 @@ export fn parse_named<T>(
     args: List<Str>,
     prefix: Str?,
     ?FromArgs<T>
-) [] -> Ok T | Errs NonEmpty List<ArgError> => args, !prefix {
+) [] -> Result<T, NonEmpty List<ArgError>> => args, !prefix {
     let base: Spec<T> = arg_spec()
     check_spec(base)
     let spec = if prefix is None {
@@ -1660,16 +1660,16 @@ export fn parse_named<T>(
     let found = scan(spec, args)
     if found.help {
         let help: ArgError = HelpRequested { text: help_text(spec) }
-        return errs(help)
+        return Err(List(help))
     }
-    let r: Ok T | Errs NonEmpty List<ArgError> = from_found(found)
+    let r: Result<T, NonEmpty List<ArgError>> = from_found(found)
     // A sub-command's help is the answer, whatever else is wrong.
-    if r is Errs {
+    if r is Err {
         for e in r {
             let one: ArgError = copy(e)
             if one is HelpRequested {
                 let help: ArgError = one
-                return errs(help)
+                return Err(List(help))
             }
         }
     }
@@ -1720,12 +1720,12 @@ export fn parse_named<T>(
 // @param args  the arguments, without the program name: usually `args()`
 // @compilerrules [args-derive]
 export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T => args {
-    let parsed: Ok T | Errs NonEmpty List<ArgError> = parse_args(args)
+    let parsed: Result<T, NonEmpty List<ArgError>> = parse_args(args)
     when parsed {
         is Ok {
             return parsed
         }
-        is Errs {
+        is Err {
             exit_with<T>(parsed)
         }
     }
@@ -1768,10 +1768,10 @@ export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T
 // }
 //
 // fn show(line: List<Str>) [Console] -> None => line {
-//     let r: Ok Valid Range | Errs NonEmpty List<ArgError> = parse_valid(line)
+//     let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
 //     when r {
 //         is Ok { println("width ${width(r)}") }        // width 7, for --min 3
-//         is Errs {
+//         is Err {
 //             for e in r {
 //                 // invalid value '30' for '--min': must not exceed --max, for --min 30
 //                 println("error: ${message(copy(e))}")
@@ -1790,11 +1790,11 @@ export fn parse_valid<T, V>(
     args: List<Str>,
     ?validate: (o: T) [Throw<ArgError>] -> V,
     ?FromArgs<T>
-) [] -> Ok V | Errs NonEmpty List<ArgError>
+) [] -> Result<V, NonEmpty List<ArgError>>
 => args =>[validate] !o {
-    let parsed: Ok T | Errs NonEmpty List<ArgError> = parse_args(args)
+    let parsed: Result<T, NonEmpty List<ArgError>> = parse_args(args)
     when parsed {
-        is Errs {
+        is Err {
             return parsed
         }
         is Ok {
@@ -1807,7 +1807,7 @@ export fn parse_valid<T, V>(
                 }
                 is Thrown {
                     let e: ArgError = checked
-                    return errs(e)
+                    return Err(List(e))
                 }
             }
         }
@@ -1857,12 +1857,12 @@ export fn valid_args_or_exit<T, V>(
     ?FromArgs<T>
 ) [Console, Process] -> V
 => args =>[validate] !o {
-    let parsed: Ok V | Errs NonEmpty List<ArgError> = parse_valid<T, V>(args)
+    let parsed: Result<V, NonEmpty List<ArgError>> = parse_valid<T, V>(args)
     when parsed {
         is Ok {
             return parsed
         }
-        is Errs {
+        is Err {
             exit_with<T>(parsed)
         }
     }
@@ -2074,9 +2074,9 @@ fn literal_text(name: Str) [] -> Str => name {
 // errors it found beyond the scan's (the first `skip`, which the caller
 // already has).
 // @compilerrules [args-groups]
-fn group_errors<C>(errors: Mut List<ArgError>, r: Ok C | Errs NonEmpty List<ArgError>, skip: Int) [] -> None
+fn group_errors<C>(errors: Mut List<ArgError>, r: Result<C, NonEmpty List<ArgError>>, skip: Int) [] -> None
 => errors: Mut, !r {
-    if r is Errs {
+    if r is Err {
         let i = 0
         for e in r {
             if i >= skip {
@@ -2089,12 +2089,12 @@ fn group_errors<C>(errors: Mut List<ArgError>, r: Ok C | Errs NonEmpty List<ArgE
 
 // A group's value, once every check has passed.
 // @compilerrules [args-groups]
-fn built<C>(r: Ok C | Errs NonEmpty List<ArgError>) [] -> C => !r {
+fn built<C>(r: Result<C, NonEmpty List<ArgError>>) [] -> C => !r {
     when r {
         is Ok {
             return r
         }
-        is Errs {
+        is Err {
             unreachable!("a group failed after its checks passed")
         }
     }
@@ -2294,7 +2294,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
 // the values and the defaults. A group's value comes from its own struct's
 // `from_found`, and a sub-command's from parsing the rest of the line.
 // @compilerrules [args-derive, args-groups]
-export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEmpty List<ArgError> => found {
+export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpty List<ArgError>> => found {
     let errors: Mut List<ArgError> = Mut List<ArgError>()
     for e in found.errors {
         add@list(errors, copy@basic(e))
@@ -2306,7 +2306,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                     [if arm.type.kind is Struct] {
                         let s: Spec<[arm.type]> = arg_spec()
                         if is_command@args(found, s.name) {
-                            let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = parse_named@args(
+                            let r: Result<[arm.type], NonEmpty List<ArgError>> = parse_named@args(
                                 found.rest,
                                 copy@basic(found.path)
                             )
@@ -2319,12 +2319,12 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
             [if field.type is <S> S? && S.kind is Struct] {
                 let s: Spec<S> = arg_spec()
                 if any_given@args(found, s) {
-                    let r: Ok S | Errs NonEmpty List<ArgError> = from_found(found)
+                    let r: Result<S, NonEmpty List<ArgError>> = from_found(found)
                     group_errors@args(errors, r, size@list(found.errors))
                 }
             } else {
                 [if field.type.kind is Struct] {
-                    let r: Ok [field.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                    let r: Result<[field.type], NonEmpty List<ArgError>> = from_found(found)
                     group_errors@args(errors, r, size@list(found.errors))
                 } else {
                     [if field.type is <E> E? && E.kind is Union] {
@@ -2333,7 +2333,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                             [if arm.type.kind is Struct] {
                                 let s: Spec<[arm.type]> = arg_spec()
                                 if any_given@args(found, s) {
-                                    let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                                    let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
                                     group_errors@args(errors, r, size@list(found.errors))
                                 }
                             }
@@ -2345,7 +2345,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                                 [if arm.type.kind is Struct] {
                                     let s: Spec<[arm.type]> = arg_spec()
                                     if any_given@args(found, s) {
-                                        let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                                        let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
                                         group_errors@args(errors, r, size@list(found.errors))
                                     }
                                 }
@@ -2447,7 +2447,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
         }
     }
     if errors is NonEmpty {
-        return Errs(errors)
+        return Err errors
     }
     return Ok(T {
         [...for field in T.fields] { [field]: eval@args<[field.type]>(() -> {

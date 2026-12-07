@@ -1139,7 +1139,7 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
     val found: Found = salvo.std.args.scan(spec, args)
     if (found.help) {
         val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(HelpRequested(text = salvo.std.args.helpText(spec)))
-        return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+        return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Err(salvo.std.core.list.List__T_TArray_(help, mutableListOf<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>())))
     }
     val r: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = fromFound(found)
     if ((r is salvo.Union2.U2<*, *>)) {
@@ -1149,7 +1149,7 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
             if ((one is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
                 val one__5_: HelpRequested = ((one as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
                 val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(one__5_)
-                return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+                return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Err(salvo.std.core.list.List__T_TArray_(help, mutableListOf<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>())))
             }
         }
     }
@@ -1211,7 +1211,7 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
                 (checked is salvo.Union2.U2<*, *>) -> {
                     val checked__4_: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = ((checked as salvo.Union2.U2<*, *>).value as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
                     val e: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = checked__4_
-                    return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(e))
+                    return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Err(salvo.std.core.list.List__T_TArray_(e, mutableListOf<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>())))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1804:13"))

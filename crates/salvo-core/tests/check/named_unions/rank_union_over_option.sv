@@ -105,8 +105,8 @@ fn calls() [] -> Int {
 }
 
 //--- a_narrowed_ok_between_the_union_and_its_payload
-// A `Result.Ok Str` fits `Result`'s `eq` and `Str`'s, and nothing ranks the union against the
-// payload (a question for the user): the call is refused, and a typed `let` picks one.
+// [union-rank-payload] A `Result.Ok Str` fits `Result`'s `eq` and `Str`'s: the payload's
+// function wins, as a typed `let` would pick it.
 fn read() [] -> Result<Str, Int> {
     return Ok "x"
 }
@@ -115,7 +115,6 @@ fn compare() [] -> Bool {
     let back = read()
     if back is Ok {
         let text: Str = back
-        //~ error[fn-overload-ambiguous:call]
         return eq(back, back) && eq(text, "x")
     }
     return false

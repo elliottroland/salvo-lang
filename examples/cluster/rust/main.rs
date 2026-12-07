@@ -648,12 +648,12 @@ impl crate::scheduler::SalvoActor for __Actor_SlowLooking_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Lookup_>() {
-            Ok(__m_) => return crate::__dispatch_SlowLooking_Lookup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_SlowLooking_Lookup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_SlowLooking_>() {
-            Ok(__m_) => return crate::__dispatch_priv_SlowLooking_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_SlowLooking_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -871,12 +871,12 @@ impl crate::scheduler::SalvoActor for __Actor_Gathering_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Gather_>() {
-            Ok(__m_) => return crate::__dispatch_Gathering_Gather_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_Gathering_Gather_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_Gathering_>() {
-            Ok(__m_) => return crate::__dispatch_priv_Gathering_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_Gathering_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -1084,12 +1084,12 @@ impl crate::scheduler::SalvoActor for __Actor_Racing_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Race_>() {
-            Ok(__m_) => return crate::__dispatch_Racing_Race_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_Racing_Race_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_Racing_>() {
-            Ok(__m_) => return crate::__dispatch_priv_Racing_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_Racing_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")

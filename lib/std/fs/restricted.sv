@@ -138,38 +138,38 @@ fn fs_escaped(path: Str) [] -> Checked<FsError> => path {
 // }
 // ```
 export handler RestrictedFs(root: Path) [Fs] for Fs {
-    fn open_read(path: Path) -> Ok InStream | Err Checked<FsError> => path {
+    fn open_read(path: Path) -> Result<InStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return open_read(Path { value: real })
     }
 
-    fn open_read_at(path: Path, offset: Long) -> Ok InStream | Err Checked<FsError> => path {
+    fn open_read_at(path: Path, offset: Long) -> Result<InStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return open_read_at(Path { value: real }, offset)
     }
 
-    fn open_write(path: Path) -> Ok OutStream | Err Checked<FsError> => path {
+    fn open_write(path: Path) -> Result<OutStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return open_write(Path { value: real })
     }
 
-    fn open_append(path: Path) -> Ok OutStream | Err Checked<FsError> => path {
+    fn open_append(path: Path) -> Result<OutStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return open_append(Path { value: real })
     }
@@ -185,53 +185,53 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         return exists(Path { value: real })
     }
 
-    fn metadata(path: Path) -> Ok FileInfo | Err Checked<FsError> => path {
+    fn metadata(path: Path) -> Result<FileInfo, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return metadata(Path { value: real })
     }
 
-    fn list_dir(path: Path) -> Ok List<Str> | Err Checked<FsError> => path {
+    fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return list_dir(Path { value: real })
     }
 
-    fn create_dirs(path: Path) -> Ok None | Err Checked<FsError> => path {
+    fn create_dirs(path: Path) -> Result<None, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return create_dirs(Path { value: real })
     }
 
-    fn delete(path: Path) -> Ok None | Err Checked<FsError> => path {
+    fn delete(path: Path) -> Result<None, Checked<FsError>> => path {
         let path_text = to_str(path)
         let real = fs_resolve(to_str(root), path_text)
         if real is None {
-            return err(fs_escaped(path_text))
+            return Err(fs_escaped(path_text))
         }
         return delete(Path { value: real })
     }
 
     // Both ends are checked: a rename is two paths, and either may escape.
-    fn rename_path(from: Path, to: Path) -> Ok None | Err Checked<FsError> => from, to {
+    fn rename_path(from: Path, to: Path) -> Result<None, Checked<FsError>> => from, to {
         let from_text = to_str(from)
         let to_text = to_str(to)
         let real_from = fs_resolve(to_str(root), from_text)
         if real_from is None {
-            return err(fs_escaped(from_text))
+            return Err(fs_escaped(from_text))
         }
         let real_to = fs_resolve(to_str(root), to_text)
         if real_to is None {
-            return err(fs_escaped(to_text))
+            return Err(fs_escaped(to_text))
         }
         return rename_path(Path { value: real_from }, Path { value: real_to })
     }

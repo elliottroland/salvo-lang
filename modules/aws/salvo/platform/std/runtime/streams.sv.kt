@@ -477,26 +477,26 @@ fun takeAhead(e: InEntry, n: Int): salvo.platform.std.core.bytes.Bytes {
     return front
 }
 
-data class Read(
+data class Pulled(
     val data: salvo.platform.std.core.bytes.Bytes,
     val end: Boolean,
     val fault: Fault?,
 )
 
-object __Codec_Read_ : salvo.WireCodec<Read> {
-    override fun enc(v: Read, out: salvo.WireOut) {
+object __Codec_Pulled_ : salvo.WireCodec<Pulled> {
+    override fun enc(v: Pulled, out: salvo.WireOut) {
         salvo.BytesCodec.enc(v.data, out)
         salvo.BoolCodec.enc(v.end, out)
         salvo.OptCodec(__Codec_Fault_).enc(v.fault, out)
     }
-    override fun dec(inp: salvo.WireIn): Read = Read(salvo.BytesCodec.dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(__Codec_Fault_).dec(inp))
+    override fun dec(inp: salvo.WireIn): Pulled = Pulled(salvo.BytesCodec.dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(__Codec_Fault_).dec(inp))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun readLine(e: InEntry): Read {
+fun readLine(e: InEntry): Pulled {
     if ((e.failed != null)) {
         val f: Fault = e.failed!!
-        return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
+        return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
     }
     while (true) {
         val at: Int? = salvo.std.core.bytes.indexOfPlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes), (10).toUByte())
@@ -518,7 +518,7 @@ fun readLine(e: InEntry): Read {
             }).toInt() == 13))) {
                 n = (n - 1)
             }
-            return Read(data = kotlin.run {
+            return Pulled(data = kotlin.run {
                 val __pick9_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_(line, 0, n)
                 when {
                     (__pick9_ != null) -> {
@@ -534,14 +534,14 @@ fun readLine(e: InEntry): Read {
         val got: HostRead = salvo.std.runtime.streams.hostReadPlatform_(e.host, 8192)
         if ((got.error != null)) {
             val message: String = got.error!!
-            return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
+            return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
         }
         if ((salvo.std.core.bytes.sizePlatform_(got.data) == 0)) {
             if ((salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes)) == 0)) {
-                return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = null)
+                return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = null)
             }
             val rest: salvo.platform.std.core.bytes.Bytes = salvo.std.runtime.streams.takeAhead(e, salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes)))
-            return Read(data = rest, end = false, fault = null)
+            return Pulled(data = rest, end = false, fault = null)
         }
         salvo.std.core.bytes.appendPlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes), got.data)
     }
@@ -550,20 +550,20 @@ fun readLine(e: InEntry): Read {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun readAll(e: InEntry): Read {
+fun readAll(e: InEntry): Pulled {
     if ((e.failed != null)) {
         val f: Fault = e.failed!!
-        return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
+        return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
     }
     val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>(salvo.std.runtime.streams.takeAhead(e, salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes)))))
     while (true) {
         val got: HostRead = salvo.std.runtime.streams.hostReadPlatform_(e.host, 65536)
         if ((got.error != null)) {
             val message: String = got.error!!
-            return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
+            return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
         }
         if ((salvo.std.core.bytes.sizePlatform_(got.data) == 0)) {
-            return Read(data = salvo.platform.std.core.bytes.copy(out), end = true, fault = null)
+            return Pulled(data = salvo.platform.std.core.bytes.copy(out), end = true, fault = null)
         }
         e.position = (e.position + (salvo.std.core.bytes.sizePlatform_(got.data)).toLong())
         salvo.std.core.bytes.appendPlatform_(out, got.data)
@@ -573,28 +573,28 @@ fun readAll(e: InEntry): Read {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun readUpTo(e: InEntry, max: Int): Read {
+fun readUpTo(e: InEntry, max: Int): Pulled {
     if ((e.failed != null)) {
         val f: Fault = e.failed!!
-        return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
+        return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = f)
     }
     if ((max <= 0)) {
-        return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = false, fault = null)
+        return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = false, fault = null)
     }
     if ((salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes)) > 0)) {
         var n: Int = max
         if ((salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes)) < n)) {
             n = salvo.std.core.bytes.sizePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes))
         }
-        return Read(data = salvo.std.runtime.streams.takeAhead(e, n), end = false, fault = null)
+        return Pulled(data = salvo.std.runtime.streams.takeAhead(e, n), end = false, fault = null)
     }
     val got: HostRead = salvo.std.runtime.streams.hostReadPlatform_(e.host, max)
     if ((got.error != null)) {
         val message: String = got.error!!
-        return Read(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
+        return Pulled(data = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>()), end = true, fault = salvo.std.runtime.streams.record(e, message))
     }
     e.position = (e.position + (salvo.std.core.bytes.sizePlatform_(got.data)).toLong())
-    return Read(data = got.data, end = (salvo.std.core.bytes.sizePlatform_(got.data) == 0), fault = null)
+    return Pulled(data = got.data, end = (salvo.std.core.bytes.sizePlatform_(got.data) == 0), fault = null)
 }
 
 fun decode(e: InEntry, data: salvo.platform.std.core.bytes.Bytes): String? {
@@ -666,7 +666,7 @@ fun startReader(handle: Long) {
 
 fun readAndAnswer(handle: Long) {
     val e: InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-    val got: Read = salvo.std.runtime.streams.readUpTo(e, 65536)
+    val got: Pulled = salvo.std.runtime.streams.readUpTo(e, 65536)
     val source: String = e.source
     if ((got.end || !((got.fault == null)))) {
         val _closed: Fault? = salvo.std.runtime.streams.closeIn(handle, e)

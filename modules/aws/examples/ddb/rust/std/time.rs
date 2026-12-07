@@ -611,12 +611,12 @@ impl crate::scheduler::SalvoActor for __Actor_ManualTime_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::std_time::__Msg_Timer_>() {
-            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<crate::std_time::__Msg_TimerCtl_>() {
-            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")

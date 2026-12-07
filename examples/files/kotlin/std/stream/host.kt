@@ -104,7 +104,7 @@ fun hostReceived(reply: salvo.SalvoReply, handle: Long, got: salvo.Union3<salvo.
     when {
         (got is salvo.Union3.U1<*, *, *>) -> {
             val got__1_: salvo.platform.std.core.bytes.Bytes = ((got as salvo.Union3.U1<*, *, *>).value as salvo.platform.std.core.bytes.Bytes)
-            reply.send(salvo.Union3.U1<salvo.std.stream.Packet, salvo.std.stream.End, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.ok(salvo.std.stream.Packet(bytes = got__1_, stream = salvo.std.stream.InStream(handle = handle)))))
+            reply.send(salvo.Union3.U1<salvo.std.stream.Packet, salvo.std.stream.End, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Ok(salvo.std.stream.Packet(bytes = got__1_, stream = salvo.std.stream.InStream(handle = handle)))))
         }
         (got is salvo.Union3.U2<*, *, *>) -> {
             val got__2_: salvo.std.stream.End = ((got as salvo.Union3.U2<*, *, *>).value as salvo.std.stream.End)
@@ -112,7 +112,7 @@ fun hostReceived(reply: salvo.SalvoReply, handle: Long, got: salvo.Union3<salvo.
         }
         (got is salvo.Union3.U3<*, *, *>) -> {
             val got__3_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((got as salvo.Union3.U3<*, *, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-            reply.send(salvo.Union3.U3<salvo.std.stream.Packet, salvo.std.stream.End, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(got__3_))))
+            reply.send(salvo.Union3.U3<salvo.std.stream.Packet, salvo.std.stream.End, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(got__3_))))
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:126:5"))
@@ -126,52 +126,52 @@ class HostRawStreams : RawStreams {
     }
     override fun rawReadAll(handle: Long): salvo.Union2<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-        val r: salvo.std.runtime.streams.Read = salvo.std.runtime.streams.readAll(e)
+        val r: salvo.std.runtime.streams.Pulled = salvo.std.runtime.streams.readAll(e)
         val source: String = e.source
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
             salvo.std.runtime.streams.checkinIn(handle, e)
-            return salvo.Union2.U2<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         val text: String? = salvo.std.runtime.streams.decode(e, r.data)
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((text != null)) {
             val t: String = text!!
-            return salvo.Union2.U1<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.ok(t))
+            return salvo.Union2.U1<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Ok(t))
         }
-        return salvo.Union2.U2<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))))
+        return salvo.Union2.U2<String, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))))
     }
     override fun rawReadBytes(handle: Long, max: Int): salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-        val r: salvo.std.runtime.streams.Read = salvo.std.runtime.streams.readUpTo(e, max)
+        val r: salvo.std.runtime.streams.Pulled = salvo.std.runtime.streams.readUpTo(e, max)
         val source: String = e.source
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
-            return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
-        return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.ok(r.data))
+        return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Ok(r.data))
     }
     override fun rawReadToBytes(handle: Long, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.Union2<Int, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-        val r: salvo.std.runtime.streams.Read = salvo.std.runtime.streams.readUpTo(e, max)
+        val r: salvo.std.runtime.streams.Pulled = salvo.std.runtime.streams.readUpTo(e, max)
         val source: String = e.source
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
-            return salvo.Union2.U2<Int, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<Int, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         salvo.std.core.bytes.appendPlatform_(buf, r.data)
-        return salvo.Union2.U1<Int, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.ok(salvo.std.core.bytes.sizePlatform_(r.data)))
+        return salvo.Union2.U1<Int, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Ok(salvo.std.core.bytes.sizePlatform_(r.data)))
     }
     override fun rawReadToStr(handle: Long, buf: salvo.platform.std.core.string.MutStr): salvo.Union2<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-        val r: salvo.std.runtime.streams.Read = salvo.std.runtime.streams.readAll(e)
+        val r: salvo.std.runtime.streams.Pulled = salvo.std.runtime.streams.readAll(e)
         val source: String = e.source
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
             salvo.std.runtime.streams.checkinIn(handle, e)
-            return salvo.Union2.U2<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         val count: Long = (salvo.std.core.bytes.sizePlatform_(r.data)).toLong()
         val text: String? = salvo.std.runtime.streams.decode(e, r.data)
@@ -179,9 +179,9 @@ class HostRawStreams : RawStreams {
         if ((text != null)) {
             val t: String = text!!
             salvo.std.core.string.appendPlatform_(buf, t)
-            return salvo.Union2.U1<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.ok(count))
+            return salvo.Union2.U1<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Ok(count))
         }
-        return salvo.Union2.U2<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))))
+        return salvo.Union2.U2<Long, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))))
     }
     override fun rawReadLineToStr(handle: Long, buf: salvo.platform.std.core.string.MutStr): Boolean {
         val line: String? = salvo.std.stream.host.nextLine(handle)
@@ -204,7 +204,7 @@ class HostRawStreams : RawStreams {
         val failed: salvo.std.runtime.streams.Fault? = salvo.std.runtime.streams.closeIn(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         return salvo.Union2.U1<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(Unit)
     }
@@ -233,7 +233,7 @@ class HostRawStreams : RawStreams {
         salvo.std.runtime.streams.checkinOut(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         return salvo.Union2.U1<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(Unit)
     }
@@ -243,7 +243,7 @@ class HostRawStreams : RawStreams {
         val failed: salvo.std.runtime.streams.Fault? = salvo.std.runtime.streams.closeOut(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(source, f)))
+            return salvo.Union2.U2<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(source, f)))
         }
         return salvo.Union2.U1<Unit, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(Unit)
     }
@@ -259,17 +259,17 @@ class HostRawStreams : RawStreams {
 fun chunkReceived(reply: salvo.SalvoReply, c: salvo.std.runtime.streams.Chunk) {
     if ((c.fault != null)) {
         val f: salvo.std.runtime.streams.Fault = c.fault!!
-        salvo.SalvoSched.replyWire(reply, salvo.Union3.U3<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.End, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.err(salvo.std.stream.host.kind(c.source, f))), salvo.Union3Codec(salvo.BytesCodec, salvo.std.stream.__Codec_End_, salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_)))
+        salvo.SalvoSched.replyWire(reply, salvo.Union3.U3<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.End, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Err(salvo.std.stream.host.kind(c.source, f))), salvo.Union3Codec(salvo.BytesCodec, salvo.std.stream.__Codec_End_, salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_)))
     } else if (c.end) {
         salvo.SalvoSched.replyWire(reply, salvo.Union3.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.End, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.stream.End()), salvo.Union3Codec(salvo.BytesCodec, salvo.std.stream.__Codec_End_, salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_)))
     } else {
-        salvo.SalvoSched.replyWire(reply, salvo.Union3.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.End, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.ok(c.data)), salvo.Union3Codec(salvo.BytesCodec, salvo.std.stream.__Codec_End_, salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_)))
+        salvo.SalvoSched.replyWire(reply, salvo.Union3.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.End, salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>(salvo.std.core.result.Ok(c.data)), salvo.Union3Codec(salvo.BytesCodec, salvo.std.stream.__Codec_End_, salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_)))
     }
 }
 
 fun nextLine(handle: Long): String? {
     val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
-    val r: salvo.std.runtime.streams.Read = salvo.std.runtime.streams.readLine(e)
+    val r: salvo.std.runtime.streams.Pulled = salvo.std.runtime.streams.readLine(e)
     var text: String? = null
     if ((!(r.end) && (r.fault == null))) {
         text = salvo.std.runtime.streams.decode(e, r.data)
@@ -295,11 +295,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: String = ((r as salvo.Union2.U1<*, *>).value as String)
-                return salvo.Union2.U1<String, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.ok(r__1_))
+                return salvo.Union2.U1<String, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Ok(r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<String, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<String, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:367:9"))
@@ -312,11 +312,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: salvo.platform.std.core.bytes.Bytes = ((r as salvo.Union2.U1<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-                return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.ok(r__1_))
+                return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Ok(r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:379:9"))
@@ -329,11 +329,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Int = ((r as salvo.Union2.U1<*, *>).value as Int)
-                return salvo.Union2.U1<Int, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.ok(r__1_))
+                return salvo.Union2.U1<Int, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Ok(r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<Int, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<Int, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:391:9"))
@@ -346,11 +346,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Long = ((r as salvo.Union2.U1<*, *>).value as Long)
-                return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.ok(r__1_))
+                return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Ok(r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<Long, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<Long, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:403:9"))
@@ -373,7 +373,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:423:9"))
@@ -410,7 +410,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:464:9"))
@@ -427,7 +427,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>)
-                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(r__2_)))
+                return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(r__2_)))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:476:9"))

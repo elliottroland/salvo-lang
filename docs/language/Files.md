@@ -302,12 +302,12 @@ out of sight entirely: [`copy_stream(s, w)`](../../lib/std/stream.sv#fn-copy_str
 
 A read can also **not block**. `receive(s, reply)` hands the stream and a
 continuation to the provider and returns at once; the answer arrives on the
-reply: the bytes and the stream back, or `End`, or a failure (both of which
-have closed the stream). Replies and `send fn` are explained in
-[Concurrency](Concurrency.md).
+reply, a [`Read`](../../lib/std/stream.sv#type-read): the bytes and the
+stream back, or `End`, or a failure (both of which have closed the stream).
+Replies and `send fn` are explained in [Concurrency](Concurrency.md).
 
 ```salvo
-send fn on_chunk(total: Long, got: Received) [Streams, Console] => !got {
+send fn on_chunk(total: Long, got: Read<Packet, Checked<StreamError>>) [Streams, Console] => !got {
     when got {
         is Ok {
             let {bytes, stream} = got              // the stream comes back with the bytes
@@ -369,12 +369,15 @@ import std.codec.encode
 import std.codec.decode
 
 let _n = write_value(out, Notice { id: "a1", body: "hello" })
-let back = read_value<Notice>(input)   // Ok Notice | End | Err Checked<StreamError>
+let back = read_value<Notice>(input)   // Read<Notice, Checked<StreamError>>
 ```
 
 The encoding is the one actors use across the network
 ([Concurrency](Concurrency.md)), so a file written by a Kotlin program reads
-back in a Rust one. A read answers `End` when the stream has ended before it,
-and an error when it ends part-way through or the bytes are not a value of the
-type asked for. The two `import`s bring the codec the call needs: a value's
-encoding belongs to its type, so the caller, who knows the type, supplies it.
+back in a Rust one. A read answers a [`Read`](../../lib/std/stream.sv#type-read):
+`Ok` with the value, `End` (a tag with no payload) when the stream has ended
+before it, and `Err` when it ends part-way through or the bytes are not a value
+of the type asked for. `End` and `Err` are the marked arms, so `back ?:
+return _` keeps the value and hands the other two on. The two `import`s bring
+the codec the call needs: a value's encoding belongs to its type, so the
+caller, who knows the type, supplies it.

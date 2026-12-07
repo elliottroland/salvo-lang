@@ -35,8 +35,8 @@
 //
 // **A stream must be closed.** [InStream] and [OutStream] are linear: a
 // path on which a stream is neither closed nor handed on does not compile,
-// so a stream cannot leak. `close` answers `Ok None | Err
-// Checked<StreamError>`, and a `Checked` error must be looked at too:
+// so a stream cannot leak. `close` answers
+// `Result<None, Checked<StreamError>>`, and a `Checked` error must be looked at too:
 // `detach(e)` hands back the [StreamError], and `ignore(e)` says it does not
 // matter. An iterator over a stream ([lines], [chunks]) holds the stream, so
 // closing the iterator closes the stream.
@@ -185,7 +185,7 @@ export noremote linear struct OutStream {
 //
 // // Counts a stream's bytes without blocking a worker: each chunk's
 // // answer asks for the next.
-// send fn count_from(total: Long, done: Reply<Long>, got: Received) [Streams] => !done, !got {
+// send fn count_from(total: Long, done: Reply<Long>, got: Read<Packet, Checked<StreamError>>) [Streams] => !done, !got {
 //     when got {
 //         is Ok {
 //             let {bytes, stream} = got
@@ -204,16 +204,29 @@ export linear struct Packet {
     stream: InStream
 }
 
-// What `receive` answers: a [Packet] with the bytes and the stream back,
-// or [End], or a failure. At the end or on a failure the provider has
-// closed the stream already, so nothing is left to close.
-export type Received = Ok Packet | End | Err Checked<StreamError>
-
-// The stream has ended. The provider closed it, so there is no token here.
-export struct End {}
+// What a read answers: `Ok` with the data, `End` when the stream has ended,
+// or `Err` with a failure. `End` is a tag with no payload. `End` and `Err`
+// are the marked arms, so `r ?: return _` unwraps the data and hands the
+// ending or the failure to the caller.
+//
+// ```
+// fn describe(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
+//     return when r {
+//         is Ok { "number ${r}" }
+//         is End { "end" }
+//         is Err { "failed: ${detach(r)}" }
+//     }
+// }
+// ```
+//
+// `receive` answers a `Read<Packet, Checked<StreamError>>`: a [Packet] with
+// the bytes and the stream back, `End`, or a failure. At the end or on a
+// failure the provider has closed the stream already, so nothing is left to
+// close.
+export type Read<T canbe linear, ...E> = Ok T | ?End | ?Err ...E
 
 // Closes a packet's stream before its end, dropping the bytes.
-export fn close(p: Packet) [Streams] -> Ok None | Err Checked<StreamError> => !p {
+export fn close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p {
     let { bytes, stream } = p
     return close(stream)
 }
@@ -238,7 +251,7 @@ export fn close(p: Packet) [Streams] -> Ok None | Err Checked<StreamError> => !p
 //
 // ```
 // // Writes a report, line by line; a failed write surfaces at the close.
-// fn write_report(out: OutStream, items: List<Str>) [Streams] -> Ok Long | Err Checked<StreamError>
+// fn write_report(out: OutStream, items: List<Str>) [Streams] -> Result<Long, Checked<StreamError>>
 // => !out, items {
 //     let total: Long = 0
 //     for item in items {
@@ -248,7 +261,7 @@ export fn close(p: Packet) [Streams] -> Ok None | Err Checked<StreamError> => !p
 //     if closed is Err {
 //         return closed
 //     }
-//     return ok(total)
+//     return Ok(total)
 // }
 // ```
 // @compilerrules [effect-prereq, fs-errors-at-close]
@@ -259,24 +272,24 @@ export effect Streams {
     // reports: a loop stops either way, and the error surfaces in one place.
     fn read_line(s: InStream) -> Str | None => s
     // Everything left in the stream, decoded strictly.
-    fn read_all(s: InStream) -> Ok Str | Err Checked<StreamError> => s
+    fn read_all(s: InStream) -> Result<Str, Checked<StreamError>> => s
     // Up to `max` bytes, exactly as they lie in the stream. Nothing is
     // decoded, so a read may stop in the middle of a character, and data
     // that is not text is read all the same. A read may answer fewer bytes
     // than asked for before the end (the host answers what one read of its
     // source gave); an empty answer means the stream has ended.
     // @compilerrules [fs-bytes]
-    fn read_bytes(s: InStream, max: Int) -> Ok Bytes | Err Checked<StreamError> => s
+    fn read_bytes(s: InStream, max: Int) -> Result<Bytes, Checked<StreamError>> => s
     // Up to `max` bytes **appended to `buf`**, answering how many; 0 means
     // the stream has ended. The fill-a-buffer read: one buffer, `clear`ed and
     // refilled for as long as a loop runs, instead of a fresh payload per
     // chunk. Like `read_bytes`, it may answer fewer than `max` before the
     // end.
     // @compilerrules [fs-read-to]
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Ok Int | Err Checked<StreamError> => s, buf: Mut
+    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut
     // Everything left, decoded strictly and **appended to [buf]**, answering
     // how many bytes were consumed.
-    fn read_to(s: InStream, buf: Mut Str) -> Ok Long | Err Checked<StreamError> => s, buf: Mut
+    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut
     // The next line, without its terminator, **appended to [buf]**; `false`
     // means the stream ended — or that a read failed, which `close` reports.
     fn read_line_to(s: InStream, buf: Mut Str) -> Bool => s, buf: Mut
@@ -286,7 +299,7 @@ export effect Streams {
     fn position(s: InStream) -> Long => s
     // Releases the stream, reporting a failure recorded while reading it.
     // The token is consumed either way.
-    fn close(s: InStream) -> Ok None | Err Checked<StreamError> => !s
+    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s
 
     // Writes text as UTF-8, answering how many bytes it took. A failed write
     // is recorded and surfaces at `flush` or `close`, so a loop of writes
@@ -301,10 +314,10 @@ export effect Streams {
     fn position(s: OutStream) -> Long => s
     // Pushes the bytes written so far on to their destination (a buffered
     // file's bytes to the file), reporting a recorded failure.
-    fn flush(s: OutStream) -> Ok None | Err Checked<StreamError> => s
+    fn flush(s: OutStream) -> Result<None, Checked<StreamError>> => s
     // Flushes and releases the stream, reporting a failure recorded while
     // writing, flushing or closing it. The token is consumed either way.
-    fn close(s: OutStream) -> Ok None | Err Checked<StreamError> => !s
+    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s
 
     // The next bytes, **without blocking**: hands the stream and a reply to
     // the provider and returns at once. The answer arrives on [reply] as a
@@ -315,7 +328,7 @@ export effect Streams {
     // [MemFs] answers straight away. In an actor test, use [MemFs]: a host
     // thread would stop the test.
     // @compilerrules [stream-receive, platform-reply, test-actor]
-    fn receive(s: InStream, reply: Reply<Received>) -> None => !s, !reply
+    fn receive(s: InStream, reply: Reply<Read<Packet, Checked<StreamError>>>) -> None => !s, !reply
 
     // A stream over bytes already in hand: a request body, a test's
     // fixture. Minted in this `Streams`' own table, so it is read like any
@@ -337,9 +350,9 @@ export effect Streams {
 // reported. The blocking form is [copy_stream].
 //
 // ```
-// fn copy_into(from: InStream, to: OutStream) [Streams] -> Ok Long | Err Checked<StreamError>
+// fn copy_into(from: InStream, to: OutStream) [Streams] -> Result<Long, Checked<StreamError>>
 // => !from, !to {
-//     return waitfor done: Reply<Ok Long | Err Checked<StreamError>> {
+//     return waitfor done: Reply<Result<Long, Checked<StreamError>>> {
 //         pipe(from, to, done)
 //     }
 // }
@@ -349,13 +362,13 @@ export effect Streams {
 // @param to    the stream to write; closed when the copy ends
 // @param done  answered once, with the bytes moved or the first failure
 // @compilerrules [stream-pipe]
-export fn pipe(from: InStream, to: OutStream, done: Reply<Ok Long | Err Checked<StreamError>>) [Streams] -> None
+export fn pipe(from: InStream, to: OutStream, done: Reply<Result<Long, Checked<StreamError>>>) [Streams] -> None
 => !from, !to, !done {
     receive(from, replyto pipe_step(to, done, 0))
 }
 
 // One step of [pipe]: write what arrived and ask for more, or finish.
-send fn pipe_step(to: OutStream, done: Reply<Ok Long | Err Checked<StreamError>>, moved: Long, got: Received) [Streams]
+send fn pipe_step(to: OutStream, done: Reply<Result<Long, Checked<StreamError>>>, moved: Long, got: Read<Packet, Checked<StreamError>>) [Streams]
 => !to, !done, !moved, !got {
     when got {
         is Ok {
@@ -367,7 +380,7 @@ send fn pipe_step(to: OutStream, done: Reply<Ok Long | Err Checked<StreamError>>
             let closed = close(to)
             when closed {
                 is Ok {
-                    done.send(ok(moved))
+                    done.send(Ok(moved))
                 }
                 is Err {
                     done.send(closed)
@@ -446,7 +459,7 @@ export fn next(p: Mut Lines) [Streams] -> Emitted Str | Finished => p: Mut {
 // Closes the stream a [Lines] iterator reads, reporting a failure recorded
 // while reading it.
 // @compilerrules [effect-available]
-export fn close(p: Lines) [Streams] -> Ok None | Err Checked<StreamError> => !p {
+export fn close(p: Lines) [Streams] -> Result<None, Checked<StreamError>> => !p {
     return close(p.s)
 }
 
@@ -515,7 +528,7 @@ export fn next(p: Mut Chunks) [Streams] -> Emitted Bytes | Finished => p: Mut {
 
 // Closes the stream a [Chunks] iterator reads, reporting a failure
 // recorded while reading it.
-export fn close(p: Chunks) [Streams] -> Ok None | Err Checked<StreamError> => !p {
+export fn close(p: Chunks) [Streams] -> Result<None, Checked<StreamError>> => !p {
     return close(p.s)
 }
 
@@ -534,7 +547,7 @@ fn stream_chunk_size() [] -> Int {
 // not closed: whoever opened it closes it.
 //
 // ```
-// fn slurp(s: InStream) [Streams] -> Ok Bytes | Err Checked<StreamError> => !s {
+// fn slurp(s: InStream) [Streams] -> Result<Bytes, Checked<StreamError>> => !s {
 //     let buf = mut_bytes()
 //     let filled = fill_from(s, buf)
 //     let closed = close(s)
@@ -547,14 +560,14 @@ fn stream_chunk_size() [] -> Int {
 //     if closed is Err {
 //         return closed
 //     }
-//     return ok(copy(buf))
+//     return Ok(copy(buf))
 // }
 // ```
 //
 // @param s    the stream to read to its end
 // @param buf  the buffer the bytes are appended to
 // @compilerrules [fs-read-to]
-export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Ok Long | Err Checked<StreamError> => s, buf: Mut {
+export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Result<Long, Checked<StreamError>> => s, buf: Mut {
     let total: Long = 0
     let reading = true
     while reading {
@@ -568,7 +581,7 @@ export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Ok Long | Err Chec
             reading = false
         }
     }
-    return ok(total)
+    return Ok(total)
 }
 
 // Copies everything left in one stream into another, answering how many
@@ -580,7 +593,7 @@ export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Ok Long | Err Chec
 //
 // @param s  the stream to read to its end
 // @param w  the stream to write to
-export fn copy_stream(s: InStream, w: OutStream) [Streams] -> Ok Long | Err Checked<StreamError> => s, w {
+export fn copy_stream(s: InStream, w: OutStream) [Streams] -> Result<Long, Checked<StreamError>> => s, w {
     let buf = mut_bytes()
     let total: Long = 0
     let copying = true
@@ -597,7 +610,7 @@ export fn copy_stream(s: InStream, w: OutStream) [Streams] -> Ok Long | Err Chec
             total = total + write_bytes(w, buf)
         }
     }
-    return ok(total)
+    return Ok(total)
 }
 
 // ===== numbers and values =====
@@ -644,7 +657,7 @@ export fn write_long(s: OutStream, v: Long) [Streams] -> Long => s {
 // }
 //
 // // A count, then the points.
-// fn save_points(out: OutStream, points: List<Point>) [Streams] -> Ok None | Err Checked<StreamError>
+// fn save_points(out: OutStream, points: List<Point>) [Streams] -> Result<None, Checked<StreamError>>
 // => !out, points {
 //     let _n = write_int(out, size(points))
 //     for p in points {
@@ -668,14 +681,14 @@ export fn write_value<T>(s: OutStream, v: T, ?encode: (v: T) -> Bytes) [Streams]
 // Reads a 4-byte big-endian `Int`, as [write_int] wrote it: `End` when the
 // stream had ended, an error when it ended inside the number.
 // @compilerrules [stream-values]
-export fn read_int(s: InStream) [Streams] -> Ok Int | End | Err Checked<StreamError> => s {
+export fn read_int(s: InStream) [Streams] -> Read<Int, Checked<StreamError>> => s {
     let r = read_fixed(s, 4)
     when r {
         is Ok {
-            return ok(to_int(r))
+            return Ok(to_int(r))
         }
         is End {
-            return End {}
+            return End
         }
         is Err {
             return r
@@ -686,7 +699,7 @@ export fn read_int(s: InStream) [Streams] -> Ok Int | End | Err Checked<StreamEr
 // Reads an 8-byte big-endian `Long`, as [write_long] wrote it: `End` when
 // the stream had ended, an error when it ended inside the number.
 // @compilerrules [stream-values]
-export fn read_long(s: InStream) [Streams] -> Ok Long | End | Err Checked<StreamError> => s {
+export fn read_long(s: InStream) [Streams] -> Read<Long, Checked<StreamError>> => s {
     return read_fixed(s, 8)
 }
 
@@ -737,11 +750,11 @@ export fn read_long(s: InStream) [Streams] -> Ok Long | End | Err Checked<Stream
 // @param s       the stream to read
 // @param decode  found at the call site: decodes the bytes as a `T`
 // @compilerrules [stream-values]
-export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> Ok T | End | Err Checked<StreamError>
+export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> Read<T, Checked<StreamError>>
 => s {
     let len = read_int(s)
     if len is End {
-        return End {}
+        return End
     }
     if len is Err {
         return len
@@ -750,23 +763,23 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
     let data = read_bytes(s, n)
     if data is Err {
         let failed: Checked<StreamError> = data
-        return err(failed)
+        return Err(failed)
     }
     let bytes: Bytes = data
     if size(bytes) < n {
-        return err(
+        return Err(
             checked<StreamError>(StreamFailed { source: "read_value", message: "the stream ended inside a value" })
         )
     }
     let v = decode(bytes)
     if v is None {
-        return err(
+        return Err(
             checked<
                 StreamError
             >(StreamFailed { source: "read_value", message: "the bytes are not a value of the type asked for" })
         )
     }
-    return ok(v)
+    return Ok(v)
 }
 
 // [v] as [width] big-endian bytes, two's complement: the low byte is the
@@ -795,18 +808,18 @@ fn fixed_bytes(v: Long, width: Int) [] -> Bytes => v, width {
 }
 
 // [width] big-endian bytes as a number: the first byte carries the sign.
-fn read_fixed(s: InStream, width: Int) [Streams] -> Ok Long | End | Err Checked<StreamError> => s, width {
+fn read_fixed(s: InStream, width: Int) [Streams] -> Read<Long, Checked<StreamError>> => s, width {
     let r = read_bytes(s, width)
     if r is Err {
         let failed: Checked<StreamError> = r
-        return err(failed)
+        return Err(failed)
     }
     let data: Bytes = r
     if size(data) == 0 {
-        return End {}
+        return End
     }
     if size(data) < width {
-        return err(checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" }))
+        return Err(checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" }))
     }
     let first = to_long(to_int(get(data, 0) ?: unreachable!()))
     if first >= 128L {
@@ -818,5 +831,5 @@ fn read_fixed(s: InStream, width: Int) [Streams] -> Ok Long | End | Err Checked<
         v = v * 256L + to_long(to_int(get(data, i) ?: unreachable!()))
         i = i + 1
     }
-    return ok(v)
+    return Ok(v)
 }

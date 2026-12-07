@@ -239,13 +239,13 @@ type IntOrStr = Int | Str
 //--- a_result_position_beside_a_legacy_position
 // [result-bridge] In a tuple `over`, a part over a `Result` position reads `Ok` and `Err` as its
 // tags, and a part over a legacy set's position keeps them claims.
-import std.stream.End
+struct Eof {}
 
-fn both(a: Result.Ok Int, b: Ok Int) [] -> Int { return 1 }
-fn both(a: Result.Ok Int, b: End) [] -> Int { return 2 }
-fn both(a: Result.Ok Int, b: Err Str) [] -> Int { return 3 }
-fn both(a: Result.Err Str, b: Ok Int | End | Err Str) [] -> Int { return 4 }
+fn pairing(a: Result.Ok Int, b: Ok Int) [] -> Int { return 1 }
+fn pairing(a: Result.Ok Int, b: Eof) [] -> Int { return 2 }
+fn pairing(a: Result.Ok Int, b: Err Str) [] -> Int { return 3 }
+fn pairing(a: Result.Err Str, b: Ok Int | Eof | Err Str) [] -> Int { return 4 }
 
-fn pairs(r: Ok Int | Err Str, l: Ok Int | End | Err Str) [] -> Int {
-    return both(r, l) over (Ok Int, Ok Int) | (Ok Int, End) | (Ok Int, Err Str) | (Err Str, *)
+fn pairs(r: Ok Int | Err Str, l: Ok Int | Eof | Err Str) [] -> Int {
+    return pairing(r, l) over (Ok Int, Ok Int) | (Ok Int, Eof) | (Ok Int, Err Str) | (Err Str, *)
 }

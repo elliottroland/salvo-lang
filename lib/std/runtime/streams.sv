@@ -33,9 +33,9 @@
 // let source = copy(e.source)
 // checkin_in(handle, e)
 // if r.fault is Fault f {
-//     return err(kind(source, f))
+//     return Err(kind(source, f))
 // }
-// return ok(r.data)
+// return Ok(r.data)
 // ```
 //
 // **Failures are recorded.** When a read fails, or its bytes are not valid
@@ -448,7 +448,7 @@ fn take_ahead(e: Mut InEntry, n: Int) [] -> Bytes => e: Mut, n {
 
 // What a read answers: the bytes, whether the stream had ended, and the
 // failure that stopped it.
-export struct Read {
+export struct Pulled {
     // A line, everything left, or a chunk, depending on the read.
     data: Bytes
     // `true` when there was nothing left to read, or a failure stopped it.
@@ -465,9 +465,9 @@ export struct Read {
 // read, so only the line and its terminator count towards the position. The
 // answer is `end` when nothing is left, or when a failure is or was
 // recorded. The bytes are not decoded; [decode] does that.
-export fn read_line(e: Mut InEntry) [] -> Read => e: Mut {
+export fn read_line(e: Mut InEntry) [] -> Pulled => e: Mut {
     if e.failed is Fault f {
-        return Read { data: bytes_of(), end: true, fault: copy(f) }
+        return Pulled { data: bytes_of(), end: true, fault: copy(f) }
     }
     while true {
         let at = index_of(e.ahead, to_byte(10))
@@ -477,18 +477,18 @@ export fn read_line(e: Mut InEntry) [] -> Read => e: Mut {
             if n > 0 && to_int(get(line, n - 1) ?: unreachable!()) == 13 {
                 n = n - 1
             }
-            return Read { data: slice(line, 0, n) ?: bytes_of(), end: false, fault: None }
+            return Pulled { data: slice(line, 0, n) ?: bytes_of(), end: false, fault: None }
         }
         let got = host_read(e.host, 8192)
         if got.error is Str message {
-            return Read { data: bytes_of(), end: true, fault: record(e, copy(message)) }
+            return Pulled { data: bytes_of(), end: true, fault: record(e, copy(message)) }
         }
         if size(got.data) == 0 {
             if size(e.ahead) == 0 {
-                return Read { data: bytes_of(), end: true, fault: None }
+                return Pulled { data: bytes_of(), end: true, fault: None }
             }
             let rest = take_ahead(e, size(e.ahead))
-            return Read { data: rest, end: false, fault: None }
+            return Pulled { data: rest, end: false, fault: None }
         }
         append(e.ahead, got.data)
     }
@@ -498,18 +498,18 @@ export fn read_line(e: Mut InEntry) [] -> Read => e: Mut {
 // Reads everything left in the stream: the read-ahead, then the host's
 // bytes, 64 KiB at a time, until the end. A failure part-way answers no
 // bytes, with the failure.
-export fn read_all(e: Mut InEntry) [] -> Read => e: Mut {
+export fn read_all(e: Mut InEntry) [] -> Pulled => e: Mut {
     if e.failed is Fault f {
-        return Read { data: bytes_of(), end: true, fault: copy(f) }
+        return Pulled { data: bytes_of(), end: true, fault: copy(f) }
     }
     let out = mut_bytes(take_ahead(e, size(e.ahead)))
     while true {
         let got = host_read(e.host, 65536)
         if got.error is Str message {
-            return Read { data: bytes_of(), end: true, fault: record(e, copy(message)) }
+            return Pulled { data: bytes_of(), end: true, fault: record(e, copy(message)) }
         }
         if size(got.data) == 0 {
-            return Read { data: copy(out), end: true, fault: None }
+            return Pulled { data: copy(out), end: true, fault: None }
         }
         e.position = e.position + to_long(size(got.data))
         append(out, got.data)
@@ -524,26 +524,26 @@ export fn read_all(e: Mut InEntry) [] -> Read => e: Mut {
 // be shorter than asked for before the end. An empty answer with `end`
 // means the stream has ended; a [max] of 0 or less answers no bytes and
 // does not end it.
-export fn read_up_to(e: Mut InEntry, max: Int) [] -> Read => e: Mut, max {
+export fn read_up_to(e: Mut InEntry, max: Int) [] -> Pulled => e: Mut, max {
     if e.failed is Fault f {
-        return Read { data: bytes_of(), end: true, fault: copy(f) }
+        return Pulled { data: bytes_of(), end: true, fault: copy(f) }
     }
     if max <= 0 {
-        return Read { data: bytes_of(), end: false, fault: None }
+        return Pulled { data: bytes_of(), end: false, fault: None }
     }
     if size(e.ahead) > 0 {
         let n = copy(max)
         if size(e.ahead) < n {
             n = size(e.ahead)
         }
-        return Read { data: take_ahead(e, n), end: false, fault: None }
+        return Pulled { data: take_ahead(e, n), end: false, fault: None }
     }
     let got = host_read(e.host, max)
     if got.error is Str message {
-        return Read { data: bytes_of(), end: true, fault: record(e, copy(message)) }
+        return Pulled { data: bytes_of(), end: true, fault: record(e, copy(message)) }
     }
     e.position = e.position + to_long(size(got.data))
-    return Read { data: copy(got.data), end: size(got.data) == 0, fault: None }
+    return Pulled { data: copy(got.data), end: size(got.data) == 0, fault: None }
 }
 
 // Decodes bytes as UTF-8, strictly: `None` when they are not valid, which

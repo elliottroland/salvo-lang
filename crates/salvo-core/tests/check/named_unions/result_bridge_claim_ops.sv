@@ -4,13 +4,13 @@
 // does not (rule 3).
 
 //--- claim_ops_on_a_result_and_on_a_legacy_set
-import std.stream.End
+struct Eof {}
 
 fn half(n: Int) [] -> Ok Int | Err Str {
     return ok(n)
 }
 
-fn legacy() [] -> Ok Int | End | Err Str {
+fn legacy() [] -> Ok Int | Eof | Err Str {
     return ok(1)
 }
 

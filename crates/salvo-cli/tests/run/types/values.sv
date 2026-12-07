@@ -6,25 +6,25 @@
 // two successes, of two failures (both errors, in order), and of one
 // failure.
 //--- accumulated_errors
-fn port(s: Str) [] -> Ok Int | Errs NonEmpty List<Str> => s {
+fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> => s {
     let n = parse_int(s)
     if n is None {
-        return errs("not a port: ${s}")
+        return Err(List("not a port: ${s}"))
     }
     return Ok(n)
 }
 
-fn name(s: Str) [] -> Ok Str | Errs NonEmpty List<Str> => !s {
+fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {
     if size(s) == 0 {
-        return errs("empty name")
+        return Err(List("empty name"))
     }
     return Ok(s)
 }
 
-fn show(o: Ok Str | Errs NonEmpty List<Str>) [] -> Str => o {
+fn show(o: Result<Str, NonEmpty List<Str>>) [] -> Str => o {
     when o {
         is Ok { return "ok ${o}" }
-        is Errs { return "errors ${o}" }
+        is Err { return "errors ${o}" }
     }
 }
 

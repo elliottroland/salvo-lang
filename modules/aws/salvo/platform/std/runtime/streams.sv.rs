@@ -623,14 +623,14 @@ pub fn take_ahead(e: &mut crate::std_runtime_streams::InEntry, mut n: i32) -> cr
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Read {
+pub struct Pulled {
     pub data: crate::std_core_bytes::Bytes,
     pub end: bool,
     pub fault: Option<crate::std_runtime_streams::Fault>,
 }
-crate::lent::lent_by_clone!([] Read);
+crate::lent::lent_by_clone!([] Pulled);
 
-impl crate::wire::__Wire_ for Read {
+impl crate::wire::__Wire_ for Pulled {
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.data, out);
         crate::wire::__Wire_::__enc_(&self.end, out);
@@ -645,10 +645,10 @@ impl crate::wire::__Wire_ for Read {
     }
 }
 
-pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Read {
+pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Pulled {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
     loop {
         let mut at: Option<i32> = crate::std_core_bytes::index_of_platform_(&e.ahead, (((10i32) as i32) as u8));
@@ -667,7 +667,7 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
             }) as i32) == 13i32)) {
                 n = i32::wrapping_sub(n, 1i32);
             };
-            return crate::std_runtime_streams::Read { data: {
+            return crate::std_runtime_streams::Pulled { data: {
                 let mut __pick9_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&line, 0i32, n);
                 if __pick9_.is_some() {
                     let mut __pick9__2_ = __pick9_.unwrap();
@@ -680,14 +680,14 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 8192i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+            return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
             if (crate::std_core_bytes::size_platform_(&e.ahead) == 0i32) {
-                return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: None };
+                return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: None };
             };
             let mut rest: crate::std_core_bytes::Bytes = { let __arg1__ = crate::std_core_bytes::size_platform_(&e.ahead); crate::std_runtime_streams::take_ahead(&mut *e, __arg1__) };
-            return crate::std_runtime_streams::Read { data: rest, end: false, fault: None };
+            return crate::std_runtime_streams::Pulled { data: rest, end: false, fault: None };
         };
         crate::std_core_bytes::append_platform_(&mut e.ahead, &got.data);
     }
@@ -695,20 +695,20 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
     return crate::std_runtime_streams::read_line(&mut *e);
 }
 
-pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Read {
+pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Pulled {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
     let mut out: crate::std_core_bytes::Bytes = { let __arg2__ = crate::lent::SalvoArray(vec![{ let __arg1__ = crate::std_core_bytes::size_platform_(&e.ahead); crate::std_runtime_streams::take_ahead(&mut *e, __arg1__) }]); crate::std_core_bytes::mut_bytes(__arg2__) };
     loop {
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 65536i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+            return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
-            return crate::std_runtime_streams::Read { data: (out).clone(), end: true, fault: None };
+            return crate::std_runtime_streams::Pulled { data: (out).clone(), end: true, fault: None };
         };
         e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(&got.data)) as i64));
         crate::std_core_bytes::append_platform_(&mut out, &got.data);
@@ -717,28 +717,28 @@ pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runti
     return crate::std_runtime_streams::read_all(&mut *e);
 }
 
-pub fn read_up_to(e: &mut crate::std_runtime_streams::InEntry, mut max: i32) -> crate::std_runtime_streams::Read {
+pub fn read_up_to(e: &mut crate::std_runtime_streams::InEntry, mut max: i32) -> crate::std_runtime_streams::Pulled {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
     if (max <= 0i32) {
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: false, fault: None };
+        return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: false, fault: None };
     };
     if (crate::std_core_bytes::size_platform_(&e.ahead) > 0i32) {
         let mut n: i32 = max;
         if (crate::std_core_bytes::size_platform_(&e.ahead) < n) {
             n = crate::std_core_bytes::size_platform_(&e.ahead);
         };
-        return crate::std_runtime_streams::Read { data: crate::std_runtime_streams::take_ahead(&mut *e, n), end: false, fault: None };
+        return crate::std_runtime_streams::Pulled { data: crate::std_runtime_streams::take_ahead(&mut *e, n), end: false, fault: None };
     };
     let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, max);
     if got.error.is_some() {
         let mut message = got.error.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+        return crate::std_runtime_streams::Pulled { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
     };
     e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(&got.data)) as i64));
-    return crate::std_runtime_streams::Read { data: (got.data).clone(), end: (crate::std_core_bytes::size_platform_(&got.data) == 0i32), fault: None };
+    return crate::std_runtime_streams::Pulled { data: (got.data).clone(), end: (crate::std_core_bytes::size_platform_(&got.data) == 0i32), fault: None };
 }
 
 pub fn decode(e: &mut crate::std_runtime_streams::InEntry, data: &crate::std_core_bytes::Bytes) -> Option<String> {
@@ -819,7 +819,7 @@ pub fn start_reader(mut handle: i64) {
 
 pub fn read_and_answer(mut handle: i64) {
     let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
-    let mut got: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_up_to(&mut e, 65536i32);
+    let mut got: crate::std_runtime_streams::Pulled = crate::std_runtime_streams::read_up_to(&mut e, 65536i32);
     let mut source: String = (e.source).to_string();
     if (got.end || !(got.fault.is_none())) {
         let mut _closed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_in(handle, e);

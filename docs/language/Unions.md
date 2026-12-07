@@ -1413,7 +1413,7 @@ export provenance qualifier Ok<T> for T !canbe Err
 `!canbe Err` after the subject makes `Ok` and `Err` **incompatible**, both ways round (one side says
 it). Incompatible tags never stack, so `Ok Err Int` is an error, and `ok` given an `Err Str` makes an
 `Ok (Err Str)`. Nothing else changes: incompatible tags still drop into an untagged parameter (`Err Int`
-passes to `f(Int)`), and never decide which arm a value goes into. `Ok`, `Err` and `Errs` are mutually
+passes to `f(Int)`), and never decide which arm a value goes into. `Ok` and `Err` are mutually
 incompatible; std's other provenance qualifiers are compatible with each other.
 
 ## Writing an operator for a union

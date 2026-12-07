@@ -23,9 +23,9 @@ fn tests() [] -> Int {
 }
 
 //--- claim_tests_on_a_legacy_set
-import std.stream.End
+struct Eof {}
 
-fn legacy() [] -> Ok Int | End | Err Str {
+fn legacy() [] -> Ok Int | Eof | Err Str {
     return ok(1)
 }
 
@@ -37,7 +37,7 @@ fn tests() [] -> Int {
             type?(l)
             return l
         }
-        is End { return 0 }
+        is Eof { return 0 }
         is Err {
             //~ type[Err Str]
             type?(l)

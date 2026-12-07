@@ -1,6 +1,8 @@
 use crate::std_core_console::Console;
 use crate::std_args_lex::EndToken;
+use crate::std_core_result::Err;
 use crate::std_core_list::List;
+use crate::std_core_list::List__T_TArray_;
 use crate::std_args_lex::LongToken;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_result::Ok;
@@ -11,7 +13,6 @@ use crate::std_core_list::add_platform_;
 use crate::std_core_string::append_platform_;
 use crate::std_core_string::char_at_platform_;
 use crate::std_core_list::contains;
-use crate::std_core_result::errs;
 use crate::std_core_list::get_platform_;
 use crate::std_core_string::join_platform_;
 use crate::std_args_lex::lex;
@@ -1296,7 +1297,7 @@ pub fn parse_named<T: crate::lent::Own>(args: &Vec<String>, mut prefix: Option<S
     let mut found: crate::std_args::Found = crate::std_args::scan(&spec, args);
     if found.help {
         let mut help: crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested> = crate::unions::Union11::U11(crate::std_args::HelpRequested { text: crate::std_args::help_text(&spec) });
-        return crate::unions::Union2::U2(crate::std_core_result::errs::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(help));
+        return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(crate::std_core_list::List__T_TArray_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(help, crate::lent::SalvoArray(vec![]))));
     };
     let mut r: crate::unions::Union2<T, Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>> = from_found(&found);
     if matches!(r, crate::unions::Union2::U2(_)) {
@@ -1306,7 +1307,7 @@ pub fn parse_named<T: crate::lent::Own>(args: &Vec<String>, mut prefix: Option<S
             if matches!(one, crate::unions::Union11::U11(_)) {
                 let mut one__5_ = match &one { crate::unions::Union11::U11(__v_) => __v_, _ => unreachable!() };
                 let mut help: crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested> = crate::unions::Union11::U11(one__5_.clone());
-                return crate::unions::Union2::U2(crate::std_core_result::errs::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(help));
+                return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(crate::std_core_list::List__T_TArray_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(help, crate::lent::SalvoArray(vec![]))));
             };
         }
     };
@@ -1342,7 +1343,7 @@ pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>,
         } else if matches!(checked, crate::unions::Union2::U2(_)) {
             let mut checked__4_ = match checked { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             let mut e: crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested> = checked__4_;
-            return crate::unions::Union2::U2(crate::std_core_result::errs::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(e));
+            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(crate::std_core_list::List__T_TArray_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(e, crate::lent::SalvoArray(vec![]))));
         } else {
             panic!("salvo: unhandled union arm at std.args:1804:13");
         }

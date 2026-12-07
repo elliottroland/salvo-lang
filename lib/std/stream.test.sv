@@ -16,7 +16,7 @@ test "fresh handles never repeat" {
 // Reads what `receive` hands back until `End`, counting chunks — the
 // non-blocking read, driven synchronously here by `waitfor`.
 fn drain(s: InStream, seen: Long, chunks: Int) [Streams] -> (Long, Int) => !s {
-    let got = waitfor r: Reply<Received> {
+    let got = waitfor r: Reply<Read<Packet, Checked<StreamError>>> {
         receive(s, r)
     }
     when got {
@@ -54,7 +54,7 @@ test "pipe copies a stream into a file" {
     let out = open_write(path("copy.txt"))
     when out {
         is Ok {
-            let moved = waitfor done: Reply<Ok Long | Err Checked<StreamError>> {
+            let moved = waitfor done: Reply<Result<Long, Checked<StreamError>>> {
                 pipe(from_bytes(to_bytes("a\nb\n")), out, done)
             }
             when moved {
@@ -93,7 +93,7 @@ struct Rec : Hashed<self> by auto {
 }
 
 // The number, or a marker: `End` is -1000, an error -2000.
-fn num(r: Ok Long | End | Err Checked<StreamError>) [] -> Long => !r {
+fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok {
             return r
@@ -108,7 +108,7 @@ fn num(r: Ok Long | End | Err Checked<StreamError>) [] -> Long => !r {
     }
 }
 
-fn num(r: Ok Int | End | Err Checked<StreamError>) [] -> Long => !r {
+fn num(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok {
             return to_long(r)
@@ -123,7 +123,7 @@ fn num(r: Ok Int | End | Err Checked<StreamError>) [] -> Long => !r {
     }
 }
 
-fn rec(r: Ok Rec | End | Err Checked<StreamError>) [] -> Rec => !r {
+fn rec(r: Read<Rec, Checked<StreamError>>) [] -> Rec => !r {
     when r {
         is Ok {
             return r
@@ -138,7 +138,7 @@ fn rec(r: Ok Rec | End | Err Checked<StreamError>) [] -> Rec => !r {
     }
 }
 
-fn done(r: Ok None | Err Checked<StreamError>) [] -> None => !r {
+fn done(r: Result<None, Checked<StreamError>>) [] -> None => !r {
     if r is Err {
         ignore(r)
     }

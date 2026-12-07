@@ -74,22 +74,22 @@ export effect RawStreams {
     // *or* after a recorded failure.
     fn raw_read_line(handle: Long) -> Str | None
     // Everything left in the stream.
-    fn raw_read_all(handle: Long) -> Ok Str | Err StreamError
+    fn raw_read_all(handle: Long) -> Result<Str, StreamError>
     // Up to `max` bytes, undecoded. May answer fewer before the end; an empty
     // answer means the end.
-    fn raw_read_bytes(handle: Long, max: Int) -> Ok Bytes | Err StreamError
+    fn raw_read_bytes(handle: Long, max: Int) -> Result<Bytes, StreamError>
     // Up to `max` bytes appended to `buf`, answering how many.
-    fn raw_read_to_bytes(handle: Long, buf: Mut Bytes, max: Int) -> Ok Int | Err StreamError => buf: Mut
+    fn raw_read_to_bytes(handle: Long, buf: Mut Bytes, max: Int) -> Result<Int, StreamError> => buf: Mut
     // Everything left, decoded strictly and appended to `buf`, answering how
     // many bytes were consumed.
-    fn raw_read_to_str(handle: Long, buf: Mut Str) -> Ok Long | Err StreamError => buf: Mut
+    fn raw_read_to_str(handle: Long, buf: Mut Str) -> Result<Long, StreamError> => buf: Mut
     // The next line, without its terminator, appended to `buf`; `false` at the
     // end of the stream or after a recorded failure.
     fn raw_read_line_to_str(handle: Long, buf: Mut Str) -> Bool => buf: Mut
     // Bytes consumed so far, counted below the decoder.
     fn raw_read_position(handle: Long) -> Long
     // Releases the read handle, reporting any failure recorded on it.
-    fn raw_close_read(handle: Long) -> Ok None | Err StreamError
+    fn raw_close_read(handle: Long) -> Result<None, StreamError>
 
     // Accepts text, answering how many bytes of it were written: none once
     // a failure is recorded.
@@ -100,38 +100,38 @@ export effect RawStreams {
     // Bytes accepted so far.
     fn raw_write_position(handle: Long) -> Long
     // Pushes accepted bytes on, reporting a recorded failure.
-    fn raw_flush(handle: Long) -> Ok None | Err StreamError
+    fn raw_flush(handle: Long) -> Result<None, StreamError>
     // Flushes and releases the write handle.
-    fn raw_close_write(handle: Long) -> Ok None | Err StreamError
+    fn raw_close_write(handle: Long) -> Result<None, StreamError>
 
     // Reads the next bytes on a thread of the host's own and answers on
     // [reply]: the bytes (never empty), or `End`, or a failure. At `End` or a
     // failure the host has already released the handle, so there is nothing
     // left to close.
     // @compilerrules [stream-receive, platform-reply]
-    fn raw_receive(handle: Long, reply: Reply<Ok Bytes | End | Err StreamError>) -> None => !reply
+    fn raw_receive(handle: Long, reply: Reply<Read<Bytes, StreamError>>) -> None => !reply
     // Registers a readable stream over [data] in the process's table,
     // answering its handle.
     // @compilerrules [stream-from-bytes]
     fn raw_from_bytes(data: Bytes) -> Long => !data
 }
 
-// The host's answer to a receive, turned into a `Received`: the token the
+// The host's answer to a receive, turned into a `Read`: the token the
 // request gave up is minted again around the same handle, so it travels back
 // to the caller inside the packet. At `End` or a failure the host released
 // the handle, so no token is minted and nothing is owed.
 // @compilerrules [stream-receive]
-send fn host_received(reply: Reply<Received>, handle: Long, got: Ok Bytes | End | Err StreamError)
+send fn host_received(reply: Reply<Read<Packet, Checked<StreamError>>>, handle: Long, got: Read<Bytes, StreamError>)
 => !reply, !handle, !got {
     when got {
         is Ok {
-            reply.send(ok(Packet { bytes: got, stream: InStream { handle: handle } }))
+            reply.send(Ok(Packet { bytes: got, stream: InStream { handle: handle } }))
         }
         is End {
             reply.send(got)
         }
         is Err {
-            reply.send(err(checked<StreamError>(got)))
+            reply.send(Err(checked<StreamError>(got)))
         }
     }
 }
@@ -153,61 +153,61 @@ export handler HostRawStreams for RawStreams {
         return next_line(handle)
     }
 
-    fn raw_read_all(handle: Long) -> Ok Str | Err StreamError {
+    fn raw_read_all(handle: Long) -> Result<Str, StreamError> {
         let e = checkout_in(copy(handle))
         let r = read_all(e)
         let source = copy(e.source)
         if r.fault is Fault f {
             checkin_in(handle, e)
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
         let text = decode(e, r.data)
         checkin_in(handle, e)
         if text is Str t {
-            return ok(t)
+            return Ok(t)
         }
-        return err(kind(source, Fault { utf8: true, message: "" }))
+        return Err(kind(source, Fault { utf8: true, message: "" }))
     }
 
-    fn raw_read_bytes(handle: Long, max: Int) -> Ok Bytes | Err StreamError {
+    fn raw_read_bytes(handle: Long, max: Int) -> Result<Bytes, StreamError> {
         let e = checkout_in(copy(handle))
         let r = read_up_to(e, max)
         let source = copy(e.source)
         checkin_in(handle, e)
         if r.fault is Fault f {
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
-        return ok(r.data)
+        return Ok(r.data)
     }
 
-    fn raw_read_to_bytes(handle: Long, buf: Mut Bytes, max: Int) -> Ok Int | Err StreamError => buf: Mut {
+    fn raw_read_to_bytes(handle: Long, buf: Mut Bytes, max: Int) -> Result<Int, StreamError> => buf: Mut {
         let e = checkout_in(copy(handle))
         let r = read_up_to(e, max)
         let source = copy(e.source)
         checkin_in(handle, e)
         if r.fault is Fault f {
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
         append(buf, r.data)
-        return ok(size(r.data))
+        return Ok(size(r.data))
     }
 
-    fn raw_read_to_str(handle: Long, buf: Mut Str) -> Ok Long | Err StreamError => buf: Mut {
+    fn raw_read_to_str(handle: Long, buf: Mut Str) -> Result<Long, StreamError> => buf: Mut {
         let e = checkout_in(copy(handle))
         let r = read_all(e)
         let source = copy(e.source)
         if r.fault is Fault f {
             checkin_in(handle, e)
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
         let count = to_long(size(r.data))
         let text = decode(e, r.data)
         checkin_in(handle, e)
         if text is Str t {
             append(buf, t)
-            return ok(count)
+            return Ok(count)
         }
-        return err(kind(source, Fault { utf8: true, message: "" }))
+        return Err(kind(source, Fault { utf8: true, message: "" }))
     }
 
     fn raw_read_line_to_str(handle: Long, buf: Mut Str) -> Bool => buf: Mut {
@@ -226,14 +226,14 @@ export handler HostRawStreams for RawStreams {
         return at
     }
 
-    fn raw_close_read(handle: Long) -> Ok None | Err StreamError {
+    fn raw_close_read(handle: Long) -> Result<None, StreamError> {
         let e = checkout_in(copy(handle))
         let source = copy(e.source)
         let failed = close_in(handle, e)
         if failed is Fault f {
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
-        return ok(None)
+        return Ok(None)
     }
 
     fn raw_write(handle: Long, text: Str) -> Long => text {
@@ -257,28 +257,28 @@ export handler HostRawStreams for RawStreams {
         return at
     }
 
-    fn raw_flush(handle: Long) -> Ok None | Err StreamError {
+    fn raw_flush(handle: Long) -> Result<None, StreamError> {
         let e = checkout_out(copy(handle))
         let source = copy(e.source)
         let failed = flush(e)
         checkin_out(handle, e)
         if failed is Fault f {
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
-        return ok(None)
+        return Ok(None)
     }
 
-    fn raw_close_write(handle: Long) -> Ok None | Err StreamError {
+    fn raw_close_write(handle: Long) -> Result<None, StreamError> {
         let e = checkout_out(copy(handle))
         let source = copy(e.source)
         let failed = close_out(handle, e)
         if failed is Fault f {
-            return err(kind(source, f))
+            return Err(kind(source, f))
         }
-        return ok(None)
+        return Ok(None)
     }
 
-    fn raw_receive(handle: Long, reply: Reply<Ok Bytes | End | Err StreamError>) -> None => !reply {
+    fn raw_receive(handle: Long, reply: Reply<Read<Bytes, StreamError>>) -> None => !reply {
         // The read runs on a thread of the runtime's, and its chunk comes
         // back as a task that turns it into this protocol's answer
         // [stream-receive].
@@ -292,13 +292,13 @@ export handler HostRawStreams for RawStreams {
 
 // A chunk from the runtime's reader, as [raw_receive]'s answer.
 // @compilerrules [stream-receive]
-send fn chunk_received(reply: Reply<Ok Bytes | End | Err StreamError>, c: Chunk) => !reply, !c {
+send fn chunk_received(reply: Reply<Read<Bytes, StreamError>>, c: Chunk) => !reply, !c {
     if c.fault is Fault f {
-        send(reply, err(kind(copy(c.source), f)))
+        send(reply, Err(kind(copy(c.source), f)))
     } elif c.end {
-        send(reply, End {})
+        send(reply, End)
     } else {
-        send(reply, ok(copy(c.data)))
+        send(reply, Ok(copy(c.data)))
     }
 }
 
@@ -340,7 +340,7 @@ fn kind(source: Str, f: Fault) [] -> StreamError => !source, f {
 //     use HostRawStreams()
 //     use DefaultStreams()
 //     let s = from_bytes(to_bytes("hello"))
-//     let got = waitfor r: Reply<Received> {
+//     let got = waitfor r: Reply<Read<Packet, Checked<StreamError>>> {
 //         receive(s, r)                                // read on a host thread
 //     }
 //     when got {
@@ -362,50 +362,50 @@ export handler DefaultStreams [RawStreams] for Streams {
         return raw_read_line(s.handle)
     }
 
-    fn read_all(s: InStream) -> Ok Str | Err Checked<StreamError> => s {
+    fn read_all(s: InStream) -> Result<Str, Checked<StreamError>> => s {
         let r = raw_read_all(s.handle)
         when r {
             is Ok {
-                return ok(r)
+                return Ok(r)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
 
-    fn read_bytes(s: InStream, max: Int) -> Ok Bytes | Err Checked<StreamError> => s {
+    fn read_bytes(s: InStream, max: Int) -> Result<Bytes, Checked<StreamError>> => s {
         let r = raw_read_bytes(s.handle, max)
         when r {
             is Ok {
-                return ok(r)
+                return Ok(r)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
 
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Ok Int | Err Checked<StreamError> => s, buf: Mut {
+    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_bytes(s.handle, buf, max)
         when r {
             is Ok {
-                return ok(r)
+                return Ok(r)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
 
-    fn read_to(s: InStream, buf: Mut Str) -> Ok Long | Err Checked<StreamError> => s, buf: Mut {
+    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_str(s.handle, buf)
         when r {
             is Ok {
-                return ok(r)
+                return Ok(r)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
@@ -418,19 +418,19 @@ export handler DefaultStreams [RawStreams] for Streams {
         return raw_read_position(s.handle)
     }
 
-    fn close(s: InStream) -> Ok None | Err Checked<StreamError> => !s {
+    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
         let r = raw_close_read(s.handle)
         when r {
             is Ok {
-                return ok(None)
+                return Ok(None)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
 
-    fn receive(s: InStream, reply: Reply<Received>) -> None => !s, !reply {
+    fn receive(s: InStream, reply: Reply<Read<Packet, Checked<StreamError>>>) -> None => !s, !reply {
         // The token is given up here (`receive` consumes it, so this is a
         // discharge context) and the handle alone goes to the host, which
         // completes the continuation from its own thread
@@ -459,26 +459,26 @@ export handler DefaultStreams [RawStreams] for Streams {
         return raw_write_position(s.handle)
     }
 
-    fn flush(s: OutStream) -> Ok None | Err Checked<StreamError> => s {
+    fn flush(s: OutStream) -> Result<None, Checked<StreamError>> => s {
         let r = raw_flush(s.handle)
         when r {
             is Ok {
-                return ok(None)
+                return Ok(None)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }
 
-    fn close(s: OutStream) -> Ok None | Err Checked<StreamError> => !s {
+    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
         let r = raw_close_write(s.handle)
         when r {
             is Ok {
-                return ok(None)
+                return Ok(None)
             }
             is Err {
-                return err(checked<StreamError>(r))
+                return Err(checked<StreamError>(r))
             }
         }
     }

@@ -502,31 +502,35 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+### 0dc — Left by N9b, std's `Result` sweep (2026-12-18)
+
+- **A written `Ok T | Err E` with `std.stream` imported** (a language question for the user): `Read<T, ...E> = Ok T | ?End | ?Err
+  ...E` holds that set as well as `Result`, so two unions hold it. Decision 1 makes that an ambiguity error, but today it stays a
+  legacy provenance set without a word, and a legacy set does not fit a `Result` parameter (`fn f(r: Reply<Result<Long, Str>>)` refuses
+  a `Reply<Ok Long | Err Str>` in a module that imports `std.stream`). Options: (a) the ambiguity error, asking for `Result<…>`;
+  (b) a set that names every arm of one holder and only some of another resolves to the first (`Result`). Recommendation (b): the
+  written `Ok T | Err E` is `Result`'s whole arm set. N9c/N9d rewrite these sites to `Result<…>` either way.
+- **A written set whose arm payload carries a claim does not resolve to its union** (`Ok Long | Err Checked<StreamError>`,
+  `plain_union_arm`): it stays a legacy provenance set. N9c/N9d respell such sites `Result<…>`; whether the set itself should resolve
+  (a claim on a payload is part of the arm's type) is for N9d, before the legacy meaning goes.
+- **A tuple of narrowed one-arm subsets does not unwrap**: `Ok((a, b))` for `a`, `b` narrowed by `is Ok` builds a tuple of
+  `Result.Ok A`, `Result.Ok B`; `both`/`map2` bind them with a typed `let` first. Loud (a type error); no owner.
+
 ### 0db — Left by N8d, ranking and the stamp selector (2026-12-17)
 
-- **Which `eq` a `Result.Ok Str` takes** (a language question for the user, asked by N8d): `eq(back, back)` for a `back` narrowed by
-  `if back is Ok` fits `eq(Result<T, E>, Result<T, E>)` and `eq(Str, Str)`, and no rule ranks a union against the payload of one of
-  its arms, so the call is `fn-overload-ambiguous:call`, and so is `expect_eq(back, "x")`'s `?eq` at `Result.Ok Str`. The
-  twenty-third batch's rule ranks a union above an optional *lift*, not above an unwrap; N6c ranks the arm itself (`Result.Ok T`)
-  above its payload. Options: the payload's function wins (the value is the payload at run time), or the union's (as (b) does
-  for an optional). Pinned in `check/named_unions/rank_union_over_option.sv#a_narrowed_ok_between_the_union_and_its_payload`; a
-  typed `let text: Str = back` picks one today.
 - **An unknown argument at a parameter with a dependent claim is reported again by the call**: `written_union(a, b, nope)` for
   `x: ByA Idx(a.str) Int | ByB Idx(b.str) Int` gives the unknown name and `call-resolve:no-overload` for `written_union(…, ?)`
   ([type-unknown-lenient] holds elsewhere). Since N8d a tag argument the parameter's type refuses (`ByA 3` there) reaches the call
   as such an unknown argument, so `check/flow/joins.sv` annotates both errors. Loud; no owner.
-- **`name@[site]` as a function value** (not called): the twenty-third batch's exclusion of the stamp is built for calls
-  (`name@[site](…)`); a template passing `eq@[site]` as a value still reaches the stamp where it fits. Whether the value form should
-  leave it out too, with `canbe self` the same way, is the user's call (N8d left it as it was).
 
 ### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
 
 - **Per-instance stamping of a union with a row** (std's `Result`): a clause on a union with a row is `union-derive:row-clause`, and
   its functions are written at each instance (`fn eq(a: Outcome<Int, A | B>, b: …) -> Bool by eq@auto`). NAMED_UNIONS.md 6.2 says
   `Result<Int, A | B>` *has* an `eq`, stamped per instance: that needs the checker to stamp at the instance a call needs (the comptime
-  expansion runs before resolution, so it cannot know the instances). Until then `result.sv`'s `eq`, `hash`, `cmp` and `to_str` are
-  hand-written over `Ok T | Err E`. Owner unassigned (before std's `Result` takes `by auto`).
-- **`r?.f` on a `Result`** needs a written type for the link's result (a language question asked of the user; built as is).
+  expansion runs before resolution, so it cannot know the instances). Until then `result.sv`'s `eq` is hand-written over
+  `Result<T, E>` (N9b left it so; it has no `hash`, `cmp` or `to_str`). An architecture design for the user; owner unassigned (before
+  std's `Result` takes `by auto`).
 - **The `is` head's `Ok`/`Err` reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
   subject reads `Result`'s tags): an `Ok`/`Err` nested in the head's type arguments reads as a tag too. `over` sets it per position
   (N9a). Nothing in the repository writes such a head; untested.

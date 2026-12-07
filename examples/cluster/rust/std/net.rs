@@ -1,5 +1,6 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_time::Duration;
+use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_map::Map;
@@ -1003,12 +1004,12 @@ impl crate::scheduler::SalvoActor for __Actor_StaticNodeGroup_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::std_net::__Msg_NodeGroup_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_StaticNodeGroup_NodeGroup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_StaticNodeGroup_NodeGroup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_StaticNodeGroup_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_priv_StaticNodeGroup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_priv_StaticNodeGroup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -1192,12 +1193,12 @@ impl crate::scheduler::SalvoActor for __Actor_GossipNodeGroup_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::std_net::__Msg_NodeGroup_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_GossipNodeGroup_NodeGroup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_GossipNodeGroup_NodeGroup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_GossipNodeGroup_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_priv_GossipNodeGroup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_priv_GossipNodeGroup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -1554,16 +1555,16 @@ impl crate::scheduler::SalvoActor for __Actor_ActorGrouping_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::std_net::__Msg_ActorGroup_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_ActorGrouping_ActorGroup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_ActorGrouping_ActorGroup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<crate::std_net::__Msg_NodeGroupWatcher_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_ActorGrouping_NodeGroupWatcher_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_ActorGrouping_NodeGroupWatcher_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_ActorGrouping_>() {
-            Ok(__m_) => return crate::std_net::__dispatch_priv_ActorGrouping_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_net::__dispatch_priv_ActorGrouping_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -2139,7 +2140,7 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
             *crate::scheduler::salvo_wait(__wid_).downcast::<Option<usize>>().expect("the awaited answer")
         };
         if sink.is_none() {
-            return crate::unions::Union2::U2(crate::unions::Union2::U1(crate::std_core_result::err::<crate::std_net::Unreachable>(crate::std_net::Unreachable { to: (to).clone() })));
+            return crate::unions::Union2::U2(crate::unions::Union2::U1(crate::std_core_result::Err::<crate::std_net::Unreachable>(crate::std_net::Unreachable { to: (to).clone() })));
         };
         let mut sink__1_ = sink.unwrap();
         crate::scheduler::salvo_send_wire(sink__1_, crate::std_net::__Msg_Inbound_::ReceiveFrame((self.me).clone(), frame), crate::std_net::__PROTO_Inbound_);

@@ -74,11 +74,11 @@ fn reads() [] -> Int {
 }
 
 //--- a_third_arm_keeps_the_legacy_claims
-import std.stream.End
+struct Eof {}
 
-fn legacy(n: Int) [] -> Ok Int | End | Err Str {
+fn legacy(n: Int) [] -> Ok Int | Eof | Err Str {
     if n == 0 {
-        return End {}
+        return Eof {}
     }
     if n < 0 {
         return err("negative")
@@ -88,7 +88,7 @@ fn legacy(n: Int) [] -> Ok Int | End | Err Str {
 
 fn reads() [] -> Int {
     let l = legacy(1)
-    //~ type[Ok Int | End | Err Str]
+    //~ type[Ok Int | Eof | Err Str]
     type?(l)
     if l is Ok {
         //~ type[Ok Int]
@@ -184,4 +184,42 @@ fn uses(flag: Bool) [] -> Int {
 fn leaks(flag: Bool) [] -> None {
     //~ error[ir-linear-check:leak-at-exit]
     let _r = open(flag)
+}
+
+//--- a_link_keeps_the_result_and_replaces_the_ok_payload
+// [op-safe-nav] `r?.f` over `Result<T, E>` is `Result<F, E>`: the kept part is the one unmarked
+// tagged arm, so the union stays and that arm's payload becomes the link's type.
+struct Inner {
+    nanos: Long
+}
+
+fn label(i: Inner) -> Str {
+    return "n"
+}
+
+fn found(n: Int) [] -> Result<Inner, Str> {
+    if n > 0 {
+        return Ok(Inner { nanos: 1L })
+    }
+    return Err "none"
+}
+
+fn navigates() [] -> Result<Long, Str> {
+    let r = found(1)
+    let n = r?.nanos
+    //~ type[Result<Long, Str>]
+    type?(n)
+    let t = found(0)?.label()
+    //~ type[Result<Str, Str>]
+    type?(t)
+    let _u: Result<Str, Str> = t
+    return n
+}
+
+fn piped() [] -> Result<Str, Str> {
+    let r = found(2)
+    let p = r ?> label(_)
+    //~ type[Result<Str, Str>]
+    type?(p)
+    return p
 }

@@ -5295,6 +5295,10 @@ struct Checker<'p, 'r> {
     written_fns: Option<&'r ModuleScope<'p>>,
     /// [comptime-site-self] The next call's candidates leave out the fn being stamped.
     site_excludes_stamp: bool,
+    /// [comptime-site-self] The same for `name@[site]` written as a fn value.
+    site_value_excludes_stamp: bool,
+    /// [op-safe-nav] The `?.`/`?>` `when` (by span) whose join rebuilds its subject's union, and that subject.
+    safe_rebuild: Option<(Span, Ty)>,
     /// [comptime-site-self] The call being resolved left the fn being stamped out.
     stamp_left_out: bool,
     /// [op-equality] [op-order] The comparison operator whose call is being
@@ -5820,6 +5824,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             pending_arg_tys: None,
             written_fns: None,
             site_excludes_stamp: false,
+            site_value_excludes_stamp: false,
+            safe_rebuild: None,
             stamp_left_out: false,
             operator_site: None,
             for_site: None,
@@ -11577,7 +11583,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
     ) -> Ty {
         let written = self.written_fns.take();
-        let entries: Vec<crate::resolve::FnEntry<'p>> = self.overloads_in(written, name);
+        let mut entries: Vec<crate::resolve::FnEntry<'p>> = self.overloads_in(written, name);
+        if std::mem::take(&mut self.site_value_excludes_stamp) {
+            let own = self.own_fn;
+            entries.retain(|e| Some(e.key) != own);
+        }
         // [effect-member-overload] [fn-value-select] An available effect's
         // members of the name compete with the fns at a fn-typed position
         // (R10 D3, the pipeline record B3.6), as `name@Effect` does; a `@module` or
@@ -12250,6 +12260,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let lifts = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| lifts_into_one_arm(a, p)));
         if pool.iter().any(|&i| !lifts(&viable[i])) {
             pool.retain(|&i| !lifts(&viable[i]));
+        }
+        // [union-rank-payload] A one-arm subset passed where both its payload's function and
+        // its union's fit (`eq(back, back)` after `back is Ok` on a `Result<Str, E>`): the
+        // payload's function wins.
+        let takes_union = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| arm_passed_as_union(a, p)));
+        let takes_payload = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| arm_passed_as_payload(a, p)));
+        if pool.iter().any(|&i| takes_payload(&viable[i]) && !takes_union(&viable[i])) {
+            pool.retain(|&i| !takes_union(&viable[i]));
         }
         // [fn-overload-return] Candidates whose parameter types are identical
         // are one alternative for the ranking (parameters cannot tell them
@@ -36811,10 +36829,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [comptime-hygiene] `name@[site]` is the site's `name`, as
                 // the bare name written there reads.
                 if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) {
-                    if self.site_hidden.contains(&name.name) {
-                        return self.fn_value_by_name(&name.name, name.span, None, expected);
-                    }
-                    return self.check_ident(name, expected);
+                    // [comptime-site-self] As a value too, `name@[site]` leaves out the fn
+                    // being stamped, and `name@[site canbe self]` puts it back.
+                    let canbe_self = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELF_SELECTOR);
+                    self.site_value_excludes_stamp = !canbe_self && self.own_stamp.is_some();
+                    let ty = if self.site_hidden.contains(&name.name) {
+                        self.fn_value_by_name(&name.name, name.span, None, expected)
+                    } else {
+                        self.check_ident(name, expected)
+                    };
+                    self.site_value_excludes_stamp = false;
+                    return ty;
                 }
                 let written = self.written_scope(name);
                 if self.overloads_in(written, &name.name).is_empty() {
@@ -42538,6 +42563,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => None,
         };
         let saved_nav = std::mem::replace(&mut self.nav_site, nav);
+        // [op-safe-nav] A link over a union whose kept part is one unmarked tagged arm keeps the
+        // union and replaces that arm's payload (`r?.f` on `Result<T, E>` is `Result<F, E>`).
+        if matches!(origin, Some(ast::WhenOrigin::SafeNav) | Some(ast::WhenOrigin::SafePipe { .. })) && kept_payload_param(&subj_ty).is_some() {
+            self.safe_rebuild = Some((span, subj_ty.clone()));
+        }
         // [op-safe-nav] [expr-safe-pipe] The link of a lowered `?.` or `?>`
         // is known by its node from here on.
         if let Some(link) = branches.first().and_then(|b| nav_link(&b.body)) {
@@ -42900,7 +42930,46 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
         }
         let tail_refs: Vec<&TailInfo> = tails.iter().flatten().collect();
-        let join = self.join_branches(branch_tys, &tail_refs);
+        // [op-safe-nav] The union the link's value goes back into: the subject's, its kept arm's
+        // payload replaced by the link's type.
+        let rebuilt = match self.safe_rebuild.take() {
+            Some((at, subject)) if at == span && tails.len() == branches.len() => {
+                let kept = tails.first().and_then(|t| t.as_ref()).map(|t| t.logical.clone());
+                kept.filter(|k| !k.is_unknown() && !matches!(k, Ty::Never)).and_then(|k| rebuild_kept_payload(&subject, k))
+            }
+            other => {
+                self.safe_rebuild = other;
+                None
+            }
+        };
+        // The link's value enters the kept arm (a `Str` payload beside an `Err Str` arm is told by
+        // the arm, not by the type); the passed-through arm already is the union's.
+        let direct = rebuilt.as_ref().and_then(|target| {
+            let Ty::Subset { ceiling, arms, .. } = target else { return None };
+            let first = tails.first()?.as_ref()?;
+            let v = &first.logical;
+            if v.is_union_like() || v.is_set() || v.is_none_ty() || v.is_mut() || crate::literal::mentions_lit(v) {
+                return None;
+            }
+            let at = arms.iter().position(|i| !ceiling.info.arms[i].marked)?;
+            Some((first.span, at))
+        });
+        let join = match (&rebuilt, direct) {
+            (Some(target), Some((tail_span, at))) => {
+                let key = self.key(tail_span);
+                self.join_lifts.insert(key, at);
+                self.join_lift_spans.push((self.file_idx, tail_span));
+                target.clone()
+            }
+            _ => {
+                let saved_expected = rebuilt.as_ref().map(|t| std::mem::replace(&mut self.value_expected, Some(t.clone())));
+                let join = self.join_branches(branch_tys, &tail_refs);
+                if let Some(prior) = saved_expected {
+                    self.value_expected = prior;
+                }
+                join
+            }
+        };
         for tail in tails.into_iter().flatten() {
             self.coerce_tail(&tail, &join);
         }
@@ -46056,6 +46125,49 @@ fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
 fn lifts_into_one_arm(arg: &Ty, param: &Ty) -> bool {
     let (a, p) = (arg.strip_quals(), param.strip_quals());
     p.is_one_arm_subset() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Unknown | Ty::Never)
+}
+
+/// [op-safe-nav] The type parameter of the one unmarked tagged arm a pick over `subject` keeps,
+/// when the arm's payload is that parameter alone (`Ok T` of `Result<T, ...E>`).
+fn kept_payload_param(subject: &Ty) -> Option<usize> {
+    let subject = strip_proj_union(subject);
+    let Ty::Subset { ceiling, arms, .. } = subject else { return None };
+    if subject.is_option() {
+        return None;
+    }
+    let kept: Vec<usize> = arms.iter().filter(|&i| !ceiling.info.arms[i].marked).collect();
+    let [one] = kept.as_slice() else { return None };
+    let decl = &ceiling.info.arms[*one];
+    if decl.auto_tagged || decl.transparent {
+        return None;
+    }
+    match &decl.payload {
+        Ty::Var(p) => ceiling.info.params.iter().position(|q| q == p),
+        _ => None,
+    }
+}
+
+/// [op-safe-nav] `subject`'s whole ceiling with the kept arm's payload parameter bound to `payload`.
+fn rebuild_kept_payload(subject: &Ty, payload: Ty) -> Option<Ty> {
+    let at = kept_payload_param(subject)?;
+    let Ty::Subset { ceiling, arms, .. } = strip_proj_union(subject) else { return None };
+    let mut args = ceiling.args.clone();
+    *args.get_mut(at)? = payload;
+    Some(Ty::subset(crate::union_model::Ceiling::new(ceiling.info.clone(), args), arms.clone()))
+}
+
+/// [union-rank-payload] Whether `arg` is a one-arm subset passed where `param` is a union of
+/// more than that arm (the whole ceiling or a wider subset).
+fn arm_passed_as_union(arg: &Ty, param: &Ty) -> bool {
+    let (a, p) = (arg.strip_quals(), param.strip_quals());
+    a.is_one_arm_subset() && matches!(p, Ty::Subset { arms, .. } if arms.len() > 1) && !p.is_option()
+}
+
+/// [union-rank-payload] Whether `arg` is a one-arm subset passed where `param` is the arm's
+/// payload type.
+fn arm_passed_as_payload(arg: &Ty, param: &Ty) -> bool {
+    let (a, p) = (arg.strip_quals(), param.strip_quals());
+    a.is_one_arm_subset() && !p.is_set() && !p.is_unknown() && a.union_view().untag() == p
 }
 
 /// [union-lift] Whether a value of type `arg` is a union value of `param`'s

@@ -796,7 +796,7 @@ both:
   bits could ever say which arm it is. (`Ok` and `Err` are also the tags of
   std's [`Result`](../../lib/std/core/result.sv#type-result): there they name
   its arms, and a value claimed `Ok` enters the `Ok` arm; on a union that is no
-  `Result`, such as `Ok T | End | Err E`, they are the claims.) That classification is what
+  `Result`, such as `Ok T | Eof | Err E`, they are the claims.) That classification is what
   you would want anyway: an `Ok Mut List<T>` stays `Ok` through an `add`
   (mutating the payload cannot change which arm it came in), and a tag stacks
   with any content claim: `Ok NonEmpty List<T>`.

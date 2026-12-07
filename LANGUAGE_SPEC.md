@@ -1536,8 +1536,8 @@ Conventions:
   (the provenance qualifiers of the same names stay, [result-bridge]); `Err` is the `?` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
   the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads), and `Ok T |
-  Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | End | Err E`, `Ok T |
-  Thrown M`, `Errs`) is a legacy provenance set until its package. `Result<T>` (an empty row)
+  Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | Eof | Err E`, `Ok T |
+  Thrown M`) is a legacy provenance set until its package. `Result<T>` (an empty row)
   is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row
   carries no written bound, and a `Result` is linear when a payload is. `Result.Ok Int` is the
   one-arm subset (R6): its other argument inferred from what it annotates, and refused
@@ -2525,6 +2525,14 @@ Conventions:
   `T?` is the familiar shape: keep `T`, link to `F`, result `F | None`.
   `(A | B | C)?.f()` where `f: (A | B) -> F` is `F | C` (arms collapse when
   `F` equals the pass-through arm).
+  * **A kept tagged arm keeps its union** (user, NAMED_UNIONS twenty-fourth batch; N9b): when
+    the subject is a named union whose kept part is one unmarked tagged arm whose payload is a
+    type parameter (`Ok T` of `Result<T, ...E>`), the result is the same union with that
+    parameter bound to the link's type: `r?.f` on `Result<T, E>` is `Result<F, E>`, and `r ?>
+    g(_)` the same, never `F | Err E`. The link's value enters the kept arm by tag
+    (`kept_payload_param`, `rebuild_kept_payload`), so a link whose type equals an error type
+    (`Result<Str, Str>`) is not ambiguous. Tests: `check/named_unions/result.sv`
+    (`a_link_keeps_the_result_and_replaces_the_ok_payload`), `run/operators/optional_chaining.sv`.
   * **Several kept arms are one value** (2026-11-13): the link applies to
     their union as a field read or dot call on that union would, and
     resolves when a function takes the kept union whole (a function over `A |
@@ -4993,14 +5001,13 @@ Conventions:
     [result-type]: the two-arm set is that union, whose `Ok` and `Err` are tags,
     and the qualifiers keep their claim meaning on the legacy sets
     [result-bridge] until N9d (`Err`) and N10b (`Ok`).
-* [type-result-errs] **The accumulating outcome, `Ok T | Errs NonEmpty List<E>`**
-  (the CLI design record X12, Q11, the arm's name `Errs`; built 2026-10-20), in
-  `std.core.result`: every error, not the first. `provenance qualifier Errs<T> for
-  T`, its constructors `errs(e)` (one error) and `Errs(list)`, and
-  `both(a, b)` (both values as a pair) and `map2(a, b, f)`, which keep
-  collecting after a failure: two failures give `a`'s errors then `b`'s.
-  Joining two error lists copies them, so both take `?copy: (v: E) -> E`, as
-  `partition` does.
+* [type-result-errs] **The accumulating outcome, `Result<T, NonEmpty List<E>>`**
+  (the CLI design record X12, Q11; built 2026-10-20 as `Ok T | Errs NonEmpty List<E>`;
+  NAMED_UNIONS.md Q26 and U9 made it a `Result`, N9b), in `std.core.result`: every error, not
+  the first. The failure is `Err(List(e))` for one error; `both(a, b)` (both values as a pair)
+  and `map2(a, b, f)` keep collecting after a failure: two failures give `a`'s errors then
+  `b`'s. Joining two error lists copies them, so both take `?copy: (v: E) -> E`, as
+  `partition` does. The `Errs` qualifier and the `errs` and `Errs` functions are gone (U9).
   * `all(List<…>)` over a list of outcomes is not there: a `for` over a list
     reads its elements as views, so moving each outcome out needs a
     consuming iteration std does not have yet.
@@ -7009,6 +7016,14 @@ Conventions:
     `Json`, does not make `Num | Str` outrank `Json?`), and never a union
     against an `Option` (`types::arm_beats_option`, checked before the sets
     compare). Tests: `check/named_unions/rank_union_over_option.sv`.
+  * [union-rank-payload] **A narrowed one-arm subset takes its payload's function over its
+    union's** (user decision, N9b): after `back is Ok` on a `Result<Str, E>`, `eq(back, back)`
+    fits `eq(Str, Str)` and `eq(Result<T, E>, Result<T, E>)`, and the payload's wins, as a
+    typed `let text: Str = back` would pick it; an implicit position (`expect_eq`'s `?eq`) the
+    same. Applied before the ranking (`select_overload`, `arm_passed_as_payload` /
+    `arm_passed_as_union`): a candidate that takes such an argument as the whole union (or a
+    wider subset) yields to one that takes it as the payload. Tests:
+    `check/named_unions/rank_union_over_option.sv#a_narrowed_ok_between_the_union_and_its_payload`.
   * A candidate wins only by being at least as specific in *every* slot and
     strictly more specific in one. A sum of per-slot scores was the previous
     rule and is deliberately gone: it let one argument's gain pay for
@@ -11006,16 +11021,19 @@ Conventions:
     (`struct Tree { kids: List<Tree> }`'s `eq@[site](a.kids, b.kids)` picks the
     `List` `eq`, whose `?eq` at `Tree` is the stamp). A direct self-typed
     argument needs `canbe self`.
-  * **Calls only**: `name@[site]` written as a function value (passed, not
-    called) is resolved as before and may name the stamp; whether the value
-    form should leave it out too is open (ROADMAP 0db).
+  * **Function values too** (user decision, N9b): `name@[site]` written as a value
+    (`apply(eq@[site], a, b)`) leaves the stamp out of the overloads the value is picked from,
+    and `name@[site canbe self]` puts it back (`site_value_excludes_stamp`, read by
+    `fn_value_by_name`).
   * A user tool, not a rule for `auto`: std's templates use it because their
     arm calls mean the arm's function. It applies to a stamp (`Stamp` on the
     fn being checked); an expanded-in-place comptime fn has no `@[site]`.
   * Built in `Checker::resolve_named_call` (`site_excludes_stamp`, set by the
     `@[site]` call path; the candidate whose key is `own_fn` is dropped) and
     `stamp_left_out`, which adds the hint to `call-resolve:no-overload`.
-    Tests: `check/comptime/not_this_stamp.sv`, `check/functions/recursion.sv`
+    Tests: `check/comptime/not_this_stamp.sv` (the value form:
+    `a_site_selector_as_a_value_leaves_out_the_stamp_too`,
+    `canbe_self_puts_the_stamp_back_as_a_value`), `check/functions/recursion.sv`
     (`stamps`), `check/named_unions/derived.sv`,
     `run/named_unions/derived_eq_not_this_stamp.sv`.
   * Built as resolution reading each name of a template's text where the
@@ -11385,16 +11403,23 @@ Conventions:
   generic body may not name it [net-noremote]. Both backends lower `encode`/
   `decode` as a value at the type of the position they fill, as they do for
   `protocol`.
-* [stream-receive] **`Streams.receive(s, reply: Reply<Received>)` reads
+* [stream-receive] **`Streams.receive(s, reply: Reply<Read<Packet, Checked<StreamError>>>)` reads
   without blocking** (§4b step 3d, 2026-09-29): it consumes the stream and the
-  answer hands it back — `Received = Ok Packet | End | Err
-  Checked<StreamError>`, `linear struct Packet { bytes, stream }` — so one read
-  is in flight, and a `close` mid-read cannot be written because the token is
-  not there to write it with. At `End` or a failure the provider has already
-  closed the stream, so nothing is owed. A `Packet` is taken apart with
+  answer hands it back, `linear struct Packet { bytes, stream }` in its `Ok` arm,
+  so one read is in flight, and a `close` mid-read cannot be written because the
+  token is not there to write it with. At `End` or a failure the provider has
+  already closed the stream, so nothing is owed. A `Packet` is taken apart with
   `let {bytes, stream} = packet`, and `close(Packet)` gives up the stream
   inside. Chunks are provider-sized (64 KiB on the host and in memory) and
   never empty (decision 8).
+* [stream-read] **What a read answers is `std.stream`'s `type Read<T canbe linear, ...E> = Ok T |
+  ?End | ?Err ...E`** (NAMED_UNIONS.md Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
+  (the stream had ended; it was a struct `End {}` before), and `Err` the failure. `End` and `Err`
+  are both marked, so `r ?: d` keeps the data and `r ?: return _` hands the ending or the
+  failure on. `read_int`, `read_long`, `read_value` and `receive` answer it (the `Received`
+  alias is gone); the host's `raw_receive` answers `Read<Bytes, StreamError>`. The host
+  runtime's own read record, a struct, is `std.runtime.streams.Pulled`. Tests:
+  `check/named_unions/read.sv`, `run/named_unions/stream_read.sv`, `lib/std/stream.test.sv`.
   * Host: `DefaultStreams.receive` discharges the token, hands the handle to
     `RawStreams.raw_receive`, and mints it back in `host_received`, the
     continuation the host completes. `HostRawStreams.raw_receive` reads on a
@@ -11408,8 +11433,8 @@ Conventions:
   stream over bytes in hand, in the table of the `Streams` in scope — the host
   table (`RawStreams.raw_from_bytes`, an `io::Cursor` / `ByteArrayInputStream`)
   or `MemFs`'s. A request body a program built, a test's fixture.
-* [stream-pipe] **`pipe(from, to, done: Reply<Ok Long | Err
-  Checked<StreamError>>) [Streams]`** copies without blocking a worker: a
+* [stream-pipe] **`pipe(from, to, done: Reply<Result<Long,
+  Checked<StreamError>>>) [Streams]`** copies without blocking a worker: a
   chain of `receive`s through the free `send fn pipe_step`, on the pool it was
   called on; both streams are closed at the end and the first failure is
   reported. With [stream-table]'s one host table this is PutObject from a file
@@ -11435,7 +11460,7 @@ Conventions:
     merging `stream`'s kinds into the union, so a value of either type has
     exactly one text form [interp-to-str] — with the kinds merged, an
     interpolated `StreamError` found two `to_str`s and interpolated as neither.
-  * Fallible members return `Ok T | Err Checked<FsError>`: an effect member may
+  * Fallible members return `Result<T, Checked<FsError>>`: an effect member may
     declare no effects, so there is no `[Throw]` here
     [effect-member-no-effects]. The `Err` arm is linear, so a result that
     is never looked at is a compile error, and narrowing to `Ok` discharges
@@ -11463,11 +11488,11 @@ Conventions:
   handler and surface at `close` (and `flush`): `read_line` reports the end
   of the stream either way, and `write` returns only the byte count, so a
   loop never narrows a result per line. `close` on both token types returns
-  `Ok None | Err Checked<StreamError>`, so dropping it on the floor does not
+  `Result<None, Checked<StreamError>>`, so dropping it on the floor does not
   compile. (The stream members are `Streams`' since [stream-layer]; the rules
   kept their `fs-` labels.)
 * [fs-bytes] Bytes are part of the v1 surface: `read_bytes(s, max) ->
-  Ok List<Byte> | Err Checked<FsError>` answers **up to** `max` bytes (fewer means
+  Result<Bytes, Checked<StreamError>>` answers **up to** `max` bytes (fewer means
   the stream ended, none means it had ended already) and
   `write_bytes(s, data) -> Long` writes them, neither encoding nor decoding
   anything — a file that is not text is read and written by the same effect.
@@ -11484,8 +11509,8 @@ Conventions:
     shipped buffer class on Kotlin [kt-bytes].
 * [fs-read-to] Every read has a **fill-a-buffer** form, for the loop where a
   payload per step is the cost (user decision 2026-09-15): `read_to(s, buf:
-  Mut Bytes, max) -> Ok Int | Err Checked<FsError>`, `read_to(s, buf: Mut Str) ->
-  Ok Long | Err Checked<FsError>` (the `read_all` parallel), and `read_line_to(s, buf:
+  Mut Bytes, max) -> Result<Int, Checked<StreamError>>`, `read_to(s, buf: Mut Str) ->
+  Result<Long, Checked<StreamError>>` (the `read_all` parallel), and `read_line_to(s, buf:
   Mut Str) -> Bool` (the `read_line` parallel — `false` for end-of-stream or a
   recorded failure, exactly as `read_line` answers `None`). One name for the
   two `read_to`s: the **buffer's type** picks the overload
@@ -13221,10 +13246,10 @@ can have one capability without the other.
     not a union, a non-struct arm.
 * [args-derive] **`struct S : FromArgs<self> by args` derives a parser**
   (the CLI design record §10.1, Q7, Q13): `fns FromArgs<T> { fn arg_spec() ->
-  Spec<T>; fn from_found(found: Found) -> Ok T | Errs NonEmpty
-  List<ArgError> }`, both return-only and picked by type
+  Spec<T>; fn from_found(found: Found) -> Result<T, NonEmpty
+  List<ArgError>> }`, both return-only and picked by type
   [fn-overload-return]. `parse_args<T>(args)` is spec, scan, then the help
-  text (an `Errs` of one `HelpRequested`) or `from_found`;
+  text (an `Err` of one `HelpRequested`) or `from_found`;
   `args_or_exit<T>(args) [Console, Process]` prints help to stdout and
   exits 0, or every error to stderr with the usage line and exits 2.
   * **By field type**: `Bool` a switch (true when given, else its default);
@@ -13251,7 +13276,7 @@ can have one capability without the other.
   `validate` in scope — found as an implicit, so `T` comes from it — inside
   a `try`, answering `Ok V`, the parse errors, or the one error `validate`
   threw. With `fn validate(o: Range) [Throw<ArgError>] -> +Valid Range`,
-  `let r: Ok Valid Range | Errs … = parse_valid(args)` is the validated
+  `let r: Result<Valid Range, …> = parse_valid(args)` is the validated
   type, so forgetting to validate is a type error at the first function
   that needs `Valid Range`. `valid_args_or_exit` ends the process on help
   or errors as `args_or_exit` does. It rests on [fn-value] (the implicit
@@ -13283,7 +13308,7 @@ between endpoints and delivers what arrives into the scheduler.
 * [net-transport] `effect Transport` is the wire, a **plain** effect whose
   members are calls on the caller's thread: `listen(at: NodeEndpoint, sink:
   eff[Inbound])`, `unlisten(at)`, `deliver(to: NodeEndpoint, frame: Bytes) ->
-  Ok None | Err NetError`, `local_endpoint()`. Frames are opaque `Bytes` — the
+  Result<None, NetError>`, `local_endpoint()`. Frames are opaque `Bytes` — the
   codecs (step ②) sit one level up. `NetError = Unreachable | WireFailed`.
   * **Delivery is at most once and in order per (sender, receiver) pair**, and
     nothing more: `Ok` from `deliver` means the transport *accepted* the frame
@@ -17576,7 +17601,7 @@ between endpoints and delivers what arrives into the scheduler.
     single send member" is true in the type system rather than only in prose.
   * **The answer may be linear** (2026-09-29, §4b step 3d): `Reply<T canbe
     linear>` and `send<T canbe linear>`, so a stream can travel back inside an
-    answer (`Reply<Received>`, whose `Ok` arm holds a `Packet` holding an
+    answer (`Reply<Read<Packet, …>>`, whose `Ok` arm holds a `Packet` holding an
     `InStream`). The obligation moves with the value: `send` consumes it, and
     the continuation — a `waitfor`'s value or a `send fn`'s last parameter —
     owes it on arrival, checked like any linear value (a continuation that
@@ -20534,7 +20559,7 @@ replaced the working document TESTING.md).
   node that proved it (a test, a switch arm, a branch condition, a branch
   that left, a loop's totality, or a carried claim).
   * An `if`'s `else` is justified by its own branch (`After`), never by an
-    enclosing arm's test (2026-10-20): inside a `when`'s `is Errs` arm, the
+    enclosing arm's test (2026-10-20): inside a `when`'s `is Err` arm, the
     `else` of `if one is A` read `one` as that arm's index, a
     `ClassCastException` on Kotlin and a type error on Rust.
   * **A write to a narrowed name writes the variable** (2026-11-11): an

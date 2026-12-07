@@ -128,7 +128,7 @@ fn describe(t: Tool) [] -> Str => t {
 // or the help text. `parse_args` is the pure form; it never exits.
 fn show(line: List<Str>) [Console] -> None => line {
     println("$ tool ${join(line, " ")}")
-    let r: Ok Tool | Errs NonEmpty List<ArgError> = parse_args(line)
+    let r: Result<Tool, NonEmpty List<ArgError>> = parse_args(line)
     when r {
         is Ok {
             let loud = if r.verbose {
@@ -138,7 +138,7 @@ fn show(line: List<Str>) [Console] -> None => line {
             }
             println("  ${describe(r)}${loud}")
         }
-        is Errs {
+        is Err {
             for e in r {
                 let one = copy(e)
                 if one is HelpRequested {

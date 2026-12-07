@@ -4,7 +4,7 @@
 
 // [ir-narrow] An `else` reads a name its branch's test narrowed as what
 // remains, even inside an enclosing `when` arm: the else of `if one is A`
-// in an `is Errs` arm used that arm's index (a `ClassCastException` on
+// in an `is Err` arm used that arm's index (a `ClassCastException` on
 // Kotlin, a type error on Rust). And a kept lambda's capture of a borrowed
 // parameter is an owned clone, passed on borrowed (a type error on Rust).
 //--- an_else_narrows_by_its_own_test_inside_a_when_arm
@@ -21,7 +21,7 @@ fn msg(u: U) [] -> Str => u {
     }
 }
 
-fn make() [] -> Ok Int | Errs NonEmpty List<U> {
+fn make() [] -> Result<Int, NonEmpty List<U>> {
     let b: U = B { y: "1" }
     let c: U = C { z: "2" }
     let a: U = A { x: "3" }
@@ -30,7 +30,7 @@ fn make() [] -> Ok Int | Errs NonEmpty List<U> {
     add(all, c)
     add(all, a)
     if all is NonEmpty {
-        return Errs(all)
+        return Err(all)
     }
     return Ok(1)
 }
@@ -60,7 +60,7 @@ fn main() [use] -> None {
     let r = make()
     when r {
         is Ok { println("ok") }
-        is Errs {
+        is Err {
             for e in r {
                 let one = copy(e)
                 if one is A {

@@ -86,12 +86,12 @@ fn main() [use] {
     println(found(0L)?.label() ?: "absent")
     println(wrap(3L)?.inner?.label() ?: "absent")
     println(wrap(0L)?.inner?.label() ?: "absent")
-    // A `Result`'s `Err` is its `?` arm: `?.` passes it through, and the type the
-    // navigated value joins it in is written.
+    // A `Result`'s `Err` is its `?` arm: `?.` passes it through and keeps the `Result`,
+    // with the `Ok` payload the link's.
     let r: Ok Inner | Err Str = ok(Inner { nanos: 9L })
     let e: Ok Inner | Err Str = err("no")
-    let rn: Result<Long, Str> = r?.nanos
-    let en: Result<Long, Str> = e?.nanos
+    let rn = r?.nanos
+    let en = e?.nanos
     println("${text(rn)} ${text(en)}")
 }
 //= stdout

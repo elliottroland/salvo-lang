@@ -134,3 +134,82 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
         }
     }
 }
+
+//--- a_site_selector_as_a_value_leaves_out_the_stamp_too
+// `same@[site]` passed as a function value never names the fn being stamped:
+// no `same` is a `(B, B) -> Bool`.
+struct A {
+    v: Int
+}
+
+struct B {
+    w: Int
+}
+
+fn same(a: A, b: A) [] -> Bool => a, b {
+    return a.v == b.v
+}
+
+fn apply_eq(f: (U, U) -> Bool, a: U, b: U) [] -> Bool => f, a, b {
+    return f(a, b)
+}
+
+comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
+    [when a] {
+        [x] {
+            [when b] {
+                [y] {
+                    [if x.index == y.index] {
+                        return apply_eq@[site](same@[site], a, b)
+                    } else {
+                        return false
+                    }
+                }
+            }
+        }
+    }
+}
+
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+type U = A | B
+
+fn same(a: U, b: U) [] -> Bool => a, b by same
+
+//--- canbe_self_puts_the_stamp_back_as_a_value
+// With `canbe self` the value is the stamp again, so the call fits and nothing is reported.
+struct A {
+    v: Int
+}
+
+struct B {
+    w: Int
+}
+
+fn same(a: A, b: A) [] -> Bool => a, b {
+    return a.v == b.v
+}
+
+fn apply_eq(f: (U, U) -> Bool, a: U, b: U) [] -> Bool => f, a, b {
+    return f(a, b)
+}
+
+comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
+    [when a] {
+        [x] {
+            [when b] {
+                [y] {
+                    [if x.index == y.index] {
+                        return apply_eq@[site](same@[site canbe self], a, b)
+                    } else {
+                        return false
+                    }
+                }
+            }
+        }
+    }
+}
+
+type U = A | B
+
+fn same(a: U, b: U) [] -> Bool => a, b by same

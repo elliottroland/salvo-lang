@@ -226,11 +226,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (msg, d) = &dispatch_names[0];
             handle.push_str(&format!("        let msg = *msg.downcast::<{msg}>().expect(\"message of this protocol\");\n        {d}(&mut self.handler, msg);\n"));
         } else {
+            // Rust's own `Ok`/`Err`, written in full: a module that calls std's `Err`
+            // constructor imports it, which shadows the prelude's pattern.
             for (msg, d) in &dispatch_names {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            Ok(__m_) => return {d}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            ::std::result::Result::Ok(__m_) => return {d}(&mut self.handler, *__m_),\n            ::std::result::Result::Err(__m_) => __m_,\n        }};\n"));
             }
             if let Some(pf) = &priv_fn {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            Ok(__m_) => return {pf}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            ::std::result::Result::Ok(__m_) => return {pf}(&mut self.handler, *__m_),\n            ::std::result::Result::Err(__m_) => __m_,\n        }};\n"));
             }
             handle.push_str("        let _ = msg;\n        unreachable!(\"a message of one of this actor's protocols\")\n");
         }

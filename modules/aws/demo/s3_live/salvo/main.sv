@@ -53,7 +53,7 @@ fn upload(bucket: Str, key: Str, path: Path, length: Long?) [S3, Fs, Console] =>
         println("open ${path}: ${detach(opened)}")
         return None
     }
-    let put = waitfor r: Reply<Ok PutObjectOutput | Err Checked<S3Failure>> {
+    let put = waitfor r: Reply<Result<PutObjectOutput, Checked<S3Failure>>> {
         put_object(
             PutObjectInput {
                 bucket: copy(bucket),
@@ -78,7 +78,7 @@ fn upload(bucket: Str, key: Str, path: Path, length: Long?) [S3, Fs, Console] =>
 // GetObject to a file: `pipe` copies the response body into the file without
 // blocking a worker, and closes both.
 fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key, path {
-    let got = waitfor r: Reply<Ok GetObjectOutput | Err Checked<S3Failure>> {
+    let got = waitfor r: Reply<Result<GetObjectOutput, Checked<S3Failure>>> {
         get_object(GetObjectInput { bucket: copy(bucket), key: copy(key) }, r)
     }
     if got is Err {
@@ -96,7 +96,7 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
         }
         return None
     }
-    let copied = waitfor r: Reply<Ok Long | Err Checked<StreamError>> {
+    let copied = waitfor r: Reply<Result<Long, Checked<StreamError>>> {
         pipe(body, target, r)
     }
     when copied {

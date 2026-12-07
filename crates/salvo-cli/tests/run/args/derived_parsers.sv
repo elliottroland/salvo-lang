@@ -43,10 +43,10 @@ fn level(l: ("low" | "high")?) [] -> Str => !l {
 }
 
 fn serve(args: List<Str>) [Console] -> None => args {
-    let r: Ok Serve | Errs NonEmpty List<ArgError> = parse_args(args)
+    let r: Result<Serve, NonEmpty List<ArgError>> = parse_args(args)
     when r {
         is Ok { println("ok ${r.host} ${r.port} ${r.output} ${level(r.level)} ${r.verbose} ${r.workers ?: 0} ${r.ratio} ${r.big ?: 0L} [${join(r.tag, ",")}] [${join(r.files, ",")}]") }
-        is Errs {
+        is Err {
             for e in r {
                 println("error: ${message(copy(e))}")
             }
@@ -55,10 +55,10 @@ fn serve(args: List<Str>) [Console] -> None => args {
 }
 
 fn remove(args: List<Str>) [Console] -> None => args {
-    let r: Ok Remove | Errs NonEmpty List<ArgError> = parse_args(args)
+    let r: Result<Remove, NonEmpty List<ArgError>> = parse_args(args)
     when r {
         is Ok { println("ok ${r.force} ${r.path} ${r.backup ?: "-"}") }
-        is Errs {
+        is Err {
             for e in r {
                 let one = copy(e)
                 if one is HelpRequested {
@@ -240,7 +240,7 @@ struct Fetch : FromArgs<self> by args {
 }
 
 fn show(args: List<Str>) [Console] -> None => args {
-    let r: Ok Fetch | Errs NonEmpty List<ArgError> = parse_args(args)
+    let r: Result<Fetch, NonEmpty List<ArgError>> = parse_args(args)
     when r {
         is Ok {
             let src = r.source
@@ -253,7 +253,7 @@ fn show(args: List<Str>) [Console] -> None => args {
             let tls = if t is None { "-" } else { "${t.cert}+${t.key}+${t.ca ?: "-"}" }
             println("ok ${r.net.host}:${r.net.port} ${tls} ${s} ${r.output}")
         }
-        is Errs {
+        is Err {
             for e in r {
                 let one = copy(e)
                 if one is HelpRequested {
@@ -324,7 +324,7 @@ struct Cli : FromArgs<self> by args {
 
 fn main() [use] -> None {
     use StdConsole()
-    let r: Ok Cli | Errs NonEmpty List<ArgError> = parse_args(List<Str>())
+    let r: Result<Cli, NonEmpty List<ArgError>> = parse_args(List<Str>())
     println("parsed ${r is Ok}")
 }
 //= trap two options of `cli` are spelled `--host`
@@ -389,10 +389,10 @@ fn describe(g: Git) [] -> Str => g {
 }
 
 fn show(args: List<Str>) [Console] -> None => args {
-    let r: Ok Git | Errs NonEmpty List<ArgError> = parse_args(args)
+    let r: Result<Git, NonEmpty List<ArgError>> = parse_args(args)
     when r {
         is Ok { println("ok ${r.verbose} ${describe(r)}") }
-        is Errs {
+        is Err {
             for e in r {
                 let one = copy(e)
                 if one is HelpRequested {
@@ -484,10 +484,10 @@ fn width(r: Valid Range) [] -> Int => r {
 }
 
 fn show(line: List<Str>) [Console] -> None => line {
-    let r: Ok Valid Range | Errs NonEmpty List<ArgError> = parse_valid(line)
+    let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
     when r {
         is Ok { println("width ${width(r)}") }
-        is Errs {
+        is Err {
             for e in r {
                 println("error: ${message(copy(e))}")
             }
@@ -541,10 +541,10 @@ fn width(r: Valid Range) [] -> Int => r {
 }
 
 fn show(line: List<Str>) [Console] -> None => line {
-    let r: Ok Valid Range | Errs NonEmpty List<ArgError> = parse_valid(line)
+    let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
     when r {
         is Ok { println("width ${width(r)}") }
-        is Errs {
+        is Err {
             for e in r {
                 println("error: ${message(copy(e))}")
             }

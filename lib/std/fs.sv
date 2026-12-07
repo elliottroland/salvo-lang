@@ -80,8 +80,8 @@
 // }
 // ```
 //
-// **Errors must be looked at.** Every operation that can fail answers `Ok
-// value | Err Checked<FsError>`, and nothing is thrown. A `Checked` error is
+// **Errors must be looked at.** Every operation that can fail answers a
+// `Result<value, Checked<FsError>>`, and nothing is thrown. A `Checked` error is
 // linear: the compiler refuses a program that drops it unread. Acknowledge
 // one with `ignore(e)`, take the plain [FsError] out with `detach(e)` to
 // print or store it, or narrow the result to its `Ok` arm, which shows
@@ -280,25 +280,25 @@ export struct FileInfo {
 // @compilerrules [effect-prereq]
 export effect Fs [Streams] {
     // Opens a file for reading from its start, answering a stream that must be closed.
-    fn open_read(path: Path) -> Ok InStream | Err Checked<FsError> => path
+    fn open_read(path: Path) -> Result<InStream, Checked<FsError>> => path
     // Opens a file for reading from a byte offset. Streams only move forward, so this is how a reader starts again further on.
-    fn open_read_at(path: Path, offset: Long) -> Ok InStream | Err Checked<FsError> => path
+    fn open_read_at(path: Path, offset: Long) -> Result<InStream, Checked<FsError>> => path
     // Opens a file for writing, creating it, or replacing what is there if it exists.
-    fn open_write(path: Path) -> Ok OutStream | Err Checked<FsError> => path
+    fn open_write(path: Path) -> Result<OutStream, Checked<FsError>> => path
     // Opens a file for writing at its end, creating it if it does not exist.
-    fn open_append(path: Path) -> Ok OutStream | Err Checked<FsError> => path
+    fn open_append(path: Path) -> Result<OutStream, Checked<FsError>> => path
     // Whether anything, a file or a directory, exists at the path. It has no error: a path that cannot be reached does not exist.
     fn exists(path: Path) -> Bool => path
     // The path's size and whether it is a directory.
-    fn metadata(path: Path) -> Ok FileInfo | Err Checked<FsError> => path
+    fn metadata(path: Path) -> Result<FileInfo, Checked<FsError>> => path
     // The names (not paths) of the entries directly inside a directory, read all at once; `NotADirectory` for a file.
-    fn list_dir(path: Path) -> Ok List<Str> | Err Checked<FsError> => path
+    fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path
     // Creates the directory and every missing directory above it; succeeds when it already exists.
-    fn create_dirs(path: Path) -> Ok None | Err Checked<FsError> => path
+    fn create_dirs(path: Path) -> Result<None, Checked<FsError>> => path
     // Deletes a file, or a directory that is empty.
-    fn delete(path: Path) -> Ok None | Err Checked<FsError> => path
+    fn delete(path: Path) -> Result<None, Checked<FsError>> => path
     // Renames or moves a path, replacing what is at the destination if anything is.
-    fn rename_path(from: Path, to: Path) -> Ok None | Err Checked<FsError> => from, to
+    fn rename_path(from: Path, to: Path) -> Result<None, Checked<FsError>> => from, to
 }
 
 // ===== opening as a sequence =====
@@ -336,12 +336,12 @@ export effect Fs [Streams] {
 //     return best
 // }
 // ```
-export fn open_lines(path: Path) [Fs] -> Ok Mut Lines | Err Checked<FsError> => path {
+export fn open_lines(path: Path) [Fs] -> Result<Mut Lines, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened
     }
-    return ok(lines(opened))
+    return Ok(lines(opened))
 }
 
 // Opens a file as an iterator over its bytes, in chunks of up to [size]
@@ -374,12 +374,12 @@ export fn open_lines(path: Path) [Fs] -> Ok Mut Lines | Err Checked<FsError> => 
 //     return n
 // }
 // ```
-export fn open_chunks(path: Path, size: Int) [Fs] -> Ok Mut Chunks | Err Checked<FsError> => path {
+export fn open_chunks(path: Path, size: Int) [Fs] -> Result<Mut Chunks, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened
     }
-    return ok(chunks(opened, size))
+    return Ok(chunks(opened, size))
 }
 
 // ===== the one-shots =====
@@ -407,7 +407,7 @@ export fn open_chunks(path: Path, size: Int) [Fs] -> Ok Mut Chunks | Err Checked
 // }
 // ```
 // @returns  the file's text, or the first failure of the open, the read or the close
-export fn read_to_str(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path {
+export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened
@@ -421,13 +421,13 @@ export fn read_to_str(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path 
         if closed is Err {
             ignore(closed)
         }
-        return err(fs_stream_error(content))
+        return Err(fs_stream_error(content))
     }
     let closed = close(s)
     if closed is Err {
-        return err(fs_stream_error(closed))
+        return Err(fs_stream_error(closed))
     }
-    return ok(content)
+    return Ok(content)
 }
 
 // Reads a whole file as a list of its lines, without their line endings.
@@ -452,7 +452,7 @@ export fn read_to_str(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path 
 //     }
 // }
 // ```
-export fn read_lines(path: Path) [Fs] -> Ok List<Str> | Err Checked<FsError> => path {
+export fn read_lines(path: Path) [Fs] -> Result<List<Str>, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened
@@ -464,10 +464,10 @@ export fn read_lines(path: Path) [Fs] -> Ok List<Str> | Err Checked<FsError> => 
     }
     let closed = close(p)
     if closed is Err {
-        return err(fs_stream_error(closed))
+        return Err(fs_stream_error(closed))
     }
     let done: List<Str> = out
-    return ok(done)
+    return Ok(done)
 }
 
 // Writes text to a file, creating it or replacing what is there, and
@@ -488,7 +488,7 @@ export fn read_lines(path: Path) [Fs] -> Ok List<Str> | Err Checked<FsError> => 
 //     }
 // }
 // ```
-export fn write_str(path: Path, content: Str) [Fs] -> Ok Long | Err Checked<FsError> => path, content {
+export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsError>> => path, content {
     let opened = open_write(path)
     if opened is Err {
         return opened
@@ -497,9 +497,9 @@ export fn write_str(path: Path, content: Str) [Fs] -> Ok Long | Err Checked<FsEr
     let written = write(s, content)
     let closed = close(s)
     if closed is Err {
-        return err(fs_stream_error(closed))
+        return Err(fs_stream_error(closed))
     }
-    return ok(written)
+    return Ok(written)
 }
 
 // Reads a whole file as bytes, with nothing decoded: [read_to_str] for data
@@ -520,7 +520,7 @@ export fn write_str(path: Path, content: Str) [Fs] -> Ok Long | Err Checked<FsEr
 //     }
 // }
 // ```
-export fn read_to_bytes(path: Path) [Fs] -> Ok Bytes | Err Checked<FsError> => path {
+export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened
@@ -533,14 +533,14 @@ export fn read_to_bytes(path: Path) [Fs] -> Ok Bytes | Err Checked<FsError> => p
         if closed is Err {
             ignore(closed)
         }
-        return err(fs_stream_error(filling))
+        return Err(fs_stream_error(filling))
     }
     let closed = close(s)
     if closed is Err {
-        return err(fs_stream_error(closed))
+        return Err(fs_stream_error(closed))
     }
     let done: Bytes = buf
-    return ok(done)
+    return Ok(done)
 }
 
 // Writes bytes to a file, creating it or replacing what is there, and
@@ -558,7 +558,7 @@ export fn read_to_bytes(path: Path) [Fs] -> Ok Bytes | Err Checked<FsError> => p
 //     }
 // }
 // ```
-export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Ok Long | Err Checked<FsError> => path, data {
+export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<FsError>> => path, data {
     let opened = open_write(path)
     if opened is Err {
         return opened
@@ -567,9 +567,9 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Ok Long | Err Checked<
     let written = write_bytes(s, data)
     let closed = close(s)
     if closed is Err {
-        return err(fs_stream_error(closed))
+        return Err(fs_stream_error(closed))
     }
-    return ok(written)
+    return Ok(written)
 }
 
 // ===== copying =====
@@ -595,7 +595,7 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Ok Long | Err Checked<
 //     return true
 // }
 // ```
-export fn copy_file(from: Path, to: Path) [Fs] -> Ok Long | Err Checked<FsError> => from, to {
+export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>> => from, to {
     let opened = open_read(from)
     if opened is Err {
         return opened
@@ -623,16 +623,16 @@ export fn copy_file(from: Path, to: Path) [Fs] -> Ok Long | Err Checked<FsError>
         if shut_s is Err {
             ignore(shut_s)
         }
-        return err(fs_stream_error(moved))
+        return Err(fs_stream_error(moved))
     }
     if shut_w is Err {
         if shut_s is Err {
             ignore(shut_s)
         }
-        return err(fs_stream_error(shut_w))
+        return Err(fs_stream_error(shut_w))
     }
     if shut_s is Err {
-        return err(fs_stream_error(shut_s))
+        return Err(fs_stream_error(shut_s))
     }
-    return ok(moved)
+    return Ok(moved)
 }
