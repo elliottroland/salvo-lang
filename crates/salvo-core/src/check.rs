@@ -6041,9 +6041,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (iface, body) = (self.pass.interface(), self.pass == self.body_pass_of(f));
         if iface {
             self.out.fn_refs.insert(self.key(f.name.span), key);
-            if let Some(row) = &f.row {
-                self.error(row.span, messages::union_row_not_yet("a row parameter on a fn"));
-            }
+            self.refuse_bare_rows(f.row.as_ref(), f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()));
         }
         // [fate-move-mode] The fn's own effective contract
         // decides whether a parameter root is owned.
@@ -7295,9 +7293,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::OverParts(o) if iface => self.check_over_parts(o),
                 // An effect is all header: its members have no bodies.
                 Item::Effect(e) if iface => {
-                    if let Some(row) = &e.row {
-                        self.error(row.span, messages::union_row_not_yet("a row parameter on an effect"));
-                    }
+                    self.refuse_bare_rows(e.row.as_ref(), e.fns.iter().flat_map(|f| f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref())));
                     self.check_effect_prereqs(e);
                     self.check_effect_member_signatures(e);
                     // [actor-effect-kind] The kind's own rules: what an
@@ -7436,7 +7432,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-decl] A row parameter is a union declaration's.
                     let declared = self.unions.and_then(|u| u.declared(t));
                     if let (Some(row), None) = (&t.row, declared) {
-                        self.error(row.span, messages::union_row_not_yet("a row parameter on a type that declares no union"));
+                        self.error(row.span, messages::union_row_not_a_union(&t.name.name));
+                    }
+                    if declared.is_some() {
+                        self.refuse_bare_rows(t.row.as_ref(), t.alias.as_ref());
                     }
                     let saved = self.enter_generics(&t.generics);
                     self.in_comptime_decl = t.comptime;
@@ -7544,7 +7543,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-decl] A tag is told apart by its name across the program (`Symbols::union_tags`):
         // one another module declares as a type or qualifier is no tag there. Reported
         // for a union whose uses are built: the others make no value of it yet.
-        let usable = d.decl.row.is_none() && !d.recursive;
+        let usable = !d.recursive;
         for arm in d.arms.iter().filter(|a| a.declared && usable) {
             let known = if arm.unit { self.symbols.unit_tag_struct(&arm.tag).is_some() } else { self.symbols.union_tags.contains(arm.tag.as_str()) };
             if !known {
@@ -28972,10 +28971,23 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// any shape whose arms do not read back as `lowered`.
     fn whole_ceiling(&mut self, alias: &'p ast::TypeDecl, key: &str, args: &[Ty], lowered: &Ty, depth: usize) -> Option<Ty> {
         let declared = self.unions?.declared(alias)?;
+        // [union-row] A row of no types has no arm to hold it: the subset of the arms the
+        // row's payload does not make (`Result<Int>` is `Ok` of `Result<Int, Never>`).
+        if let (Some(at), true) = (row_position(alias), alias_roots(alias).is_empty()) {
+            if args.len() == alias.generics.len() && matches!(args[at], Ty::Never) {
+                let row = &alias.generics[at].name;
+                let held: Vec<usize> = declared.info.arms.iter().enumerate().filter(|(_, a)| !matches!(a.payload.untag(), Ty::Var(v) if v == row)).map(|(i, _)| i).collect();
+                if held.is_empty() || held.len() == declared.info.arms.len() || declared.info.arms.iter().any(|a| a.transparent) {
+                    return None;
+                }
+                let info = self.ceiling_info_for(alias, key, depth)?;
+                return Some(Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::of(held)));
+            }
+        }
         let arms = lowered.union_arms()?;
         // A named-union arm flattens into the expansion, so the arm counts differ;
         // the guard that the subset is the expansion is the comparison below.
-        if alias.row.is_some() || arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
+        if arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
             return None;
         }
         // [union-root] A union generic over a root (`type Text(l) = View (Str in l) | Owned
@@ -29009,6 +29021,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-bridge] The subset must read back as what the alias expands to:
         // it meets a structural union by those arms' types.
         (whole.union_arms() == Some(arms)).then_some(whole)
+    }
+
+    /// [union-row] A union's row argument: the free union of the members written
+    /// (`A | B`), one type as itself, `...E` as the row variable. A written set that
+    /// names its union (`Code.A | B`) is a subset of that union, one type
+    /// [union-row] [free-union].
+    fn lower_row_arg(&mut self, arg: &ast::Type, subst: &HashMap<String, Ty>, depth: usize) -> Ty {
+        match arg {
+            ast::Type::Union { arms, .. } if !arms.iter().any(|a| self.written_arm_qualified(a)) => {
+                let free = Ty::free_of(arms.iter().map(|a| self.lower_type_subst(a, subst, depth)).collect());
+                // A set `validate_row_arg` refuses where it is written is no type here.
+                match &free {
+                    Ty::Free { members, .. } if free_set_problem(members).is_some() || members.iter().any(|m| self.free_member_ty_problem(m)) => Ty::Unknown,
+                    _ => free,
+                }
+            }
+            other => self.lower_type_subst(other, subst, depth),
+        }
     }
 
     /// [union-set] A written set of two or more arms may not have a type variable as an arm, or two
@@ -29501,6 +29531,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // arguments (`Later { … }`) infers them all, that one included.
         let omits_effect = meaning.structure.is_some_and(|d| omits_trailing_effect_var(&d.generics, &d.effect_generics, base.args.len()))
             && !(self.in_struct_lit_ty && base.args.is_empty());
+        // [union-row] A union's row parameter may be left out: `Result<Int>` is the row of no
+        // types.
+        let omits_row = meaning.alias.is_some_and(|a| a.row.is_some()) && declared_generics.is_some_and(|n| base.args.len() + 1 == n);
         if let Some(expected) = declared_generics {
             // [effect-eff-handle] `eff[A, B, …]` parses straight to this same
             // `Eff` name with one argument per effect — a legitimate
@@ -29509,7 +29542,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // declaration. Exempt here the same way a struct literal's
             // written type is exempt: `Eff`'s own arity is governed by
             // [effect-eff-handle], not this check.
-            if expected > 0 && base.args.len() != expected && !omits_effect && !self.in_struct_lit_ty && name != EFF_TYPE {
+            if expected > 0 && base.args.len() != expected && !omits_effect && !omits_row && !self.in_struct_lit_ty && name != EFF_TYPE {
                 self.error(
                     base.span,
                     messages::qual_value_arg_type_arg_count(&name, &expected, &base.args.len()),
@@ -29638,12 +29671,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             let key = meaning.key(self.symbols).unwrap_or(name).to_string();
             let slots = self.type_fn_slots(&key);
             if slots.is_empty() {
+                // [union-row] The argument at a union's row position is a set of members.
+                let row_at = meaning.alias.and_then(row_position);
                 let mut args: Vec<Ty> = base.args
                     .iter()
-                    .map(|a| self.lower_type_subst(a, subst, depth))
+                    .enumerate()
+                    .map(|(i, a)| if row_at == Some(i) { self.lower_row_arg(a, subst, depth) } else { self.lower_type_subst(a, subst, depth) })
                     .collect();
                 if omits_effect {
                     args.push(Ty::effect_row(Vec::new()));
+                }
+                if omits_row {
+                    args.push(Ty::Never);
                 }
                 args
             } else {
@@ -29682,13 +29721,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => Ty::Unknown,
                     };
                 }
-                // [union-decl] A union declared with a row or a recursive payload has no use
+                // [union-decl] A union declared with a recursive payload has no use
                 // yet, unless the use is inside its own declaration (a recursive
                 // payload). Tags and payload-less arms expand as a Phase 1 set of
                 // tags does, until `lower_base_ref_inner` returns the ceiling.
-                if self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && (alias.row.is_some() || d.recursive))) {
+                if self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && d.recursive)) {
                     if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
-                        let what = format!("using the union `{}`, declared with a row or a recursive payload,", alias.name.name);
+                        let what = format!("using the union `{}`, declared with a recursive payload,", alias.name.name);
                         self.error(base.span, messages::union_decl_not_yet(&what));
                     }
                     return Ty::Unknown;
@@ -29723,8 +29762,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [arm-marked] A union whose marks a use cannot keep (no ceiling is built for
                     // it) would be picked by its last arm: its use is refused.
                     if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) && self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.arms.iter().any(|a| a.marked))) {
-                        let what = format!("using the union `{}`, declared with `?` arms the type cannot hold,", alias.name.name);
-                        self.error(base.span, messages::union_decl_not_yet(&what));
+                        // A wrong argument count, or an argument that names nothing, was reported
+                        // where it was written.
+                        if args.len() == alias.generics.len() && !args.iter().any(Ty::is_unknown) {
+                            let what = format!("using the union `{}`, declared with `?` arms the type cannot hold,", alias.name.name);
+                            self.error(base.span, messages::union_decl_not_yet(&what));
+                        }
                         return Ty::Unknown;
                     }
                 }
@@ -31117,9 +31160,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.error(a.span(), messages::effect_var_row_expected(&base.name.name));
                         continue;
                     }
-                    // [union-row] `Result<U, ...E>`: a row as a type argument.
+                    // [union-row] The argument at a union's row position is a set of members
+                    // (`Result<U, ...E>`, `Result<Int, A | B>`); a row anywhere else is no row's.
+                    if self.named(base).alias.and_then(row_position) == Some(i) {
+                        self.validate_row_arg(a);
+                        continue;
+                    }
                     if let ast::Type::Spread { span, .. } = a {
-                        self.error(*span, messages::union_row_not_yet("a row argument (`...E`)"));
+                        self.error(*span, messages::union_row_argument(&base.name.name));
                         continue;
                     }
                     self.validate_type(a);
@@ -31183,7 +31231,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             } => {
                 // [union-row] `Err ...E`: a tag over a row.
                 if let ast::Type::Spread { span, .. } = base.as_ref() {
-                    self.error(*span, messages::union_row_not_yet("a row after a tag (`Err ...E`)"));
+                    self.error(*span, messages::union_row_tag_position());
                     return;
                 }
                 self.validate_type(base);
@@ -31279,6 +31327,146 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 self.validate_type(ret);
             }
+        }
+    }
+
+    /// [union-row] A row parameter written as a type of its own (`x: E`) in the declaration
+    /// `types` belong to: `union-row:bare`.
+    fn refuse_bare_rows<'t>(&mut self, row: Option<&Ident>, types: impl IntoIterator<Item = &'t ast::Type>) {
+        let Some(row) = row else { return };
+        let mut spans = Vec::new();
+        for t in types {
+            bare_row_refs(t, &row.name, &mut spans);
+        }
+        for span in spans {
+            self.error(span, messages::union_row_bare(&row.name));
+        }
+    }
+
+    /// [union-row] [free-union] A row argument as written: `...E`, one type, or a set of
+    /// members, which is checked as the free union it makes.
+    fn validate_row_arg(&mut self, arg: &ast::Type) {
+        match arg {
+            ast::Type::Spread { inner, .. } => self.validate_type(inner),
+            ast::Type::Union { arms, span } if !arms.iter().any(|a| self.written_arm_qualified(a)) => {
+                for a in arms {
+                    self.validate_row_arg(a);
+                }
+                self.check_free_members(arms, *span);
+            }
+            other => self.validate_type(other),
+        }
+    }
+
+    /// [free-union] The members of a written free union: named types the backends can
+    /// tell apart, none an arm of another. A set of one member is that member, and a
+    /// row variable among the arms counts as a member that is not known here.
+    fn check_free_members(&mut self, arms: &[ast::Type], span: Span) {
+        if arms.len() < 2 || self.judging_annotation {
+            return;
+        }
+        let mut members: Vec<(Span, String, Ty)> = Vec::new();
+        for a in arms {
+            if matches!(a, ast::Type::Spread { .. }) {
+                continue;
+            }
+            let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+            let lowered = self.lower_type_subst(a, &HashMap::new(), 0);
+            self.out.errors.truncate(mark);
+            self.refusals.truncate(refused);
+            if lowered.is_unknown() {
+                continue;
+            }
+            if let Some(why) = self.free_member_problem(a, &lowered) {
+                self.error(a.span(), messages::free_union_member(&salvo_syntax::print::type_text(a), &why));
+                continue;
+            }
+            // A member written twice is the one member.
+            if members.iter().all(|(_, _, m)| *m != lowered) {
+                members.push((a.span(), salvo_syntax::print::type_text(a), lowered));
+            }
+        }
+        for (i, (_, text, ty)) in members.iter().enumerate() {
+            for (_, other_text, other) in &members[i + 1..] {
+                if erasure_class(ty).is_some() && erasure_class(ty) == erasure_class(other) {
+                    self.error(span, messages::free_union_erasure(text, other_text));
+                    return;
+                }
+            }
+        }
+        for (at, text, ty) in &members {
+            for (_, other_text, other) in &members {
+                if is_arm_of(other, ty) {
+                    self.error(*at, messages::free_union_overlap(text, other_text));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// [free-union] Whether the type `m` cannot be a member of a free union, read off the type
+    /// alone: what [`Self::free_member_problem`] says of a written member, for a member a
+    /// substitution made. A type variable (a row not bound yet) is not judged.
+    fn free_member_ty_problem(&self, m: &Ty) -> bool {
+        match m {
+            Ty::Var(_) | Ty::Unknown | Ty::Tagged { .. } => false,
+            Ty::Subset { .. } => m.is_option(),
+            Ty::Named { name, .. } => !self.symbols.structs.contains_key(name.as_str()),
+            _ => true,
+        }
+    }
+
+    /// [free-union] A free union an instantiation built (`...E | Timeout` with `E` bound at a
+    /// call) whose members are no set: reported once, at the expression, which is unknown
+    /// from there on. A written set is judged where it is written.
+    fn refuse_free_problem(&mut self, ty: &Ty, span: Span) -> bool {
+        let mut frees: Vec<Vec<Ty>> = Vec::new();
+        collect_frees(ty, &mut frees, 0);
+        for members in frees {
+            if let Some(bad) = members.iter().find(|m| self.free_member_ty_problem(m)) {
+                let why = format!("`{bad}` is not a struct or a named union, and this free union was made where a row was filled in");
+                self.error(span, messages::free_union_member(&bad.to_string(), &why));
+                return true;
+            }
+            if let Some(msg) = free_set_problem(&members) {
+                self.error(span, msg);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// [free-union] Why `lowered`, written `written`, cannot be a member of a free union:
+    /// a member is a struct, or a named union or a subset of one.
+    fn free_member_problem(&self, written: &ast::Type, lowered: &Ty) -> Option<String> {
+        const WRAP: &str = "wrap it in a struct or a one-arm named union (`type Count = Num Int`)";
+        if lowered.is_option() {
+            return Some("an `Option` has no class of its own at run time: write the member and let the row's payload be optional where it is declared".to_string());
+        }
+        if let ast::Type::Named { qualifiers, base } = written {
+            if let Some(alias) = self.named(base).alias.filter(|_| qualifiers.is_empty()) {
+                // A named union is a member, a one-arm one (`type Count = Num Int`) included; one
+                // whose arms the model does not carry yet is a structural union, with no class
+                // of its own at run time.
+                if self.unions.is_some_and(|u| u.declared(alias).is_some()) {
+                    return match lowered {
+                        Ty::Subset { .. } | Ty::Tagged { .. } => None,
+                        _ => Some(format!("`{}` is declared as a union whose arms have no ceiling yet (a provenance claim, a literal, a `None`), so it has no type of its own at run time", alias.name.name)),
+                    };
+                }
+                return Some(format!("`{}` is an alias, not a new type: {WRAP}", alias.name.name));
+            }
+        }
+        match lowered {
+            Ty::Subset { .. } => None,
+            // A one-arm named union (`type Count = Num Int`) lowers as its tag over the payload.
+            Ty::Tagged { .. } if matches!(written, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && self.named(base).alias.is_some_and(|a| self.unions.is_some_and(|u| u.declared(a).is_some()))) => None,
+            Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => None,
+            Ty::Named { name, .. } => Some(format!("`{name}` is not a struct or a named union: {WRAP}")),
+            Ty::Var(name) => Some(format!("`{name}` stands for any type: only a row variable (`...{name}`) can stand in a free union")),
+            Ty::Lit(_) | Ty::Union(_) => Some("a literal or a structural union is no named type".to_string()),
+            Ty::Qualified { .. } | Ty::Tagged { .. } => Some("a claim or a tag is no type of its own".to_string()),
+            _ => Some(format!("`{lowered}` is not a struct or a named union: {WRAP}")),
         }
     }
 
@@ -33846,8 +34034,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(at, messages::union_decl_not_yet(&what));
             return Some(None);
         }
-        if hit.declared.decl.row.is_some() || hit.declared.recursive {
-            let what = format!("using the union `{}`, declared with a row or a recursive payload,", hit.visible);
+        if hit.declared.recursive {
+            let what = format!("using the union `{}`, declared with a recursive payload,", hit.visible);
             self.error(at, messages::union_decl_not_yet(&what));
             return Some(None);
         }
@@ -33863,6 +34051,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         if info.params.iter().any(|p| !mentions_this_var(&arm_payload, p)) && expected.is_none_or(|e| e.is_unknown()) {
             self.error(at, messages::union_tag_apply_no_expected(&bare, &hit.visible));
             return Some(None);
+        }
+        // [union-row] The row's arm takes the payload the expected type's row argument is:
+        // `Fail x` against `Outcome<Int, A | B>` lifts `x` into the free union.
+        if let (Some(at), Ty::Var(v)) = (row_position(hit.declared.decl), arm_payload.untag()) {
+            if info.params.get(at) == Some(v) {
+                let row_arg = expected.map(Ty::strip_quals).and_then(|e| match e {
+                    Ty::Subset { ceiling, .. } if ceiling.key == info.key => ceiling.args.get(at).filter(|a| !a.is_unknown() && !matches!(a, Ty::Var(_) | Ty::Never)).cloned(),
+                    _ => None,
+                });
+                return Some(Some((bare, row_arg)));
+            }
         }
         let payload = (info.params.is_empty() && !arm_payload.is_unknown()).then_some(arm_payload);
         Some(Some((bare, payload)))
@@ -36108,6 +36307,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // (Str in xs)?`, `both(Good 1, Good "a")` a union of one tag over two
         // payloads): refused here, once, and unknown from there on.
         let ty = if self.refuse_tag_problem(&ty, expr.span()) { Ty::Unknown } else { ty };
+        let ty = if self.refuse_free_problem(&ty, expr.span()) { Ty::Unknown } else { ty };
         debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
         debug_assert!(!self.partly_rooted(&ty), "[proj-root-none] a struct's roots are all said or all unsaid: {ty}");
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
@@ -41242,6 +41442,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // check as that union reads it: an arm that is a named union, or a tag over one
         // (`Bad (Str | Bool)`, whose `Bad Str` is the `Str` arm of the payload).
         let inside = |s: &mut Self, target: &Ty, pat: &CheckPat| -> bool {
+            // [free-union] The members of a free union are what a check reaches in a row arm.
+            if let Ty::Free { members, .. } = target {
+                let r: Vec<&Ty> = members.iter().collect();
+                return members.iter().any(|x| s.arm_matches_among(x, &r, pat));
+            }
             let Ty::Subset { ceiling: jc, arms: ja, .. } = target else { return false };
             let inner: Vec<Ty> = ja.iter().map(|k| jc.arm_ty(k)).collect();
             let r: Vec<&Ty> = inner.iter().collect();
@@ -41251,7 +41456,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for a in &held {
             match a {
                 Ty::Subset { .. } if inside(self, a, pat) => hits.push((a.clone(), a.clone(), pat.clone(), false)),
-                Ty::Tagged { tag, payload } if matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() && (pat.tags.is_empty() || pat.tags == [tag.clone()]) => {
+                Ty::Tagged { tag, payload } if (matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() || matches!(&**payload, Ty::Free { .. })) && (pat.tags.is_empty() || pat.tags == [tag.clone()]) => {
                     let through = CheckPat { tags: Vec::new(), ..pat.clone() };
                     if inside(self, payload, &through) {
                         hits.push((a.clone(), (**payload).clone(), through, true));
@@ -41272,7 +41477,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]), roots: Vec::new(), some: false };
         let (Some(outer), Some(inner)) = (self.union_test_for(strip_proj_union(repr), &whole), self.union_test_for(&target, &pat_in)) else { return Ok(None) };
         let inner = UnionTest { inner: tagged, ..inner };
-        let matched = self.split_set(&target, &pat_in, span).map(|(m, _)| m).unwrap_or(target);
+        // [free-union] The members the check names: one is that member, as a payload narrowed to
+        // one member unwraps.
+        let matched = match &target {
+            Ty::Free { members, .. } => {
+                let r: Vec<&Ty> = members.iter().collect();
+                let hit: Vec<Ty> = members.iter().filter(|m| self.arm_matches_among(m, &r, &pat_in)).cloned().collect();
+                Ty::free_of(hit)
+            }
+            _ => self.split_set(&target, &pat_in, span).map(|(m, _)| m).unwrap_or(target),
+        };
         self.out.tests.insert(self.key(span), Test::Arms(UnionTest { reach: Some(Box::new(inner)), ..outer }));
         Ok(Some(matched))
     }
@@ -41874,6 +42088,32 @@ impl<'p, 'r> Checker<'p, 'r> {
                         return Ty::Unknown;
                     }
                     let marked = arms.iter().filter(|&i| ceiling.info.arms[i].marked).count();
+                    // [union-row] The arms a row of no types left out are the ones it would
+                    // remove: the pick is dead, and the value is the arm it holds.
+                    let row_left_out = |a: &crate::types::ArmDecl| matches!(a.payload.untag(), Ty::Var(p) if ceiling.info.params.iter().position(|q| q == p).and_then(|i| ceiling.args.get(i)).is_some_and(|x| matches!(x, Ty::Never)));
+                    // Only a subset of one arm: with more, the value is no one arm's payload.
+                    if marked == 0 && arms.len() == 1 && ceiling.info.arms.iter().any(|a| a.marked && row_left_out(a)) {
+                        self.warn(span, messages::arm_marked_dead(&subj_ty));
+                        // The kept side always runs: its test is decided, and the other matches nothing.
+                        for (i, b) in branches.iter().enumerate() {
+                            let test = UnionTest { size: 1, arms: if i == 0 { vec![0] } else { Vec::new() }, nullable: false, match_none: false, values: Vec::new(), set: false, inner: false, reach: None };
+                            self.out.tests.insert(self.key(b.span), Test::Arms(test));
+                        }
+                        let kept = arms.iter().next().map_or(Ty::Unknown, |i| ceiling.arm_ty(i).untag().clone());
+                        // The other side's value takes the kept arm's type, as a live pick joins them.
+                        self.locals.push(HashMap::new());
+                        if let Some(name) = binding {
+                            self.declare(name, subj_ty.clone());
+                        }
+                        for (i, b) in branches.iter().enumerate() {
+                            let (ty, _) = self.check_branch_block(&b.body, Vec::new());
+                            if i > 0 && !ty.is_unknown() && !matches!(ty, Ty::Never) && !is_subtype(&ty, &kept) {
+                                self.error(b.span, messages::arm_marked_dead_join(&ty, &kept));
+                            }
+                        }
+                        self.locals.pop();
+                        return kept;
+                    }
                     if marked == 0 {
                         self.error(span, messages::arm_marked_none(&subj_ty));
                     } else if marked == arms.len() {
@@ -55402,6 +55642,118 @@ pub fn view_struct_names(symbols: &Symbols) -> HashSet<String> {
         .filter(|(_, d)| !struct_roots(d).is_empty() || d.fields.iter().any(|f| f.ty.as_ref().is_some_and(|t| ast_holds_projection(t, false))))
         .map(|(n, _)| n.to_string())
         .collect()
+}
+
+/// [free-union] What a backend tells one member from another by: a struct's or a
+/// named union's key. Two members with one class are one type at run time
+/// (`Box<Int>` and `Box<Str>` under erasure).
+fn erasure_class(t: &Ty) -> Option<&str> {
+    match t {
+        Ty::Named { name, .. } => Some(name),
+        Ty::Subset { ceiling, .. } => Some(&ceiling.key),
+        // A one-arm named union is its tag over the payload.
+        Ty::Tagged { tag, .. } => Some(tag),
+        _ => None,
+    }
+}
+
+/// [free-union] Whether `member` is itself one of the arms of the named union `whole`
+/// (`Circle` of `Shape`), so a value of it would be in both.
+fn is_arm_of(whole: &Ty, member: &Ty) -> bool {
+    // The arms as the ceiling declares them: a tagged arm (`Sq Circle`) is its tag over the
+    // payload, never the payload, and a named-union arm is that union, reached into.
+    let Ty::Subset { ceiling, arms, .. } = whole else { return false };
+    // A subset of a union that is an arm here shares that union's values (`Shape.Circle`
+    // beside `Big = Shape | Words Str`).
+    let same_union = |a: &Ty| matches!((a, member), (Ty::Subset { ceiling: x, .. }, Ty::Subset { ceiling: y, .. }) if x == y);
+    whole != member && arms.iter().map(|i| ceiling.arm_ty(i)).any(|a| a == *member || same_union(&a) || (matches!(a, Ty::Subset { .. }) && is_arm_of(&a, member)))
+}
+
+/// [free-union] The member lists of every free union in `ty`.
+fn collect_frees(ty: &Ty, out: &mut Vec<Vec<Ty>>, depth: usize) {
+    if depth > 16 {
+        return;
+    }
+    let mut rec = |t: &Ty| collect_frees(t, out, depth + 1);
+    match ty {
+        Ty::Free { members, .. } => {
+            members.iter().for_each(&mut rec);
+            out.push(members.clone());
+        }
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(rec),
+        Ty::Named { args, .. } => args.iter().for_each(rec),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(rec),
+        Ty::Qualified { base: x, .. } | Ty::Array(x) | Ty::Tagged { payload: x, .. } => rec(x),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(&mut rec);
+            rec(ret);
+        }
+        _ => {}
+    }
+}
+
+/// [free-union] What is wrong with a free union's `members` as a set: two members of one
+/// class at run time (`free-union:erasure`), or a member that is an arm of another
+/// (`free-union:overlap`). A type variable (a row not bound yet) is not judged.
+fn free_set_problem(members: &[Ty]) -> Option<Message> {
+    let known: Vec<&Ty> = members.iter().filter(|m| !matches!(m, Ty::Var(_) | Ty::Unknown)).collect();
+    for (i, a) in known.iter().enumerate() {
+        for b in &known[i + 1..] {
+            if erasure_class(a).is_some() && erasure_class(a) == erasure_class(b) {
+                return Some(messages::free_union_erasure(&a.to_string(), &b.to_string()));
+            }
+        }
+    }
+    for a in &known {
+        for b in &known {
+            if is_arm_of(b, a) {
+                return Some(messages::free_union_overlap(&a.to_string(), &b.to_string()));
+            }
+        }
+    }
+    None
+}
+
+/// [union-row] Where a row parameter `row` is written as a type without `...` in `ty`: a
+/// row is a set of types, never the type of a value (Q16).
+fn bare_row_refs(ty: &ast::Type, row: &str, out: &mut Vec<Span>) {
+    let rec = |t: &ast::Type, out: &mut Vec<Span>| bare_row_refs(t, row, out);
+    match ty {
+        ast::Type::Named { qualifiers, base } => {
+            if base.name.name == row && base.args.is_empty() {
+                out.push(base.span);
+            }
+            for a in qualifiers.iter().flat_map(|q| q.args.iter()).chain(&base.args) {
+                rec(a, out);
+            }
+        }
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+            for a in qualifiers.iter().flat_map(|q| q.args.iter()) {
+                rec(a, out);
+            }
+            rec(base, out);
+        }
+        ast::Type::Union { arms, .. } => arms.iter().for_each(|a| rec(a, out)),
+        ast::Type::Tuple { elems, .. } => elems.iter().for_each(|e| rec(e, out)),
+        ast::Type::Fn { params, ret, .. } => {
+            params.iter().for_each(|p| rec(p, out));
+            rec(ret, out);
+        }
+        // `...E` is the row written as one.
+        ast::Type::Spread { inner, .. } => match &**inner {
+            ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == row => {}
+            other => rec(other, out),
+        },
+        ast::Type::Marked { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } => rec(inner, out),
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
+    }
+}
+
+/// [union-row] The position of a declaration's row parameter among its type
+/// arguments (the last), when it has one.
+pub fn row_position(decl: &ast::TypeDecl) -> Option<usize> {
+    let row = decl.row.as_ref()?;
+    decl.generics.iter().position(|g| g.name == row.name)
 }
 
 /// [union-root] The roots a named union declares (`type Text(l) = ...`).

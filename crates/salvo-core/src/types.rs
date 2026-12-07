@@ -1265,13 +1265,32 @@ impl Ty {
         }
     }
 
+    /// [union-row] A free union in this type that a row variable fills in beside other
+    /// members (`...E | Timeout` in a generic signature): its members are known only per
+    /// call, so it has no one representation in a generic body.
+    pub fn open_row_set(&self) -> Option<&Ty> {
+        match self {
+            Ty::Free { members, .. } if members.iter().any(|m| matches!(m, Ty::Var(_))) => Some(self),
+            Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().find_map(Ty::open_row_set),
+            Ty::Subset { ceiling, .. } => ceiling.args.iter().find_map(Ty::open_row_set),
+            Ty::Named { args, .. } => args.iter().find_map(Ty::open_row_set),
+            Ty::Qualified { base, .. } | Ty::Array(base) => base.open_row_set(),
+            Ty::Tagged { payload, .. } => payload.open_row_set(),
+            Ty::Fn { params, ret, .. } => params.iter().find_map(Ty::open_row_set).or_else(|| ret.open_row_set()),
+            _ => None,
+        }
+    }
+
     /// [union-model] A free union of `members`: flattened, deduplicated and
-    /// sorted by qualified name. One member is that member.
+    /// sorted by qualified name. One member is that member. A row that stands
+    /// for no type (`Never`) adds none [union-row], so `...E | Timeout` is
+    /// `Timeout` when `E` is empty.
     pub fn free_of(members: Vec<Ty>) -> Ty {
         let mut flat: Vec<Ty> = Vec::new();
         for m in members {
             match m {
                 Ty::Free { members: inner, .. } => flat.extend(inner),
+                Ty::Never => {}
                 other => flat.push(other),
             }
         }
@@ -1300,7 +1319,8 @@ impl Ty {
                 one @ Ty::Subset { .. } => one.union_view().clone(),
                 other => other,
             }),
-            Ty::Free { members, view } => view.get_or_init(|| Ty::union_of(members.clone())),
+            // [free-union] A member that is a named union stays one arm, so two members that share an arm stay two.
+            Ty::Free { members, view } => view.get_or_init(|| Ty::union_of_arms(members.clone())),
             other => other,
         }
     }

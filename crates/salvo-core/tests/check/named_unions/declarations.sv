@@ -2,14 +2,13 @@
 // arms of a declaration that uses a tag, a `?` arm, a row parameter or a unit
 // arm are disjoint, a type variable or an arm with no named constructor is
 // tagged, and a tag is its arm's name. A declaration that uses none of them
-// keeps its claim-only and untagged-variable arms until N5b. A use of a
-// declared union waits for N3 and N8a (`not_yet.sv`).
+// keeps its claim-only and untagged-variable arms until N5b.
 
 //--- the_declarations_of_the_design_declare_cleanly
 // R1 dropped: `?` is allowed on any arm, `?Err E` and `?Err ...E` included.
 type Result<T, ...E> = Ok T | ?Err ...E
 type Either<T, E> = Ok T | ?Err E
-type Read<T, ...E> = Ok T | ?End | ?Err ...E
+type Read<T, ...E> = Ok T | ?Closed | ?Err ...E
 type Option2<T> = Some T | ?None
 type Direction = North | South | East | West
 

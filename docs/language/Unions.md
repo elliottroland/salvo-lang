@@ -540,8 +540,7 @@ is the type. A union you declare shadows a standard-library name in its module, 
 its own `Ok`.
 
 A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`). A union with a
-row parameter or a recursive payload is checked and recorded, but **using** one is not built yet
-(`union-decl:not-yet`).
+recursive payload is checked and recorded, but **using** one is not built yet (`union-decl:not-yet`).
 
 ### The `?` arms
 
@@ -568,6 +567,92 @@ or where `x` was narrowed to an arm that is not marked), and so is one where eve
 (`arm-marked:all`), which would leave nothing for the other side. `?.` applies its link to the unmarked arms and
 `?>` replaces them. The unions that have no declaration (a provenance set such as
 `Ok Int | Err Str`, a literal union) keep the old rule, the `None` arm or else the last.
+
+### Rows and free unions *(new)*
+
+A union may take one **row parameter**, written last as `...E`. Its argument is zero or more types, and the arm
+whose payload is `...E` holds whichever the use binds:
+
+```salvo
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn nothing() -> Outcome<Int> {                           // no types: there is no `Fail` arm
+    return Done 1
+}
+
+fn one() -> Outcome<Int, ParseError> {                   // one type of any kind: `Fail` holds it
+    return Fail(ParseError { at: 3 })
+}
+
+fn many(n: Int) -> Outcome<Int, ParseError | HttpError | Timeout> {   // two or more: a free union
+    if n == 1 {
+        return Fail(Timeout { ms: 30 })
+    }
+    return Done n
+}
+```
+
+The `|` in a row argument makes a **free union**, a set of members that is no union you declare. Its identity is
+the set of its members, in whatever order you wrote them (`ParseError | HttpError` and `HttpError | ParseError` are
+one type, and `A | A` is `A`). Its members are named types that a backend can tell apart at run time: a struct, a named union
+(a one-arm one such as `type Count = Num Int` as well, which is how an `Int` gets in), or an instance of a
+generic struct. An `Int` or a `Str`, an alias, an optional, a literal, a container, a tuple and a function type
+are not members (`free-union:member`), `Box<Int> | Box<Str>` are one class at run time (`free-union:erasure`), and
+a member may not be an arm of another member (`free-union:overlap`: `Circle | Shape` when `Shape` has a `Circle`
+arm). Two unions that share an arm are two members. A set that is written with its union's name
+(`Number.Int | Number.Long`) is a subset of that union and one type, and a set that is not is a free union even
+if a named union of those arms is in scope.
+
+A free union is never a value you write: `let x: ParseError | HttpError` is `union-set:none`, and so is
+one as a parameter, a field or a list element. It exists as a row argument, and you reach it through the value
+that holds it. A value lifts into the member it is, and a bare tag lifts into the one member that declares it:
+
+```salvo
+type Code = Gone | Slow Int
+type Fault = Bad | Worse Int
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn fetch(n: Int) -> Outcome<Int, Code | Fault | Timeout> {
+    if n == 1 {
+        return Fail(Slow 2)             // `Slow` is an arm of `Code` only: lifts through `Code`
+    }
+    if n == 2 {
+        return Fail(Timeout { ms: 5 })  // a `Timeout` is the member `Timeout`
+    }
+    return Done n
+}
+
+fn describe(r: Outcome<Int, Code | Fault | Timeout>) -> Str => r {
+    if r is Code {                      // tests the `Fail` arm, then the member
+        return "code"
+    }
+    if r is Timeout {
+        return "timeout ${r.ms}"        // `r` is the `Timeout`
+    }
+    return "other"
+}
+```
+
+A check for a member narrows the value to that member, and the other side keeps every arm, since the `Fail` arm
+still holds the other members. A check for the row arm itself (`r is Fail`) keeps the value its union's subset:
+the payload is not a value of its own. A `when` over the members, a member's tags (`r is Slow`) and `over` through
+the row arm are not built yet.
+
+A row of no types leaves the arm out: `Outcome<Int>` is `Outcome.Done Int`, a `Fail` check on it is
+`is-union:no-arm-matches`, and `x ?: 0` on it removes nothing, which is a warning (`arm-marked:dead`). A value
+moves from a row to a larger one (`Outcome<Int, ParseError>` to `Outcome<Int, ParseError | HttpError>`) by being
+rebuilt arm by arm.
+
+A function generic over a row takes `...E` as a type argument and passes it on (`fn same<T, ...E>(r: Outcome<T, ...E>)
+-> Outcome<T, ...E>`). `...E | Timeout` adds a member to a row (one already in `E` is not added twice); a function
+that does so in its signature type-checks but is not generated yet (`union-row:grow-not-yet`). A row is no type of a
+value: writing it without `...` (`x: E`) is `union-row:bare`. What else such a function may do with `E` is not built
+yet.
 
 ## Converting a union
 

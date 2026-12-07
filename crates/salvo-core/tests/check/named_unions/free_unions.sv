@@ -1,0 +1,288 @@
+// [free-union] A free union is the set of members a row argument holds: its identity is
+// that set, whatever order it was written in; it is never a type a program writes where a
+// value is wanted, and a check on a value that holds one reaches its members
+// (NAMED_UNIONS.md 6.1 to 6.3). Tags are `Done` and `Fail` until std's `Result` lands.
+
+//--- the_order_of_the_members_is_irrelevant
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn takes(r: Outcome<Int, HttpError | ParseError>) [] -> Int => !r { return 1 }
+
+fn passes(r: Outcome<Int, ParseError | HttpError>) [] -> Int => !r {
+    // The members are sorted by name, so the two spellings are one type.
+    //~ type[Outcome<Int, HttpError | ParseError>]
+    type?(r)
+    return takes(r)
+}
+
+fn returns(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, HttpError | ParseError> => !r {
+    return r
+}
+
+//--- a_free_union_is_never_a_value_a_program_writes
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+//~ error[union-set:none]
+fn parameter(e: ParseError | HttpError) [] -> Int => e { return 1 }
+
+//~ error[union-set:none]
+fn result() [] -> ParseError | HttpError {
+    return ParseError { at: 1 }
+}
+
+struct Holder {
+    //~ error[union-set:none]
+    e: ParseError | HttpError
+}
+
+fn local() [] -> Int {
+    //~ error[union-set:none]
+    let _e: ParseError | HttpError = ParseError { at: 1 }
+    return 1
+}
+
+//~ error[union-set:none]
+fn element(xs: List<ParseError | HttpError>) [] -> Int => xs {
+    return 1
+}
+
+//--- a_row_argument_that_is_not_a_member_is_refused
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+//~ error[free-union:member]
+fn bad(r: Outcome<Int, Int | Timeout>) [] -> Int => r { return 1 }
+
+// An `Int` is in a free union by wrapping it in a struct or a one-arm named union.
+type Count = Num Int
+struct Seconds { n: Int }
+fn good(r: Outcome<Int, Count | Seconds | Timeout>) [] -> Int => r { return 1 }
+
+//--- a_value_lifts_into_the_member_it_is
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn by_member() [] -> Outcome<Int, ParseError | HttpError | Timeout> {
+    return Fail(Timeout { ms: 1 })
+}
+
+fn by_a_value() [] -> Outcome<Int, ParseError | HttpError | Timeout> {
+    let e = HttpError { code: 4 }
+    return Fail(e)
+}
+
+fn not_a_member() [] -> Outcome<Int, ParseError | HttpError> {
+    //~ error[fn-syntax:return-mismatch]
+    //~ error[type-union:no-arm]
+    return Fail(Timeout { ms: 1 })
+}
+
+//--- a_value_of_a_members_arm_type_lifts_through_the_member_that_has_it
+type ParseError = UnexpectedEnd | InvalidValue Str
+type HttpError = Gone | Late
+type NetError = Late | Reset
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn by_a_tag() [] -> Outcome<Int, ParseError | HttpError> {
+    return Fail(Gone)
+}
+
+fn by_a_tag_with_a_payload() [] -> Outcome<Int, ParseError | HttpError> {
+    return Fail(InvalidValue "x")
+}
+
+fn two_members_have_it() [] -> Outcome<Int, ParseError | HttpError | NetError> {
+    //~ error[union-tag-scope:ambiguous]
+    return Fail(Late)
+}
+
+//--- two_members_that_share_an_arm_are_an_ambiguity_for_the_arm
+struct Dot { x: Int }
+type Apple = Dot | Xa Int
+type Pear = Dot | Yb Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn lifted_whole() [] -> Outcome<Int, Apple | Pear> {
+    let a: Apple = Dot { x: 1 }
+    return Fail(a)
+}
+
+fn lifted_by_the_arm() [] -> Outcome<Int, Apple | Pear> {
+    //~ error[union-arm-entry:several]
+    return Fail(Dot { x: 1 })
+}
+
+//--- a_check_reaches_the_members_of_the_row_arm
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn which(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
+    if r is ParseError {
+        //~ type[ParseError]
+        type?(r)
+        return r.at
+    }
+    // The other side keeps every arm: the row arm still holds the rest.
+    //~ type[Outcome<Int, HttpError | ParseError>]
+    type?(r)
+    if r is HttpError {
+        return r.code
+    }
+    return 0
+}
+
+fn not_a_member(r: Outcome<Int, ParseError | HttpError>) [] -> Bool => r {
+    //~ error[is-union:no-arm-matches]
+    return r is Timeout
+}
+
+//--- the_row_arm_itself_keeps_the_union
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn arm(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
+    //~ warning[var-unused:never-used]
+    if r is Fail e {
+        // The payload is no value of its own: the check keeps the union's subset.
+        //~ type[Outcome.Fail (HttpError | ParseError)]
+        type?(e)
+        return 1
+    }
+    return 0
+}
+
+//--- a_set_union_adds_to_a_row
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+type Wrapped<...E> = Wrap Outcome<Int, ...E | Timeout> | Plain
+
+fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
+    return r
+}
+
+fn grows(r: Outcome<Int, ParseError | HttpError>) [] -> Int => !r {
+    let _t = timed(r)
+    //~ type[Outcome<Int, HttpError | ParseError | Timeout>]
+    type?(_t)
+    return 1
+}
+
+fn already_there(r: Outcome<Int, ParseError | Timeout>) [] -> Int => !r {
+    let _t = timed(r)
+    //~ type[Outcome<Int, ParseError | Timeout>]
+    type?(_t)
+    return 1
+}
+
+fn wrapped(w: Wrapped<ParseError | HttpError>) [] -> Int => w {
+    //~ type[Wrapped<HttpError | ParseError>]
+    type?(w)
+    return 1
+}
+
+//--- a_row_widens_between_instances
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn none_to_one(r: Outcome<Int>) [] -> Outcome<Int, ParseError> => !r {
+    return r
+}
+
+fn one_to_many(r: Outcome<Int, ParseError>) [] -> Outcome<Int, ParseError | HttpError> => !r {
+    return r
+}
+
+fn many_to_more(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, ParseError | HttpError | Timeout> => !r {
+    return r
+}
+
+fn not_a_subset(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, ParseError> => !r {
+    //~ error[fn-syntax:return-mismatch]
+    return r
+}
+
+//--- a_set_a_row_fills_in_is_judged_where_it_is_made
+struct Box<T> { v: T }
+struct Circle { r: Int }
+type Shape = Circle | Square Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn grow<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Box<Str>> => !r { return r }
+fn grow2<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Shape> => !r { return r }
+fn grow3<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Circle> => !r { return r }
+
+fn erased() [] -> Int {
+    let a: Outcome<Int, Box<Int>> = Fail(Box { v: 1 })
+    //~ error[free-union:erasure]
+    let _g = grow(a)
+    return 1
+}
+
+fn overlap() [] -> Int {
+    let b: Outcome<Int, Circle> = Done 1
+    //~ error[free-union:overlap]
+    let _h = grow2(b)
+    return 1
+}
+
+fn not_a_member() [] -> Int {
+    let c: Outcome<Int, Str> = Done 1
+    //~ error[free-union:member]
+    let _k = grow3(c)
+    return 1
+}
+
+//--- an_arm_is_what_the_declaration_says
+struct Circle { r: Int }
+// `Circle` is the payload of the tag `Held`, no arm of `Boxed`: the two are disjoint.
+type Boxed = Held Circle | Rest Int
+type Code = Num Int
+// `Code` (a one-arm union) is an arm of `Big`.
+type Big = Code | Words Str
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn tagged(r: Outcome<Int, Circle | Boxed>) [] -> Int => r { return 1 }
+
+//~ error[free-union:overlap]
+fn nested(r: Outcome<Int, Code | Big>) [] -> Int => r { return 1 }
+
+//--- a_union_with_no_ceiling_is_no_member
+struct Circle { r: Int }
+// `Other` is std's provenance claim, so this union has no ceiling yet.
+type Legacy = Held Circle | Other Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+//~ error[free-union:member]
+fn legacy(r: Outcome<Int, Circle | Legacy>) [] -> Int => r { return 1 }
+
+fn one(r: Outcome<Int, Legacy>) [] -> Int => r { return 1 }
+
+//--- a_subset_beside_the_union_that_holds_its_union_overlaps
+struct Circle { r: Int }
+struct Square { s: Int }
+struct Dot { d: Int }
+type Shape = Circle | Square | Dot
+type Big = Shape | Words Str
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn grow<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Big> => !r { return r }
+
+fn subset() [] -> Int {
+    let a: Outcome<Int, Shape.Circle | Shape.Square> = Done 1
+    //~ error[free-union:overlap]
+    let _g = grow(a)
+    return 1
+}

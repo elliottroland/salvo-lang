@@ -211,7 +211,12 @@ fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
 /// The sort key of a free union's member: its qualified name as written
 /// (NAMED_UNIONS.md 6.3).
 pub fn member_key(ty: &Ty) -> String {
-    ty.to_string()
+    match ty {
+        // Two types of one written name (declared in two modules) keep one order.
+        Ty::Named { name, .. } => format!("{ty}\0{name}"),
+        Ty::Subset { ceiling, .. } => format!("{ty}\0{}", ceiling.key),
+        other => other.to_string(),
+    }
 }
 
 /// Matches `template` (an arm over the union's type parameters `params`)

@@ -608,6 +608,14 @@ fn fn_decl(
             lower.error(t.span(), salvo_syntax::messages::option_nested_not_yet(&what));
         }
     }
+    // [union-row] A row that grows in a generic signature (`...E | Timeout`) has members
+    // only per call, and no generic body spells them yet.
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+        if let Some(open) = ctx.written_ty_unerased(t).as_ref().and_then(Ty::open_row_set) {
+            let what = format!("a signature with the growing row `{open}`");
+            lower.error(t.span(), salvo_syntax::messages::union_row_grow_not_yet(&what));
+        }
+    }
     for p in f.params.iter().filter(|p| !p.implicit) {
         let mode = mode_of(ctx, Some(id), &f.params, p);
         let ty = ctx.written_ty(file_idx, &p.ty);

@@ -5698,6 +5698,17 @@ messages! {
         "a `?:`, `?.` or `?>` removes the arms a union marks with `?`, and none of the arms of `{ty}` is marked: \
          mark the arm it removes in the declaration (`?Err E`), or write a `when`"
     );
+    /// [arm-marked] [union-row] A pick over a subset that holds none of the arms its union
+    /// marks, because a row of no types left them out (`Result<Int>` has no `Err`): the
+    /// other side can never run.
+    arm_marked_dead = "arm-marked:dead" (ty: &dyn std::fmt::Display) => format!(
+        "`{ty}` holds no arm its union marks with `?`, so a `?:`, `?.` or `?>` on it removes nothing and its other side never runs"
+    );
+    /// [arm-marked] [union-row] The other side of a pick that is dead gives a value that is
+    /// not the type of the arm the subject holds.
+    arm_marked_dead_join = "arm-marked:dead-join" (other: &dyn std::fmt::Display, kept: &dyn std::fmt::Display) => format!(
+        "the other side of this `?:` is a `{other}`, and the value it picks from is a `{kept}`: the two meet as one type, though the other side never runs"
+    );
     /// [arm-marked] A pick over a named union whose every arm is marked: nothing
     /// is left for the other side.
     arm_marked_all = "arm-marked:all" (ty: &dyn std::fmt::Display) => format!(
@@ -5724,10 +5735,38 @@ messages! {
     union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
         "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"
     );
-    /// [union-row] A row parameter on a `fn` or an `effect`, a row argument
-    /// `...E`, until rows are built.
-    union_row_not_yet = "union-row:not-yet" (what: &str) => format!(
-        "{what} is not supported yet: row parameters are not built"
+    /// [union-row] A row parameter on a `type` that declares no union.
+    union_row_not_a_union = "union-row:not-a-union" (name: &str) => format!(
+        "`{name}` declares no union, so it has no arm to take a row (`...E`): a row parameter belongs to a union declaration"
+    );
+    /// [union-row] `...E` written as the argument of a type that takes no row,
+    /// or at a position that is not the row's.
+    union_row_argument = "union-row:argument" (name: &str) => format!(
+        "`...E` is a row argument, and `{name}` takes none there: a row is the last parameter of a union declared with one (`Result<T, ...E>`)"
+    );
+    /// [union-row] A row parameter written as a type of its own (`x: E`).
+    union_row_bare = "union-row:bare" (name: &str) => format!(
+        "`{name}` is a row, a set of types and no type of a value: write `...{name}` where the row is passed on (`Result<T, ...{name}>`, `Err ...{name}`)"
+    );
+    /// [union-row] A row that grows in a generic function (`...E | Timeout`), at code
+    /// generation, until row-generic functions are built.
+    union_row_grow_not_yet = "union-row:grow-not-yet" (what: &str) => format!(
+        "{what} is not supported yet: a function generic over a row cannot add members to it in generated code"
+    );
+    /// [union-row] `Err ...E`, a tag over a row, outside a union declaration.
+    union_row_tag_position = "union-row:tag-position" () =>
+        "a tag over a row (`Err ...E`) is an arm of a union declaration: write the union (`Result<T, ...E>`) where a type is wanted";
+    /// [free-union] A member of a free union that is not a named type.
+    free_union_member = "free-union:member" (member: &str, why: &str) => format!(
+        "`{member}` cannot be a member of a free union: {why}"
+    );
+    /// [free-union] Two members the backends cannot tell apart at run time.
+    free_union_erasure = "free-union:erasure" (first: &str, second: &str) => format!(
+        "`{first}` and `{second}` cannot both be members of a free union: they are one type at run time, so a value could not say which it is"
+    );
+    /// [free-union] A member that is an arm of another member.
+    free_union_overlap = "free-union:overlap" (member: &str, whole: &str) => format!(
+        "`{member}` is an arm of `{whole}`, so the two are not disjoint members of one free union: keep `{whole}`"
     );
     /// [union-row] A row parameter written other than last in a generics
     /// list, or a second one.

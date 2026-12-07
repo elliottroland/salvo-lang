@@ -673,6 +673,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             let what = format!("a local of the nested optional `{nested}`");
             self.error(written.map_or(span, ast::Type::span), messages::option_nested_not_yet(&what));
         }
+        // [union-row] So has a local of a row that grows in a generic body.
+        if let Some(open) = written.and_then(|w| self.ctx.written_ty_unerased(w)).as_ref().and_then(Ty::open_row_set) {
+            let what = format!("a local of the growing row `{open}`");
+            self.error(written.map_or(span, ast::Type::span), messages::union_row_grow_not_yet(&what));
+        }
         let mut consumed_bind = self.ctx.mode(self.key(span));
         let mut v = v;
         if consumed_bind {
@@ -959,13 +964,25 @@ impl<'a, 'p> Lower<'a, 'p> {
             (None, Some(b)) => Justification::After { branch: b, arm: 0 },
             (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
         };
+        // [union-nominal] A narrowing into an arm of a union that is itself an arm (`c !is
+        // Timeout` then an exit, on `(Timeout | Late) | Other`) goes through that arm first: a
+        // backend reads one level of a union at a time.
+        let mut from = Place { root: bound.local.clone(), steps: Vec::new() };
+        let mut from_ty = bound.ty.clone();
+        for step in nested_arm_path(&bound.ty, &logical) {
+            let held = self.fresh("__reach");
+            let id = self.id();
+            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: step.clone(), from, from_ty, because });
+            from = Place { root: held, steps: Vec::new() };
+            from_ty = step;
+        }
         let id = self.id();
         self.pending.push(Stmt::Narrow {
             id,
             local: local.clone(),
             ty: logical.clone(),
-            from: Place { root: bound.local.clone(), steps: Vec::new() },
-            from_ty: bound.ty.clone(),
+            from,
+            from_ty,
             because,
         });
         self.rebind(name, local.clone(), logical);
@@ -1117,4 +1134,30 @@ fn retype_tuple(v: &mut Expr) {
         retype_tuple(e);
     }
     v.ty = Ty::Tuple(es.iter().map(|e| e.ty.clone()).collect());
+}
+
+/// [union-nominal] The unions between `from` and `to` when `to` is no arm of `from` but an
+/// arm of one of its arms (at any depth), outermost first; empty when `to` is an arm of
+/// `from` itself, or reached no other way.
+fn nested_arm_path(from: &Ty, to: &Ty) -> Vec<Ty> {
+    fn walk(from: &Ty, to: &Ty, depth: usize) -> Option<Vec<Ty>> {
+        let arms = from.strip_quals().value_arms();
+        if arms.iter().any(|a| same_repr(a, to)) {
+            return Some(Vec::new());
+        }
+        if depth > 4 {
+            return None;
+        }
+        let mut hits = arms.iter().filter(|a| a.is_union_like()).filter_map(|a| walk(a, to, depth + 1).map(|mut rest| {
+            rest.insert(0, (*a).clone());
+            rest
+        }));
+        let first = hits.next()?;
+        // Two arms that reach it: no one path is right, so none is taken.
+        hits.next().is_none().then_some(first)
+    }
+    if !from.strip_quals().is_union_like() || to.is_union_like() {
+        return Vec::new();
+    }
+    walk(from, to, 0).unwrap_or_default()
 }

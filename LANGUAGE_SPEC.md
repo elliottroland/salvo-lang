@@ -908,13 +908,13 @@ Conventions:
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
   *Uses.* A tag of a union applies and stands as a value [union-tag-apply], and
   the union's tags lower in a written type as Phase 1's tags did [union-tag-type].
-  Naming a union that has a row parameter or a recursive payload in
+  Naming a union that has a recursive payload in
   a type, and applying a tag that is no declared tag of its own (a provenance
   qualifier leading an arm, an auto-tagged arm), is `union-decl:not-yet`
-  (transitional: types N4a1, rows N8a; N7b built the `?` arms, [arm-marked], and refuses
-  a use of a union with `?` arms whose type cannot be a ceiling, as it refuses one with
-  a row); a row parameter on a
-  `type` that declares no union is `union-row:not-yet`.
+  (transitional: types N4a1; N7b built the `?` arms, [arm-marked], and refuses
+  a use of a union with `?` arms whose type cannot be a ceiling). A union with a row
+  parameter is used as any other is [union-row]; a row parameter on a
+  `type` that declares no union is `union-row:not-a-union`.
 * [union-decl-derive] **An auto-tagged arm's tag is its outermost named type
   constructor** (user decision 2026-12, R5): `List<Int>` is `List`, `Array<T>` is
   `Array`, `Int?` is `Option`, a namespaced `AttributeValue.S` is `S`, a literal
@@ -1327,9 +1327,12 @@ Conventions:
     variable among the arms) is refused at its use (`union-decl:not-yet`), so a mark is
     never dropped for the last-arm rule; a legacy structural union (no ceiling) keeps
     [op-elvis-last]'s rule until its package gives it one.
-  - **Dead `?:`** (a union whose marked arms the subject's type has excluded, `?:` on
-    `Result<Int>`) is `arm-marked:none` today; N8a turns it into a warning for a `Result`
-    with no `Err` arm.
+  - **Dead `?:`** (N8a): a subject that is one arm of a union whose marked arm a row of
+    no types left out (`?:` on `Outcome<Int>`, which has no `Fail` arm) removes nothing:
+    the warning `arm-marked:dead`, and the value is the arm's payload. With two or more
+    arms left (`type Two<T, ...E> = First T | Second Str | ?Fail ...E` as `Two<Int>`) the
+    value is no one arm's payload, so it stays `arm-marked:none`. The other side never runs but still meets that arm's type as a live
+    pick's does (`arm-marked:dead-join`).
 * [option] **A nested optional is refused at code generation** (transitional, N7a until the
   plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet; the
   checker types them since N7c): `option:nested-not-yet` for a value, a signature, a
@@ -1373,10 +1376,83 @@ Conventions:
   written position, so type arguments stay positional; `row` says which one.
   A second row parameter, or a parameter after the row, is
   `union-row:param-position`; a row on any other declaration is
-  `union-row:param-misplaced`. The checker gives rows no meaning yet: a row
-  parameter on a fn or an effect, and `...E` as a type argument, are
-  `union-row:not-yet` (transitional, replaced by the row rules of the plan's
-  N8a).
+  `union-row:param-misplaced`.
+  *Meaning* (N8a; NAMED_UNIONS.md Q9). **A row argument is zero or more types.** The
+  argument at a union's row position (`Result<Int, A | B>`; the last parameter) is
+  **none** when it is left out (`Result<Int>`): the union's arms whose payload is the
+  row are absent, so the type is the subset of the other arms (`Result<Int>` is
+  `Result.Ok Int`, whose `Err` is no arm: a check for it is `is-union:no-arm-matches`, a
+  value of it a mismatch, and `?:` on it is dead, [arm-marked]); **one type** of any kind
+  (`Str`, `Int`, a named union) is itself, and the arm's payload; **two or more members**
+  are a free union [free-union]. The union's own declaration reads the row as a type
+  variable, so its arm `Err ...E` has the payload the use binds. A wrong argument count is
+  `qual-value-arg:type-arg-count` as for any generic, the row excepted. `...E` is a row
+  argument only where the row's own position takes one (`Result<U, ...E>`, or inside a set
+  `...E | Timeout`, whose members join those `E` stands for, and which adds nothing when
+  `E` is none or already holds it); anywhere else (`List<...T>`, a position that is not the
+  row's) it is `union-row:argument`, and `Err ...E` is an arm of a union declaration, so
+  written elsewhere it is `union-row:tag-position`. A row parameter on a `type` that
+  declares no union is `union-row:not-a-union`. A row is a set of types and never the type
+  of a value (Q16): a row parameter written without `...` in its declaration's signature or
+  arms (`x: E`, `-> E`, `Item E`) is `union-row:bare`. A `fn` or an `effect` that declares a
+  row has it as a type variable: what a function generic over a row may do with it is
+  the plan's N8c, and what `Throw` does with one N10a's. A row passed on unchanged
+  (`fn same<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E>`) is generated as any generic
+  is; one that grows in a generic signature or local (`-> Result<T, ...E | Timeout>`) has
+  its members only per call, and is refused at code generation (`union-row:grow-not-yet`,
+  transitional, owner N8c; `Ty::open_row_set`, `ir/build/decls.rs` `fn_decl`,
+  `Lower::let_stmt`). `Throw<>` is an error
+  (a function that throws nothing declares no `Throw`): today the argument count's
+  (`name-resolve:effect-type-arg-count`), until `Throw` takes a row (N10a). A union that
+  declares a row is used and its tags applied as any other's ([union-tag-apply]): `Fail
+  x` against `Outcome<Int, A | B>` takes `x` as the payload the row argument is, so a member
+  lifts into the free union by its own type.
+* [free-union] **A free union is a row argument's set of members** (N8a; NAMED_UNIONS.md
+  6.1 to 6.3; user decisions Q9, Q10, Q16). Two or more types in a row argument written
+  with no union's name (`Result<Int, ParseError | HttpError>`) are one `Ty::Free`: **its
+  identity is the set**, flattened, deduplicated, and canonically ordered by the members'
+  names, so `A | B` and `B | A` are one type, a set of one is its member (`A | A` is
+  `A`), and a member that is not there adds none (`...E | Timeout` with no `E`). A set
+  that is written with a union's name (`Number.Int | Number.Long`) is a subset of that
+  union, one type, even when a named union of those arms is in scope; one that is not
+  (`Circle | Square`) is a free union even when one is. **Members are named types the
+  backends can tell apart:** a struct, a named union (a subset of one, a one-arm
+  union such as `type Code = Num Int` too), or an instance of a generic struct, no
+  other member of the same constructor. `free-union:member` refuses what is not: an
+  `Int`, a `Str` or any built-in type, an alias, an `Option`, a literal or `None`, a
+  container, a tuple or function type, a type variable; wrap an `Int` in a struct or a
+  one-arm union. `free-union:erasure` refuses two members with one class at run time
+  (`Box<Int> | Box<Str>`, two subsets of one union). `free-union:overlap` refuses a
+  member that is an arm of another member, directly or through a named union
+  (`Circle | Shape` with a `Circle` arm), or a subset of a union another member holds
+  (`Shape.Circle | Shape.Square` beside `Big = Shape | Words Str`); two unions that merely share an arm
+  (`Apple = Dot | Xa Int`, `Pear = Dot | Yb Int`) are two members, the shared arm
+  ambiguous only where a bare value of it is lifted (`union-arm-entry:several`). An arm is
+  what its declaration says: `Circle` is no arm of `type Boxed = Held Circle | Rest Int`
+  (the arm is `Held Circle`). A free union that a substitution makes (`...E | Box<Str>`
+  with `E` bound to `Box<Int>` at a call) is judged by the same three rules where the
+  expression's type is made, and is unknown from there on (`refuse_free_problem`).
+  A declared union whose arms have no ceiling yet (it leads an arm with a provenance
+  claim, std's `Other` for one) is a structural union, so it is no member.
+  **A free union is never a value a program writes** (Q10, Q16): a set of members is only
+  a row argument, so `let x: A | B`, a parameter, a field or a list element of it is
+  `union-set:none`, and a check that names the row arm (`r is Fail`, `is Fail e`)
+  keeps the value its union's subset. **A value is lifted into the member it is** (its own
+  type), or into the one member that holds the arm it is (`Gone` into `ParseError |
+  HttpError` by `HttpError`; a bare tag two members declare is `union-tag-scope:ambiguous`).
+  **A check reaches the members** of a free union held as a row arm's payload: `r is
+  ParseError` on `Outcome<Int, ParseError | HttpError>` tests the `Fail` arm, then the
+  member, and narrows the value to the member (its fields read); the other side keeps
+  every arm, since the row arm still holds the rest. A member that is not in the set is
+  `is-union:no-arm-matches`. (A `when` over the members, a member's tags, `over` and the
+  row-generic rules are the plan's N8c.) A free union is the positional union of its
+  members at the IR boundary, a member that is a named union staying one arm of it, so
+  two members that share an arm stay two (transitional until the plan's N13c and N14b
+  give each backend its own type). Widening a value to a larger row converts it
+  arm by arm (the plan's N8b states and checks it). Tests: `rows.sv`, `free_unions.sv`;
+  `run/named_unions/free_union_runtime.sv`. Code: `check.rs` `lower_row_arg`,
+  `validate_row_arg`, `check_free_members`, `reach_through`, `whole_ceiling`;
+  `types.rs` `Ty::free_of`; `union_model.rs` `member_key`.
 * [literal-qualified] **A literal named through the union that lists it**
   (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
@@ -1397,7 +1473,7 @@ Conventions:
   subset to its arm's payload [union-unwrap], and a free union to its members in
   canonical order. A declared union's name builds its
   whole ceiling [union-ceiling], and a written set a subset of one [union-set];
-  nothing builds a free union yet. A walker that rewrites the arms of a type (the claim and root mappers
+  a row argument of two or more members builds a free union [free-union]. A walker that rewrites the arms of a type (the claim and root mappers
   such as `strip_claims`, `unsay_links`, `fill_roots_in`, `rootless_slots`,
   `without_mut`) rewrites a set through `Ty::rebuild_set`: the same set when no
   arm changed; the declaration's instantiation when the rewrite is one of its

@@ -517,6 +517,28 @@ declared tags).
   subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
   is retired (N6c); its tests are deleted.
 
+### 0cz — Left by N8a, rows and free unions (2026-12-13)
+
+- **A function generic over a row that adds members to it** (`fn timed<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E |
+  Timeout>`) type-checks (the result at `E = A | B` is `Result<T, A | B | Timeout>`), but is refused at code generation
+  (`union-row:grow-not-yet`): its erased signature is the nested positional union `Union2<T, Union2<E, Timeout>>`, which at `E =
+  Union2<A, B>` is not the caller's flat `Union3`. Owner N8c (row-generic functions), with the implicit members requirement of U1.
+- **A row-generic call with a row of no types cannot infer the row**: `same(r)` with `r: Outcome<Int>` (a one-arm subset) is
+  `call-resolve:cannot-infer` for `E`. Owner N8c.
+- **A `when` over a zero-member row** (`when r { is Done { … } }` on `Outcome<Int>`) is `when-union-subject:not-a-union`: the
+  subject is a one-arm subset, which reads as its payload (N4b). `is Done` works. Owner N8c, with `when` over row arms.
+- **`when` over a free union's members, a member's tags (`r is UnexpectedEnd`), `over` through the row arm, functions on a free
+  union**: N8c, as planned.
+- **Open defect: a self-named one-arm union is not usable** (predates N8a): `type Code = Code Int` declares cleanly, but a use reads
+  `Code` as a claim (`type?` prints `Code Int`) and `Code 3` is `union-tag-apply:not-a-tag`; a differently-named tag (`type Count =
+  Num Int`) works. NAMED_UNIONS.md 6.1 uses the self-named spelling for wrapping an `Int` into a free union. Owner unassigned.
+- **Open defect: a set of a union's tagged arms written with the union's name** (predates N8a): `fn f(r: Shape.Circle |
+  Shape.Square)` over `type Shape = Circle | Square Int` lowers to `Circle | ?` with no diagnostic (the tagged `Shape.Square` names
+  nothing as a type there: `qualified_arm` takes only auto-tagged arms), and `Big | Shape.Circle` beside `type Big = Shape | Words Str`
+  reads as a structural union of the arms. Loud downstream or not at all; owner unassigned (N17a's written-set rules).
+- **Std names taken as tags**: `NotFound`, `Missing`, `End`, `Other` are std types or claims, so a test union cannot declare them as
+  tags (`union-decl:tag-taken`); `Ok`/`Err` are the provenance claims until N9a, so the row test unions use `Done`/`Fail`.
+
 ### 0cy — Left by N7c, nested optionals (2026-12-12)
 
 The checker types nested optionals since N7c; code generation refuses every one (`option:nested-not-yet`). What N13c (Rust) and
@@ -552,7 +574,7 @@ N14b (Kotlin) must build or check when they lift the refusal:
   type is the legacy `Ok Int | Err Str` and its tags are `union-decl:not-yet`. N9a re-runs `marked_arms.sv` with `Either` spelled that way.
 - **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
   marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
-  is an open language question for the user (N8a's free unions make `Int | Oops Str` a type).
+  is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).
 - **A `when` head `is Bad Str`** on a `Bad (Str | Bool)` still reports `when-exhaustive:dead-branch` (the reach-through is built for `is` only); the `when` form needs the tag head first (`is Bad { … }`, then `is Str` inside).
 
 ### 0cn — Open defect: an optional of a proper subset erases to the flat union (found 2026-12-06; not closed by N7a)
