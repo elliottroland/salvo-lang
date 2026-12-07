@@ -172,13 +172,12 @@ fn main() [use] {
 - **Unions & nullability**: `A | B` types, `T?` as `T | None` (no null
   value), flow-sensitive narrowing via `is` — of variables and of field
   chains (`p.address.city`) — and exhaustive `when`.
-- **Qualifiers**: type-level annotations (`Ok T`, `Surname Person`) enabling
+- **Qualifiers**: type-level annotations (`NonEmpty List<T>`, `Surname Person`) enabling
   overloading, union tagging, and precise checks; `Mut` opts structs and
   types (`canbe Mut`) into mutability. `is` narrows a value to a more
   specific type, and `::` drops qualifiers from it as a deduction clause
-  spells them (`read(p :: -Mut)` for one use, `o ::= -Ok` for the rest of its
-  flow; `when o { is Ok { o ::= -Ok … } }` reads the union inside an `Ok`
-  claim). A qualifier is a claim about a
+  spells them (`read(p :: -Mut)` for one use, `o ::= -Valid` for the rest of its
+  flow, which reads the union inside a `Valid (A | B)` claim). A qualifier is a claim about a
   value's *contents* (`NonEmpty`) or about where the *handle* came from
   (`provenance qualifier Authenticated for Request`) — only the former can
   be invalidated by mutation. A qualifier, or a type in its own body, can

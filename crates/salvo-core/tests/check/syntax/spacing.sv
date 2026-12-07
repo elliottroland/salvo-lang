@@ -33,17 +33,19 @@ fn heaped<T>(heap: Heap<T>(?cmp) Mut List<T>) -> None {
 
 // A space after a qualifier: what it qualifies, here the tuple type of the
 // literal types `1` and `2`.
-fn tupled(p: Ok (1, 2), q: Ok (Int, Str)) -> None {
-    //~ type[Ok (1, 2)]
+provenance qualifier Valid<T> for T
+
+fn tupled(p: Valid (1, 2), q: Valid (Int, Str)) -> None {
+    //~ type[Valid (1, 2)]
     type?(p)
-    //~ type[Ok (Int, Str)]
+    //~ type[Valid (Int, Str)]
     type?(q)
 }
 
-// Touching, the same parentheses are `Ok`'s arguments, which it does not
+// Touching, the same parentheses are `Valid`'s arguments, which it does not
 // take.
 //~ error[qual-depend:no-value-args]
-fn constants(n: Ok(1, 2) Int) -> None {
+fn constants(n: Valid(1, 2) Int) -> None {
 }
 
 // A keyword is not a name: a parenthesized expression may follow it after a
@@ -190,8 +192,10 @@ fn spaced(xs: List<Int>, n: Int) -> None {
 fn glued(s: Mut(Str)) -> None {
 }
 
+provenance qualifier Valid<T> for T
+
 //~ error[syntax-space:qualifier-touching]
-fn tuple(p: Ok(Int, Str)) -> None {
+fn tuple(p: Valid(Int, Str)) -> None {
 }
 
 //~ error[syntax-space:qualifier-touching]

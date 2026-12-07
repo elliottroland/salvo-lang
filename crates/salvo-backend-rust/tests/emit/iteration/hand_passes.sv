@@ -156,8 +156,8 @@ fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
             //~ emits: crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::unions::Union2<String, String>>(bad))
             return emitted(bad)
         }
-        //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U1(crate::std_core_iterator::emitted::<String>(
-        return emitted(Ok(copy(line)))
+        let good: Result<Str, Str> = Ok(copy(line))
+        return emitted(good)
     }
     return finished()
 }

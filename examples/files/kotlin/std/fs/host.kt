@@ -160,7 +160,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Long = ((r as salvo.Union2.U1<*, *>).value as Long)
-                return salvo.Union2.U1<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.InStream(handle = r__1_)))
+                return salvo.Union2.U1<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.stream.InStream(handle = r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)
@@ -178,7 +178,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Long = ((r as salvo.Union2.U1<*, *>).value as Long)
-                return salvo.Union2.U1<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.InStream(handle = r__1_)))
+                return salvo.Union2.U1<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.stream.InStream(handle = r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)
@@ -196,7 +196,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Long = ((r as salvo.Union2.U1<*, *>).value as Long)
-                return salvo.Union2.U1<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.OutStream(handle = r__1_)))
+                return salvo.Union2.U1<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.stream.OutStream(handle = r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)
@@ -214,7 +214,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: Long = ((r as salvo.Union2.U1<*, *>).value as Long)
-                return salvo.Union2.U1<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.OutStream(handle = r__1_)))
+                return salvo.Union2.U1<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.stream.OutStream(handle = r__1_))
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)
@@ -236,7 +236,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: salvo.std.fs.FileInfo = ((r as salvo.Union2.U1<*, *>).value as salvo.std.fs.FileInfo)
-                return salvo.Union2.U1<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(r__1_))
+                return salvo.Union2.U1<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(r__1_)
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)
@@ -254,7 +254,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         return when {
             (r is salvo.Union2.U1<*, *>) -> {
                 val r__1_: List<String> = ((r as salvo.Union2.U1<*, *>).value as List<String>)
-                return salvo.Union2.U1<List<String>, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.Ok(r__1_))
+                return salvo.Union2.U1<List<String>, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(r__1_)
             }
             (r is salvo.Union2.U2<*, *>) -> {
                 val r__2_: salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming> = ((r as salvo.Union2.U2<*, *>).value as salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>)

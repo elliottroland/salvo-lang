@@ -1395,7 +1395,17 @@ Conventions:
   written position, so type arguments stay positional; `row` says which one.
   A second row parameter, or a parameter after the row, is
   `union-row:param-position`; a row on any other declaration is
-  `union-row:param-misplaced`.
+  `union-row:param-misplaced`. `...E` written where no row goes (a return type, an arm of a
+  written union, a parameter of a fn whose row it is not) is `union-row:spread-position`.
+  **A function's parameter may have the bare row type** (`fn wrap<...E>(x: ...E) ->
+  Result<Int, ...E>`; user decision, twenty-eighth batch), with `throw`'s limits: the argument
+  is one member's value, lifted in at the call (the row binds to its type); in the body the
+  parameter is only handed on, as a tag's payload (`Err x`, `Err(x)`), to `throw(x)`, or as the
+  argument of another fn's parameter typed with that fn's row; any other read (`is`, a call, a
+  `let`, a field, a list) is `union-row:value-use` (`check_row_value_uses`; a dot call's receiver
+  is its first argument; the check is by name, so a local that shadows the parameter is read as
+  it). Tests:
+  `named_unions/row_param_value.sv`; run `named_unions/row_param_value.sv` (both backends).
   *Meaning* (N8a; NAMED_UNIONS.md Q9). **A row argument is zero or more types.** The
   argument at a union's row position (`Result<Int, A | B>`; the last parameter) is
   **none** when it is left out (`Result<Int>`): the union's arms whose payload is the
@@ -1534,8 +1544,8 @@ Conventions:
   (`call_widen_by_retype`, `Checker::rebuilt_operand`).
 * [result-type] **std's `Result<T canbe linear, ...E> = Ok T | ?Err ...E`** (N9a;
   NAMED_UNIONS.md 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
-  (the provenance qualifier `Ok` stays, [result-bridge], and `Err` is a tag only: no qualifier
-  answers to it, so a written set led by it that no union holds is `union-set:none`); `Err` is the `?` arm, so
+  (no qualifier answers to either, so a written set led by one that no union holds is
+  `union-set:none`); `Err` is the `?` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
   the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads; where
   another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
@@ -1553,26 +1563,6 @@ Conventions:
   its tag (`Open::err`, `abi::factory_name`). Tests: `named_unions/result.sv`,
   `result_one_arm.sv`, `result_marked_arms.sv`, `generic_ceiling.sv`; run
   `named_unions/result_basics.sv` (both backends).
-* [result-bridge] **The `Ok` claim beside `Result`** (N9a, transitional: the `Ok` side goes with
-  N10b; the `Err` qualifier, the lowercase constructors `ok(`, `err(`, `errs(` and the `Err` side
-  of the rules left with N9d, U7). The name `Ok` is a tag where the type being lowered or the
-  subject tested is a `Result` (a union whose declared arm carries the tag, `reads_result_tags`),
-  and the claim everywhere else (`Checker::provenance_tags`: set while a declaration that
-  declares tags is lowered, a written set a new-style union holds is lowered, an `is` head on a
-  `Result` subject is parsed, an `over` part over one is lowered). `Err` is a tag only, resolved
-  by the expected union (`declared_tag`'s `expected` key). Four rules: **(1)** a value carrying
-  the `Ok` claim (`Ok(x)`) enters the `Ok` arm as its payload (`types::result_bridge_claim`,
-  in `is_subtype`, `unify` and `coerce_repr`: an ordinary `WrapUnion` of the arm, the claim being
-  erased); a one-arm subset under the claim (`Ok(v)` of a narrowed `v`) is its payload. **(2)**
-  `is Ok` and `when` heads on a `Result` are tag tests (narrowing to the one-arm subset); on a
-  legacy set they stay claim tests. **(3)** a `Result` value where a legacy set or a lone `Ok T`
-  is expected is refused,
-  `result-bridge:into-legacy` (`result_into_legacy`). **(4)** `?:` and `?.` take the marked
-  `Err`, the arm the old rule took as the last. **(5)** a claim operation naming `Ok` (`:: -Ok`)
-  on a `Result` is refused, `result-bridge:claim-op`; on `Err` it is `qual-retype:tag-not-claim`;
-  on a legacy value it is the claim. A bare value lifts into the one arm whose payload takes it
-  [union-lift], so [qual-arm-infer] applies to legacy sets only. Tests:
-  `named_unions/result_ok_claim.sv`, `result.sv` (`err_is_no_qualifier`), `result_marked_arms.sv`.
 * [literal-qualified] **A literal named through the union that lists it**
   (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
@@ -2493,8 +2483,8 @@ Conventions:
   [var-let-infer]'s `Rewrap` coercion has always emitted for an annotated slot
   (`let b: Str | Int = a` out of a `Str | Int | Bool`); the sites that produce
   such a value **with no slot** reach the same mapping:
-  * a **multi-arm re-typing** [qual-retype] (`o :: -Ok` of an `Ok Int | Ok
-    Str` an `is Ok` left), whose arms are recorded without the qualifier — the
+  * a **multi-arm re-typing** [qual-retype] (`o :: -Good` of a `Good Int | Good
+    Str` an `is Good` left), whose arms are recorded without the qualifier — the
     mapping pairs arms by type equality, while positions stay the storage's
     since qualifiers erase;
   * a **pick's picked side**, and a pick that **widens** its result into a
@@ -3401,9 +3391,9 @@ Conventions:
       the call: the call is not dispatched over the arms. Tags never spread over a union. Written
       type arguments or `over` settle it. With nothing to bind there is no ambiguity: the call does
       not fit whole and is dispatched over the arms.
-  * **The `...T` span spread is retired** (Q11): a union arm written `...T` is
-    `union-generic:spread-retired` (the parser keeps `...` for rows, which are not built
-    [union-row]). A function that took a span writes the tagged generic union the span stood for.
+  * A union arm written `...T`, or a `...T` anywhere a row is not taken, is
+    `union-row:spread-position` [union-row]; a type parameter binds the subset its arguments
+    hold, so a generic union names `T`.
   * **A partial set in a parameter is generic over its holes** (R6, the orchestrator's reading
     shown at approval): `fn spend(l: Either.Left Lines)` is `fn spend<B>(l: Either.Left Lines)`,
     where `B` is the argument of `Either<A, B>` its payload does not fix, inferred at each call
@@ -4080,7 +4070,7 @@ Conventions:
     not in scope after it (the checker has always said so; the IR builder
     used to narrow the branch anyway). The right operand of `a || b` sees
     the *failure* of `a`.
-  * [qual-retype] on a projection: after `h.f ::= -Ok` inside `if h.f is Ok
+  * [qual-retype] on a projection: after `h.f ::= -Good` inside `if h.f is Good
     { … }` a further test of `h.f` reads the **re-typed** view of the field
     (the wrapper peeled), not the stored union; the IR names that view with a
     narrowing binding until the scope closes.
@@ -4472,7 +4462,7 @@ Conventions:
     Int)` needs it too, and before 2026-09-10 that case type-checked and
     emitted a single wrap, which both target compilers rejected.
   * **The one shape flatness cannot express** is the *same* qualifier
-    twice: `quals` is deduplicated, so `Ok(Ok(x))` is exactly `Ok Str` and
+    twice: `quals` is deduplicated, so `good(good(x))` is exactly `Good Str` and
     no rule can recover the nesting. It needs an annotated intermediate
     `let` binding the inner union, and the no-arm diagnostic says so.
 * [qual-value-arg] A qualifier's (or an `intrinsic type`'s) **value
@@ -4845,8 +4835,8 @@ Conventions:
   **provenance** claim — about what the value *passed through*, which is
   content-independent. Two families use the one kind (user decision
   2026-09-23): **authority** (`Authenticated`, `EnvironmentId` — the value
-  came through a checkpoint) and **protocol role** — std's tags `Ok`
-  and `Emitted` are provenance (`Ok(x)` is where an `Ok`
+  came through a checkpoint) and **protocol role** — std's `Emitted`
+  is provenance (`emitted(x)` is where an `Emitted`
   comes from), which is what lets a tag survive mutation of the payload
   and stack with any content claim without `with`. The discriminator is
   content-dependence, not mint-onlyness: `Sorted` and `Heap` are mint-only
@@ -4965,7 +4955,7 @@ Conventions:
   `-> T as Q`, which itself replaced value-level `as` expressions and the
   `as` effect).
   * Union tagging goes through generic constructors
-    (`fn ok<T>(value: T) -> +Ok T`).
+    (`fn good<T>(value: T) -> +Good T`).
 * [qual-ctor-same-file] Constructor functions must be declared in the same
   file as their qualifier — or, for a **generic state** qualifier (`qualifier
   NonEmpty<T> for T`), in the file that declares the subject type
@@ -4980,28 +4970,24 @@ Conventions:
   emitted. Fires only when **exactly one** provenance-tagged arm (an arm
   carrying exactly one provenance qualifier) accepts the value; zero or more
   than one, or any non-provenance arm also accepting it, leaves the value
-  unwrapped — then the explicit constructor (`Ok(x)`) is required and *works*
+  unwrapped — then the explicit constructor (`good(x)`) is required and *works*
   (it is not an error to write it). Applies at every union-expected position
   (a `return`, an argument to a union parameter, an annotated `let`), the same
   rule everywhere. **Not** for a *literal* union with an open provenance arm
   (`"A" | "B" | Other Str`): there a plain value must be narrowed to a listed
   literal or wrapped explicitly with `other(…)` [type-literal], never
   auto-wrapped into the open arm.
-* [qual-result-tags] std ships the result tags in `std.core.result`:
-  `provenance qualifier Ok<T> for T` (provenance
-  as of 2026-09-23 [qual-subject]) and its constructor `Ok` (2026-09-03); `Err`
-  is a tag of `Result`, not a qualifier (N9d). Nothing about them is intrinsic — they are ordinary
-  constructive qualifiers, erased like all others [qual-erasure], and a
-  file may still declare its own.
+* [qual-result-tags] std ships the result tags in `std.core.result`: `Ok` and
+  `Err` are the tags of `Result`, and no qualifier answers to either (N9d
+  removed `Err`'s, N10b `Ok`'s with its constructor). A file may still
+  declare a qualifier of its own of either name.
   * Own module rather than part of `std.core.basic`: `std.core.basic` declares
     `Int`, so every program reaches it, and `ok`/`err` living there would
     emit a dead `core/basic.{kt,rs}` into every output
     [mod-used-only]. `std.core.result` is reached only by programs that
     mention its names.
-  * Since N9a std declares `Result<T, ...E> = Ok T | ?Err ...E` beside them
-    [result-type]: the two-arm set is that union, whose `Ok` and `Err` are tags,
-    and the `Ok` qualifier keeps its claim meaning on the legacy sets
-    [result-bridge] until N10b (N9d removed `Err`).
+  * std declares `Result<T, ...E> = Ok T | ?Err ...E` [result-type]: the two-arm
+    set is that union, whose `Ok` and `Err` are tags.
 * [type-result-errs] **The accumulating outcome, `Result<T, NonEmpty List<E>>`**
   (the CLI design record X12, Q11; built 2026-10-20 as `Ok T | Errs NonEmpty List<E>`;
   NAMED_UNIONS.md Q26 and U9 made it a `Result`, N9b), in `std.core.result`: every error, not
@@ -6177,12 +6163,12 @@ Conventions:
   clause's qualifier list [deduce-syntax], written after the value or the
   place it re-types.
   * **Inline, `e :: quals`**, the value of `e` re-typed for that use:
-    `read(p :: -Mut)` reaches the plain overload, `let v = o :: -Ok` binds the
-    payload an `is Ok` left. `::` is the loosest operator: it re-types the
+    `read(p :: -Mut)` reaches the plain overload, `let v = o :: -Good` binds the
+    payload an `is Good` left. `::` is the loosest operator: it re-types the
     whole expression before it (`a + b :: -Q` re-types the sum, `x ?: y ::
     -Q` the pick), and a re-typing that is an operand is parenthesized,
-    `(x :: -Ok) is Int`. The list is read on the `::`'s line. It is not the
-    `:` of a pair [col-pairs], so `g(x :: -Ok)` is one argument and `f(a: b
+    `(x :: -Good) is Int`. The list is read on the `::`'s line. It is not the
+    `:` of a pair [col-pairs], so `g(x :: -Good)` is one argument and `f(a: b
     :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
     after an `over` clause is `call-over:trailing` [call-over]. A tag in the
     list is no claim to drop or keep: `x :: -Good` is
@@ -6227,7 +6213,7 @@ Conventions:
     nothing that can start a list: a token on another line (inside
     brackets too, so a `::` at a line end never reads the next line's
     `Foo(..)`), or a `)`, `,`, `]`, `}`, an operator or the end of input; a
-    `-` or `+` always starts a list (`x :: -Ok`, `x :: +Ok`), and a
+    `-` or `+` always starts a list (`x :: -Good`, `x :: +Good`), and a
     negative number is a literal type. The bare form converts to the
     expected type, and where there is none (`let v = e ::`) it is
     `qual-retype:no-expected`. **What converts** (the site is "re-typing",
@@ -6285,8 +6271,8 @@ Conventions:
     conversion at each read that needs the plain type [str-drop-mut]
     (Kotlin's `StringBuilder`), recorded at the inline re-typing or at the
     reads of the re-typed place, whose storage stays `Mut`.
-  * **A re-typed place keeps a storage view**: after `o ::= -Ok` on an `Ok (A
-    | B)` (a qualified union, or the arm an `is Ok` narrowed it to), reads
+  * **A re-typed place keeps a storage view**: after `o ::= -Good` on a `Good (A
+    | B)` (a qualified union, or the arm an `is Good` narrowed it to), reads
     and further narrowing compose on the inner union. The checker records,
     by the statement (`Checked::retypes`), the type the place reads as, the
     view and the steps a read takes ([ir-retype]); the view survives a join
@@ -6296,12 +6282,12 @@ Conventions:
     branch, as its narrowing does (ROADMAP: a call's drop there too).
   * **What it replaced**: `x is ^Q` tested an arm and dropped the claim in
     one step, which spelled the drop differently from a deduction's `x: -Q`.
-    Its forms translate as `if o is Ok { o ::= -Ok … }`, `when o { is Ok { o
-    ::= -Ok … } }`, `if o is Ok { let v = o :: -Ok … }` (several arms at once
+    Its forms translate as `if o is Good { o ::= -Good … }`, `when o { is Good { o
+    ::= -Good … } }`, `if o is Good { let v = o :: -Good … }` (several arms at once
     included), and `read(p :: -Mut)` for a lift that only picked an
     overload. Its all-or-none rule, its `!is` and union-head refusals and the
-    `^` token are gone; `is ^Ok Int`, which it could not say, is `is Ok Int`
-    then `:: -Ok`.
+    `^` token are gone; `is ^Ok Int`, which it could not say, is `is Good Int`
+    then `:: -Good`.
 * [when-union-subject] `when` **with a subject** requires a union-typed
   *variable* subject (a borrowed union counts [when-proj-subject]), and takes no `else`: the arms are the cases and
   covering them is what is checked [when-exhaustive]. An `else` here is a
@@ -6756,7 +6742,7 @@ Conventions:
 
 * [fn-type-named] **A function may be named after a type** (user decision
   2026-10-12): `fn Mut List<T>(first: T, ...elems: Array<T>) -> Mut List<T>`,
-  `fn List<T>(...)`, `fn Heap List<T>(...)`, `fn Ok<T>(t: T) -> +Ok T`. The
+  `fn List<T>(...)`, `fn Heap List<T>(...)`, `fn Good<T>(t: T) -> +Good T`. The
   name is a type — qualifiers, a base, generics, whitespace — and it names
   the function that *constructs* that type, so a caller need not know a
   separate constructor's name.
@@ -6776,9 +6762,9 @@ Conventions:
     qualifiers (more are allowed — `Heap List<T>` may return `Heap(?cmp) Mut
     List<T>`). The rule-(c) check is base-equality plus named-quals ⊆
     return-quals, not a general subtype.
-  * **Provenance form is a constructor** [qual-ctor-fn]: a `-> +Ok T`
-    establishment lifts the `+Ok` into the constructor clause (`f.constructs`)
-    and leaves `T` as the return type, so `fn Ok<T>(t: T) -> +Ok T` is a
+  * **Provenance form is a constructor** [qual-ctor-fn]: a `-> +Good T`
+    establishment lifts the `+Good` into the constructor clause (`f.constructs`)
+    and leaves `T` as the return type, so `fn Good<T>(t: T) -> +Good T` is a
     qualifier constructor exactly like the lowercase `ok`, subject to the
     same-file rule [qual-ctor-same-file]. The named qualifier is checked as
     carried whether it sits on the return type or in that lifted constructor
@@ -10404,13 +10390,21 @@ Conventions:
   that holds one: `Result<Int, A | B>`, a union with an arm `Got Result<Int, A | B>`) has no
   implicit `eq`, `hash`, `cmp` or `to_str`, whichever union it is (user decision, twenty-seventh
   batch): no backend derivation, no implicit filled in by a generic function (`?eq`), no
-  automatic stamp. The program declares each per instance, as above; `==`, `<`, `hash(x)` or
-  `to_str(x)` on one without it is `union-derive:free-union`, and a refused implicit fill adds
-  the declaration to write (`Ty::holds_free_union`, `union_derive_free_union_hint`). A row of
-  one type keeps std's generic functions, and interpolation keeps its `over *`. An instance of
-  std's `Result` is declared in std's file ([union-arm-home]). Tests:
+  automatic stamp (user decision, twenty-ninth batch, revising the twenty-seventh): an
+  instance of a std union is declared nowhere either, so a use is written per member with
+  `over` (`eq(r1, r2) over * else { false }`); a union of the program's own with a row may
+  declare an instance's functions in its own file, as above. `==`, `<`, `hash(x)` or `to_str(x)`
+  on one without a declaration is `union-derive:free-union`, naming the `over` call (and the
+  declaration, for the program's own union, `own_row_union`), and a refused implicit fill
+  adds the `over` call (`Ty::holds_free_union`, `union_derive_free_union_hint`). A row of
+  one type keeps std's generic functions, and interpolation keeps its `over *`. **A plain
+  type variable never binds a free union**: `fn first<T, E>(a: Result<T, E>, …)` takes only
+  single-type rows, a free union binds only a row parameter (`…E`); the candidate is dropped
+  at call selection. Tests add `derived_free_union.sv#a_plain_type_variable_binds_no_free_union`
+  and run `named_unions/free_union_eq_over.sv`. Tests:
   `named_unions/derived.sv`, `named_unions/derived_free_union.sv`,
-  `run/named_unions/derived_eq_result.sv`, `run/named_unions/claim_arms.sv`.
+  `run/named_unions/derived_eq_result.sv`, `run/named_unions/claim_arms.sv`,
+  `run/named_unions/free_union_eq_over.sv`.
 * [comptime-union-flat] **A stamp sees a union as it is spelled where it is
   stamped** (user decisions 2026-11-29; a named union among the arms is one
   arm from 2026-12, [union-nominal]):

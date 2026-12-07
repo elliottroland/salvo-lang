@@ -1897,11 +1897,11 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
             return;
         }
-        // [qual-retype] `place ::= -Ok` is `place = place :: -Ok` (user
+        // [qual-retype] `place ::= -Mut` is `place = place :: -Mut` (user
         // decision 2026-12), as `x += e` is `x = x + e`: the checker decides
         // that one form, on resolved names, whichever way it was written.
         // The `Retype` spans the whole statement, which is how a printing
-        // tells it from a written `place = place :: -Ok`
+        // tells it from a written `place = place :: -Mut`
         // (`print::retype_origin`). A pick is not bound for it, as it is for
         // a write: a re-typing of a binding the statement made would last
         // only as long as the statement, so the checker refuses the pick

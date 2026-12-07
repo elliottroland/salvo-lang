@@ -696,7 +696,7 @@ Conventions:
   `val s2 = s.toString()` is an option, not built: ROADMAP). A `::=` with a
   written type or the bare form is an assignment of the converted value,
   emitted as any assignment is. Where
-  it peels a wrapper arm (`when nested { is Ok { nested ::= -Ok … } }`), the
+  it peels a wrapper arm (`when nested { is Good { nested ::= -Good … } }`), the
   arm test has already bound the subject to a **shadowing `val`** at the top
   of the branch (`val nested = nested.value as Union2<Int, String>`), so reads
   of the subject and any nested `when` see the inner value; where it did not

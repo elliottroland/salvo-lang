@@ -64,7 +64,6 @@ use crate::std_args::Missing;
 use crate::std_args::MissingOne;
 use crate::std_args::MissingValue;
 use crate::std_core_nonempty::NonEmpty_qualifies_;
-use crate::std_core_result::Ok;
 use crate::std_args::OptSpec;
 use crate::std_args::Repeated;
 use crate::std_args::Requires;
@@ -399,7 +398,7 @@ pub fn from_found__Found_ResultToolNonEmptyListArgError_(found: &crate::std_args
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::Tool>(crate::Tool { verbose: crate::std_args::eval({ let mut found = found.clone(); move || -> bool {
+    return crate::unions::Union2::U1(crate::Tool { verbose: crate::std_args::eval({ let mut found = found.clone(); move || -> bool {
         return crate::std_args::given(&found, &String::from("verbose"));
     } }), command: crate::std_args::eval({ let mut found = found.clone(); let mut s = s.clone(); move || -> Option<crate::unions::Union2<crate::Serve, crate::Fetch>> {
         let mut s: crate::std_args::Spec = crate::arg_spec__SpecServe_();
@@ -411,7 +410,7 @@ pub fn from_found__Found_ResultToolNonEmptyListArgError_(found: &crate::std_args
             return Some(crate::unions::Union2::U2(crate::std_args::built::<crate::Fetch>(crate::std_args::parse_named::<crate::Fetch>(&found.rest, Some((found.path).to_string()), &mut || crate::arg_spec__SpecFetch_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_ResultFetchNonEmptyListArgError_(__a0_)))));
         };
         return None;
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecServe_() -> crate::std_args::Spec {
@@ -519,7 +518,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::Serve>(crate::Serve { net: crate::std_args::eval({ let mut found = found.clone(); move || -> crate::Net {
+    return crate::unions::Union2::U1(crate::Serve { net: crate::std_args::eval({ let mut found = found.clone(); move || -> crate::Net {
         return crate::std_args::built::<crate::Net>(crate::from_found__Found_ResultNetNonEmptyListArgError_(&found));
     } }), port: crate::std_args::eval({ let mut found = found.clone(); move || -> i32 {
         return crate::std_args::read_value::<i32, i32>(&found, &String::from("port"), Some({
@@ -558,7 +557,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
             return all;
         };
         panic!("salvo: `files` was checked as required at main:49:16")
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecNet_() -> crate::std_args::Spec {
@@ -623,7 +622,7 @@ pub fn from_found__Found_ResultNetNonEmptyListArgError_(found: &crate::std_args:
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::Net>(crate::Net { host: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
+    return crate::unions::Union2::U1(crate::Net { host: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("host"), Some(String::from("127.0.0.1")), &mut |mut v| -> Option<String> {
             if true {
                 Some(v.clone())
@@ -633,7 +632,7 @@ pub fn from_found__Found_ResultNetNonEmptyListArgError_(found: &crate::std_args:
         }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
     } }), workers: crate::std_args::eval({ let mut found = found.clone(); move || -> Option<i32> {
         return crate::std_args::read_optional::<i32>(&found, &String::from("workers"), &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecTls_() -> crate::std_args::Spec {
@@ -697,7 +696,7 @@ pub fn from_found__Found_ResultTlsNonEmptyListArgError_(found: &crate::std_args:
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::Tls>(crate::Tls { cert: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
+    return crate::unions::Union2::U1(crate::Tls { cert: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("cert"), None, &mut |mut v| -> Option<String> {
             if true {
                 Some(v.clone())
@@ -713,7 +712,7 @@ pub fn from_found__Found_ResultTlsNonEmptyListArgError_(found: &crate::std_args:
                 None
             }
         }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecFetch_() -> crate::std_args::Spec {
@@ -795,7 +794,7 @@ pub fn from_found__Found_ResultFetchNonEmptyListArgError_(found: &crate::std_arg
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::Fetch>(crate::Fetch { source: crate::std_args::eval({ let mut found = found.clone(); let mut s = s.clone(); move || -> crate::unions::Union3<crate::FromUrl, crate::FromFile, crate::FromStdin> {
+    return crate::unions::Union2::U1(crate::Fetch { source: crate::std_args::eval({ let mut found = found.clone(); let mut s = s.clone(); move || -> crate::unions::Union3<crate::FromUrl, crate::FromFile, crate::FromStdin> {
         let mut s: crate::std_args::Spec = crate::arg_spec__SpecFromUrl_();
         if crate::std_args::any_given(&found, &s) {
             return crate::unions::Union3::U1(crate::std_args::built::<crate::FromUrl>(crate::from_found__Found_ResultFromUrlNonEmptyListArgError_(&found)));
@@ -818,7 +817,7 @@ pub fn from_found__Found_ResultFetchNonEmptyListArgError_(found: &crate::std_arg
             return all;
         };
         panic!("salvo: `header` was checked as required at main:75:5")
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecFromUrl_() -> crate::std_args::Spec {
@@ -884,7 +883,7 @@ pub fn from_found__Found_ResultFromUrlNonEmptyListArgError_(found: &crate::std_a
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::FromUrl>(crate::FromUrl { url: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
+    return crate::unions::Union2::U1(crate::FromUrl { url: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("url"), None, &mut |mut v| -> Option<String> {
             if true {
                 Some(v.clone())
@@ -900,7 +899,7 @@ pub fn from_found__Found_ResultFromUrlNonEmptyListArgError_(found: &crate::std_a
                 None
             }
         }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecFromFile_() -> crate::std_args::Spec {
@@ -943,7 +942,7 @@ pub fn from_found__Found_ResultFromFileNonEmptyListArgError_(found: &crate::std_
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::FromFile>(crate::FromFile { file: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
+    return crate::unions::Union2::U1(crate::FromFile { file: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("file"), None, &mut |mut v| -> Option<String> {
             if true {
                 Some(v.clone())
@@ -951,7 +950,7 @@ pub fn from_found__Found_ResultFromFileNonEmptyListArgError_(found: &crate::std_
                 None
             }
         }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
-    } }) }));
+    } }) });
 }
 
 pub fn arg_spec__SpecFromStdin_() -> crate::std_args::Spec {
@@ -973,5 +972,5 @@ pub fn from_found__Found_ResultFromStdinNonEmptyListArgError_(found: &crate::std
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>>(&errors, &mut |__a0_: &Vec<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::unions::Union2::U2(errors);
     };
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::FromStdin>(crate::FromStdin {}));
+    return crate::unions::Union2::U1(crate::FromStdin {});
 }

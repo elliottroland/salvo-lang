@@ -143,7 +143,7 @@ enum Lead {
     Fresh,
 }
 
-/// [result-bridge] Whether a declaration is new-style by what it writes: a row parameter or a
+/// [union-tag-scope] Whether a declaration is new-style by what it writes: a row parameter or a
 /// `?`-marked arm. A provenance qualifier's name leading an arm there is a tag it declares.
 pub fn declares_tags(t: &TypeDecl) -> bool {
     t.row.is_some() || matches!(&t.alias, Some(Type::Marked { .. })) || matches!(&t.alias, Some(Type::Union { arms, .. }) if arms.iter().any(|a| matches!(a, Type::Marked { .. })))
@@ -474,7 +474,7 @@ fn build_arms<'p>(
         let (written, fresh) = match lead {
             Some(q) => match lead_of(q, scope) {
                 Lead::Fresh => (Some(q.name.name.clone()), true),
-                // [result-bridge] A provenance qualifier's name leading an arm of a declaration
+                // [union-tag-scope] A provenance qualifier's name leading an arm of a declaration
                 // that declares tags (a row or a `?` arm) is that tag: std's `Result`.
                 Lead::Provenance if tagged => (Some(q.name.name.clone()), true),
                 // A provenance name is a claim in an old declaration; its tag for lookups.
@@ -856,7 +856,7 @@ impl<'p> UnionTable<'p> {
                 found.push((d, used));
             }
         }
-        // [result-bridge] An old declaration whose arms a provenance name leads holds them as
+        // [union-tag-scope] An old declaration whose arms a provenance name leads holds them as
         // claims (`Received = Ok Packet | End | Err …`): where a union declares those names as
         // tags (std's `Result`), the written set is that union's.
         if found.iter().any(|(d, _)| d.new_style) {

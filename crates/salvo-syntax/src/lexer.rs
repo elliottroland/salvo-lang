@@ -539,8 +539,8 @@ impl<'s> Lexer<'s> {
                 self.bump();
                 TokenKind::EqEq
             }
-            // [qual-retype] `e :: -Ok`, the re-typing postfix, and `x ::=
-            // -Ok`, the re-typing statement (the longer token first).
+            // [qual-retype] `e :: -Mut`, the re-typing postfix, and `x ::=
+            // -Mut`, the re-typing statement (the longer token first).
             (':', Some(':')) => {
                 self.bump();
                 if self.peek() == Some('=') {

@@ -42,7 +42,8 @@ test "results of the same arm and payload are equal" {
 test "both pairs two successes" {
     let r = both(port("80"), name("web"))
     expect(r is Ok, "both succeeded")
-    expect(r == Ok((80, "web")), "the pair")
+    let pair: Result<(Int, Str), NonEmpty List<Str>> = Ok((80, "web"))
+    expect(r == pair, "the pair")
 }
 
 test "both collects the errors of both sides" {
@@ -57,7 +58,8 @@ test "both collects the errors of both sides" {
 
 test "map2 runs the function on two successes and collects errors otherwise" {
     let ok = map2(port("8080"), name("web"), (p: Int, n: Str) -> label(p, n))
-    expect(ok == Ok("web:8080"), "combined")
+    let combined: Result<Str, NonEmpty List<Str>> = Ok("web:8080")
+    expect(ok == combined, "combined")
     let bad = map2(port("x"), name(""), (p: Int, n: Str) -> label(p, n))
     let both_failed: Result<Str, NonEmpty List<Str>> = Err(List("not a port: x", "empty name"))
     expect(bad == both_failed, "both sides' errors in order")
@@ -68,7 +70,8 @@ test "map2 runs the function on two successes and collects errors otherwise" {
 
 test "a link keeps the result and replaces the success" {
     let r = half(10)?.to_long()
-    expect(r == Ok(5L), "navigated")
+    let five: Result<Long, Str> = Ok(5L)
+    expect(r == five, "navigated")
     let e = half(9)?.to_long()
     expect(e is Err, "the failure passes through")
 }

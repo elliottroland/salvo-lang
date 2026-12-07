@@ -260,7 +260,7 @@ a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 Only a read-only borrow reads through to the arms this way. A writable
 projection of a union (what `get` gives over a list of a union declared with `Mut` arms) cannot
 be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
-and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v ::= -Ok`)
+and `when` refuses it: for `Valid (A | B)`, drop the claim first (`v ::= -Valid`)
 and match the `A | B` it leaves.
 
 ### Without a subject
@@ -896,7 +896,7 @@ return read() ::                    // into the declared return type
 
 The bare form is the one the next token cannot continue: a `)`, a `,`, an
 operator, the end of the line. So `f(x ::)`, `f(x ::, y)` and `let n: Int =
-read() ::` are all bare, while `x :: -Ok` and `x :: +Ok` start a list (a `-`
+read() ::` are all bare, while `x :: -Mut` and `x :: +Mut` start a list (a `-`
 or `+` always does). A `::` at the end of a line never reads the next one,
 inside brackets too. Since `::` binds loosest, nothing continues after a
 bare `::`: compare the converted value with `(x ::) == y`. The type after `::`

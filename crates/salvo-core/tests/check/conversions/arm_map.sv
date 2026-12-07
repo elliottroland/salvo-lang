@@ -93,7 +93,7 @@ type StrOrInt = Str | Int
 
 //--- one_runtime_arm_into_two
 // [type-literal] `Other Str` shares the literals' runtime arm in `"a" |
-// Other Str` but has one of its own in `"a" | Other Str | Ok Str`: a value
+// Other Str` but has one of its own in `"a" | Other Str | Valid Str`: a value
 // does not say which arm it enters.
 fn src(b: Bool) [] -> "a" | Other Str {
     if b { return "a" }
@@ -102,5 +102,7 @@ fn src(b: Bool) [] -> "a" | Other Str {
 
 fn split() [] -> None {
     //~ error[union-arm-entry:split]
-    let _u: "a" | Other Str | Ok Str = src(true)
+    let _u: "a" | Other Str | Valid Str = src(true)
 }
+
+provenance qualifier Valid<T> for T

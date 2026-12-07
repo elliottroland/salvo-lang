@@ -398,13 +398,15 @@ fn any_text<T>(x: T) [] -> Str => x { return "?" }
 fn render_row(xs: List<Int>) [] -> Str => xs { return to_str(xs, to_str = any_text) }
 fn apply(f: (xs: NonEmpty List<Int>) -> Str, xs: NonEmpty List<Int>) [] -> Str => f, xs { return f(xs) }
 fn shout(s: Str) [] -> Str => s { return "${s}!" }
-fn apply_ok(f: (s: Ok Str) -> Str, s: Ok Str) [] -> Str => f, s { return f(s) }
+provenance qualifier Valid<T> for T
+fn valid<T>(value: T) [] -> +Valid T => !value { return value }
+fn apply_ok(f: (s: Valid Str) -> Str, s: Valid Str) [] -> Str => f, s { return f(s) }
 fn main() [use] {
     use StdConsole()
     let xss = List(List(1, 2), List(3))
     println(to_str(xss, to_str = render_row))
     println(apply(render_row, List(1, 2)))
-    println(apply_ok(shout, Ok("hi")))
+    println(apply_ok(shout, valid("hi")))
 }
 //= stdout
 //= [[?, ?], [?]]

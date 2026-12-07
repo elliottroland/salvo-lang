@@ -1,10 +1,10 @@
 // [union-derive] A union instance with a free union anywhere in it (a row argument of two or
-// more members, or an arm's payload that holds one) has no `eq`, `hash`, `cmp` or `to_str` but
-// the ones its program declares for that instance: none is derived, filled in by a generic
-// function's implicit or stamped automatically. The refusal names the declaration to write,
-// `fn eq(a: Result<Int, A | B>, b: Result<Int, A | B>) -> Bool => a, b by eq@auto`, whose stamp
-// reaches the members through `over`. A row of one type keeps std's generic functions, and
-// interpolation keeps its `over *`.
+// more members, or an arm's payload that holds one) has no `eq`, `hash`, `cmp` or `to_str`: none
+// is derived, filled in by a generic function's implicit or stamped automatically, and an instance
+// of std's unions is declared nowhere. A use is written per member with `over` (`eq(a, b) over *
+// else { false }`), which the refusal names; a union of the program's own with a row may declare
+// the functions of an instance in its own file. A row of one type keeps std's generic functions,
+// and interpolation keeps its `over *`. [free-union] A plain type variable never binds a free union.
 
 //--- an_instance_with_a_free_union_has_no_derived_functions
 struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
@@ -95,9 +95,29 @@ fn mixed(n: Int) [] -> Ok Int | Eof | Bad Str {
     return Eof {}
 }
 
-//--- an_instance_of_stds_result_is_declared_in_std
+//--- an_instance_of_stds_result_declares_nothing
+// The functions of an instance of std's `Result` are not declared in a program's file (std's
+// union is no union of the file's); a use goes through `over`.
 struct A : Eq<self> by auto { n: Int }
 struct B : Eq<self> by auto { n: Int }
 
 //~ error[union-arm-home:foreign-arm]
 fn eq(a: Result<Int, A | B>, b: Result<Int, A | B>) [] -> Bool => a, b by eq@auto
+
+fn same(r: Result<Int, A | B>, s: Result<Int, A | B>) [] -> Bool => r, s {
+    return eq(r, s) over * else { false }
+}
+
+//--- a_plain_type_variable_binds_no_free_union
+struct A : Eq<self> by auto { n: Int }
+struct B : Eq<self> by auto { n: Int }
+
+fn first<T, E>(a: Result<T, E>, b: Result<T, E>) [] -> Int => a, b { return 1 }
+fn rowed<T, ...E>(a: Result<T, ...E>, b: Result<T, ...E>) [] -> Int => a, b { return 2 }
+
+fn uses(r: Result<Int, A | B>, one: Result<Int, A>) [] -> Int => r, one {
+    //~ error[call-resolve:no-overload]
+    let _a = first(r, r)
+    let _b = rowed(r, r)
+    return first(one, one)
+}

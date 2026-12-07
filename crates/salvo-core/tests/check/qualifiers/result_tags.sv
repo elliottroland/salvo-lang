@@ -2,8 +2,8 @@
 
 //--- std_supplies_the_result_tags
 // [qual-result-tags] [qual-ctor-fn] `std.core.result` supplies the result tags: a program can
-// write `Result<Int, Str>` and call `Ok`/`Err` without declaring anything,
-// and `is`/`when` narrow the arms as they do for local qualifiers.
+// write `Result<Int, Str>` and apply `Ok`/`Err` without declaring anything,
+// and `is`/`when` narrow the arms.
 fn parse_age(input: Int) -> Result<Int, Str>? {
     if input >= 0 {
         return Ok(input)

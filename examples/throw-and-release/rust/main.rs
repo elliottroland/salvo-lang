@@ -27,8 +27,6 @@ pub mod std_core_iterator;
 pub mod std_core_list;
 #[path = "std/core/nonempty.rs"]
 pub mod std_core_nonempty;
-#[path = "std/core/result.rs"]
-pub mod std_core_result;
 #[path = "std/core/string.rs"]
 pub mod std_core_string;
 #[path = "std/throw.rs"]

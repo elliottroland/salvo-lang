@@ -59,7 +59,9 @@ fn main() [use] -> None {
 //--- comptime_builds_each_arm
 struct A { n: Int, s: Str }
 struct B { m: Int }
-type Pick = A | B | Ok Str | None
+provenance qualifier Valid<T> for T
+fn Valid<T>(value: T) [] -> +Valid T => !value { return value }
+type Pick = A | B | Valid Str | None
 
 fn make() [] -> Int {
     return 7
@@ -75,7 +77,7 @@ comptime fn build(i: Int) [] -> Pick => i {
             [if arm.type.kind is Struct] {
                 return [arm.type] { [...for f in arm.type.fields] { [f]: make() } }
             }
-            [if arm.type is Ok *] {
+            [if arm.type is Valid *] {
                 return [arm.type](make())
             }
             [if arm.type is None] {
@@ -90,7 +92,7 @@ fn show(p: Pick) [] -> Str => p {
     when p {
         is A { return "A ${p.n} ${p.s}" }
         is B { return "B ${p.m}" }
-        is Ok { return "Ok ${p}" }
+        is Valid { return "Valid ${p}" }
         is None { return "None" }
     }
 }
@@ -104,7 +106,7 @@ fn main() [use] -> None {
 //= stdout
 //= A 7 s
 //= B 7
-//= Ok s
+//= Valid s
 //= None
 
 // [comptime-literals] A literal union's members walked in comptime: listed

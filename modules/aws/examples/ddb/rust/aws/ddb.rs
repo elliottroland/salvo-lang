@@ -3,7 +3,6 @@ use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_time::Instant;
 use crate::std_core_map::Map;
-use crate::std_core_result::Ok;
 use crate::std_core_list::add_platform_;
 use crate::std_core_checked::checked;
 
@@ -1541,15 +1540,15 @@ impl FakeDdb {
 impl crate::aws_ddb::__Stateful_Ddb_ for FakeDdb {
     fn get_item(&mut self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("get_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_ddb::GetItemOutput>(crate::aws_ddb::GetItemOutput { item: None, consumed_capacity: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::GetItemOutput { item: None, consumed_capacity: None })));
     }
     fn put_item(&mut self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("put_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_ddb::PutItemOutput>(crate::aws_ddb::PutItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::PutItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
     }
     fn delete_item(&mut self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_ddb::DeleteItemOutput>(crate::aws_ddb::DeleteItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::DeleteItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
     }
     fn query(&mut self, input: crate::aws_ddb::QueryInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("query"));
@@ -1557,11 +1556,11 @@ impl crate::aws_ddb::__Stateful_Ddb_ for FakeDdb {
     }
     fn create_table(&mut self, input: crate::aws_ddb::CreateTableInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("create_table"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_ddb::CreateTableOutput>(crate::aws_ddb::CreateTableOutput { table_description: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::CreateTableOutput { table_description: None })));
     }
     fn delete_table(&mut self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_table"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_ddb::DeleteTableOutput>(crate::aws_ddb::DeleteTableOutput { table_description: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::DeleteTableOutput { table_description: None })));
     }
 }
 

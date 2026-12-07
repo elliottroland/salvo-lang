@@ -4,7 +4,6 @@ use crate::std_core_list::List;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_args_lex::LongToken;
 use crate::std_core_string::Mut_Str;
-use crate::std_core_result::Ok;
 use crate::std_process::Process;
 use crate::std_args_lex::ShortToken;
 use crate::std_args_lex::WordToken;
@@ -1338,7 +1337,7 @@ pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>,
         });
         if matches!(checked, crate::unions::Union2::U1(_)) {
             let mut checked__3_ = match checked { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U1(crate::std_core_result::Ok::<V>(checked__3_));
+            return crate::unions::Union2::U1(checked__3_);
         } else if matches!(checked, crate::unions::Union2::U2(_)) {
             let mut checked__4_ = match checked { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             let mut e: crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested> = checked__4_;

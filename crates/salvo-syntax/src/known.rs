@@ -45,17 +45,8 @@ pub const THROW_EFFECT: &str = "Throw";
 
 // ===== std.core.result =====
 
-/// The success provenance qualifier.
-pub const OK_QUALIFIER: &str = "Ok";
-
 /// [result-type] [throw-try] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
 pub const RESULT_TYPE: &str = "Result";
-
-/// [result-bridge] Whether `name` is a provenance qualifier that is also a tag of std's
-/// `Result`: a value carrying the claim enters the arm of the same tag.
-pub fn is_result_bridge_name(name: &str) -> bool {
-    name == OK_QUALIFIER
-}
 
 /// [union-derive] The functions std derives for a declared type (`by auto`), which a union
 /// instance holding a free union has only where its program declares them.
@@ -203,7 +194,6 @@ const fn func(module: &'static str, name: &'static str) -> Known {
 /// Every compiler-known declaration.
 pub const ALL: &[Known] = &[
     ty("std.throw", THROW_EFFECT),
-    ty("std.core.result", OK_QUALIFIER),
     ty("std.core.option", OPTION_TYPE),
     ty("std.test", FAILURE_STRUCT),
     ty("std.core.iterator", EMITTED_QUALIFIER),

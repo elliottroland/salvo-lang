@@ -121,8 +121,8 @@ fn f(n: Number) [] -> Int | Long => !n {
     return same<Int | Long>(n)
 }
 
-//--- the_span_spread_is_retired
-//~ error[union-generic:spread-retired]
+//--- a_spread_is_no_union_arm
+//~ error[union-row:spread-position]
 fn detach<T>(v: ...T | Str) [] -> Int { return 1 }
 
 //--- a_generic_binds_a_one_arm_subset_itself

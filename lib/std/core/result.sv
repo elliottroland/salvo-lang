@@ -56,8 +56,7 @@
 //
 // **The constructors.** `Ok x` and `Err e` apply the tags where the type is
 // known (a return, an annotated `let`, a branch of one); `Ok(x)` and
-// `Err(e)` are the same application. [Ok] makes a value claimed `Ok`, which
-// enters the `Ok` arm wherever a `Result` is expected.
+// `Err(e)` are the same application.
 //
 // **Every error, not the first.** A result stops at its first failure, and so
 // does `throw`. When a user should see every problem at once (each bad flag,
@@ -92,36 +91,6 @@
 // returned from each, see [std.throw].
 // @compilerrules [result-type, qual-result-tags, mod-used-only]
 
-// The success claim: `Ok T` is a `T` that a function answered as its
-// successful result, made by [Ok]. A value carrying it enters the
-// `Ok` arm of a [Result]; on a set of claims that is no `Result` it tells
-// the arm apart.
-// @compilerrules [qual-constructive, qual-ctor-same-file, qual-erasure]
-// @compilerknown
-export provenance qualifier Ok<T> for T
-
-// Tags a value as the success arm of a result union: `Ok(value)` reads as
-// "the `Ok` arm of this value".
-//
-// The value is moved into the result. It may be linear (a value that must be
-// used exactly once): its obligation travels with it.
-//
-// ```
-// fn half(n: Int) [] -> Result<Int, Str> => n {
-//     if n % 2 != 0 {
-//         return Err("odd: ${n}")
-//     }
-//     return Ok(n / 2)
-// }
-// ```
-// @compilerrules [fn-type-named, qual-ctor-same-file, qual-ctor-fn, linear-generics]
-export fn Ok<T canbe linear>(value: T) [] -> +Ok T => !value {
-    // A type-named function whose name is a provenance qualifier (no base
-    // type) carries only the tag, and is a constructor subject to the
-    // same-file rule.
-    return value
-}
-
 // The result of a function that can fail: `Ok T` on success, or `Err E` for
 // each type `E` of the row on failure.
 //
@@ -145,7 +114,7 @@ export fn Ok<T canbe linear>(value: T) [] -> +Ok T => !value {
 //     return half(h)
 // }
 // ```
-// @compilerrules [result-type, result-bridge]
+// @compilerrules [result-type]
 export type Result<T canbe linear, ...E> = Ok T | ?Err ...E
 
 // Whether two results hold the same arm and equal payloads.

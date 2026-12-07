@@ -159,8 +159,8 @@ fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
         }
         // The element is a borrow [copy-opt-in]; wrapping it in a result
         // stores it, so the copy is explicit.
-        //~ emits: salvo.Union2.U1<salvo.Union2<String, String>, salvo.std.core.iterator.Finished>(salvo.Union2.U1<String, String>(
-        return emitted(Ok(copy(line)))
+        let good: Result<Str, Str> = Ok(copy(line))
+        return emitted(good)
     }
     return finished()
 }

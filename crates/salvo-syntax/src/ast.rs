@@ -2542,7 +2542,7 @@ pub enum Expr {
         head: Span,
         span: Span,
     },
-    /// [qual-retype] `expr :: -Ok`, `expr :: NonEmpty List` — the value of
+    /// [qual-retype] `expr :: -Mut`, `expr :: NonEmpty List` — the value of
     /// `expr` with qualifiers dropped (user decision 2026-10-30, replacing
     /// the lift `x is ^Q`). Never adds one, never tests anything: the runtime work
     /// is `is`'s.

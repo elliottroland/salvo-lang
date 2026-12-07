@@ -974,15 +974,15 @@ class FakeDdb : Ddb, DdbCalls {
     var recorded: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     override fun getItem(input: GetItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "get_item")
-        reply.send(salvo.Union2.U1<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(GetItemOutput(item = null, consumedCapacity = null))))
+        reply.send(salvo.Union2.U1<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(GetItemOutput(item = null, consumedCapacity = null)))
     }
     override fun putItem(input: PutItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "put_item")
-        reply.send(salvo.Union2.U1<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        reply.send(salvo.Union2.U1<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
     }
     override fun deleteItem(input: DeleteItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_item")
-        reply.send(salvo.Union2.U1<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        reply.send(salvo.Union2.U1<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
     }
     override fun query(input: QueryInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "query")
@@ -990,11 +990,11 @@ class FakeDdb : Ddb, DdbCalls {
     }
     override fun createTable(input: CreateTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "create_table")
-        reply.send(salvo.Union2.U1<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(CreateTableOutput(tableDescription = null))))
+        reply.send(salvo.Union2.U1<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(CreateTableOutput(tableDescription = null)))
     }
     override fun deleteTable(input: DeleteTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_table")
-        reply.send(salvo.Union2.U1<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(DeleteTableOutput(tableDescription = null))))
+        reply.send(salvo.Union2.U1<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(DeleteTableOutput(tableDescription = null)))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

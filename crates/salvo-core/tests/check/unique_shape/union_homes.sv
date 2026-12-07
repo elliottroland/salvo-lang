@@ -1,6 +1,6 @@
 // [union-arm-home] An operator on a union is declared only in a file that
 // defines every arm: an arm's base type's file, or, for an arm built from
-// type variables (`Ok T`, `Ok List<T>`), its qualifier's. `None` neither
+// type variables (`Valid T`, `Valid List<T>`), its qualifier's. `None` neither
 // gives nor denies a home; a bare type variable arm has none, nor does an arm
 // whose qualifiers are declared in several files. [union-nominal] A named
 // union of plain arms is a type of its own and its file is its home, whatever
@@ -55,7 +55,12 @@ export type Pair = Json | Str
 export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
 
 //--- refused_where_an_arm_is_another_files
+// FILE: claims.sv
+export provenance qualifier Valid<T> for T
+
 // FILE: json.sv
+import claims
+
 export namespace Json {
     export struct Number { value: Int }
     export struct ParseError { at: Int }
@@ -80,10 +85,10 @@ export type HashedKey = Json | Str : Hashed<self> by auto
 export type Plain = Json | Str
 export fn eq(a: Plain, b: Plain) [] -> Bool => a, b by auto
 // Through aliases: an alias of one type is that type (`Id<Str>` is `Str`),
-// a qualified alias is its qualifier's (`Okish<V>` is `Ok V`, `std.core.result`'s),
+// a qualified alias is its qualifier's (`Okish<V>` is `Valid V`, `claims`'),
 // and an argument of a concrete type is that type's (`Twice<Str>` holds
 // `Good Str`, `std.core.string`'s).
-export type Okish<T> = Ok T
+export type Okish<T> = Valid T
 //~ error[union-arm-home:foreign-arm]
 export fn to_str<V>(a: Okish<V> | Nul) [] -> Str => a { return "o" }
 export type Wrapped<T> = Good T | Nul
@@ -103,18 +108,18 @@ export fn to_str(g: G<Str>) [] -> Str => g { return "g" }
 //~ error[union-decl:untagged-variable]
 //~ error[union-arm-home:by-clause]
 export type Opt<T> = T | Nul : Eq<self> by auto
-// `Ok T` is `std.core.result`'s.
+// `Valid T` is `claims`'.
 //~ error[union-arm-home:foreign-arm]
-export fn to_str<T>(a: Good T | Ok T) [] -> Str => a { return "m" }
+export fn to_str<T>(a: Good T | Valid T) [] -> Str => a { return "m" }
 // A bare type variable arm has no home.
 //~ error[union-set:untagged-variable]
 //~ error[union-set:untagged-variable]
 //~ error[union-arm-home:no-home]
 export fn cmp<T>(a: T | Nul, b: T | Nul) [] -> Int => a, b { return 0 }
 // Nor has an arm whose qualifiers are declared in two files (`Good` here,
-// `Ok` in `std.core.result`), or only the language's own (`Mut`).
+// `Valid` in `claims`), or only the language's own (`Mut`).
 //~ error[union-arm-home:no-home]
-export fn cmp<T>(a: Good Ok T | Nul, b: Good Ok T | Nul) [] -> Int => a, b { return 0 }
+export fn cmp<T>(a: Good Valid T | Nul, b: Good Valid T | Nul) [] -> Int => a, b { return 0 }
 //~ error[union-arm-home:no-home]
 export fn to_str<T>(a: Mut T | Nul) [] -> Str => a { return "m" }
 

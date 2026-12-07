@@ -261,7 +261,7 @@ fun fromFound__Found_ResultToolNonEmptyListArgError_(found: salvo.std.args.Found
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<Tool, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<Tool, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(Tool(verbose = salvo.std.args.eval(fun(): Boolean {
+    return salvo.Union2.U1<Tool, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(Tool(verbose = salvo.std.args.eval(fun(): Boolean {
         return salvo.std.args.given(found, "verbose")
     }), command = salvo.std.args.eval(fun(): salvo.Union2<Serve, Fetch>? {
         val s: salvo.std.args.Spec = salvo.main.argSpec__SpecServe_()
@@ -273,7 +273,7 @@ fun fromFound__Found_ResultToolNonEmptyListArgError_(found: salvo.std.args.Found
             return salvo.Union2.U2<Serve, Fetch>(salvo.std.args.built(salvo.std.args.parseNamed(found.rest, found.path, ::argSpec__SpecFetch_, ::fromFound__Found_ResultFetchNonEmptyListArgError_)))
         }
         return null
-    }))))
+    })))
 }
 
 fun argSpec__SpecServe_(): salvo.std.args.Spec {
@@ -382,7 +382,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<Serve, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<Serve, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(Serve(net = salvo.std.args.eval(fun(): Net {
+    return salvo.Union2.U1<Serve, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(Serve(net = salvo.std.args.eval(fun(): Net {
         return salvo.std.args.built(salvo.main.fromFound__Found_ResultNetNonEmptyListArgError_(found))
     }), port = salvo.std.args.eval(fun(): Int {
         return salvo.std.args.readValue(found, "port", kotlin.run {
@@ -421,7 +421,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
             return all
         }
         return throw AssertionError(("salvo: " + ("`files` was checked as required") + " at main:49:16"))
-    }))))
+    })))
 }
 
 fun argSpec__SpecNet_(): salvo.std.args.Spec {
@@ -486,7 +486,7 @@ fun fromFound__Found_ResultNetNonEmptyListArgError_(found: salvo.std.args.Found)
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<Net, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<Net, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(Net(host = salvo.std.args.eval(fun(): String {
+    return salvo.Union2.U1<Net, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(Net(host = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "host", "127.0.0.1", fun(v: String): String? {
             return (if (true) {
                 v
@@ -496,7 +496,7 @@ fun fromFound__Found_ResultNetNonEmptyListArgError_(found: salvo.std.args.Found)
         }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
     }), workers = salvo.std.args.eval(fun(): Int? {
         return salvo.std.args.readOptional(found, "workers", { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
-    }))))
+    })))
 }
 
 fun argSpec__SpecTls_(): salvo.std.args.Spec {
@@ -560,7 +560,7 @@ fun fromFound__Found_ResultTlsNonEmptyListArgError_(found: salvo.std.args.Found)
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<Tls, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<Tls, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(Tls(cert = salvo.std.args.eval(fun(): String {
+    return salvo.Union2.U1<Tls, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(Tls(cert = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "cert", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -576,7 +576,7 @@ fun fromFound__Found_ResultTlsNonEmptyListArgError_(found: salvo.std.args.Found)
                 null
             })
         }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
-    }))))
+    })))
 }
 
 fun argSpec__SpecFetch_(): salvo.std.args.Spec {
@@ -659,7 +659,7 @@ fun fromFound__Found_ResultFetchNonEmptyListArgError_(found: salvo.std.args.Foun
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<Fetch, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<Fetch, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(Fetch(source = salvo.std.args.eval(fun(): salvo.Union3<FromUrl, FromFile, FromStdin> {
+    return salvo.Union2.U1<Fetch, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(Fetch(source = salvo.std.args.eval(fun(): salvo.Union3<FromUrl, FromFile, FromStdin> {
         val s: salvo.std.args.Spec = salvo.main.argSpec__SpecFromUrl_()
         if (salvo.std.args.anyGiven(found, s)) {
             return salvo.Union3.U1<FromUrl, FromFile, FromStdin>(salvo.std.args.built(salvo.main.fromFound__Found_ResultFromUrlNonEmptyListArgError_(found)))
@@ -682,7 +682,7 @@ fun fromFound__Found_ResultFetchNonEmptyListArgError_(found: salvo.std.args.Foun
             return all
         }
         return throw AssertionError(("salvo: " + ("`header` was checked as required") + " at main:75:5"))
-    }))))
+    })))
 }
 
 fun argSpec__SpecFromUrl_(): salvo.std.args.Spec {
@@ -748,7 +748,7 @@ fun fromFound__Found_ResultFromUrlNonEmptyListArgError_(found: salvo.std.args.Fo
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<FromUrl, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<FromUrl, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(FromUrl(url = salvo.std.args.eval(fun(): String {
+    return salvo.Union2.U1<FromUrl, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(FromUrl(url = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "url", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -764,7 +764,7 @@ fun fromFound__Found_ResultFromUrlNonEmptyListArgError_(found: salvo.std.args.Fo
                 null
             })
         }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
-    }))))
+    })))
 }
 
 fun argSpec__SpecFromFile_(): salvo.std.args.Spec {
@@ -807,7 +807,7 @@ fun fromFound__Found_ResultFromFileNonEmptyListArgError_(found: salvo.std.args.F
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<FromFile, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<FromFile, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(FromFile(file = salvo.std.args.eval(fun(): String {
+    return salvo.Union2.U1<FromFile, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(FromFile(file = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "file", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -815,7 +815,7 @@ fun fromFound__Found_ResultFromFileNonEmptyListArgError_(found: salvo.std.args.F
                 null
             })
         }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
-    }))))
+    })))
 }
 
 fun argSpec__SpecFromStdin_(): salvo.std.args.Spec {
@@ -837,6 +837,6 @@ fun fromFound__Found_ResultFromStdinNonEmptyListArgError_(found: salvo.std.args.
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.Union2.U2<FromStdin, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(errors)
     }
-    return salvo.Union2.U1<FromStdin, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(salvo.std.core.result.Ok(FromStdin()))
+    return salvo.Union2.U1<FromStdin, List<salvo.Union11<salvo.std.args.UnknownOption, salvo.std.args.MissingValue, salvo.std.args.Missing, salvo.std.args.Invalid, salvo.std.args.Unexpected, salvo.std.args.Repeated, salvo.std.args.Requires, salvo.std.args.Conflict, salvo.std.args.MissingOne, salvo.std.args.UnknownCommand, salvo.std.args.HelpRequested>>>(FromStdin())
 }
 

@@ -26,10 +26,13 @@ fn lifts_at_a_let_and_an_assignment() [] -> None {
 
 //--- a_tag_over_the_same_tag
 // [qual-arm-infer] A provenance qualifier is a flat sorted list:
-// `Ok(Ok(1))` is an `Ok Int`.
+// `valid(valid(1))` is a `Valid Int`.
+provenance qualifier Valid<T> for T
+fn valid<T>(value: T) [] -> +Valid T => !value { return value }
+
 fn nested() [] -> None {
-    let _o = Ok(Ok(1))
-    //~ type[Ok Int]
+    let _o = valid(valid(1))
+    //~ type[Valid Int]
     type?(_o)
 }
 

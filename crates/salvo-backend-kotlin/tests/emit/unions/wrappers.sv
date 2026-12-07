@@ -23,9 +23,8 @@ type Precise = Yes Str | NoStr Str | NoBool Bool
 
 fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        // Wrap at return boundaries, positional arm identity (the
-        // constructor call is wrapped into the union arm).
-        //~ emits: return salvo.Union2.U1<Int, String>(salvo.std.core.result.Ok(input))
+        // Wrap at return boundaries, positional arm identity.
+        //~ emits: return salvo.Union2.U1<Int, String>(input)
         return Ok(input)
     }
     //~ emits: return salvo.Union2.U2<Int, String>("negative age")
@@ -105,7 +104,7 @@ export fn describe(v: Result<Str, Str>) -> Str {
 export fn main() [use] -> None {
     use StdConsole
     // Positional arm identity: Ok -> first arm, Err -> second arm.
-    //~ emits: describe(salvo.Union2.U1<String, String>(salvo.std.core.result.Ok("x")))
+    //~ emits: describe(salvo.Union2.U1<String, String>("x"))
     println(describe(Ok("x")))
     //~ emits: describe(salvo.Union2.U2<String, String>("y"))
     println(describe(Err("y")))

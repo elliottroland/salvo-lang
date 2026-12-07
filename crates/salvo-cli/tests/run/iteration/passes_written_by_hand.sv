@@ -19,7 +19,8 @@ fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
             return emitted(bad)
         }
-        return emitted(Ok(copy(line)))
+        let good: Result<Str, Str> = Ok(copy(line))
+        return emitted(good)
     }
     return finished()
 }

@@ -170,7 +170,7 @@ pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
 /// instance holding a free union: the program declares it for the instance. The refusal keeps
 /// its own id [diag-id].
 pub fn union_derive_free_union_hint(name: &str, ty: &dyn std::fmt::Display, example: &str) -> String {
-    format!(" — `{ty}` holds a free union, so no `{name}` is derived or filled in for it: declare one for this instance, `{example}`")
+    format!(" — `{ty}` holds a free union, so no `{name}` is derived or filled in for it: call `{name}` per member with `over` (`{example}`)")
 }
 
 /// [free-widen] [union-convert] What a refused call adds when an argument is a union a
@@ -5565,11 +5565,11 @@ messages! {
          deduction clause may claim, never a value";
     /// A re-typing naming no qualifier.
     qual_retype_missing_qualifiers = "qual-retype:missing-qualifiers" () =>
-        "a re-typing names the qualifiers to drop (`x :: -Ok`) or the ones to keep (`x :: \
+        "a re-typing names the qualifiers to drop (`x :: -Mut`) or the ones to keep (`x :: \
          NonEmpty`, `x :: List`)";
     /// `None` or `Never` in a re-typing.
     qual_retype_none_or_never = "qual-retype:none-or-never" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` has no meaning in a re-typing: name the qualifiers to drop (`-Ok -Mut`), or \
+        "`{name}` has no meaning in a re-typing: name the qualifiers to drop (`-Mut -NonEmpty`), or \
          write the value's base type to drop them all (`x ::= List`)"
     );
     /// A re-typing mixing `-` names with kept ones.
@@ -5686,10 +5686,10 @@ messages! {
     );
     /// [union-derive] `eq`, `hash`, `cmp` or `to_str` on a union instance with a free union in it,
     /// which the program has not declared for that instance.
-    union_derive_free_union = "union-derive:free-union" (name: &str, ty: &dyn std::fmt::Display, example: &str) => format!(
-        "`{ty}` holds a free union, so it has no `{name}` of its own: no function is derived or \
-         filled in for it; declare one for this instance, `{example}`, whose stamp reaches the \
-         free union's members through `over`"
+    union_derive_free_union = "union-derive:free-union" (name: &str, ty: &dyn std::fmt::Display, over: &str, declare: &Option<String>) => format!(
+        "`{ty}` holds a free union, so it has no `{name}`: no function is derived or filled in for it; \
+         call `{name}` per member with `over` (`{over}`){}",
+        declare.as_ref().map(|d| format!(", or, since the union is this program's, declare one for this instance (`{d}`)")).unwrap_or_default()
     );
     /// [union-derive] A `by` clause on a union with a row parameter.
     union_derive_row_clause = "union-derive:row-clause" (union: &str, row: &str, by: &str) => format!(
@@ -5791,6 +5791,18 @@ messages! {
     union_row_argument = "union-row:argument" (name: &str) => format!(
         "`...E` is a row argument, and `{name}` takes none there: a row is the last parameter of a union declared with one (`Result<T, ...E>`)"
     );
+    /// [union-row] `...E` written where no row goes.
+    union_row_spread_position = "union-row:spread-position" (written: &str) => format!(
+        "`{written}` passes a row on, which goes only where a row is taken: a union's row argument \
+         (`Result<T, {written}>`), a tag's payload in a union declaration (`Err {written}`), a `Throw` \
+         entry (`Throw<{written}>`) or a function parameter's type (`x: {written}`), for a row \
+         parameter declared `{written}` there"
+    );
+    /// [union-row] A read of a parameter typed `...E` other than handing it on.
+    union_row_value_use = "union-row:value-use" (name: &str, row: &str) => format!(
+        "`{name}` holds one member of the row `...{row}`, which this function knows nothing of: it can \
+         only hand it on, as a tag's payload (`Err {name}`), to `throw({name})`, or to a parameter typed `...{row}`"
+    );
     /// [union-row] A row parameter written as a type of its own (`x: E`).
     union_row_bare = "union-row:bare" (name: &str) => format!(
         "`{name}` is a row, a set of types and no type of a value: write `...{name}` where the row is passed on (`Result<T, ...{name}>`, `Err ...{name}`)"
@@ -5828,17 +5840,6 @@ messages! {
     /// [literal-qualified] `Method."GET"`, until literal unions are named.
     literal_qualified_not_yet = "literal-qualified:not-yet" (written: &str) => format!(
         "`{written}`, a literal named through its union, is not supported yet"
-    );
-    /// [result-bridge] A value of std's `Result` (or a one-arm subset of it) where a legacy
-    /// provenance set or a lone provenance claim (`Ok Int`) is expected.
-    result_bridge_into_legacy = "result-bridge:into-legacy" (value: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "a `{value}` is a value of `Result`, and `{expected}` names `Ok` as a claim: \
-         write the `Result` type instead (`Result<..>`, or `Result.Ok T` for its one arm), or drop the annotation"
-    );
-    /// [result-bridge] A claim operation (`:: -Ok`, `:: Ok`) on a value whose `Ok` is a tag of `Result`.
-    result_bridge_claim_op = "result-bridge:claim-op" (tag: &str, value: &dyn std::fmt::Display) => format!(
-        "`{tag}` is a tag of `{value}`, not a claim, so it cannot be dropped or kept: \
-         narrow with `is {tag}` (the one-arm subset reads as its payload) or take the payload with `?:`"
     );
     /// [union-tag-apply] A tag of a generic union applied where nothing fixes
     /// the union's other arguments (`let r = Ok 3`).
@@ -6547,10 +6548,6 @@ messages! {
     );
 
     // [union-generic]
-    /// A `...T` span spread, the retired way to bind a type parameter to several arms of an argument.
-    union_generic_spread_retired = "union-generic:spread-retired" () =>
-        "the `...T` span spread is retired: a type parameter binds the subset of arms its arguments \
-         hold, so write `T` (a row's `...E` is not built yet)";
     /// A union parameter arm other than a bare type variable that fits several
     /// of the argument's arms, or two that fit one: `name` the callee, `arms`
     /// the parameter's arms (several: `both`), `fits` the argument's.

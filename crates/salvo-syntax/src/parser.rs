@@ -5975,8 +5975,8 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 let expr = self.parse_expr()?;
-                // [qual-retype] `place ::= -Ok`, kept as written
-                // [syntax-lowered]: it is `place = place :: -Ok`.
+                // [qual-retype] `place ::= -Mut`, kept as written
+                // [syntax-lowered]: it is `place = place :: -Mut`.
                 if self.at(&TokenKind::ColonColonEq) && self.same_line() {
                     let op = self.bump().span;
                     let retype = self.parse_retype(op)?;
@@ -6864,8 +6864,8 @@ impl<'s> Parser<'s> {
         if self.at_over_clause(&e) {
             return self.parse_over(e);
         }
-        // [qual-retype] `e :: -Ok`, `e :: NonEmpty List`: the loosest-binding
-        // postfix, so `(x :: -Ok) is Int` needs its parentheses.
+        // [qual-retype] `e :: -Mut`, `e :: NonEmpty List`: the loosest-binding
+        // postfix, so `(x :: -Mut) is Int` needs its parentheses.
         if self.at(&TokenKind::ColonColon) && self.same_line() {
             let op = self.bump().span;
             let retype = self.parse_retype(op)?;

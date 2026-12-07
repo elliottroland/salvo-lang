@@ -1,7 +1,6 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_core_iterator::Finished;
-use crate::std_core_result::Ok;
 use crate::std_core_bytes::add_platform_;
 use crate::std_core_checked::checked;
 use crate::std_core_bytes::clear_platform_;
@@ -303,7 +302,7 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
         let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__OutStream_(to);
         if matches!(closed, crate::unions::Union2::U1(_)) {
             let mut closed__4_ = match &closed { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>(done, crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(moved)));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>(done, crate::unions::Union2::U1(moved));
         } else if matches!(closed, crate::unions::Union2::U2(_)) {
             let mut closed__5_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::scheduler::salvo_reply_wire::<crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>(done, crate::unions::Union2::U2(closed__5_));
@@ -406,7 +405,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
             reading = false;
         };
     }
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(total));
+    return crate::unions::Union2::U1(total);
 }
 
 pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, w: &crate::std_stream::OutStream) -> crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
@@ -431,7 +430,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
             total = i64::wrapping_add(total, streams_.write_bytes(w, &buf));
         };
     }
-    return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(total));
+    return crate::unions::Union2::U1(total);
 }
 
 pub fn write_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: i32) -> i64 {
@@ -452,7 +451,7 @@ pub fn read_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::In
     let mut r: crate::unions::Union3<i64, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::read_fixed(streams_, s, 4i32);
     return if matches!(r, crate::unions::Union3::U1(_)) {
         let mut r__1_ = match &r { crate::unions::Union3::U1(__v_) => *__v_, _ => unreachable!() };
-        return crate::unions::Union3::U1(crate::std_core_result::Ok::<i32>(((r__1_) as i32)));
+        return crate::unions::Union3::U1(((r__1_) as i32));
     } else if matches!(r, crate::unions::Union3::U2(_)) {
         let mut r__2_ = match &r { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
         return crate::unions::Union3::U2(crate::std_stream::End {});
@@ -496,7 +495,7 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
         return crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") })));
     };
     let mut v__6_ = v.unwrap();
-    return crate::unions::Union3::U1(crate::std_core_result::Ok::<T>(v__6_));
+    return crate::unions::Union3::U1(v__6_);
 }
 
 pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
@@ -579,5 +578,5 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
         }) as i32)) as i64));
         i = i32::wrapping_add(i, 1i32);
     }
-    return crate::unions::Union3::U1(crate::std_core_result::Ok::<i64>(v));
+    return crate::unions::Union3::U1(v);
 }

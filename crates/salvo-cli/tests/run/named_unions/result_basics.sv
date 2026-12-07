@@ -1,5 +1,5 @@
-// [result-type] [result-bridge] std's `Result` on both backends: a written `Ok Int | Err Str` is
-// `Result<Int, Str>`, the old constructors (`return Ok(n / 2)`) lift into the arm of their tag,
+// [result-type] std's `Result` on both backends: a written `Ok Int | Err Str` is
+// `Result<Int, Str>`, a tag applied (`return Ok(n / 2)`) builds the arm of its tag,
 // `?:` takes the marked `Err` arm, `is Ok` narrows to the arm, which reads as its payload,
 // and the interpolation and `==` read the arms.
 

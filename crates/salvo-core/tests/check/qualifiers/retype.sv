@@ -4,8 +4,8 @@
 // A re-typing only drops qualifiers, and tests nothing: the runtime work is
 // `is`'s. Its list is the deduction clause's [deduce-syntax] — `-A -B` drops
 // those, `A B` keeps only those, optionally ending in the value's own base
-// type — less `+Q`, `None` and `Never`. `Ok`, `Err`, `ok` and `err` are std's
-// [qual-result-tags].
+// type — less `+Q`, `None` and `Never`. `Ok` and `Err` are `Result`'s tags,
+// no qualifiers [qual-result-tags].
 
 //--- what_a_re_typing_drops
 struct Person canbe Mut {
@@ -145,9 +145,9 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
 
 // [qual-retype] A re-typing that would merge two arms changes the value's
 // runtime shape: refused.
-fn merged(o: Ok Surname Person | Ok Person) [] -> None => o {
+fn merged(o: Good Surname Person | Good Person) [] -> None => o {
     //~ error[qual-retype:arms-merge]
-    let _m = o :: Ok
+    let _m = o :: Good
 }
 
 //--- a_plus_is_a_parse_error

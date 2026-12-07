@@ -598,8 +598,8 @@ let p = (person, check_surname(person))
 ```
 
 A qualifier *can* apply to an explicitly parenthesized union group, which is
-how a qualifier nests over others: `Ok (Ok Str | Err Int)` is an `Ok` whose
-payload is itself an `Ok Str` or an `Err Int`. Such types are legal but rarely
+how a qualifier nests over others: `Good (Good Str | Bad Int)` is a `Good` whose
+payload is itself a `Good Str` or a `Bad Int`. Such types are legal but rarely
 what you want.
 
 ## Arguments and spacing
@@ -612,8 +612,8 @@ call's do; the type the qualifier applies to comes after a space. The
 space is what tells the two apart:
 
 ```salvo
-// `Ok` over the tuple type `(1, 2)`: a space, then the qualified type.
-fn pair(p: Ok (1, 2)) -> None {
+// `Good` over the tuple type `(1, 2)`: a space, then the qualified type.
+fn pair(p: Good (1, 2)) -> None {
 }
 
 // `InRange` given `0` and `100`, qualifying `Int`.
@@ -790,16 +790,14 @@ both:
 
 * **Authority**: `Authenticated Request`, an environment id. The value came
   through a checkpoint, and holding the tag *is* the proof.
-* **Protocol role**: `Ok` and `Emitted` are provenance
-  qualifiers. `Ok(x)` is where an `Ok` comes from, and nothing in an `Int`'s
-  bits could ever say which arm it is. (`Ok` and `Err` are also the tags of
-  std's [`Result`](../../lib/std/core/result.sv#type-result): there they name
-  its arms, and a value claimed `Ok` enters the `Ok` arm; on a union that is no
-  `Result`, `Ok` is the claim. `Err` is only a tag: no
-  qualifier answers to it.) That classification is what
-  you would want anyway: an `Ok Mut List<T>` stays `Ok` through an `add`
-  (mutating the payload cannot change which arm it came in), and a tag stacks
-  with any content claim: `Ok NonEmpty List<T>`.
+* **Protocol role**: `Emitted` is a provenance qualifier, and so are a
+  program's own `Good` and `Bad` above. `good(x)` is where a `Good` comes
+  from, and nothing in an `Int`'s bits could ever say which arm it is. (std's
+  [`Result`](../../lib/std/core/result.sv#type-result) tells its arms apart
+  by tags instead, `Ok` and `Err`, which no qualifier answers to.) That
+  classification is what you would want anyway: a `Good Mut List<T>` stays
+  `Good` through an `add` (mutating the payload cannot change which arm it
+  came in), and a tag stacks with any content claim: `Good NonEmpty List<T>`.
 
 What separates a provenance claim from a mint-only state claim is
 content-dependence, not the lack of a `qualifies`. `Sorted` is also mint-only,

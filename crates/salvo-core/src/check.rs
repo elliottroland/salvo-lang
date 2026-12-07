@@ -1164,8 +1164,6 @@ pub const THROW_EFFECT: &str = salvo_syntax::known::THROW_EFFECT;
 /// emitters name the generated machine identically, which is how a mint at an
 /// argument and a `for` over the same origin agree.
 pub const ORIGIN_PASS_PREFIX: &str = "__Pass_";
-/// The success claim of `std.core.result` [result-bridge].
-pub const OK_QUALIFIER: &str = salvo_syntax::known::OK_QUALIFIER;
 /// [actor-spawn-expr] The handle a `spawn` produces, from `std.core.actor`:
 /// known by name to the compiler because its type argument is an **effect**,
 /// which is the one sanctioned exception to [effect-not-data] (user decision
@@ -4987,9 +4985,9 @@ struct Checker<'p, 'r> {
     /// [option-arms] The text of a written set with `None` without its `None`, while that set
     /// is looked up (`A | B` of `A | B | None`): what a diagnostic about the lookup names.
     set_without_none: Option<String>,
-    /// [result-bridge] Set while a written set that a declared union holds, or the body of a
-    /// union that declares tags, is lowered: a provenance qualifier's name (`Ok`)
-    /// leading an arm there is that union's tag. Off, the name is the claim.
+    /// [union-tag-scope] Set while a written set that a declared union holds, or the body of a
+    /// union that declares tags, is lowered: a provenance qualifier's name that is also a
+    /// declared tag, leading an arm there, is that union's tag. Off, the name is the claim.
     provenance_tags: bool,
     /// [union-subset] The arm of a written set being lowered: `Number.Int` there is the arm
     /// type the set is looked up by, no subset of its own.
@@ -6161,6 +6159,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_task = (body && f.is_send).then(|| self.name_key(f.name.span).decl);
         let saved_owner = std::mem::replace(&mut self.actor_owner, self.own_task);
         self.check_fn(f, &[], &[]);
+        if body {
+            self.check_row_value_uses(f);
+        }
         self.actor_owner = saved_owner;
         self.flush_copy_warnings();
         self.scope = saved_scope;
@@ -6173,6 +6174,82 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_discharges.clear();
         self.own_written.clear();
         self.own_contract = None;
+    }
+
+    /// [union-row] A parameter typed with the fn's own row (`x: ...E`) holds one member's value,
+    /// which the body knows nothing of: it is only handed on, as a tag's payload (`Err x`), to
+    /// `throw`, or as the argument of a parameter typed `...E` of the callee's own row. Any other
+    /// read (`is`, a call, a `let`, a field) is `union-row:value-use`.
+    fn check_row_value_uses(&mut self, f: &'p FnDecl) {
+        let names: Vec<&str> = f.params.iter().filter(|p| matches!(&p.ty, ast::Type::Spread { inner, .. } if is_row_ref(inner, f.row.as_ref()))).map(|p| p.name.name.as_str()).collect();
+        let Some(body) = f.body.as_ref().filter(|_| !names.is_empty()) else { return };
+        // A read of a row value, a tag's payload that is one, and each call's argument names.
+        struct Uses<'a> {
+            names: &'a [&'a str],
+            reads: Vec<(Span, String)>,
+            tag_payloads: Vec<Span>,
+            calls: Vec<(Span, Vec<Option<Span>>)>,
+        }
+        impl salvo_syntax::visit::Visitor for Uses<'_> {
+            fn visit_expr(&mut self, e: &Expr) {
+                match e {
+                    Expr::Ident(id) if self.names.contains(&id.name.as_str()) => self.reads.push((id.span, id.name.clone())),
+                    Expr::Tag { payload, .. } => {
+                        if let Expr::Ident(id) = &**payload {
+                            self.tag_payloads.push(id.span);
+                        }
+                    }
+                    Expr::Call { callee, args, span, .. } => {
+                        // A dot call's receiver is its first argument (`x.f(a)` is `f(x, a)`).
+                        let receiver = match &**callee {
+                            Expr::Field { base, .. } => Some(&**base),
+                            _ => None,
+                        };
+                        let ident = |a: &Expr| if let Expr::Ident(id) = a { Some(id.span) } else { None };
+                        self.calls.push((*span, receiver.into_iter().chain(args.iter()).map(ident).collect()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut uses = Uses { names: &names, reads: Vec::new(), tag_payloads: Vec::new(), calls: Vec::new() };
+        salvo_syntax::visit::walk_block(&mut uses, body);
+        let mut handed: HashSet<Span> = uses.tag_payloads.iter().copied().collect();
+        for (span, args) in &uses.calls {
+            let Some(call) = self.out.calls.get(&self.key(*span)) else { continue };
+            let rows: Vec<bool> = match &call.callee {
+                Callee::Tag | Callee::Throw => vec![true; args.len()],
+                Callee::Fn { decl, .. } => match self.fn_decl_by_key(*decl) {
+                    Some(d) => d.params.iter().filter(|p| !p.implicit).map(|p| matches!(&p.ty, ast::Type::Spread { inner, .. } if is_row_ref(inner, d.row.as_ref()))).collect(),
+                    None => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            for (a, row) in args.iter().zip(rows) {
+                if let (Some(at), true) = (a, row) {
+                    handed.insert(*at);
+                }
+            }
+        }
+        let row = f.row.as_ref().map(|r| r.name.clone()).unwrap_or_default();
+        for (span, name) in uses.reads {
+            // One mistake, one diagnostic: a read inside a refused expression is that refusal's.
+            let reported = self.out.errors.iter().any(|d| d.is_error() && d.span.start <= span.start && span.end <= d.span.end && d.span.expn == span.expn);
+            if !handed.contains(&span) && !reported {
+                self.error(span, messages::union_row_value_use(&name, &row));
+            }
+        }
+    }
+
+    /// [union-derive] Whether `ty` is an instance of a union of the program's own with a row (not
+    /// std's): only there may the program declare a function for an instance holding a free union.
+    fn own_row_union(&self, ty: &Ty) -> bool {
+        let bare = ty.strip_quals();
+        let bare = bare.option_payload().unwrap_or(bare);
+        match bare.strip_quals() {
+            Ty::Subset { ceiling, .. } => !self.symbols.key_modules.get(ceiling.key.as_str()).is_some_and(|m| m.to_string() == "std" || m.to_string().starts_with("std.")),
+            _ => false,
+        }
     }
 
     /// A handler declaration, in the half `self.pass` names [decl-interface-pass]:
@@ -7340,7 +7417,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // [throw-row] A parameter typed `...M`, the effect's row: what a member of the row
                             // carries, or a free-union payload passed straight on.
                             match &p.ty {
-                                ast::Type::Spread { inner: row, .. } if e.row.as_ref().is_some_and(|r| matches!(&**row, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == r.name)) => self.validate_type(row),
+                                ast::Type::Spread { inner: row, .. } if is_row_ref(row, e.row.as_ref()) => self.validate_type(row),
                                 other => self.validate_type(other),
                             }
                         }
@@ -7622,7 +7699,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [result-bridge] Whether a declared union holds the written set `arms`: a set naming
+    /// [union-tag-scope] Whether a declared union holds the written set `arms`: a set naming
     /// `Ok` as a tag is then read as the union's, and as a claim otherwise. Several
     /// holders make it a set of tags too, which `written_subset` then reports as ambiguous
     /// [union-set]; so does an arm led by a tag no qualifier answers to (`Err`): beside it
@@ -7640,7 +7717,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         matches!(unions.locate(scope, &crate::ceiling::Writer { module }, &refs), Some(crate::ceiling::Held::By(found)) if !found.is_empty() && found[0].0.new_style)
     }
 
-    /// [result-bridge] Whether a written arm's first name is a declared tag that no qualifier
+    /// [union-tag-scope] Whether a written arm's first name is a declared tag that no qualifier
     /// in scope answers to (`Err Str`).
     fn leads_with_plain_tag(&self, arm: &ast::Type) -> bool {
         let inner = match arm {
@@ -7654,7 +7731,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         lead.is_some_and(|q| !q.name.name.contains('.') && self.symbols.union_tags.contains(q.name.name.as_str()) && self.qualifier_named(&q.name.name).is_none())
     }
 
-    /// [result-bridge] Whether a written arm's first qualifier is a provenance qualifier's name.
+    /// [union-tag-scope] Whether a written arm's first qualifier is a provenance qualifier's name.
     fn leads_with_provenance(&self, arm: &ast::Type) -> bool {
         let inner = match arm {
             ast::Type::Marked { inner, .. } => inner.as_ref(),
@@ -10341,7 +10418,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if known::DERIVED_FNS.contains(&name) {
             if let Ty::Fn { params, .. } = want {
                 if let Some(free) = params.first().filter(|p| p.holds_free_union()) {
-                    return messages::union_derive_free_union_hint(name, free, &derived_instance_example(name, free));
+                    return messages::union_derive_free_union_hint(name, free, &derived_over_example(name));
                 }
             }
         }
@@ -13646,7 +13723,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.require_full_clause(f, what);
         }
         for p in &f.params {
-            self.validate_type(&p.ty);
+            // [union-row] A parameter typed `...E`, the fn's own row: one member's value, lifted in
+            // at the call and handed on in the body (`row_value_uses`).
+            match &p.ty {
+                ast::Type::Spread { inner, .. } if is_row_ref(inner, f.row.as_ref()) => self.validate_type(inner),
+                other => self.validate_type(other),
+            }
         }
         // [implicit-param] [deduce-reapply] [fn-effects] The facts step one
         // recorded for every fn (`check_signature_facts`).
@@ -16779,7 +16861,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !self.symbols.union_tags.contains(bare) {
             return None;
         }
-        // [result-bridge] A provenance qualifier's name is its claim unless the set or body
+        // [union-tag-scope] A provenance qualifier's name is its claim unless the set or body
         // being lowered reads it as a tag.
         if bare == name && !self.provenance_tags && self.is_provenance_qual(name) {
             return None;
@@ -31505,11 +31587,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         messages::type_literal_qualified_listed_twice(&lit, &a, &b),
                     );
                 }
-                // [union-generic] A `...T` union arm is the retired span spread.
+                // [union-row] A `...T` is no arm of a written union.
                 for a in arms {
                     match a {
                         ast::Type::Spread { inner, span } => {
-                            self.error(*span, messages::union_generic_spread_retired());
+                            self.error(*span, messages::union_row_spread_position(&salvo_syntax::print::type_text(a)));
                             self.validate_type(inner);
                         }
                         other => self.validate_type(other),
@@ -31545,9 +31627,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.validate_type(inner);
             }
             ast::Type::Spread { inner, span } => {
-                // [union-generic] A `...T` outside a row position names nothing.
+                // [union-row] A `...T` outside a row position names nothing.
                 self.validate_type(inner);
-                self.error(*span, messages::union_generic_spread_retired());
+                self.error(*span, messages::union_row_spread_position(&salvo_syntax::print::type_text(ty)));
             }
             ast::Type::Fn { params, ret, .. } => {
                         for p in params {
@@ -32141,11 +32223,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `value`: one is the arm inferred, several are an ambiguity the
     /// explicit constructor resolves.
     fn provenance_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
-        // [result-bridge] A value of `Result` (an arm of one, narrowed) is no bare value: rule 3
-        // refuses it where a legacy set is expected.
-        if crate::types::reads_result_tags(value) {
-            return Vec::new();
-        }
         // If any arm accepts the value outright, this is not an inference case.
         if arms.iter().any(|arm| is_subtype(value, arm)) {
             return Vec::new();
@@ -34227,14 +34304,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let span = retype.span;
-        // [result-bridge] On a value of `Result`, `Ok` is its tag: a claim operation
-        // naming it is refused (rule 5); on a legacy value it stays a claim.
-        if crate::types::reads_result_tags(ty) {
-            if let Some(r) = retype.refs().iter().find(|r| salvo_syntax::known::is_result_bridge_name(&r.name.name)) {
-                self.error(r.span, messages::result_bridge_claim_op(&r.name.name, ty));
-                return None;
-            }
-        }
         // [qual-retype] A tag is no claim: there is nothing to drop or keep.
         if let Some(r) = retype.refs().iter().find(|r| self.names_tag(r).is_some()) {
             self.record_def_ref(r.name.span, &r.name.name);
@@ -35068,8 +35137,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         } else if Self::writable_container(ann) && widens_nested_proj(&value_ty, ann, false) {
                             let read_only = Some(without_top_mut(ann)).filter(|t| !Self::writable_container(t)).map(|t| t.to_string());
                             messages::var_local_widen_held_mut(&value_ty, &ann, &read_only, Self::named_source(value))
-                        } else if crate::types::result_into_legacy(&value_ty, ann) {
-                            messages::result_bridge_into_legacy(&value_ty, &ann)
                         } else {
                             messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &why)
                         };
@@ -37658,8 +37725,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // projection gives the projection away.
                             let msg = if vty.presents_proj() && is_subtype(&strip_all_proj(&vty), &expected) {
                                 messages::proj_consume_moved(&format!("this function answers an owned `{expected}`, and the value is a projection (`{vty}`)"))
-                            } else if crate::types::result_into_legacy(&vty, &expected) {
-                                messages::result_bridge_into_legacy(&vty, &expected)
                             } else {
                                 messages::fn_syntax_return_mismatch(&expected, &vty)
                             };
@@ -42067,10 +42132,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// diagnostics downstream (an unresolved name matches nothing, and
     /// "this check can never succeed" would only mislead).
     fn parse_check(&mut self, check: &[TypeRef], expected: Option<&Ty>) -> CheckPat {
-        // [result-bridge] On a subject of std's `Result` (or a union holding its tags) `is Ok`
-        // is a tag test; on a legacy set it stays a claim test.
+        // [union-tag-scope] On a subject of a union that declares tags, a name that is both one of
+        // its tags and a provenance qualifier is the tag; elsewhere it is the claim.
         let saved = self.provenance_tags;
-        self.provenance_tags = saved || expected.is_some_and(crate::types::reads_result_tags);
+        self.provenance_tags = saved || expected.is_some_and(crate::types::holds_declared_tags);
         let pat = self.parse_check_heads(check, expected);
         self.provenance_tags = saved;
         pat
@@ -43801,10 +43866,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
     fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
-        // [result-bridge] Reported where the value meets the position (`result-bridge:into-legacy`).
-        if crate::types::result_into_legacy(logical, expected) {
-            return;
-        }
         if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
             return;
         }
@@ -43887,15 +43948,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             if (**base).is_union_like() {
                 if expected.is_wrapper_union() {
                     let arms = expected.value_arms();
-                    // [result-bridge] `Ok(r)` of a `Result` enters the `Ok` arm whose payload is one.
-                    let bridged = arms.iter().position(|arm| matches!(arm, Ty::Tagged { tag, payload } if crate::types::result_bridge_claim(&effective, tag) && is_subtype(&crate::types::without_bridge_claim(&effective, tag), payload)));
-                    if let Some(i) = bridged {
-                        let Ty::Tagged { tag, payload } = arms[i] else { unreachable!("matched a tagged arm") };
-                        let mut steps = self.payload_steps(span, &crate::types::without_bridge_claim(&effective, tag), payload, site);
-                        steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) });
-                        self.out.converts.insert(self.key(span), Convert { steps });
-                        return;
-                    }
                     if let Some(i) = arms.iter().position(|arm| **arm == effective) {
                         self.out.converts.insert(
                             self.key(span),
@@ -44045,11 +44097,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // tag, its payload converted to the arm's payload first.
                     let mut steps: Vec<ConvertStep> = match (&effective, arms[matches[0]]) {
                         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) if ta == tb => self.payload_steps(span, pa, pb, site),
-                        // [result-bridge] A value carrying the `Ok` claim enters the arm
-                        // of the same tag as its payload (the claim is erased).
-                        (Ty::Qualified { .. }, Ty::Tagged { tag: tb, payload: pb }) if crate::types::result_bridge_claim(&effective, tb) => {
-                            self.payload_steps(span, &crate::types::without_bridge_claim(&effective, tb), pb, site)
-                        }
                         // [free-widen] A value that is one arm of an instance of the union (`_` of a
                         // `?: return _`) enters the same arm of another instance: its payload is
                         // rebuilt as the arm's payload there, `E1` into `E2`.
@@ -45758,11 +45805,6 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         // `List<Str> in _` binds `T = Str`; whether the position may take
         // the projection is the assignability check's business
         // [proj-type].)
-        // [result-bridge] A value carrying the `Ok` claim meets the `Result` arm of
-        // the same tag as its payload.
-        (Ty::Tagged { tag, payload }, Ty::Qualified { .. }) if crate::types::result_bridge_claim(arg, tag) => {
-            unify(payload, &crate::types::without_bridge_claim(arg, tag), subst)
-        }
         (_, Ty::Qualified { quals, base }) => {
             // [fn-once] D6 (user decision 2026-09-12): `once` drops on a
             // *data* type — a plain-typed holder consumes at most once
@@ -51147,6 +51189,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !assignable {
                 continue;
             }
+            // [union-row] [free-union] Only a row parameter binds a free union: a plain type
+            // variable (`E` of `fn f<T, E>(r: Result<T, E>)`) stands for one type.
+            if subst.iter().any(|(v, t)| decl.generics.iter().any(|g| g.name == *v) && decl.row.as_ref().is_none_or(|r| r.name != *v) && matches!(t.strip_quals(), Ty::Free { .. })) {
+                continue;
+            }
             // [fn-overload-rank] The slots a *variadic* parameter collected
             // are what make the arity shape matter: with everything else
             // equal, a fixed list wins.
@@ -51217,7 +51264,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // `to_str` but the one its program declares for it.
             if known::DERIVED_FNS.contains(&name) {
                 if let Some(free) = arg_tys.first().filter(|t| t.holds_free_union()) {
-                    self.error(span, messages::union_derive_free_union(&name, free, &derived_instance_example(&name, free)));
+                    let declare = self.own_row_union(free).then(|| derived_instance_example(&name, free));
+                    self.error(span, messages::union_derive_free_union(&name, free, &derived_over_example(&name), &declare));
                     return None;
                 }
             }
@@ -56597,6 +56645,11 @@ pub fn row_position(decl: &ast::TypeDecl) -> Option<usize> {
     decl.generics.iter().position(|g| g.name == row.name)
 }
 
+/// [union-row] Whether `ty` names the row parameter `row` bare (the `E` of a `...E`).
+fn is_row_ref(ty: &ast::Type, row: Option<&Ident>) -> bool {
+    row.is_some_and(|r| matches!(ty, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == r.name))
+}
+
 /// [throw-row] The members a thrown type stands for: a free union's, or the type itself.
 pub fn throw_members(t: &Ty) -> Vec<Ty> {
     match t.strip_quals() {
@@ -56818,6 +56871,16 @@ fn derived_instance_example(name: &str, ty: &Ty) -> String {
         "cmp" => format!("fn cmp(a: {ty}, b: {ty}) -> Int => a, b by cmp@auto"),
         "hash" => format!("fn hash(value: {ty}) -> Long => value by hash@auto"),
         _ => format!("fn to_str(value: {ty}) -> Str => value by to_str@auto"),
+    }
+}
+
+/// [union-derive] The call per member a free union's use is written as.
+fn derived_over_example(name: &str) -> String {
+    match name {
+        "eq" => "eq(a, b) over * else { false }".to_string(),
+        "cmp" => "cmp(a, b) over * else { 0 }".to_string(),
+        "hash" => "hash(value) over *".to_string(),
+        _ => "to_str(value) over *".to_string(),
     }
 }
 

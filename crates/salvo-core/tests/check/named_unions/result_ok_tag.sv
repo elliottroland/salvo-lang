@@ -1,8 +1,6 @@
-// [result-bridge] The `Ok` claim beside `Result` until `try` answers with a union of its own:
-// a value claimed `Ok` (`Ok(x)`) enters the `Ok` arm of a `Result` as its payload, at a
-// return, an annotated `let`, a field, an argument and inside a `Result` of `Result`s; a
-// `Result` value is no lone `Ok Int` claim; and a claim operation naming `Ok` is refused on a
-// `Result`, whose `Ok` is a tag.
+// [result-type] [union-tag-apply] `Ok` is a tag of `Result` only (no qualifier answers to it):
+// `Ok(x)` applies it at a return, an annotated `let`, a field, an argument and inside a `Result`
+// of `Result`s; a claim operation naming it is refused, as one naming `Err` is.
 
 //--- a_value_claimed_ok_lifts_into_result
 struct Box { r: Result<Int, Str> }
@@ -31,10 +29,8 @@ fn half(n: Int) [] -> Result<Int, Str> {
 fn ops(n: Int) [] -> Int {
     let r = half(n)
     if r is Ok {
-        //~ error[result-bridge:claim-op]
+        //~ error[qual-retype:tag-not-claim]
         let _a = r :: -Ok
-        //~ error[result-bridge:into-legacy]
-        let _c: Ok Int = r
         return r
     }
     return 0

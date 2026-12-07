@@ -1206,7 +1206,7 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
             when {
                 (checked is salvo.Union2.U1<*, *>) -> {
                     val checked__3_: V = ((checked as salvo.Union2.U1<*, *>).value as V)
-                    return salvo.Union2.U1<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Ok(checked__3_))
+                    return salvo.Union2.U1<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(checked__3_)
                 }
                 (checked is salvo.Union2.U2<*, *>) -> {
                     val checked__4_: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = ((checked as salvo.Union2.U2<*, *>).value as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)

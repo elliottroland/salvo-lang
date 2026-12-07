@@ -560,14 +560,10 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
 
-- **`fn eq(a: Result<Int, A | B>, …) by eq@auto` is refused in a user file** (N9d, `union-arm-home:foreign-arm`: an operator on a union
-  is declared only in a file that defines every arm, and `Ok T` is std's). The twenty-seventh batch has a program declare the
-  functions of a free-union instance of `Result` itself; a user union with a row (`Bag<Int, A | B>`) can, std's `Result` cannot.
-  A language question for the user: let the home of an instance be the file defining its row's members, or declare such instances
-  in std, or pass `eq = …` explicitly. Pinned by `check/named_unions/derived_free_union.sv#an_instance_of_stds_result_is_declared_in_std`.
-- **The `is` head's `Ok`/`Err` reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
-  subject reads `Result`'s tags): an `Ok`/`Err` nested in the head's type arguments reads as a tag too. `over` sets it per position
-  (N9a). Nothing in the repository writes such a head; untested.
+- **The `is` head's tag-or-claim reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
+  subject is a union that declares tags): a name that is both a provenance qualifier and a declared tag, nested in the head's type
+  arguments, reads as a tag too. `over` sets it per position (N9a). Since N10b removed the `Ok` qualifier, only a program that
+  declares a provenance qualifier named like one of its tags reaches it; untested.
 
 ### 0cz — Left by N8a, rows and free unions (2026-12-13)
 

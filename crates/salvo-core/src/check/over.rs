@@ -209,12 +209,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mut lowered: Vec<Option<Ty>> = Vec::new();
             let saved_tags = self.provenance_tags;
             for (k, part) in alt.parts.iter().enumerate() {
-                // [result-bridge] A part over a `Result` position reads its `Ok` as a
-                // tag; a part over a legacy set's position keeps it a claim.
+                // [union-tag-scope] A part over a position of a union that declares tags reads a
+                // name that is one of them as the tag.
                 let over_result = if alt.tuple {
-                    positions.get(k).is_some_and(|p| crate::types::reads_result_tags(&p.ty))
+                    positions.get(k).is_some_and(|p| crate::types::holds_declared_tags(&p.ty))
                 } else {
-                    positions.iter().any(|p| crate::types::reads_result_tags(&p.ty))
+                    positions.iter().any(|p| crate::types::holds_declared_tags(&p.ty))
                 };
                 self.provenance_tags = saved_tags || over_result;
                 lowered.push(match part {

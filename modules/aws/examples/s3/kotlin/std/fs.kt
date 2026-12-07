@@ -222,7 +222,7 @@ fun openLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         return salvo.Union2.U2<salvo.std.stream.Lines, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(opened__1_)
     }
     val opened__2_: salvo.std.stream.InStream = ((opened as salvo.Union2.U1<*, *>).value as salvo.std.stream.InStream)
-    return salvo.Union2.U1<salvo.std.stream.Lines, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.lines(opened__2_)))
+    return salvo.Union2.U1<salvo.std.stream.Lines, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.stream.lines(opened__2_))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -233,7 +233,7 @@ fun openChunks(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.p
         return salvo.Union2.U2<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(opened__1_)
     }
     val opened__2_: salvo.std.stream.InStream = ((opened as salvo.Union2.U1<*, *>).value as salvo.std.stream.InStream)
-    return salvo.Union2.U1<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(salvo.std.stream.chunks(opened__2_, size)))
+    return salvo.Union2.U1<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.stream.chunks(opened__2_, size))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -261,7 +261,7 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         return salvo.Union2.U2<String, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(closed__5_))
     }
     val content__6_: String = ((content as salvo.Union2.U1<*, *>).value as String)
-    return salvo.Union2.U1<String, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(content__6_))
+    return salvo.Union2.U1<String, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(content__6_)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -293,7 +293,7 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         return salvo.Union2.U2<List<String>, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(closed__6_))
     }
     val done: List<String> = out
-    return salvo.Union2.U1<List<String>, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(done))
+    return salvo.Union2.U1<List<String>, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(done)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -311,7 +311,7 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
         val closed__3_: salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> = ((closed as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>)
         return salvo.Union2.U2<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(closed__3_))
     }
-    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(written))
+    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(written)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -340,7 +340,7 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
         return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(closed__5_))
     }
     val done: salvo.platform.std.core.bytes.Bytes = buf
-    return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(done))
+    return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(done)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -358,7 +358,7 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
         val closed__3_: salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> = ((closed as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>)
         return salvo.Union2.U2<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(closed__3_))
     }
-    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(written))
+    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(written)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -410,6 +410,6 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
         return salvo.Union2.U2<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.fs.fsStreamError(shutS__11_))
     }
     val moved__12_: Long = ((moved as salvo.Union2.U1<*, *>).value as Long)
-    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(salvo.std.core.result.Ok(moved__12_))
+    return salvo.Union2.U1<Long, salvo.std.core.checked.Checked<salvo.Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming>>>(moved__12_)
 }
 

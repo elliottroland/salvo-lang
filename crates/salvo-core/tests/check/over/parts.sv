@@ -63,6 +63,7 @@ fn inside(a: Json | Str, b: Json | Str) [] -> Int {
 type JsonOrStr = Json | Str
 
 //--- declarations
+provenance qualifier Valid<T> for T
 struct Num { value: Int }
 struct Txt { value: Str }
 type Json = Num | Txt
@@ -76,7 +77,7 @@ over Me = Me
 //~ error[call-over:parts-generic]
 over G = T | Str
 //~ error[call-over:parts-generic]
-over G2 = (Ok K2, Str)
+over G2 = (Valid K2, Str)
 //~ error[name-resolve:unknown-type]
 over Typo = Jsno | Str
 //~ error[call-over:parts-in-part]

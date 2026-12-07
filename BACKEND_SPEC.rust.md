@@ -3362,7 +3362,7 @@ the blanket rule:
   converted value, emitted as any assignment is: `s ::= Str` on a `s:
   NonEmpty Str | Str` is `s = crate::unions::Union2::U2((match s.clone() {
   … }))`, the collapse entering the union's `Str` arm. Where it *peels a wrapper arm* after
-  an arm test (`if nested is Ok { nested ::= -Ok … }`), the branch opens with
+  an arm test (`if nested is Good { nested ::= -Good … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
   (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
   a reference into the storage, so reads of the subject and any nested
@@ -3372,7 +3372,7 @@ the blanket rule:
     so a mutation inside the branch reaches the storage and survives the
     branch, as Kotlin's cast of the storage does. [rs-narrow-mut] carries
     the whole set of mutable sites and the one shape still refused.
-  * A re-typed *projection* (`h.result ::= -Ok` after `if h.result is Ok`)
+  * A re-typed *projection* (`h.result ::= -Good` after `if h.result is Good`)
     tests the field in place (`if matches!(h.result, crate::unions::Union2::U1(_))`)
     and binds `__narrowed__N_` (or the re-typing's `__retyped__N_`) where the
     branch reads it [flow-place].

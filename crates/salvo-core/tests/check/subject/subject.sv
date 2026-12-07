@@ -95,15 +95,16 @@ fn stored(r: Request) -> Str
     return plain(w.req)
 }
 
-// [qual-subject] The protocol tags are provenance (user decision
-// 2026-09-23): std's `Ok` stacks with a state claim without any `with`
-// declaration, because an origin is orthogonal to every claim about
-// contents.
+// [qual-subject] A provenance claim (user decision 2026-09-23) stacks with a
+// state claim without any `with` declaration, because an origin is
+// orthogonal to every claim about contents.
 struct Box canbe Mut { n: Int }
 qualifier Filled for Box
+provenance qualifier Valid<T> for T
+fn valid<T>(value: T) [] -> +Valid T => !value { return value }
 fn fill() -> +Filled Box { return Box { n: 1 } }
-fn tagged() -> Ok Filled Box {
-    return Ok(fill())
+fn tagged() -> Valid Filled Box {
+    return valid(fill())
 }
 
 // [qual-subject] A handler's constructor argument has to *fit* the parameter

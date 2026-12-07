@@ -1,6 +1,5 @@
 // [result-type] [union-generic] Generic code over std's `Result`: a parameter written
-// `Result<T, E>` or as the set `Ok T | Err E` binds `T` and `E` from the argument's ceiling,
-// and an old constructor's value binds them through its claim [result-bridge].
+// `Result<T, E>` or as the set `Ok T | Err E` binds `T` and `E` from the argument's ceiling.
 
 //--- generic_functions_over_result
 fn or_else<T, E>(r: Result<T, E>, d: T) [] -> T => !r, !d {
@@ -25,7 +24,8 @@ fn uses() [] -> Int {
     let b = written(half(3), 1)
     //~ type[Int]
     type?(b)
-    let _c = or_else(Ok("x"), "y")
+    let x: Result<Str, Int> = Ok("x")
+    let _c = or_else(x, "y")
     //~ type[Str]
     type?(_c)
     return a + b
