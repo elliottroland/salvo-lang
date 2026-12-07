@@ -175,16 +175,18 @@ an `if`-`elif`-`else` chain, and a branch that ends in an escape such as
 `return` contributes nothing to the type. For example:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+type Outcome = Done Str | Failed Str | Refused Bool
 
-// `value` of type `Str` because the `Err` branch does not resolve to a value
+let result: Outcome = some_function()
+
+// `value` of type `Str` because the `Failed | Refused` branch does not resolve to a value
 let value = when result {
-    is Ok {
-        // `result` is of type `Ok Str`
+    is Done {
+        // `result` is of type `Outcome.Done Str`
         result
     }
-    is Err {
-        // `result` is of type `Err Str | Err Bool`
+    is Failed | Refused {
+        // `result` is of type `Outcome.Failed Str | Refused Bool`
         println("Error: ${result}")
         return
     }

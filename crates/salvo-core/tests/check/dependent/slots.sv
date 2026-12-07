@@ -190,9 +190,9 @@ fn an_own_preserve_promise_carries_to_callers(key: Key, box: Mut Box) [] -> Bool
 // found on `std.heap`'s sift (2026-09-24). Here a positional pick's
 // diverging right side consumes `prize`, which the final `return prize`
 // still owns.
-fn classify(k: Key) [] -> Ok Key | Err Key
+fn classify(k: Key) [] -> Result<Key, Key>
 => !k {
-    return ok(k)
+    return Ok(k)
 }
 
 fn a_leaving_right_side_keeps_its_consumptions(k: Key, prize: Key) [] -> Key => !prize, !k {

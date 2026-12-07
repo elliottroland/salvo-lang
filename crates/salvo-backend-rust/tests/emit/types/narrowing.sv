@@ -19,7 +19,7 @@ struct Person canbe Mut {
 }
 
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn describe(p: Person) -> Str => p {
@@ -41,7 +41,7 @@ fn main() [use] -> None {
         //~ emits: let mut __narrowed__3_ = p.address.city.as_ref().unwrap();
         println("city ${p.address.city}")
     }
-    let h = Holder {result: ok(3)}
+    let h = Holder {result: Ok(3)}
     if h.result is Ok {
         // The narrowed wrapper-union field read uses the arm accessor.
         //~ emits: let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };

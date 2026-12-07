@@ -12,14 +12,14 @@
 // caught while the `^` lift this replaced was being built.
 import std.throw
 
-fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
+fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {
         throw("negative")
     }
     if n == 0 {
-        return err("zero")
+        return Err("zero")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn limit(n: Int) [Throw<Int>] -> Int {

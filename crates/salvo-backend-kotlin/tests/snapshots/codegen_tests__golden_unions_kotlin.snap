@@ -1342,9 +1342,9 @@ package salvo.main
 
 fun parseAge(input: Int): salvo.Union2<Int, String> {
     if ((input >= 0)) {
-        return salvo.Union2.U1<Int, String>(salvo.std.core.result.ok(input))
+        return salvo.Union2.U1<Int, String>(salvo.std.core.result.Ok(input))
     }
-    return salvo.Union2.U2<Int, String>(salvo.std.core.result.err("negative age"))
+    return salvo.Union2.U2<Int, String>(salvo.std.core.result.Err("negative age"))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -1359,7 +1359,7 @@ fun describe(result: salvo.Union2<Int, String>): String {
             "error: ${result__2_}"
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:10:15"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:12:15"))
         }
     }
     return msg
@@ -1373,7 +1373,7 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(good))
     val bad: salvo.Union2<Int, String> = salvo.main.parseAge((-1))
     salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(bad))
-    val precise: salvo.Union3<String, String, Boolean> = salvo.Union3.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
+    val precise: salvo.Union3<String, String, Boolean> = salvo.Union3.U1<String, String, Boolean>("yes")
     if ((precise is salvo.Union3.U2<*, *, *>)) {
         val precise__3_: String = ((precise as salvo.Union3.U2<*, *, *>).value as String)
         val precise__4_: String = precise__3_
@@ -1396,7 +1396,7 @@ fun main() {
             return
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:37:17"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:39:17"))
         }
     }
     salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(value + 1)}")

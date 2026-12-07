@@ -42,13 +42,13 @@ fn prints(u: Int | Str, xs: List<Str | Int>) [Console] -> None {
 type IntOrStr = Int | Str
 
 //--- a_union_with_only_one_arms_text_is_refused_by_name
-// `Ok Int | Err Int` has no `to_str` of its own and `to_str(Int)` takes each
+// `Result<Int, Int>` has no `to_str` of its own and `to_str(Int)` takes each
 // arm: a plain call is refused, an interpolation runs per arm.
-fn read(n: Int) [] -> Ok Int | Err Int {
+fn read(n: Int) [] -> Result<Int, Int> {
     if n > 0 {
-        return ok(n)
+        return Ok(n)
     }
-    return err(n)
+    return Err(n)
 }
 
 fn arms_of_one_text() [Console] -> None {

@@ -180,7 +180,7 @@ fn classify(n: Int) [] -> Str {
 // form (`when { cond { … } }`) rather than reporting a missing `is`.
 // (Both arms are covered here: with only `is Ok`, the refused `else` also
 // leaves `Err Str` unhandled, `when-exhaustive:missing-arms`.)
-fn outcome() [] -> Ok Int | Err Str { return ok(0) }
+fn outcome() [] -> Result<Int, Str> { return Ok(0) }
 fn probe() [] -> Str {
     let o = outcome()
     return when o {

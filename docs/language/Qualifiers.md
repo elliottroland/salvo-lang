@@ -527,31 +527,30 @@ constructor applies the tag, and the tagged value then coerces into the
 union.
 
 ```salvo
-provenance qualifier Ok<T> for T
-provenance qualifier Err<T> for T
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
 
-fn ok<T>(value: T) -> +Ok T {
+fn good<T>(value: T) -> +Good T {
     return value
 }
 
-fn err<T>(value: T) -> +Err T {
+fn bad<T>(value: T) -> +Bad T {
     return value
 }
 
-fn parse_age(input: Int) -> Ok Int | Err Str {
+fn parse_age(input: Int) -> Good Int | Bad Str {
     if input >= 0 {
-        return ok(input)
+        return good(input)
     }
-    return err("negative age")
+    return bad("negative age")
 }
 ```
 
-These four declarations are
-[`std.core.result`](../../lib/std/core/result.sv), which is implicitly
-visible like the rest of `std.core`, so real code writes only the last
-function. They are shown here because there is nothing privileged about
-them: a domain-specific pair of tags is declared exactly the same way.
-(`provenance` is explained in [State and provenance](#state-and-provenance).)
+There is nothing privileged about these declarations: any domain-specific pair
+of tags is declared the same way. (`provenance` is explained in [State and
+provenance](#state-and-provenance). The standard library's `Result`, with its
+`Ok` and `Err` arms, is a [named union](Unions.md), not a pair of
+qualifiers.)
 
 Constructive qualifiers can also be handled entirely by a backend's
 implementation; see [Backends](Backends.md).

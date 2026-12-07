@@ -21,7 +21,7 @@ host implementation (`aws.sqs.host`'s `HostSqs`) answers from the SDK's own
 async machinery — coroutines on the JVM, tokio on Rust — so no Salvo worker
 waits on the network.
 
-**Errors are data.** Each answer is `Ok <Output> | Err Checked<SqsFailure>`,
+**Errors are data.** Each answer is `Result<<Output>, Checked<SqsFailure>>`,
 where `SqsFailure = SqsError | AwsError`: `SqsError` is the service's answer —
 its `code` a union of literals, one per error the model names plus `Other` for
 the rest, and its HTTP `status` — and `AwsError` is a call that got no answer.

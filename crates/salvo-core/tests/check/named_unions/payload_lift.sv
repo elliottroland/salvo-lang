@@ -50,11 +50,11 @@ fn name(w: Wide) [] -> Int => !w {
 }
 
 //--- a_plain_payload_does_not_lift_into_a_union_payload_of_tagged_arms
-type R = Ok Int | Err Str
+type R = Result<Int, Str>
 type W2 = Good R | Bad Str
 type N = Good Int | Bad Str
 
 fn widen(n: N) [] -> W2 => !n {
-    //~ error[fn-syntax:return-mismatch]
+    //~ error[union-convert:payload]
     return n
 }

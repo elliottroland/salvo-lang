@@ -6,21 +6,21 @@
 // `when` still requires a variable subject [when-union-subject].
 // (`FIELD_IS_DEMO` in codegen_tests.rs.)
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn main() [use] -> None {
     use StdConsole
-    let h = Holder {result: ok(1)}
+    let h = Holder {result: Ok(1)}
     //~ emits: h.result is salvo.Union2.U1<*, *>
-    if h.result is Ok Int r {
+    if h.result is Ok r {
         println("ok ${r}")
     }
     if h.result is Ok {
         println("plain ${h.result}")
     }
-    let h2 = Holder {result: err("bad")}
-    if h2.result is Err Str e {
+    let h2 = Holder {result: Err("bad")}
+    if h2.result is Err e {
         println("err ${e}")
     }
 }
@@ -45,7 +45,7 @@ struct Person canbe Mut {
 }
 
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn describe(p: Person) -> Str => p {
@@ -67,7 +67,7 @@ fn main() [use] -> None {
         //~ emits: : String = p.address.city!!
         println("city ${p.address.city}")
     }
-    let h = Holder {result: ok(3)}
+    let h = Holder {result: Ok(3)}
     if h.result is Ok {
         //~ emits: : Int = ((h.result as salvo.Union2.U1<*, *>).value as Int)
         println("ok ${h.result}")

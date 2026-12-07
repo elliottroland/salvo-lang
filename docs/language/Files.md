@@ -12,7 +12,7 @@ import std.fs
 import std.fs.path
 
 fn word_count(name: Str) [Fs] -> Int => name {
-    let text = read_to_str(path(name))   // Ok Str | Err Checked<FsError>
+    let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
     when text {
         is Ok { return size(split(text, " ")) }
         is Err {
@@ -80,7 +80,7 @@ When a file is too big to hold at once, or needs reading in parts, open it.
 A function that reads a file this way still declares `[Fs]` and nothing else:
 
 ```salvo
-fn first_line(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path {
+fn first_line(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened                    // the error travels; it still owes
@@ -89,11 +89,11 @@ fn first_line(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path {
     let line = read_line(s)              // a `Streams` member, in scope through `Fs`
     let closed = close(s)                // the discharger, and it reports
     if closed is Err {
-        return err(checked<FsError>(Streaming {error: detach(closed)}))
+        return Err(checked<FsError>(Streaming {error: detach(closed)}))
     }
     when line {
-        is Str { return ok(line) }
-        is None { return err(checked<FsError>(IoError {path: to_str(path), message: "empty"})) }
+        is Str { return Ok(line) }
+        is None { return Err(checked<FsError>(IoError {path: to_str(path), message: "empty"})) }
     }
 }
 ```
@@ -117,7 +117,7 @@ Four things in that function are the language's, not the library's:
   `FsError`'s `Streaming { error }` arm, so it answers one type.
 * **Failures are returned, never thrown.** An effect member may declare no
   effects, `Throw` included, so every fallible member answers
-  `Ok T | Err Checked<…>`.
+  `Result<T, Checked<…>>`.
 
 ## Reading the lines
 
@@ -248,7 +248,7 @@ byte read stopped:
 
 ```salvo
 let s: InStream = opened
-let head = read_bytes(s, 4)      // Ok Bytes | Err Checked<StreamError>
+let head = read_bytes(s, 4)      // Result<Bytes, Checked<StreamError>>
 let rest = read_all(s)           // continues after those four bytes
 ```
 
@@ -277,7 +277,7 @@ let buf = mut_bytes()
 let reading = true
 while reading {
     clear(buf)
-    let got = read_to(s, buf, 65536)     // Ok Int | Err Checked<StreamError>
+    let got = read_to(s, buf, 65536)     // Result<Int, Checked<StreamError>>
     when got {
         is Ok { if got == 0 { reading = false } else { consume(buf) } }
         is Err {

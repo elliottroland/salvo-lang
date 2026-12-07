@@ -10,9 +10,9 @@
 // A reader of a plain `Str`: the probe the narrowing cases below pass `t` to.
 fn takes_str(s: Str) [] -> None => s {}
 
-fn parse(t: Str) [] -> Ok Int | Err Str
+fn parse(t: Str) [] -> Result<Int, Str>
 => !t {
-    return err(t)
+    return Err(t)
 }
 
 // [op-elvis] The two shapes that matter: a right side that **escapes** (the
@@ -51,7 +51,7 @@ fn widening(n: Int?) [] -> Str | Int {
 
 // [op-elvis] `_` carries the elided arm, tag and all, so the right side can
 // route on it.
-fn routed(t: Str) [] -> Ok Int | Err Str
+fn routed(t: Str) [] -> Result<Int, Str>
 => !t {
     let n: Result.Ok Int = parse(t) ?: return _
     return n
@@ -59,19 +59,21 @@ fn routed(t: Str) [] -> Ok Int | Err Str
 
 // [op-elvis-last] [type-rewrap] A pick on a multi-arm subject keeps every arm
 // but the last, a sub-union of the storage, and leaves the last to `_`. On
-// `Ok Int | Ok Str | Err Str` it keeps `Ok Int | Ok Str` and `_` is `Err
-// Str`. Either way the value returned is `r`'s, so the fn declares the move.
-fn multi_arm(r: Ok Int | Ok Str | Err Str) [] -> Ok Int | Ok Str | Err Str
+// `Num Int | Word Str | Fail Str` it keeps `Num Int | Word Str` and `_` is
+// `Fail Str`. Either way the value returned is `r`'s, so the fn declares the move.
+type Multi = Num Int | Word Str | ?Fail Str
+
+fn multi_arm(r: Multi) [] -> Multi
 => !r {
-    let kept: Ok Int | Ok Str = r ?: return _
+    let kept: Num Int | Word Str = r ?: return _
     return kept
 }
 
 // [op-elvis-last] Keeping one arm of three is no longer what a pick does:
 // the kept side is two arms, which a one-arm slot refuses.
-fn first_only(r: Ok Int | Ok Str | Err Str) [] -> None {
+fn first_only(r: Multi) [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
-    let _kept: Ok Int = r ?: return
+    let _kept: Num Int = r ?: return
 }
 
 // [op-elvis-last] `None` is the last arm wherever it is written: it holds no

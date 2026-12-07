@@ -57,7 +57,7 @@ fn label(n: Int) [Console] -> Str {
     return tag
 }
 
-fn nested(o: Ok Int | Err Str) [Console] -> None => !o {
+fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
         is Ok {
             when {
@@ -82,8 +82,8 @@ fn main() [use] -> None {
     println(label(5))
     println(label(50))
     println(label(500))
-    nested(ok(3))
-    nested(err("bad"))
+    nested(Ok(3))
+    nested(Err("bad"))
 }
 
 type StrOrInt = Str | Int

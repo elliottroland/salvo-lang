@@ -7,7 +7,7 @@
 // [union-lift] `Ok Int | Err Str` is std's `Result<Int, Str>`: a bare value lifts
 // into the one arm whose payload takes it at an annotated `let` and a
 // typed-local assignment, and a call argument says where it lifts.
-fn takes_r(r: Ok Int | Err Str) [] -> Int { return 1 }
+fn takes_r(r: Result<Int, Str>) [] -> Int { return 1 }
 
 fn at_a_call() [] -> Int {
     //~ error[call-resolve:no-overload]
@@ -15,8 +15,8 @@ fn at_a_call() [] -> Int {
 }
 
 fn lifts_at_a_let_and_an_assignment() [] -> None {
-    let _r: Ok Int | Err Str = 3
-    let _s: Ok Int | Err Str = err("x")
+    let _r: Result<Int, Str> = 3
+    let _s: Result<Int, Str> = Err("x")
     _s = 4
     //~ type[Result<Int, Str>]
     type?(_r)
@@ -26,9 +26,9 @@ fn lifts_at_a_let_and_an_assignment() [] -> None {
 
 //--- a_tag_over_the_same_tag
 // [qual-arm-infer] A provenance qualifier is a flat sorted list:
-// `ok(ok(1))` is an `Ok Int`.
+// `Ok(Ok(1))` is an `Ok Int`.
 fn nested() [] -> None {
-    let _o = ok(ok(1))
+    let _o = Ok(Ok(1))
     //~ type[Ok Int]
     type?(_o)
 }
@@ -38,7 +38,9 @@ fn nested() [] -> None {
 fn g(e: Str) [] -> Int { return 1 }
 fn g(e: Bool) [] -> Int { return 2 }
 
-fn carve(e: Err (Str | Bool)) [] -> Int {
+provenance qualifier Bad<T> for T
+
+fn carve(e: Bad (Str | Bool)) [] -> Int {
     //~ error[call-over:no-subjects]
     return g(e) over Str | Bool
 }
@@ -50,7 +52,7 @@ type StrOrBool = Str | Bool
 // annotated `let`, a typed-local assignment and a call's argument, generic or
 // plain `Int`, fit it only arm by arm and are refused (the local keeps its
 // written type, so `println(c)` takes an `Int`).
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 fn takes(n: Int) [] -> Int { return n }
 
 fn refused() [] -> Int {
@@ -80,14 +82,17 @@ fn the_assigned_local_reads_at_its_type() [use] -> None {
 // [ir-coerce] A union re-wrapped into one whose tags are in another order is
 // accepted, and a narrowed `NonEmpty Str` is accepted into the tagged arm that holds
 // a `NonEmpty Str` (the run data shows which arms they enter).
-fn y_of(b: Bool) [] -> Ok Int | Str {
-    if b { return ok(1) }
+type Answer = Yes Int | Other Str
+type Swapped = Other Str | Yes Int
+
+fn y_of(b: Bool) [] -> Answer {
+    if b { return 1 }
     return "s"
 }
 
 fn rewrap() [] -> None {
     let y = y_of(true)
-    let _x: Err Int | Ok Int | Str = y
+    let _x: Swapped = y
 }
 
 type Text = Full NonEmpty Str | Plain Str
@@ -118,9 +123,9 @@ fn show(n: Int) [] -> Str { return "int ${n}" }
 fn label<T>(v: T, ?show: (T) -> Str) [] -> Str { return show(v) }
 fn to_str(a: A) [] -> Str { return "A${a.x}" }
 fn to_str(b: B) [] -> Str { return "B${b.x}" }
-fn read(n: Int) [] -> Ok Int | Err Int {
-    if n > 0 { return ok(n) }
-    return err(n)
+fn read(n: Int) [] -> Result<Int, Int> {
+    if n > 0 { return Ok(n) }
+    return Err(n)
 }
 fn pick(b: Bool) [] -> Str | Int {
     if b { return "s" }
@@ -147,7 +152,7 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let xs: List<Str | Int> = List(pick(true), pick(false))
     let _list = "${xs}"
     println(r) over *
-    let rs: List<Ok Int | Err Int> = List(read(1), read(-2))
+    let rs: List<Result<Int, Int>> = List(read(1), read(-2))
     //~ error[fn-value-select:no-fit]
     let _m = rs.map(show)
 }

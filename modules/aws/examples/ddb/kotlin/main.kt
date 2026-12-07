@@ -225,46 +225,46 @@ class MemDdb : salvo.aws.ddb.Ddb {
     var tables: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     override fun createTable(input: salvo.aws.ddb.CreateTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.set.addPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.CreateTableOutput(tableDescription = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.CreateTableOutput(tableDescription = null))))
     }
     override fun deleteTable(input: salvo.aws.ddb.DeleteTableInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.set.containsPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            reply.send(salvo.Union2.U2<salvo.aws.ddb.DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
+            reply.send(salvo.Union2.U2<salvo.aws.ddb.DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
             null
             return
         }
         salvo.std.core.set.removePlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.DeleteTableOutput(tableDescription = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.DeleteTableOutput(tableDescription = null))))
     }
     override fun putItem(input: salvo.aws.ddb.PutItemInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.set.containsPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            reply.send(salvo.Union2.U2<salvo.aws.ddb.PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
+            reply.send(salvo.Union2.U2<salvo.aws.ddb.PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
             null
             return
         }
         val rowKey: String = "${input.tableName}\t${salvo.main.keyText(input.item, "id")}"
         salvo.std.core.map.putPlatform_(rows, rowKey, salvo.main.rebuild(input.item), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
     }
     override fun getItem(input: salvo.aws.ddb.GetItemInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.set.containsPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            reply.send(salvo.Union2.U2<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
+            reply.send(salvo.Union2.U2<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
             null
             return
         }
         val rowKey: String = "${input.tableName}\t${salvo.main.keyText(input.key, "id")}"
         val row: salvo.platform.std.core.map.Map<String, salvo.Union10<salvo.aws.ddb.AttributeValue.S, salvo.aws.ddb.AttributeValue.N, salvo.aws.ddb.AttributeValue.B, salvo.aws.ddb.AttributeValue.Ss, salvo.aws.ddb.AttributeValue.Ns, salvo.aws.ddb.AttributeValue.Bs, salvo.aws.ddb.AttributeValue.M, salvo.aws.ddb.AttributeValue.L, salvo.aws.ddb.AttributeValue.Bool, salvo.aws.ddb.AttributeValue.Null>>? = salvo.std.core.map.getPlatform_(rows, rowKey, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((row == null)) {
-            reply.send(salvo.Union2.U1<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.GetItemOutput(item = null, consumedCapacity = null))))
+            reply.send(salvo.Union2.U1<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.GetItemOutput(item = null, consumedCapacity = null))))
             null
             return
         }
         val row__1_: salvo.platform.std.core.map.Map<String, salvo.Union10<salvo.aws.ddb.AttributeValue.S, salvo.aws.ddb.AttributeValue.N, salvo.aws.ddb.AttributeValue.B, salvo.aws.ddb.AttributeValue.Ss, salvo.aws.ddb.AttributeValue.Ns, salvo.aws.ddb.AttributeValue.Bs, salvo.aws.ddb.AttributeValue.M, salvo.aws.ddb.AttributeValue.L, salvo.aws.ddb.AttributeValue.Bool, salvo.aws.ddb.AttributeValue.Null>> = row!!
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.GetItemOutput(item = salvo.main.rebuild(row__1_), consumedCapacity = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.GetItemOutput(item = salvo.main.rebuild(row__1_), consumedCapacity = null))))
     }
     override fun deleteItem(input: salvo.aws.ddb.DeleteItemInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.set.containsPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            reply.send(salvo.Union2.U2<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
+            reply.send(salvo.Union2.U2<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.ddb.DdbError, salvo.aws.AwsError>(salvo.main.noTable(input.tableName))))))
             null
             return
         }
@@ -272,10 +272,10 @@ class MemDdb : salvo.aws.ddb.Ddb {
         if (salvo.std.core.map.containsKeyPlatform_(rows, rowKey, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
             salvo.std.core.map.removePlatform_(rows, rowKey, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         }
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
     }
     override fun query(input: salvo.aws.ddb.QueryInput, reply: salvo.SalvoReply) {
-        reply.send(salvo.Union2.U1<salvo.aws.ddb.QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(salvo.aws.ddb.QueryOutput(items = null, count = 0, scannedCount = 0, lastEvaluatedKey = null, consumedCapacity = null))))
+        reply.send(salvo.Union2.U1<salvo.aws.ddb.QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.ddb.DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Ok(salvo.aws.ddb.QueryOutput(items = null, count = 0, scannedCount = 0, lastEvaluatedKey = null, consumedCapacity = null))))
     }
 }
 

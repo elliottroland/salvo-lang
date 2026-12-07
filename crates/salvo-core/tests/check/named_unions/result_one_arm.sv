@@ -4,7 +4,7 @@
 // refused, asking for the full type.
 
 //--- a_let_infers_the_other_argument
-fn read(n: Int) [] -> Ok Int | Err Str {
+fn read(n: Int) [] -> Result<Int, Str> {
     return Ok(n)
 }
 
@@ -24,7 +24,7 @@ linear struct Lines { name: Str }
 fn spend(l: Result.Ok Lines) [] -> Int => !l { return 1 }
 fn spend(l: Result.Err Lines) [] -> Int => !l { return 2 }
 
-fn pick(r: Ok Lines | Err Lines) [] -> Int => !r {
+fn pick(r: Result<Lines, Lines>) [] -> Int => !r {
     if r is Ok {
         return spend(r)
     }

@@ -7616,7 +7616,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [result-bridge] Whether a declared union holds the written set `arms`: a set naming
-    /// `Ok`, `Err` as tags is then read as the union's, and as claims otherwise.
+    /// `Ok`, `Err` as tags is then read as the union's, and as claims otherwise. Several
+    /// holders make it a set of tags too, which `written_subset` then reports as ambiguous
+    /// [union-set].
     fn written_set_is_held(&self, arms: &[ast::Type]) -> bool {
         let Some(unions) = self.unions else { return false };
         if !arms.iter().any(|a| self.leads_with_provenance(a)) {
@@ -7624,7 +7626,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let (scope, module) = self.written_site(arms);
         let refs: Vec<&ast::Type> = arms.iter().collect();
-        matches!(unions.locate(scope, &crate::ceiling::Writer { module }, &refs), Some(crate::ceiling::Held::By(found)) if found.len() == 1 && found[0].0.new_style)
+        matches!(unions.locate(scope, &crate::ceiling::Writer { module }, &refs), Some(crate::ceiling::Held::By(found)) if !found.is_empty() && found[0].0.new_style)
     }
 
     /// [result-bridge] Whether a written arm's first qualifier is a provenance qualifier's name.

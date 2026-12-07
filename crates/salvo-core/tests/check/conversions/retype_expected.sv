@@ -103,23 +103,25 @@ fn unbound<T>(x: Int | Str) [] -> T? {
 type IntOrStr = Int | Str
 
 //--- what_a_conversion_refuses
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
 struct Timeout {}
 
-fn read() [] -> Ok Int | Err Str { return ok(1) }
+fn read() [] -> Result<Int, Str> { return Ok(1) }
 
-fn refused(xs: List<Int>, ys: List<Ok Int | Err Str>) [] -> None {
+fn refused(xs: List<Int>, ys: List<Result<Int, Str>>) [] -> None {
     let r = read()
     //~ error[qual-retype:no-expected]
     let _z = r ::
     //~ error[qual-retype:missing-arms]
-    let _m: Ok Int | Timeout = r ::
+    let _m: Result<Int> = r ::
     //~ error[qual-retype:missing-arms]
-    let _k = r :: Ok Int
+    let _k = r :: Result<Int, Timeout>
     // Qualifiers must be proven: a keep list, never a conversion.
     //~ error[qual-retype:not-carried]
     let _l = xs :: NonEmpty List<Int>
     //~ error[qual-retype:container]
-    let _c = ys :: List<Ok Int | Err Str | Timeout>
+    let _c = ys :: List<Good Int | Bad Str | Timeout>
     //~ error[qual-retype:no-conversion]
     let _s = 3 :: Str
     // One mistake in the names, one diagnostic.

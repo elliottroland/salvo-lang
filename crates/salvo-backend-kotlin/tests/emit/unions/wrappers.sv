@@ -4,7 +4,7 @@
 //--- unions_emit_sealed_wrappers
 // [kt-union-wrappers] [type-union-arm-identity]
 // The M3 demo (`UNIONS_DEMO` in codegen_tests.rs): Result-style unions with
-// qualifiers, `when` exhaustiveness, precise `is Err Str` checks, and flow
+// qualifiers, `when` exhaustiveness, precise `is NoStr` checks, and flow
 // narrowing.
 // One file per arity [kt-union-wrappers].
 //~ emits(unions/Union2.kt): sealed interface Union2
@@ -19,18 +19,20 @@
 //~ !emits(unions/Union3.kt): U2_1
 //~ !emits(unions/Union2Codec.kt): U2_1
 //~ !emits(unions/Union3Codec.kt): U2_1
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Yes Str | NoStr Str | NoBool Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity (the
         // constructor call is wrapped into the union arm).
-        //~ emits: return salvo.Union2.U1<Int, String>(salvo.std.core.result.ok(input))
-        return ok(input)
+        //~ emits: return salvo.Union2.U1<Int, String>(salvo.std.core.result.Ok(input))
+        return Ok(input)
     }
-    //~ emits: return salvo.Union2.U2<Int, String>(salvo.std.core.result.err("negative age"))
-    return err("negative age")
+    //~ emits: return salvo.Union2.U2<Int, String>(salvo.std.core.result.Err("negative age"))
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     // `when` lowers to a `when` over the arm tests, each arm reading the
     // payload through its narrowing binding [ir-narrow].
     //~ emits: (result is salvo.Union2.U1<*, *>) ->
@@ -61,14 +63,14 @@ fn main() [use] -> None {
     println(describe(bad))
 
     // Qualifier-tagged wrap picks the right arm of the 3-union.
-    //~ emits: salvo.Union3.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    // Precise `is Err Str` tests a single arm; `is Ok` another.
+    //~ emits: salvo.Union3.U1<String, String, Boolean>("yes")
+    let precise: Precise = Yes "yes"
+    // Precise `is NoStr` tests a single arm; `is Yes` another.
     //~ emits: precise is salvo.Union3.U2<*, *, *>
     //~ emits: precise is salvo.Union3.U1<*, *, *>
-    if precise is Err Str {
+    if precise is NoStr {
         println("err str: ${precise}")
-    } elif precise is Ok {
+    } elif precise is Yes {
         println("ok: ${precise}")
     } else {
         println("err bool: ${precise}")
@@ -86,10 +88,10 @@ fn main() [use] -> None {
 }
 
 //--- union_arm_arguments_wrap_at_call_sites
-// [type-union] A union-arm argument (`ok("x")` where `Ok Str | Err Str`
+// [type-union] A union-arm argument (`Ok("x")` where `Ok Str | Err Str`
 // is expected) resolves and wraps into the declared union's arm at the
 // call site — checker overload resolution and emitter wrapping agree.
-export fn describe(v: Ok Str | Err Str) -> Str {
+export fn describe(v: Result<Str, Str>) -> Str {
     when v {
         is Ok {
             return "ok"
@@ -103,10 +105,10 @@ export fn describe(v: Ok Str | Err Str) -> Str {
 export fn main() [use] -> None {
     use StdConsole
     // Positional arm identity: Ok -> first arm, Err -> second arm.
-    //~ emits: describe(salvo.Union2.U1<String, String>(salvo.std.core.result.ok("x")))
-    println(describe(ok("x")))
-    //~ emits: describe(salvo.Union2.U2<String, String>(salvo.std.core.result.err("y")))
-    println(describe(err("y")))
+    //~ emits: describe(salvo.Union2.U1<String, String>(salvo.std.core.result.Ok("x")))
+    println(describe(Ok("x")))
+    //~ emits: describe(salvo.Union2.U2<String, String>(salvo.std.core.result.Err("y")))
+    println(describe(Err("y")))
 }
 
 //--- union_coercion_in_array_tuple_lambda

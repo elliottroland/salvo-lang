@@ -4,17 +4,19 @@
 
 //--- a_rewrap_across_tags
 // [ir-coerce] [union-arm-entry] The re-wrap spells the core's arm map: the
-// `Ok Int` arm enters the `Ok Int` arm (the second) of `Err Int | Ok Int |
-// Str`.
-fn y_of(b: Bool) [] -> Ok Int | Str {
-    if b { return ok(1) }
+// `Yes Int` arm enters the `Yes Int` arm (the second) of `Other Str | Yes Int`.
+type Answer = Yes Int | Other Str
+type Swapped = Other Str | Yes Int
+
+fn y_of(b: Bool) [] -> Answer {
+    if b { return 1 }
     return "s"
 }
 
 fn main() [] -> None {
     let y = y_of(true)
-    let _x: Err Int | Ok Int | Str = y
-    //~ emits: let mut _x: crate::unions::Union3<i32, i32, String> = (match y.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U3(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+    let _x: Swapped = y
+    //~ emits: let mut _x: crate::unions::Union2<String, i32> = (match y.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
 }
 
 //--- a_narrowed_claim_enters_its_own_arm

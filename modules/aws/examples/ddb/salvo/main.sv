@@ -113,7 +113,7 @@ fn no_table(name: Str) [] -> DdbError => !name {
 // test workflow puts and gets back.
 fn round_trip(table: Str) [Ddb, Console] => table {
     // Create the table so the double has somewhere to put the item.
-    let made = waitfor r: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>> {
+    let made = waitfor r: Reply<Result<CreateTableOutput, Checked<DdbFailure>>> {
         create_table(CreateTableInput {
             table_name: copy(table),
             key_schema: List(KeySchemaElement { attribute_name: "id", key_type: "HASH" }),
@@ -138,7 +138,7 @@ fn round_trip(table: Str) [Ddb, Console] => table {
     )
     // Show the item (a kept read), then move it into the put.
     println("put ${show_item(item)}")
-    let put = waitfor r: Reply<Ok PutItemOutput | Err Checked<DdbFailure>> {
+    let put = waitfor r: Reply<Result<PutItemOutput, Checked<DdbFailure>>> {
         put_item(PutItemInput { table_name: copy(table), item: item }, r)
     }
     when put {
@@ -149,7 +149,7 @@ fn round_trip(table: Str) [Ddb, Console] => table {
     }
 
     // Get it back by key.
-    let got = waitfor r: Reply<Ok GetItemOutput | Err Checked<DdbFailure>> {
+    let got = waitfor r: Reply<Result<GetItemOutput, Checked<DdbFailure>>> {
         get_item(GetItemInput { table_name: copy(table), key: Map(("id", s("user-42"))) }, r)
     }
     when got {
@@ -167,7 +167,7 @@ fn round_trip(table: Str) [Ddb, Console] => table {
     }
 
     // Delete it.
-    let gone = waitfor r: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>> {
+    let gone = waitfor r: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>> {
         delete_item(DeleteItemInput { table_name: copy(table), key: Map(("id", s("user-42"))) }, r)
     }
     when gone {
@@ -200,66 +200,66 @@ handler MemDdb for Ddb {
         tables: Mut Set<Str> = Mut Set()
     }
 
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         tables.add(copy(input.table_name))
-        reply.send(ok(CreateTableOutput {}))
+        reply.send(Ok(CreateTableOutput {}))
     }
 
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
             return None
         }
         remove(tables, input.table_name)
-        reply.send(ok(DeleteTableOutput {}))
+        reply.send(Ok(DeleteTableOutput {}))
     }
 
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.item, "id")}"
         put(rows, row_key, rebuild(input.item))
-        reply.send(ok(PutItemOutput {}))
+        reply.send(Ok(PutItemOutput {}))
     }
 
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"
         let row = get(rows, row_key)
         if row is None {
-            reply.send(ok(GetItemOutput {}))
+            reply.send(Ok(GetItemOutput {}))
             return None
         }
-        reply.send(ok(GetItemOutput { item: rebuild(row) }))
+        reply.send(Ok(GetItemOutput { item: rebuild(row) }))
     }
 
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"
         if contains_key(rows, row_key) {
             remove(rows, row_key)
         }
-        reply.send(ok(DeleteItemOutput {}))
+        reply.send(Ok(DeleteItemOutput {}))
     }
 
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         // The double does not implement query expressions; a test that needs
         // them implements `Ddb` itself.
-        reply.send(ok(QueryOutput {}))
+        reply.send(Ok(QueryOutput {}))
     }
 }
 
@@ -323,7 +323,7 @@ fn main() [use] {
         use MemDdb()
         round_trip("users")
         // A modeled error: a table that was never created.
-        let missing = waitfor r: Reply<Ok GetItemOutput | Err Checked<DdbFailure>> {
+        let missing = waitfor r: Reply<Result<GetItemOutput, Checked<DdbFailure>>> {
             get_item(GetItemInput { table_name: "nowhere", key: Map(("id", s("x"))) }, r)
         }
         when missing {

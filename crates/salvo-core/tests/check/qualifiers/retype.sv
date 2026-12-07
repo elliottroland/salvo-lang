@@ -27,7 +27,7 @@ fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
 // [qual-retype] The motivating case: after the arm test, dropping the claim
 // opens the qualified union inside the arm.
-fn nested() [] -> Good (Ok Int | Err Str) | Bad Str { return bad("e") }
+fn nested() [] -> Good (Result<Int, Str>) | Bad Str { return bad("e") }
 
 fn a_dropped_claim_opens_a_nested_union() [] -> None {
     let o = nested()
@@ -75,12 +75,12 @@ fn a_kept_list_names_the_base(p: Mut Person) [] -> None => p: Mut {
 
 // [qual-retype] Several arms at once, after the test that leaves them: each
 // arm drops the claim.
-fn three() [] -> Ok Int | Ok Str | Err Str { return err("e") }
+fn three() [] -> Good Int | Good Str | Bad Str { return bad("e") }
 
 fn several_arms_drop_together() [] -> None {
     let o = three()
-    if o is Ok {
-        let _lifted = o :: -Ok
+    if o is Good {
+        let _lifted = o :: -Good
     }
 }
 

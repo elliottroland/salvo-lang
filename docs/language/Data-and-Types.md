@@ -688,7 +688,7 @@ union, not only on optionals, by treating **every arm but the `?`-marked ones** 
 value" and the marked arms as what is left: `None` for an optional, whose
 declaration marks it (`Some T | ?None`), and the arms a union you declare marks
 `?` (`type Either<T, E> = Good T | ?Bad E`, [The `?` arms](Unions.md#the--arms)). A union
-with no declaration, such as a written `Ok Int | Err Str`, marks none: its `None`
+with no declaration, such as a written `Good Int | Bad Str`, marks none: its `None`
 arm, or else the arm written last, is what is left.
 
 ```salvo
@@ -840,17 +840,17 @@ plain `Str`.
 The pick elides the arms its union **marks `?`**, wherever they stand. A union that
 has no declaration marks none: its `None` arm is the one elided, wherever it is written,
 since `None` has no position among a union's runtime arms, and without one it is the arm
-written last. So a written union a pick reads has its failure last, as `Ok Int | Err Str` is:
+written last. A `Result<Int, Str>` marks its `Err` arm, which is last as well:
 
 ```salvo
-fn twice(text: Str) -> Ok Int | Err Str {
-    let n: Ok Int = parse(text) ?: return _   // keep Ok Int, elide Err Str
-    return ok(n * 2)
+fn twice(text: Str) -> Result<Int, Str> {
+    let n: Result.Ok Int = parse(text) ?: return _   // keep Ok Int, elide Err Str
+    return Ok(n * 2)
 }
 ```
 
 `_` is **the arm the pick elided** (the subset of them, when it elides several), tag and all. In `?: return _` on
-`Ok Int | Err Str`, `_` is the `Err Str`, so the right side can hand it to
+a `Result<Int, Str>`, `_` is the `Err Str`, so the right side can hand it to
 something that expects an error. That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
 

@@ -271,8 +271,8 @@ by the argument types like any function overload.
 
 ```salvo
 effect Fs {
-    fn close(s: InStream) -> Ok None | Err Checked<FsError> => !s
-    fn close(s: OutStream) -> Ok None | Err Checked<FsError> => !s
+    fn close(s: InStream) -> Result<None, Checked<FsError>> => !s
+    fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s
 }
 ```
 
@@ -294,7 +294,7 @@ it: `close` is an [`Fs`](../../lib/std/fs.sv#effect-fs) member per stream
 token *and* the function that closes a `Lines` iterator.
 
 ```salvo
-fn close(p: Lines) [Fs] -> Ok None | Err Checked<FsError> => !p {         // a function
+fn close(p: Lines) [Fs] -> Result<None, Checked<FsError>> => !p {         // a function
     return close(p.s)                                            // ...calling the member
 }
 ```
@@ -403,7 +403,7 @@ bracketed list a handler uses for its dependencies:
 
 ```salvo
 export effect Fs [Streams] {
-    fn open_read(path: Str) -> Ok InStream | Err Checked<FsError> => path
+    fn open_read(path: Str) -> Result<InStream, Checked<FsError>> => path
 }
 ```
 

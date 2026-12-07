@@ -120,11 +120,11 @@ fn letters(s: Str) [] -> Int => !s {
 //--- i_ok_err_as_a_written_set
 // (i) `Ok Int | Err Str` is a written set of provenance-qualified arms, not
 // a declared `Result`; it has no ceiling to look up.
-fn parse(s: Str) [] -> Ok Int | Err Str => s {
+fn parse(s: Str) [] -> Result<Int, Str> => s {
     if s == "" {
-        return err("empty")
+        return Err("empty")
     }
-    return ok(1)
+    return Ok(1)
 }
 
 fn describe(s: Str) [] -> Int => s {

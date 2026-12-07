@@ -181,11 +181,11 @@ fn close_or(e: Result.Err Str) -> None {}
 fn spend(l: Result.Ok Lines) -> None => !l {}
 fn spend(l: Result.Err Lines) -> None => !l {}
 
-fn settle(r: Ok Lines | Err Str) -> None => !r {
+fn settle(r: Result<Lines, Str>) -> None => !r {
     close_or(r) over Ok Lines | Err Str
 }
 
-fn spent(r: Ok Lines | Err Lines) -> None => !r {
+fn spent(r: Result<Lines, Lines>) -> None => !r {
     spend(r) over Ok Lines | Err Lines
 }
 
@@ -246,6 +246,6 @@ fn pairing(a: Result.Ok Int, b: Eof) [] -> Int { return 2 }
 fn pairing(a: Result.Ok Int, b: Err Str) [] -> Int { return 3 }
 fn pairing(a: Result.Err Str, b: Ok Int | Eof | Err Str) [] -> Int { return 4 }
 
-fn pairs(r: Ok Int | Err Str, l: Ok Int | Eof | Err Str) [] -> Int {
+fn pairs(r: Result<Int, Str>, l: Ok Int | Eof | Err Str) [] -> Int {
     return pairing(r, l) over (Ok Int, Ok Int) | (Ok Int, Eof) | (Ok Int, Err Str) | (Err Str, *)
 }

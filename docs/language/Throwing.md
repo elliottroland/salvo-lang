@@ -8,7 +8,7 @@ it, so the code in between stays clean, but usually nothing in a signature
 says it can happen (Java's checked exceptions are the rare case that does).
 A **result value**
 (Rust's `Result`, Salvo's [`Result<T, E>`](../../lib/std/core/result.sv#type-result),
-the union `Ok T | Err E`) is returned like any other value,
+a union of `Ok T` and `Err E`) is returned like any other value,
 so the signature says it all, but every caller has to unwrap or forward it.
 
 Salvo's `throw` takes the control flow of an exception and the honesty of a
@@ -50,7 +50,7 @@ when outcome {
 ```
 
 The outcome is an ordinary union, so `is`, `when` and exhaustiveness work
-exactly as they do on `Ok Int | Err Str`.
+exactly as they do on a `Result<Int, Str>`.
 
 ## The `Throw` effect
 

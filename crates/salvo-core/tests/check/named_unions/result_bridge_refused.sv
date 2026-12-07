@@ -4,11 +4,11 @@
 //--- a_result_into_a_legacy_set
 struct Eof {}
 
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
-fn into_return(r: Ok Int | Err Str) [] -> Ok Int | Eof | Err Str => !r {
+fn into_return(r: Result<Int, Str>) [] -> Ok Int | Eof | Err Str => !r {
     //~ error[result-bridge:into-legacy]
     return r
 }
@@ -35,8 +35,8 @@ struct Legacy { r: Ok Int | Eof | Err Str }
 
 fn take(r: Ok Int | Eof | Err Str) [] -> Int { return 1 }
 
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn at_a_call(n: Int) [] -> Int {

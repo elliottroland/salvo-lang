@@ -384,32 +384,32 @@ export handler FakeSqs() for Sqs, SqsCalls {
 
     fn create_queue(input: CreateQueueInput, reply: Reply<Result<CreateQueueOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("create_queue")
-        reply.send(ok(CreateQueueOutput {}))
+        reply.send(Ok(CreateQueueOutput {}))
     }
 
     fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Result<GetQueueUrlOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("get_queue_url")
-        reply.send(ok(GetQueueUrlOutput {}))
+        reply.send(Ok(GetQueueUrlOutput {}))
     }
 
     fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("send_message")
-        reply.send(ok(SendMessageOutput {}))
+        reply.send(Ok(SendMessageOutput {}))
     }
 
     fn receive_message(input: ReceiveMessageInput, reply: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("receive_message")
-        reply.send(ok(ReceiveMessageOutput {}))
+        reply.send(Ok(ReceiveMessageOutput {}))
     }
 
     fn delete_message(input: DeleteMessageInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("delete_message")
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 
     fn delete_queue(input: DeleteQueueInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("delete_queue")
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 
     fn calls() -> List<Str> {

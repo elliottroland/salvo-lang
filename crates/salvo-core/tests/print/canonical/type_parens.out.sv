@@ -61,7 +61,7 @@ platform fn literals(d: Ok (1, 2), e: Ok(1, 2) Int, f: Ok ((1, 2))) -> None
 // is a literal type stands after the space as it is.
 platform fn value_args(a: (1, 2) in c, b: Ok (1) -> R, c: (A, B) in ?root, d: Heap<T>(?cmp) Mut List<T>) -> None
 
-platform fn unions(a: Ok (Ok Str | Err Int), b: List<Ok A | Err B>, c: Map<Str, Int | Str>) -> Ok (A, B) | Errs E
+platform fn unions(a: Ok (Result<Str, Int>), b: List<Result<A, B>>, c: Map<Str, Int | Str>) -> Ok (A, B) | Errs E
 
 type BOrOption = B | (() -> A)?
 type IntOrStr = Int | Str

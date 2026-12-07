@@ -53,7 +53,7 @@ fn f(n: Int) -> Str {
 // [when-union-subject] The subject form takes no `else` — it is exhaustive
 // over the union's arms. The diagnostic names the subject-less form instead
 // of reporting a missing `is`, which is what the reader actually needs.
-fn f(result: Ok Int | Err Str) -> Str {
+fn f(result: Result<Int, Str>) -> Str {
     //~ error[when-exhaustive:missing-arms]
     return when result {
         is Ok { "ok" }

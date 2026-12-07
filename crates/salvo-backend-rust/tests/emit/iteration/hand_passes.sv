@@ -130,33 +130,33 @@ fn main() [use] {
 // `Throw` support" — it does not, so `Emitted T | Finished` stays exactly two
 // arms and a `yield` fn never has to declare an effect it cannot perform
 // while suspended. Also the regression test for the element being a union
-// under a qualifier [qual-group]: `emitted(err(...))` is a qualifier applied
+// under a qualifier [qual-group]: `emitted(Err(...))` is a qualifier applied
 // to an already-qualified value, so the arm it lands in is a qualified union
 // *group* and the value needs two wraps — inner union first. That needed an
 // intermediate annotated `let` until 2026-09-10.
 //
 // [qual-group] The nested wrap, read off the generated source rather than
-// only from the program's output: `emitted(err(...))` lands in the group arm
+// only from the program's output: `emitted(Err(...))` lands in the group arm
 // `Emitted (Ok Str | Err Str)`, whose inner union is a wrapper of its own, so
 // the value takes *two* wraps — inner arm first, and the arm index comes
 // from the qualifier left over after the group's own is removed.
 import std.throw
 
-struct Reader : Next<self, Ok Str | Err Str> canbe Mut {
+struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,
     at: Int
 }
 
-fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
+fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
     let line = get(r.lines, r.at)
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
             //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U2(crate::std_core_iterator::emitted::<String>(
-            return emitted(err("bad line at ${r.at}"))
+            return emitted(Err("bad line at ${r.at}"))
         }
         //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U1(crate::std_core_iterator::emitted::<String>(
-        return emitted(ok(copy(line)))
+        return emitted(Ok(copy(line)))
     }
     return finished()
 }

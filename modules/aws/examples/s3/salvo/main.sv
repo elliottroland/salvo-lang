@@ -136,13 +136,13 @@ handler MemS3 [Streams] for S3 {
             ignore(closed)
         }
         if filled is Err {
-            reply.send(err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled)}" })))
+            reply.send(Err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled)}" })))
             return None
         }
         let data: Bytes = buf
         let tag = "\"${size(data)}\""
         put(objects, "${bucket}/${key}", data)
-        reply.send(ok(PutObjectOutput { e_tag: tag }))
+        reply.send(Ok(PutObjectOutput { e_tag: tag }))
     }
 
     fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None
@@ -150,7 +150,7 @@ handler MemS3 [Streams] for S3 {
         let found = get(objects, "${input.bucket}/${input.key}")
         if found is None {
             reply.send(
-                err(
+                Err(
                     checked<
                         S3Failure
                     >(S3Error { code: "NoSuchKey", message: "The specified key does not exist.", status: 404 })
@@ -160,7 +160,7 @@ handler MemS3 [Streams] for S3 {
         }
         let data: Bytes = copy(found)
         let length = to_long(size(data))
-        reply.send(ok(GetObjectOutput { body: from_bytes(data), content_length: length }))
+        reply.send(Ok(GetObjectOutput { body: from_bytes(data), content_length: length }))
     }
 }
 

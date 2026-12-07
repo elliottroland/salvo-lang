@@ -93,8 +93,8 @@ fn takes(n: Int) [] -> Int {
     return n
 }
 
-fn read() [] -> Ok Int | Err Int {
-    return ok(1)
+fn read() [] -> Result<Int, Int> {
+    return Ok(1)
 }
 
 // Every arm reaching one function that takes no union is the arm-wise fit.

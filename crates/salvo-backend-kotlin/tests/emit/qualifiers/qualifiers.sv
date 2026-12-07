@@ -82,12 +82,12 @@ fn main() [use] {
         current = if c > 1 { c - 1 } else { None }
     }
 
-    let inner: Ok Str | Err Int = ok("yes")
-    let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
+    let inner: Result<Str, Int> = Ok("yes")
+    let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
     if nested is Ok {
         // A qualified union group is physically the inner union.
         //~ emits: val back: salvo.Union2<String, Int> = nested_
-        let back: Ok Str | Err Int = nested
+        let back: Result<Str, Int> = nested
         if back is Ok {
             println("inner ok: ${back}")
         }
@@ -135,14 +135,14 @@ export fn main() [use] -> None {
 // (`WIDEN_DEMO` in codegen_tests.rs.)
 import std.throw
 
-fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
+fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {
         throw("negative")
     }
     if n == 0 {
-        return err("zero")
+        return Err("zero")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn limit(n: Int) [Throw<Int>] -> Int {

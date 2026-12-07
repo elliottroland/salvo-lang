@@ -73,10 +73,10 @@ fn main() [use] {
         current = if c > 1 { c - 1 } else { None }
     }
 
-    let inner: Ok Str | Err Int = ok("yes")
-    let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
+    let inner: Result<Str, Int> = Ok("yes")
+    let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
     if nested is Ok {
-        let back: Ok Str | Err Int = nested
+        let back: Result<Str, Int> = nested
         if back is Ok {
             println("inner ok: ${back}")
         }

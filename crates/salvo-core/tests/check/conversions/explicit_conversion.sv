@@ -200,7 +200,7 @@ fn texts(u: Good Int | Bad Int) [] -> Str {
 }
 
 //--- through_a_fn_value_and_own_implicits
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 struct Steps canbe Mut { at: Int }
 
@@ -212,12 +212,12 @@ fn through_a_local(f: (n: Int) -> Str) [] -> Str {
     return f(u ::)
 }
 
-fn compared(u: Ok Int | Err Int, w: Ok Int | Err Int, ?eq: (a: Int, b: Int) -> Bool) [] -> Bool {
+fn compared(u: Result<Int, Int>, w: Result<Int, Int>, ?eq: (a: Int, b: Int) -> Bool) [] -> Bool {
     //~ error[type-union:no-whole]
     return u == w
 }
 
-fn shown<T>(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) [] -> Str {
+fn shown<T>(u: Result<Int, Int>, ?to_str: (n: Int) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _s = to_str(u)
     //~ error[type-union:no-whole]
@@ -226,24 +226,24 @@ fn shown<T>(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) [] -> Str {
 
 // Two own implicits of one name: a bare `::` argument picks the one its
 // subject converts to.
-fn picked(u: Ok Int | Err Int, ?label: (n: Int) -> Str, ?label: (s: Bool) -> Str) [] -> Str {
+fn picked(u: Result<Int, Int>, ?label: (n: Int) -> Str, ?label: (s: Bool) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _l = label(u)
     //~ error[qual-retype:missing-arms]
     return "${label(u ::)}${label(true)}"
 }
 
-fn negated(u: Ok Int | Err Int, ?neg: (n: Int) -> Int) [] -> Int {
+fn negated(u: Result<Int, Int>, ?neg: (n: Int) -> Int) [] -> Int {
     //~ error[type-union:no-whole]
     return -u
 }
 
-fn added(u: Ok Int | Err Int, ?plus: (a: Int, b: Int) -> Int) [] -> Int {
+fn added(u: Result<Int, Int>, ?plus: (a: Int, b: Int) -> Int) [] -> Int {
     //~ error[type-union:no-whole]
     return u + 1
 }
 
-fn walked(u: Ok Int | Err Int, ?iter: (n: Int) -> Mut Steps, ?next: (s: Mut Steps) -> Emitted Int | Finished) [] -> None {
+fn walked(u: Result<Int, Int>, ?iter: (n: Int) -> Mut Steps, ?next: (s: Mut Steps) -> Emitted Int | Finished) [] -> None {
     //~ error[type-union:no-whole]
     for _x in u {
     }

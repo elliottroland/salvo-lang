@@ -54,3 +54,13 @@ fn ends() [] -> Read<Int, Str> {
     //~ error[tag-unit:not-a-struct]
     return End {}
 }
+
+//--- a_written_ok_err_set_is_ambiguous_beside_read
+// [union-set] With `std.stream` in scope, `Ok T | Err E` is held by `Result` and by `Read`: it
+// is refused, and `Result<T, E>` or an arm qualified with its union says which.
+import std.stream
+
+//~ error[union-set:ambiguous]
+fn bare(x: Ok Int | Err Str) [] -> Int { return 1 }
+fn spelled(x: Result<Int, Str>) [] -> Int { return 1 }
+fn qualified(x: Result.Ok Int | Err Str) [] -> Int { return 1 }

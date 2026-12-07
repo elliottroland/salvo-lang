@@ -1535,7 +1535,9 @@ Conventions:
   NAMED_UNIONS.md 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
   (the provenance qualifiers of the same names stay, [result-bridge]); `Err` is the `?` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
-  the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads), and `Ok T |
+  the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads; where
+  another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
+  decision 1: write `Result<T, E>` or `Result.Ok T | Err E`), and `Ok T |
   Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | Eof | Err E`, `Ok T |
   Thrown M`) is a legacy provenance set until its package. `Result<T>` (an empty row)
   is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row

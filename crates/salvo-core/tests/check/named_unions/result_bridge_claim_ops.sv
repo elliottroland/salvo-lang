@@ -6,12 +6,12 @@
 //--- claim_ops_on_a_result_and_on_a_legacy_set
 struct Eof {}
 
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn legacy() [] -> Ok Int | Eof | Err Str {
-    return ok(1)
+    return Ok(1)
 }
 
 fn ops(n: Int) [] -> Int {

@@ -191,7 +191,7 @@ fn consume(v: Result.Ok Str) -> None => !v {
 
 fn main() [use] {
     use StdConsole
-    let result: Ok Str | Err Str = ok("x")
+    let result: Result<Str, Str> = Ok("x")
     when result {
         is Ok {
             consume(result)
@@ -211,7 +211,7 @@ fn consume(v: Result.Ok Str) -> None => !v {
 
 fn main() [use] {
     use StdConsole
-    let result: Ok Str | Err Str = ok("x")
+    let result: Result<Str, Str> = Ok("x")
     when result {
         is Ok {
             consume(result)

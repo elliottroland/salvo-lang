@@ -1170,7 +1170,7 @@ struct NotFound { path: Str }
 struct Denied { path: Str }
 type Problem = NotFound | Denied
 
-platform fn open(p: Str) [] -> Ok Str | Err Problem => p
+platform fn open(p: Str) [] -> Result<Str, Problem> => p
 
 effect Lookup {
     fn find(key: Str) [] -> Int | \"missing\" => key

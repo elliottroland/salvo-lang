@@ -5,7 +5,7 @@
 // one-arm subset is its payload.
 
 //--- refused_at_every_written_target
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 struct Pair canbe Mut {
     left: Int
@@ -48,8 +48,8 @@ fn label(s: Str) [] -> Text
     return Unproved "-"
 }
 
-fn maybe(n: Int) [] -> Ok Int | Err Int | None {
-    if n > 0 { return ok(n) }
+fn maybe(n: Int) [] -> Result<Int, Int>? {
+    if n > 0 { return Ok(n) }
     return None
 }
 
@@ -61,7 +61,7 @@ fn shared() [] -> None {
 }
 
 //--- narrowing_to_an_arm_is_the_way
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 fn narrowed() [] -> Int {
     let r = read()
@@ -101,7 +101,7 @@ fn judge(v: Verdict<Int>) [] -> Int {
 
 //--- a_join_beside_a_one_arm_subset_is_no_collapse
 type Verdict = Good Int | Bad Int
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 fn judge(v: Verdict) [] -> Int {
     //~ error[type-union:no-whole]
@@ -112,7 +112,7 @@ fn judge(v: Verdict) [] -> Int {
 }
 
 //--- an_element_write_is_a_written_target
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 fn store(xs: Mut Array<Int>) [] -> None {
     //~ error[type-union:no-whole]
@@ -120,7 +120,7 @@ fn store(xs: Mut Array<Int>) [] -> None {
 }
 
 //--- a_union_inside_a_type_argument
-fn nested(rs: List<Ok Int | Err Int>) [] -> None {
+fn nested(rs: List<Result<Int, Int>>) [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
     let _xs: List<Int> = rs
 }

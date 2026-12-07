@@ -6,21 +6,23 @@
 //~ emits(unions/union2.rs): pub enum Union2<T1, T2>
 //~ emits(unions/union3.rs): pub enum Union3<T1, T2, T3>
 //~ emits(unions/union2.rs): impl<T1, T2> std::fmt::Display for Union2<T1, T2>
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Yes Str | NoStr Str | NoBool Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return crate::unions::Union2::U1(crate::std_core_result::ok::<i32>(input));
-        return ok(input)
+        //~ emits: return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(input));
+        return Ok(input)
     }
-    //~ emits: return crate::unions::Union2::U2(crate::std_core_result::err::<String>(String::from("negative age")));
-    return err("negative age")
+    //~ emits: return crate::unions::Union2::U2(crate::std_core_result::Err::<String>(String::from("negative age")));
+    return Err("negative age")
 }
 
 // `when` lowers to an arm test per branch, each with its narrowed read
 // peeled out of the union of borrows the kept parameter is
 // [rs-opt-borrow].
 //~ emits: pub fn describe(mut result: crate::unions::Union2<i32, &str>) -> String
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     //~ emits: if matches!(result, crate::unions::Union2::U1(_))
     //~ emits: match result { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() }
     let msg = when result {
@@ -41,13 +43,13 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    // Precise `is Err Str` tests a single arm.
+    let precise: Precise = Yes "yes"
+    // Precise `is NoStr` tests a single arm.
     //~ emits: matches!(precise, crate::unions::Union3::U2(_))
-    if precise is Err Str {
+    if precise is NoStr {
         println("err str: ${precise}")
     //~ emits: matches!(precise, crate::unions::Union3::U1(_))
-    } elif precise is Ok {
+    } elif precise is Yes {
         println("ok: ${precise}")
     } else {
         println("err bool: ${precise}")
@@ -122,21 +124,21 @@ fn main() [use] -> None {
 // lowering as identifier subjects, and narrow like them [flow-place];
 // both backends must agree with the checker's arm-test lowering.
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn main() [use] -> None {
     use StdConsole
-    let h = Holder {result: ok(1)}
+    let h = Holder {result: Ok(1)}
     //~ emits: matches!(h.result, crate::unions::Union2::U1(_))
-    if h.result is Ok Int r {
+    if h.result is Ok r {
         println("ok ${r}")
     }
     if h.result is Ok {
         println("plain ${h.result}")
     }
-    let h2 = Holder {result: err("bad")}
-    if h2.result is Err Str e {
+    let h2 = Holder {result: Err("bad")}
+    if h2.result is Err e {
         println("err ${e}")
     }
 }

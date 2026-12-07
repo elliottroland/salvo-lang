@@ -143,6 +143,19 @@ arm is wanted. It can be written as a type, `fn bump(n: Number.Int)`; `Either.Le
 union, and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to
 `Left`). What a container of one-arm subsets does (`List<Number.Int>` for a `List<Int>`) is settled by a later package.
 
+**Why a narrowed value keeps its arm in the type.** In an `is Ok` branch over a `Result<Str, Str>`, `r` is a `Result.Ok Str`,
+though at run time it is the `Str` itself. It could have been given the type `Str`, and it is not, for four reasons:
+
+- Putting the value back is unambiguous. `return r` re-enters the arm it came out of, even for a `Result<Int, Int>`, whose
+  two arms hold the same type and are told apart only by their tags. Had `r` become an `Int`, `return r` could mean either
+  arm, and the program would have to say which.
+- Widening back costs nothing: `r` still passes where the `Result`, or any subset holding its arm, is wanted, and `?: return _`
+  on it needs no further tag.
+- An overload can still choose by arm: `fn show(r: Result.Ok Int)` and `fn show(r: Result.Err Int)` are two functions, and
+  the narrowed value picks the first.
+- Nothing else changes for the reader of the code. The value passes, is called and printed as its payload (`r + 1`,
+  `r.name`, `println(r)`), so the type carries the arm without getting in the way of the payload.
+
 A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
 matches the payload's arms, the subset being that union by value.
 
@@ -187,10 +200,10 @@ if s is NonEmpty {
 ```
 
 The same holds for each arm of a union handed to another union. Every arm goes into its own most
-specific arm of the target, and a tag is part of what an arm is, so `Ok Int | Str` given to `Err Int |
-Ok Int | Str` puts the `Ok Int` value into the `Ok Int` arm, never into `Err Int`, although both hold an
-`Int`. Arm order does not matter: an `Ok Int | Err Int` passed to a function over `Err Int | Ok Int`
-keeps every value's tag.
+specific arm of the target, and a tag is part of what an arm is, so a `Left Int | Rest Str` given to a
+`Right Int | Left Int | Rest Str` puts the `Left Int` value into the `Left Int` arm, never into `Right Int`,
+although both hold an `Int`. Arm order does not matter: a `Fst Int | Snd Int` passed to a function over
+`Snd Int | Fst Int` keeps every value's tag.
 
 ## Lifting, widening and joining inside one union *(new)*
 
@@ -568,7 +581,7 @@ no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0`
 or where `x` was narrowed to an arm that is not marked), and so is one where every arm is marked
 (`arm-marked:all`), which would leave nothing for the other side. `?.` applies its link to the unmarked arms and
 `?>` replaces them. The unions that have no declaration (a provenance set such as
-`Ok Int | Err Str`, a literal union) keep the old rule, the `None` arm or else the last.
+`Good Int | Bad Str` over a provenance qualifier, a literal union) keep the old rule, the `None` arm or else the last.
 
 ### Rows and free unions *(new)*
 
@@ -734,19 +747,19 @@ same with the tag written: any one-arm value of the expected union's own tag pas
 ## Converting a union
 
 A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |
-Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`. Each
-arm of the value enters its most specific arm of the target: `Ok Int | Str` into `Err Int | Ok Int | Str`
-puts an `Ok Int` into the `Ok Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Int` enters the
+Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Good Int | None` into `Int?`. Each
+arm of the value enters its most specific arm of the target: `Yes Int | Other Str` into `Other Str | Yes Int`
+puts a `Yes Int` into the `Yes Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Int` enters the
 `NonEmpty Str` arm.
 
-**A union of several arms is never a value of a type that is not a union.** `Ok Int | Err Int` is not
+**A union of several arms is never a value of a type that is not a union.** `Result<Int, Int>` is not
 an `Int`, though each of its arms holds one, and `Text` (`Full NonEmpty Str | Plain Str`) is not a
 `Str`: giving such a union where one is wanted would lose which arm the value was in, so it is an error
 at a `let` with a type, a return, a field, a default, an assignment and a call alike. Test it first; the
 arm it is narrowed to *is* its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
 
 ```salvo
-fn read() -> Ok Int | Err Int { … }
+fn read() -> Result<Int, Int> { … }
 
 let n: Int = read()               // error: the union fits `Int` only arm by arm
 let r = read()
@@ -767,7 +780,7 @@ an own `?iter` or `?next`), a capture, and a function passed by name. An
 interpolation is the exception: `"${u}"` runs `to_str` for each arm, as `to_str(u) over *` does, while
 the call `to_str(u)` written out needs the `over *`.
 
-**A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
+**A union inside a type argument is not converted**: a `List<Result<Int, Int>>` is no `List<Int>`;
 `map` makes one.
 
 ### Converting one named union into another
@@ -815,14 +828,14 @@ borrowed arms is never rebuilt (it is a place), and a container is converted ele
 nothing.
 
 **Re-typing** with `::` converts explicitly, widening, reordering or rebuilding. A type written after
-`::` is the target: `e :: Ok Int | Err Str | Timeout` widens, and `p :: Key` rebuilds a `Plain` as a
+`::` is the target: `e :: Good Int | Bad Str | Timeout` widens, and `p :: Key` rebuilds a `Plain` as a
 `Key`. The type is read to the end
 of its line, a union included, so a pipeline after one needs parentheses (`(e :: Int | Str) |> f(_)`).
 The bare form, `::` with nothing after it, converts to the type the position expects:
 
 ```salvo
-fn read() -> Ok Int | Err Str { … }
-fn report(r: Ok Int | Err Str | Timeout) -> None { … }
+fn read() -> Good Int | Bad Str { … }
+fn report(r: Good Int | Bad Str | Timeout) -> None { … }
 
 report(read() ::)                       // widens into the parameter's union
 return read() ::                        // into the declared return type
@@ -841,13 +854,13 @@ type, forgetting a narrowing. A list of qualifiers re-typing the place itself wr
 
 **Widening or narrowing a union into another union is written.** A union handed to a call's parameter, or assigned to a
 local, of a union with other arms **that is not a wider subset of its own ceiling** is an error unless `::` converts it: `report(read())` above, `w =
-read()` for a `w: Ok Int | Err Str | Timeout`, and adding `None` (a `Json` given to a `Json?`) too. A
+read()` for a `w: Good Int | Bad Str | Timeout`, and adding `None` (a `Json` given to a `Json?`) too. A
 handler's construction and a send's payload are call arguments here. The same value is converted
 implicitly where its target type is written for it: a `let` with a type, a declared return, a field, a
 default, an element written (`xs[i] = u`) and a branch's join. A value that is not a union is lifted
 into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`), and a local narrowed by `is`
 passed back to its declared type needs the `::` too (`if u is A | B { wide(u ::) }`), since the value
-the program holds there is the narrower union. Merging arms counts too: an `Ok Int | Err Int` given
+the program holds there is the narrower union. Merging arms counts too: a `Result<Int, Int>` given
 to an `Int | Str` merges two arms and adds one. A call through a function value is a call. Not written:
 an `over` handing each part to its function. A union declared with `Mut` arms, or of borrowed ones, is a place, and `::` on a
 subset of it **lends it again** into a wider subset of the same union, with nothing copied (see below).
@@ -878,7 +891,7 @@ fn pass(v: MAbc.A | B) -> None {
 
 **What cannot be converted:** a place (a `Mut` or borrowed union) into anything but that re-lend, since
 a conversion would copy it (a rebuild into another named union, arms merged, `Mut` or a claim dropped, an owned arm added, a reshape); a container whose elements would convert
-(`List<Ok Int | Err Str>` into `List<Ok Int | Err Str | Timeout>`), which `map` converts element by
+(`List<Good Int | Bad Str>` into `List<Good Int | Bad Str | Timeout>`), which `map` converts element by
 element; and a value into a type it has no conversion to (`3 :: Str`). Each is an error saying which.
 *(new)* What a locator answers, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
 parameter the function keeps.
@@ -1288,8 +1301,8 @@ Txt | Nul` (the arms other than `None`) and calls `Json`'s `eq` when both are pr
 There are three ways to give one:
 
 - **An operator over the union**, declared in the file that declares every arm: `json.sv`
-  may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Ok Json.Number | Err
-  Json.ParseError, b: Ok Json.Number | Err Json.ParseError)`, but not an `eq` over `Json | Str`, since
+  may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Good Json.Number | Bad
+  Json.ParseError, b: Good Json.Number | Bad Json.ParseError)`, but not an `eq` over `Json | Str`, since
   it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 - **A function of your own, by hand, with `over`**: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.

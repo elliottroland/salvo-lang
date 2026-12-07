@@ -14,12 +14,12 @@ fn open_lines(n: Str) -> Lines => !n {
     return Lines { name: n }
 }
 
-fn open(flag: Bool, n: Str) -> Ok Lines | Err Str
+fn open(flag: Bool, n: Str) -> Result<Lines, Str>
 => !n {
     if flag {
-        return ok(open_lines(n))
+        return Ok(open_lines(n))
     }
-    return err("empty")
+    return Err("empty")
 }
 
 fn a_linear_union_arm_settles_by_narrowing(flag: Bool, n: Str) -> None
@@ -83,12 +83,12 @@ fn an_arm_that_leaves_without_reading_still_owes(flag: Bool, n: Str) -> Int
 }
 
 // The same through a `?:`, whose right side holds what the pick left.
-fn open_rev(flag: Bool, n: Str) -> Ok Str | Err Lines
+fn open_rev(flag: Bool, n: Str) -> Result<Str, Lines>
 => !n {
     if flag {
-        return err(open_lines(n))
+        return Err(open_lines(n))
     }
-    return ok("empty")
+    return Ok("empty")
 }
 
 fn a_pick_that_leaves_on_the_linear_arm_leaks(flag: Bool, n: Str) -> Str

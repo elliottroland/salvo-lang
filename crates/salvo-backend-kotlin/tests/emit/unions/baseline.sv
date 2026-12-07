@@ -4,17 +4,19 @@
 
 //--- a_rewrap_across_tags
 // [ir-coerce] [union-arm-entry] The re-wrap spells the core's arm map: the
-// `Ok Int` arm enters the `Ok Int` arm (the second) of `Err Int | Ok Int |
-// Str`.
-fn y_of(b: Bool) [] -> Ok Int | Str {
-    if b { return ok(1) }
+// `Yes Int` arm enters the `Yes Int` arm (the second) of `Other Str | Yes Int`.
+type Answer = Yes Int | Other Str
+type Swapped = Other Str | Yes Int
+
+fn y_of(b: Bool) [] -> Answer {
+    if b { return 1 }
     return "s"
 }
 
 fn main() [] -> None {
     let y = y_of(true)
-    let _x: Err Int | Ok Int | Str = y
-    //~ emits: val _x: salvo.Union3<Int, Int, String> = y.let { when (it) { is salvo.Union2.U1<*, *> -> salvo.Union3.U2<Int, Int, String>(it.value as Int); is salvo.Union2.U2<*, *> -> salvo.Union3.U3<Int, Int, String>(it.value as String); else -> throw IllegalStateException("salvo: unreachable union arm") } }
+    let _x: Swapped = y
+    //~ emits: val _x: salvo.Union2<String, Int> = y.let { when (it) { is salvo.Union2.U1<*, *> -> salvo.Union2.U2<String, Int>(it.value as Int); is salvo.Union2.U2<*, *> -> salvo.Union2.U1<String, Int>(it.value as String); else -> throw IllegalStateException("salvo: unreachable union arm") } }
 }
 
 //--- a_narrowed_claim_enters_its_own_arm

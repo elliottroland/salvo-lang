@@ -810,15 +810,15 @@ export handler FakeS3() [Streams] for S3, S3Calls {
             ignore(closed)
         }
         if unsized {
-            reply.send(err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))
+            reply.send(Err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))
             return None
         }
-        reply.send(ok(PutObjectOutput {}))
+        reply.send(Ok(PutObjectOutput {}))
     }
 
     fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None => !input, !reply {
         recorded.add("get_object")
-        reply.send(ok(GetObjectOutput { body: from_bytes(bytes_of()) }))
+        reply.send(Ok(GetObjectOutput { body: from_bytes(bytes_of()) }))
     }
 
     fn calls() -> List<Str> {

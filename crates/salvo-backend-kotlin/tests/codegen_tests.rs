@@ -230,17 +230,18 @@ fn golden_demo_kotlin() {
 }
 
 /// The M3 demo: Result-style unions with qualifiers, `when` exhaustiveness,
-/// precise `is Err Str` checks, and flow narrowing. `ok`/`err` are
-/// constructive-qualifier constructor functions (`-> T as Ok`).
+/// precise `is NoStr` checks, and flow narrowing.
 const UNIONS_DEMO: &str = r#"
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Yes Str | NoStr Str | NoBool Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        return ok(input)
+        return Ok(input)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
         is Ok {
             "age ${result}"
@@ -259,10 +260,10 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    if precise is Err Str {
+    let precise: Precise = Yes "yes"
+    if precise is NoStr {
         println("err str: ${precise}")
-    } elif precise is Ok {
+    } elif precise is Yes {
         println("ok: ${precise}")
     } else {
         println("err bool: ${precise}")
@@ -359,10 +360,10 @@ fn main() [use] {
         current = if c > 1 { c - 1 } else { None }
     }
 
-    let inner: Ok Str | Err Int = ok("yes")
-    let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
+    let inner: Result<Str, Int> = Ok("yes")
+    let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
     if nested is Ok {
-        let back: Ok Str | Err Int = nested
+        let back: Result<Str, Int> = nested
         if back is Ok {
             println("inner ok: ${back}")
         }
@@ -546,14 +547,14 @@ fn main() [use] -> None {
 
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break Ok(n)
         }
         n++
-        err("not yet")
+        Err("not yet")
     } else {
-        err("empty")
+        Err("empty")
     }
     when verdict {
         is Ok {
@@ -951,7 +952,7 @@ fn label(n: Int) [Console] -> Str {
     return tag
 }
 
-fn nested(o: Ok Int | Err Str) [Console] -> None => !o {
+fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
         is Ok {
             when {
@@ -976,8 +977,8 @@ fn main() [use] -> None {
     println(label(5))
     println(label(50))
     println(label(500))
-    nested(ok(3))
-    nested(err("bad"))
+    nested(Ok(3))
+    nested(Err("bad"))
 }
 
 type StrOrInt = Str | Int
@@ -1305,7 +1306,7 @@ handler Tallying(label: Str) for Inbound, Counting {
     }
 }
 
-fn report(label: Str, outcome: Ok None | Err NetError) [Console] -> None => label, outcome {
+fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
         is Err {

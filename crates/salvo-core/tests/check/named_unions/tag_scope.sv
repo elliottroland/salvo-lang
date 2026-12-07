@@ -57,8 +57,8 @@ fn main() -> None {
 
 //--- the_arms_of_an_old_declaration_are_not_tags
 // A declaration with no tag of its own, `?` arm or row keeps `Ok` and `Err` claims.
-type Old1 = Ok Int | Err Str
-type Old2 = Ok Str | Err Int
+type Old1 = Result<Int, Str>
+type Old2 = Result<Str, Int>
 
 fn main() -> None {
     // `Ok` is std's `Result`'s tag: nothing here says which `Result`.

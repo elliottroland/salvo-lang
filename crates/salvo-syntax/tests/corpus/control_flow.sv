@@ -15,12 +15,14 @@ fn union_moves() -> None {
     }
 }
 
-fn describe(result: Ok Str | Err Str | Err Bool) -> Str {
+type Outcome = Done Str | Failed Str | Refused Bool
+
+fn describe(result: Outcome) -> Str {
     let value = when result {
-        is Ok {
+        is Done {
             result
         }
-        is Err {
+        is Failed | Refused {
             println("Error: ${result}")
             return "error"
         }
@@ -28,11 +30,11 @@ fn describe(result: Ok Str | Err Str | Err Bool) -> Str {
     return value
 }
 
-fn precise_checks(result: Ok Str | Err Str | Err Bool) -> None {
-    if result is Err Str {
+fn precise_checks(result: Outcome) -> None {
+    if result is Failed {
         println("string error")
     }
-    if result is Err {
+    if result is Failed | Refused {
         println("any error")
     }
 }

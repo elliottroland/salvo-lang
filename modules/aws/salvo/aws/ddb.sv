@@ -1470,32 +1470,32 @@ export handler FakeDdb() for Ddb, DdbCalls {
 
     fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("get_item")
-        reply.send(ok(GetItemOutput {}))
+        reply.send(Ok(GetItemOutput {}))
     }
 
     fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("put_item")
-        reply.send(ok(PutItemOutput {}))
+        reply.send(Ok(PutItemOutput {}))
     }
 
     fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_item")
-        reply.send(ok(DeleteItemOutput {}))
+        reply.send(Ok(DeleteItemOutput {}))
     }
 
     fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("query")
-        reply.send(err(checked<DdbFailure>(AwsError { code: "NotStubbed", message: "FakeDdb cannot answer query" })))
+        reply.send(Err(checked<DdbFailure>(AwsError { code: "NotStubbed", message: "FakeDdb cannot answer query" })))
     }
 
     fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("create_table")
-        reply.send(ok(CreateTableOutput {}))
+        reply.send(Ok(CreateTableOutput {}))
     }
 
     fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_table")
-        reply.send(ok(DeleteTableOutput {}))
+        reply.send(Ok(DeleteTableOutput {}))
     }
 
     fn calls() -> List<Str> {

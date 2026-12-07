@@ -171,7 +171,10 @@ fn f(k: K) [] -> Str => k {
     }
 }
 
-fn g(x: Ok Int | Err Int | Str | None) [] -> Str => x {
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+
+fn g(x: Good Int | Bad Int | Str | None) [] -> Str => x {
     if x is None {
         return "none"
     }

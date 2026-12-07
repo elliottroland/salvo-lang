@@ -56,7 +56,7 @@ fn dump_inlines_a_linear_leak_and_still_produces_the_ir() {
     let src = "\
 export linear struct Problem { code: Int }\n\
 export fn close(p: Problem) -> None => !p {}\n\
-export fn attempt() -> Ok Int | Err Problem { return Err Problem { code: 1 } }\n\
+export fn attempt() -> Result<Int, Problem> { return Err Problem { code: 1 } }\n\
 export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     // Dumps rather than erroring (the leak is an IR-reliant check, not a type
@@ -519,7 +519,7 @@ type AOrB = A | B
 /// filled per arm. `Ok Int | Err Int` with only `to_str(Int)` is the first.
 #[test]
 fn a_refused_fill_over_a_union_names_the_carved_form() {
-    let src = "fn read(n: Int) [] -> Ok Int | Err Int {\n    if n > 0 {\n        return ok(n)\n    }\n    return err(n)\n}\n\n\
+    let src = "fn read(n: Int) [] -> Result<Int, Int> {\n    if n > 0 {\n        return Ok(n)\n    }\n    return Err(n)\n}\n\n\
                fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n
 type IntOrStr = Int | Str
 ";
@@ -661,11 +661,11 @@ provenance qualifier Bad<T> for T
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
 struct H {
-    result: Good (Ok Int | Err Str) | Bad Str
+    result: Good (Result<Int, Str>) | Bad Str
 }
 
 fn read(p: Person) -> None => p {}
-fn nested() -> Good (Ok Int | Err Str) | Bad Str { return bad(\"e\") }
+fn nested() -> Good (Result<Int, Str>) | Bad Str { return bad(\"e\") }
 
 fn main() {
     let p = Mut Person { name: \"a\" }
@@ -715,19 +715,19 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
 
 /// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
 /// ROADMAP 0cf, taken before the declared-tags work. A re-wrap across
-/// tags carries the core's arm map (`Ok Int` into the `Ok Int` arm); a
+/// tags carries the core's arm map (`Yes Int` into the `Yes Int` arm); a
 /// narrowed `NonEmpty Str` tagged `Proved` enters that arm.
 #[test]
 fn union_conversions_lower_as_before_the_tags_work() {
     let src = "\
-fn rr() -> Ok Int | Err Int {\n    return ok(1)\n}\n\
-fn y_of(b: Bool) -> Ok Int | Str {\n    if b { return ok(1) }\n    return \"s\"\n}\n\
-fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: Text = Proved s\n    }\n}\ntype Text = Proved NonEmpty Str | Unproved Str\n";
+fn rr() -> Result<Int, Int> {\n    return Ok(1)\n}\n\
+type Answer = Yes Int | Other Str\ntype Swapped = Other Str | Yes Int\nfn y_of(b: Bool) -> Answer {\n    if b { return 1 }\n    return \"s\"\n}\n\
+fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Swapped = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: Text = Proved s\n    }\n}\ntype Text = Proved NonEmpty Str | Unproved Str\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
-        "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2](read y)",
+        "let _x: Str | Int = rewrap[Int | Str -> Str | Int]#[1, 0](read y)",
         "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0(read s)",
     ] {
         assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");

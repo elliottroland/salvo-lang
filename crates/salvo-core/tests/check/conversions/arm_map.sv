@@ -4,18 +4,21 @@
 // arms with none the most specific, and no accepting arm, are refused.
 
 //--- a_rewrap_across_tags
-fn y_of(b: Bool) [] -> Ok Int | Str {
-    if b { return ok(1) }
+type Answer = Yes Int | Other Str
+type Swapped = Other Str | Yes Int
+
+fn y_of(b: Bool) [] -> Answer {
+    if b { return 1 }
     return "s"
 }
 
-fn take(x: Err Int | Ok Int) [] -> Int { return 1 }
+fn take(x: Result<Int, Int>) [] -> Int { return 1 }
 
-fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 fn rewrap() [] -> None {
-    let _x: Err Int | Ok Int | Str = y_of(true)
-    //~ type[Err Int | Ok Int | Str]
+    let _x: Swapped = y_of(true)
+    //~ type[Swapped]
     type?(_x)
     let _y = take(read())
 }

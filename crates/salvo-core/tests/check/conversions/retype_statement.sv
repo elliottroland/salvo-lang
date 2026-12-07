@@ -11,7 +11,7 @@ struct Person canbe Mut {
 }
 
 struct H {
-    result: Good (Ok Int | Err Str) | Bad Str
+    result: Good (Result<Int, Str>) | Bad Str
 }
 
 fn read(p: Person) [] -> None => p {}
@@ -23,7 +23,7 @@ fn texts(n: Int) [] -> Text { return Unproved "" }
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
-fn nested() [] -> Good (Ok Int | Err Str) | Bad Str { return bad("e") }
+fn nested() [] -> Good (Result<Int, Str>) | Bad Str { return bad("e") }
 fn pick() [] -> Int | Str { return 1 }
 
 fn drops_mut(p: Mut Person, q: Mut Person) [] -> None => p: Mut, q: Mut {
@@ -83,7 +83,7 @@ fn places_that_cannot_be_assigned(p: Text, h: H) [] -> None {
     //~ error[fn-param-const:assigned]
     p ::=
     //~ error[struct-mut:immutable-field-assign]
-    h.result ::= Good (Ok Int | Err Str) | Bad Str
+    h.result ::= Good (Result<Int, Str>) | Bad Str
 }
 
 fn a_keep_list_re_types_too(p: Mut Person) [] -> None => p: Mut {

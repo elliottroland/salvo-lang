@@ -1409,8 +1409,8 @@ fun main() {
             null
         })
     }
-    val inner: salvo.Union2<String, Int> = salvo.Union2.U1<String, Int>(salvo.std.core.result.ok("yes"))
-    val nested: salvo.Union2<salvo.Union2<String, Int>, Boolean> = salvo.Union2.U1<salvo.Union2<String, Int>, Boolean>(salvo.std.core.result.ok(inner))
+    val inner: salvo.Union2<String, Int> = salvo.Union2.U1<String, Int>(salvo.std.core.result.Ok("yes"))
+    val nested: salvo.Union2<salvo.Union2<String, Int>, Boolean> = salvo.Union2.U1<salvo.Union2<String, Int>, Boolean>(salvo.std.core.result.Ok(inner))
     if ((nested is salvo.Union2.U1<*, *>)) {
         val nested__3_: salvo.Union2<String, Int> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<String, Int>)
         val back: salvo.Union2<String, Int> = nested__3_

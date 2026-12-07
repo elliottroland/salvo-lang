@@ -1462,12 +1462,12 @@ pub mod platform_std_core_list;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
+use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
+use crate::std_core_result::Ok;
 use crate::std_core_iterator::emitted;
-use crate::std_core_result::err;
 use crate::std_core_iterator::finished;
-use crate::std_core_result::ok;
 use crate::std_core_console::println__Str_;
 
 
@@ -1627,7 +1627,7 @@ pub fn main() {
             };
             __ran__21_ = true;
             if (n == 2i32) {
-                __loop__20_ = Some(crate::unions::Union2::U2(crate::std_core_result::ok::<i32>(n)));
+                __loop__20_ = Some(crate::unions::Union2::U2(crate::std_core_result::Ok::<i32>(n)));
                 break;
             };
             {
@@ -1635,10 +1635,10 @@ pub fn main() {
                 n = i32::wrapping_add(n, 1i32);
                 __old__22_
             };
-            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::err::<String>(String::from("not yet"))));
+            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::Err::<String>(String::from("not yet"))));
         }
         if !(__ran__21_) {
-            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::err::<String>(String::from("empty"))));
+            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::Err::<String>(String::from("empty"))));
         };
         let mut __loop_value__23_ = (match __loop__20_ { Some(crate::unions::Union2::U1(__v_)) => crate::unions::Union2::U1(__v_), Some(crate::unions::Union2::U2(__v_)) => crate::unions::Union2::U2(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
         __loop_value__23_

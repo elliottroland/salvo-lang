@@ -22,10 +22,12 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     type!(_shown: None)
 }
 
-fn arms(v: Ok Int | Str) [] -> None => v {
-    type!(v: Ok Int | Str)
-    if v is Ok {
-        assert!((v :: -Ok) is Int)
+provenance qualifier Good<T> for T
+
+fn arms(v: Good Int | Str) [] -> None => v {
+    type!(v: Good Int | Str)
+    if v is Good {
+        assert!((v :: -Good) is Int)
     }
 }
 

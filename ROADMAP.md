@@ -502,16 +502,29 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
+
+- **Bridge-rule tests kept on legacy shapes** (they test rules N9d deletes; N9d deletes them with the rules):
+  `check/named_unions/result_bridge_{claim_ops,elvis,lift,refused,tests}.sv`, `result.sv#a_third_arm_keeps_the_legacy_claims`,
+  `pins_today.sv`, `check/over/subjects.sv#a_result_position_beside_a_legacy_position`, `check/named_unions/{declarations,tag_scope}.sv`
+  (their `lone Err`/`Ok` hits are declarations of new unions).
+- **Left for N10b** (general-qualifier uses of `Ok`, `try` programs): `check/throws/throws.sv`, the `try` emit programs
+  (`widening_materializes_the_peel*`), `check/subject/subject.sv` (`Ok Filled Box`), `qualifiers/qualifiers.sv`, `syntax/spacing.sv`,
+  `places/write_field_state.sv`, `over/parts.sv`, `unique_shape/union_homes.sv` (`Good T | Ok T`), print and corpus syntax samples.
+  Files that declare their own `qualifier Ok/Err` stay as they are.
+- **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,Control-Flow,
+  Generics-and-Aliases,Qualifiers,Data-and-Types,Effects-and-Handlers}.md` snippets about `Ok (Ok …)`, `ok(`, `Errs`; LANGUAGE_SPEC.md
+  and BACKEND_SPEC.*.md examples naming `Ok Int | Err Int`.
+- **Kotlin `platform/host_values.sv`** (`the_boundary_passes_what_the_host_returns`, `a_bad_platform_fn_result_traps`,
+  `a_bad_hosted_reply_traps`): kotlinc rejects the generated `val o: NotFound = o__7_` (`initializer type mismatch: expected NotFound, actual
+  String`). Reproduced at HEAD `5143359f6` in a clean checkout, so it predates N9c; owner unassigned (N14a/N14b).
+- **A leftover git worktree** `target/wt-n9c-base` (a clean HEAD checkout, built once to test the Kotlin failure above) could not be removed
+  by the agent (`git worktree remove` is blocked): `git worktree remove target/wt-n9c-base` and `git worktree prune`.
+
 ### 0dc — Left by N9b, std's `Result` sweep (2026-12-18)
 
-- **A written `Ok T | Err E` with `std.stream` imported** (a language question for the user): `Read<T, ...E> = Ok T | ?End | ?Err
-  ...E` holds that set as well as `Result`, so two unions hold it. Decision 1 makes that an ambiguity error, but today it stays a
-  legacy provenance set without a word, and a legacy set does not fit a `Result` parameter (`fn f(r: Reply<Result<Long, Str>>)` refuses
-  a `Reply<Ok Long | Err Str>` in a module that imports `std.stream`). Options: (a) the ambiguity error, asking for `Result<…>`;
-  (b) a set that names every arm of one holder and only some of another resolves to the first (`Result`). Recommendation (b): the
-  written `Ok T | Err E` is `Result`'s whole arm set. N9c/N9d rewrite these sites to `Result<…>` either way.
 - **A written set whose arm payload carries a claim does not resolve to its union** (`Ok Long | Err Checked<StreamError>`,
-  `plain_union_arm`): it stays a legacy provenance set. N9c/N9d respell such sites `Result<…>`; whether the set itself should resolve
+  `plain_union_arm`): it stays a legacy provenance set. N9d respells such sites `Result<…>`; whether the set itself should resolve
   (a claim on a payload is part of the arm's type) is for N9d, before the legacy meaning goes.
 - **A tuple of narrowed one-arm subsets does not unwrap**: `Ok((a, b))` for `a`, `b` narrowed by `is Ok` builds a tuple of
   `Result.Ok A`, `Result.Ok B`; `both`/`map2` bind them with a typed `let` first. Loud (a type error); no owner.

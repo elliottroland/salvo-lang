@@ -105,14 +105,14 @@ fn main() [use] -> None {
     let n = 0
     // A union-typed loop value keeps the declared arm order.
     //~ emits: var __loop__20_: salvo.Union2<String, Int>? = null
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break Ok(n)
         }
         n++
-        err("not yet")
+        Err("not yet")
     } else {
-        err("empty")
+        Err("empty")
     }
     when verdict {
         is Ok {

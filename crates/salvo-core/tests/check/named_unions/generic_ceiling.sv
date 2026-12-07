@@ -10,12 +10,12 @@ fn or_else<T, E>(r: Result<T, E>, d: T) [] -> T => !r, !d {
     return d
 }
 
-fn written<T, E>(r: Ok T | Err E, d: T) [] -> T => !r, !d {
+fn written<T, E>(r: Result<T, E>, d: T) [] -> T => !r, !d {
     return r ?: d
 }
 
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn uses() [] -> Int {
@@ -25,7 +25,7 @@ fn uses() [] -> Int {
     let b = written(half(3), 1)
     //~ type[Int]
     type?(b)
-    let _c = or_else(ok("x"), "y")
+    let _c = or_else(Ok("x"), "y")
     //~ type[Str]
     type?(_c)
     return a + b

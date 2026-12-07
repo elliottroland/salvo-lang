@@ -2,8 +2,8 @@
 // narrowing to its one-arm subset; on a legacy provenance set they stay claim tests.
 
 //--- tag_tests_on_a_result
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn tests() [] -> Int {
@@ -26,7 +26,7 @@ fn tests() [] -> Int {
 struct Eof {}
 
 fn legacy() [] -> Ok Int | Eof | Err Str {
-    return ok(1)
+    return Ok(1)
 }
 
 fn tests() [] -> Int {

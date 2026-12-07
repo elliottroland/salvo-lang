@@ -28,9 +28,9 @@ export fn to_str(j: Json) [] -> Str => j { return "json" }
 export fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 // An optional of the file's own type: `None` is neutral.
 export fn eq(a: Json?, b: Json?) [] -> Bool => a, b { return true }
-// A concrete base is its own file's, whatever its qualifiers (std's `Ok`
-// and `Err` here).
-export fn eq(a: Ok Json.Number | Err Json.ParseError, b: Ok Json.Number | Err Json.ParseError) [] -> Bool => a, b { return true }
+// A concrete base is its own file's, whatever its qualifiers (`Good` and
+// `Bad` here).
+export fn eq(a: Good Json.Number | Bad Json.ParseError, b: Good Json.Number | Bad Json.ParseError) [] -> Bool => a, b { return true }
 // Arms built from type variables are their qualifiers'.
 export fn eq<T, S>(a: Good T | Bad S, b: Good T | Bad S) [] -> Bool => a, b { return true }
 export fn to_str<T>(a: Good List<T> | Bad T) [] -> Str => a { return "g" }
@@ -132,25 +132,25 @@ fn to_str(x: Str | Int) [] -> Str => x { return "u" }
 type StrOrInt = Str | Int
 fn eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
 fn cmp(a: StrOrInt.Str | Int, b: StrOrInt.Str | Int) [] -> Int => a, b { return 0 }
-// `Ok T | Err S` is `std.core.result`'s, not this file's.
+// `Result<T, S>` is `std.core.result`'s, not this file's.
 //~ error[union-arm-home:foreign-arm]
-fn eq<T, S>(a: Ok T | Err S, b: Ok T | Err S) [] -> Bool => a, b { return true }
+fn eq<T, S>(a: Result<T, S>, b: Result<T, S>) [] -> Bool => a, b { return true }
 // `Json`'s arms, its namespace's structs and its qualifiers are `json.sv`'s.
 //~ error[union-arm-home:foreign-arm]
 fn to_str(a: Json?) [] -> Str => a { return "r" }
 //~ error[union-arm-home:foreign-arm]
 fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 //~ error[union-arm-home:foreign-arm]
-fn eq(a: Ok Json.Number | Err Json.ParseError, b: Ok Json.Number | Err Json.ParseError) [] -> Bool => a, b { return true }
+fn eq(a: Good Json.Number | Bad Json.ParseError, b: Good Json.Number | Bad Json.ParseError) [] -> Bool => a, b { return true }
 //~ error[union-arm-home:foreign-arm]
 fn to_str<T, S>(a: Good T | Bad S) [] -> Str => a { return "g" }
 //~ error[union-arm-home:foreign-arm]
 fn to_str<T>(a: Good List<T> | Nul) [] -> Str => a { return "l" }
 // A generic alias at a concrete argument is the argument's
-// (`Result<Int>` is `Ok Int | Err Int`), and an alias of one type is it.
-type Result<T> = Ok T | Err T
+// (`Same<Int>` is `Result<Int, Int>`), and an alias of one type is it.
+type Same<T> = Result<T, T>
 //~ error[union-arm-home:foreign-arm]
-fn eq(a: Result<Int>, b: Result<Int>) [] -> Bool => a, b { return true }
+fn eq(a: Same<Int>, b: Same<Int>) [] -> Bool => a, b { return true }
 type Id<T> = T
 type IdPair = IdStr Id<Str> | IdInt Id<Int>
 //~ error[union-arm-home:foreign-arm]

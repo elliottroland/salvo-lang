@@ -27,7 +27,7 @@ fn label(n: Int) [] -> Str {
 
 // `?:` over the two-arm shapes: a `T?` keeps `T`, an `Ok A | Err E` keeps
 // `Ok A`.
-fn pick_two(o: Int?, r: Ok Int | Err Str) [] -> None {
+fn pick_two(o: Int?, r: Result<Int, Str>) [] -> None {
     let _a = o ?: 0
     //~ type[Int]
     type?(_a)
@@ -58,9 +58,9 @@ fn pick_json(j: Json?) [] -> None {
 }
 
 // `_` in a `?:` right side is the last arm.
-fn placeholder(r: Ok Int | Err Str) [] -> None {
+fn placeholder(r: Result<Int, Str>) [] -> None {
     let _h = r ?: _
-    //~ type[Ok Int | Err Str]
+    //~ type[Result<Int, Str>]
     type?(_h)
 }
 

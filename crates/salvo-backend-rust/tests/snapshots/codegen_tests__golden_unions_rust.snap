@@ -1462,16 +1462,16 @@ pub mod platform_std_core_list;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
-use crate::std_core_result::err;
-use crate::std_core_result::ok;
+use crate::std_core_result::Err;
+use crate::std_core_result::Ok;
 use crate::std_core_console::println__Str_;
 
 
 pub fn parse_age(mut input: i32) -> crate::unions::Union2<i32, String> {
     if (input >= 0i32) {
-        return crate::unions::Union2::U1(crate::std_core_result::ok::<i32>(input));
+        return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(input));
     };
-    return crate::unions::Union2::U2(crate::std_core_result::err::<String>(String::from("negative age")));
+    return crate::unions::Union2::U2(crate::std_core_result::Err::<String>(String::from("negative age")));
 }
 
 pub fn describe(mut result: crate::unions::Union2<i32, &str>) -> String {
@@ -1482,7 +1482,7 @@ pub fn describe(mut result: crate::unions::Union2<i32, &str>) -> String {
         let mut result__2_ = match result { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         format!("error: {}", result__2_)
     } else {
-        panic!("salvo: unhandled union arm at main:10:15");
+        panic!("salvo: unhandled union arm at main:12:15");
     };
     return msg;
 }
@@ -1494,7 +1494,7 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &crate::describe(match &good { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(String::as_str(__v_)) }));
     let mut bad: crate::unions::Union2<i32, String> = crate::parse_age(i32::wrapping_neg(1i32));
     crate::std_core_console::println__Str_(&__handle__2_, &crate::describe(match &bad { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(String::as_str(__v_)) }));
-    let mut precise: crate::unions::Union3<String, String, bool> = crate::unions::Union3::U1(crate::std_core_result::ok::<String>(String::from("yes")));
+    let mut precise: crate::unions::Union3<String, String, bool> = crate::unions::Union3::U1(String::from("yes"));
     if matches!(precise, crate::unions::Union3::U2(_)) {
         let mut precise__3_ = match &precise { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
         let mut precise__4_ = &*precise__3_;
@@ -1514,7 +1514,7 @@ pub fn main() {
         let mut good__9_ = match &good { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         return;
     } else {
-        panic!("salvo: unhandled union arm at main:37:17");
+        panic!("salvo: unhandled union arm at main:39:17");
     };
     crate::std_core_console::println__Str_(&__handle__2_, &format!("value plus one is {}", i32::wrapping_add(value, 1i32)));
 }

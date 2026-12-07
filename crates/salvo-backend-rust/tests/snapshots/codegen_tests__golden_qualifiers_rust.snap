@@ -1463,7 +1463,7 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_console::Console;
-use crate::std_core_result::ok;
+use crate::std_core_result::Ok;
 use crate::std_core_console::println__Str_;
 
 
@@ -1543,8 +1543,8 @@ pub fn main() {
             None
         };
     }
-    let mut inner: crate::unions::Union2<String, i32> = crate::unions::Union2::U1(crate::std_core_result::ok::<String>(String::from("yes")));
-    let mut nested: crate::unions::Union2<crate::unions::Union2<String, i32>, bool> = crate::unions::Union2::U1(crate::std_core_result::ok::<crate::unions::Union2<String, i32>>(inner));
+    let mut inner: crate::unions::Union2<String, i32> = crate::unions::Union2::U1(crate::std_core_result::Ok::<String>(String::from("yes")));
+    let mut nested: crate::unions::Union2<crate::unions::Union2<String, i32>, bool> = crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::unions::Union2<String, i32>>(inner));
     if matches!(nested, crate::unions::Union2::U1(_)) {
         let mut nested__3_ = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         let mut back = nested__3_;

@@ -1,27 +1,27 @@
-// [result-bridge] Rule 1: a value carrying the `Ok` or `Err` claim (`ok(x)`, `err(e)`, the
+// [result-bridge] Rule 1: a value carrying the `Ok` or `Err` claim (`Ok(x)`, `Err(e)`, the
 // type-named `Ok(x)`) enters the arm of std's `Result` with the same tag, as its payload, at
 // a return, an annotated `let`, a field, an argument and inside a `Result` of `Result`s.
 
 //--- the_old_constructors_lift_into_result
-struct Box { r: Ok Int | Err Str }
+struct Box { r: Result<Int, Str> }
 
-fn take(r: Ok Int | Err Str) [] -> Int { return 1 }
+fn take(r: Result<Int, Str>) [] -> Int { return 1 }
 
-fn half(n: Int) [] -> Ok Int | Err Str {
+fn half(n: Int) [] -> Result<Int, Str> {
     if n % 2 == 0 {
-        return ok(n / 2)
+        return Ok(n / 2)
     }
-    return err("odd")
+    return Err("odd")
 }
 
 fn lifts(n: Int) [] -> Int {
-    let a: Ok Int | Err Str = ok(n)
-    let _b: Result<Int, Str> = err("x")
-    let _c = Box { r: ok(n) }
-    let _d: Result<Result<Int, Str>, Str> = ok(a)
+    let a: Result<Int, Str> = Ok(n)
+    let _b: Result<Int, Str> = Err("x")
+    let _c = Box { r: Ok(n) }
+    let _d: Result<Result<Int, Str>, Str> = Ok(a)
     let _e: Result<Int, Str> = Ok(n)
     let _f: Result<Int, Str> = Err("e")
-    return take(ok(n)) + take(err("y")) + (half(n) ?: 0)
+    return take(Ok(n)) + take(Err("y")) + (half(n) ?: 0)
 }
 
 // [union-lift] A bare value lifts into the one tagged arm whose payload takes it.

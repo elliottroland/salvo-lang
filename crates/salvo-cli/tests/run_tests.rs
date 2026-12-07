@@ -1208,7 +1208,7 @@ struct Attr { data_type: Str, string_value: Str? = None }
 
 platform fn shout(g: Greeting) [] -> Str => g
 platform fn make(text: Str) [] -> Greeting => text
-platform fn parse(s: Str) [] -> Ok Int | Err Str => s
+platform fn parse(s: Str) [] -> Result<Int, Str> => s
 platform fn describe_attrs(attrs: List<Attr>) [] -> Str => attrs
 
 effect Counter {
@@ -1217,7 +1217,7 @@ effect Counter {
 
 platform handler HostCounter(start: Int) for Counter
 
-fn describe(r: Ok Int | Err Str) [] -> Str => r {
+fn describe(r: Result<Int, Str>) [] -> Str => r {
     when r {
         is Ok { return "ok ${r}" }
         is Err { return "err ${r}" }

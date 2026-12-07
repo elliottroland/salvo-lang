@@ -5,7 +5,7 @@
 // still claims [result-bridge].
 
 //--- the_two_arm_form_is_result
-fn half(n: Int) [] -> Ok Int | Err Str {
+fn half(n: Int) [] -> Result<Int, Str> {
     if n % 2 == 0 {
         return Ok(n / 2)
     }
@@ -27,7 +27,7 @@ fn reads() [] -> Int {
 }
 
 //--- a_pick_takes_the_err_arm
-fn half(n: Int) [] -> Ok Int | Err Str {
+fn half(n: Int) [] -> Result<Int, Str> {
     if n % 2 == 0 {
         return Ok(n / 2)
     }
@@ -55,7 +55,7 @@ fn only() [] -> Int {
 }
 
 //--- a_none_arm_makes_an_optional_result
-fn maybe(n: Int) [] -> Ok Int | Err Str | None {
+fn maybe(n: Int) [] -> Result<Int, Str>? {
     if n == 0 {
         return None
     }
@@ -81,9 +81,9 @@ fn legacy(n: Int) [] -> Ok Int | Eof | Err Str {
         return Eof {}
     }
     if n < 0 {
-        return err("negative")
+        return Err("negative")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn reads() [] -> Int {
@@ -95,7 +95,7 @@ fn reads() [] -> Int {
         type?(l)
         return l
     }
-    let r: Ok Int | Err Str = ok(2)
+    let r: Result<Int, Str> = Ok(2)
     if r is Ok {
         //~ type[Result.Ok Int]
         type?(r)
@@ -122,8 +122,8 @@ fn ifs(b: Bool) [] -> Result<Int, Str> {
 //--- err_passes_the_payload_straight_on
 // `Err _` of a `?: return` hands the removed arm's payload on, and `Ok(v)` of a value
 // narrowed to the `Ok` arm is its payload in the arm again.
-fn half(n: Int) [] -> Ok Int | Err Str {
-    return ok(n)
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn passes(n: Int) [] -> Result<Int, Str> {
@@ -138,7 +138,7 @@ struct Timeout {}
 struct Bad {}
 
 fn wide(r: Result<Int, Bad | Timeout>) [] -> Int { return 1 }
-fn half(n: Int) [] -> Ok Int | Err Bad { return Err Bad {} }
+fn half(n: Int) [] -> Result<Int, Bad> { return Err Bad {} }
 
 fn calls() [] -> Int {
     //~ error[call-resolve:no-overload]

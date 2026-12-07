@@ -103,7 +103,7 @@ struct Box canbe Mut { n: Int }
 qualifier Filled for Box
 fn fill() -> +Filled Box { return Box { n: 1 } }
 fn tagged() -> Ok Filled Box {
-    return ok(fill())
+    return Ok(fill())
 }
 
 // [qual-subject] A handler's constructor argument has to *fit* the parameter

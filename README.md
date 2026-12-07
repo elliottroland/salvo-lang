@@ -116,23 +116,23 @@ struct Person {
     age: Int
 }
 
-// `Ok`/`Err` and their constructors come from `std.core.result`; declaring
-// your own pair of tags takes the same four lines.
-fn check_age(person: Person) -> Ok Int | Err Str {
+// `Result` and its `Ok`/`Err` tags come from `std.core.result`; declaring
+// your own pair of tags takes one line (`type Outcome = Good Int | Bad Str`).
+fn check_age(person: Person) -> Result<Int, Str> {
     if person.age >= 0 {
-        return ok(person.age)
+        return Ok(person.age)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
 fn describe(person: Person) [Console] {
     let result = check_age(person)
     when result {
         is Ok {
-            println("${person.name} is ${result}")     // result: Ok Int here
+            println("${person.name} is ${result}")     // result: Result.Ok Int here
         }
         is Err {
-            println("Error: ${result}")                // result: Err Str here
+            println("Error: ${result}")                // result: Result.Err Str here
         }
     }
 }

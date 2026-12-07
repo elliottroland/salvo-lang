@@ -1493,7 +1493,7 @@ fun main() {
             }
             __ran__21_ = true
             if ((n == 2)) {
-                __loop__20_ = salvo.Union2.U2<String, Int>(salvo.std.core.result.ok(n))
+                __loop__20_ = salvo.Union2.U2<String, Int>(salvo.std.core.result.Ok(n))
                 break
             }
             kotlin.run {
@@ -1501,10 +1501,10 @@ fun main() {
                 n = (n + 1)
                 __old__22_
             }
-            __loop__20_ = salvo.Union2.U1<String, Int>(salvo.std.core.result.err("not yet"))
+            __loop__20_ = salvo.Union2.U1<String, Int>(salvo.std.core.result.Err("not yet"))
         }
         if (!(__ran__21_)) {
-            __loop__20_ = salvo.Union2.U1<String, Int>(salvo.std.core.result.err("empty"))
+            __loop__20_ = salvo.Union2.U1<String, Int>(salvo.std.core.result.Err("empty"))
         }
         val __loop_value__23_: salvo.Union2<String, Int> = __loop__20_!!
         __loop_value__23_

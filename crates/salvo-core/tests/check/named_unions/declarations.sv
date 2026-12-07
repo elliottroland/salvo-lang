@@ -111,7 +111,7 @@ type TwoOptionals = Mark Int | Int? | Str?
 
 //--- an_unmarked_declaration_with_a_provenance_name_is_old
 // Without a tag of its own, a `?` arm or a row, `Ok` and `Err` stay claims.
-type Old = Ok Int | Err Str
+type Old = Result<Int, Str>
 
 //--- a_name_every_arm_already_means_keeps_the_declaration_old
 // `Never` and `Any` are types, not payload-less tags: the declaration is

@@ -646,7 +646,7 @@ final class Generator {
 
     /** The answer to a streamed input without its length, in Salvo. */
     private String missingLength(OperationShape op) {
-        return "err(checked<" + errorUnion() + ">(AwsError { code: \"MissingContentLength\", message: \""
+        return "Err(checked<" + errorUnion() + ">(AwsError { code: \"MissingContentLength\", message: \""
                 + missingLengthText(op) + "\" }))";
     }
 
@@ -657,7 +657,7 @@ final class Generator {
 
     private String fakeAnswer(OperationShape op) {
         Optional<StructureShape> out = output(op);
-        if (out.isEmpty()) return "ok(None)";
+        if (out.isEmpty()) return "Ok(None)";
         // A stream is present on every value, and the empty one is an empty body.
         boolean stubbable = members(out.get()).stream()
                 .noneMatch(m -> present(m) && !isStreaming(m));
@@ -667,9 +667,9 @@ final class Generator {
                 if (isStreaming(m)) fields.add(salvoField(m) + ": from_bytes(bytes_of())");
             }
             String body = fields.isEmpty() ? " {}" : " { " + String.join(", ", fields) + " }";
-            return "ok(" + structs.get(out.get().getId()) + body + ")";
+            return "Ok(" + structs.get(out.get().getId()) + body + ")";
         }
-        return "err(checked<" + errorUnion() + ">(AwsError { code: \"NotStubbed\", message: \"Fake"
+        return "Err(checked<" + errorUnion() + ">(AwsError { code: \"NotStubbed\", message: \"Fake"
                 + settings.effect() + " cannot answer " + effectOp(op) + "\" }))";
     }
 

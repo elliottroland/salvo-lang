@@ -259,7 +259,7 @@ The host implementation of each service is no longer a pair of generated
 handler-level blocks fenced Kotlin and Rust, and every Salvo-side spelling a
 hole the compiler renders — a field read (`@{input.queue_name}`), a struct
 built from SDK values (`` @{ Message { body: `…` } } ``), an answer wrapped
-into its union (`` @{ ok((`value` : Output)) : Ok Output | Err … } ``), a
+into its union (`` @{ Ok((`value` : Output)) : Result<Output, …> } ``), a
 type (`@{: Checked<SqsFailure>}`), and SDK-side helpers taking a Salvo value
 as a typed host name (`` @{(`v` : MessageAttributeValue).data_type} ``).
 What is left in the text is the SDKs' API and the documented host ABI
@@ -361,7 +361,7 @@ Documentation traits become `//` doc comments on the struct, field or member
 ### Operations: non-blocking through the reply
 
 A service is a **plain effect**. Each operation takes its input and a
-`Reply<Ok Output | Err …>` and **returns immediately**; the host starts the
+`Reply<Result<Output, …>>` and **returns immediately**; the host starts the
 SDK's coroutine or future and, on completion, discharges the reply through the
 runtime, exactly as `fire_after(wait, done: Reply<Fired>)` in `std.time` does
 today. No Salvo worker waits. This is D3: asynchrony lives in the `Reply`, not
@@ -371,9 +371,9 @@ ordinary `fn`.
 ```
 // generated, module aws.sqs
 export effect Sqs {
-    fn send_message(input: SendMessageInput, reply: Reply<Ok SendMessageOutput | Err Checked<SqsFailure>>) -> None
+    fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None
         => !input, !reply
-    fn receive_message(input: ReceiveMessageInput, reply: Reply<Ok ReceiveMessageOutput | Err Checked<SqsFailure>>) -> None
+    fn receive_message(input: ReceiveMessageInput, reply: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>>) -> None
         => !input, !reply
     …
 }
@@ -413,8 +413,8 @@ export type Received = Ok Packet | End | Err Checked<StreamError>
 export effect Streams {
     // …every synchronous read and write `Fs` used to carry…
     fn read_line(s: InStream) -> Str | None => s
-    fn read_bytes(s: InStream, max: Int) -> Ok Bytes | Err Checked<StreamError> => s
-    fn close(s: InStream) -> Ok None | Err Checked<StreamError> => !s
+    fn read_bytes(s: InStream, max: Int) -> Result<Bytes, Checked<StreamError>> => s
+    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s
     …
     // Non-blocking: the stream travels with the request and comes back in
     // the answer, so one read is in flight and a mid-read `close` is
@@ -428,7 +428,7 @@ export threadsafe platform handler HostStreams() for Streams   // the one proces
 export handler MemStreams() for Streams                         // pure Salvo
 
 // Copies without blocking a worker: `receive` into `write`, until `End`.
-export fn pipe(from: InStream, to: OutStream, done: Reply<Ok Long | Err Checked<StreamError>>) [Streams]
+export fn pipe(from: InStream, to: OutStream, done: Reply<Result<Long, Checked<StreamError>>>) [Streams]
 ```
 
 `fs` declares `effect Fs [Streams]` (decision 23): a function declaring `[Fs]`
