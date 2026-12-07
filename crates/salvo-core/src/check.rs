@@ -16595,6 +16595,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
+    /// [union-tag-scope] Whether `r` is the name of a union that also declares a tag of that
+    /// name (`type Code = Code Int`): written as a type it is the union.
+    fn names_own_union(&self, r: &TypeRef) -> bool {
+        let Some(unions) = self.unions else { return false };
+        let module = self.resolution.file_of(r).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        !r.name.name.contains('.')
+            && matches!(
+                unions.declared_tag(self.scope_of(r), &crate::ceiling::Writer { module }, &r.name.name, None),
+                crate::ceiling::Looked::Hit(hit) if hit.visible == r.name.name && hit.declared.arms.len() == 1
+            )
+    }
+
     /// [union-tag-type] Whether `r` is a tag qualified with the union that declares it
     /// (`Text.Full`), which in a type is the declared arm.
     fn names_declared_arm(&self, r: &TypeRef) -> bool {
@@ -27487,9 +27499,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let lowered = self.lower_base_ref(base, subst, depth);
                 // [union-tag-type] `Text.Full`: a qualified tag with no payload written is the
                 // arm as its union declares it.
-                if qualifiers.is_empty() && lowered.is_unknown() && self.set_arm != Some(ty.span()) {
+                if qualifiers.is_empty() && lowered.is_unknown() {
                     if let Some(arm) = self.declared_tag_arm(ty, base, depth) {
-                        return arm;
+                        // [union-set] Written as one arm of a set (`Shape.Circle | Shape.Square`) it is
+                        // the arm the union declares, tag and payload.
+                        return match arm {
+                            Ty::Subset { ceiling, arms, .. } if self.set_arm == Some(ty.span()) && arms.len() == 1 => ceiling.arm_ty(arms.iter().next().unwrap_or(0)),
+                            arm => arm,
+                        };
                     }
                 }
                 // [union-subset] `Number.Int`: the one-arm subset of the union that has the arm.
@@ -29501,7 +29518,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-tag-type] A tag written as a type is the value of a payload-less
         // tag; a tag with a payload needs one (`Good Int`), which the written
         // type's own walk reports.
-        if let Some(tag) = self.tag_in_scope(name) {
+        if let Some(tag) = self.tag_in_scope(name).filter(|_| !self.names_own_union(base)) {
             if self.generics.contains(name) {
                 return Ty::Var(name.to_string());
             }
@@ -30360,7 +30377,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [union-tag-type] A tag is written where a qualifier or a type goes
         // (`Good Int`): the written type's own walk checks its use.
-        if self.tag_in_scope(name).is_some() {
+        if self.tag_in_scope(name).is_some() && (expect_qual || !self.names_own_union(r)) {
             self.record_def_ref(r.name.span, name);
             return;
         }
@@ -31485,10 +31502,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if let Some(b) = base {
-            if let Some(tag) = self.names_tag(b) {
+            if let Some(tag) = self.names_tag(b).filter(|_| !self.names_own_union(b)) {
                 if !b.args.is_empty() || !b.value_args.is_empty() {
                     self.error(b.span, messages::union_tag_apply_arguments(&tag.name));
-                } else if tag.has_payload && !self.names_declared_arm(b) {
+                } else if tag.has_payload && !self.names_declared_arm(b) && !self.names_own_union(b) {
                     self.error(b.span, messages::union_tag_apply_payload_missing(&tag.name));
                 }
             }
@@ -33987,6 +34004,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(w) if lifted && w.has_none_arm() && is_subtype(&payload_ty, w) => w.clone(),
             _ => payload_ty,
         };
+        // [free-widen] `Fail(_)` passes the arm's payload on.
+        let payload_ty = match &found {
+            Some(Some((bare, _))) => Self::passed_straight_on(payload_ty, bare, expected),
+            _ => payload_ty,
+        };
         match found {
             None => {
                 // [union-tag-scope] A tag of a declared union that is no declared tag of its own.
@@ -34093,6 +34115,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
         }
+    }
+
+    /// [free-widen] A one-arm subset of the tag applied, of the union the application is expected
+    /// to be (`_` of a `?:`, the arm it removed, in a `return Fail(_)`), is passed straight on:
+    /// the application holds the arm's payload under the tag again. Without an expected union
+    /// nothing says which union the tag is meant for, and the value is the payload it is.
+    fn passed_straight_on(payload: Ty, tag: &str, expected: Option<&Ty>) -> Ty {
+        let want = expected.map(|e| match e.strip_quals() {
+            o if o.is_bare_option() => o.option_payload().unwrap_or(o).strip_quals().clone(),
+            other => other.clone(),
+        });
+        if let (Ty::Subset { ceiling, arms, .. }, Some(Ty::Subset { ceiling: wanted, .. })) = (&payload, &want) {
+            if ceiling.key == wanted.key {
+                if let (1, Some(Ty::Tagged { tag: held, payload: inner })) = (arms.len(), arms.iter().next().map(|i| ceiling.arm_ty(i))) {
+                    if held == tag {
+                        return *inner;
+                    }
+                }
+            }
+        }
+        payload
     }
 
     /// [union-tag-apply] The type of `tag` applied to a value of type
@@ -41634,7 +41677,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             // [union-tag-test] A tag in a check selects the arms over it.
-            if let Some(tag) = self.names_tag(r) {
+            if let Some(tag) = self.names_tag(r).filter(|_| !self.names_own_union(r)) {
                 self.record_def_ref(r.name.span, name);
                 tags.push(tag.name);
                 continue;
@@ -43329,6 +43372,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // tag, its payload converted to the arm's payload first.
                     let mut steps: Vec<ConvertStep> = match (&effective, arms[matches[0]]) {
                         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) if ta == tb => self.payload_steps(span, pa, pb, site),
+                        // [free-widen] A value that is one arm of an instance of the union (`_` of a
+                        // `?: return _`) enters the same arm of another instance: its payload is
+                        // rebuilt as the arm's payload there, `E1` into `E2`.
+                        (Ty::Subset { ceiling, arms: held, .. }, Ty::Tagged { tag: tb, payload: pb }) if held.len() == 1 => {
+                            match held.iter().next().map(|i| ceiling.arm_ty(i)) {
+                                Some(Ty::Tagged { tag: ta, payload: pa }) if ta == *tb => self.payload_steps(span, &pa, pb, site),
+                                _ => Vec::new(),
+                            }
+                        }
                         // [union-nominal] A value of an arm of a named union that is itself an arm
                         // enters that union first (`Num` into `Json` into `Key`).
                         (_, inner @ Ty::Subset { .. }) if effective != *inner => {
@@ -50649,7 +50701,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else if let Some(found) = self.find_tag(name, name_span, expected) {
                     self.record_callee(self.key(span), Callee::Tag);
                     return match found {
-                        Some((bare, _)) => self.tag_applied(&bare, arg_tys[0].clone(), span),
+                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), span),
                         None => Ty::Unknown,
                     };
                 }

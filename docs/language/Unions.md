@@ -646,13 +646,45 @@ the row arm are not built yet.
 A row of no types leaves the arm out: `Outcome<Int>` is `Outcome.Done Int`, a `Fail` check on it is
 `is-union:no-arm-matches`, and `x ?: 0` on it removes nothing, which is a warning (`arm-marked:dead`). A value
 moves from a row to a larger one (`Outcome<Int, ParseError>` to `Outcome<Int, ParseError | HttpError>`) by being
-rebuilt arm by arm.
+rebuilt: see [Widening a row](#widening-a-row).
 
 A function generic over a row takes `...E` as a type argument and passes it on (`fn same<T, ...E>(r: Outcome<T, ...E>)
 -> Outcome<T, ...E>`). `...E | Timeout` adds a member to a row (one already in `E` is not added twice); a function
 that does so in its signature type-checks but is not generated yet (`union-row:grow-not-yet`). A row is no type of a
 value: writing it without `...` (`x: E`) is `union-row:bare`. What else such a function may do with `E` is not built
 yet.
+
+### Widening a row
+
+`Outcome<Int, ParseError | HttpError>` and `Outcome<Int, ParseError | HttpError | Timeout>` are two types: each
+free union is a type of its own (on Rust it is its own enum of its members), so a value passed from the one to the other
+is **rebuilt**, one match on the arm and one on the error, as Rust's `?` does through `From`. Where it happens is
+the rule for any conversion between two unions: it is implicit at a `return`, an annotated `let` and a field, and
+written `::` at a call argument.
+
+```salvo
+fn fetch(url: Str) -> Outcome<Str, HttpError | ParseError> { … }
+fn report(r: Outcome<Str, HttpError | ParseError | Timeout>) { … }
+
+fn load(url: Str) -> Outcome<Str, HttpError | ParseError | Timeout> {
+    return fetch(url)               // rebuilt at the return
+}
+
+fn show(url: Str) {
+    report(fetch(url) ::)           // rebuilt where it is written; `report(fetch(url))` is refused
+}
+```
+
+A row only grows: `Outcome<Int, ParseError | HttpError>` is not an `Outcome<Int, ParseError>`, and a member the
+larger row does not have is no widening. The rebuild consumes its source, so it is refused for a value that is
+borrowed, or a place such as a field (`copy(x) ::` converts a copy), and for a container of the union (a
+`List<Outcome<Int, A>>` is no `List<Outcome<Int, A | B>>`) or an optional of it: narrow the optional first.
+
+**Passing an error on** is the same rebuild for one arm. In `let n = parse(s) ?: return _` the `_` is the arm the
+pick removed, an `Outcome.Fail ParseError`, returned from a function whose own type is another `Outcome`, say
+`Outcome<Str, ParseError | HttpError | Timeout>`: the arm enters the `Fail` arm there and its payload is rebuilt as that
+row. The `Done` types need not agree (`Int` and `Str` above), since the `Done` arm is not there. `Fail(_)` says the
+same with the tag written: any one-arm value of the expected union's own tag passes its payload on, `_` being the common one.
 
 ## Converting a union
 

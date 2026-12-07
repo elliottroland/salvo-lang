@@ -2824,6 +2824,11 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     // the flat optional they erase to, so `P1?` and `P2?` of two unions with the same arms are equal
     // there, and a `P1` is no `P2`.
     if let (Some(pa), Some(pb)) = (a.option_payload(), b.option_payload()) {
+        // [free-widen] An optional of an instance is no optional of the instance with a wider row:
+        // the rebuild is of the value, which the optional hides (narrow it first).
+        if crate::union_convert::row_widening(pa, pb) {
+            return false;
+        }
         if pa != pb && a == b {
             return is_subtype(pa, pb);
         }
@@ -2846,6 +2851,11 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 return is_subtype(&ca.arm_ty(i), b);
             }
             return want.iter().any(|i| is_subtype(a, &cb.arm_ty(i)));
+        }
+        // [free-widen] Two instances whose free-union rows differ are two types at run time: a value
+        // moves between them by a rebuild (`::` at a call argument), never as a subtype.
+        if crate::union_convert::row_widening(a, b) {
+            return false;
         }
     }
     // [union-lift-one-arm] A tag works as an alias that wraps the value in its arm: a value

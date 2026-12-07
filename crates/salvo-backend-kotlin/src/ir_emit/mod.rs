@@ -2974,8 +2974,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let value = !e.ty.is_none_ty() && arms.iter().any(|a| a.body.value.is_some());
         let s = self.expr(subject, indent);
         let mut out = String::from("when {\n");
+        // The arm an `else` is, when every other arm names its runtime arms and one is left: it
+        // tells same-typed arms apart for a narrowing in the `else` (`Done Int | Fail Int`).
+        let left_over = {
+            let n = subject.ty.strip_quals().value_arms().len();
+            let listed: Option<Vec<usize>> = arms
+                .iter()
+                .filter(|a| !matches!(a.test, ArmTest::Else))
+                .map(|a| match &a.test {
+                    ArmTest::Arm(i) => Some(vec![*i]),
+                    ArmTest::Arms(v) => Some(v.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(|v| v.into_iter().flatten().collect());
+            listed.and_then(|l| {
+                let rest: Vec<usize> = (0..n).filter(|i| !l.contains(i)).collect();
+                (n >= 2 && rest.len() == 1 && !subject.ty.strip_quals().has_none_arm()).then(|| rest[0])
+            })
+        };
         for (i, arm) in arms.iter().enumerate() {
-            self.test_arms.insert((e_id(e), i), arm.test.clone());
+            let known = match (&arm.test, left_over) {
+                (ArmTest::Else, Some(rest)) => ArmTest::Arm(rest),
+                _ => arm.test.clone(),
+            };
+            self.test_arms.insert((e_id(e), i), known);
             let cond = self.test_code(&s, &subject.ty, &arm.test);
             let cond = if matches!(arm.test, ArmTest::Else) { "else".to_string() } else { cond };
             out.push_str(&format!("{}{cond} -> {{\n", "    ".repeat(indent + 1)));

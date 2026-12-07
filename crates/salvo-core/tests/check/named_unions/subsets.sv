@@ -111,3 +111,30 @@ fn one(v: Verdict.Unsure Bool) -> None {
     //~ type[Verdict.Unsure Bool]
     type?(v)
 }
+
+//--- a_tagged_arm_named_through_its_union_is_an_arm_of_a_set
+// `Shape.Square` names the arm `Square Int` the union declares, in a written set as alone; a set
+// naming it holds that arm (it once lowered to an unknown arm without a diagnostic).
+struct Circle { r: Int }
+type Shape = Circle | Square Int | Dot
+
+fn pair(s: Shape.Circle | Shape.Square) [] -> Int => s {
+    //~ type[Shape.Circle | Square Int]
+    type?(s)
+    return 1
+}
+
+fn with_unit(s: Shape.Square | Shape.Dot) [] -> Int => s {
+    //~ type[Shape.Square Int | Dot]
+    type?(s)
+    return 1
+}
+
+fn widen(s: Shape) [] -> Int => s {
+    //~ error[call-resolve:no-overload]
+    return pair(s)
+}
+
+fn from_a_part(s: Shape.Circle | Shape.Square) [] -> Shape => !s {
+    return s
+}

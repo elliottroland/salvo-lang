@@ -78,6 +78,9 @@ fn is_tagged(arm: &Ty) -> bool {
 
 /// Whether two types are sets of different ceilings: the conversion this module owns.
 pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
+    if row_widening(a, b) {
+        return true;
+    }
     match (a.strip_quals(), b.strip_quals()) {
         // A value of a named union that is an arm of the target enters that arm whole: a lift,
         // not a rebuild.
@@ -87,6 +90,40 @@ pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
         }
         _ => false,
     }
+}
+
+/// [free-widen] Whether `a` and `b` are two instances of one named union whose row argument
+/// widens: the same arms, the row's members a subset of the other's (`Result<Int, A | B>` into
+/// `Result<Int, A | B | C>`, or `Result<Int, A>` into `Result<Int, A | B>`), every other argument
+/// agreeing. The instances are different types at run time (a free union is one type per member
+/// set), so the value is rebuilt, as a conversion across two ceilings is. A value that holds one
+/// arm only is not rebuilt as a whole: its arm's payload is (`Ty::Subset` of one arm lifts as a tag).
+pub fn row_widening(a: &Ty, b: &Ty) -> bool {
+    let (Ty::Subset { ceiling: x, arms: held, .. }, Ty::Subset { ceiling: y, .. }) = (a.strip_quals(), b.strip_quals()) else { return false };
+    if x.key != y.key || x.args.len() != y.args.len() || held.len() < 2 || x == y || a.strip_quals().is_option() {
+        return false;
+    }
+    let members = |t: &Ty| -> Vec<Ty> {
+        match t {
+            Ty::Free { members, .. } => members.clone(),
+            other => vec![other.clone()],
+        }
+    };
+    let mut widened = false;
+    for (p, q) in x.args.iter().zip(&y.args) {
+        if p == q {
+            continue;
+        }
+        if crate::types::mentions_var(p) || crate::types::mentions_var(q) || !matches!(q, Ty::Free { .. }) || matches!(p, Ty::Never | Ty::Unknown) {
+            return false;
+        }
+        let (have, want) = (members(p), members(q));
+        if have.len() >= want.len() || !have.iter().all(|m| want.contains(m)) {
+            return false;
+        }
+        widened = true;
+    }
+    widened
 }
 
 /// Whether every arm a union holds carries a payload that is copied for free (a scalar): a

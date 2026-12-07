@@ -286,3 +286,56 @@ fn subset() [] -> Int {
     let _g = grow(a)
     return 1
 }
+
+//--- a_one_arm_union_whose_tag_is_its_own_name_is_a_member
+// `type Code = Code Int` is the type `Code` and the tag `Code` at once: the way to put an `Int`
+// in a free union (NAMED_UNIONS.md 6.1).
+struct Seconds { n: Int }
+type Code = Code Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn make(n: Int) [] -> Code {
+    return Code n
+}
+
+fn show(c: Code) [] -> Int => c {
+    //~ type[Code Int]
+    type?(c)
+    return 1
+}
+
+fn fails(n: Int) [] -> Outcome<Int, Code | Seconds> {
+    return Fail(make(n))
+}
+
+fn tells(r: Outcome<Int, Code | Seconds>) [] -> Int => r {
+    if r is Code {
+        return 1
+    }
+    if r is Seconds {
+        return r.n
+    }
+    return 0
+}
+
+fn not_the_tag_alone(c: Code) [] -> Int {
+    return 1
+}
+
+//--- a_union_of_several_arms_does_not_take_its_tag_as_its_name
+// The self-named spelling is the one-arm union's (`type Code = Code Int`).
+type Wide = Wide Int | Other2 Str
+
+fn make(n: Int) [] -> Wide {
+    //~ error[union-tag-apply:not-a-tag]
+    return Wide n
+}
+
+//--- a_generic_one_arm_union_may_name_its_tag_as_itself
+type Wrap<T> = Wrap T
+
+fn show(b: Wrap<Int>) [] -> Int => b { return 1 }
+
+fn make() [] -> Wrap<Int> {
+    return Wrap 3
+}

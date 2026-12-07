@@ -529,13 +529,18 @@ declared tags).
   subject is a one-arm subset, which reads as its payload (N4b). `is Done` works. Owner N8c, with `when` over row arms.
 - **`when` over a free union's members, a member's tags (`r is UnexpectedEnd`), `over` through the row arm, functions on a free
   union**: N8c, as planned.
-- **Open defect: a self-named one-arm union is not usable** (predates N8a): `type Code = Code Int` declares cleanly, but a use reads
-  `Code` as a claim (`type?` prints `Code Int`) and `Code 3` is `union-tag-apply:not-a-tag`; a differently-named tag (`type Count =
-  Num Int`) works. NAMED_UNIONS.md 6.1 uses the self-named spelling for wrapping an `Int` into a free union. Owner unassigned.
-- **Open defect: a set of a union's tagged arms written with the union's name** (predates N8a): `fn f(r: Shape.Circle |
-  Shape.Square)` over `type Shape = Circle | Square Int` lowers to `Circle | ?` with no diagnostic (the tagged `Shape.Square` names
-  nothing as a type there: `qualified_arm` takes only auto-tagged arms), and `Big | Shape.Circle` beside `type Big = Shape | Words Str`
-  reads as a structural union of the arms. Loud downstream or not at all; owner unassigned (N17a's written-set rules).
+- **Open defect: a written set beside a union that holds its part** (predates N8a): `Big | Shape.Circle` beside `type Big = Shape |
+  Words Str` reads as a structural union of the arms, with no diagnostic. Loud downstream or not at all; owner unassigned (N17a's
+  written-set rules).
+- **A `when` over a member union narrowed out of a free union** (N8b probe): `if r is Mid { return when r { is Mx { … } is My { … } } }`
+  with `Mid = Mx Int | My Str` a member of `Outcome<Int, Gamma | Mid>` emits `matches!(r, )` on Rust (rustc: unexpected end of macro
+  invocation) and a Kotlin syntax error. Owner N8c (`when` and member tags through a free union).
+- **A call argument that widens a row is refused as `call-resolve:no-overload` with the `over` hint** (`takes(r)` for `r:
+  Outcome<Int, A | B>` and a `takes` of `A | B | C`): the text says `over`, where the fix is `takes(r ::)`. The same for a named
+  union across ceilings. Wording only; owner N9a (messages with `Result`).
+- **Joining two instances of one union** (`if c { narrow(1) } else { wide(2) }` over `Outcome<Int, A>` and `Outcome<Int, A | B>`)
+  reports `a union holds one payload type per tag` and a generic `add(xs, r ::)` into a `List` of the wider instance is
+  `call-resolve:no-overload` (as for two named unions): a rebuild at a join or a generic parameter is not built. Loud; no owner.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End`, `Other` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`); `Ok`/`Err` are the provenance claims until N9a, so the row test unions use `Done`/`Fail`.
 

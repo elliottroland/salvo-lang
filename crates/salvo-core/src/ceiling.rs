@@ -743,7 +743,10 @@ impl<'p> UnionTable<'p> {
                 return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
             }
         }
-        if type_in_scope(name, scope, &[]) {
+        // [union-tag-scope] A one-arm union whose tag is its own name (`type Code = Code Int`) is the
+        // type of that name and the tag it declares at once.
+        let own_name = found.iter().any(|(vis, d, _)| vis.as_str() == name && d.arms.len() == 1);
+        if !own_name && type_in_scope(name, scope, &[]) {
             return Looked::Type;
         }
         match found.len() {

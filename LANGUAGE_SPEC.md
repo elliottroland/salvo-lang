@@ -936,7 +936,11 @@ Conventions:
   tags a union declares as its own) for a tag applied to a payload
   [union-tag-apply], for a payload-less tag as a value and for a tag written in a type
   [union-tag-type]. Several unions may declare one payload-less name, which is the same
-  unit type whichever union is meant.
+  unit type whichever union is meant. **A one-arm union may name its tag as itself**
+  (`type Code = Code Int`, the spelling that wraps an `Int` as a free-union member): the
+  name is the union's type where a type is written (a parameter, a result, an `is` test)
+  and the tag where a payload follows it (`Code 3`, `x: Code Int`); only the union that
+  declares the tag is meant (`ceiling::UnionTable::lookup`, `Checker::names_own_union`).
 * [union-ceiling] **A written set names the declared unions that hold it**
   (NAMED_UNIONS.md 4.2; the plan's N2b records the answer, N4a2 uses it):
   `ceiling::UnionTable::ceilings` returns the one union, several, none, or
@@ -965,7 +969,10 @@ Conventions:
   resolves the set through `ceiling::UnionTable::locate` (arms match by tag or
   by type, claims erased; qualifying one arm limits the lookup to that union) and
   builds `Ty::subset` of the held arms, the ceiling's arguments inferred from the
-  written payloads (`union_model::bind_params`). **One** union holds the set: its
+  written payloads (`union_model::bind_params`). A tag written through its union with no
+  payload is the arm the union declares, as an arm of a set too (`Shape.Circle |
+  Shape.Square` over `Square Int` holds `Circle` and `Square Int`; it once lowered to an
+  unknown arm without a diagnostic). **One** union holds the set: its
   subset, a whole ceiling when every arm is written. **None** is
   `union-set:none`; **several** is `union-set:ambiguous` (qualify one arm,
   `Number.Int | Long`); arms qualified with different unions is
@@ -1453,6 +1460,37 @@ Conventions:
   `run/named_unions/free_union_runtime.sv`. Code: `check.rs` `lower_row_arg`,
   `validate_row_arg`, `check_free_members`, `reach_through`, `whole_ceiling`;
   `types.rs` `Ty::free_of`; `union_model.rs` `member_key`.
+* [free-widen] **Widening a row rebuilds the value** (N8b; NAMED_UNIONS.md 4.4, 6.4, Q17, Q24).
+  Two instances of one named union whose row arguments differ in members (`Outcome<Int, A | B>`
+  and `Outcome<Int, A | B | C>`, `Outcome<Int, A>` and `Outcome<Int, A | B>`; every other
+  argument agreeing) are different types at run time, a free union being one type per member
+  set. A value moves from the one whose members are a strict subset of the other's by a
+  **rebuild**: one match on the arm (`Done` into `Done`, `Fail` into `Fail`, by tag), one on the
+  payload (the member into the member set it is a member of, or the smaller set into the
+  larger), the payload's own map nested inside the arm's (`union_convert::row_widening` says
+  when; `union_convert::rebuild` builds it, the payload as `Rebuild::inner`, the IR `Rewrap`'s
+  `inner`, which each backend spells one `match` down). `row_widening` makes the pair
+  `across_ceilings` and **not** a subtype: the rebuild is implicit at a `return`, an annotated
+  `let` and a field, written `::` at a call argument (`call-resolve:no-overload` without it),
+  by value only. It consumes an owned source and is refused for a borrowed one, a place whose
+  payloads are not copied for free (`union-convert:borrowed`, `deduce-default:kept-by-default-moved`),
+  and behind a container (a list of one instance is no list of the other:
+  `qual-retype:container`, `fn-syntax:return-mismatch`) or an optional (`Outcome<Int, A>?` is no
+  `Outcome<Int, A | B>?`: `is_subtype` refuses the pair; narrow the optional first) [union-convert]. A row never narrows
+  (`fn-syntax:return-mismatch`), and a member the larger row lacks is no widening. A zero-type
+  row leaves the arm out, so `Outcome<Int>` is a one-arm subset and widens as one (below). A
+  row variable (`Outcome<T, ...E>` into `Outcome<T, ...E | Timeout>`) is no rebuild here:
+  that is a row-generic body (N8c).
+  **Widening an arm between instances** (Q17): `_` of `r ?: return _` is the removed `Fail`
+  arm of an `Outcome<T, E1>`, a one-arm subset, and enters the same arm of the function's
+  `Outcome<U, E2>` by tag: its payload is rebuilt as `E2` as at any widening, and `T` and `U`
+  need not agree, since the `Done` arm is not there (`coerce_repr`, the payload's steps then
+  the arm's wrap). An `_` whose payload no member of `E2` takes is `type-union:no-arm`.
+  **A payload is passed straight on** (Q24): `Fail(_)` holds the arm's payload under its tag
+  again (`Checker::passed_straight_on`, both spellings of a tag's application), only for
+  a one-arm subset of the union the application is expected to be: another union's `Fail` is a payload like any. Tests:
+  `widening.sv`, `propagation.sv`; `run/named_unions/propagate.sv`, `free_widen.sv`.
+  (`Err _` and `throw(_)` as std's `Result` and `throw` come with N9a and N10a.)
 * [literal-qualified] **A literal named through the union that lists it**
   (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
