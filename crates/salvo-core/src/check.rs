@@ -4975,6 +4975,9 @@ struct Checker<'p, 'r> {
     /// [union-decl] The declaration whose payloads `check_union_decl` is
     /// validating (by address): its own name is no use of it.
     declaring_union: Option<usize>,
+    /// [union-nominal] The one-arm union whose tag `find_tag` found, taken by its caller
+    /// at once, for `tag_applied` to type the application as that union, not as its tag.
+    one_arm_tag: Option<(&'p ast::TypeDecl, String)>,
     /// [union-ceiling] The declared record of each union a use lowered as its
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
@@ -5741,6 +5744,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_alias_namespace: None,
             unions: None,
             declaring_union: None,
+            one_arm_tag: None,
             ceiling_infos: HashMap::new(),
             structural_sets: false,
             set_without_none: None,
@@ -12702,6 +12706,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [tag-transparent] [union-root] A narrowed arm (`View Str in l`) is its
         // payload where a plain value is wanted, a borrowed payload too.
         if (arg.is_one_arm_subset() || matches!(arg, Ty::Tagged { .. })) && !param.is_union_like() && !matches!(param, Ty::Tagged { .. }) && !is_subtype(arg, param) {
+            // [union-nominal] A one-arm union is its payload to a plain value, never to
+            // another one-arm union: an `Other` is no `Count`.
+            if one_arm_union(arg).is_some_and(|a| one_arm_union(param).is_some_and(|p| a != p)) {
+                return false;
+            }
             return self.arg_fits_param(arg.untag(), param, kept);
         }
         is_subtype(arg, param)
@@ -29290,6 +29299,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Some(Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::of(held)));
             }
         }
+        // [union-nominal] A one-arm union (`type Count = Num Int`) is its own type, as a union
+        // of several arms is: the one-arm subset of its ceiling, which reads and erases as its
+        // tag over the payload, so two declarations with one tag and payload stay two types.
+        if declared.info.arms.len() == 1 && matches!(lowered, Ty::Tagged { .. }) && alias_roots(alias).is_empty() {
+            let info = self.ceiling_info_for(alias, key, depth)?;
+            let whole = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(1));
+            return (whole.union_view() == lowered).then_some(whole);
+        }
         let arms = lowered.union_arms()?;
         // A named-union arm flattens into the expansion, so the arm counts differ;
         // the guard that the subset is the expansion is the comparison below.
@@ -29714,7 +29731,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_alias_namespace = saved_ns;
         self.out.errors.truncate(mark);
         self.refusals.truncate(refused);
-        let arms = template.union_arms()?;
+        // [union-nominal] A one-arm union's template is its one tagged arm.
+        let one = [template.clone()];
+        let arms: &[Ty] = match template.union_arms() {
+            Some(arms) => arms,
+            None if matches!(template, Ty::Tagged { .. }) => &one,
+            None => return None,
+        };
         if arms.iter().any(|a| !plain_union_arm(a)) {
             return None;
         }
@@ -30069,6 +30092,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Some(links.as_ref().map_or_else(Vec::new, |ls| crate::types::link_roots(&ls[at]).to_vec()))
                     })
                 };
+                // [union-nominal] A one-arm union (`type Count = Num Int`) is written with no `|`.
+                if !alias.is_named_union() && matches!(lowered, Ty::Tagged { .. }) && self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
+                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
+                        return whole;
+                    }
+                }
                 if alias.is_named_union() {
                     if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
                         return whole;
@@ -31589,7 +31618,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [type-union] One payload type per tag, for an alias that
                 // names a tagged arm too: lowered again, quietly, in a
                 // program that has tags.
-                if !self.symbols.union_tags.is_empty() {
+                // [union-nominal] A named union's tags are its own, so a set of named
+                // unions (refused as no value, `union-set:none`) is no conflict of tags.
+                let names_union = arms.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && self.named(base).alias.is_some_and(|al| self.unions.is_some_and(|u| u.declared(al).is_some()))));
+                if !self.symbols.union_tags.is_empty() && !names_union {
                     let (mark, refused) = (self.out.errors.len(), self.refusals.len());
                     let whole = self.lower_type_subst(ty, &HashMap::new(), 0);
                     self.out.errors.truncate(mark);
@@ -34447,6 +34479,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// payload where it enters an inner union.
     fn check_tag_application(&mut self, tag: &Ident, payload: &'p Expr, span: Span, expected: Option<&Ty>) -> Ty {
         let found = self.find_tag(&tag.name, tag.span, expected);
+        // Taken now: checking the payload may look up other tags.
+        let one_arm = self.one_arm_tag.take();
         let want = match &found {
             Some(Some((_, Some(arm)))) => Some(arm.clone()),
             _ => None,
@@ -34491,7 +34525,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Unknown
             }
             Some(None) => Ty::Unknown,
-            Some(Some((bare, _))) => self.tag_applied(&bare, payload_ty, span),
+            Some(Some((bare, _))) => self.tag_applied(&bare, payload_ty, one_arm, span),
         }
     }
 
@@ -34500,6 +34534,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// payload type the declaration holds)))` otherwise. `expected` picks among unions that
     /// declare the name, and says what a generic union's other arguments are.
     fn find_tag(&mut self, name: &str, at: Span, expected: Option<&Ty>) -> Option<Option<(String, Option<Ty>)>> {
+        self.one_arm_tag = None;
         let unions = self.unions?;
         if !name.contains('.') && !self.symbols.union_tags.contains(name) {
             return None;
@@ -34540,6 +34575,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Some(None);
         }
         let info = &hit.declared.info;
+        if info.arms.len() == 1 && info.params.is_empty() {
+            self.one_arm_tag = Some((hit.declared.decl, hit.declared.key.to_string()));
+        }
         let arm_payload = info.arms[hit.arm].payload.clone();
         // [union-tag-apply] A generic union's arguments the payload does not fix come from
         // the expected type; with none, there is nothing to take them from.
@@ -34614,7 +34652,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-tag-apply] The type of `tag` applied to a value of type
     /// `payload`: unknown when the payload is, and refused where it carries
     /// what a tag cannot hold yet [union-tag-payload].
-    fn tag_applied(&mut self, tag: &str, payload: Ty, span: Span) -> Ty {
+    fn tag_applied(&mut self, tag: &str, payload: Ty, one_arm: Option<(&'p ast::TypeDecl, String)>, span: Span) -> Ty {
         if payload.is_unknown() || matches!(payload, Ty::Never) {
             return payload;
         }
@@ -34631,6 +34669,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ty = Ty::tagged(tag.to_string(), payload);
         if self.refuse_tag_problem(&ty, span) {
             return Ty::Unknown;
+        }
+        // [union-nominal] `Count.Num 3` of a one-arm union is a `Count`: its tag is the union's
+        // only arm, so the application names the union.
+        if let Some((decl, key)) = one_arm {
+            if let Some(info) = self.ceiling_info_for(decl, &key, 0) {
+                let whole = Ty::subset(crate::types::Ceiling::new(info, Vec::new()), crate::types::ArmSet::all(1));
+                if whole.union_view() == &ty {
+                    return whole;
+                }
+            }
         }
         ty
     }
@@ -42514,6 +42562,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !is_subtype(arm.strip_quals(), base) {
                 return false;
             }
+            // [union-nominal] Two one-arm unions are two types though each is the other's
+            // payload at run time: `is Other` is no test for a `Count`.
+            if let (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) = (arm.strip_quals(), base.strip_quals()) {
+                if a.key != b.key && a.info.arms.len() == 1 && b.info.arms.len() == 1 {
+                    return false;
+                }
+            }
         }
         let arm_quals: Vec<&str> = arm.quals().iter().map(|q| q.name.as_str()).collect();
         if !pat.quals.iter().all(|q| arm_quals.contains(&q.as_str())) {
@@ -44228,6 +44283,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 n if n > 1 => {
                     let alike: Vec<usize> = matches.iter().copied().filter(|&i| arms[i].is_proj() == holds_top_borrow(&effective)).collect();
                     if alike.len() == 1 { alike } else { matches }
+                }
+                _ => matches,
+            };
+            // [union-nominal] [free-union] A value lifts into the member it is: `Count` into
+            // `Count | Other` is the `Count` member, though its payload fits `Other` too.
+            let matches: Vec<usize> = match matches.len() {
+                n if n > 1 => {
+                    let own: Vec<usize> = matches.iter().copied().filter(|&i| same_ceiling(&arms[i], &effective)).collect();
+                    if own.len() == 1 { own } else { matches }
                 }
                 _ => matches,
             };
@@ -51753,9 +51817,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         return Ty::Unknown;
                     }
                 } else if let Some(found) = self.find_tag(name, name_span, expected) {
+                    let one_arm = self.one_arm_tag.take();
                     self.record_callee(self.key(span), Callee::Tag);
                     return match found {
-                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), span),
+                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, span),
                         None => Ty::Unknown,
                     };
                 }
@@ -56762,6 +56827,21 @@ fn erasure_class(t: &Ty) -> Option<&str> {
         Ty::Tagged { tag, .. } => Some(tag),
         _ => None,
     }
+}
+
+/// [union-nominal] The declaration key of a one-arm union (`type Count = Num Int`), the whole
+/// of it: `None` for any other type, a subset of a union of several arms included.
+fn one_arm_union(t: &Ty) -> Option<&str> {
+    match t.strip_quals() {
+        s @ Ty::Subset { ceiling, .. } if ceiling.info.arms.len() == 1 && !s.is_option() => Some(&ceiling.key),
+        _ => None,
+    }
+}
+
+/// [union-nominal] Whether `a` and `b` are sets of one named union (`Count` and `Count`, never
+/// `Count` and `Other`, whatever their arms).
+fn same_ceiling(a: &Ty, b: &Ty) -> bool {
+    matches!((a.strip_quals(), b.strip_quals()), (Ty::Subset { ceiling: x, .. }, Ty::Subset { ceiling: y, .. }) if x.key == y.key)
 }
 
 /// [free-union] Whether `member` is itself one of the arms of the named union `whole`

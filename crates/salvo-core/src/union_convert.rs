@@ -60,6 +60,9 @@ pub enum Fault {
 fn runtime_arms(t: &Ty) -> Vec<(Ty, bool)> {
     match t.strip_quals() {
         s @ Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && !s.is_option() => (0..ceiling.info.arms.len()).map(|i| (ceiling.arm_ty(i), arms.contains(i))).collect(),
+        // [union-nominal] A one-arm union (`type Code = Code Int`) is one value of its own
+        // type, never its tag: it enters the member it is.
+        s @ Ty::Subset { ceiling, .. } if ceiling.info.arms.len() == 1 && !s.is_option() => vec![(s.clone(), true)],
         other => other.value_arms().into_iter().map(|a| (a.clone(), true)).collect(),
     }
 }
@@ -153,6 +156,10 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
         let tag = f.arm_tag();
         let key = |t: &Ty| t.clone().remove_quals(&std::collections::HashSet::from(["Mut".to_string()]));
         let same: Vec<usize> = ta.iter().enumerate().filter(|(_, (g, h))| *h && tag.is_some() && g.arm_tag() == tag).map(|(j, _)| j).collect();
+        // [union-nominal] A named union enters the arm that is that union, before any arm that
+        // shares its tag (`Count` into `Count | Other`, both `Num Int`).
+        let own: Vec<usize> = ta.iter().enumerate().filter(|(_, (g, h))| *h && g.strip_quals().is_set() && key(g) == key(f)).map(|(j, _)| j).collect();
+        let same = if own.len() == 1 { own } else { same };
         let (j, want) = match same[..] {
             [j] => (j, payload(&ta[j].0)),
             [_, _, ..] => return Err(Fault::Several { arm: f.clone(), targets: same.iter().map(|&j| ta[j].0.clone()).collect() }),

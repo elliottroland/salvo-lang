@@ -618,7 +618,9 @@ one type, and `A | A` is `A`). Its members are named types that a backend can te
 generic struct. An `Int` or a `Str`, an alias, an optional, a literal, a container, a tuple and a function type
 are not members (`free-union:member`), `Box<Int> | Box<Str>` are one class at run time (`free-union:erasure`), and
 a member may not be an arm of another member (`free-union:overlap`: `Circle | Shape` when `Shape` has a `Circle`
-arm). Two unions that share an arm are two members. A set that is written with its union's name
+arm). Two unions that share an arm are two members, and so are two one-arm unions of one tag and payload
+(`type Count = Num Int` and `type Other = Num Int`): a `Count` lifts into `Count`, `r is Other` is false for it, and a
+bare `Int`, which either would take, is ambiguous (`union-arm-entry:several`). A set that is written with its union's name
 (`Number.Int | Number.Long`) is a subset of that union and one type, and a set that is not is a free union even
 if a named union of those arms is in scope.
 

@@ -225,6 +225,18 @@ pub fn erase(ty: &Ty) -> Ty {
                             // so a `Mut` or `proj` payload stays flat
                             // inside it.
                             Ty::Tagged { tag, .. } if clash => e.clone().qualify(vec![Qual::plain(tag, Vec::new())]),
+                            // [union-nominal] Two one-arm unions of one tag and payload
+                            // (`Count | Other`, both `Num Int`) keep their declaration.
+                            Ty::Subset { ceiling, arms: held, .. } if clash && ceiling.info.arms.len() == 1 => {
+                                let tag = held.iter().next().map(|i| ceiling.info.arms[i].tag.clone()).unwrap_or_default();
+                                // Marked by its tag unless an arm it clashes with has that tag too.
+                                let shared = arms.iter().zip(&erased).filter(|(o, x)| crate::types::same_repr(x, e) && match o {
+                                    Ty::Subset { ceiling: c, arms: h, .. } if c.info.arms.len() == 1 => h.iter().next().is_some_and(|i| c.info.arms[i].tag == tag),
+                                    Ty::Tagged { tag: t, .. } => *t == tag,
+                                    _ => false,
+                                }).count() > 1;
+                                e.clone().qualify(vec![Qual::plain(if shared { &ceiling.key } else { &tag }, Vec::new())])
+                            }
                             Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
                                 Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
                             }

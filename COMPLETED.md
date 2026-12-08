@@ -164,6 +164,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — One-arm unions are nominal: two of one tag and payload are two members of a row (NAMED_UNIONS_BUILD.md package N13c, third slice; [union-nominal] [free-union])
+
+- **The defect.** `type Count = Num Int` lowered as its tag over the payload, so `type Other = Num Int` was the same type, and in
+  `Outcome<Int, Count | Other | Timeout>` the row had two members: `r is Other` answered true for a `Count`, a silent wrong answer on
+  both backends. The design already decided it (NAMED_UNIONS.md 6.1: a member is a named type, a one-arm named union included, and
+  members may share a tag); the earlier record calling it a language question misread the premise.
+- **What was built.** A one-arm union lowers to the one-arm subset of its own ceiling (`Checker::whole_ceiling`, `ceiling_info`), which
+  reads and erases as before (its tag over the payload), so nothing changes for a program without two such declarations. A value lifts
+  into the member it is before any member its payload fits (`coerce`, `union_convert::rebuild`); `is` with a one-arm union names that
+  declaration (`arm_matches`); one one-arm union is no subtype of another (`is_subtype`); where two arms erase alike the IR keeps each
+  under its declaration's key (`erase`: `Count Int | Other Int`, the tag when the tags differ, as before). `A | B` of two one-arm unions
+  written as a value is `union-set:none` alone (no `tag-payload-conflict` beside it). Kotlin keeps the positional `UnionN` for such a
+  free union (ROADMAP 0dh); Rust's positional variants already told the arms apart once the IR did.
+- **Audit of other erasures.** `==` on a named union of two one-arm unions is refused loudly (no `eq` of its own; ROADMAP 0dh); a `Set` of
+  one likewise. Codecs are positional, so they follow the arm positions. A one-arm union reads as its payload where a plain value is
+  wanted, never where another one-arm union is (`takes(c: Count)` refuses an `Other`, `arg_fits_param`), and `Count.Num 3` is a `Count`
+  (`tag_applied`). A join of the two still spells them out to their tag (ROADMAP 0dh).
+- **Tests.** Run data `named_unions/one_arm_members.sv` (4 programs, both backends: `is` and `when` by member, a widened row, a generic
+  and an optional one-arm union); checker `named_unions/free_unions.sv#two_one_arm_unions_of_one_tag_and_payload_are_two_members` (the
+  lift, the ambiguous payload, an `Other` refused as a `Count` argument, binding and return);
+  `tags/arms.sv` case renamed to `two_one_arm_unions_written_together_are_a_free_union`.
+
 ### 2026-12-31 — A grown row is rebuilt at the call on Rust; an optional of a proper subset is its ceiling's optional (NAMED_UNIONS_BUILD.md package N13c, second slice; [rs-row-grow] [option-arms] [union-row])
 
 - **What was built.** Rust sets `Gate::growing_rows`: a generic fn returning `Outcome<T, ...E | Timeout>` is one Rust fn over the
@@ -179,8 +201,7 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
   `named_unions/option_proper_subset.sv`.
 - **Free unions on Rust need no new representation.** A free union is already one shared positional `UnionN` per member set in canonical
   order (`unions/`), the same type in every module and in std; the enum-per-set naming of the plan would change spelling only.
-  **One-arm named members:** two one-arm unions with the same tag and payload are one member of a row (a tagged type is
-  structural), so `is Other` answers for `Count`; distinct tags are distinct variants on both backends. Recorded in ROADMAP 0dh.
+  **One-arm named members:** distinct tags are distinct variants on both backends (the same tag and payload: see the third slice).
 - **Left.** `rs-row-grow:open` (ROADMAP 0cz); growing throw rows; recursion (parked on `wip/N13c-recursion`).
 
 ### 2026-12-31 — Rust spells nested optionals as `Option<Option<T>>` (NAMED_UNIONS_BUILD.md package N13c, first slice; [option] [rs-option-nested])

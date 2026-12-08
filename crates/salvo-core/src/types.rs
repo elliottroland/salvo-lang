@@ -2987,6 +2987,11 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if let (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, arms: want, .. }) = (a, b) {
         if ca.key != cb.key {
             if let Some(i) = held.iter().next().filter(|_| held.len() == 1) {
+                // [union-nominal] Two one-arm unions are two types though both are their
+                // payload at run time: a `Count` is no `Other`.
+                if ca.info.arms.len() == 1 && cb.info.arms.len() == 1 {
+                    return false;
+                }
                 return is_subtype(&ca.arm_ty(i), b);
             }
             return want.iter().any(|i| is_subtype(a, &cb.arm_ty(i)));

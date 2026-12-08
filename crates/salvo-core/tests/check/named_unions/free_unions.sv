@@ -118,6 +118,76 @@ fn lifted_by_the_arm() [] -> Outcome<Int, Apple | Pear> {
     return Fail(Dot { x: 1 })
 }
 
+//--- two_one_arm_unions_of_one_tag_and_payload_are_two_members
+// [union-nominal] `Count` and `Other` are both `Num Int`, and two members all the same: a value
+// lifts into the member it is, and a payload either would take is an ambiguity.
+type Count = Num Int
+type Other = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn count(n: Int) [] -> Count {
+    return Count.Num n
+}
+
+fn lifted_whole() [] -> Outcome<Int, Count | Other> {
+    return Fail(count(1))
+}
+
+fn lifted_by_the_payload() [] -> Outcome<Int, Count | Other> {
+    //~ error[union-arm-entry:several]
+    return Fail(5)
+}
+
+fn tested(r: Outcome<Int, Count | Other>) [] -> Int => r {
+    if r is Other {
+        return 2
+    }
+    return 1
+}
+
+fn takes(c: Count) [] -> Int { return 1 }
+
+fn other(n: Int) [] -> Other {
+    return Other.Num n
+}
+
+fn an_other_is_no_count() [] -> Int {
+    //~ error[call-resolve:no-overload]
+    return takes(other(3))
+}
+
+fn bound_as_a_count() [] -> Int {
+    //~ error[var-let-infer:annotation-mismatch]
+    let _c: Count = other(3)
+    return 1
+}
+
+fn returned_as_a_count() [] -> Count {
+    //~ error[fn-syntax:return-mismatch]
+    return other(3)
+}
+
+fn its_payload_is_a_count() [] -> Int {
+    return takes(3)
+}
+
+struct Box { n: Int }
+
+fn boxed(o: Other) [] -> Box {
+    return Box { n: 1 }
+}
+
+fn a_tag_over_a_payload_that_applies_another() [] -> Int {
+    return takes(Count.Num boxed(Other.Num 3).n)
+}
+
+fn takes_other(o: Other) [] -> Int { return 1 }
+
+fn the_outer_tag_names_the_union() [] -> Int {
+    //~ error[call-resolve:no-overload]
+    return takes_other(Count.Num boxed(Other.Num 3).n)
+}
+
 //--- a_check_reaches_the_members_of_the_row_arm
 struct ParseError { at: Int }
 struct HttpError { code: Int }

@@ -1110,6 +1110,16 @@ Conventions:
   type, a backend wrapping or spreading the named arm from the shapes (a
   `Rewrap` arm entry of `None`, `rewrap_arms`), which is no narrowing
   (`union_widening`).
+  * **A one-arm union is a named union too** (2026-12-31): `type Count = Num Int` lowers
+    to the one-arm subset of its own ceiling (`Checker::whole_ceiling`), which reads and
+    erases as its tag over the payload, so `type Other = Num Int` is another type. Two
+    such members of a free union are two members: a value lifts into the member it is
+    (`coerce`, `union_convert::rebuild`), `is Other` is no test for a `Count`
+    (`Checker::arm_matches`), one is no subtype of the other (`is_subtype`) nor its payload
+    where it is wanted (`arg_fits_param`), `Count.Num 3` is a `Count` (`tag_applied`), and where
+    both erase alike the IR keeps each arm apart under its declaration's key
+    (`erase`, `Count Int | Other Int`). A payload either would take is
+    `union-arm-entry:several`.
   * **Reaching through**: an `is` check no arm passes, whose type or tag the
     arms of exactly one named-union arm hold, tests that arm and then its
     payload (`c is UnexpectedEnd` on a `Code`; `Checker::reach_through`,

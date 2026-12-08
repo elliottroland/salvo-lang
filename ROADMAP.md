@@ -569,14 +569,16 @@ Owner: unassigned (Rust backend).
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 
 - **A free union with a member that is a one-arm named union stays the positional `salvo.UnionN` on Kotlin** (`type Count = Num Int` in
-  `Outcome<Int, Count | Plain>`): the IR types such a member as its payload (`Int`, or `Uno1 Int` only where two clash), so `is` cannot tell
-  two of them or a payload apart, and the declaration is not in the IR. Correct as it is (every program runs); a call that binds a row a
-  generic function grows to such a member is refused on Kotlin, `kt-free-union:row`. The fix is in core: keep the member's declaration
-  key in the free union's members (the arms of `Ty::Inst` with no key, and `IrFreeUnion`), then Kotlin boxes the member in its own arm
-  class. Rust spells each such member as its own positional variant already (every program runs), so it needs nothing. Two one-arm
-  unions with the same tag and payload (`type Count = Num Int`, `type Other = Num Int`) are one member of a row: a tagged type is structural
-  (`Num Int`), so `r is Other` answers for `Count` too (a language question for the user: whether declared one-arm unions should be nominal
-  as members of a row; recommendation: leave, the tag is the identity). Owner of the Kotlin side: before N17b.
+  `Outcome<Int, Count | Plain>`): the IR types such a member as its payload (`Int`, or `Count Int` under its declaration's key where two
+  erase alike), so Kotlin cannot test it with `is`. Correct as it is (every program runs, positional arms tell the members apart); a call
+  that binds a row a generic function grows to such a member is refused on Kotlin, `kt-free-union:row`. Left: keep the member's
+  declaration key in `IrFreeUnion` and the arms of a keyless `Ty::Inst`, then Kotlin boxes the member in its own arm class. Owner of the
+  Kotlin side: before N17b. (One-arm unions are nominal since 2026-12-31: `Count` and `Other`, both `Num Int`, are two members.)
+- **A join of two one-arm unions of one tag and payload is their tag** (`if c { count(1) } else { other(1) }` is `Num Int`): a join
+  spells named unions out (T3), so the two declarations meet as one tagged type. Loud downstream (the value lifts into neither `Count |
+  Other` member, `union-arm-entry:several`), but a nominal join would name both; it belongs with the named join of T3.
+- **`==` on a named union of one-arm unions** (`type Both = Count | Other`) resolves to std's `eq` over `Number` and is refused
+  (`Both would be widened to Number`): such a union has no `eq` of its own until it derives one.
 - **A throw row that grows** (`[Throw<A | ...E>]`) is still refused on Kotlin as on Rust (`union-row:grow-not-yet`): the signal's tag
   for the added members is not worked out.
 

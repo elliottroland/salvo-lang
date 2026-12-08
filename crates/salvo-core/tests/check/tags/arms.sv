@@ -164,12 +164,14 @@ fn the_inner_tag_is_no_int() [] -> Good Int {
 
 type AnyIntStrBool = Int | Str | Bool
 
-//--- a_union_of_tags_is_one_payload_per_tag_through_an_alias
+//--- two_one_arm_unions_written_together_are_a_free_union
+// [union-nominal] A one-arm union is its own type, not its tag: `A | B` is a set of two
+// named unions, which no value can be.
 
 type A = Good Int
 type B = Good Str
 
-//~ error[type-union:tag-payload-conflict]
+//~ error[union-set:none]
 fn through_aliases(u: A | B) [] -> Int { return 1 }
 
 //--- a_tag_over_a_union_is_its_union_where_the_payload_is_read
