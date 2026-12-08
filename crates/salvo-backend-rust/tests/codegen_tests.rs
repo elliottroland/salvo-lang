@@ -1292,12 +1292,10 @@ fn reachability_follows_resolution_not_names() {
     );
 }
 
-/// [rs-union-enum] An enum-represented union under `Mut` is the emitter's
-/// internal error, never code: no checked program builds one (the union
-/// tables keep a union under `Mut` positional), so the IR is edited by hand
-/// after the representation is decided.
+/// [rs-union-enum] A union reaching `Mut` is an enum all the same: lent
+/// mutably as `&mut` of it, inside a `Mut List` as the list's element.
 #[test]
-fn an_enum_under_mut_is_an_internal_error() {
+fn a_union_under_mut_is_an_enum() {
     let program = build_program(&[(
         "main.sv",
         r#"
@@ -1312,29 +1310,22 @@ fn area(s: Shape) -> Int => s {
     }
 }
 
+fn grow(xs: Mut List<Shape>, s: Shape) -> None => xs: Mut, !s {
+    add(xs, s)
+}
+
 fn main() [use] -> None {
     use StdConsole()
-    let c: Shape = Circle { r: 2 }
-    println("${area(c)}")
+    let xs: Mut List<Shape> = Mut List()
+    grow(xs, Circle { r: 2 } ::)
+    println("${size(xs)}")
 }
 "#,
     )]);
     let front = salvo_testkit::front::std("rs");
-    // Untouched, `Shape` is an enum.
     let files = salvo_backend_rust::emit_program_over(&program, front.cache()).expect("emits");
-    assert!(files.iter().any(|f| f.content.contains("pub enum Shape {")), "Shape is an enum");
-    let under_mut = |ir: &mut salvo_core::ir::Program| {
-        for m in &mut ir.modules {
-            for d in &mut m.decls {
-                if let salvo_core::ir::Decl::Fn(f) = d {
-                    if f.name == "area" {
-                        let p = &mut f.params[0];
-                        p.ty = salvo_core::types::Ty::Qualified { quals: vec![salvo_core::types::Qual::plain("Mut", Vec::new())], base: Box::new(p.ty.clone()) };
-                    }
-                }
-            }
-        }
-    };
-    let errors = salvo_backend_rust::emit_program_over_edited(&program, front.cache(), &under_mut).expect_err("an enum under `Mut` is refused");
-    assert!(errors.iter().any(|e| e.contains("rs-union-enum:positional-path") || e.contains("is an enum, but it reached a `Mut` position")), "{errors:?}");
+    let main = files.iter().find(|f| f.rel_path.ends_with("main.rs")).map(|f| f.content.as_str()).unwrap_or_default();
+    assert!(main.contains("pub enum Shape {"), "Shape is an enum:\n{main}");
+    assert!(main.contains("pub fn grow(xs: &mut Vec<crate::Shape>, mut s: crate::Shape)"), "the list holds the enum:\n{main}");
+    assert!(!main.contains("crate::unions::Union2<crate::Circle, crate::Square>"), "no positional Shape:\n{main}");
 }

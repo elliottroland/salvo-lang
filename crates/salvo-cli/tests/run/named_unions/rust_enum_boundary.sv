@@ -1,9 +1,7 @@
-// [rs-union-enum] On Rust a named union that no `Mut`, projection or host
-// signature reaches is an enum of its own; one that is reached stays a
-// positional union, every instance of it together. The programs here run on
-// both backends with the same output: each puts an enum-represented union
-// in a kept parameter, a struct field, a value bound to a generic, and
-// across to a positional union and back.
+// [rs-union-enum] On Rust a named union is an enum of its own wherever it
+// goes: a kept parameter, a struct field, a value bound to a generic, a
+// `Mut List`, a `Mut` struct written through. The programs here run on both
+// backends with the same output, and cross to a positional union and back.
 
 //--- an_enum_in_every_position
 struct Circle { r: Int }
@@ -163,9 +161,9 @@ fn main() [use] -> None {
 //= stdout
 //= int 5 str x
 
-//--- a_generic_union_with_one_instance_under_mut_stays_positional
-// `Box2<Int>` is reached through a `Mut List`, so `Box2` is positional for
-// every instance on Rust, `Box2<Str>` too.
+//--- a_generic_union_with_one_instance_under_mut_is_one_generic_enum
+// `Box2<Int>` is reached through a `Mut List` and `Box2<Str>` is not: both are
+// the one generic enum on Rust.
 type Box2<T> = Full T | Empty Bool
 
 fn fill(xs: Mut List<Box2<Int>>) -> None => xs: Mut {
@@ -229,9 +227,9 @@ fn main() [use] -> None {
 //= stdout
 //= 3 0
 
-//--- two_unions_of_the_same_arms_one_positional
-// `Held` is reached through a `Mut List`, so it stays positional on Rust;
-// `Free` has the same arms and is an enum. Neither is spelled as the other.
+//--- two_unions_of_the_same_arms
+// `Held` is reached through a `Mut List` and `Free` is not; both are enums of
+// the same arms, and neither is spelled as the other.
 struct Up {}
 struct Down {}
 type Free = Up | Down
@@ -267,3 +265,38 @@ fn main() [use] -> None {
 //= stdout
 //= held down
 //= free up 1
+
+//--- an_enum_written_through_a_mut_struct
+// A `Mut` struct's enum field is assigned through the `Mut` parameter, and
+// the caller sees both writes.
+type Count = Int | Str
+
+struct Tally canbe Mut { c: Count, label: Str }
+
+fn bump(t: Mut Tally) -> None => t: Mut {
+    let n = copy(t.c)
+    if n is Int {
+        t.c = n + 1
+    } else {
+        t.c = 0
+    }
+}
+
+fn show(c: Count) -> Str => c {
+    return when c {
+        is Int { "int ${c}" }
+        is Str { "str ${c}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let t = Mut Tally { c: "x", label: "t" }
+    bump(t)
+    println("${t.label} ${show(t.c)}")
+    bump(t)
+    println("${t.label} ${show(t.c)}")
+}
+//= stdout
+//= t int 0
+//= t int 1

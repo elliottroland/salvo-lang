@@ -184,10 +184,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) }
             }
             Ty::Qualified { quals, base } => {
-                // [rs-union-enum] Only a positional union is built to be lent.
-                if let Some((union, how)) = super::enums::lent_enum(t, self.s.enums) {
-                    self.error(messages::rs_union_enum_positional_path(&union, &format!("a `{how}` position")));
-                }
                 // [rs-lent] A kept type variable is held in its lent form.
                 if quals.iter().any(|q| q.name == super::LENT) {
                     let lt = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
@@ -451,7 +447,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         match d {
             Decl::Struct(s) => self.struct_decl(s),
-            Decl::Union(u) if self.s.enums.tags(&self.s.key_of(&u.id, &u.name)).is_some() => self.enum_union_decl(u),
+            Decl::Union(u) if self.s.enums.tags(&self.s.key_of(&u.id, &u.name)).is_some() => {
+                self.enum_union_decl(u);
+                // [platform-factory] [rs-platform-factory] An enum a host
+                // builds takes its factories as an inherent impl beside its
+                // variants (the checker makes them for a non-generic
+                // declaration only; one admitting `None` gets none, as a
+                // positional one).
+                if let Some(f) = u.factories.clone() {
+                    if f.nullable {
+                        self.out.push_str(&format!("\n// No factories for `{}`: it admits `None`, and Rust has no inherent impl on an `Option` [platform-factory].\n", u.name));
+                    } else if !u.type_params.is_empty() {
+                        self.error(messages::rs_ir_unsupported_node(&format!("factories for the generic enum `{}`", u.name)));
+                    } else {
+                        let key = self.s.key_of(&u.id, &u.name);
+                        let code = self.factory_impl(&rs_ident(&u.name), "Self", false, &[f], Some(&key), &[]);
+                        self.out.push_str(&code);
+                    }
+                }
+            }
             Decl::Union(u) => {
                 // [platform-factory] a named union a host builds: the alias
                 // the factories hang off.
@@ -462,7 +476,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let alias = rs_ident(&u.name);
                         let union = self.ty(&f.union);
                         self.out.push_str(&format!("\npub type {alias} = {union};\n"));
-                        let code = self.factory_impl(&alias, "Self", false, &[f]);
+                        let code = self.factory_impl(&alias, "Self", false, &[f], None, &[]);
                         self.out.push_str(&code);
                     }
                 }
@@ -473,7 +487,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let code = self.fn_decl(f, None, 0);
                 self.out.push_str(&code);
                 if let Some(x) = f.factories.clone() {
-                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&f.name), "", true, &[x]);
+                    let sig: Vec<Ty> = f.params.iter().map(|p| p.ty.clone()).chain(std::iter::once(f.ret.clone())).collect();
+                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&f.name), "", true, &[x], None, &sig);
                     self.out.push_str(&code);
                 }
             }
@@ -978,7 +993,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.s.platform_effects.contains_key(&self.s.key_of(&i.id, &i.name)) {
             for m in &i.members {
                 if !m.factories.is_empty() {
-                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&m.name), "", true, &m.factories);
+                    let sig: Vec<Ty> = m.params.iter().map(|p| p.ty.clone()).chain(std::iter::once(m.ret.clone())).collect();
+                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&m.name), "", true, &m.factories, None, &sig);
                     self.out.push_str(&code);
                 }
             }
@@ -1051,7 +1067,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [platform-factory] [rs-platform-factory] `impl Target { pub fn arm(value) -> Ret }`,
     /// one per arm; `ret` empty means each set's own union type, `declare`
     /// declares the unit struct the factories hang off.
-    fn factory_impl(&mut self, target: &str, ret: &str, declare: bool, sets: &[salvo_core::abi::Factories]) -> String {
+    fn factory_impl(&mut self, target: &str, ret: &str, declare: bool, sets: &[salvo_core::abi::Factories], enum_key: Option<&str>, sig: &[Ty]) -> String {
         let mut out = String::from("\n/// Factories for the host: one per arm of the union [platform-factory].\n");
         if declare {
             let taken = self.module.decls.iter().any(|d| match d {
@@ -1071,7 +1087,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut seen: Vec<String> = Vec::new();
         for set in sets {
             self.s.union_sizes.insert(set.arity);
-            let ret = if ret.is_empty() { self.ty(&set.union) } else { ret.to_string() };
+            // [rs-union-enum] A signature's union that is an enum (named in
+            // the signature's IR types, of the set's arms) is built and
+            // returned as that enum.
+            let sig_enum = if enum_key.is_none() { self.factory_enum(set, sig) } else { None };
+            let ret = match (&sig_enum, ret.is_empty()) {
+                (Some(t), true) => self.ty(t),
+                (None, true) => self.ty(&set.union),
+                (_, false) => ret.to_string(),
+            };
             for name in &set.dropped {
                 out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}::Uk(…)`\n", rs_ident(name), set.arity));
             }
@@ -1080,8 +1104,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     continue;
                 }
                 seen.push(f.name.clone());
-                let param = self.ty(&f.param);
-                let mut build = format!("crate::unions::Union{}::U{}(value)", set.arity, f.arm + 1);
+                // An enum's arm takes its payload as the instance's view spells it.
+                let arm_ty = sig_enum.as_ref().and_then(|t| self.s.enums.of_ty(t)).and_then(|(_, _, view)| view.value_arms().get(f.arm).map(|a| (*a).clone()));
+                let param = match &arm_ty {
+                    Some(a) => self.ty(a),
+                    None => self.ty(&f.param),
+                };
+                // [rs-union-enum] An enum's factory builds its variant.
+                let path = match (enum_key, &sig_enum) {
+                    (Some(k), _) => match self.s.enums.tags(k).and_then(|t| t.get(f.arm)).cloned() {
+                        Some(tag) => format!("{}::{}", self.type_path(k), rs_ident(&tag)),
+                        None => {
+                            self.error(messages::rs_ir_unsupported_node(&format!("a factory of `{target}` for arm {} its enum does not have", f.arm)));
+                            continue;
+                        }
+                    },
+                    (None, Some(t)) => self.arm_path(t, set.arity, f.arm),
+                    (None, None) => self.positional_arm(set.arity, f.arm),
+                };
+                let mut build = format!("{path}(value)");
                 if set.nullable {
                     build = format!("Some({build})");
                 }
@@ -1098,6 +1139,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         out
+    }
+
+    /// [rs-union-enum] The enum instance among `sig` (a signature's IR types,
+    /// `Reply<T>` payloads included) whose value arms are the factory set's,
+    /// with its `None` as the set's.
+    fn factory_enum(&self, set: &salvo_core::abi::Factories, sig: &[Ty]) -> Option<Ty> {
+        fn walk(t: &Ty, out: &mut Vec<Ty>) {
+            match t.strip_quals() {
+                inst @ Ty::Inst { .. } => out.push(inst.clone()),
+                Ty::Named { args, .. } => args.iter().for_each(|a| walk(a, out)),
+                Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| walk(a, out)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        sig.iter().for_each(|t| walk(t, &mut found));
+        found.into_iter().find(|t| {
+            self.s.enums.of_ty(t).is_some_and(|(_, _, view)| view.has_none_arm() == set.nullable && view.value_arms().len() == set.arity && salvo_core::types::same_repr(&salvo_core::ir::build::erase_positional(&set.union), view))
+        })
     }
 
     /// [platform-abi] [rs-platform-handler] The host-facing traits and the

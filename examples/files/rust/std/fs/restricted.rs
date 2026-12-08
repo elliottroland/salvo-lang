@@ -1,16 +1,11 @@
-use crate::std_fs::AlreadyExists;
 use crate::std_core_checked::Checked;
 use crate::std_fs::FileInfo;
 use crate::std_fs::Fs;
+use crate::std_fs::FsError;
 use crate::std_stream::InStream;
-use crate::std_fs::IoError;
-use crate::std_fs::NotADirectory;
-use crate::std_fs::NotFound;
 use crate::std_stream::OutStream;
 use crate::std_fs_path::Path;
 use crate::std_fs::PathEscapes;
-use crate::std_fs::PermissionDenied;
-use crate::std_fs::Streaming;
 use crate::std_stream::Streams;
 use crate::std_core_list::add_platform_;
 use crate::std_core_checked::checked;
@@ -83,8 +78,8 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
     return Some(format!("{}/{}", root, rel));
 }
 
-pub fn fs_escaped(path: &str) -> crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-    return crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(crate::unions::Union7::U5(crate::std_fs::PathEscapes { path: (path).to_string() }));
+pub fn fs_escaped(path: &str) -> crate::std_core_checked::Checked<crate::std_fs::FsError> {
+    return crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::PathEscapes(crate::std_fs::PathEscapes { path: (path).to_string() }));
 }
 
 #[derive(Clone)]
@@ -106,38 +101,38 @@ impl RestrictedFs {
 }
 
 impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
-    fn open_read(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn open_read(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.open_read(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn open_read_at(&self, path: &crate::std_fs_path::Path, offset: i64) -> crate::unions::Union2<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn open_read_at(&self, path: &crate::std_fs_path::Path, offset: i64) -> crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.open_read_at(&crate::std_fs_path::Path { value: real__1_ }, offset);
     }
-    fn open_write(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn open_write(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.open_write(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn open_append(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn open_append(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.open_append(&crate::std_fs_path::Path { value: real__1_ });
@@ -151,52 +146,52 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         let mut real__1_ = real.unwrap();
         return self.__dep0_.exists(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn metadata(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn metadata(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.metadata(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn list_dir(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<Vec<String>, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn list_dir(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<Vec<String>, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.list_dir(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn create_dirs(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn create_dirs(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.create_dirs(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn delete(&self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn delete(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut real: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &path_text);
         if real.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&path_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
         let mut real__1_ = real.unwrap();
         return self.__dep0_.delete(&crate::std_fs_path::Path { value: real__1_ });
     }
-    fn rename_path(&self, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
+    fn rename_path(&self, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut from_text: String = crate::std_fs_path::to_str(from);
         let mut to_text: String = crate::std_fs_path::to_str(to);
         let mut real_from: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &from_text);
         if real_from.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&from_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&from_text));
         };
         let mut real_to: Option<String> = crate::std_fs_restricted::fs_resolve(&crate::std_fs_path::to_str(&self.root), &to_text);
         if real_to.is_none() {
-            return crate::unions::Union2::U2(crate::std_fs_restricted::fs_escaped(&to_text));
+            return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&to_text));
         };
         let mut real_from__1_ = real_from.unwrap();
         let mut real_to__2_ = real_to.unwrap();

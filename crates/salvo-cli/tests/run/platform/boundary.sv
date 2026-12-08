@@ -30,10 +30,10 @@ pub fn make(text: &str) -> Greeting {
     Greeting { text: text.to_string(), loud: true }
 }
 
-pub fn parse(s: &str) -> Union2<i32, String> {
+pub fn parse(s: &str) -> crate::std_core_result::Result<i32, String> {
     match s.parse::<i32>() {
-        Ok(n) => Union2::U1(n),
-        Err(_) => Union2::U2(format!("not a number: {s}")),
+        Ok(n) => crate::std_core_result::Result::Ok(n),
+        Err(_) => crate::std_core_result::Result::Err(format!("not a number: {s}")),
     }
 }
 

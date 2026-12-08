@@ -2,40 +2,34 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
-use crate::std_fs::AlreadyExists;
 use crate::std_fs::FileInfo;
-use crate::std_fs::IoError;
-use crate::std_fs::NotADirectory;
-use crate::std_fs::NotFound;
-use crate::std_fs::PathEscapes;
-use crate::std_fs::PermissionDenied;
-use crate::std_fs::Streaming;
+use crate::std_fs::FsError;
 
 
 pub trait __Stateless_RawFs_: Send + Sync {
-    fn raw_open_read(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_read_at(&self, path: &str, offset: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_write(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_append(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_open_read(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_read_at(&self, path: &str, offset: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_write(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_append(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
     fn raw_exists(&self, path: &str) -> bool;
-    fn raw_metadata(&self, path: &str) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_list_dir(&self, path: &str) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_create_dirs(&self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_delete(&self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_rename_path(&self, from: &str, to: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_metadata(&self, path: &str) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError>;
+    fn raw_list_dir(&self, path: &str) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError>;
+    fn raw_create_dirs(&self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_delete(&self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_rename_path(&self, from: &str, to: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
 }
 
 pub trait __Stateful_RawFs_: Send {
-    fn raw_open_read(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_write(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_append(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_open_read(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_write(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_append(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
     fn raw_exists(&mut self, path: &str) -> bool;
-    fn raw_metadata(&mut self, path: &str) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_list_dir(&mut self, path: &str) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_create_dirs(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_delete(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_metadata(&mut self, path: &str) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError>;
+    fn raw_list_dir(&mut self, path: &str) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError>;
+    fn raw_create_dirs(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_delete(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
 }
 
 pub struct RawFs {
@@ -69,25 +63,25 @@ impl RawFs {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_RawFs_>>) -> Self {
         Self { inner: __Inner_RawFs_::Locked(inner) }
     }
-    pub fn raw_open_read(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_open_read(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_open_read(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_open_read(path),
         }
     }
-    pub fn raw_open_read_at(&self, path: &str, offset: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_open_read_at(&self, path: &str, offset: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_open_read_at(path, offset),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_open_read_at(path, offset),
         }
     }
-    pub fn raw_open_write(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_open_write(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_open_write(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_open_write(path),
         }
     }
-    pub fn raw_open_append(&self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_open_append(&self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_open_append(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_open_append(path),
@@ -99,31 +93,31 @@ impl RawFs {
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_exists(path),
         }
     }
-    pub fn raw_metadata(&self, path: &str) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_metadata(&self, path: &str) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_metadata(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_metadata(path),
         }
     }
-    pub fn raw_list_dir(&self, path: &str) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_list_dir(&self, path: &str) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_list_dir(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_list_dir(path),
         }
     }
-    pub fn raw_create_dirs(&self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_create_dirs(&self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_create_dirs(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_create_dirs(path),
         }
     }
-    pub fn raw_delete(&self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_delete(&self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_delete(path),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_delete(path),
         }
     }
-    pub fn raw_rename_path(&self, from: &str, to: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    pub fn raw_rename_path(&self, from: &str, to: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         match &self.inner {
             __Inner_RawFs_::Shared(h) => h.raw_rename_path(from, to),
             __Inner_RawFs_::Locked(h) => h.lock().unwrap().raw_rename_path(from, to),
@@ -138,47 +132,47 @@ crate::lent::lent_by_ref!([T] __Platform_RawFs_<T>);
 
 /// What a `platform handler` of `RawFs` implements [platform-abi].
 pub trait RawFsPlatform: Send {
-    fn raw_open_read(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_write(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_open_append(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_open_read(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_write(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
+    fn raw_open_append(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError>;
     fn raw_exists(&mut self, path: &str) -> bool;
-    fn raw_metadata(&mut self, path: &str) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_list_dir(&mut self, path: &str) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_create_dirs(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_delete(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
-    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>;
+    fn raw_metadata(&mut self, path: &str) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError>;
+    fn raw_list_dir(&mut self, path: &str) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError>;
+    fn raw_create_dirs(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_delete(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
+    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError>;
 }
 
 impl<T: RawFsPlatform> __Stateful_RawFs_ for __Platform_RawFs_<T> {
-    fn raw_open_read(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_open_read(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         self.0.raw_open_read(path)
     }
-    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         self.0.raw_open_read_at(path, offset)
     }
-    fn raw_open_write(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_open_write(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         self.0.raw_open_write(path)
     }
-    fn raw_open_append(&mut self, path: &str) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_open_append(&mut self, path: &str) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
         self.0.raw_open_append(path)
     }
     fn raw_exists(&mut self, path: &str) -> bool {
         self.0.raw_exists(path)
     }
-    fn raw_metadata(&mut self, path: &str) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_metadata(&mut self, path: &str) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError> {
         self.0.raw_metadata(path)
     }
-    fn raw_list_dir(&mut self, path: &str) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_list_dir(&mut self, path: &str) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError> {
         self.0.raw_list_dir(path)
     }
-    fn raw_create_dirs(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_create_dirs(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         self.0.raw_create_dirs(path)
     }
-    fn raw_delete(&mut self, path: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_delete(&mut self, path: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         self.0.raw_delete(path)
     }
-    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    fn raw_rename_path(&mut self, from: &str, to: &str) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
         self.0.raw_rename_path(from, to)
     }
 }
@@ -187,11 +181,11 @@ impl<T: RawFsPlatform> __Stateful_RawFs_ for __Platform_RawFs_<T> {
 pub struct RawOpenRead;
 
 impl RawOpenRead {
-    pub fn ok(value: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -199,11 +193,11 @@ impl RawOpenRead {
 pub struct RawOpenReadAt;
 
 impl RawOpenReadAt {
-    pub fn ok(value: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -211,11 +205,11 @@ impl RawOpenReadAt {
 pub struct RawOpenWrite;
 
 impl RawOpenWrite {
-    pub fn ok(value: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -223,11 +217,11 @@ impl RawOpenWrite {
 pub struct RawOpenAppend;
 
 impl RawOpenAppend {
-    pub fn ok(value: i64) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: i64) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<i64, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<i64, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -235,11 +229,11 @@ impl RawOpenAppend {
 pub struct RawMetadata;
 
 impl RawMetadata {
-    pub fn ok(value: crate::std_fs::FileInfo) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::std_fs::FileInfo) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<crate::std_fs::FileInfo, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -247,11 +241,11 @@ impl RawMetadata {
 pub struct RawListDir;
 
 impl RawListDir {
-    pub fn ok(value: Vec<String>) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: Vec<String>) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<Vec<String>, crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -259,11 +253,11 @@ impl RawListDir {
 pub struct RawCreateDirs;
 
 impl RawCreateDirs {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -271,11 +265,11 @@ impl RawCreateDirs {
 pub struct RawDelete;
 
 impl RawDelete {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -283,11 +277,11 @@ impl RawDelete {
 pub struct RawRenamePath;
 
 impl RawRenamePath {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>) -> crate::unions::Union2<(), crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_fs::FsError) -> crate::std_core_result::Result<(), crate::std_fs::FsError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 

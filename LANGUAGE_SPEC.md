@@ -20712,14 +20712,19 @@ replaced the working document TESTING.md).
   whether an arm holds its payload lent (`borrowed`: a `Mut` or projection arm,
   not an `Option`); and `positional_only`: the instance reaches a `Mut`, a
   projection, a lend or a host signature, directly or as the payload of a union
-  that does (a backend that spells unions as enums keeps these positional). A free
+  that does (the Kotlin backend reads it; the Rust one decides per declaration,
+  BACKEND_SPEC.rust.md [rs-union-enum]). A free
   union's table is its members in canonical order. The tables are collected as
   `erase` lowers the checker's types (`ir::unions`), so they cover every type
   that reaches the IR. `MakeUnion` names its arm by instance and tag when its
   union is a named one whose runtime arms are its ceiling's. Each table also
   holds the declaration's type parameters and every arm's payload over them
   (`params`, `decl_payloads`), for a backend that declares one type per union
-  (the Kotlin backend's sealed interfaces, BACKEND_SPEC.kotlin.md). The dump prints
+  (the Kotlin backend's sealed interfaces, BACKEND_SPEC.kotlin.md), whether the
+  union is `Option` (`option`), and whether the declaration itself writes an arm
+  lent (`decl_borrowed`: `Mut P` or `Str in l` in the declaration, whatever an
+  instance's arguments are), the facts a backend that chooses a representation
+  per declaration reads. The dump prints
   the tables after the modules (`union Name<args> [recursive] [positional-only]
   [borrowed]`, then `position tag payload`, a `?` before a marked tag, `()` for
   a unit payload; `free A | B`). A recursive union is refused where it is used

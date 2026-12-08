@@ -5794,6 +5794,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+        // [rs-lent] A union held in its lent form (a callback's argument a
+        // kept slot hands as `Ref<'_, U>`, `lent_arrival`) at a plain borrow
+        // of the union: owned again, and that lent.
+        if p.mode == PassMode::Lent && !super::is_lent(&p.ty) {
+            if let ExprKind::Read { place, .. } = &a.kind {
+                if place.steps.is_empty() && self.f.tys.get(&place.root.0).is_some_and(|t| super::is_lent(t) && matches!(t.strip_quals(), Ty::Union(_))) {
+                    // `value` owns a lent form it reads.
+                    let v = self.value(a, indent);
+                    return format!("&{v}");
+                }
+                // [rs-union-enum] An optional enum held in `Option`'s lent
+                // form (`Option<&Enum>`, a kept `T?`), at a borrow of the
+                // owned optional: owned again, and that lent.
+                let held = self.f.tys.get(&place.root.0).cloned();
+                let borrowed_enum = |t: &Ty| matches!(t, Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) && arms.iter().any(|x| is_proj(x) && self.s.enums.of_ty(x).is_some()));
+                if place.steps.is_empty() && self.s.enums.of_ty(&p.ty).is_some_and(|(_, _, v)| v.has_none_arm()) && held.as_ref().is_some_and(borrowed_enum) {
+                    let (name, _) = self.place_text(place, indent);
+                    return format!("&crate::lent::Own::own({name})");
+                }
+            }
+        }
         // [rs-lent] A kept type variable's slot: the argument's lent form.
         // A call answering a lent result of the slot's type is that already.
         // A plain `&T` over a variable (a rooted or bundled one) or a union
@@ -5805,12 +5826,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let slot = super::decls::subst_ty(&p.ty, &self.f.call_subst);
             if let Some((key, _, _)) = self.s.enums.of_ty(&slot) {
                 // A borrow of a value as the slot's union is the value itself, re-wrapped.
-                let a = match &a.kind {
-                    ExprKind::BorrowAs { value, .. } => value.as_ref(),
-                    _ => a,
+                let (a, reborrowed) = match &a.kind {
+                    ExprKind::BorrowAs { value, .. } => (value.as_ref(), true),
+                    _ => (a, false),
                 };
                 let st = self.storage_ty(a);
                 let same = self.s.enums.of_ty(&st).is_some_and(|(k, _, _)| k == key) && st.strip_quals().has_none_arm() == slot.strip_quals().has_none_arm();
+                // A borrowed enum is lent as it is, arm borrows and all.
+                if same && reborrowed {
+                    return if is_proj(&st) { self.value(a, indent) } else { self.borrow(a, indent) };
+                }
                 if !same && !st.is_unknown() && (st.strip_quals().is_union_like() || st.strip_quals().has_none_arm() || super::is_borrowed_union(&st)) {
                     let v = self.value(a, indent);
                     if let Some(conv) = self.own_into_enum(&v, &st, &slot) {
@@ -6166,6 +6191,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if same_shape {
             return v.to_string();
         }
+        // [rs-union-enum] A borrowed enum is the lent form of a type
+        // variable bound to it (`Ref<'_, Enum>` is `&Enum`).
+        if let ([f], [t]) = (fa.as_slice(), ta.as_slice()) {
+            if is_proj(f) && self.s.enums.of_ty(f).is_some() && super::is_lent(t) && matches!(t.strip_quals(), Ty::Var(_)) && is_mut_borrow(f) == is_mut(t) {
+                return v.to_string();
+            }
+        }
         let (fo, topt) = (from.has_none_arm(), to.has_none_arm());
         let Some(map) = self.lend_pairing(&fa, &ta, from, to) else {
             self.error(messages::rs_opt_borrow_cannot_lend(&from, &to));
@@ -6251,9 +6283,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
             other => other,
         };
-        let fa: Vec<Ty> = salvo_core::types::spread_union_quals(from).value_arms().into_iter().cloned().collect();
         let ta: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
         let (fo, topt) = (from.has_none_arm(), to.has_none_arm());
+        // [rs-union-enum] An enum lent as one arm of its own type is lent
+        // whole (`&Enum`, `Option<&Enum>`), as a struct is.
+        if let Some((key, _, _)) = self.s.enums.of_ty(from) {
+            let whole = ta.len() == 1
+                && (self.s.enums.of_ty(&Self::unlent(&ta[0]).strip_top_proj()).is_some_and(|(k, _, _)| k == key) || (super::is_lent(&ta[0]) && matches!(ta[0].strip_quals(), Ty::Var(_))));
+            if whole && (topt || !fo) {
+                let m = if mutable { "as_mut" } else { "as_ref" };
+                return match (fo, topt) {
+                    (true, _) => format!("({code}).{m}()"),
+                    (false, true) => format!("Some({code})"),
+                    (false, false) => code.to_string(),
+                };
+            }
+        }
+        let fa: Vec<Ty> = salvo_core::types::spread_union_quals(from).value_arms().into_iter().cloned().collect();
         let Some(map) = self.lend_pairing(&fa, &ta, from, to) else {
             self.error(messages::rs_opt_borrow_cannot_lend(&from, &to));
             return "panic!()".to_string();
@@ -8890,6 +8936,20 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         return;
     }
     match (pat.strip_quals(), conc.strip_quals()) {
+        // [rs-union-enum] An instance meets an instance of its declaration
+        // by its arguments; `T?` meets an optional instance with `T` the
+        // instance itself.
+        (Ty::Inst { key: pk, args: pa, .. }, Ty::Inst { key: ck, args: ca, .. }) if pk == ck && pa.len() == ca.len() => {
+            for (p, c) in pa.iter().zip(ca) {
+                bind_type_vars(p, c, tps, map);
+            }
+        }
+        (Ty::Union(ps), Ty::Inst { key, args, view }) if ps.len() == 2 && ps.iter().any(Ty::is_none_ty) && view.has_none_arm() => {
+            let whole = Ty::inst(key.clone(), args.clone(), Ty::Union(view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect()));
+            if let Some(p) = ps.iter().find(|p| !p.is_none_ty()) {
+                bind_type_vars(p, &whole, tps, map);
+            }
+        }
         (Ty::Named { name: pn, args: pa, .. }, Ty::Named { name: cn, args: ca, .. }) if pn == cn && pa.len() == ca.len() => {
             for (p, c) in pa.iter().zip(ca) {
                 bind_type_vars(p, c, tps, map);

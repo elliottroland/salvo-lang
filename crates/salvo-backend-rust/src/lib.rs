@@ -10,7 +10,6 @@ pub use emit::{
     platform_skeletons, EmittedFile,
 };
 #[doc(hidden)]
-pub use emit::emit_program_over_edited;
 
 use std::path::{Path, PathBuf};
 

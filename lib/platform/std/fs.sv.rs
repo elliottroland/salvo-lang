@@ -2,34 +2,90 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
-use crate::std_stream::InvalidUtf8;
-use crate::std_stream::StreamFailed;
+use crate::std_stream::StreamError;
 
 
-pub type FsError = crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum FsError {
+    NotFound(crate::std_fs::NotFound),
+    PermissionDenied(crate::std_fs::PermissionDenied),
+    AlreadyExists(crate::std_fs::AlreadyExists),
+    NotADirectory(crate::std_fs::NotADirectory),
+    PathEscapes(crate::std_fs::PathEscapes),
+    IoError(crate::std_fs::IoError),
+    Streaming(crate::std_fs::Streaming),
+}
+crate::lent::lent_by_clone!([] FsError);
+
+impl crate::wire::__Wire_ for FsError {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            FsError::NotFound(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::PermissionDenied(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::AlreadyExists(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::NotADirectory(v) => {
+                out.push(3);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::PathEscapes(v) => {
+                out.push(4);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::IoError(v) => {
+                out.push(5);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            FsError::Streaming(v) => {
+                out.push(6);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(FsError::NotFound(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(FsError::PermissionDenied(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(FsError::AlreadyExists(crate::wire::__Wire_::__dec_(r)?)),
+            3 => Some(FsError::NotADirectory(crate::wire::__Wire_::__dec_(r)?)),
+            4 => Some(FsError::PathEscapes(crate::wire::__Wire_::__dec_(r)?)),
+            5 => Some(FsError::IoError(crate::wire::__Wire_::__dec_(r)?)),
+            6 => Some(FsError::Streaming(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl FsError {
     pub fn not_found(value: crate::std_fs::NotFound) -> Self {
-        crate::unions::Union7::U1(value)
+        crate::std_fs::FsError::NotFound(value)
     }
     pub fn permission_denied(value: crate::std_fs::PermissionDenied) -> Self {
-        crate::unions::Union7::U2(value)
+        crate::std_fs::FsError::PermissionDenied(value)
     }
     pub fn already_exists(value: crate::std_fs::AlreadyExists) -> Self {
-        crate::unions::Union7::U3(value)
+        crate::std_fs::FsError::AlreadyExists(value)
     }
     pub fn not_a_directory(value: crate::std_fs::NotADirectory) -> Self {
-        crate::unions::Union7::U4(value)
+        crate::std_fs::FsError::NotADirectory(value)
     }
     pub fn path_escapes(value: crate::std_fs::PathEscapes) -> Self {
-        crate::unions::Union7::U5(value)
+        crate::std_fs::FsError::PathEscapes(value)
     }
     pub fn io_error(value: crate::std_fs::IoError) -> Self {
-        crate::unions::Union7::U6(value)
+        crate::std_fs::FsError::IoError(value)
     }
     pub fn streaming(value: crate::std_fs::Streaming) -> Self {
-        crate::unions::Union7::U7(value)
+        crate::std_fs::FsError::Streaming(value)
     }
 }
 
@@ -140,7 +196,7 @@ impl crate::wire::__Wire_ for IoError {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Streaming {
-    pub error: crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>,
+    pub error: crate::std_stream::StreamError,
 }
 crate::lent::lent_by_clone!([] Streaming);
 

@@ -3,6 +3,47 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Number {
+    Int(i32),
+    Long(i64),
+    Double(f64),
+    Float(f32),
+}
+crate::lent::lent_by_clone!([] Number);
+
+impl crate::wire::__Wire_ for Number {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Number::Int(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Number::Long(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Number::Double(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Number::Float(v) => {
+                out.push(3);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Number::Int(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Number::Long(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(Number::Double(crate::wire::__Wire_::__dec_(r)?)),
+            3 => Some(Number::Float(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
+
 pub fn to_str__TupleAB_<'i_, A: crate::lent::Own + 'i_, B: crate::lent::Own + 'i_>(value: &(A, B), to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, A>) -> String, to_str__1: &'i_ mut dyn FnMut(crate::lent::Ref<'_, B>) -> String) -> String {
     return format!("({}, {})", to_str(crate::lent::LentAt::lend(&*&value.0)), to_str__1(crate::lent::LentAt::lend(&*&value.1)));
 }
@@ -111,22 +152,22 @@ pub fn cmp__TupleABCDEF_TupleABCDEF_<'i_, A: crate::lent::Own + 'i_, B: crate::l
     return cmp__5(crate::lent::LentAt::lend(&*&a.5), crate::lent::LentAt::lend(&*&b.5));
 }
 
-pub fn eq__Number_Number_(a: &crate::unions::Union4<i32, i64, f64, f32>, b: &crate::unions::Union4<i32, i64, f64, f32>) -> bool {
-    let mut eq_diag: Option<bool> = if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U1(_))) {
-        let mut a__1_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
-        let mut b__2_ = match &b { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+pub fn eq__Number_Number_(a: &crate::std_core_basic::Number, b: &crate::std_core_basic::Number) -> bool {
+    let mut eq_diag: Option<bool> = if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Int(_))) {
+        let mut a__1_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b__2_ = match &b { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
         Some(((a__1_) == (b__2_)))
-    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U2(_))) {
-        let mut a__3_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
-        let mut b__4_ = match &b { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Long(_)) && matches!(b, crate::std_core_basic::Number::Long(_))) {
+        let mut a__3_ = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        let mut b__4_ = match &b { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
         Some(((a__3_) == (b__4_)))
-    } else if (matches!(a, crate::unions::Union4::U3(_)) && matches!(b, crate::unions::Union4::U3(_))) {
-        let mut a__5_ = match &a { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
-        let mut b__6_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Double(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
+        let mut a__5_ = match &a { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
+        let mut b__6_ = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
         Some(((a__5_) == (b__6_)))
-    } else if (matches!(a, crate::unions::Union4::U4(_)) && matches!(b, crate::unions::Union4::U4(_))) {
-        let mut a__7_ = match &a { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
-        let mut b__8_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Float(_)) && matches!(b, crate::std_core_basic::Number::Float(_))) {
+        let mut a__7_ = match &a { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
+        let mut b__8_ = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
         Some(((a__7_) == (b__8_)))
     } else {
         None
@@ -135,25 +176,25 @@ pub fn eq__Number_Number_(a: &crate::unions::Union4<i32, i64, f64, f32>, b: &cra
         let mut eq_diag__9_ = eq_diag.unwrap();
         return eq_diag__9_;
     };
-    return if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U3(_))) {
-        let mut a__10_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
-        let mut b__11_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+    return if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
+        let mut a__10_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b__11_ = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
         return (((a__10_) as f64) == b__11_);
-    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U3(_))) {
-        let mut a__12_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
-        let mut b__13_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Long(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
+        let mut a__12_ = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        let mut b__13_ = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
         return (((a__12_) as f64) == b__13_);
-    } else if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U4(_))) {
-        let mut a__14_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
-        let mut b__15_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Float(_))) {
+        let mut a__14_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b__15_ = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
         return (((a__14_) as f32) == b__15_);
-    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U4(_))) {
-        let mut a__16_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
-        let mut b__17_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Long(_)) && matches!(b, crate::std_core_basic::Number::Float(_))) {
+        let mut a__16_ = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        let mut b__17_ = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
         return (((a__16_) as f32) == b__17_);
-    } else if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U2(_))) {
-        let mut a__18_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
-        let mut b__19_ = match &b { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Long(_))) {
+        let mut a__18_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b__19_ = match &b { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
         return (((a__18_) as i64) == b__19_);
     } else {
         return crate::std_core_basic::eq__Number_Number_(b, a);

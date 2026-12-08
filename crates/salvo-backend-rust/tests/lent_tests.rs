@@ -18,8 +18,8 @@ struct C { n: Int }
 struct Box2<T> { value: T }
 linear struct Lin { id: Int }
 
-// `AOrB` is reached through a `Mut List`, so it stays a positional `Union2`;
-// `BOrC` is an enum.
+// `AOrB` and `BOrC` are enums; the driver lends a positional `Union2` of its
+// own (the runtime's lent forms are the same for every union).
 fn keep(xs: Mut List<AOrB>, v: AOrB) -> None => xs: Mut, !v {
     add(xs, v)
 }
@@ -75,6 +75,12 @@ mod __lent_check {
         B { name: s.to_string() }
     }
     fn assert_copy<X: Copy>() {}
+    fn show(v: Union2<&A, &B>) -> i32 {
+        match v {
+            Union2::U1(a) => a.xs.len() as i32,
+            Union2::U2(b) => 100 + b.name.len() as i32,
+        }
+    }
 
     fn dup<'a, T: Own>(x: Ref<'a, T>) -> T {
         T::own(x)
@@ -107,7 +113,7 @@ mod __lent_check {
     fn a_union_is_lent_arm_by_arm_and_owned_back() {
         let u: Union2<A, B> = Union2::U2(b("bo"));
         let r: Union2<&A, &B> = u.lend();
-        assert_eq!(crate::show(r), 102);
+        assert_eq!(show(r), 102);
         assert_eq!(<Union2<A, B>>::own(r), u);
         assert_eq!(dup::<Union2<A, B>>(u.lend()), u);
     }
@@ -131,7 +137,7 @@ mod __lent_check {
         assert_eq!(crate::first_name(None::<B>.lend()), "none");
         let bx: Box2<Union2<A, B>> = Box2 { value: Union2::U1(a(4)) };
         let r: &Box2<Union2<A, B>> = bx.lend();
-        assert_eq!(crate::show(r.value.lend()), 4);
+        assert_eq!(show(r.value.lend()), 4);
         assert_eq!(dup::<Box2<Union2<A, B>>>(r).value, bx.value);
         let s: String = dup::<String>("x".to_string().lend());
         assert_eq!(s, "x");
@@ -151,7 +157,7 @@ mod __lent_check {
         let flat = |u: Union2<&A, &B>| pair::<A, B>(u, &mut |v: &A| v.xs.len() as i32, &mut |v: &B| 100 + v.name.len() as i32);
         assert_eq!(flat(Union2::U1(&x)) + flat(Union2::U2(&y)), 2 + 101);
         let nested: Union2<Union2<A, B>, i32> = Union2::U1(Union2::U2(b("xy")));
-        let n = pair::<Union2<A, B>, i32>(nested.lend(), &mut |v: Union2<&A, &B>| crate::show(v), &mut |v: i32| v);
+        let n = pair::<Union2<A, B>, i32>(nested.lend(), &mut |v: Union2<&A, &B>| show(v), &mut |v: i32| v);
         assert_eq!(n, 102);
     }
 

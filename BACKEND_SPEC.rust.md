@@ -3203,17 +3203,18 @@ the blanket rule:
   }
   crate::lent::lent_by_clone!([] Shape);
   ```
-  * **Positional unless every instance is unflagged.** A declaration stays a
-    positional `UnionN`, all its instances together, when any instance is
-    `positional_only` in the tables (it reaches `Mut`, a projection, a lent
-    arm, a platform or intrinsic signature, a member of an effect a platform
-    or intrinsic handler implements, or a field of a struct such a signature
-    reaches, or is a payload of a union that does), is borrowed (a `Mut` or
-    projection arm), is recursive, or has tags that do not name distinct
-    variants. Free unions and literal unions stay positional; so does
-    everything in ABI mode, whose host files spell unions positionally. A
-    union that crosses to the host is therefore always positional, and a
-    hand-written host file never meets an enum.
+  * **Per declaration, the same in every program.** A declaration is an enum
+    unless it is `Option` (Rust's own), recursive (N13c), has a literal arm,
+    tags that do not name distinct variants, or writes an arm lent itself
+    (`Mut P`, a projection-rooted `View (Str in l)`: `decl_borrowed`, or a
+    declaration generic over its arms; N13b). Nothing an instance or a program
+    does decides it: a union reaching `Mut`, a lend, a `Mut List`, a host
+    signature or a struct a host builds is an enum as well, and an instance
+    whose argument is lent is the enum at a borrow (`Result<&mut Chunks,
+    FsError>`). So every build and the host project's ABI files (ABI mode
+    decides alike) spell one union one way, and a hand-written host file
+    meets the generated enum by its variants (`FsError::NotFound(…)`,
+    `Result::Ok(…)`, U11). Free unions and literal unions stay positional.
   * **Derives, lent forms and codec as a struct's** [rs-lent] [rs-wire]:
     `Clone, Debug, PartialEq` unless an arm holds a fn or a host value,
     lent as a borrow of the whole (`lent_by_clone!`, `lent_by_ref!` when an
@@ -3244,17 +3245,16 @@ the blanket rule:
     a positional union's) are no enum's, and a host's bodiless fn keeps its
     written spelling.
   * **What only a positional union is built for** — unions of borrows,
-    mixed and projection-rooted unions, the lent forms of a union, host
-    factories and boundary checks — spells `UnionN` through
-    `ModuleEmitter::positional_arm`. A read-only projection of an enum is a
-    borrow of it, as a struct's is; an enum under `Mut` is an internal
-    error, `rs-union-enum:positional-path`,
-    never code: every IR type is scanned for one before anything is
-    emitted (`Enums::lent_enums`), and `arm_path` checks again; the tables
-    keep such a union positional, so the error would be a bug upstream.
-  * Std's `Number`, `Result` (where nothing flags them), `Work`,
-    `WaitStep` and `PoolWork` are enums in the programs that keep them
-    unflagged; `Option` is Rust's own.
+    mixed and projection-rooted unions, the lent forms of a union, boundary
+    checks — spells `UnionN` through `ModuleEmitter::positional_arm`. A
+    read-only projection of an enum is a borrow of it, as a struct's is, and
+    a mutable one `&mut` of it; a kept optional enum is `&Option<Enum>`, and
+    at a kept `T?` its lent form `Option<&Enum>` (`LentAt::lend`), owned
+    again (`Own::own`) where a fn takes the owned optional.
+  * Std's named unions are enums in every program (`Number`, `Result`,
+    `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
+    `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
+    above; `Option` is Rust's own.
 * [kt-union-wrappers]-equivalent: wrapper unions emit as generated
   enums, one file per arity (`unions/unionN.rs`) under a `unions/mod.rs`
   that mounts and re-exports them (as Kotlin's; a host project's runtime
@@ -4188,13 +4188,16 @@ effects" keeps the history).
   runtime files). Skeletons are not checked, as on Kotlin. Mounted module names are deconflicted by appending `_`,
   and generated names end in `_` [name-reserved], so neither can meet a
   program's.
-* [rs-platform-factory] [platform-factory] A named union gets `pub type FsError =
-  Union7<…>;` (Rust otherwise spells union aliases out) and `impl FsError {
-  pub fn not_found(value: NotFound) -> Self { crate::unions::Union7::U1(value)
-  } … }` — an inherent impl on one instantiation of a crate-local type. A
-  signature's union gets `pub struct ReadToStr;` with an `impl`. Two named
-  unions over the same instantiation with a shared arm name collide in rustc
-  rather than silently.
+* [rs-platform-factory] [platform-factory] A named union that is an enum
+  [rs-union-enum] gets `impl FsError { pub fn not_found(value: NotFound) ->
+  Self { crate::std_fs::FsError::NotFound(value) } … }` beside its variants; a
+  positional one gets `pub type Name = UnionN<…>;` and the same impl, building
+  `crate::unions::UnionN::Uk(value)` — an inherent impl on one instantiation of
+  a crate-local type. A signature's union gets `pub struct ReadToStr;` with an
+  `impl`, returning and building the enum when the signature's union is one
+  (`Open::err(value: Problem) -> Result<String, Problem>`). Two positional
+  named unions over the same instantiation with a shared arm name collide in
+  rustc rather than silently.
 * [rs-platform-check] [platform-check] **Collections** (D10 C1, C2): Rust's
   types promise insertion order and the ordering, so a plan's `Shape` nodes
   are dropped (`BoundaryCheck::without_shapes`); the hosts' `canonical_*`

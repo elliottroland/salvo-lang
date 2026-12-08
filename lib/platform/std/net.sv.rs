@@ -62,15 +62,42 @@ impl crate::wire::__Wire_ for WireFailed {
     }
 }
 
-pub type NetError = crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum NetError {
+    Unreachable(crate::std_net::Unreachable),
+    WireFailed(crate::std_net::WireFailed),
+}
+crate::lent::lent_by_clone!([] NetError);
+
+impl crate::wire::__Wire_ for NetError {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            NetError::Unreachable(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            NetError::WireFailed(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(NetError::Unreachable(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(NetError::WireFailed(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl NetError {
     pub fn unreachable(value: crate::std_net::Unreachable) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::std_net::NetError::Unreachable(value)
     }
     pub fn wire_failed(value: crate::std_net::WireFailed) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::std_net::NetError::WireFailed(value)
     }
 }
 
@@ -123,16 +150,16 @@ impl Inbound {
 crate::lent::lent_by_clone!([] Inbound);
 
 pub trait __Stateless_Transport_: Send + Sync {
-    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn unlisten(&self, at: &crate::std_net::NodeEndpoint);
-    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn local_endpoint(&self) -> crate::std_net::NodeEndpoint;
 }
 
 pub trait __Stateful_Transport_: Send {
-    fn listen(&mut self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn listen(&mut self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn unlisten(&mut self, at: &crate::std_net::NodeEndpoint);
-    fn deliver(&mut self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn deliver(&mut self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn local_endpoint(&mut self) -> crate::std_net::NodeEndpoint;
 }
 
@@ -167,7 +194,7 @@ impl Transport {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Transport_>>) -> Self {
         Self { inner: __Inner_Transport_::Locked(inner) }
     }
-    pub fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
+    pub fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
         match &self.inner {
             __Inner_Transport_::Shared(h) => h.listen(at, sink),
             __Inner_Transport_::Locked(h) => h.lock().unwrap().listen(at, sink),
@@ -179,7 +206,7 @@ impl Transport {
             __Inner_Transport_::Locked(h) => h.lock().unwrap().unlisten(at),
         }
     }
-    pub fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
+    pub fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
         match &self.inner {
             __Inner_Transport_::Shared(h) => h.deliver(to, frame),
             __Inner_Transport_::Locked(h) => h.lock().unwrap().deliver(to, frame),
@@ -200,20 +227,20 @@ crate::lent::lent_by_ref!([T] __Platform_Transport_<T>);
 
 /// What a `threadsafe platform handler` of `Transport` implements [platform-abi].
 pub trait TransportPlatformSync: Send + Sync {
-    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn unlisten(&self, at: &crate::std_net::NodeEndpoint);
-    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
+    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<(), crate::std_net::NetError>;
     fn local_endpoint(&self) -> crate::std_net::NodeEndpoint;
 }
 
 impl<T: TransportPlatformSync> __Stateless_Transport_ for __Platform_Transport_<T> {
-    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
+    fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
         self.0.listen(at, sink)
     }
     fn unlisten(&self, at: &crate::std_net::NodeEndpoint) {
         self.0.unlisten(at)
     }
-    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
+    fn deliver(&self, to: &crate::std_net::NodeEndpoint, frame: crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
         self.0.deliver(to, frame)
     }
     fn local_endpoint(&self) -> crate::std_net::NodeEndpoint {
@@ -225,11 +252,11 @@ impl<T: TransportPlatformSync> __Stateless_Transport_ for __Platform_Transport_<
 pub struct Listen;
 
 impl Listen {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_net::NetError) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -237,11 +264,11 @@ impl Listen {
 pub struct Deliver;
 
 impl Deliver {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_net::NetError) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 

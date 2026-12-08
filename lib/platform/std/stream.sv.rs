@@ -3,15 +3,42 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
 
-pub type StreamError = crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum StreamError {
+    InvalidUtf8(crate::std_stream::InvalidUtf8),
+    StreamFailed(crate::std_stream::StreamFailed),
+}
+crate::lent::lent_by_clone!([] StreamError);
+
+impl crate::wire::__Wire_ for StreamError {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            StreamError::InvalidUtf8(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            StreamError::StreamFailed(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(StreamError::InvalidUtf8(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(StreamError::StreamFailed(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl StreamError {
     pub fn invalid_utf8(value: crate::std_stream::InvalidUtf8) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::std_stream::StreamError::InvalidUtf8(value)
     }
     pub fn stream_failed(value: crate::std_stream::StreamFailed) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::std_stream::StreamError::StreamFailed(value)
     }
 }
 

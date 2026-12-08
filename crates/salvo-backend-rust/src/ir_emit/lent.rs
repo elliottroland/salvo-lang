@@ -448,6 +448,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             None => inst,
         };
+        // [rs-union-enum] An optional enum at a kept `T?` arrives in
+        // `Option`'s lent form, an optional borrow of the enum.
+        if mode == PassMode::Lent {
+            if let Some((key, args, view)) = self.s.enums.of_ty(inst).filter(|(_, _, v)| v.has_none_arm()) {
+                let arms: Vec<Ty> = view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect();
+                let whole = Ty::inst(key.to_string(), args.to_vec(), Ty::Union(arms)).qualify(vec![salvo_core::types::Qual::plain("proj", Vec::new())]);
+                let t = Ty::Union(vec![whole, Ty::none()]);
+                let saved = self.f.lt.take();
+                let r = self.ty(&t);
+                self.f.lt = saved;
+                return (r, PassMode::Moved, Arrival::Held(t));
+            }
+        }
         if let Some(t) = self.s.kept_as(inst, mode, false) {
             let saved = self.f.lt.take();
             let r = self.ty(&t);
@@ -457,6 +470,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if matches!(inst.strip_quals(), Ty::Fn { .. }) {
             let f = self.fn_ty(inst, FnPos::Stored);
             return (format!("&{f}"), PassMode::Lent, Arrival::Plain);
+        }
+        // [rs-lent] A union with a nested union arm has no kept form of its
+        // own; a kept slot hands it in the union's lent form, `Ref<'_, U>`.
+        if mode == PassMode::Lent && matches!(inst, Ty::Union(arms) if arms.iter().any(|a| matches!(a, Ty::Union(_))) && !copy_union(inst)) {
+            let t = super::lent_of(inst, false);
+            let saved = self.f.lt.take();
+            let r = self.ty(&t);
+            self.f.lt = saved;
+            return (r, PassMode::Moved, Arrival::Held(t));
         }
         let t = self.ty(inst);
         if mode == PassMode::Lent && copy_union(inst) {
@@ -945,6 +967,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(t) => self.arg(a, &Param { ty: t, mode: PassMode::Moved, ..p.clone() }, fn_pos, indent),
             // A union of `Copy` arms is lent as itself.
             None if mode == PassMode::Lent && copy_union(&inst) => self.value(a, indent),
+            // [rs-union-enum] An optional enum is lent in `Option`'s lent
+            // form, an optional borrow of the enum.
+            None if mode == PassMode::Lent && self.s.enums.of_ty(&inst).is_some_and(|(_, _, v)| v.has_none_arm()) => {
+                let code = self.borrow(a, indent);
+                format!("crate::lent::LentAt::lend(&*{code})")
+            }
             // A union no union of borrows spells (a nested union's arm, a fn
             // arm): its lent form, which the bound type names.
             None if mode == PassMode::Lent && matches!(salvo_core::types::spread_union_quals(&inst), Ty::Union(_)) && !super::has_type_var(&inst) => {

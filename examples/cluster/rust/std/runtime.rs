@@ -334,6 +334,13 @@ impl crate::wire::__Wire_ for Reported {
     }
 }
 
+pub enum Entry {
+    Delivered(crate::std_runtime::Delivered),
+    Answered(crate::std_runtime::Answered),
+    Reported(crate::std_runtime::Reported),
+}
+crate::lent::lent_by_ref!([] Entry);
+
 pub fn drop_delivered(mut d: crate::std_runtime::Delivered) {
     let mut __destructured__1_: crate::std_runtime::Delivered = d;
     let mut msg: crate::std_runtime::Dyn = __destructured__1_.msg;
@@ -348,12 +355,12 @@ pub fn drop_answered(mut a: crate::std_runtime::Answered) {
     crate::std_runtime::drop_dyn_platform_(value);
 }
 
-pub fn drop_entry(mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>) {
-    if matches!(e, crate::unions::Union3::U1(_)) {
-        let mut d = match e { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+pub fn drop_entry(mut e: crate::std_runtime::Entry) {
+    if matches!(e, crate::std_runtime::Entry::Delivered(_)) {
+        let mut d = match e { crate::std_runtime::Entry::Delivered(__v_) => __v_, _ => unreachable!() };
         crate::std_runtime::drop_delivered(d);
-    } else if matches!(e, crate::unions::Union3::U2(_)) {
-        let mut a = match e { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(e, crate::std_runtime::Entry::Answered(_)) {
+        let mut a = match e { crate::std_runtime::Entry::Answered(__v_) => __v_, _ => unreachable!() };
         crate::std_runtime::drop_answered(a);
     } else {
     };
@@ -363,7 +370,7 @@ pub struct ActorRec {
     pub body: crate::std_runtime::Slot<crate::std_runtime::Body>,
     pub pool: i32,
     pub bound: i32,
-    pub queue: std::collections::VecDeque<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>,
+    pub queue: std::collections::VecDeque<crate::std_runtime::Entry>,
     pub slots: std::collections::VecDeque<i64>,
     pub user_len: i32,
     pub gate: Option<i64>,
@@ -405,7 +412,7 @@ pub fn drop_actor_rec(mut a: crate::std_runtime::ActorRec) {
     let mut body: crate::std_runtime::Slot<crate::std_runtime::Body> = __destructured__1_.body;
     let mut pool: i32 = __destructured__1_.pool;
     let mut bound: i32 = __destructured__1_.bound;
-    let mut queue: std::collections::VecDeque<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>> = __destructured__1_.queue;
+    let mut queue: std::collections::VecDeque<crate::std_runtime::Entry> = __destructured__1_.queue;
     let mut slots: std::collections::VecDeque<i64> = __destructured__1_.slots;
     let mut user_len: i32 = __destructured__1_.user_len;
     let mut gate: Option<i64> = __destructured__1_.gate;
@@ -418,7 +425,7 @@ pub fn drop_actor_rec(mut a: crate::std_runtime::ActorRec) {
     let mut ready: bool = __destructured__1_.ready;
     let mut proxy: bool = __destructured__1_.proxy;
     crate::std_runtime::drop_slot_platform_::<crate::std_runtime::Body>(body);
-    crate::std_core_deque::drain::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>, ()>(&(), queue, &mut |mut __leff0_, mut e| {
+    crate::std_core_deque::drain::<crate::std_runtime::Entry, ()>(&(), queue, &mut |mut __leff0_, mut e| {
         crate::std_runtime::drop_entry(e)
     });
     crate::std_core_list::drain::<crate::std_runtime::Token, ()>(&(), watchers, &mut |mut __leff0_, mut t| {
@@ -574,6 +581,13 @@ impl std::fmt::Debug for ToTask {
     }
 }
 
+pub enum Target {
+    ToActor(crate::std_runtime::ToActor),
+    ToWaiter(crate::std_runtime::ToWaiter),
+    ToTask(crate::std_runtime::ToTask),
+}
+crate::lent::lent_by_ref!([] Target);
+
 pub fn drop_to_task(mut t: crate::std_runtime::ToTask) {
     let mut __destructured__1_: crate::std_runtime::ToTask = t;
     let mut pool: i32 = __destructured__1_.pool;
@@ -582,7 +596,7 @@ pub fn drop_to_task(mut t: crate::std_runtime::ToTask) {
 }
 
 pub struct Token {
-    pub target: crate::unions::Union3<crate::std_runtime::ToActor, crate::std_runtime::ToWaiter, crate::std_runtime::ToTask>,
+    pub target: crate::std_runtime::Target,
     pub slot: i64,
     pub tracked: bool,
 }
@@ -1217,7 +1231,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         return i32::wrapping_sub(crate::std_core_list::size_platform_::<crate::std_runtime::PoolRec>(&self.pools), 1i32);
     }
     fn new_actor(&mut self, pool: i32, bound: i32, body: crate::std_runtime::Body) -> i32 {
-        crate::std_core_list::add_platform_::<crate::std_runtime::ActorRec>(&mut self.actors, crate::std_runtime::ActorRec { body: crate::std_runtime::slot_of_platform_::<crate::std_runtime::Body>(body), pool: pool, bound: bound, queue: crate::std_core_deque::mut_deque_of::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(), slots: crate::std_core_deque::mut_deque_of::<i64>(), user_len: 0i32, gate: None, running: false, dead: false, exit_reason: String::from(""), blocked: vec![], watchers: vec![], owed: 0i32, ready: false, proxy: false });
+        crate::std_core_list::add_platform_::<crate::std_runtime::ActorRec>(&mut self.actors, crate::std_runtime::ActorRec { body: crate::std_runtime::slot_of_platform_::<crate::std_runtime::Body>(body), pool: pool, bound: bound, queue: crate::std_core_deque::mut_deque_of::<crate::std_runtime::Entry>(), slots: crate::std_core_deque::mut_deque_of::<i64>(), user_len: 0i32, gate: None, running: false, dead: false, exit_reason: String::from(""), blocked: vec![], watchers: vec![], owed: 0i32, ready: false, proxy: false });
         return i32::wrapping_sub(crate::std_core_list::size_platform_::<crate::std_runtime::ActorRec>(&self.actors), 1i32);
     }
     fn enqueue(&mut self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::std_runtime::Enqueued {
@@ -1237,8 +1251,8 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.actors[__h1__].blocked, waiter);
             return crate::std_runtime::Enqueued::Full(crate::std_runtime::Full { msg: msg });
         };
-        let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U1(crate::std_runtime::Delivered { msg: msg, from: ((i32::wrapping_neg(1i32)) as i64) });
-        crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut self.actors[__h1__].queue, e);
+        let mut e: crate::std_runtime::Entry = crate::std_runtime::Entry::Delivered(crate::std_runtime::Delivered { msg: msg, from: ((i32::wrapping_neg(1i32)) as i64) });
+        crate::std_core_deque::add_last_platform_::<crate::std_runtime::Entry>(&mut self.actors[__h1__].queue, e);
         crate::std_core_deque::add_last_platform_::<i64>(&mut self.actors[__h1__].slots, ((i32::wrapping_neg(1i32)) as i64));
         self.actors[__h1__].user_len = i32::wrapping_add(self.actors[__h1__].user_len, 1i32);
         if crate::std_runtime::mark_ready(&mut self.actors[__h1__], &mut self.pools, addr) {
@@ -1261,8 +1275,8 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             crate::std_runtime::drop_dyn_platform_(msg);
             return false;
         };
-        let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U1(crate::std_runtime::Delivered { msg: msg, from: from });
-        crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut self.actors[__h1__].queue, e);
+        let mut e: crate::std_runtime::Entry = crate::std_runtime::Entry::Delivered(crate::std_runtime::Delivered { msg: msg, from: from });
+        crate::std_core_deque::add_last_platform_::<crate::std_runtime::Entry>(&mut self.actors[__h1__].queue, e);
         crate::std_core_deque::add_last_platform_::<i64>(&mut self.actors[__h1__].slots, ((i32::wrapping_neg(1i32)) as i64));
         self.actors[__h1__].user_len = i32::wrapping_add(self.actors[__h1__].user_len, 1i32);
         if crate::std_runtime::mark_ready(&mut self.actors[__h1__], &mut self.pools, addr) {
@@ -1315,20 +1329,20 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             self.actors[__h1__].gate = Some(slot);
         };
         self.actors[__h1__].owed = i32::wrapping_add(self.actors[__h1__].owed, 1i32);
-        return crate::std_runtime::Token { target: crate::unions::Union3::U1(crate::std_runtime::ToActor { addr: addr }), slot: slot, tracked: true };
+        return crate::std_runtime::Token { target: crate::std_runtime::Target::ToActor(crate::std_runtime::ToActor { addr: addr }), slot: slot, tracked: true };
     }
     fn mint_task(&mut self, pool: i32, body: crate::std_runtime::Body) -> crate::std_runtime::Token {
         self.next_slot = i64::wrapping_add(self.next_slot, 1i64);
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:961:37");
         self.pools[__h1__].owed = i32::wrapping_add(self.pools[__h1__].owed, 1i32);
-        return crate::std_runtime::Token { target: crate::unions::Union3::U3(crate::std_runtime::ToTask { pool: pool, body: body }), slot: self.next_slot, tracked: true };
+        return crate::std_runtime::Token { target: crate::std_runtime::Target::ToTask(crate::std_runtime::ToTask { pool: pool, body: body }), slot: self.next_slot, tracked: true };
     }
     fn mint_waiter(&mut self, pool: i32) -> crate::std_runtime::WaiterMint {
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:967:37");
         self.pools[__h1__].owed = i32::wrapping_add(self.pools[__h1__].owed, 1i32);
         self.next_slot = i64::wrapping_add(self.next_slot, 1i64);
         let mut wid: i32 = crate::std_runtime::reuse_waiter(&mut self.waiters, &mut self.free_waiters, pool, self.next_slot);
-        let mut t: crate::std_runtime::Token = crate::std_runtime::Token { target: crate::unions::Union3::U2(crate::std_runtime::ToWaiter { wid: wid }), slot: self.next_slot, tracked: true };
+        let mut t: crate::std_runtime::Token = crate::std_runtime::Token { target: crate::std_runtime::Target::ToWaiter(crate::std_runtime::ToWaiter { wid: wid }), slot: self.next_slot, tracked: true };
         return crate::std_runtime::WaiterMint { token: t, wid: wid };
     }
     fn deliver(&mut self, t: crate::std_runtime::Token, value: crate::std_runtime::Dyn) {
@@ -1457,12 +1471,12 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         self.actors[__h1__].gate = None;
         self.actors[__h1__].user_len = 0i32;
         loop {
-            if !((crate::std_core_deque::size_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&self.actors[__h1__].queue) > 0i32)) {
+            if !((crate::std_core_deque::size_platform_::<crate::std_runtime::Entry>(&self.actors[__h1__].queue) > 0i32)) {
                 break;
             };
-            let mut entry: Option<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>> = crate::std_core_deque::remove_first_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut self.actors[__h1__].queue);
+            let mut entry: Option<crate::std_runtime::Entry> = crate::std_core_deque::remove_first_platform_::<crate::std_runtime::Entry>(&mut self.actors[__h1__].queue);
             if !(!(entry.is_none())) { panic!("salvo: assertion failed at std.runtime:1120:13") };
-            let mut entry__3_ = (match entry { Some(crate::unions::Union3::U1(__v_)) => crate::unions::Union3::U1(__v_), Some(crate::unions::Union3::U2(__v_)) => crate::unions::Union3::U2(__v_), Some(crate::unions::Union3::U3(__v_)) => crate::unions::Union3::U3(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+            let mut entry__3_ = (match entry { Some(crate::std_runtime::Entry::Delivered(__v_)) => crate::std_runtime::Entry::Delivered(__v_), Some(crate::std_runtime::Entry::Answered(__v_)) => crate::std_runtime::Entry::Answered(__v_), Some(crate::std_runtime::Entry::Reported(__v_)) => crate::std_runtime::Entry::Reported(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
             crate::std_runtime::drop_entry(entry__3_);
         }
         loop {
@@ -1634,12 +1648,12 @@ pub fn reset_all(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
         actors[__h1__].user_len = 0i32;
         actors[__h1__].owed = 0i32;
         loop {
-            if !((crate::std_core_deque::size_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&actors[__h1__].queue) > 0i32)) {
+            if !((crate::std_core_deque::size_platform_::<crate::std_runtime::Entry>(&actors[__h1__].queue) > 0i32)) {
                 break;
             };
-            let mut entry: Option<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>> = crate::std_core_deque::remove_first_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut actors[__h1__].queue);
+            let mut entry: Option<crate::std_runtime::Entry> = crate::std_core_deque::remove_first_platform_::<crate::std_runtime::Entry>(&mut actors[__h1__].queue);
             if !(!(entry.is_none())) { panic!("salvo: assertion failed at std.runtime:1295:13") };
-            let mut entry__2_ = (match entry { Some(crate::unions::Union3::U1(__v_)) => crate::unions::Union3::U1(__v_), Some(crate::unions::Union3::U2(__v_)) => crate::unions::Union3::U2(__v_), Some(crate::unions::Union3::U3(__v_)) => crate::unions::Union3::U3(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+            let mut entry__2_ = (match entry { Some(crate::std_runtime::Entry::Delivered(__v_)) => crate::std_runtime::Entry::Delivered(__v_), Some(crate::std_runtime::Entry::Answered(__v_)) => crate::std_runtime::Entry::Answered(__v_), Some(crate::std_runtime::Entry::Reported(__v_)) => crate::std_runtime::Entry::Reported(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
             crate::std_runtime::drop_entry(entry__2_);
         }
         loop {
@@ -1742,24 +1756,24 @@ pub fn take_for(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<
 
 pub fn untrack(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec<crate::std_runtime::WaiterRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut t: crate::std_runtime::Token) -> crate::std_runtime::Token {
     let mut __destructured__1_: crate::std_runtime::Token = t;
-    let mut target: crate::unions::Union3<crate::std_runtime::ToActor, crate::std_runtime::ToWaiter, crate::std_runtime::ToTask> = __destructured__1_.target;
+    let mut target: crate::std_runtime::Target = __destructured__1_.target;
     let mut slot: i64 = __destructured__1_.slot;
     let mut tracked: bool = __destructured__1_.tracked;
     if tracked {
-        crate::std_runtime::release(&mut *actors, &mut *waiters, &mut *pools, (&target).as_ref());
+        crate::std_runtime::release(&mut *actors, &mut *waiters, &mut *pools, &target);
     };
     return crate::std_runtime::Token { target: target, slot: slot, tracked: false };
 }
 
-pub fn release(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec<crate::std_runtime::WaiterRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut target: crate::unions::Union3<&crate::std_runtime::ToActor, &crate::std_runtime::ToWaiter, &crate::std_runtime::ToTask>) {
-    if matches!(target, crate::unions::Union3::U1(_)) {
-        let mut to = match target { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+pub fn release(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec<crate::std_runtime::WaiterRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, target: &crate::std_runtime::Target) {
+    if matches!(target, crate::std_runtime::Target::ToActor(_)) {
+        let mut to = match &target { crate::std_runtime::Target::ToActor(__v_) => __v_, _ => unreachable!() };
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1397:41");
         if (actors[__h1__].owed > 0i32) {
             actors[__h1__].owed = i32::wrapping_sub(actors[__h1__].owed, 1i32);
         };
-    } else if matches!(target, crate::unions::Union3::U2(_)) {
-        let mut tw = match target { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(target, crate::std_runtime::Target::ToWaiter(_)) {
+        let mut tw = match &target { crate::std_runtime::Target::ToWaiter(__v_) => __v_, _ => unreachable!() };
         let mut pool: i32 = {
             let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1402:50");
             waiters[__h2__].pool
@@ -1769,7 +1783,7 @@ pub fn release(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec
             pools[__h3__].owed = i32::wrapping_sub(pools[__h3__].owed, 1i32);
         };
     } else {
-        let mut target__5_ = match target { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+        let mut target__5_ = match &target { crate::std_runtime::Target::ToTask(__v_) => __v_, _ => unreachable!() };
         let __h4__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, target__5_.pool).expect("salvo: value is absent at std.runtime:1408:44");
         if (pools[__h4__].owed > 0i32) {
             pools[__h4__].owed = i32::wrapping_sub(pools[__h4__].owed, 1i32);
@@ -1796,28 +1810,28 @@ pub fn reuse_waiter(waiters: &mut Vec<crate::std_runtime::WaiterRec>, free: &mut
 
 pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec<crate::std_runtime::WaiterRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut t: crate::std_runtime::Token, mut value: crate::std_runtime::Dyn) {
     let mut __destructured__1_: crate::std_runtime::Token = t;
-    let mut target: crate::unions::Union3<crate::std_runtime::ToActor, crate::std_runtime::ToWaiter, crate::std_runtime::ToTask> = __destructured__1_.target;
+    let mut target: crate::std_runtime::Target = __destructured__1_.target;
     let mut slot: i64 = __destructured__1_.slot;
     let mut tracked: bool = __destructured__1_.tracked;
     if tracked {
-        crate::std_runtime::release(&mut *actors, &mut *waiters, &mut *pools, (&target).as_ref());
+        crate::std_runtime::release(&mut *actors, &mut *waiters, &mut *pools, &target);
     };
-    if matches!(target, crate::unions::Union3::U1(_)) {
-        let mut to = match &target { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+    if matches!(target, crate::std_runtime::Target::ToActor(_)) {
+        let mut to = match &target { crate::std_runtime::Target::ToActor(__v_) => __v_, _ => unreachable!() };
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1456:41");
         if actors[__h1__].dead {
             crate::std_runtime::drop_dyn_platform_(value);
             return;
         };
         crate::std_core_deque::add_last_platform_::<i64>(&mut actors[__h1__].slots, slot);
-        let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U2(crate::std_runtime::Answered { slot: slot, value: value });
-        crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut actors[__h1__].queue, e);
+        let mut e: crate::std_runtime::Entry = crate::std_runtime::Entry::Answered(crate::std_runtime::Answered { slot: slot, value: value });
+        crate::std_core_deque::add_last_platform_::<crate::std_runtime::Entry>(&mut actors[__h1__].queue, e);
         if crate::std_runtime::mark_ready(&mut actors[__h1__], &mut *pools, to.addr) {
             let mut pool: i32 = actors[__h1__].pool;
             crate::std_runtime::wake_pool(&mut *pools, pool);
         };
-    } else if matches!(target, crate::unions::Union3::U2(_)) {
-        let mut tw = match &target { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(target, crate::std_runtime::Target::ToWaiter(_)) {
+        let mut tw = match &target { crate::std_runtime::Target::ToWaiter(__v_) => __v_, _ => unreachable!() };
         let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1469:41");
         if ((waiters[__h2__].slot != slot) || waiters[__h2__].filled) {
             crate::std_runtime::drop_dyn_platform_(value);
@@ -1830,7 +1844,7 @@ pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
             crate::std_runtime::unpark_platform_(&(p).clone());
         };
     } else {
-        let mut target__4_ = match target { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+        let mut target__4_ = match target { crate::std_runtime::Target::ToTask(__v_) => __v_, _ => unreachable!() };
         let mut __destructured__5_: crate::std_runtime::ToTask = target__4_;
         let mut pool: i32 = __destructured__5_.pool;
         let mut body: crate::std_runtime::Body = __destructured__5_.body;
@@ -1848,8 +1862,8 @@ pub fn report_fault(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut 
     if (sink >= 0i32) {
         let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, sink).expect("salvo: value is absent at std.runtime:1495:38");
         if !(actors[__h2__].dead) {
-            let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U3(crate::std_runtime::Reported { reason: reason });
-            crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut actors[__h2__].queue, e);
+            let mut e: crate::std_runtime::Entry = crate::std_runtime::Entry::Reported(crate::std_runtime::Reported { reason: reason });
+            crate::std_core_deque::add_last_platform_::<crate::std_runtime::Entry>(&mut actors[__h2__].queue, e);
             crate::std_core_deque::add_last_platform_::<i64>(&mut actors[__h2__].slots, ((i32::wrapping_neg(1i32)) as i64));
             if crate::std_runtime::mark_ready(&mut actors[__h2__], &mut *pools, sink) {
                 let mut sink_pool: i32 = actors[__h2__].pool;
@@ -1968,7 +1982,7 @@ pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
             if at.is_some() {
                 let mut k = at.unwrap();
                 let mut _slot: Option<i64> = crate::std_core_deque::remove_at_platform_::<i64>(&mut actors[__h2__].slots, k);
-                let mut e: Option<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>> = crate::std_core_deque::remove_at_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut actors[__h2__].queue, k);
+                let mut e: Option<crate::std_runtime::Entry> = crate::std_core_deque::remove_at_platform_::<crate::std_runtime::Entry>(&mut actors[__h2__].queue, k);
                 if !(!(e.is_none())) { panic!("salvo: assertion failed at std.runtime:1630:17") };
                 actors[__h2__].running = true;
                 let mut body: crate::std_runtime::Body = {
@@ -1980,7 +1994,7 @@ pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
                         panic!("salvo: unreachable at std.runtime:1632:49")
                     }
                 };
-                let mut e__6_ = (match e { Some(crate::unions::Union3::U1(__v_)) => crate::unions::Union3::U1(__v_), Some(crate::unions::Union3::U2(__v_)) => crate::unions::Union3::U2(__v_), Some(crate::unions::Union3::U3(__v_)) => crate::unions::Union3::U3(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+                let mut e__6_ = (match e { Some(crate::std_runtime::Entry::Delivered(__v_)) => crate::std_runtime::Entry::Delivered(__v_), Some(crate::std_runtime::Entry::Answered(__v_)) => crate::std_runtime::Entry::Answered(__v_), Some(crate::std_runtime::Entry::Reported(__v_)) => crate::std_runtime::Entry::Reported(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
                 return crate::std_runtime::work_of(&mut actors[__h2__], i, e__6_, body);
             };
         };
@@ -2001,9 +2015,9 @@ pub fn mark_ready(a: &mut crate::std_runtime::ActorRec, pools: &mut Vec<crate::s
     return true;
 }
 
-pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>, mut body: crate::std_runtime::Body) -> Option<crate::std_runtime::Work> {
-    if matches!(e, crate::unions::Union3::U1(_)) {
-        let mut d = match e { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate::std_runtime::Entry, mut body: crate::std_runtime::Body) -> Option<crate::std_runtime::Work> {
+    if matches!(e, crate::std_runtime::Entry::Delivered(_)) {
+        let mut d = match e { crate::std_runtime::Entry::Delivered(__v_) => __v_, _ => unreachable!() };
         a.user_len = i32::wrapping_sub(a.user_len, 1i32);
         let mut woken: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_first_platform_::<crate::std_runtime::Parker>(&mut a.blocked);
         if woken.is_some() {
@@ -2018,11 +2032,11 @@ pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate
         };
         return Some(crate::std_runtime::Work::RunActor(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 0i32, slot: 0i64, value: msg, body: body }));
     };
-    if matches!(e, crate::unions::Union3::U3(_)) {
-        let mut r = match &e { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+    if matches!(e, crate::std_runtime::Entry::Reported(_)) {
+        let mut r = match &e { crate::std_runtime::Entry::Reported(__v_) => __v_, _ => unreachable!() };
         return Some(crate::std_runtime::Work::RunActor(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 2i32, slot: 0i64, value: crate::std_runtime::erase_platform_::<String>((r.reason).to_string()), body: body }));
     };
-    let mut e__2_ = match e { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
+    let mut e__2_ = match e { crate::std_runtime::Entry::Answered(__v_) => __v_, _ => unreachable!() };
     let mut __destructured__3_: crate::std_runtime::Answered = e__2_;
     let mut slot: i64 = __destructured__3_.slot;
     let mut value: crate::std_runtime::Dyn = __destructured__3_.value;
@@ -2373,11 +2387,11 @@ pub fn serve_pool(mut pool: i32) {
 }
 
 pub fn token_to_actor(mut addr: i32, mut slot: i64) -> crate::std_runtime::Token {
-    return crate::std_runtime::Token { target: crate::unions::Union3::U1(crate::std_runtime::ToActor { addr: addr }), slot: slot, tracked: false };
+    return crate::std_runtime::Token { target: crate::std_runtime::Target::ToActor(crate::std_runtime::ToActor { addr: addr }), slot: slot, tracked: false };
 }
 
 pub fn token_to_waiter(mut wid: i32, mut slot: i64) -> crate::std_runtime::Token {
-    return crate::std_runtime::Token { target: crate::unions::Union3::U2(crate::std_runtime::ToWaiter { wid: wid }), slot: slot, tracked: false };
+    return crate::std_runtime::Token { target: crate::std_runtime::Target::ToWaiter(crate::std_runtime::ToWaiter { wid: wid }), slot: slot, tracked: false };
 }
 
 pub struct Exported {
@@ -2401,11 +2415,11 @@ impl std::fmt::Debug for Exported {
 
 pub fn export_token(mut t: crate::std_runtime::Token) -> crate::std_runtime::Exported {
     let mut __destructured__1_: crate::std_runtime::Token = t;
-    let mut target: crate::unions::Union3<crate::std_runtime::ToActor, crate::std_runtime::ToWaiter, crate::std_runtime::ToTask> = __destructured__1_.target;
+    let mut target: crate::std_runtime::Target = __destructured__1_.target;
     let mut slot: i64 = __destructured__1_.slot;
     let mut tracked: bool = __destructured__1_.tracked;
-    if matches!(target, crate::unions::Union3::U3(_)) {
-        let mut tt = match target { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+    if matches!(target, crate::std_runtime::Target::ToTask(_)) {
+        let mut tt = match target { crate::std_runtime::Target::ToTask(__v_) => __v_, _ => unreachable!() };
         let mut __destructured__2_: crate::std_runtime::ToTask = tt;
         let mut pool: i32 = __destructured__2_.pool;
         let mut body: crate::std_runtime::Body = __destructured__2_.body;
@@ -2413,11 +2427,11 @@ pub fn export_token(mut t: crate::std_runtime::Token) -> crate::std_runtime::Exp
     };
     let mut kind: i32 = 0i32;
     let mut id: i32 = 0i32;
-    if matches!(target, crate::unions::Union3::U1(_)) {
-        let mut to = match &target { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+    if matches!(target, crate::std_runtime::Target::ToActor(_)) {
+        let mut to = match &target { crate::std_runtime::Target::ToActor(__v_) => __v_, _ => unreachable!() };
         id = to.addr;
-    } else if matches!(target, crate::unions::Union3::U2(_)) {
-        let mut tw = match &target { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(target, crate::std_runtime::Target::ToWaiter(_)) {
+        let mut tw = match &target { crate::std_runtime::Target::ToWaiter(__v_) => __v_, _ => unreachable!() };
         kind = 1i32;
         id = tw.wid;
     };

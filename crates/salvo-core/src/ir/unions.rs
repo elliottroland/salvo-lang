@@ -45,6 +45,12 @@ pub struct IrUnion {
     pub positional_only: bool,
     /// An arm holds its payload lent (`Mut P`, `proj P`): a mixed or projection-rooted union (not an `Option`).
     pub borrowed: bool,
+    /// The union is `Option` (every arm transparent): a backend spells it as
+    /// its own optional, never as a declared union.
+    pub option: bool,
+    /// The declaration itself writes an arm lent (`View (Str in l)`, `Mut
+    /// P`), whatever its arguments: `borrowed` for every instance.
+    pub decl_borrowed: bool,
 }
 
 /// A free union: its members in canonical order.
@@ -269,7 +275,7 @@ fn note_named(ceiling: &Ceiling) {
         }
         let i = c.unions.len();
         c.index.insert(ceiling.clone(), i);
-        c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), params: Vec::new(), decl_payloads: Vec::new(), recursive: false, positional_only: false, borrowed: false });
+        c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), params: Vec::new(), decl_payloads: Vec::new(), recursive: false, positional_only: false, borrowed: false, option: false, decl_borrowed: false });
         if let Some(&p) = c.parents.last() {
             c.edges.push((p, i));
         }
@@ -297,6 +303,7 @@ fn note_named(ceiling: &Ceiling) {
     // instance, which a backend reads when it spells the payload.
     let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect();
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
+    let decl_lent = ceiling.info.arms.iter().any(|a| arm_lends(&a.payload));
     let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
     let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));
     let name = if args.is_empty() { ceiling.key.clone() } else { format!("{}<{}>", ceiling.key, args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")) };
@@ -314,6 +321,8 @@ fn note_named(ceiling: &Ceiling) {
             u.decl_payloads = decl_payloads;
             u.recursive = recursive;
             u.borrowed = lent_arm && !is_option;
+            u.option = is_option;
+            u.decl_borrowed = decl_lent && !is_option;
         }
     });
 }

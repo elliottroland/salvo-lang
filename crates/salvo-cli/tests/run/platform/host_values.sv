@@ -36,7 +36,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
@@ -190,7 +190,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
@@ -344,7 +344,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 

@@ -6,7 +6,7 @@
 // `platform handler` declarations.
 
 use crate::std_net::*;
-use crate::unions::*;
+use crate::std_core_result::Result;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -60,15 +60,15 @@ impl HostTcpTransport {
         format!("{}:{}", e.host, e.port)
     }
 
-    fn unreachable(to: &NodeEndpoint) -> Union2<(), Union2<Unreachable, WireFailed>> {
-        Union2::U2(Union2::U1(Unreachable { to: to.clone() }))
+    fn unreachable(to: &NodeEndpoint) -> Result<(), NetError> {
+        Result::Err(NetError::Unreachable(Unreachable { to: to.clone() }))
     }
 
     fn wire_failed(
         to: &NodeEndpoint,
         reason: String,
-    ) -> Union2<(), Union2<Unreachable, WireFailed>> {
-        Union2::U2(Union2::U2(WireFailed { to: to.clone(), reason }))
+    ) -> Result<(), NetError> {
+        Result::Err(NetError::WireFailed(WireFailed { to: to.clone(), reason }))
     }
 
     /// Writes one length-prefixed frame.
@@ -132,13 +132,13 @@ impl HostTcpTransport {
 }
 
 impl crate::std_net::TransportPlatformSync for HostTcpTransport {
-    fn listen(&self, at: &NodeEndpoint, sink: usize) -> Union2<(), Union2<Unreachable, WireFailed>> {
+    fn listen(&self, at: &NodeEndpoint, sink: usize) -> Result<(), NetError> {
         let mut listening = self.listening.lock().unwrap();
         if let Some(slot) = listening.get(&(at.host.clone(), at.port)) {
             // A second `listen` at the same endpoint replaces the sink; the
             // acceptor already running keeps forwarding, now to the new one.
             *slot.lock().unwrap() = Some(sink);
-            return Union2::U1(());
+            return Result::Ok(());
         }
         let listener = match TcpListener::bind(Self::addr_of(at)) {
             Ok(l) => l,
@@ -160,7 +160,7 @@ impl crate::std_net::TransportPlatformSync for HostTcpTransport {
                 std::thread::spawn(move || Self::serve(stream, per_conn));
             }
         });
-        Union2::U1(())
+        Result::Ok(())
     }
 
     fn unlisten(&self, at: &NodeEndpoint) {
@@ -172,7 +172,7 @@ impl crate::std_net::TransportPlatformSync for HostTcpTransport {
         }
     }
 
-    fn deliver(&self, to: &NodeEndpoint, frame: Vec<u8>) -> Union2<(), Union2<Unreachable, WireFailed>> {
+    fn deliver(&self, to: &NodeEndpoint, frame: Vec<u8>) -> Result<(), NetError> {
         let conn = {
             let mut peers = self.peers.lock().unwrap();
             match peers.get(&(to.host.clone(), to.port)) {
@@ -193,7 +193,7 @@ impl crate::std_net::TransportPlatformSync for HostTcpTransport {
         };
         let result = Self::write_frame(&mut conn.lock().unwrap(), &frame);
         match result {
-            Ok(()) => Union2::U1(()),
+            Ok(()) => Result::Ok(()),
             Err(e) => {
                 // A failed connection is dropped; the next `deliver` reconnects.
                 self.peers.lock().unwrap().remove(&(to.host.clone(), to.port));

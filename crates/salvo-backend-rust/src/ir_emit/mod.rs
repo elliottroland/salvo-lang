@@ -46,7 +46,7 @@ pub fn emit_program_ir(
     entry: Option<&ModulePath>,
     abi: bool,
 ) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
-    run(program, entry, abi, false, None, None)
+    run(program, entry, abi, false, None)
 }
 
 /// [lsp-warm-std] [`emit_program_ir`], with std's checked rows taken from `std`
@@ -56,21 +56,13 @@ pub fn emit_program_ir_over(
     entry: Option<&ModulePath>,
     std: Option<&salvo_core::CheckCache>,
 ) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
-    run(program, entry, false, false, std, None)
+    run(program, entry, false, false, std)
 }
 
 /// [platform-tree] The host implementation skeletons of the project's own
 /// modules (a dependency's host files are the dependency's to ship).
 pub fn platform_skeletons_ir(program: &Program, entry: Option<&ModulePath>) -> Result<Vec<EmittedFile>, Vec<String>> {
-    run(program, entry, true, true, None, None).map(|(files, _)| files)
-}
-
-/// [`emit_program_ir_over`] with `edit` applied to the IR after the union
-/// representation is decided: how a test hands the emitter an IR no checked
-/// program builds (an enum under `Mut`, [rs-union-enum]).
-#[doc(hidden)]
-pub fn emit_program_ir_edited(program: &Program, std: Option<&salvo_core::CheckCache>, edit: &dyn Fn(&mut IrProgram)) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
-    run(program, None, false, false, std, Some(edit))
+    run(program, entry, true, true, None).map(|(files, _)| files)
 }
 
 fn run(
@@ -79,7 +71,6 @@ fn run(
     abi: bool,
     skeletons: bool,
     std: Option<&salvo_core::CheckCache>,
-    edit: Option<&dyn Fn(&mut IrProgram)>,
 ) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
     let (_erased_program, erased, mut checked, warnings) = salvo_backend::driver::check_for_emission_over(program, std)?;
     let (symbols, resolution) = salvo_backend::driver::resolve_for_emission(program, &mut checked);
@@ -95,15 +86,8 @@ fn run(
         Decl::Union(u) => Some(symbols.key_of_id(u.id).unwrap_or(&u.name).to_string()),
         _ => None,
     }).collect();
-    let enums = enums::Enums::of(&ir, &declared, abi);
+    let enums = enums::Enums::of(&ir, &declared);
     enums.expand_others(&mut ir);
-    if let Some(edit) = edit {
-        edit(&mut ir);
-    }
-    let lent_enums = enums.lent_enums(&mut ir);
-    if !lent_enums.is_empty() {
-        return Err(lent_enums.iter().map(|(union, how)| salvo_syntax::messages::rendered(&messages::rs_union_enum_positional_path(union, &format!("a `{how}` position")))).collect());
-    }
     // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
     // as nothing: every later read converts as it needs.
     salvo_backend::retype::spell_as_narrowings(&mut ir);
@@ -802,6 +786,11 @@ impl<'p> Shared<'p> {
     /// that holds a borrow itself leaves the parameter as it was.
     fn kept_union(&self, ty: &Ty, mode: salvo_core::ir::PassMode) -> Option<Ty> {
         let mutable = mode == salvo_core::ir::PassMode::LentMut;
+        // [rs-union-enum] An enum is lent whole, as a struct is (`&Enum`,
+        // `&Option<Enum>`).
+        if self.enums.of_ty(ty).is_some() {
+            return None;
+        }
         let ty = salvo_core::types::spread_union_quals(ty);
         let Ty::Union(arms) = &ty else { return None };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
@@ -1339,9 +1328,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `n` runtime arms: its enum's variant when `u` is one, `UnionN::Uk`
     /// otherwise.
     pub fn arm_path(&mut self, u: &Ty, n: usize, arm: usize) -> String {
-        if let Some((union, how)) = enums::lent_enum(u, self.s.enums) {
-            self.error(messages::rs_union_enum_positional_path(&union, &format!("a `{how}` position")));
-        }
         if let Some((key, _, _)) = self.s.enums.of_ty(u) {
             if let Some(tag) = self.s.enums.tags(key).and_then(|t| t.get(arm)) {
                 return format!("{}::{}", self.type_path(key), rs_ident(tag));

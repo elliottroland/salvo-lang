@@ -394,16 +394,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0cp — Left by N5a, a named union as one arm (2026-12-06)
 
-- **Rust lends a named union that is an arm of another, held by a keyed container, as `&Union`** (owner N13a2, which owns the
-  lent forms of positional unions): a keyed container's function over `Key = Json | Str` (`Mut Set<Key>(key_hash, key_eq)`)
-  makes a closure taking `&Union2<Union3<Num, Txt, Nul>, String>` where the generic slot's lent form is `Union2<Union3<&Num, …>,
-  &str>`, and rustc refuses (E0631). `Set` is a host type, so `Key` and `Json` stay positional and N13a1's enums do not reach it.
-  Loud; Kotlin runs them. Red on Rust: `run/comptime/union_identity.sv#a_named_component_is_one_arm`,
-  `run/functions/over.sv#a_keyed_set_and_an_ordering_by_parts`, `#a_keyed_set_by_a_named_part_list`. N13a1 closed the other four of
-  the seven (`over.sv#an_implicit_lambda_carves_its_arguments`, `#a_carved_function_value_reaches_each_parts_function`,
-  `fn_values_over_union_parameters.sv#a union filling an implicit over the narrowed union`,
-  `types/lent_generics.sv#pair_binds_a_union_from_a_lent_wider_union`): their unions are enums now, lent as a borrow. When the
-  positional lent paths are fixed, add an emit case for the nested `Either<AB, C>`.
 - **`is` reaches one named union deep** (cut, NAMED_UNIONS.md 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
   | Bool` with `Code = ParseError | Timeout` is `is-union:no-arm-matches`; test `o is Code` first. A flat union read back two named
   unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are

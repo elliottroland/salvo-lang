@@ -4,13 +4,13 @@
 // takes it, so a fn value passes where a fn of its type is expected
 // without a copy. Run data: `salvo-cli/tests/run/types/lent_fn_types.sv`.
 
-//--- a_union_fn_type_is_its_union_of_borrows
-// `(v: AB) -> Int` is `Fn(Union2<&A, &B>)`, as `fab` takes it: the
-// adapters forward the union of borrows as it is, to a generic slot bound to `AB`.
+//--- a_union_fn_type_lends_its_enum
+// [rs-union-enum] `(v: AB) -> Int` is `Fn(&AB)`, as `fab` takes it: the
+// adapters forward the borrow as it is, to a generic slot bound to `AB`.
 struct A { n: Int }
 struct B { s: Str }
 
-//~ emits: pub f: std::sync::Arc<dyn Fn(crate::unions::Union2<&crate::A, &crate::B>) -> i32 + Send + Sync>,
+//~ emits: pub f: std::sync::Arc<dyn Fn(&crate::AB) -> i32 + Send + Sync>,
 struct Holder { f: (v: AB) -> Int }
 
 fn apply<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
@@ -24,11 +24,11 @@ fn fab(v: AB) -> Int {
     }
 }
 
-//~ emits: let mut h = |__a0_: crate::unions::Union2<&crate::A, &crate::B>| crate::fab(__a0_);
-//~ emits: let mut hold: crate::Holder = crate::Holder { f: std::sync::Arc::new(move |__a0_: crate::unions::Union2<&crate::A, &crate::B>| crate::fab(__a0_)) };
-//~ emits: let mut fs = crate::std_core_list::List__T_TArray_::<std::sync::Arc<dyn Fn(crate::unions::Union2<&crate::A, &crate::B>) -> i32 + Send + Sync>>(std::sync::Arc::new(h), crate::lent::SalvoArray(vec![]));
-//~ emits: &mut |__a0_: crate::unions::Union2<&crate::A, &crate::B>| (hold.f)(__a0_)
-//~ emits: &mut |__a0_: crate::unions::Union2<&crate::A, &crate::B>| (k)(__a0_)
+//~ emits: let mut h = |__a0_: &crate::AB| crate::fab(__a0_);
+//~ emits: let mut hold: crate::Holder = crate::Holder { f: std::sync::Arc::new(move |__a0_: &crate::AB| crate::fab(__a0_)) };
+//~ emits: let mut fs = crate::std_core_list::List__T_TArray_::<std::sync::Arc<dyn Fn(&crate::AB) -> i32 + Send + Sync>>(std::sync::Arc::new(h), crate::lent::SalvoArray(vec![]));
+//~ emits: &mut |__a0_: &crate::AB| (hold.f)(__a0_)
+//~ emits: &mut |__a0_: &crate::AB| (k)(__a0_)
 //~ !emits: clone()
 //~ !emits: .as_ref())
 fn main() [use] -> None {
