@@ -51327,7 +51327,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             // { … }, Json.Null {})` binds `T = Json` and both elements fit,
             // where binding `T` from the first argument made the second a
             // mismatch.
-            let seed = self.cand_seed(entry, type_args);
+            let mut seed = self.cand_seed(entry, type_args);
+            // [union-generic] [inference-written-wins] Arguments that bind a type variable two
+            // ways (`pick(1, "x")` for `pick<T>(a: T, b: T) -> T`) take it from the expected
+            // type when one is written for the result: `let m: IntOrStr = pick(1, "x")` is
+            // `T = IntOrStr`, each argument wrapped into it (user decision 2026-12,
+            // NAMED_UNIONS.md thirty-third batch, Q35 (b)).
+            if let (Some(exp), CallCand::Fn(_)) = (expected, entry) {
+                if !exp.is_unknown() && *exp != Ty::Never && exp.is_union_like() {
+                    let mut trial = seed.clone();
+                    if !patterns.iter().zip(arg_tys).all(|(p, a)| unify(p, a, &mut trial)) {
+                        let saved = self.enter_generics(&decl.generics);
+                        let ret = self.fn_return_ty(decl);
+                        self.generics = saved;
+                        let generics = entry.generic_names();
+                        let mut from_expected: HashMap<String, Ty> = HashMap::new();
+                        if unify(&ret, exp, &mut from_expected) {
+                            for (g, ty) in from_expected {
+                                if generics.contains(&g) && !ty.is_unknown() && !seed.contains_key(&g) {
+                                    seed.insert(g, ty);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let seed = seed;
             let mut subst = seed.clone();
             // [proj-generic-lend] A projection passed to a bare kept `x: T`
             // is lent for the call: `T` binds to the projected type, so a

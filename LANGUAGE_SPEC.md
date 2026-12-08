@@ -3506,7 +3506,13 @@ Conventions:
     Number`, whose result then does not fit an `Int | Long` result. Where `T` is held invariant
     (`Mut List<T>`) the argument and the other uses must be the same subset: `grow(xs, 2.5)` with
     `xs: Mut List<Int | Long>` is `call-resolve:no-overload`. An explicit type argument names the
-    subset and always applies (`same<Int | Long>(n)`).
+    subset and always applies (`same<Int | Long>(n)`). **Arguments that cannot agree take `T`
+    from a union written for the result** (user decision 2026-12, NAMED_UNIONS.md thirty-third
+    batch, Q35 (b), N14e): `let m: IntOrStr = pick(1, "x")` for `fn pick<T>(a: T, b: T) -> T` is
+    `T = IntOrStr`, each argument wrapped into it, as a join lifts each branch into its expected
+    type; only when the arguments alone bind `T` two ways and the expected type is a union
+    (`select_candidate`'s seed). Not yet for a tagged union's arms (`type IntOrStr = I Int | S
+    Str`): the unifier does not wrap a value into a written tag there, `pick(u, "x")` included.
   * **A union parameter's one bare type-variable arm takes the rest** (user decision Q14, 2026-12-03)
     where a written set may still hold one (`T?`, an optional of a variable): the plain match is
     tried first (each argument arm meets one parameter arm); if it fails, every other arm (`None`,

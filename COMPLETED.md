@@ -164,6 +164,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — An expected union binds a type variable the arguments disagree on (NAMED_UNIONS_BUILD.md package N14e, slice E; [union-generic] [inference-written-wins])
+
+- **User decision (thirty-third batch, Q35 (b)).** `let m: IntOrStr = pick(1, "x")` for `fn pick<T>(a: T, b: T) -> T` takes
+  `T = IntOrStr`, and each argument wraps into it implicitly; only when the arguments cannot agree and an expected type exists.
+- **What was built.** In candidate selection, a trial unification of the arguments; when it fails and the call's expected type is
+  a union, the return type is unified with it and the generics it binds seed the substitution (as written type arguments do), so
+  each argument is then checked against the union. N14d's "not built" note on this is closed.
+- **Not built:** a tagged union's arms (`I Int | S Str`): the unifier does not wrap into a written tag, so `pick(1, "x")` into it,
+  and `pick(u, "x")` with `u` of it, stay `call-resolve:no-overload` (pre-existing for the second).
+- **Tests.** Run data `named_unions/expected_binds_t.sv` (both backends).
+
 ### 2026-12-31 — A one-arm subset is its payload in a condition and lifts in a comparison (NAMED_UNIONS_BUILD.md package N14e, slice D; [expr-cond-bool] [op-equality] [union-unwrap])
 
 - **User decision (thirty-second batch (4)).** `if g` for `g: Verdict.Good` (`Good Bool`) is accepted, the payload; `s == u` for
