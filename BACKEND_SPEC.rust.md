@@ -1249,6 +1249,9 @@ the blanket rule:
   slot that lends `&` (`fn_value`, `fn_adapter`). Over positions (`each(hurt,
   …)`) the write renders (above, [rs-canbe-proj]). Kotlin runs both,
   sharing the element.
+* [rs-option-nested] **A nested optional is `Option<Option<T>>`** (N13c): `Int??` is `Option<Option<i32>>`, built level by level
+  (`Some None` is `Some(None)`, `Some 3` is `Some(Some(3))`), and the payload of a `None?` is the unit (`Option<()>`).
+
 * [rs-mut-field] [struct-field-canbe-mut] **A `Mut` field written through a
   read-only value** (user decision 2026-11-26) is reached the way a `Mut`
   element of a read-only list is, by `&mut`:

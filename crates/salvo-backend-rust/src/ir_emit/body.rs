@@ -3125,6 +3125,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The value of `e` for a slot of type `slot`: a borrow where the slot
     /// is a `proj` the value is not.
     pub fn value_into(&mut self, e: &Expr, slot: &Ty, indent: usize) -> String {
+        // [option] A nested optional is spelled level by level (`Option<Option<T>>`): a `Some`
+        // enters the slot's own payload, whatever the value's own type says (`Some None` is a
+        // `None?` and fills an `Int??` as `Some(None)`), and the `None` value is the unit.
+        if let (ExprKind::Present { value }, Some(p)) = (&e.kind, super::nested_payload(slot)) {
+            let p = p.clone();
+            let v = self.value_into(value, &p, indent);
+            return format!("Some({v})");
+        }
+        if matches!(e.kind, ExprKind::MakeNone) && slot.strip_quals().is_none_ty() {
+            return "()".to_string();
+        }
         // What a read actually holds: the place's stored type.
         let ety = match &e.kind {
             ExprKind::Read { place, .. } => self.place_ty(place).filter(|t| !matches!(t, Ty::Var(_)) && !t.is_unknown()).map(|t| self.s.unalias(&t)).unwrap_or_else(|| e.ty.clone()),
@@ -3613,6 +3624,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 out
             }
             ExprKind::Present { value } => {
+                // [option] `Some None` of a `None?`: the payload is the unit.
+                if super::unit_payload(&e.ty) {
+                    let v = if matches!(value.kind, ExprKind::MakeNone) { "()".to_string() } else { self.value(value, indent) };
+                    return format!("Some({v})");
+                }
                 let inner = e.ty.strip_quals().without_none();
                 let v = self.value_into(value, &inner, indent);
                 format!("Some({v})")
@@ -6199,6 +6215,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 return self.borrow_rewrap(&r, &st, &src_arms, fo, &a.ty, slot, Some(mutable), Some((&own_arms, arms)));
             }
+            ExprKind::Present { value } if super::unit_payload(slot) && matches!(value.kind, ExprKind::MakeNone) => return "Some(())".to_string(),
             ExprKind::Present { value } if slot.has_none_arm() => {
                 let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
                 let v = if matches!(inner, Ty::Union(_)) {
@@ -6467,7 +6484,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // An owned optional of one arm: the standard library's own lend.
         let m = if mutable { "as_mut" } else { "as_ref" };
         // [rs-lent] An owned optional into a lent arm: each value lent.
-        if fa.len() == 1 && ta.len() == 1 && fo && topt && super::is_lent(&ta[0]) && !super::is_lent(&fa[0]) && !is_proj(&fa[0]) {
+        // [option] So is an owned nested optional (`Int??`): its payload, an optional itself, lends
+        // as its own lent form.
+        let nested_src = fa.len() == 1 && fa[0].strip_quals().has_none_arm() && super::nested_payload(from).is_some();
+        if fa.len() == 1 && ta.len() == 1 && fo && topt && (super::is_lent(&ta[0]) || nested_src) && !super::is_lent(&fa[0]) && !is_proj(&fa[0]) {
             return if mutable { format!("({code}).as_mut().map(|__x_| crate::lent::LentMutAt::lend_mut(__x_))") } else { format!("({code}).as_ref().map(|__x_| crate::lent::LentAt::lend(__x_))") };
         }
         if fa.len() == 1 && ta.len() == 1 && fo && topt && !is_proj(&fa[0]) && !is_copy_ty(&fa[0]) && !super::is_lent(&fa[0]) {

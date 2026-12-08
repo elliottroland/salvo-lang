@@ -55267,7 +55267,7 @@ impl NotMut {
 fn ceiling_arm(target: &Ty, i: usize) -> usize {
     match target.strip_quals() {
         // [option-arms] An `Option`'s runtime union is its flat optional, positioned as it reads.
-        s @ Ty::Subset { .. } if s.is_option() => i,
+        s @ Ty::Subset { .. } if s.is_option() => s.option_runtime_arm(i),
         Ty::Subset { arms, .. } => arms.iter().nth(i).unwrap_or(i),
         _ => i,
     }
@@ -57327,6 +57327,10 @@ fn option_levels(ty: &Ty) -> usize {
             _ => 1,
         },
         _ if t.is_option() => t.option_payload().map_or(1, |p| 1 + option_levels(p)),
+        // [tag-optional-payload] A tag is its payload at run time (`Held (Int??)`, one arm of a
+        // union narrowed to it, has the payload's levels).
+        Ty::Tagged { payload, .. } => option_levels(payload),
+        s @ Ty::Subset { .. } if s.is_one_arm_subset() && matches!(s.union_view().strip_quals(), Ty::Tagged { .. }) => option_levels(s.union_view()),
         // A flat reading of an optional (a narrowing's side): `None` beside its value arms.
         Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => 1 + arms.iter().filter(|a| !a.is_none_ty()).map(option_levels).max().unwrap_or(0),
         _ => 0,

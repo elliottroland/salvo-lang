@@ -584,8 +584,7 @@ Owner: unassigned (Rust backend).
 
 ### 0cy — Left by N7c and N14b, nested optionals (2026-12-12, updated 2026-12 by N14b)
 
-The checker types nested optionals since N7c; Kotlin spells them since N14b ([kt-option-box]); Rust still refuses every one
-(`option:nested-not-yet`, `Gate::nested_options` off) until N13c. Built by N14b (shared, nested subjects only): an `is` that reaches
+The checker types nested optionals since N7c; Kotlin spells them since N14b ([kt-option-box]) and Rust since N13c (`Option<Option<T>>`). Built by N14b (shared, nested subjects only): an `is` that reaches
 into the payload is a test per level (`nested_option_test`), a value entering a nested optional is lifted one `WrapOption` per level
 (`lift_into_nested_option`, `option_levels`), and `Some` over a payload that may be `None` is a `Present` in the IR (`tagged`). What
 is left:

@@ -37,7 +37,6 @@ fn main() [use] -> None {
 //= 2 1 ok err bad
 
 //--- an_optional_of_none
-// BACKENDS: kotlin
 fn maybe_unit(b: Bool) [] -> None? => b {
     if b {
         return Some None
@@ -62,7 +61,6 @@ fn main() [use] -> None {
 //= false
 
 //--- a_type_variable_bound_to_none
-// BACKENDS: kotlin
 // `T = None`: the `None` value boxes as the inner `None`, and a `T` read back out of the `T?` is the
 // `None` value again.
 fn unwrap_or<T>(x: T?, d: T) [] -> T => !x, !d {

@@ -1362,8 +1362,9 @@ Conventions:
     value is no one arm's payload, so it stays `arm-marked:none`. The other side never runs but still meets that arm's type as a live
     pick's does (`arm-marked:dead-join`).
 * [option] **A nested optional is refused at code generation on a backend that has no
-  second level of `None`** (transitional, N7a until the plan's N13c on Rust; the checker
-  types them since N7c; Kotlin spells them since N14b, [kt-option-box], and builds its IR
+  second level of `None`** (no backend today: the checker
+  types them since N7c; Kotlin spells them since N14b, [kt-option-box], Rust since N13c as
+  `Option<Option<T>>`, and both build their IR
   with `Gate::nested_options` set, `ir::build::build_program_with`, which skips every
   refusal below): `option:nested-not-yet` for a value, a signature, a
   written local type or a field whose type holds one (`Int??`, `List<Str??>`, `Some None`,

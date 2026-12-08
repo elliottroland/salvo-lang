@@ -1493,9 +1493,40 @@ impl Ty {
             // it has no wrapper of the ceiling's union to read it out of.
             Ty::Subset { arms, .. } if arms.len() == 1 => std::borrow::Cow::Borrowed(self.union_view()),
             // [option-arms] An `Option` erases to the flat legacy optional.
+            // A payload that is a proper subset of a wider union is held in that union's runtime
+            // form (`Number` for an `(Int | Long)?`), as a value of the subset is: one arm.
+            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.is_proper_multi_subset()) => {
+                let quals = ceiling.args[0].quals().to_vec();
+                let payload = ceiling.args[0].strip_quals().runtime_union();
+                if !quals.is_empty() {
+                    return std::borrow::Cow::Owned(Ty::Union(vec![payload.qualify(quals), Ty::none()]));
+                }
+                let mut arms: Vec<Ty> = payload.union_arms().map(|a| a.to_vec()).unwrap_or_else(|| vec![payload.clone()]);
+                arms.push(Ty::none());
+                std::borrow::Cow::Owned(Ty::Union(arms))
+            }
             Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))),
             Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
             other => std::borrow::Cow::Borrowed(other.union_view()),
+        }
+    }
+
+    /// [option-arms] Whether this is a subset of two or more of a wider union's arms (`Number.Int |
+    /// Long`, not `Option`): a value of it is held in the wider union's runtime form.
+    pub fn is_proper_multi_subset(&self) -> bool {
+        matches!(self.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && arms.len() < ceiling.info.arms.len() && !ceiling.info.arms.iter().any(|a| a.transparent))
+    }
+
+    /// [option-arms] Value arm `i` of an `Option` as it reads (its payload's arms, flat) as a
+    /// position in the runtime union: the payload's ceiling positions when the payload is a
+    /// proper subset of a wider union (`(Int | Long)?` is held as `Number?`), `i` otherwise.
+    pub fn option_runtime_arm(&self, i: usize) -> usize {
+        match self.strip_quals() {
+            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match ceiling.args.first().map(Ty::strip_quals) {
+                Some(Ty::Subset { arms, .. }) if ceiling.args[0].is_proper_multi_subset() => arms.iter().nth(i).unwrap_or(i),
+                _ => i,
+            },
+            _ => i,
         }
     }
 

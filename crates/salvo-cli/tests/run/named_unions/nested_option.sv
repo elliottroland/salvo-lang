@@ -5,7 +5,6 @@
 // Kotlin alone until then.
 
 //--- the_levels_of_a_nested_optional
-// BACKENDS: kotlin
 fn depth(x: Int??) [] -> Str => x {
     if x is Some None {
         return "Some None"
@@ -99,7 +98,6 @@ fn main() [use] -> None {
 //= N SSN SSN SSS
 
 //--- generic_code_holds_its_type_variable_under_an_optional
-// BACKENDS: kotlin
 struct Slot<T> {
     v: T?
 }
@@ -161,7 +159,6 @@ fn main() [use] -> None {
 //= held some held some bare
 
 //--- a_place_narrowed_into_the_payload_tests_the_inner_none
-// BACKENDS: kotlin
 // After the outer `None` is out, `x is None` is the inner one, and `x` lifted back is `Some None`.
 fn f(x: Int??) [] -> Str => !x {
     if x is None {
@@ -190,3 +187,31 @@ fn main() [use] -> None {
 //= outer
 //= inner, lifted back as Some None
 //= value
+
+//--- a_tag_holding_an_optional_lifts_one_level
+// `Held (Int?)` read as an `Int??` is `Some` of the held optional: one lift, so an inner `None` stays the
+// inner one.
+type Boxed<T> = Held T? | Bare
+
+fn level(b: Boxed<Int?>) [] -> Str => b {
+    return when b {
+        is Held {
+            let x: Int?? = b
+            if x is Some None {
+                "inner none"
+            } else {
+                if x is None { "outer none" } else { "some" }
+            }
+        }
+        is Bare { "bare" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let n: Int? = None
+    let three: Int? = 3
+    println("${level(Held n)} ${level(Held three)} ${level(Bare)}")
+}
+//= stdout
+//= inner none some bare

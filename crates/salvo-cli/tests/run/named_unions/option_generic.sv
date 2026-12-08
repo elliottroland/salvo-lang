@@ -2,7 +2,6 @@
 // answers an `Int??`, whose `Some None` (the first element is `None`) is not the empty list's `None`.
 
 //--- first_of_a_list_of_optionals
-// BACKENDS: kotlin
 fn first_of<T>(xs: List<T>) [] -> (T in xs)? => xs {
     return xs.get(0)
 }

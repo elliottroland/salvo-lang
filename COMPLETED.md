@@ -164,6 +164,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Rust spells nested optionals as `Option<Option<T>>` (NAMED_UNIONS_BUILD.md package N13c, first slice; [option] [rs-option-nested])
+
+- **What was built.** Rust builds its IR with `Gate::nested_options` set, so `option:nested-not-yet` no longer fires there
+  (the gate stays in the IR for a backend that turns it off). `Int??` is `Option<Option<i32>>`; `Some None` into it is
+  `Some(None)`, `Some 3` is `Some(Some(3))`, and the payload of a `None?` is the unit (`Option<()>`, `Some(())`). `value_into`
+  spells a `Present` level by level against the slot's own payload (`nested_payload`, `unit_payload` in `ir_emit/mod.rs`); an
+  owned nested optional lends as its payload's lent form.
+- **Shared-core fixes found on the way.** `option_levels` now sees through a tag (`Held (Int??)`, one arm of `Boxed<Int?>`
+  narrowed to it, has its payload's levels): before, `let x: Int?? = b` lifted twice (`present(present(b))`). Kotlin was
+  **wrong** before: the new run case `nested_option.sv#a_tag_holding_an_optional_lifts_one_level` crashes on Kotlin without the
+  fix and prints `inner none some bare` on both with it. A payload that is a proper multi-arm subset of a wider union
+  (`(Int | Long)?`) erases to that union's runtime form (`Ty::option_runtime_arm`, `is_proper_multi_subset`).
+- **Tests.** The `// BACKENDS: kotlin` markers are gone from nested_option / none_unit / option_generic / option_host;
+  `emit/unions/option.sv` replaces `nested_option_refused.sv`; the corpus builds every program with nested optionals spelled.
+
 ### 2026-12-31 — On Rust a borrowed or `Mut`-armed union is an enum too (NAMED_UNIONS_BUILD.md package N13b; [rs-union-enum] [rs-mut-field])
 
 - **What was built.** No named union is a positional `UnionN` on Rust any more except `Option` (Rust's own), recursive

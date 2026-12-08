@@ -3,7 +3,6 @@
 // `Result<Int?, Str>` element reads back whole.
 
 //--- host_collections_keep_an_inner_none
-// BACKENDS: kotlin
 fn show(x: Int??) [] -> Str => x {
     if x is Some None {
         return "inner"

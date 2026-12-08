@@ -76,7 +76,7 @@ fn run(
     let (symbols, resolution) = salvo_backend::driver::resolve_for_emission(program, &mut checked);
     let reach = salvo_backend::driver::reach(program, &resolution, &symbols, &checked, abi);
     let wanted: HashSet<&ModulePath> = reach.emitted.iter().copied().collect();
-    let (mut ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, Some(&wanted));
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_with(program, &symbols, &resolution, &checked, Some(&wanted), true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
@@ -1392,4 +1392,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             },
         }
     }
+}
+
+/// [option] Whether `t` is an optional whose payload is the `None` value itself (`None?`, the IR's
+/// `None | None`): Rust spells it `Option<()>`, and its `Some None` is `Some(())`.
+pub(crate) fn unit_payload(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Union(arms) if arms.len() >= 2 && arms.iter().all(Ty::is_none_ty))
+}
+
+/// [option] An optional's payload, in the IR's shapes: the one value arm beside `None`, or the
+/// `None` value itself for a `None?` (`None | None`).
+pub(crate) fn option_payload(t: &Ty) -> Option<&Ty> {
+    let Ty::Union(arms) = t.strip_quals() else { return None };
+    if !arms.iter().any(Ty::is_none_ty) {
+        return None;
+    }
+    let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+    match values.as_slice() {
+        [one] => Some(one),
+        [] if arms.len() >= 2 => arms.iter().find(|a| a.is_none_ty()),
+        _ => None,
+    }
+}
+
+/// [option] [rs-option-nested] The payload of a nested optional (`Int??`, `None?`): one that may be `None` itself.
+pub(crate) fn nested_payload(t: &Ty) -> Option<&Ty> {
+    option_payload(t).filter(|p| p.is_none_ty() || option_payload(p).is_some())
 }

@@ -50,8 +50,8 @@ fn from_work(w: Work) [] -> Int => w {
 
 //--- d_nested_optionals_nest
 // (d) rewritten by N7a: `Int??` is `Option<Option<Int>>` in the checker, and a
-// generic `T?` bound to an optional `U?` gives `U??`. Code generation refuses
-// both until the backends spell them (`option:nested-not-yet`).
+// generic `T?` bound to an optional `U?` gives `U??`. Both backends spell them
+// (Kotlin with a box, Rust as `Option<Option<T>>`).
 fn nested_written(x: Int??) [] -> Int => x {
     //~ type[Int??]
     type?(x)
