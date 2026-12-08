@@ -58,6 +58,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         named_decls: HashMap::new(),
         named_codecs: std::collections::BTreeMap::new(),
         free_files: std::collections::BTreeMap::new(),
+        row_growth: None,
     };
     for m in &ir.modules {
         for d in &m.decls {

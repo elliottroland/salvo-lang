@@ -568,13 +568,25 @@ Conventions:
   Members are named types and disjoint, so the test proves the member.
   * Widening a row (`Outcome<Int, A | B>` into `Outcome<Int, A | B | C>`) rebuilds nothing:
     both sides are `Outcome<Int, Any>`, and a rebuild between two free unions is the value as
-    it is.
+    it is when every source member lands in a target member of the same class. When one lands
+    in a named union member instead (`A | B` into `N | B`, `type N = A | C`), the value is
+    rebuilt arm by arm: `A` becomes `N.A(a)`, so `is N` holds of it.
+  * **Members are disjoint classes**: a struct is a final data class with no supertype, and a
+    named union is a sealed interface of its own nested arm classes (`Small`'s `Small.Circle`
+    is no `Shape.Circle`), so no member's class is a subtype of another's. Two members of one
+    generic struct (`Box<Int> | Box<Str>`) share a starred class and keep the wrapper.
   * **A free union with a member that is no class in the IR stays positional**: a one-arm
     named union (`type Count = Num Int`) is its payload there (`Int`), which `is` cannot tell
     from another such member or from a payload, and its declaration is not in the IR. The
     union is the `salvo.UnionN` of [kt-union-wrappers] as before (the mixed rewraps go
     arm by arm), and a call that binds a row a generic function grows to such a member is
-    refused, `kt-free-union:row`.
+    refused, `kt-free-union:row`. A function grows a row when its signature does, or when its
+    body hands the row to a call that grows it (`fn f<...E>(r: Outcome<Int, ...E>) { g(r) }`,
+    to a fixed point); an effect member grows what its signature or any handler's member of that
+    name grows (the handler's type variables matched to the effect's by position). The check runs
+    at plain calls, dot calls (`a.g()`) and effect member calls. A generic function is no value
+    (the checker refuses `let k: (…) -> … = g`), so no fn value reaches one, and an actor's
+    direct handler call is only its dispatch of a `send fn`, which cannot be generic.
   * **Row-generic functions.** A row's type variable `E` is a member's object: a function that
     adds to its row (`...E | Timeout`, [union-row]) is generated, its arm built through
     `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type

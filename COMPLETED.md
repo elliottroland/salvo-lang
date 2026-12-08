@@ -164,6 +164,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-30 — Kotlin's free-union object form: three ways it could emit wrong code, closed (N14c fix-up; [kt-free-union])
+
+A read-only review of N14c named cases where the object form would emit wrong code. Each was written as a program and run first.
+
+- **A widening into a named union member was no rebuild** (miscompiled). `Outcome<Int, A | B>` into `Outcome<Int, N | B>`, with
+  `type N = A | C`, kept the bare `A`, so `is N` was false and the program printed `done` where Rust printed `n`. `rewrap_inner`
+  returned early whenever both sides were free, and `noop_rebuild` did too for a payload's rebuild. Both now ask `free_same_objects`
+  (`ir_emit/free.rs`): no rebuild only when every source member lands, by the core's arm map, in a target member of the same class.
+  Otherwise the existing arm-by-arm path builds `N.A(a)`. The same holds for a `let`, a return and `::` at an argument.
+- **A row handed on to a growing function went unchecked** (miscompiled). `fn f<...E>(r: Outcome<Int, ...E>) -> Str { g(r) }`, with
+  `g` growing `...E | Timeout`, called with `E` bound to `Count | Timeout` (`type Count = Num Int`, a positional `Union2`): the
+  `Timeout` inside the wrapper failed `is Timeout` and the program printed `other` where it should print `timeout 1`. The check of
+  calls binding a grown row was made transitive. `row_growth` computes, per generic callee, the rows its signature grows plus the
+  rows its body hands to a call that grows them, to a fixed point. It costs nothing when no signature in the program grows a row.
+  We chose this over refusing a type variable at such a call because it keeps every forwarding program over class members running
+  (new run data).
+- **An effect member that grows a row was not checked** (a `kotlinc` type error). `check_row_call` ran on `Call` only. It now runs on
+  `MemberCall` too. An effect member grows what its signature grows, plus what any handler's member of that name grows, with the
+  handler's type variables matched to the effect's by position (the review found that matching them by name missed a renamed `...F`).
+  Dot calls lower to `Call` and were already checked. A generic function cannot be a value (the checker refuses it), so fn values and
+  implicit fills never reach one. A `HandlerCall` is only an actor dispatching a `send fn`, and a `send fn` cannot be generic.
+- **Members whose classes overlap**: not reachable. A struct is a final data class with no supertype, and a named union is a sealed
+  interface of its own nested arm classes (`Small.Circle` is not `Shape.Circle`; `Shape | Small` runs on both backends). Platform
+  types, handlers and effects are not object members (they keep the wrapper). Two instances of one generic struct share a starred class
+  and keep the wrapper. Recorded in BACKEND_SPEC.kotlin.md.
+
+**Newly refused:** a call of a function that hands its row to a growing one, with the row bound to a member that is not a class
+(`kt-free-union:row`, whose message now says "or hands it to a function that does"), and the same through an effect member. Before
+this, both programs miscompiled or failed in `kotlinc`. Rust output is unchanged (Kotlin crate only). **Tests:** Kotlin emit data
+`unions/free.sv` +5 (a forwarder, a dot call, an effect member, a handler that forwards under other names, the named-member rebuild); run data `named_unions/free_object.sv` +2
+(widening into a named member, on both backends; a forwarder over classes, on Kotlin).
+
 ### 2026-12-30 — A free union is its member's own object on Kotlin; a growing row is generated there (NAMED_UNIONS_BUILD.md package N14c; [kt-free-union] [union-row])
 
 **Built.** A free union whose members are all classes (a struct, a generic struct instance, a sealed named union) has no wrapper on

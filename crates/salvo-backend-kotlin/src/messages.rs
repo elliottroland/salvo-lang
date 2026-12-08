@@ -124,9 +124,9 @@ salvo_syntax::messages! {
     );
 
     // [kt-free-union]
-    /// A row a generic fn grows bound to a member that is no class.
+    /// A row a generic fn grows (or hands to one that does) bound to a member that is no class.
     kt_free_union_row = "kt-free-union:row" (callee: &str, member: &dyn std::fmt::Display) => format!(
-        "`{callee}` adds members to its row, and a free union is its member's own object on Kotlin: `{member}`, which this call binds the row to, has no class of its own (a one-arm named union is its payload)"
+        "`{callee}` adds members to its row, or hands it to a function that does, and a free union is its member's own object on Kotlin: `{member}`, which this call binds the row to, has no class of its own (a one-arm named union is its payload)"
     );
     /// An arm test or a codec over a row's member that only a call knows.
     kt_free_union_open = "kt-free-union:open" (what: &str) => format!(

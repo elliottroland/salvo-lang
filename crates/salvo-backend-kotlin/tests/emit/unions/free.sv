@@ -130,3 +130,120 @@ fn main() [use] -> None {
     //~ emits: salvo.main.same(a)
     let _s = same(a)
 }
+
+//--- a_generic_that_hands_its_row_to_a_growing_one_is_checked_at_its_own_calls
+// `f` grows no row in its signature, but `g` grows the row `f` hands it: a call of `f` binds the
+// row `g` treats as objects.
+struct Timeout { ms: Int }
+type Count = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> => !r {
+    if late { return Fail(Timeout { ms: 7 }) }
+    return r
+}
+
+fn f<...E>(r: Outcome<Int, ...E>, late: Bool) [] -> Str => !r {
+    let w = g(r, late)
+    if w is Timeout { return "timeout ${w.ms}" }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let d: Outcome<Int, Count | Timeout> = Fail(Timeout { ms: 1 })
+    //~ refused[kt-free-union:row]
+    println(f(d, false))
+}
+
+//--- a_dot_call_of_a_growing_function_is_checked
+struct Timeout { ms: Int }
+type Count = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn g<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
+    return r
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Outcome<Int, Count> = Fail(Num 3)
+    //~ refused[kt-free-union:row]
+    let _t = a.g()
+}
+
+//--- an_effect_member_that_grows_a_row_is_checked
+struct Timeout { ms: Int }
+type Count = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+effect Timer {
+    fn timed<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E | Timeout> => !r
+}
+
+handler Late() for Timer {
+    fn timed<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E | Timeout> => !r {
+        return Fail(Timeout { ms: 2 })
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    use Late()
+    let a: Outcome<Int, Count> = Fail(Num 3)
+    //~ refused[kt-free-union:row]
+    let _t = timed(a)
+}
+
+//--- widening_into_a_named_union_member_rebuilds_the_value
+// `A` lands in `N`'s arm: the object is wrapped as `N.A`, so `is N` holds of it.
+struct A { a: Int }
+struct B { b: Int }
+struct C { c: Int }
+type N = A | C
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn narrow(n: Int) [] -> Outcome<Int, A | B> {
+    if n == 1 { return Fail(A { a: 1 }) }
+    return Done n
+}
+
+fn wide(n: Int) [] -> Outcome<Int, N | B> {
+    //~ emits: is A -> ((it as A).let { when (it) { else -> N.A(it as A) } }); is B -> (it as B)
+    return narrow(n)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let _w = wide(1)
+}
+
+//--- a_handler_that_hands_its_row_on_under_other_names_is_checked
+// The effect's member grows nothing, but the handler hands the row to `g`, which does; the handler
+// names its type variables otherwise, so the row is matched by position.
+struct Timeout { ms: Int }
+type Count = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn g<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
+    return Fail(Timeout { ms: 2 })
+}
+
+effect Probe {
+    fn probe<T, ...E>(r: Outcome<T, ...E>) -> Bool => !r
+}
+
+handler Probing() for Probe {
+    fn probe<U, ...F>(r: Outcome<U, ...F>) -> Bool => !r {
+        let w = g(r)
+        return w is Timeout
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    use Probing()
+    let a: Outcome<Int, Count | Timeout> = Fail(Timeout { ms: 1 })
+    //~ refused[kt-free-union:row]
+    println("${probe(a)}")
+}

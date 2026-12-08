@@ -113,3 +113,89 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= count 30401
+
+//--- widening_into_a_named_union_member_wraps_it
+// [kt-free-union] `A` widened into `N | B`, where `N` has an arm over `A`, is `N`'s.
+struct A { a: Int }
+struct B { b: Int }
+struct C { c: Int }
+type N = A | C
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn narrow(n: Int) -> Outcome<Int, A | B> {
+    if n == 1 { return Fail(A { a: 1 }) }
+    if n == 2 { return Fail(B { b: 2 }) }
+    return Done n
+}
+
+fn wide(n: Int) -> Outcome<Int, N | B> {
+    return narrow(n)
+}
+
+fn show(r: Outcome<Int, N | B>) -> Str => r {
+    if r is N {
+        return when r {
+            is A { "n.a ${r.a}" }
+            is C { "n.c ${r.c}" }
+        }
+    }
+    if r is B { return "b ${r.b}" }
+    return "done"
+}
+
+fn pass(r: Outcome<Int, N | B>) -> Outcome<Int, N | B> => !r {
+    return r
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(show(wide(0)))
+    println(show(wide(1)))
+    println(show(wide(2)))
+    let r = narrow(1)
+    println(show(pass(r ::)))
+    let l: Outcome<Int, N | B> = narrow(1)
+    println(show(l))
+    let c: Outcome<Int, N | B> = Fail(C { c: 3 })
+    println(show(c))
+}
+//= stdout
+//= done
+//= n.a 1
+//= b 2
+//= n.a 1
+//= n.a 1
+//= n.c 3
+
+//--- a_generic_hands_its_row_to_a_growing_one
+// BACKENDS: kotlin
+// [kt-free-union] `f` grows no row itself but hands its row to `g`, which does: bound to classes, it runs.
+struct Timeout { ms: Int }
+struct ParseError { at: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> => !r {
+    if late { return Fail(Timeout { ms: 7 }) }
+    return r
+}
+
+fn f<...E>(r: Outcome<Int, ...E>, late: Bool) [] -> Str => !r {
+    let w = g(r, late)
+    if w is Timeout { return "timeout ${w.ms}" }
+    if w is Done { return "done ${w}" }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Outcome<Int, ParseError> = Fail(ParseError { at: 3 })
+    println(f(a, false))
+    let b: Outcome<Int, ParseError> = Done 1
+    println(f(b, true))
+    let d: Outcome<Int, ParseError | Timeout> = Fail(Timeout { ms: 1 })
+    println(f(d, false))
+}
+//= stdout
+//= other
+//= timeout 7
+//= timeout 1

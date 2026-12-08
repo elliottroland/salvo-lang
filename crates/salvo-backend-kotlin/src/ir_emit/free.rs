@@ -8,8 +8,52 @@
 
 use salvo_core::types::Ty;
 
+use std::collections::HashMap;
+
 use super::ModuleEmitter;
 use crate::messages;
+
+/// A generic callee whose rows [`ModuleEmitter::check_row_call`] checks at a call.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) enum RowCallee {
+    Fn(salvo_core::ir::DeclId),
+    /// An effect's member, by its interface and index.
+    Member(salvo_core::ir::DeclId, usize),
+}
+
+/// The row variables `t` grows: each type variable that is a member of a free union in it.
+fn grown_rows(t: &Ty, out: &mut Vec<String>) {
+    match t.strip_quals() {
+        Ty::Inst { key, args, view } if key.is_empty() => {
+            out.extend(args.iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }));
+            grown_rows(view, out);
+        }
+        Ty::Inst { args, view, .. } => {
+            args.iter().for_each(|a| grown_rows(a, out));
+            grown_rows(view, out);
+        }
+        Ty::Named { args, .. } => args.iter().for_each(|a| grown_rows(a, out)),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| grown_rows(a, out)),
+        Ty::Array(e) => grown_rows(e, out),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|a| grown_rows(a, out));
+            grown_rows(ret, out);
+        }
+        _ => {}
+    }
+}
+
+/// The type variables a type argument binds a row's members to: the argument itself, or the
+/// members of the free union it is.
+fn member_vars(t: &Ty) -> Vec<String> {
+    let t = t.strip_quals();
+    match t {
+        Ty::Var(v) => vec![v.clone()],
+        Ty::Free { .. } => member_vars(&salvo_core::ir::build::erase(t)),
+        _ if is_free(t) => t.value_arms().into_iter().flat_map(member_vars).collect(),
+        _ => Vec::new(),
+    }
+}
 
 /// One member of a free union, as Kotlin tests and holds it.
 #[derive(Clone)]
@@ -69,6 +113,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(FreeUnion { arms: out, nullable })
     }
 
+    /// Whether widening the free union `from` into the free union `to` keeps every value as it is:
+    /// each source member lands in a target member of the same class, with no payload rebuilt.
+    /// Otherwise a member is wrapped (a named union that has the source member as an arm) and the
+    /// value must be rebuilt.
+    pub(super) fn free_same_objects(
+        &mut self,
+        from: &Ty,
+        to: &Ty,
+        arms: Option<&[Option<usize>]>,
+        inner: Option<&[Option<Box<salvo_core::union_convert::Rebuild>>]>,
+    ) -> bool {
+        let (Some(f), Some(t)) = (self.free(from), self.free(to)) else { return false };
+        if inner.is_some_and(|v| v.iter().flatten().any(|r| !self.noop_rebuild(r))) {
+            return false;
+        }
+        match arms.filter(|m| m.len() == f.arms.len()) {
+            Some(m) => m.iter().zip(&f.arms).all(|(j, a)| j.and_then(|j| t.arms.get(j)).is_some_and(|b| b.star == a.star)),
+            None => f.arms.iter().all(|a| t.arms.iter().any(|b| b.star == a.star)),
+        }
+    }
+
     /// The member `a` as a class, or `None` when it has none the IR names.
     fn free_member(&mut self, a: &Ty) -> Option<FreeArm> {
         let a = a.strip_quals();
@@ -91,43 +156,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [kt-free-union] A call of a generic fn that adds members to a row (`...E | Timeout`):
-    /// its body treats every member of the row as an object, so the call must bind the row to
-    /// members that are.
-    pub(super) fn check_row_call(&mut self, target: &salvo_core::ir::FnRef, type_args: &[Ty]) {
-        let salvo_core::ir::FnRef::Decl(id) = target else { return };
-        let Some(decl) = self.ir_fn(id) else { return };
-        fn rows(t: &Ty, out: &mut Vec<String>) {
-            match t.strip_quals() {
-                Ty::Inst { key, args, view } if key.is_empty() => {
-                    out.extend(args.iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }));
-                    rows(view, out);
-                }
-                Ty::Inst { args, view, .. } => {
-                    args.iter().for_each(|a| rows(a, out));
-                    rows(view, out);
-                }
-                Ty::Named { args, .. } => args.iter().for_each(|a| rows(a, out)),
-                Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| rows(a, out)),
-                Ty::Array(e) => rows(e, out),
-                Ty::Fn { params, ret, .. } => {
-                    params.iter().for_each(|a| rows(a, out));
-                    rows(ret, out);
-                }
-                _ => {}
-            }
+    /// [kt-free-union] A call of a generic fn that adds members to a row (`...E | Timeout`), or
+    /// that hands its row to one that does: the grown row treats every member as an object, so
+    /// the call must bind the row to members that are.
+    pub(super) fn check_row_call(&mut self, callee: RowCallee, type_args: &[Ty]) {
+        if self.s.row_growth.is_none() {
+            let g = self.row_growth();
+            self.s.row_growth = Some(g);
         }
-        let mut open = Vec::new();
-        for t in decl.params.iter().map(|p| &p.ty).chain(std::iter::once(&decl.ret)) {
-            rows(t, &mut open);
-        }
-        if open.is_empty() {
-            return;
-        }
-        let name = decl.name.clone();
-        let bound: Vec<(String, Ty)> = decl.type_params.iter().map(|p| p.name.clone()).zip(type_args.iter().cloned()).filter(|(n, _)| open.contains(n)).collect();
-        for (_, arg) in bound {
+        let Some((name, open)) = self.s.row_growth.as_ref().and_then(|g| g.get(&callee)).cloned() else { return };
+        let params: Vec<String> = match &callee {
+            RowCallee::Fn(id) => self.ir_fn(id).map(|d| d.type_params.iter().map(|p| p.name.clone()).collect()).unwrap_or_default(),
+            RowCallee::Member(i, k) => self.ir_interface(i).and_then(|i| i.members.get(*k)).map(|m| m.type_params.iter().map(|p| p.name.clone()).collect()).unwrap_or_default(),
+        };
+        for (_, arg) in params.into_iter().zip(type_args.iter().cloned()).filter(|(n, _)| open.contains(n)) {
             let ok = match arg.strip_quals() {
+                // A type variable of the calling generic body: the analysis made that body grow it,
+                // so its own callers are checked.
                 Ty::Never | Ty::Var(_) | Ty::RootedVar { .. } => true,
                 Ty::Named { name, .. } => self.s.symbols.structs.contains_key(name.as_str()),
                 t if is_free(t) => self.free(t).is_some(),
@@ -139,6 +184,128 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.error(msg);
             }
         }
+    }
+
+    fn ir_interface(&self, id: &salvo_core::ir::DeclId) -> Option<&'p salvo_core::ir::InterfaceDecl> {
+        self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
+            salvo_core::ir::Decl::Interface(i) if i.id == *id => Some(i),
+            _ => None,
+        })
+    }
+
+    /// Per generic callee: the row variables it grows, by name, with the callee's name. A row is
+    /// grown by the signature (`...E | Timeout` in a parameter or the result) or by a call in the
+    /// body that binds a grown row of its callee to it (`g(r)` with `E` bound to the caller's `E`,
+    /// or to a free union with it as a member), to a fixed point. An effect member grows what its
+    /// signature grows and what any handler's member of that name grows.
+    fn row_growth(&self) -> HashMap<RowCallee, (String, Vec<String>)> {
+        use salvo_core::ir::{walk, Decl, ExprKind, FnDecl};
+        let mut growth: HashMap<RowCallee, (String, Vec<String>)> = HashMap::new();
+        let mut seed = |key: RowCallee, name: &str, tys: Vec<&Ty>| {
+            let mut open = Vec::new();
+            for t in tys {
+                grown_rows(t, &mut open);
+            }
+            growth.insert(key, (name.to_string(), open));
+        };
+        // Each body with the callees it grows for, each with its type parameters' names: a handler's
+        // member may name its type variables otherwise than its effect does, so a grown variable is
+        // carried over by position.
+        let mut bodies: Vec<(Vec<(RowCallee, Vec<String>)>, &'p FnDecl)> = Vec::new();
+        for d in self.s.ir.modules.iter().flat_map(|m| &m.decls) {
+            match d {
+                Decl::Fn(f) if !f.type_params.is_empty() => {
+                    seed(RowCallee::Fn(f.id), &f.name, f.params.iter().map(|p| &p.ty).chain(std::iter::once(&f.ret)).collect());
+                    bodies.push((vec![(RowCallee::Fn(f.id), f.type_params.iter().map(|p| p.name.clone()).collect())], f));
+                }
+                Decl::Interface(i) => {
+                    for (k, m) in i.members.iter().enumerate().filter(|(_, m)| !m.type_params.is_empty()) {
+                        seed(RowCallee::Member(i.id, k), &m.name, m.params.iter().map(|p| &p.ty).chain(std::iter::once(&m.ret)).collect());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if growth.values().all(|(_, open)| open.is_empty()) {
+            return HashMap::new();
+        }
+        for d in self.s.ir.modules.iter().flat_map(|m| &m.decls) {
+            let Decl::Impl(h) = d else { continue };
+            let faces: Vec<&salvo_core::ir::InterfaceDecl> = h
+                .faces
+                .iter()
+                .filter_map(|f| match f.strip_quals() {
+                    Ty::Named { name, .. } => self.interface_by_key(name),
+                    _ => None,
+                })
+                .collect();
+            for m in h.members.iter().filter(|m| !m.type_params.is_empty()) {
+                // Every face member it may implement: an overload over-approximates, which can only refuse more.
+                let owners: Vec<(RowCallee, Vec<String>)> = faces
+                    .iter()
+                    .flat_map(|i| {
+                        i.members
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, fm)| fm.name == m.name || fm.emitted_name == m.name)
+                            .map(|(k, fm)| (RowCallee::Member(i.id, k), fm.type_params.iter().map(|p| p.name.clone()).collect()))
+                    })
+                    .collect();
+                if !owners.is_empty() {
+                    bodies.push((owners, m));
+                }
+            }
+        }
+        // The calls each body makes with a type argument naming one of its own type variables.
+        let mut edges: Vec<(Vec<(RowCallee, Vec<String>)>, Vec<String>, RowCallee, Vec<Ty>)> = Vec::new();
+        for (owners, f) in &bodies {
+            let own: Vec<String> = f.type_params.iter().map(|p| p.name.clone()).collect();
+            let mut body = (*f).clone();
+            walk::fn_exprs_mut(&mut body, &mut |e| {
+                let (callee, type_args) = match &e.kind {
+                    ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), type_args, .. } => (RowCallee::Fn(*id), type_args),
+                    ExprKind::MemberCall { member, type_args, .. } => (RowCallee::Member(member.interface, member.index), type_args),
+                    _ => return,
+                };
+                if type_args.iter().any(|t| member_vars(t).iter().any(|v| own.contains(v))) {
+                    edges.push((owners.clone(), own.clone(), callee, type_args.clone()));
+                }
+            });
+        }
+        let params = |c: &RowCallee| -> Vec<String> {
+            match c {
+                RowCallee::Fn(id) => self.ir_fn(id).map(|d| d.type_params.iter().map(|p| p.name.clone()).collect()).unwrap_or_default(),
+                RowCallee::Member(i, k) => self.ir_interface(i).and_then(|i| i.members.get(*k)).map(|m| m.type_params.iter().map(|p| p.name.clone()).collect()).unwrap_or_default(),
+            }
+        };
+        loop {
+            let mut changed = false;
+            for (owners, own, callee, type_args) in &edges {
+                let Some((_, open)) = growth.get(callee) else { continue };
+                let mut grown: Vec<String> = Vec::new();
+                for (p, t) in params(callee).iter().zip(type_args) {
+                    if open.contains(p) {
+                        grown.extend(member_vars(t).into_iter().filter(|v| own.contains(v)));
+                    }
+                }
+                for (o, names) in owners {
+                    let Some((_, mine)) = growth.get_mut(o) else { continue };
+                    for v in &grown {
+                        // The owner's name for the body's variable `v`, by its position.
+                        let Some(v) = own.iter().position(|n| n == v).and_then(|i| names.get(i)) else { continue };
+                        if !mine.contains(v) {
+                            mine.push(v.clone());
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        growth.retain(|_, (_, open)| !open.is_empty());
+        growth
     }
 
     /// What builds arm `arm` of the free union `ty` from its payload: nothing for a member that

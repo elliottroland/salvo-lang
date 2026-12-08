@@ -87,6 +87,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         named_decls: HashMap::new(),
         named_codecs: std::collections::BTreeMap::new(),
         free_files: std::collections::BTreeMap::new(),
+        row_growth: None,
     };
     for m in &ir.modules {
         for d in &m.decls {
@@ -292,6 +293,8 @@ struct Shared<'p> {
     named_codecs: std::collections::BTreeMap<String, String>,
     /// [kt-free-union] The files a free union needs (a one-arm member's box, the codec class), by path.
     free_files: std::collections::BTreeMap<String, String>,
+    /// [kt-free-union] The rows each generic callee grows, computed at the first call checked.
+    row_growth: Option<HashMap<free::RowCallee, (String, Vec<String>)>>,
 }
 
 struct ModuleEmitter<'a, 'p> {
@@ -1707,8 +1710,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { type_args, args, .. } | ExprKind::MemberCall { type_args, args, .. } => (type_args.as_slice(), args.as_slice()),
             _ => (&[][..], &[][..]),
         };
-        if let ExprKind::Call { target, type_args, .. } = &e.kind {
-            self.check_row_call(target, type_args);
+        match &e.kind {
+            ExprKind::Call { target: FnRef::Decl(id), type_args, .. } => self.check_row_call(free::RowCallee::Fn(*id), type_args),
+            ExprKind::MemberCall { member, type_args, .. } => self.check_row_call(free::RowCallee::Member(member.interface, member.index), type_args),
+            _ => {}
         }
         // [kt-none-unit] A generic call answering `None` at a type variable bound to `None`
         // reads its `T` out of a `T?` as the inner `null`: the value is `Unit` whatever it held.
@@ -2953,9 +2958,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(subst_ty_raw(d, subst))
     }
 
-    /// [kt-free-union] A payload rebuild between two free unions, which changes no object.
-    fn noop_rebuild(&mut self, r: &salvo_core::union_convert::Rebuild) -> bool {
-        self.free(&r.from).is_some() && self.free(&r.to).is_some() && r.inner.iter().flatten().all(|i| self.noop_rebuild(i))
+    /// [kt-free-union] Whether a payload rebuild changes no object: two free unions whose members land on the same classes.
+    pub(super) fn noop_rebuild(&mut self, r: &salvo_core::union_convert::Rebuild) -> bool {
+        self.free_same_objects(&r.from, &r.to, Some(&r.arms), Some(&r.inner))
     }
 
     fn rewrap(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
@@ -2973,8 +2978,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [union-convert] [`Self::rewrap_by`] where an arm's payload is rebuilt as well:
     /// `inner[i]` is the core's rebuild of source arm `i`'s payload.
     fn rewrap_inner(&mut self, code: &str, from: &Ty, to: &Ty, arms: Option<&[Option<usize>]>, inner: Option<&[Option<Box<salvo_core::union_convert::Rebuild>>]>) -> String {
-        // [kt-free-union] A free union is its member's object: widening one into another rebuilds nothing.
-        if self.free(from).is_some() && self.free(to).is_some() {
+        // [kt-free-union] A free union is its member's object: widening one into another rebuilds nothing
+        // while every source member is a member of the target of the same class.
+        if self.free(from).is_some() && self.free(to).is_some() && self.free_same_objects(from, to, arms, inner) {
             return if from.strip_quals().has_none_arm() && !to.strip_quals().has_none_arm() { format!("{code}!!") } else { code.to_string() };
         }
         let rebuilt = inner.is_some_and(|v| v.iter().flatten().any(|r| !self.noop_rebuild(r)));
