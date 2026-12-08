@@ -75,7 +75,7 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
@@ -229,7 +229,7 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
@@ -383,7 +383,7 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 

@@ -477,7 +477,42 @@ Conventions:
 
 ## Unions
 
-* [kt-union-wrappers] Wrapper unions emit as generated sealed hierarchies,
+* [kt-union-class] **A named union is its own `sealed interface`**, declared
+  in its module beside the declaration, with a nested class per arm named by
+  the arm's tag (`Number.Int`), never a payload's class made to implement it:
+  `sealed interface Shape { val value: Any?; data class Circle(override val
+  value: Circle) : Shape … }`. A generic union is generic (`Result<out T, out
+  E>`, each arm `Result.Ok<out T, out E>`); a unit arm (no payload) is a
+  `data object` over `Nothing` arguments whose `invoke(Unit)` answers itself,
+  so every arm builds alike (`Shape.Done(Unit)`). Inside the declaration every
+  type is written by its full path, since an arm class shadows the names its
+  payloads use (`data class Int(override val value: kotlin.Int)`).
+  * Which unions: every named union the IR's tables hold ([ir-union-tables],
+    read through the `Ty::Inst` of each IR type [ir-union-instance]) except
+    `Option` (a nullable, [kt-none-unit]) and a declaration with literal arms (a
+    literal union is its base value). `positional_only` and `borrowed` are
+    the Rust backend's: a Kotlin value is a reference, and generic code is
+    erased, so each declaration is one class for all its instances.
+  * A subset is its ceiling's interface; a `when` over it ends in an `else`
+    that throws. `Shape?` is `Shape?`. An arm's position in the type is
+    turned into the declared arm by its tag, or by payload type in order.
+  * [kt-union-bridge] **Bridging**: where the IR passes a value of a sealed
+    union to a slot of the positional union of the same arms (the IR calls
+    them one type) — a `let`, a `return`, a call argument — it is converted
+    arm by arm (`x.let { when (it) { is Shape.Circle -> salvo.Union2.U1(it.value
+    as Circle); … } }`). Each arm goes to the target's arm of the same type, else of
+    the same tag, else (when every arm renders alike in order and no tag
+    disagrees: `View Str | Owned Str` and the `Str in ?l | Str` it erased to)
+    the one at its position; any other arm is a codegen error.
+  * **Wire** [kt-wire]: one codec class per sealed declaration,
+    `salvo.unions.<pkg>_<Name>Codec` in `unions/<pkg>_<Name>Codec.kt`, the
+    arm's declared index then its payload; generic declarations take their
+    arguments' codecs.
+  * **Hosts** [kt-host-abi]: host code builds and tests the generated classes
+    (`Result.Ok(Unit)`, `FsError.NotFound(NotFound(path))`); `fs/host.kt` and
+    `net.kt` do.
+* [kt-union-wrappers] Unions that are not named (free and anonymous unions,
+  literal unions with more than one base) emit as generated sealed hierarchies,
   **one file per arity** (`unions/UnionN.kt`, its codec in
   `unions/UnionNCodec.kt`; user decision 2026-10-05, so an arity has one place
   whoever compiles it [kt-std-library]): `sealed interface UnionN<out T1..TN> { val value: Any? }`
@@ -1223,7 +1258,8 @@ nothing but the monitor.
   | `SortedSet<T>`, `SortedMap<K, V>` (canonical ordering) | `java.util.SortedSet` / `SortedMap` whose `comparator()` is `salvo.SalvoCanonicalOrder`; build one with `salvo.salvoSortedSetOf(…)` / `salvoSortedMapOf(…)` [platform-check] |
   | a union, to build | its factories: `FsErrors.notFound(…)`, `ReadToStr.ok(…)` [platform-factory] |
   | `T?` | `T?` [kt-union-nullable] |
-  | a union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
+  | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
+  | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |
   | `Checked<T>` | `salvo.std.core.checked.Checked(value)` |
   | `Reply<T>` parameter | `salvo.SalvoReply`; `.hosted()` answers the host reply whose `send(v)` may run on any thread, exactly once [platform-reply] |

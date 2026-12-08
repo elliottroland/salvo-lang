@@ -122,6 +122,16 @@ object __Codec_ControlFrame_ : salvo.WireCodec<ControlFrame> {
     override fun dec(inp: salvo.WireIn): ControlFrame = ControlFrame(salvo.LongCodec.dec(inp), salvo.LongCodec.dec(inp), salvo.StrCodec.dec(inp), salvo.BytesCodec.dec(inp))
 }
 
+
+sealed interface Frame {
+    val value: Any?
+    data class MsgFrame(override val value: salvo.std.runtime.routing.MsgFrame) : Frame
+    data class AnswerFrame(override val value: salvo.std.runtime.routing.AnswerFrame) : Frame
+    data class GrantFrame(override val value: salvo.std.runtime.routing.GrantFrame) : Frame
+    data class OpenFrame(override val value: salvo.std.runtime.routing.OpenFrame) : Frame
+    data class ControlFrame(override val value: salvo.std.runtime.routing.ControlFrame) : Frame
+}
+
 data class RemoteRef(
     val node: Long,
     val actor: Long,
@@ -238,13 +248,21 @@ object __Codec_MakeDead_ : salvo.WireCodec<MakeDead> {
     override fun dec(inp: salvo.WireIn): MakeDead = MakeDead()
 }
 
+
+sealed interface Import {
+    val value: Any?
+    data class Found(override val value: salvo.std.runtime.routing.Found) : Import
+    data class MakeProxy(override val value: salvo.std.runtime.routing.MakeProxy) : Import
+    data class MakeDead(override val value: salvo.std.runtime.routing.MakeDead) : Import
+}
+
 interface RouteTable {
     fun nodeOfPool(pool: Int): Long
     fun adoptPool(pool: Int, node: Long)
     fun addNode(): Long
     fun hosts(node: Long): Boolean
     fun identityOf(addr: Int, pool: Int): RemoteRef
-    fun findImport(r: RemoteRef, here: Long): salvo.Union3<Found, MakeProxy, MakeDead>
+    fun findImport(r: RemoteRef, here: Long): Import
     fun registerProxy(r: RemoteRef, idx: Int, here: Long): Int
     fun registerDead(idx: Int): Int
     fun isProxy(addr: Int): Boolean
@@ -307,7 +325,7 @@ class __Mon_RouteTable_(
         lock.lock()
         try { return inner.identityOf(addr, pool) } finally { lock.unlock() }
     }
-    override fun findImport(r: RemoteRef, here: Long): salvo.Union3<Found, MakeProxy, MakeDead> {
+    override fun findImport(r: RemoteRef, here: Long): Import {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.findImport(r, here) } finally { lock.unlock() }
@@ -571,7 +589,7 @@ class Routes : RouteTable {
     override fun identityOf(addr: Int, pool: Int): RemoteRef {
         return salvo.std.runtime.routing.identityIn(remote, bits, poolNode, nodeId, addr, pool)
     }
-    override fun findImport(r: RemoteRef, here: Long): salvo.Union3<Found, MakeProxy, MakeDead> {
+    override fun findImport(r: RemoteRef, here: Long): Import {
         if ((r.node == here)) {
             val idx: Int = (r.actor).toInt()
             val b: Long? = salvo.std.core.map.getPlatform_(bits, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -582,19 +600,19 @@ class Routes : RouteTable {
                 false
             })) {
                 val known: Long = b!!
-                return salvo.Union3.U1<Found, MakeProxy, MakeDead>(Found(idx = idx))
+                return Import.Found(Found(idx = idx))
             }
             if ((deadEntry >= 0)) {
-                return salvo.Union3.U1<Found, MakeProxy, MakeDead>(Found(idx = deadEntry))
+                return Import.Found(Found(idx = deadEntry))
             }
-            return salvo.Union3.U3<Found, MakeProxy, MakeDead>(MakeDead())
+            return Import.MakeDead(MakeDead())
         }
         val p: Int? = salvo.std.core.map.getPlatform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
         if ((p != null)) {
             val idx: Int = p!!
-            return salvo.Union3.U1<Found, MakeProxy, MakeDead>(Found(idx = idx))
+            return Import.Found(Found(idx = idx))
         }
-        return salvo.Union3.U2<Found, MakeProxy, MakeDead>(MakeProxy())
+        return Import.MakeProxy(MakeProxy())
     }
     override fun registerProxy(r: RemoteRef, idx: Int, here: Long): Int {
         val existing: Int? = salvo.std.core.map.getPlatform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
@@ -605,7 +623,7 @@ class Routes : RouteTable {
         salvo.std.core.map.putPlatform_(remote, idx, r, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         salvo.std.core.map.putPlatform_(proxies, r, idx, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
         salvo.std.core.map.putPlatform_(credits, idx, 0, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(salvo.Union5.U4<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(OpenFrame(to = r.node, actor = r.actor, bits = r.bits, from = here)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+        val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.OpenFrame(OpenFrame(to = r.node, actor = r.actor, bits = r.bits, from = here)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
         salvo.std.runtime.routing.stageIn(routes, outbound, outbox, parked, here, r.node, frame)
         return idx
     }
@@ -647,7 +665,7 @@ class Routes : RouteTable {
     override fun grant(addr: Int, pool: Int, from: Long, n: Int) {
         salvo.std.core.map.putPlatform_(heldN, addr, (salvo.std.runtime.routing.heldIn(heldN, addr) + n), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         val me: RemoteRef = salvo.std.runtime.routing.identityIn(remote, bits, poolNode, nodeId, addr, pool)
-        val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(salvo.Union5.U3<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(GrantFrame(to = from, host = me.node, actor = me.actor, bits = me.bits, n = n)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+        val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.GrantFrame(GrantFrame(to = from, host = me.node, actor = me.actor, bits = me.bits, n = n)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
         salvo.std.runtime.routing.stageIn(routes, outbound, outbox, parked, me.node, from, frame)
     }
     override fun takeOutbox(): salvo.platform.std.core.list.MutList<Staged> {
@@ -1023,14 +1041,14 @@ fun sameActor(a: Int, b: Int): Boolean {
 fun importAddr(node: Long, actor: Long, bits: Long): Int {
     val r: RemoteRef = RemoteRef(node = node, actor = actor, bits = bits)
     val here: Long = salvo.std.runtime.routing.hereNode()
-    val found: salvo.Union3<Found, MakeProxy, MakeDead> = __module_use0_0_.findImport(r, here)
-    if ((found is salvo.Union3.U1<*, *, *>)) {
-        val f: Found = ((found as salvo.Union3.U1<*, *, *>).value as Found)
+    val found: Import = __module_use0_0_.findImport(r, here)
+    if ((found is Import.Found)) {
+        val f: Found = ((found as Import.Found).value as Found)
         return f.idx
     }
     val idx: Int = salvo.std.runtime.spawnInert()
-    if ((found is salvo.Union3.U3<*, *, *>)) {
-        val found__1_: MakeDead = ((found as salvo.Union3.U3<*, *, *>).value as MakeDead)
+    if ((found is Import.MakeDead)) {
+        val found__1_: MakeDead = ((found as Import.MakeDead).value as MakeDead)
         salvo.std.runtime.killActor(idx, "unknown identity")
         return __module_use0_0_.registerDead(idx)
     }
@@ -1056,7 +1074,7 @@ fun sendRemote(addr: Int, proto: String, payload: salvo.platform.std.core.bytes.
         if ((got == 1)) {
             val from: Long = salvo.std.runtime.routing.hereNode()
             val r__1_: RemoteRef = r!!
-            val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(salvo.Union5.U1<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(MsgFrame(to = r__1_.node, actor = r__1_.actor, bits = r__1_.bits, from = from, proto = proto, payload = payload)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+            val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.MsgFrame(MsgFrame(to = r__1_.node, actor = r__1_.actor, bits = r__1_.bits, from = from, proto = proto, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
             __module_use0_0_.stage(from, r__1_.node, frame)
             salvo.std.runtime.routing.flush()
             return
@@ -1074,7 +1092,7 @@ fun sendRemote(addr: Int, proto: String, payload: salvo.platform.std.core.bytes.
 
 fun answerRemote(t: ReplyParts, payload: salvo.platform.std.core.bytes.Bytes) {
     val from: Long = salvo.std.runtime.routing.hereNode()
-    val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(salvo.Union5.U2<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(AnswerFrame(to = t.node, kind = t.kind, id = t.id, slot = t.slot, bits = t.bits, payload = payload)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+    val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.AnswerFrame(AnswerFrame(to = t.node, kind = t.kind, id = t.id, slot = t.slot, bits = t.bits, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
     __module_use0_0_.stage(from, t.node, frame)
     salvo.std.runtime.routing.flush()
 }
@@ -1145,13 +1163,13 @@ fun watchControl(channel: String, sink: Int) {
 
 fun sendControl(to: Long, channel: String, payload: salvo.platform.std.core.bytes.Bytes) {
     val from: Long = salvo.std.runtime.routing.hereNode()
-    val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(salvo.Union5.U5<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(ControlFrame(to = to, from = from, channel = channel, payload = payload)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+    val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.ControlFrame(ControlFrame(to = to, from = from, channel = channel, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
     __module_use0_0_.stage(from, to, frame)
     salvo.std.runtime.routing.flush()
 }
 
 fun controlFrame(channel: String, payload: salvo.platform.std.core.bytes.Bytes): salvo.platform.std.core.bytes.Bytes {
-    return salvo.salvoEncode(salvo.Union5.U5<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>(ControlFrame(to = 0L, from = salvo.std.runtime.routing.hereNode(), channel = channel, payload = payload)), salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
+    return salvo.salvoEncode(Frame.ControlFrame(ControlFrame(to = 0L, from = salvo.std.runtime.routing.hereNode(), channel = channel, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
 }
 
 fun nodeLeft(node: Long) {
@@ -1178,9 +1196,9 @@ fun peerProtocol(node: Long, protocol: String): String? {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun deliver(data: salvo.platform.std.core.bytes.Bytes): Boolean {
-    val f: salvo.Union5<MsgFrame, AnswerFrame, GrantFrame, OpenFrame, ControlFrame>? = salvo.salvoDecode(data, salvo.Union5Codec(__Codec_MsgFrame_, __Codec_AnswerFrame_, __Codec_GrantFrame_, __Codec_OpenFrame_, __Codec_ControlFrame_))
-    if ((f is salvo.Union5.U1<*, *, *, *, *>)) {
-        val m: MsgFrame = ((f as salvo.Union5.U1<*, *, *, *, *>).value as MsgFrame)
+    val f: Frame? = salvo.salvoDecode(data, salvo.unions.salvo_std_runtime_routing_FrameCodec())
+    if ((f is Frame.MsgFrame)) {
+        val m: MsgFrame = ((f as Frame.MsgFrame).value as MsgFrame)
         if (!(__module_use0_0_.accepts(m.to, m.actor, m.bits))) {
             return false
         }
@@ -1194,16 +1212,16 @@ fun deliver(data: salvo.platform.std.core.bytes.Bytes): Boolean {
         }
         return false
     }
-    if ((f is salvo.Union5.U2<*, *, *, *, *>)) {
-        val a: AnswerFrame = ((f as salvo.Union5.U2<*, *, *, *, *>).value as AnswerFrame)
+    if ((f is Frame.AnswerFrame)) {
+        val a: AnswerFrame = ((f as Frame.AnswerFrame).value as AnswerFrame)
         return salvo.std.runtime.routing.deliverAnswer(a)
     }
-    if ((f is salvo.Union5.U3<*, *, *, *, *>)) {
-        val g: GrantFrame = ((f as salvo.Union5.U3<*, *, *, *, *>).value as GrantFrame)
+    if ((f is Frame.GrantFrame)) {
+        val g: GrantFrame = ((f as Frame.GrantFrame).value as GrantFrame)
         return __module_use0_0_.credited(RemoteRef(node = g.host, actor = g.actor, bits = g.bits), g.to, g.n)
     }
-    if ((f is salvo.Union5.U4<*, *, *, *, *>)) {
-        val o: OpenFrame = ((f as salvo.Union5.U4<*, *, *, *, *>).value as OpenFrame)
+    if ((f is Frame.OpenFrame)) {
+        val o: OpenFrame = ((f as Frame.OpenFrame).value as OpenFrame)
         if (!(__module_use0_0_.accepts(o.to, o.actor, o.bits))) {
             return false
         }
@@ -1216,8 +1234,8 @@ fun deliver(data: salvo.platform.std.core.bytes.Bytes): Boolean {
         salvo.std.runtime.routing.flush()
         return true
     }
-    if ((f is salvo.Union5.U5<*, *, *, *, *>)) {
-        val c: ControlFrame = ((f as salvo.Union5.U5<*, *, *, *, *>).value as ControlFrame)
+    if ((f is Frame.ControlFrame)) {
+        val c: ControlFrame = ((f as Frame.ControlFrame).value as ControlFrame)
         var node: Long = c.to
         if ((node == 0L)) {
             node = salvo.std.runtime.routing.hereNode()

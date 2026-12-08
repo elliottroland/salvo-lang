@@ -6,9 +6,12 @@
 // The M3 demo (`UNIONS_DEMO` in codegen_tests.rs): Result-style unions with
 // qualifiers, `when` exhaustiveness, precise `is NoStr` checks, and flow
 // narrowing.
-// One file per arity [kt-union-wrappers].
+// One file per arity [kt-union-wrappers] for the unions that are not named.
 //~ emits(unions/Union2.kt): sealed interface Union2
-//~ emits(unions/Union3.kt): sealed interface Union3
+// [kt-union-class] A named union is its own sealed interface, an arm a nested class by its tag.
+//~ emits: sealed interface Precise {
+//~|     val value: Any?
+//~|     data class Yes(override val value: kotlin.String) : Precise
 // [kt-union-wrappers] The arms nest in the interface: `Union2.U1`, as
 // Rust's `Union2::U1` (user decision 2026-10-01, ABI D5).
 //~ emits(unions/Union2.kt): sealed interface Union2<out T1, out T2> {
@@ -16,26 +19,24 @@
 //~|     data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
 //~|
 //~ !emits(unions/Union2.kt): U2_1
-//~ !emits(unions/Union3.kt): U2_1
 //~ !emits(unions/Union2Codec.kt): U2_1
-//~ !emits(unions/Union3Codec.kt): U2_1
 type Precise = Yes Str | NoStr Str | NoBool Bool
 
 fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return salvo.Union2.U1<Int, String>(input)
+        //~ emits: return salvo.std.core.result.Result.Ok<Int, String>(input)
         return Ok(input)
     }
-    //~ emits: return salvo.Union2.U2<Int, String>("negative age")
+    //~ emits: return salvo.std.core.result.Result.Err<Int, String>("negative age")
     return Err("negative age")
 }
 
 fn describe(result: Result<Int, Str>) -> Str {
     // `when` lowers to a `when` over the arm tests, each arm reading the
     // payload through its narrowing binding [ir-narrow].
-    //~ emits: (result is salvo.Union2.U1<*, *>) ->
-    //~ emits: ((result as salvo.Union2.U1<*, *>).value as Int)
+    //~ emits: (result is salvo.std.core.result.Result.Ok<*, *>) ->
+    //~ emits: ((result as salvo.std.core.result.Result.Ok<*, *>).value as Int)
     // [when-exhaustive] An exhaustive `when` with no written `else` carries
     // an explicit unreachable fallthrough from the IR, so the emitter prints
     // it rather than synthesizing one: `else -> { throw AssertionError(...) }`
@@ -62,11 +63,11 @@ fn main() [use] -> None {
     println(describe(bad))
 
     // Qualifier-tagged wrap picks the right arm of the 3-union.
-    //~ emits: salvo.Union3.U1<String, String, Boolean>("yes")
+    //~ emits: Precise.Yes("yes")
     let precise: Precise = Yes "yes"
     // Precise `is NoStr` tests a single arm; `is Yes` another.
-    //~ emits: precise is salvo.Union3.U2<*, *, *>
-    //~ emits: precise is salvo.Union3.U1<*, *, *>
+    //~ emits: precise is Precise.NoStr
+    //~ emits: precise is Precise.Yes
     if precise is NoStr {
         println("err str: ${precise}")
     } elif precise is Yes {
@@ -104,9 +105,9 @@ export fn describe(v: Result<Str, Str>) -> Str {
 export fn main() [use] -> None {
     use StdConsole
     // Positional arm identity: Ok -> first arm, Err -> second arm.
-    //~ emits: describe(salvo.Union2.U1<String, String>("x"))
+    //~ emits: describe(salvo.std.core.result.Result.Ok<String, String>("x"))
     println(describe(Ok("x")))
-    //~ emits: describe(salvo.Union2.U2<String, String>("y"))
+    //~ emits: describe(salvo.std.core.result.Result.Err<String, String>("y"))
     println(describe(Err("y")))
 }
 

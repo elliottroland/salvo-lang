@@ -992,7 +992,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// afterwards, justified by the loop's totality.
     fn loop_value(&mut self, stmts: Vec<Stmt>, result: Local, ty: Ty, span: Span) -> Expr {
         let loop_id = stmts.iter().find_map(|s| match s { Stmt::Loop { id, .. } => Some(*id), _ => None }).unwrap_or(NodeId(0));
-        let opt = Ty::union_of(vec![ty.clone(), Ty::none()]);
+        let opt = crate::ir::unions::optional_of(&ty);
         let mut stmts: Vec<Stmt> = stmts
             .into_iter()
             .map(|s| match s {

@@ -55,6 +55,8 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         platform_impls: HashMap::new(),
         recursive_copies: BTreeSet::new(),
         emit_args: false,
+        named_decls: HashMap::new(),
+        named_codecs: std::collections::BTreeMap::new(),
     };
     for m in &ir.modules {
         for d in &m.decls {

@@ -86,7 +86,7 @@ fn main() [use] {
     let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
     if nested is Ok {
         // A qualified union group is physically the inner union.
-        //~ emits: val back: salvo.Union2<String, Int> = nested_
+        //~ emits: val back: salvo.std.core.result.Result<String, Int> = nested_
         let back: Result<Str, Int> = nested
         if back is Ok {
             println("inner ok: ${back}")
@@ -170,7 +170,7 @@ fn vet(n: Int) [Throw<Bad>] -> Int {
 fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
-        //~ emits: : salvo.Union2<Int, String> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<Int, String>)
+        //~ emits: : salvo.std.core.result.Result<Int, String> = ((nested as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.core.result.Result<Int, String>)
         is Ok {
             let inner: Result<Int, Str> = nested
             when inner {

@@ -1,0 +1,346 @@
+//! [kt-union-class] A named union is one `sealed interface` per declaration,
+//! with a nested `data class` per arm holding the arm's payload in `value`.
+//! The IR types name the union by `Ty::Inst` (the declaration's key and
+//! arguments); a subset shares its ceiling's class, and the position of an
+//! arm of the type's own union is turned into the declared arm by tag, or by
+//! payload type in order. Unions the IR does not name (free, anonymous, with
+//! a `None` arm) and the declarations a host reaches stay `salvo.UnionN`.
+
+use salvo_core::ir::unions::IrUnion;
+use salvo_core::types::Ty;
+
+use super::ModuleEmitter;
+use crate::messages;
+
+/// A sealed union as one IR type uses it.
+pub(super) struct NamedUnion {
+    /// The Kotlin path of the interface, without arguments.
+    pub path: String,
+    /// The instance's type arguments, rendered.
+    pub args: Vec<String>,
+    /// The class name of each of the type's own arms, by position.
+    pub tags: Vec<String>,
+    /// Which of `tags` is a unit arm, an `object`.
+    pub units: Vec<bool>,
+    /// The type is the union or `None` (Kotlin's `Shape?`).
+    pub nullable: bool,
+}
+
+impl NamedUnion {
+    pub fn ty(&self) -> String {
+        let q = if self.nullable { "?" } else { "" };
+        if self.args.is_empty() { format!("{}{q}", self.path) } else { format!("{}<{}>{q}", self.path, self.args.join(", ")) }
+    }
+    pub fn ctor(&self, arm: usize) -> String {
+        let c = format!("{}.{}", self.path, self.tags[arm]);
+        if self.args.is_empty() || self.units[arm] { c } else { format!("{c}<{}>", self.args.join(", ")) }
+    }
+    pub fn star(&self, arm: usize) -> String {
+        let c = format!("{}.{}", self.path, self.tags[arm]);
+        if self.args.is_empty() || self.units[arm] { c } else { format!("{c}<{}>", vec!["*"; self.args.len()].join(", ")) }
+    }
+    pub fn star_ty(&self) -> String {
+        if self.args.is_empty() { self.path.clone() } else { format!("{}<{}>", self.path, vec!["*"; self.args.len()].join(", ")) }
+    }
+}
+
+/// `I | None` with `I` a union instance, as the optional of that instance
+/// over the flat view (how `unions::instance` writes `Shape?`).
+pub(super) fn flat_optional(t: &Ty) -> Ty {
+    if let Ty::Union(arms) = t {
+        if let [Ty::Inst { key, args, view }, n] | [n, Ty::Inst { key, args, view }] = arms.as_slice() {
+            if n.is_none_ty() && !key.is_empty() {
+                if let Ty::Union(xs) = view.as_ref() {
+                    return Ty::inst(key.clone(), args.clone(), Ty::Union(xs.iter().cloned().chain(std::iter::once(Ty::none())).collect()));
+                }
+            }
+        }
+    }
+    t.clone()
+}
+
+/// The tag an erased arm carries (a tag kept on an erasure clash).
+fn arm_tag(t: &Ty) -> Option<&str> {
+    match t {
+        Ty::Tagged { tag, .. } => Some(tag),
+        Ty::Qualified { quals, .. } => quals.first().map(|q| q.name.as_str()).filter(|n| *n != "Mut" && !salvo_core::types::is_proj_name(n)),
+        _ => None,
+    }
+}
+
+/// Kotlin names for a declaration's type parameters.
+fn kt_params(params: &[String]) -> Vec<String> {
+    params
+        .iter()
+        .enumerate()
+        .map(|(i, p)| if p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && p.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) { p.clone() } else { format!("T{}", i + 1) })
+        .collect()
+}
+
+/// A declared arm with no payload: one value, an `object`.
+pub(super) fn is_unit(decl_payload: &Ty) -> bool {
+    decl_payload.strip_quals().is_none_ty()
+}
+
+pub(super) fn class_name(tag: &str) -> String {
+    if crate::emit::KOTLIN_KEYWORDS.contains(&tag) { format!("`{tag}`") } else { tag.to_string() }
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// Whether the union declared under `key` is a sealed interface: every
+    /// instance of it is free of the host paths and of unit and literal arms.
+    pub(super) fn is_sealed_decl(&mut self, key: &str) -> bool {
+        if let Some(&b) = self.s.named_decls.get(key) {
+            return b;
+        }
+        let mut any = false;
+        let mut ok = true;
+        for u in self.s.ir.unions.unions.iter().filter(|u| u.key == key) {
+            any = true;
+            // `positional_only` and `borrowed` are Rust's: a Kotlin value is a
+            // reference whatever lends it.
+            ok &= u.key != salvo_syntax::known::OPTION_TYPE
+                && u.arms.len() >= 2
+                && !u.decl_payloads.iter().any(salvo_core::literal::mentions_lit)
+                && !u.arms.iter().any(|a| salvo_core::literal::mentions_lit(&a.payload));
+        }
+        // A union whose name is also a namespace of structs (`type Json { Str … }`), or
+        // that is declared in a namespace (`Shapes.Shape`), keeps positional
+        // wrappers: the namespace is an `object` whose structs are named as
+        // the arm classes would be, or that cannot hold an interface beside them.
+        let plain = salvo_core::typekey::plain(key);
+        let module = self.s.symbols.key_modules.get(key).cloned();
+        let namespaced = self.s.symbols.structs.keys().any(|k| {
+            salvo_core::typekey::plain(k).strip_prefix(plain).is_some_and(|rest| rest.starts_with('.')) && self.s.symbols.key_modules.get(*k).cloned() == module
+        });
+        let b = any && ok && !namespaced && !plain.contains('.');
+        self.s.named_decls.insert(key.to_string(), b);
+        b
+    }
+
+    fn table_of(&self, key: &str, args: &[Ty]) -> Option<&'p IrUnion> {
+        let ir = self.s.ir;
+        ir.unions.unions.iter().find(|u| u.key == key && u.args == args).or_else(|| ir.unions.unions.iter().find(|u| u.key == key))
+    }
+
+    /// The sealed union `ty` is, if it is one.
+    pub(super) fn sealed(&mut self, ty: &Ty) -> Option<NamedUnion> {
+        if matches!(ty.strip_quals(), Ty::Subset { .. } | Ty::Free { .. }) {
+            return self.sealed(&salvo_core::ir::build::erase(ty.strip_quals()));
+        }
+        if let Ty::Union(_) = ty.strip_quals() {
+            let flat = flat_optional(ty.strip_quals());
+            if matches!(flat, Ty::Inst { .. }) {
+                return self.sealed(&flat);
+            }
+        }
+        let Ty::Inst { key, args, view } = ty.strip_quals() else { return None };
+        if key.is_empty() || !self.is_sealed_decl(key) {
+            return None;
+        }
+        let u = self.table_of(key, args)?;
+        let view_arms: Vec<&Ty> = view.value_arms();
+        let mut tags = Vec::new();
+        let mut units = Vec::new();
+        let mut used = vec![false; u.arms.len()];
+        let mut from = 0usize;
+        for a in &view_arms {
+            // By tag; else the first unused arm of that payload, in order. An arm
+            // taken twice is never chosen: two view arms are two declared arms.
+            let at = match arm_tag(a) {
+                Some(tag) if u.arms.iter().any(|x| x.tag == tag) => u.arms.iter().position(|x| x.tag == tag),
+                _ => {
+                    let a = a.strip_quals();
+                    let fits = |k: usize| u.arms[k].payload.strip_quals() == a || u.arms[k].payload.strip_quals().untag() == a.untag();
+                    (from..u.arms.len()).find(|&k| !used[k] && fits(k)).or_else(|| (0..u.arms.len()).find(|&k| !used[k] && fits(k)))
+                }
+            };
+            let at = at.filter(|&k| !used[k]);
+            let Some(k) = at else {
+                self.error(messages::kt_ir_unrenderable_type(ty));
+                return None;
+            };
+            used[k] = true;
+            from = k + 1;
+            // An arm held otherwise than the declaration holds it (`Mut Str` where
+            // the union has `Str`: a builder, not a string) is not this
+            // union's class: the type stays positional.
+            if !is_unit(&u.decl_payloads[k]) && self.ty(a) != self.ty(&u.arms[k].payload) {
+                return None;
+            }
+            tags.push(class_name(&u.arms[k].tag));
+            units.push(is_unit(&u.decl_payloads[k]));
+        }
+        let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
+        let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
+        let path = self.type_path(key);
+        Some(NamedUnion { path, args, tags, units, nullable: view.has_none_arm() })
+    }
+
+    /// `ty`'s arm `arm` as a pattern for `is` and `as`: the arm's class with
+    /// every argument starred.
+    pub(super) fn arm_star(&mut self, ty: &Ty, arm: usize) -> String {
+        if let Some(n) = self.sealed(ty) {
+            return n.star(arm);
+        }
+        let n = ty.strip_quals().value_arms().len();
+        self.s.union_sizes.insert(n);
+        format!("salvo.Union{n}.U{}<{}>", arm + 1, vec!["*"; n].join(", "))
+    }
+
+    /// `ty` as the interface with every argument starred.
+    pub(super) fn union_star(&mut self, ty: &Ty) -> String {
+        if let Some(n) = self.sealed(ty) {
+            return n.star_ty();
+        }
+        let n = ty.strip_quals().value_arms().len();
+        self.s.union_sizes.insert(n);
+        format!("salvo.Union{n}<{}>", vec!["*"; n].join(", "))
+    }
+
+    /// The sealed interface of a declaration, and its arm classes.
+    pub(super) fn sealed_decl(&mut self, key: &str, name: &str) -> Option<String> {
+        if !self.is_sealed_decl(key) {
+            return None;
+        }
+        let u = self.s.ir.unions.unions.iter().find(|u| u.key == key)?;
+        let saved = std::mem::replace(&mut self.qualify, true);
+        // A declaration's parameters may be the compiler's (`#arm0`): Kotlin's are named for their position then.
+        let params: Vec<String> = kt_params(&u.params);
+        let rename: std::collections::HashMap<String, Ty> = u.params.iter().zip(&params).filter(|(a, b)| a != b).map(|(a, b)| (a.clone(), Ty::Var(b.clone()))).collect();
+        let payloads: Vec<Ty> = u.decl_payloads.iter().map(|p| super::subst_ty_raw(p, &rename)).collect();
+        let list = if params.is_empty() { String::new() } else { format!("<{}>", params.join(", ")) };
+        let decl_list = if params.is_empty() { String::new() } else { format!("<{}>", params.iter().map(|p| format!("out {p}")).collect::<Vec<_>>().join(", ")) };
+        let nothing = if params.is_empty() { String::new() } else { format!("<{}>", vec!["kotlin.Nothing"; params.len()].join(", ")) };
+        let plain = salvo_core::typekey::plain(name).to_string();
+        let mut out = format!("\nsealed interface {plain}{decl_list} {{\n    val value: Any?\n");
+        for (a, p) in u.arms.iter().zip(&payloads) {
+            let cls = class_name(&a.tag);
+            if is_unit(p) {
+                // A unit arm is one value; `Done(Unit)` is it too, so every arm builds alike.
+                out.push_str(&format!(
+                    "    data object {cls} : {plain}{nothing} {{\n        override val value: kotlin.Any? get() = kotlin.Unit\n        operator fun invoke(@Suppress(\"UNUSED_PARAMETER\") value: kotlin.Unit): {cls} = this\n    }}\n"
+                ));
+                continue;
+            }
+            let payload = self.ty(p);
+            // The arms are invariant (a payload may use a parameter invariantly); the interface is `out`, so `Ok<Int, Nothing>` is a `Result<Int, Str>`.
+            out.push_str(&format!("    data class {cls}{list}(override val value: {payload}) : {plain}{list}\n"));
+        }
+        out.push_str("}\n");
+        self.qualify = saved;
+        Some(out)
+    }
+
+    /// [kt-wire] The codec of a sealed union: the arm's declared index, then
+    /// the payload. Recorded to be written beside the unions.
+    pub(super) fn sealed_codec(&mut self, ty: &Ty) -> Option<String> {
+        let outer = std::mem::replace(&mut self.qualify, true);
+        let r = self.sealed_codec_inner(ty);
+        self.qualify = outer;
+        r
+    }
+
+    fn sealed_codec_inner(&mut self, ty: &Ty) -> Option<String> {
+        let n = self.sealed(ty)?;
+        let Ty::Inst { key, args, .. } = ty.strip_quals() else { return None };
+        let u = self.table_of(key, args)?;
+        let stem = format!("{}Codec", n.path.replace('.', "_"));
+        let full = format!("salvo.unions.{stem}");
+        if !self.s.named_codecs.contains_key(&stem) {
+            let params = kt_params(&u.params);
+            let rename: std::collections::HashMap<String, Ty> = u.params.iter().zip(&params).filter(|(a, b)| a != b).map(|(a, b)| (a.clone(), Ty::Var(b.clone()))).collect();
+            let mut enc = String::new();
+            let mut dec = String::new();
+            let path = n.path.clone();
+            for (i, (a, p)) in u.arms.iter().zip(u.decl_payloads.iter().map(|p| super::subst_ty_raw(p, &rename)).collect::<Vec<_>>()).enumerate() {
+                let cls = class_name(&a.tag);
+                if is_unit(&p) {
+                    enc.push_str(&format!("            is {path}.{cls} -> out.u8({i})\n"));
+                    dec.push_str(&format!("            {i} -> {path}.{cls}\n"));
+                    continue;
+                }
+                let c = self.codec(&p);
+                enc.push_str(&format!("            is {path}.{cls} -> {{ out.u8({i}); {c}.enc(v.value, out) }}\n"));
+                dec.push_str(&format!("            {i} -> {path}.{cls}({c}.dec(inp))\n"));
+            }
+            let ctor: Vec<String> = params.iter().map(|p| format!("private val __c_{p}_: salvo.WireCodec<{p}>")).collect();
+            let tyargs = if params.is_empty() { String::new() } else { format!("<{}>", params.join(", ")) };
+            let text = format!(
+                "class {stem}{tyargs}({}) : salvo.WireCodec<{path}{tyargs}> {{\n    override fun enc(v: {path}{tyargs}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {path}{tyargs} = when (inp.u8()) {{\n{dec}            else -> throw salvo.WireError()\n    }}\n}}\n",
+                ctor.join(", ")
+            );
+            self.s.named_codecs.insert(stem.clone(), text);
+        }
+        let cs: Vec<String> = n.args.iter().zip(args).map(|(_, a)| self.codec(a)).collect();
+        let c = if cs.is_empty() { format!("{full}()") } else { format!("{full}({})", cs.join(", ")) };
+        Some(if n.nullable { format!("salvo.OptCodec({c})") } else { c })
+    }
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [kt-union-bridge] `code`, of type `from`, where a `to` is expected that
+    /// Kotlin spells another way: a sealed union and the positional union of
+    /// the same arms (the IR calls them one type, since their arms are), or
+    /// two sealed unions. Arm by arm, by position; `code` when no bridge is
+    /// needed.
+    pub(super) fn bridge(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
+        let (fs, ts) = (self.sealed(from), self.sealed(to));
+        match (&fs, &ts) {
+            (None, None) => return code.to_string(),
+            (Some(a), Some(b)) if a.path == b.path => return code.to_string(),
+            _ => {}
+        }
+        let (from, to) = (&flat_optional(from.strip_quals()), &flat_optional(to.strip_quals()));
+        let from_arms: Vec<Ty> = from.value_arms().into_iter().cloned().collect();
+        let to_arms: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
+        if from_arms.len() != to_arms.len() || from_arms.len() < 2 {
+            return code.to_string();
+        }
+        // The IR's type of a value read through a narrowing or an arm payload
+        // may name the positional union where the value is the sealed one, or
+        // the reverse: the value is taken as it is when it already is the
+        // target (tested as `Any?`, so Kotlin allows every test).
+        let target = self.ty(to);
+        let whole = self.union_star(to);
+        let mut cases = Vec::new();
+        if from.strip_quals().has_none_arm() || to.strip_quals().has_none_arm() {
+            cases.push("null -> null".to_string());
+        }
+        cases.push(format!("is {whole} -> it"));
+        // The two spell one union arm for arm when every arm renders alike in
+        // order and no tag says otherwise (`View Str | Owned Str` and the
+        // positional `Str in ?l | Str` it erased to): then position is the map.
+        let aligned = (0..from_arms.len()).all(|i| {
+            let (a, b) = (&from_arms[i], &to_arms[i]);
+            self.ty(a) == self.ty(b) && (arm_tag(a).is_none() || arm_tag(b).is_none() || arm_tag(a) == arm_tag(b))
+        });
+        for (i, a) in from_arms.iter().enumerate() {
+            // The arm of the same type, else of the same tag, else the aligned one;
+            // never by position alone.
+            let Some(j) = to_arms
+                .iter()
+                .position(|b| b == a)
+                // The same value under other roots (`Str in ?l` and `Str in ?root`): a projection stays one.
+                .or_else(|| to_arms.iter().position(|b| b.is_proj() == a.is_proj() && b.strip_top_proj() == a.strip_top_proj()))
+                .or_else(|| {
+                    let tag = arm_tag(a)?;
+                    to_arms.iter().position(|b| arm_tag(b) == Some(tag))
+                })
+                .or_else(|| aligned.then_some(i))
+            else {
+                self.error(messages::kt_ir_unrenderable_type(to));
+                return code.to_string();
+            };
+            let pat = self.arm_star(from, i);
+            let Some((ctor, _)) = self.union_arm(to, j) else {
+                self.error(messages::kt_ir_unrenderable_type(to));
+                return code.to_string();
+            };
+            let at = self.ty(a);
+            cases.push(format!("is {pat} -> {ctor}(it.value as {at})"));
+        }
+        cases.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
+        format!("((({code}) as Any?).let {{ when (it) {{ {} }} }} as {target})", cases.join("; "))
+    }
+}

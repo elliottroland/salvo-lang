@@ -537,9 +537,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,
   Data-and-Types,Effects-and-Handlers}.md` snippets about `Ok (Ok …)` (N9d rewrote Generics-and-Aliases and Qualifiers); LANGUAGE_SPEC.md
   and BACKEND_SPEC.*.md examples naming `Ok Int | Err Int`.
-- **Kotlin `platform/host_values.sv`** (`the_boundary_passes_what_the_host_returns`, `a_bad_platform_fn_result_traps`,
-  `a_bad_hosted_reply_traps`): kotlinc rejects the generated `val o: NotFound = o__7_` (`initializer type mismatch: expected NotFound, actual
-  String`). Reproduced at HEAD `5143359f6` in a clean checkout, so it predates N9c; owner unassigned (N14a/N14b).
 - **A leftover git worktree** `target/wt-n9c-base` (a clean HEAD checkout, built once to test the Kotlin failure above) could not be removed
   by the agent (`git worktree remove` is blocked): `git worktree remove target/wt-n9c-base` and `git worktree prune`.
 

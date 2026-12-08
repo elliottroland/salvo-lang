@@ -71,9 +71,9 @@ fun shout(g: Greeting): String = if (g.loud) g.text.uppercase() + "!" else g.tex
 
 fun make(text: String): Greeting = Greeting(text = text, loud = true)
 
-fun parse(s: String): Union2<Int, String> {
-    val n = s.toIntOrNull() ?: return Union2.U2("not a number: $s")
-    return Union2.U1(n)
+fun parse(s: String): salvo.std.core.result.Result<Int, String> {
+    val n = s.toIntOrNull() ?: return Parse.err("not a number: $s")
+    return Parse.ok(n)
 }
 
 fun describeAttrs(attrs: List<Attr>): String =

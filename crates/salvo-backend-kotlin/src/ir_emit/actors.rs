@@ -47,6 +47,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             Ty::Union(_) | Ty::Inst { .. } => {
+                if let Some(c) = self.sealed_codec(ty) {
+                    return c;
+                }
                 let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
                 let inner = match arms.len() {
                     0 => "salvo.UnitCodec".to_string(),
@@ -102,7 +105,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn struct_codec_name(&self, key: &str) -> String {
         let plain = salvo_core::typekey::plain(key).replace('.', "_");
         match self.s.symbols.key_modules.get(key) {
-            Some(m) if **m != self.module.path => format!("{}.__Codec_{plain}_", kotlin_package(m)),
+            Some(m) if **m != self.module.path || self.qualify => format!("{}.__Codec_{plain}_", kotlin_package(m)),
             _ => format!("__Codec_{plain}_"),
         }
     }

@@ -33,6 +33,10 @@ pub struct IrUnion {
     pub name: String,
     pub args: Vec<Ty>,
     pub arms: Vec<IrArm>,
+    /// The declaration's type parameters, and each arm's payload over them
+    /// (erased): what a backend that declares one type per union needs.
+    pub params: Vec<String>,
+    pub decl_payloads: Vec<Ty>,
     /// An arm's payload names the union itself.
     pub recursive: bool,
     /// The instance stays a positional `UnionN` on Rust (it reaches `Mut`, a
@@ -171,7 +175,18 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
         return view;
     }
     match ty {
-        Ty::Subset { ceiling, .. } if !ceiling.info.arms.iter().all(|a| a.transparent) => {
+        // An optional named union keeps its payload's instance over the
+        // flat view (`Shape?` is `Circle Int | Sq Int | None`), for a backend
+        // that renders it as the union's type made nullable.
+        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match ceiling.args.first().map(|a| quiet(|| super::build::erased::erase(a))) {
+            Some(Ty::Inst { key, args, view: inner })
+                if !key.is_empty() && view.value_arms().len() == inner.value_arms().len() && view.has_none_arm() && !inner.has_none_arm() =>
+            {
+                Ty::inst(key, args, view)
+            }
+            _ => view,
+        },
+        Ty::Subset { ceiling, .. } => {
             let args = quiet(|| ceiling.args.iter().map(super::build::erased::erase).collect());
             Ty::inst(ceiling.key.clone(), args, view)
         }
@@ -180,6 +195,18 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
             Ty::inst("", members, view)
         }
         _ => view,
+    }
+}
+
+/// [ir-union-instance] The IR type `ty | None` for an IR type `ty`: flat, as
+/// every optional is, and still naming `ty`'s instance when `ty` is a named
+/// union (as `instance` does for a written `Shape?`).
+pub fn optional_of(ty: &Ty) -> Ty {
+    match ty {
+        // The view is what the optional of the positional union is, so a
+        // backend that expands instances sees what it saw before.
+        Ty::Inst { key, args, view } if !key.is_empty() && !ty.has_none_arm() => Ty::inst(key.clone(), args.clone(), Ty::union_of(vec![(**view).clone(), Ty::none()])),
+        _ => Ty::union_of(vec![ty.clone(), Ty::none()]),
     }
 }
 
@@ -239,7 +266,7 @@ fn note_named(ceiling: &Ceiling) {
         }
         let i = c.unions.len();
         c.index.insert(ceiling.clone(), i);
-        c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), recursive: false, positional_only: false, borrowed: false });
+        c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), params: Vec::new(), decl_payloads: Vec::new(), recursive: false, positional_only: false, borrowed: false });
         if let Some(&p) = c.parents.last() {
             c.edges.push((p, i));
         }
@@ -261,6 +288,9 @@ fn note_named(ceiling: &Ceiling) {
             IrArm { tag: a.tag.clone(), unit: a.payload.is_none_ty() || payload.strip_quals().is_none_ty(), payload, marked: a.marked }
         })
         .collect();
+    let params = ceiling.info.params.clone();
+    let vars: Vec<Ty> = params.iter().map(|p| Ty::Var(p.clone())).collect();
+    let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect();
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
     let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
     let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));
@@ -275,6 +305,8 @@ fn note_named(ceiling: &Ceiling) {
             u.name = name;
             u.args = args;
             u.arms = arms;
+            u.params = params;
+            u.decl_payloads = decl_payloads;
             u.recursive = recursive;
             u.borrowed = lent_arm && !is_option;
         }

@@ -4,6 +4,7 @@
 # pattern uses. Both the gate and this list are deleted with the legacy variant (N17b).
 crates/salvo-backend-kotlin/src/ir_emit/actors.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-kotlin/src/ir_emit/mod.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-kotlin/src/ir_emit/sealed.rs :: * :: an emitter reads IR types: the optional of a union instance can be a positional union of the instance and `None`, read as that instance made nullable [kt-union-class]
 crates/salvo-backend-rust/src/ir_emit/body.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/bundle.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/decls.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables

@@ -154,7 +154,7 @@ fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
         r.at = r.at + 1
         if line == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
-            //~ emits: salvo.Union2.U1<salvo.Union2<String, String>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(bad))
+            //~ emits: salvo.Union2.U1<salvo.std.core.result.Result<String, String>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(bad))
             return emitted(bad)
         }
         // The element is a borrow [copy-opt-in]; wrapping it in a result

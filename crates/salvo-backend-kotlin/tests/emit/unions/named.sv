@@ -5,10 +5,10 @@
 //--- a_when_over_a_subset_ends_in_a_throw
 type Number = Int | Long | Double
 
-//~ emits: fun read(x: salvo.Union3<Int, Long, Double>): String {
+//~ emits: fun read(x: Number): String {
 fn read(x: Int | Long) -> Str {
-    //~ emits: (x is salvo.Union3.U1<*, *, *>) -> {
-    //~ emits: (x is salvo.Union3.U2<*, *, *>) -> {
+    //~ emits: (x is Number.Int) -> {
+    //~ emits: (x is Number.Long) -> {
     //~ emits: else -> {
     //~ emits: throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:
     return when x {
@@ -47,7 +47,7 @@ fn main() -> None {
 type Number = Int | Long | Double
 
 fn one(n: Number) -> Int {
-    //~ emits: val n__1_: Int = ((n as salvo.Union3.U1<*, *, *>).value as Int)
+    //~ emits: val n__1_: Int = ((n as Number.Int).value as Int)
     //~ emits: return (n__1_ + 1)
     if n is Int {
         return n + 1

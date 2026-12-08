@@ -111,7 +111,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = format!("\n// Factories for the host: one per arm of the union [platform-factory].\nobject {object} {{\n");
         let mut seen: Vec<String> = Vec::new();
         for set in sets {
-            self.s.union_sizes.insert(set.arity);
+            if self.sealed(&set.union).is_none() {
+                self.s.union_sizes.insert(set.arity);
+            }
             let ret = self.ty(&set.union);
             for name in &set.dropped {
                 out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `salvo.Union{}.Uk(…)`\n", kt_ident(name), set.arity));
@@ -122,7 +124,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 seen.push(f.name.clone());
                 let param = self.ty(&f.param);
-                let build = format!("salvo.Union{}.U{}(value)", set.arity, f.arm + 1);
+                let build = match self.sealed(&set.union) {
+                    Some(n) => format!("{}(value)", n.ctor(f.arm)),
+                    None => format!("salvo.Union{}.U{}(value)", set.arity, f.arm + 1),
+                };
                 match &f.check {
                     Some(check) => {
                         let what = format!("`{object}.{}`'s argument", kt_ident(&f.name));

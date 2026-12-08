@@ -16,7 +16,7 @@ fn y_of(b: Bool) [] -> Answer {
 fn main() [] -> None {
     let y = y_of(true)
     let _x: Swapped = y
-    //~ emits: val _x: salvo.Union2<String, Int> = y.let { when (it) { is salvo.Union2.U1<*, *> -> salvo.Union2.U2<String, Int>(it.value as Int); is salvo.Union2.U2<*, *> -> salvo.Union2.U1<String, Int>(it.value as String); else -> throw IllegalStateException("salvo: unreachable union arm") } }
+    //~ emits: val _x: Swapped = y.let { when (it) { is Answer.Yes -> Swapped.Yes(it.value as Int); is Answer.Other -> Swapped.Other(it.value as String); else -> throw IllegalStateException("salvo: unreachable union arm") } }
 }
 
 //--- a_narrowed_claim_enters_its_own_arm
@@ -28,6 +28,6 @@ fn main() [] -> None {
     let s = "abc"
     if s is NonEmpty {
         let _u: Text = Full s
-        //~ emits: val _u: salvo.Union2<String, String> = salvo.Union2.U1<String, String>(s)
+        //~ emits: val _u: Text = Text.Full(s)
     }
 }

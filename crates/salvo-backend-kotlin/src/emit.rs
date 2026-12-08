@@ -249,7 +249,7 @@ pub fn host_package(module: &ModulePath) -> String {
 }
 
 /// Kotlin reserved words that need backtick-escaping as identifiers.
-const KOTLIN_KEYWORDS: &[&str] = &[
+pub(crate) const KOTLIN_KEYWORDS: &[&str] = &[
     "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in",
     "interface", "is", "null", "object", "package", "return", "super", "this", "throw", "true",
     "try", "typealias", "typeof", "val", "var", "when", "while",

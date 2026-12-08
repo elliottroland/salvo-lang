@@ -5,10 +5,16 @@
 package salvo.std.stream
 
 
+sealed interface StreamError {
+    val value: Any?
+    data class InvalidUtf8(override val value: salvo.std.stream.InvalidUtf8) : StreamError
+    data class StreamFailed(override val value: salvo.std.stream.StreamFailed) : StreamError
+}
+
 // Factories for the host: one per arm of the union [platform-factory].
 object StreamErrors {
-    fun invalidUtf8(value: InvalidUtf8): salvo.Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U1(value)
-    fun streamFailed(value: StreamFailed): salvo.Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U2(value)
+    fun invalidUtf8(value: InvalidUtf8): StreamError = StreamError.InvalidUtf8(value)
+    fun streamFailed(value: StreamFailed): StreamError = StreamError.StreamFailed(value)
 }
 
 data class InvalidUtf8(

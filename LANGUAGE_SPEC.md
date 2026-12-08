@@ -20708,7 +20708,10 @@ replaced the working document TESTING.md).
   union's table is its members in canonical order. The tables are collected as
   `erase` lowers the checker's types (`ir::unions`), so they cover every type
   that reaches the IR. `MakeUnion` names its arm by instance and tag when its
-  union is a named one whose runtime arms are its ceiling's. The dump prints
+  union is a named one whose runtime arms are its ceiling's. Each table also
+  holds the declaration's type parameters and every arm's payload over them
+  (`params`, `decl_payloads`), for a backend that declares one type per union
+  (the Kotlin backend's sealed interfaces, BACKEND_SPEC.kotlin.md). The dump prints
   the tables after the modules (`union Name<args> [recursive] [positional-only]
   [borrowed]`, then `position tag payload`, a `?` before a marked tag, `()` for
   a unit payload; `free A | B`). A recursive union is refused where it is used
@@ -20719,7 +20722,10 @@ replaced the working document TESTING.md).
   erased to (`view`); a free union is an `Inst` with an empty key whose
   arguments are its members. A subset shares its ceiling's instance, so
   `f(n: Number)` and `g(n: Int | Long | Double | Float)` take one type. An
-  `Option` and a one-arm subset (which is its payload) stay what they were.
+  `Option` and a one-arm subset (which is its payload) stay what they were,
+  except that the optional of a named union (`Shape?`, or the slot of a loop's
+  value, `ir::unions::optional_of`) is that union's `Inst` over the optional's
+  own view, so a backend that spells the union by name spells `Shape?`.
   Equality, hashing and printing are the view's, so every reader that sees
   the positional union sees it unchanged; `Ty::same_instance` also reads the
   instance. A backend that does not read instances expands them
