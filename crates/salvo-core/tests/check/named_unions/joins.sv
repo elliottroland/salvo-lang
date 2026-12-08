@@ -186,3 +186,29 @@ fn pick(xs: List<Str>, c: Bool) -> Int {
     }
     return 1
 }
+
+//--- two_tags_over_one_payload_join_only_in_a_union_holding_both
+// [union-join] Tags of two unions over the same payload type, with no type written for the
+// value: no union holds both, and the join asks for one.
+type Count = Num Int | Many Int
+type Other = Num Int | Few Int
+
+fn pick(c: Bool) [] -> Int {
+    //~ error[union-join:none]
+    let _x = if c { Many 1 } else { Few 1 }
+    let w = if c { Count.Num 1 } else { Count.Many 2 }
+    let _z: Count = w
+    return 1
+}
+
+//--- values_of_two_unions_join_only_in_a_union_holding_both
+// [union-join] Values of two declared unions, with no type written for the value: the join is
+// an error naming them, not a merge of the arms that only look alike.
+type Count = Num Int | Many Int
+type Other = Num Int | Few Int
+
+fn pick(c: Bool, a: Count, b: Other) [] -> Int {
+    //~ error[union-join:none]
+    let _y = if c { a } else { b }
+    return 1
+}

@@ -164,6 +164,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A join no union holds is an error, with no type written for it (NAMED_UNIONS_BUILD.md package N14e, slice C; [union-join])
+
+- **User decision (thirty-second batch (3)).** A join with no expected type whose arms no named union holds is an error asking for
+  an annotation (`if c { Count.Num 1 } else { Other.Num 1 }`: "no union holds `Count | Other`").
+- **What was built.** `union-join:none` (the existing id) for values of two declared unions with no type written for the value
+  (`join_across_ceilings`, naming the unions: `Count`, `Other`, or `Count.Num | Count.Many` for a proper subset). And a
+  pre-existing gap closed: `join_in_ceiling` took two arms over one payload type (`Many Int`, `Few Int`) for a tag over two
+  payloads and kept the structural union, so `if c { Many 1 } else { Few 1 }` of two unions was accepted with no union holding
+  it; with no type written for the value it is now looked for (and refused). Under an expected type the old exemption stays, so a
+  join beside a one-arm subset reports `type-union:no-whole` alone.
+- **Not built:** the decision's own example. A tag application is typed as its tag, whichever union qualifies it, so `Count.Num
+  1` and `Other.Num 1` are the same `Num Int` and join; making it an error is a type-representation change (ROADMAP 0ct, a
+  DECISION for the user).
+- **Tests.** Check data `named_unions/joins.sv` `two_tags_over_one_payload_join_only_in_a_union_holding_both`,
+  `values_of_two_unions_join_only_in_a_union_holding_both`.
+
 ### 2026-12-31 — A namespaced union is an error on Kotlin (NAMED_UNIONS_BUILD.md package N14e, slice B; [kt-union-namespaced])
 
 - **User decision (thirty-second batch (2)).** A union declared inside a namespace, or named like one (`type Json = Json.Num | …`

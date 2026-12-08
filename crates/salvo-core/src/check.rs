@@ -30376,6 +30376,16 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// branches is `merge_fallthrough`'s. The join reads no expected type:
     /// [`Self::join_branches`] lifts an `if`'s or a `when`'s branches into one first.
     fn join_union(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
+        // [union-join] Subsets of two declared unions with no type written for the value: no
+        // union holds both (`Count.Num 1` and `Other.Num 1`), so the join asks for one rather
+        // than merging arms that only look alike.
+        if let Some(text) = self.join_across_ceilings(&arms) {
+            let at = tails.first().map(|t| t.span).unwrap_or_default();
+            if at.is_written() && !self.judging_annotation {
+                self.error(at, messages::union_join_none(&text));
+            }
+            return Ty::Unknown;
+        }
         // [union-join] Values under one tag join as that tag over their payloads' join, as the
         // values without the tag would (`Good NonEmpty List<Int>` and `Good List<Int>`).
         let mut merged: Vec<Ty> = Vec::new();
@@ -30457,6 +30467,45 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(expected)
     }
 
+    /// [union-join] The text of a join's values when they are subsets of two or more declared
+    /// unions and no union is written for the value: `Count.Num`, `Other.Num`.
+    fn join_across_ceilings(&self, arms: &[Ty]) -> Option<String> {
+        if self.value_expected.is_some() {
+            return None;
+        }
+        let sets: Vec<&Ty> = arms.iter().map(Ty::strip_quals).filter(|a| !matches!(a, Ty::Never)).collect();
+        let mut keys: Vec<&str> = Vec::new();
+        for a in &sets {
+            if let Ty::Subset { ceiling, .. } = a {
+                if ceiling.info.arms.iter().any(|x| x.transparent) {
+                    return None;
+                }
+                if !keys.contains(&ceiling.key.as_str()) {
+                    keys.push(&ceiling.key);
+                }
+            }
+        }
+        if keys.len() < 2 {
+            return None;
+        }
+        let text = sets
+            .iter()
+            .map(|a| match a {
+                Ty::Subset { ceiling, arms, .. } => {
+                    let name = crate::typekey::plain(&ceiling.key);
+                    if arms.len() == ceiling.info.arms.len() {
+                        name.to_string()
+                    } else {
+                        arms.iter().map(|i| format!("{name}.{}", ceiling.info.arms[i].tag)).collect::<Vec<_>>().join(" | ")
+                    }
+                }
+                other => other.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("`, `");
+        Some(text)
+    }
+
     /// [union-join] The join of values that no union holds yet takes the one
     /// declared union in scope that holds their types, as that union's subset
     /// (`1` and `1L` join to `Int | Long` of `Number`); the expected type's
@@ -30484,8 +30533,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
         // told where the value is converted (`type-union:tag-payload-conflict`, the one-arm unwrap).
+        // Two tags over one payload type are no such conflict, so with no type written for the
+        // value they are looked for in a union as any arms are (`Many 1` and `Few 1`).
         let tags: Vec<&Ty> = arms.iter().map(Ty::untag).collect();
-        if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
+        let shared = tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t));
+        if arms.iter().any(|a| matches!(a, Ty::Tagged { .. }) && arms.contains(a.untag())) || (shared && self.value_expected.is_some()) {
             return joined;
         }
         let tag_of = |a: &Ty| if let Ty::Tagged { tag, .. } = a { Some(tag.clone()) } else { None };

@@ -1322,7 +1322,12 @@ Conventions:
   Long` of `Number`. The type written for the value (`let x: Number = …`, a returned
   value's) decides among several; with no such type **several** are
   `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
-  (`join_in_ceiling`). Subsets of one ceiling merge into one subset as before
+  (`join_in_ceiling`). With no type written for the value (user decision 2026-12,
+  NAMED_UNIONS.md thirty-second batch (3), N14e), values of two declared unions are
+  `union-join:none` naming them (`Count`, `Other`; `join_across_ceilings`), and two tags
+  over one payload type are looked for like any arms (`Many 1` and `Few 1` of two unions:
+  none holds both). A tag application is its tag's type whichever union it is written with,
+  so `Count.Num 1` and `Other.Num 1` are one type and join (ROADMAP 0ct). Subsets of one ceiling merge into one subset as before
   (`Ty::union_of`). A join with `None` is `Option` of the join of the rest [option-arms]
   (`1`, `1L` and `None` are `(Number.Int | Long)?`). Kept as the structural union they
   are: a type written for the value that holds every arm and has no ceiling, a `Mut`, a

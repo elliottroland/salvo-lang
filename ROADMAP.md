@@ -476,6 +476,15 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   type, so `is Bool` is the tag when the subject's union declares it. Recommendation: (b), since the subject's union is in view and
   the type test there means the same arms anyway when no tag shadows it.
 
+- **DECISION: a qualified tag application is not its union's** (left by N14e). The thirty-second batch (3) makes
+  `if c { Count.Num 1 } else { Other.Num 1 }` an error ("no union holds `Count | Other`"), but a tag application is typed as
+  its tag (`Num Int`), whichever union names it, so the two branches are one type and the join is accepted (as `Num Int`, which
+  either union takes). Built: values typed as the two unions (`if c { a } else { b }` for `a: Count`, `b: Other`) and two
+  tags of two unions over one payload (`Many 1`, `Few 1`) are `union-join:none`. Making the example an error needs `Count.Num
+  1` to be typed as `Count`'s one-arm subset (a type-representation change: every qualified application, and what a bare
+  `Num 1` is when one union is in scope). Options: (a) type a qualified application as its union's subset, a bare one as the
+  tag; (b) leave a tag application a tag. Recommendation: (a), since `Union.Tag` is written exactly to say which union.
+
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
 - **A named union in a Rust host position** is refused, `rs-platform-factory:named-like-type` (its factories would be named like the
