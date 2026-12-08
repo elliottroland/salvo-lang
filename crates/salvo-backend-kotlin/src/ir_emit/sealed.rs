@@ -282,8 +282,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-bridge] `code`, of type `from`, where a `to` is expected that
     /// Kotlin spells another way: a sealed union and the positional union of
     /// the same arms (the IR calls them one type, since their arms are), or
-    /// two sealed unions. Arm by arm, by position; `code` when no bridge is
-    /// needed.
+    /// two sealed unions. Arm by arm, each pairing proved by tag, by a type
+    /// only one arm on each side has, or by position where every arm's Kotlin
+    /// type tells it apart; anything else is a codegen error. `code` when no
+    /// bridge is needed.
     pub(super) fn bridge(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
         let (fs, ts) = (self.sealed(from), self.sealed(to));
         match (&fs, &ts) {
@@ -291,49 +293,63 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             (Some(a), Some(b)) if a.path == b.path => return code.to_string(),
             _ => {}
         }
+        // `None` into an optional union is Kotlin's `null` on either side; a
+        // `Never` (a branch that throws or returns) has no value to convert.
+        if matches!(from.strip_quals(), Ty::Never) || (from.strip_quals().is_none_ty() && to.strip_quals().has_none_arm()) {
+            return code.to_string();
+        }
         let (from, to) = (&flat_optional(from.strip_quals()), &flat_optional(to.strip_quals()));
         let from_arms: Vec<Ty> = from.value_arms().into_iter().cloned().collect();
         let to_arms: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
-        if from_arms.len() != to_arms.len() || from_arms.len() < 2 {
+        // A side that is no union class at all (a bare payload, an `Int?`) has
+        // no arm to match: the value is neither passed nor guessed at.
+        let wrapper = |sealed: bool, arms: &[Ty]| sealed || arms.len() >= 2;
+        if !wrapper(fs.is_some(), &from_arms) || !wrapper(ts.is_some(), &to_arms) {
+            self.error(messages::kt_ir_unrenderable_type(to));
             return code.to_string();
         }
         // The IR's type of a value read through a narrowing or an arm payload
-        // may name the positional union where the value is the sealed one, or
-        // the reverse: the value is taken as it is when it already is the
-        // target (tested as `Any?`, so Kotlin allows every test).
+        // may name the positional union where the value is the sealed one: the
+        // value is taken as it is when it already is the sealed target (tested
+        // as `Any?`, so Kotlin allows every test). A positional target is never
+        // taken so, since a positional value says nothing of its arms' order.
         let target = self.ty(to);
-        let whole = self.union_star(to);
         let mut cases = Vec::new();
-        if from.strip_quals().has_none_arm() || to.strip_quals().has_none_arm() {
+        if from.has_none_arm() || to.has_none_arm() {
             cases.push("null -> null".to_string());
         }
-        cases.push(format!("is {whole} -> it"));
-        // The two spell one union arm for arm when every arm renders alike in
-        // order and no tag says otherwise (`View Str | Owned Str` and the
-        // positional `Str in ?l | Str` it erased to): then position is the map.
-        let aligned = (0..from_arms.len()).all(|i| {
-            let (a, b) = (&from_arms[i], &to_arms[i]);
-            self.ty(a) == self.ty(b) && (arm_tag(a).is_none() || arm_tag(b).is_none() || arm_tag(a) == arm_tag(b))
-        });
+        if ts.is_some() {
+            let whole = self.union_star(to);
+            cases.push(format!("is {whole} -> it"));
+        }
+        let keys = |me: &mut Self, n: Option<&NamedUnion>, arms: &[Ty]| -> Option<Vec<BridgeArm>> {
+            // A sealed side's tags follow its view's arms; any other count
+            // would align a tag with the wrong arm.
+            if n.is_some_and(|n| n.tags.len() != arms.len()) {
+                return None;
+            }
+            Some(
+                arms.iter()
+                    .enumerate()
+                    .map(|(i, a)| BridgeArm {
+                        ty: a.clone(),
+                        tag: match n {
+                            Some(n) => Some(n.tags[i].clone()),
+                            None => arm_tag(a).map(class_name),
+                        },
+                        kt: me.ty(a),
+                    })
+                    .collect(),
+            )
+        };
+        let (fk, tk) = (keys(self, fs.as_ref(), &from_arms), keys(self, ts.as_ref(), &to_arms));
+        let Some(map) = fk.zip(tk).and_then(|(fk, tk)| pair_arms(&fk, &tk)) else {
+            self.error(messages::kt_ir_unrenderable_type(to));
+            return code.to_string();
+        };
         for (i, a) in from_arms.iter().enumerate() {
-            // The arm of the same type, else of the same tag, else the aligned one;
-            // never by position alone.
-            let Some(j) = to_arms
-                .iter()
-                .position(|b| b == a)
-                // The same value under other roots (`Str in ?l` and `Str in ?root`): a projection stays one.
-                .or_else(|| to_arms.iter().position(|b| b.is_proj() == a.is_proj() && b.strip_top_proj() == a.strip_top_proj()))
-                .or_else(|| {
-                    let tag = arm_tag(a)?;
-                    to_arms.iter().position(|b| arm_tag(b) == Some(tag))
-                })
-                .or_else(|| aligned.then_some(i))
-            else {
-                self.error(messages::kt_ir_unrenderable_type(to));
-                return code.to_string();
-            };
             let pat = self.arm_star(from, i);
-            let Some((ctor, _)) = self.union_arm(to, j) else {
+            let Some((ctor, _)) = self.union_arm(to, map[i]) else {
                 self.error(messages::kt_ir_unrenderable_type(to));
                 return code.to_string();
             };
@@ -342,5 +358,154 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         cases.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
         format!("((({code}) as Any?).let {{ when (it) {{ {} }} }} as {target})", cases.join("; "))
+    }
+}
+
+/// One union arm as `bridge` pairs it: its IR type, the tag its side knows
+/// (every declared tag on a sealed side, a kept tag on a positional one), and
+/// its Kotlin type.
+#[derive(Clone, Debug)]
+struct BridgeArm {
+    ty: Ty,
+    tag: Option<String>,
+    kt: String,
+}
+
+/// [kt-union-bridge] Which arm of `to` each arm of `from` is, or `None` when
+/// some arm's partner cannot be proved: never by position alone, never by a
+/// match another arm shares, and never two arms into one.
+fn pair_arms(from: &[BridgeArm], to: &[BridgeArm]) -> Option<Vec<usize>> {
+    // Two arms of one side under one tag tell nothing apart by tag.
+    let unique = |v: &[BridgeArm], t: &str| v.iter().filter(|x| x.tag.as_deref() == Some(t)).count() == 1;
+    // The tags of `from[i]` and `to[j]` do not contradict each other.
+    let agree = |i: usize, j: usize| match (&from[i].tag, &to[j].tag) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    };
+    // The one arm of `to` that `same` accepts for `from[i]`, when `from[i]` is
+    // also the one arm of `from` it accepts for that `to` arm.
+    let sole = |i: usize, same: &dyn Fn(&Ty, &Ty) -> bool| -> Option<usize> {
+        let mut hits = (0..to.len()).filter(|&j| same(&from[i].ty, &to[j].ty));
+        let j = hits.next()?;
+        let twin = hits.next().is_some() || from.iter().filter(|o| same(&o.ty, &to[j].ty)).count() != 1;
+        (!twin && agree(i, j)).then_some(j)
+    };
+    let same_ty = |x: &Ty, y: &Ty| x == y;
+    // The same value under other roots (`Str in ?l` and `Str in ?root`): a projection stays one.
+    let same_proj = |x: &Ty, y: &Ty| x.is_proj() == y.is_proj() && x.strip_top_proj() == y.strip_top_proj();
+    // Position decides only where the Kotlin spelling identifies it: the arms
+    // render pairwise distinct on each side and alike in order.
+    let distinct = |v: &[BridgeArm]| v.iter().enumerate().all(|(i, a)| v[i + 1..].iter().all(|b| a.kt != b.kt));
+    let aligned = from.len() == to.len() && distinct(from) && distinct(to) && (0..from.len()).all(|i| from[i].kt == to[i].kt && agree(i, i));
+    let mut map = Vec::with_capacity(from.len());
+    for i in 0..from.len() {
+        let by_tag = from[i]
+            .tag
+            .as_deref()
+            .filter(|t| unique(from, t) && unique(to, t))
+            .and_then(|t| to.iter().position(|x| x.tag.as_deref() == Some(t)));
+        let j = match by_tag {
+            // One tag on two payloads is two arms, not a pairing.
+            Some(j) if from[i].kt != to[j].kt => return None,
+            Some(j) => j,
+            None => sole(i, &same_ty).or_else(|| sole(i, &same_proj)).or_else(|| aligned.then_some(i))?,
+        };
+        map.push(j);
+    }
+    // Two arms sent to one arm would lose which one the value was.
+    let mut seen = vec![false; to.len()];
+    for &j in &map {
+        if std::mem::replace(&mut seen[j], true) {
+            return None;
+        }
+    }
+    Some(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pair_arms, BridgeArm};
+    use salvo_core::types::{Qual, Ty};
+
+    fn arm(ty: Ty, tag: Option<&str>) -> BridgeArm {
+        let kt = match ty.strip_quals() {
+            Ty::Named { name, .. } if name == "Str" => "String".to_string(),
+            Ty::Named { name, .. } => name.clone(),
+            other => format!("{other}"),
+        };
+        BridgeArm { ty, tag: tag.map(str::to_string), kt }
+    }
+
+    fn str_in(root: &str) -> Ty {
+        Ty::Qualified {
+            quals: vec![Qual { name: "proj".into(), args: vec![], links: vec![Ty::Link(vec![Ty::RootSlot(root.into())])], effect: false }],
+            base: Box::new(Ty::named("Str")),
+        }
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn tags_pair_arms_of_one_payload_in_any_order() {
+        let from = [arm(Ty::named("Str"), Some("View")), arm(Ty::named("Str"), Some("Owned"))];
+        let to = [arm(Ty::named("Str"), Some("Owned")), arm(Ty::named("Str"), Some("View"))];
+        assert_eq!(pair_arms(&from, &to), Some(vec![1, 0]));
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn untagged_arms_of_one_payload_are_refused() {
+        let from = [arm(Ty::named("Str"), Some("View")), arm(Ty::named("Str"), Some("Owned"))];
+        let to = [arm(Ty::named("Str"), None), arm(Ty::named("Str"), None)];
+        assert_eq!(pair_arms(&from, &to), None);
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn two_projections_of_one_payload_are_refused() {
+        let from = [arm(str_in("a"), None), arm(str_in("b"), None)];
+        let to = [arm(str_in("c"), None), arm(str_in("d"), None)];
+        assert_eq!(pair_arms(&from, &to), None);
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn one_projection_pairs_under_another_root() {
+        let from = [arm(str_in("a"), None), arm(Ty::named("Int"), None)];
+        let to = [arm(Ty::named("Int"), None), arm(str_in("c"), None)];
+        assert_eq!(pair_arms(&from, &to), Some(vec![1, 0]));
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn a_tag_over_another_payload_is_refused() {
+        let from = [arm(Ty::named("Int"), Some("Ok")), arm(Ty::named("Str"), Some("Err"))];
+        let to = [arm(Ty::named("Str"), Some("Ok")), arm(Ty::named("Str"), Some("Err"))];
+        assert_eq!(pair_arms(&from, &to), None);
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn two_arms_into_one_are_refused() {
+        let from = [arm(Ty::named("Int"), Some("A")), arm(Ty::named("Int"), Some("B"))];
+        let to = [arm(Ty::named("Int"), Some("A")), arm(Ty::named("Str"), Some("C"))];
+        // `B` has no partner by tag, and `Int` is two arms of `from`.
+        assert_eq!(pair_arms(&from, &to), None);
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn a_subset_pairs_into_its_ceiling_and_a_wider_union_does_not() {
+        let small = [arm(Ty::named("Int"), Some("Good")), arm(Ty::named("Str"), Some("Bad"))];
+        let wide = [arm(Ty::named("Int"), Some("Good")), arm(Ty::named("Str"), Some("Bad")), arm(Ty::named("Bool"), Some("Unsure"))];
+        assert_eq!(pair_arms(&small, &wide), Some(vec![0, 1]));
+        assert_eq!(pair_arms(&wide, &small), None);
+    }
+
+    // [kt-union-bridge]
+    #[test]
+    fn distinct_renders_pair_by_position() {
+        let from = [arm(Ty::named("Int"), None), arm(Ty::named("Long"), None)];
+        let to = [arm(Ty::named("Int"), None), arm(Ty::named("Long"), None)];
+        assert_eq!(pair_arms(&from, &to), Some(vec![0, 1]));
     }
 }

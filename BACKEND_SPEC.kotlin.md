@@ -500,10 +500,20 @@ Conventions:
     union to a slot of the positional union of the same arms (the IR calls
     them one type) — a `let`, a `return`, a call argument — it is converted
     arm by arm (`x.let { when (it) { is Shape.Circle -> salvo.Union2.U1(it.value
-    as Circle); … } }`). Each arm goes to the target's arm of the same type, else of
-    the same tag, else (when every arm renders alike in order and no tag
-    disagrees: `View Str | Owned Str` and the `Str in ?l | Str` it erased to)
-    the one at its position; any other arm is a codegen error.
+    as Circle); … } }`). Each pairing must be proved: by tag where both sides
+    know the arm's tag (a sealed side knows every declared tag; a positional
+    side the tags it kept), the tag is unique on each side and both arms are
+    one Kotlin type (one tag over two payloads is an error); else by a type
+    (or a projection under other roots) that exactly one arm on each side has;
+    else by position, only when every arm's Kotlin type is distinct on each
+    side and alike in order. An arm with no such partner, two arms sent to one,
+    or a side that is no union class (a bare payload, `Int?`) is a codegen
+    error, never a guess: `View Str | Owned Str` renders both arms as `String`,
+    so neither position nor the first arm of that payload decides. `None` into
+    an optional union and a `Never` pass as they are, and a value that already
+    is the sealed target is taken as it is (`is Shape -> it`); a positional
+    target is never taken so, since a positional value says nothing of its
+    arms' order.
   * **Wire** [kt-wire]: one codec class per sealed declaration,
     `salvo.unions.<pkg>_<Name>Codec` in `unions/<pkg>_<Name>Codec.kt`, the
     arm's declared index then its payload; generic declarations take their
