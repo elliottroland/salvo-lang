@@ -5845,7 +5845,11 @@ Conventions:
   `!eq(a, b)`, resolved exactly as ordering resolves `cmp` [op-order], with
   every bullet there applying (user decisions 2026-09-21; the call it names
   since B3.3c, R10 D1, D3, D5, D6). Equality is therefore **opt-in** for a
-  type of your own [col-equality].
+  type of your own [col-equality]. **A proper subset beside its ceiling's union lifts into
+  it** (user decision 2026-12, thirty-second batch (4), N14e): `s == u` for `s:
+  Score.Good`, `u: Score` is `eq(Score, Score)`, `s` wrapped into its arm first (and so is
+  a comparison of two different subsets of one union, both lifted;
+  `check_comparison_operands`).
   * **Basic types and `Str` have std's intrinsic `eq`** (`Double` and `Float`
     included, IEEE: `NaN` equals nothing). At a basic type the backends
     write the host's `==`; `Str`'s is the intrinsic each backend renders as
@@ -5883,7 +5887,11 @@ Conventions:
   and nothing else. There is no truthiness — no rule could turn an `Int`,
   a `Str` or a possibly-absent `Bool?` into a decision, and guessing one
   is how a backend divergence gets in (Kotlin has no truthiness either;
-  Rust would reject the `Option`). `is` checks evaluate to `Bool`.
+  Rust would reject the `Option`). `is` checks evaluate to `Bool`. **A one-arm
+  subset or a tag over a `Bool` is its payload there** (user decision 2026-12,
+  NAMED_UNIONS.md thirty-second batch (4), N14e): `if g` for `g: Verdict.Good` with
+  `Good Bool`, and an operand of `&&`, `||` and `!` alike (`reads_as_bool`); at run
+  time the value is that `Bool`.
   * Checked per **leaf** of a `&&`/`||`/`!` condition, which is where the
     wrong type was written; `Unknown` and `Never` stay lenient
     [type-unknown-lenient].

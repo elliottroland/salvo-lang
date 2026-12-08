@@ -22154,6 +22154,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             _ => (lw.clone(), rw.clone()),
         };
+        // [op-equality] [union-unwrap] A proper subset beside its ceiling's union (`s == u` for
+        // `s: Score.Good`, `u: Score`) lifts into it, and the comparison is the union's: the
+        // operand that is the subset records its widening (user decision 2026-12, NAMED_UNIONS.md
+        // thirty-second batch (4)).
+        let (lt, rt) = match (lt.strip_quals(), rt.strip_quals()) {
+            (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) if a == b && x != y && !a.info.arms.iter().any(|t| t.transparent) => {
+                let whole = Ty::subset(a.clone(), crate::types::ArmSet::all(a.info.arms.len()));
+                let (lr, rr) = (self.repr_of(lhs, &lt), self.repr_of(rhs, &rt));
+                if x.len() < a.info.arms.len() {
+                    self.coerce_repr(lhs.span(), &lt, &lr, &whole, CoerceSite::Argument);
+                }
+                if y.len() < a.info.arms.len() {
+                    self.coerce_repr(rhs.span(), &rt, &rr, &whole, CoerceSite::Argument);
+                }
+                (whole.clone(), whole)
+            }
+            _ => (lt, rt),
+        };
         let tys = vec![lt.clone(), rt.clone()];
         let ret = if equality { Ty::named("Bool") } else { Ty::named("Int") };
         // 1. [implicit-resolve-body] The enclosing fn's own implicit of the
@@ -22476,7 +22494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if op_lenient(tb) {
             return;
         }
-        if matches!(tb, Ty::Named { name, .. } if name == "Bool") {
+        if matches!(tb, Ty::Named { name, .. } if name == "Bool") || reads_as_bool(ty) {
             return;
         }
         self.error(operand.span(), messages::op_bool_not_bool(&sym, &ty));
@@ -41562,7 +41580,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [type-unknown-lenient], and a diverging expression never produces a
     /// value to test [type-any-never].
     fn require_bool(&mut self, ty: &Ty, span: Span) {
-        if ty.is_unknown() || matches!(ty, Ty::Never) || ty.is_bool() {
+        if ty.is_unknown() || matches!(ty, Ty::Never) || ty.is_bool() || reads_as_bool(ty) {
             return;
         }
         self.error(span, messages::expr_cond_bool_not_bool(&ty));
@@ -54525,6 +54543,19 @@ fn op_numeric(ty: &Ty) -> Option<(bool, u8)> {
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
+}
+
+/// [expr-cond-bool] [union-unwrap] A one-arm subset or a tag over a `Bool` (`g: Verdict.Good`
+/// for `Good Bool`) is its payload in a condition: at run time it is that `Bool` (user decision
+/// 2026-12, NAMED_UNIONS.md thirty-second batch (4)).
+fn reads_as_bool(ty: &Ty) -> bool {
+    let t = ty.strip_quals();
+    let payload = match t {
+        Ty::Subset { .. } if t.is_one_arm_subset() => t.union_view().untag(),
+        Ty::Tagged { .. } => t.untag(),
+        _ => return false,
+    };
+    payload.is_bool()
 }
 
 /// [op-arith] Operands the operator rules stay silent about: a type the

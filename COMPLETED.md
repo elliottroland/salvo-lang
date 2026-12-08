@@ -164,6 +164,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A one-arm subset is its payload in a condition and lifts in a comparison (NAMED_UNIONS_BUILD.md package N14e, slice D; [expr-cond-bool] [op-equality] [union-unwrap])
+
+- **User decision (thirty-second batch (4)).** `if g` for `g: Verdict.Good` (`Good Bool`) is accepted, the payload; `s == u` for
+  `s: Score.Good`, `u: Score` lifts `s` into `Score` and uses `Score`'s `eq`. This resolves ROADMAP 0cj's 6b-1 DECISION
+  (`is_bool`/`is_basic` through tags): the predicates stay as they are, and the two places they answered for read the payload.
+- **What was built.** `reads_as_bool` (a one-arm subset or a tag over a `Bool`) in `require_bool` and `require_bool_operand`; no
+  backend change, since a one-arm subset is its payload at run time. In `check_comparison_operands`, two subsets of one ceiling
+  that differ are both the whole union, the proper one's widening recorded at its operand (`coerce_repr`), so the IR wraps it
+  (`make_union[…]#0`) and the call is `eq(Score, Score)`; before, `eq(Number, Number)`, `eq(Score, Score)` and `eq(T?, T?)` tied.
+- **Tests.** Run data `named_unions/one_arm_reads.sv` (two programs, both backends).
+
 ### 2026-12-31 — A join no union holds is an error, with no type written for it (NAMED_UNIONS_BUILD.md package N14e, slice C; [union-join])
 
 - **User decision (thirty-second batch (3)).** A join with no expected type whose arms no named union holds is an error asking for

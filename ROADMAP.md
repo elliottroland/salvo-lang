@@ -326,10 +326,10 @@ Transitional refusals still in place, and the plan package that removes each:
 (`union-tag-payload:nested-conversion` was removed by N6b: a payload is rebuilt inside its arm.) For 6b's list:
 
 - The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
-  and `moves_for_free` see through tags (package 6b-1). **DECISION:** `is_bool` and `is_basic` do not,
-  because that would change what programs mean: `if g` on a `g: Good Bool` is refused today, and
-  `g == u` for `g: Good Int`, `u: Good Int | Bad Int` is refused with the widening sentences (a plain
-  `Int` against `Int | Str` goes through `try_arm_compare`); decide with package 8.
+  and `moves_for_free` see through tags (package 6b-1). `is_bool` and `is_basic` do not; the
+  places they answered for were decided by the user (thirty-second batch (4)) and built by N14e:
+  a condition reads a one-arm subset or a tag over a `Bool` as its payload, and `s == u` lifts a
+  proper subset into its union beside it.
   The checker's shape reads of actual values moved to `shape()` in 6b-2, and the borrow, `Mut`,
   `proj`, linear and `once` readers in 6b-3 (notes/UT-6b-3.md: what moved, what was found fail-open,
   what is kept and why). Still on the top of a type, for 6b-4: the narrowing and flow joins' claim
