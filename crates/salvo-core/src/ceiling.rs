@@ -94,6 +94,9 @@ pub struct UnionTable<'p> {
     /// The alias bodies of declared unions, by the node's address: a written
     /// set that is a declaration's body is no site [union-ceiling].
     bodies: HashSet<usize>,
+    /// The written tags of declared arms (`Bool` in `Bool Bool`), by the
+    /// qualifier node's address, and whether the arm has a payload.
+    tag_quals: HashMap<usize, bool>,
 }
 
 /// Where a set or a tag is written: its module decides the scope's std
@@ -654,6 +657,13 @@ impl<'p> UnionTable<'p> {
                     if let Some(alias) = t.alias.as_ref() {
                         table.bodies.insert(alias as *const Type as usize);
                     }
+                    // The union's own name is the type, but in a one-arm union [union-tag-scope].
+                    let own = t.name.name.rsplit('.').next().unwrap_or_default();
+                    for arm in declared.arms.iter().filter(|a| a.declared && !a.auto_tagged && a.tag != own) {
+                        if let Some(q) = peel(marked(arm.ty).0).0.first() {
+                            table.tag_quals.insert(q as *const TypeRef as usize, !arm.unit);
+                        }
+                    }
                     table.by_decl.insert(t as *const TypeDecl as usize, declared);
                 }
             }
@@ -732,6 +742,13 @@ impl<'p> UnionTable<'p> {
     /// into `Result<Int, Str>`), which picks it among several unions that declare `name`;
     /// otherwise `fits` says whether a union holds the type the position expects: among
     /// several, the one it alone accepts is meant.
+    /// [union-tag-scope] Whether `r` is the tag a declaration writes leading one of its own
+    /// arms (`Bool` in `type V = … | Bool Bool`), and if so whether that arm has a payload:
+    /// there the tag wins over a type of the same name.
+    pub fn tag_written_at(&self, r: &TypeRef) -> Option<bool> {
+        self.tag_quals.get(&(r as *const TypeRef as usize)).copied()
+    }
+
     pub fn declared_tag<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, expected: Option<&str>, fits: Option<&dyn Fn(&Declared<'p>) -> bool>) -> Looked<'a, 'p> {
         self.lookup(scope, writer, name, expected, fits, true)
     }

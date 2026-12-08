@@ -164,6 +164,33 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — DynamoDB's `AttributeValue` is a tagged recursive union (NAMED_UNIONS_BUILD.md package N14e, slice A; [union-recursive] [union-tag-scope] [rs-union-recursive] [kt-union-class])
+
+- **User decision (thirty-third batch, Q36 (a)).** The aws module's `AttributeValue`, a namespace of one-field structs and a union of
+  them (the shape the thirty-second batch makes a Kotlin error), is generated as `type AttributeValue = S Str | N Str | B Bytes | Ss
+  List<Str> | Ns List<Str> | Bs List<Bytes> | M Map<Str, AttributeValue> | L List<AttributeValue> | Bool Bool | Null Bool`;
+  `AttributeValue.S { value: "x" }` became `AttributeValue.S "x"`.
+- **What was built.** `Generator.java` emits the union (a doc comment per arm) and glue over the enum (Rust) and the sealed interface
+  (Kotlin); the module, its host project and `examples/ddb` are regenerated, and the example reads `when v { is S { … } }`.
+- **What fell out of building it** (each was a crash or a wrong type on the first recursive union over a container in real code):
+  - A tag named like a type in scope (`Bool Bool`) was read as a qualifier in the declaration's own lowering, so a recursive union
+    with one built no ceiling (`union-decl:not-yet`) and a plain one mis-typed `Attr.Bool true`. `UnionTable::tag_written_at` makes the
+    tag leading a declared arm the tag there, except the union's own name (the one-arm `type Code = Code Int` rule).
+  - Three walks over a union's view did not end on a recursive union (stack overflow): `repr_agrees` (two equal types now agree at
+    once), `boundary_plan` (a recursive union is walked once, as a recursive struct is) and the IR's `structs_named`.
+  - Rust: a lend flagged the union `positional_only`, whose `UnionN` has no end; a recursive union keeps its enum
+    (`ir::unions::finish`), a self-reference left unexpanded in a view renders as the enum, and the host factories of a recursive
+    enum take the declared payloads.
+  - Kotlin: a recursive union held whole is its sealed interface whatever its view spells a self-reference as, and a re-lend of a
+    sealed value into the same arms through a projection (`put(out, copy(key), copy(value))` over a map entry) is no re-wrap. The
+    second was not recursion's: any sealed union copied out of a borrowed map entry hit it (`run/named_unions/bridge_pairing.sv`
+    `a_borrowed_entry_copied_into_a_map`).
+- **Open.** `is Bool` over a union with a `Bool Bool` arm is the *type* test (U10: a type name wins over a tag unless the expected
+  type is the union), so it takes both `Bool`-payload arms; the example writes `is AttributeValue.Bool`. Whether the subject of an
+  `is` counts as the expected type is a question for the user (ROADMAP).
+- **Tests.** Run data `a_map_of_itself_with_tags_named_like_types` (both backends), `a_borrowed_entry_copied_into_a_map`; check data
+  `a_tag_named_like_a_type_is_the_tag_in_its_declaration`; `modules/aws/check.sh` green.
+
 ### 2026-12-31 — Lifts are implicit, a re-wrap is `::`, an exact match wins, `Some None` takes its level (NAMED_UNIONS_BUILD.md package N14d; [union-lift] [union-lift-needless] [fn-overload-exact] [option-level])
 
 - **User decisions (thirtieth batch).** Q30: the fifteenth batch's call rule goes. `::` is required exactly when the arms of one

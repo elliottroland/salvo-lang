@@ -84,9 +84,6 @@ pub mod platform_std_time;
 
 use crate::aws_ddb::AttributeDefinition;
 use crate::aws_ddb::AttributeValue;
-use crate::aws_ddb::AttributeValueBool;
-use crate::aws_ddb::AttributeValueN;
-use crate::aws_ddb::AttributeValueS;
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_core_console::Console;
@@ -135,36 +132,41 @@ use crate::std_core_list::to_str;
 pub fn show(v: &crate::aws_ddb::AttributeValue) -> String {
     return if matches!(v, crate::aws_ddb::AttributeValue::S(_)) {
         let mut v__1_ = match &v { crate::aws_ddb::AttributeValue::S(__v_) => __v_, _ => unreachable!() };
-        return format!("\"{}\"", v__1_.value);
+        let mut v__2_ = &*v__1_;
+        return format!("\"{}\"", v__2_);
     } else if matches!(v, crate::aws_ddb::AttributeValue::N(_)) {
-        let mut v__2_ = match &v { crate::aws_ddb::AttributeValue::N(__v_) => __v_, _ => unreachable!() };
-        return v__2_.value.clone();
+        let mut v__3_ = match &v { crate::aws_ddb::AttributeValue::N(__v_) => __v_, _ => unreachable!() };
+        let mut v__4_ = &*v__3_;
+        return (v__4_).to_string();
     } else if matches!(v, crate::aws_ddb::AttributeValue::Bool(_)) {
-        let mut v__3_ = match &v { crate::aws_ddb::AttributeValue::Bool(__v_) => __v_, _ => unreachable!() };
-        return format!("{}", v__3_.value);
+        let mut v__5_ = match &v { crate::aws_ddb::AttributeValue::Bool(__v_) => *__v_, _ => unreachable!() };
+        let mut v__6_ = v__5_;
+        return format!("{}", v__6_);
     } else if matches!(v, crate::aws_ddb::AttributeValue::Null(_)) {
-        let mut v__4_ = match &v { crate::aws_ddb::AttributeValue::Null(__v_) => __v_, _ => unreachable!() };
+        let mut v__7_ = match &v { crate::aws_ddb::AttributeValue::Null(__v_) => *__v_, _ => unreachable!() };
         return String::from("null");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Ss(_)) {
-        let mut v__5_ = match &v { crate::aws_ddb::AttributeValue::Ss(__v_) => __v_, _ => unreachable!() };
-        return format!("{{{}}}", crate::std_core_string::join_platform_(&v__5_.value, &String::from(", ")));
+        let mut v__8_ = match &v { crate::aws_ddb::AttributeValue::Ss(__v_) => __v_, _ => unreachable!() };
+        let mut v__9_ = &*v__8_;
+        return format!("{{{}}}", crate::std_core_string::join_platform_(v__9_, &String::from(", ")));
     } else if matches!(v, crate::aws_ddb::AttributeValue::Ns(_)) {
-        let mut v__6_ = match &v { crate::aws_ddb::AttributeValue::Ns(__v_) => __v_, _ => unreachable!() };
-        return format!("{{{}}}", crate::std_core_string::join_platform_(&v__6_.value, &String::from(", ")));
+        let mut v__10_ = match &v { crate::aws_ddb::AttributeValue::Ns(__v_) => __v_, _ => unreachable!() };
+        let mut v__11_ = &*v__10_;
+        return format!("{{{}}}", crate::std_core_string::join_platform_(v__11_, &String::from(", ")));
     } else if matches!(v, crate::aws_ddb::AttributeValue::B(_)) {
-        let mut v__7_ = match &v { crate::aws_ddb::AttributeValue::B(__v_) => __v_, _ => unreachable!() };
-        return format!("<{} bytes>", crate::std_core_bytes::size_platform_(&v__7_.value));
+        let mut v__12_ = match &v { crate::aws_ddb::AttributeValue::B(__v_) => __v_, _ => unreachable!() };
+        return format!("<{} bytes>", crate::std_core_bytes::size_platform_(v__12_));
     } else if matches!(v, crate::aws_ddb::AttributeValue::Bs(_)) {
-        let mut v__8_ = match &v { crate::aws_ddb::AttributeValue::Bs(__v_) => __v_, _ => unreachable!() };
-        return format!("<{} blobs>", crate::std_core_list::size_platform_::<crate::std_core_bytes::Bytes>(&v__8_.value));
+        let mut v__13_ = match &v { crate::aws_ddb::AttributeValue::Bs(__v_) => __v_, _ => unreachable!() };
+        return format!("<{} blobs>", crate::std_core_list::size_platform_::<crate::std_core_bytes::Bytes>(v__13_));
     } else if matches!(v, crate::aws_ddb::AttributeValue::L(_)) {
-        let mut v__9_ = match &v { crate::aws_ddb::AttributeValue::L(__v_) => __v_, _ => unreachable!() };
-        return format!("[{} items]", crate::std_core_list::size_platform_::<crate::aws_ddb::AttributeValue>(&v__9_.value));
+        let mut v__14_ = match &v { crate::aws_ddb::AttributeValue::L(__v_) => __v_, _ => unreachable!() };
+        return format!("[{} items]", crate::std_core_list::size_platform_::<crate::aws_ddb::AttributeValue>(v__14_));
     } else if matches!(v, crate::aws_ddb::AttributeValue::M(_)) {
-        let mut v__10_ = match &v { crate::aws_ddb::AttributeValue::M(__v_) => __v_, _ => unreachable!() };
-        return format!("{{{} attrs}}", crate::std_core_map::size_platform_::<String, crate::aws_ddb::AttributeValue>(&v__10_.value));
+        let mut v__15_ = match &v { crate::aws_ddb::AttributeValue::M(__v_) => __v_, _ => unreachable!() };
+        return format!("{{{} attrs}}", crate::std_core_map::size_platform_::<String, crate::aws_ddb::AttributeValue>(v__15_));
     } else {
-        panic!("salvo: unhandled union arm at main:22:5");
+        panic!("salvo: unhandled union arm at main:21:5");
     };
 }
 
@@ -189,7 +191,7 @@ pub fn show_item(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribu
             continue;
         };
         let mut v__4_ = v.unwrap();
-        crate::std_core_list::add_platform_::<String>(&mut parts, format!("{}={}", k, crate::show(&(v__4_).clone())));
+        crate::std_core_list::add_platform_::<String>(&mut parts, format!("{}={}", k, crate::show(&match &((match v__4_ { crate::aws_ddb::AttributeValue::S(__v_) => crate::unions::Union10::U1(__v_), crate::aws_ddb::AttributeValue::N(__v_) => crate::unions::Union10::U2(__v_), crate::aws_ddb::AttributeValue::B(__v_) => crate::unions::Union10::U3(__v_), crate::aws_ddb::AttributeValue::Ss(__v_) => crate::unions::Union10::U4(__v_), crate::aws_ddb::AttributeValue::Ns(__v_) => crate::unions::Union10::U5(__v_), crate::aws_ddb::AttributeValue::Bs(__v_) => crate::unions::Union10::U6(__v_), crate::aws_ddb::AttributeValue::M(__v_) => crate::unions::Union10::U7(__v_), crate::aws_ddb::AttributeValue::L(__v_) => crate::unions::Union10::U8(__v_), crate::aws_ddb::AttributeValue::Bool(__v_) => crate::unions::Union10::U9(__v_), crate::aws_ddb::AttributeValue::Null(__v_) => crate::unions::Union10::U10(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })) { crate::unions::Union10::U1(__v_) => crate::aws_ddb::AttributeValue::S(__v_.to_string()), crate::unions::Union10::U2(__v_) => crate::aws_ddb::AttributeValue::N(__v_.to_string()), crate::unions::Union10::U3(__v_) => crate::aws_ddb::AttributeValue::B((**__v_).clone()), crate::unions::Union10::U4(__v_) => crate::aws_ddb::AttributeValue::Ss((**__v_).clone()), crate::unions::Union10::U5(__v_) => crate::aws_ddb::AttributeValue::Ns((**__v_).clone()), crate::unions::Union10::U6(__v_) => crate::aws_ddb::AttributeValue::Bs((**__v_).clone()), crate::unions::Union10::U7(__v_) => crate::aws_ddb::AttributeValue::M((**__v_).clone()), crate::unions::Union10::U8(__v_) => crate::aws_ddb::AttributeValue::L((**__v_).clone()), crate::unions::Union10::U9(__v_) => crate::aws_ddb::AttributeValue::Bool((*__v_).clone()), crate::unions::Union10::U10(__v_) => crate::aws_ddb::AttributeValue::Null((*__v_).clone()) })));
     }
     let mut joined: Vec<String> = parts.clone();
     return format!("{{{}}}", crate::std_core_string::join_platform_(&joined, &String::from(", ")));
@@ -205,7 +207,7 @@ pub fn rebuild(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribute
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::aws_ddb::AttributeValue> = __emitted__3_;
             let mut key: &str = __elem__4_.key;
             let mut value: &crate::aws_ddb::AttributeValue = __elem__4_.value;
-            crate::std_core_map::put_platform_::<String, crate::aws_ddb::AttributeValue>(&mut out, (key).to_string(), (value).clone(), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+            crate::std_core_map::put_platform_::<String, crate::aws_ddb::AttributeValue>(&mut out, (key).to_string(), match &((match value { crate::aws_ddb::AttributeValue::S(__v_) => crate::unions::Union10::U1(__v_), crate::aws_ddb::AttributeValue::N(__v_) => crate::unions::Union10::U2(__v_), crate::aws_ddb::AttributeValue::B(__v_) => crate::unions::Union10::U3(__v_), crate::aws_ddb::AttributeValue::Ss(__v_) => crate::unions::Union10::U4(__v_), crate::aws_ddb::AttributeValue::Ns(__v_) => crate::unions::Union10::U5(__v_), crate::aws_ddb::AttributeValue::Bs(__v_) => crate::unions::Union10::U6(__v_), crate::aws_ddb::AttributeValue::M(__v_) => crate::unions::Union10::U7(__v_), crate::aws_ddb::AttributeValue::L(__v_) => crate::unions::Union10::U8(__v_), crate::aws_ddb::AttributeValue::Bool(__v_) => crate::unions::Union10::U9(__v_), crate::aws_ddb::AttributeValue::Null(__v_) => crate::unions::Union10::U10(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })) { crate::unions::Union10::U1(__v_) => crate::aws_ddb::AttributeValue::S(__v_.to_string()), crate::unions::Union10::U2(__v_) => crate::aws_ddb::AttributeValue::N(__v_.to_string()), crate::unions::Union10::U3(__v_) => crate::aws_ddb::AttributeValue::B((**__v_).clone()), crate::unions::Union10::U4(__v_) => crate::aws_ddb::AttributeValue::Ss((**__v_).clone()), crate::unions::Union10::U5(__v_) => crate::aws_ddb::AttributeValue::Ns((**__v_).clone()), crate::unions::Union10::U6(__v_) => crate::aws_ddb::AttributeValue::Bs((**__v_).clone()), crate::unions::Union10::U7(__v_) => crate::aws_ddb::AttributeValue::M((**__v_).clone()), crate::unions::Union10::U8(__v_) => crate::aws_ddb::AttributeValue::L((**__v_).clone()), crate::unions::Union10::U9(__v_) => crate::aws_ddb::AttributeValue::Bool((*__v_).clone()), crate::unions::Union10::U10(__v_) => crate::aws_ddb::AttributeValue::Null((*__v_).clone()) }, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         } else {
             break;
         };
@@ -215,15 +217,15 @@ pub fn rebuild(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribute
 }
 
 pub fn s(mut value: String) -> crate::aws_ddb::AttributeValue {
-    return crate::aws_ddb::AttributeValue::S(crate::aws_ddb::AttributeValueS { value: value });
+    return crate::aws_ddb::AttributeValue::S(value);
 }
 
 pub fn n(mut value: String) -> crate::aws_ddb::AttributeValue {
-    return crate::aws_ddb::AttributeValue::N(crate::aws_ddb::AttributeValueN { value: value });
+    return crate::aws_ddb::AttributeValue::N(value);
 }
 
 pub fn boolean(mut value: bool) -> crate::aws_ddb::AttributeValue {
-    return crate::aws_ddb::AttributeValue::Bool(crate::aws_ddb::AttributeValueBool { value: value });
+    return crate::aws_ddb::AttributeValue::Bool(value);
 }
 
 pub fn no_table(mut name: String) -> crate::aws_ddb::DdbError {
@@ -244,7 +246,7 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
         let mut made__2_ = match made { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("create_table: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(made__2_))));
     } else {
-        panic!("salvo: unhandled union arm at main:123:5");
+        panic!("salvo: unhandled union arm at main:121:5");
     };
     let mut item: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue> = crate::std_core_map::Map_platform_::<String, crate::aws_ddb::AttributeValue>(crate::lent::SalvoArray(vec![(String::from("id"), crate::s(String::from("user-42"))), (String::from("name"), crate::s(String::from("Ada"))), (String::from("age"), crate::n(String::from("37"))), (String::from("active"), crate::boolean(true))]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     crate::std_core_console::println__Str_(console_, &format!("put {}", crate::show_item(&item)));
@@ -260,7 +262,7 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
         let mut put__4_ = match put { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("put_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(put__4_))));
     } else {
-        panic!("salvo: unhandled union arm at main:144:5");
+        panic!("salvo: unhandled union arm at main:142:5");
     };
     let mut got: crate::std_core_result::Result<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>> = {
         let (mut r, __wid_) = crate::scheduler::salvo_waiter();
@@ -281,7 +283,7 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
         let mut got__7_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("get_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(got__7_))));
     } else {
-        panic!("salvo: unhandled union arm at main:155:5");
+        panic!("salvo: unhandled union arm at main:153:5");
     };
     let mut gone: crate::std_core_result::Result<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>> = {
         let (mut r, __wid_) = crate::scheduler::salvo_waiter();
@@ -296,7 +298,7 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
         let mut gone__9_ = match gone { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("delete_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(gone__9_))));
     } else {
-        panic!("salvo: unhandled union arm at main:173:5");
+        panic!("salvo: unhandled union arm at main:171:5");
     };
 }
 
@@ -386,39 +388,41 @@ pub fn key_text(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribut
         return String::from("");
     };
     let mut found__1_ = found.unwrap();
-    let mut v: crate::aws_ddb::AttributeValue = (found__1_).clone();
+    let mut v: crate::aws_ddb::AttributeValue = match &((match found__1_ { crate::aws_ddb::AttributeValue::S(__v_) => crate::unions::Union10::U1(__v_), crate::aws_ddb::AttributeValue::N(__v_) => crate::unions::Union10::U2(__v_), crate::aws_ddb::AttributeValue::B(__v_) => crate::unions::Union10::U3(__v_), crate::aws_ddb::AttributeValue::Ss(__v_) => crate::unions::Union10::U4(__v_), crate::aws_ddb::AttributeValue::Ns(__v_) => crate::unions::Union10::U5(__v_), crate::aws_ddb::AttributeValue::Bs(__v_) => crate::unions::Union10::U6(__v_), crate::aws_ddb::AttributeValue::M(__v_) => crate::unions::Union10::U7(__v_), crate::aws_ddb::AttributeValue::L(__v_) => crate::unions::Union10::U8(__v_), crate::aws_ddb::AttributeValue::Bool(__v_) => crate::unions::Union10::U9(__v_), crate::aws_ddb::AttributeValue::Null(__v_) => crate::unions::Union10::U10(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })) { crate::unions::Union10::U1(__v_) => crate::aws_ddb::AttributeValue::S(__v_.to_string()), crate::unions::Union10::U2(__v_) => crate::aws_ddb::AttributeValue::N(__v_.to_string()), crate::unions::Union10::U3(__v_) => crate::aws_ddb::AttributeValue::B((**__v_).clone()), crate::unions::Union10::U4(__v_) => crate::aws_ddb::AttributeValue::Ss((**__v_).clone()), crate::unions::Union10::U5(__v_) => crate::aws_ddb::AttributeValue::Ns((**__v_).clone()), crate::unions::Union10::U6(__v_) => crate::aws_ddb::AttributeValue::Bs((**__v_).clone()), crate::unions::Union10::U7(__v_) => crate::aws_ddb::AttributeValue::M((**__v_).clone()), crate::unions::Union10::U8(__v_) => crate::aws_ddb::AttributeValue::L((**__v_).clone()), crate::unions::Union10::U9(__v_) => crate::aws_ddb::AttributeValue::Bool((*__v_).clone()), crate::unions::Union10::U10(__v_) => crate::aws_ddb::AttributeValue::Null((*__v_).clone()) };
     return if matches!(v, crate::aws_ddb::AttributeValue::S(_)) {
         let mut v__2_ = match &v { crate::aws_ddb::AttributeValue::S(__v_) => __v_, _ => unreachable!() };
-        return (v__2_.value).to_string();
+        let mut v__3_ = &*v__2_;
+        return (v__3_).to_string();
     } else if matches!(v, crate::aws_ddb::AttributeValue::N(_)) {
-        let mut v__3_ = match &v { crate::aws_ddb::AttributeValue::N(__v_) => __v_, _ => unreachable!() };
-        return (v__3_.value).to_string();
+        let mut v__4_ = match &v { crate::aws_ddb::AttributeValue::N(__v_) => __v_, _ => unreachable!() };
+        let mut v__5_ = &*v__4_;
+        return (v__5_).to_string();
     } else if matches!(v, crate::aws_ddb::AttributeValue::B(_)) {
-        let mut v__4_ = match &v { crate::aws_ddb::AttributeValue::B(__v_) => __v_, _ => unreachable!() };
+        let mut v__6_ = match &v { crate::aws_ddb::AttributeValue::B(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Ss(_)) {
-        let mut v__5_ = match &v { crate::aws_ddb::AttributeValue::Ss(__v_) => __v_, _ => unreachable!() };
+        let mut v__7_ = match &v { crate::aws_ddb::AttributeValue::Ss(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Ns(_)) {
-        let mut v__6_ = match &v { crate::aws_ddb::AttributeValue::Ns(__v_) => __v_, _ => unreachable!() };
+        let mut v__8_ = match &v { crate::aws_ddb::AttributeValue::Ns(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Bs(_)) {
-        let mut v__7_ = match &v { crate::aws_ddb::AttributeValue::Bs(__v_) => __v_, _ => unreachable!() };
+        let mut v__9_ = match &v { crate::aws_ddb::AttributeValue::Bs(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::M(_)) {
-        let mut v__8_ = match &v { crate::aws_ddb::AttributeValue::M(__v_) => __v_, _ => unreachable!() };
+        let mut v__10_ = match &v { crate::aws_ddb::AttributeValue::M(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::L(_)) {
-        let mut v__9_ = match &v { crate::aws_ddb::AttributeValue::L(__v_) => __v_, _ => unreachable!() };
+        let mut v__11_ = match &v { crate::aws_ddb::AttributeValue::L(__v_) => __v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Bool(_)) {
-        let mut v__10_ = match &v { crate::aws_ddb::AttributeValue::Bool(__v_) => __v_, _ => unreachable!() };
+        let mut v__12_ = match &v { crate::aws_ddb::AttributeValue::Bool(__v_) => *__v_, _ => unreachable!() };
         return String::from("");
     } else if matches!(v, crate::aws_ddb::AttributeValue::Null(_)) {
-        let mut v__11_ = match &v { crate::aws_ddb::AttributeValue::Null(__v_) => __v_, _ => unreachable!() };
+        let mut v__13_ = match &v { crate::aws_ddb::AttributeValue::Null(__v_) => *__v_, _ => unreachable!() };
         return String::from("");
     } else {
-        panic!("salvo: unhandled union arm at main:274:5");
+        panic!("salvo: unhandled union arm at main:272:5");
     };
 }
 
@@ -452,7 +456,7 @@ pub fn main() {
             let mut missing__9_ = match missing { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("get_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(missing__9_))));
         } else {
-            panic!("salvo: unhandled union arm at main:329:9");
+            panic!("salvo: unhandled union arm at main:327:9");
         };
     };
 }

@@ -109,3 +109,57 @@ fn main() [use] -> None {
 }
 //= stdout
 //= [a[b]]
+
+//--- a_map_of_itself_with_tags_named_like_types
+// [union-tag-scope] A declaration's own tag wins over a type of its name (`Bool Bool`); the
+// union recurses through a `Map` and a `List`, and is copied entry by entry into a map.
+type Value = (
+    S Str
+    | M Map<Str, Value>
+    | L List<Value>
+    | Bool Bool
+    | Null Bool
+)
+
+fn show(v: Value) -> Str => v {
+    return when v {
+        is S { "\"${v}\"" }
+        is Value.Bool { "${v}" }
+        is Value.Null { "null" }
+        is L { "[${size(v)}]" }
+        is M { "{${size(v)}}" }
+    }
+}
+
+fn rebuild(item: Map<Str, Value>) -> Map<Str, Value> => item {
+    let out: Mut Map<Str, Value> = Mut Map()
+    for { key, value } in item {
+        put(out, copy(key), copy(value))
+    }
+    let result: Map<Str, Value> = out
+    return result
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let s: Value = Value.S "x"
+    let t: Value = Value.Bool true
+    let n: Value = Value.Null true
+    let items = List<Value>(Value.S "y", Value.Bool false)
+    let l: Value = Value.L items
+    let m = rebuild(Map(("a", s), ("b", t), ("c", n), ("d", l)))
+    for k in List("a", "b", "c", "d") {
+        let v = get(m, k)
+        if v is None {
+            continue
+        }
+        println("${k}=${show(copy(v))}")
+    }
+    println(show(Value.M m))
+}
+//= stdout
+//= a="x"
+//= b=true
+//= c=null
+//= d=[2]
+//= {4}

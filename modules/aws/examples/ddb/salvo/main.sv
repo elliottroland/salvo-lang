@@ -5,9 +5,9 @@
 // `aws.ddb` is generated from the service's Smithy model
 // (`modules/aws/codegen`). Its central type, `AttributeValue`, is a Smithy
 // union — a value is one of ten wire types — so the generator emits it as a
-// **namespace**: `AttributeValue.S`, `AttributeValue.N`, `AttributeValue.M`,
-// and so on, with the union `type AttributeValue = AttributeValue.S | …` over
-// them. An item is a `Map<Str, AttributeValue>`.
+// **tagged union**: `type AttributeValue = S Str | N Str | … | M Map<Str,
+// AttributeValue> | …`, one tag per wire type. An item is a
+// `Map<Str, AttributeValue>`.
 //
 // Nothing here imports `aws.ddb.host`, so the build reaches no host glue and
 // needs no SDK.
@@ -15,40 +15,39 @@
 import aws
 import aws.ddb
 
-// Render one attribute value, in a line. The `.Thing` shorthand names an arm
-// of `AttributeValue` by a suffix of its namespaced type — `.S` is
-// `AttributeValue.S`, unambiguous because only one arm ends in `S`.
+// Render one attribute value, in a line. Inside an arm, `v` is that arm's
+// payload: a `Str` under `S`, a `List<Str>` under `Ss`.
 fn show(v: AttributeValue) [] -> Str => v {
     when v {
-        is .S {
-            return "\"${v.value}\""
+        is S {
+            return "\"${v}\""
         }
-        is .N {
-            return v.value
+        is N {
+            return copy(v)
         }
-        is .Bool {
-            return "${v.value}"
+        is AttributeValue.Bool {
+            return "${v}"
         }
-        is .Null {
+        is AttributeValue.Null {
             return "null"
         }
-        is .Ss {
-            return "{${join(v.value, ", ")}}"
+        is Ss {
+            return "{${join(v, ", ")}}"
         }
-        is .Ns {
-            return "{${join(v.value, ", ")}}"
+        is Ns {
+            return "{${join(v, ", ")}}"
         }
-        is .B {
-            return "<${size(v.value)} bytes>"
+        is B {
+            return "<${size(v)} bytes>"
         }
-        is .Bs {
-            return "<${size(v.value)} blobs>"
+        is Bs {
+            return "<${size(v)} blobs>"
         }
-        is .L {
-            return "[${size(v.value)} items]"
+        is L {
+            return "[${size(v)} items]"
         }
-        is .M {
-            return "{${size(v.value)} attrs}"
+        is M {
+            return "{${size(v)} attrs}"
         }
     }
 }
@@ -84,20 +83,19 @@ fn rebuild(item: Map<Str, AttributeValue>) [] -> Map<Str, AttributeValue> => ite
     return result
 }
 
-// A string attribute. The `.S` shorthand names the arm by its namespace
-// suffix — the full type is `AttributeValue.S`, left to the return type.
+// A string attribute: the tag `S` over the string.
 fn s(value: Str) [] -> AttributeValue => !value {
-    return .S { value: value }
+    return AttributeValue.S value
 }
 
 // A number attribute (DynamoDB numbers travel as decimal strings).
 fn n(value: Str) [] -> AttributeValue => !value {
-    return .N { value: value }
+    return AttributeValue.N value
 }
 
 // A boolean attribute.
 fn boolean(value: Bool) [] -> AttributeValue => value {
-    return .Bool { value: value }
+    return AttributeValue.Bool value
 }
 
 // The error the service answers for a table it does not have.
@@ -272,34 +270,34 @@ fn key_text(item: Map<Str, AttributeValue>, name: Str) [] -> Str => item, !name 
     }
     let v: AttributeValue = copy(found)
     when v {
-        is .S {
-            return copy(v.value)
+        is S {
+            return copy(v)
         }
-        is .N {
-            return copy(v.value)
+        is N {
+            return copy(v)
         }
-        is .B {
+        is B {
             return ""
         }
-        is .Ss {
+        is Ss {
             return ""
         }
-        is .Ns {
+        is Ns {
             return ""
         }
-        is .Bs {
+        is Bs {
             return ""
         }
-        is .M {
+        is M {
             return ""
         }
-        is .L {
+        is L {
             return ""
         }
-        is .Bool {
+        is AttributeValue.Bool {
             return ""
         }
-        is .Null {
+        is AttributeValue.Null {
             return ""
         }
     }

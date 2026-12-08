@@ -1325,40 +1325,27 @@ export struct DeleteTableOutput {
 // A DynamoDB attribute value: one of the ten wire types. Recursive through
 // `M` (a map of attributes) and `L` (a list of them). A number arrives as its
 // decimal string, as DynamoDB sends it on the wire.
-export namespace AttributeValue {
-    // A string value (`S`).
-    export struct S { value: Str }
-    // A number, as its decimal string (`N`).
-    export struct N { value: Str }
-    // Binary data (`B`).
-    export struct B { value: Bytes }
-    // A string set (`SS`).
-    export struct Ss { value: List<Str> }
-    // A number set, each as its decimal string (`NS`).
-    export struct Ns { value: List<Str> }
-    // A binary set (`BS`).
-    export struct Bs { value: List<Bytes> }
-    // A map of attribute values (`M`).
-    export struct M { value: Map<Str, AttributeValue> }
-    // A list of attribute values (`L`).
-    export struct L { value: List<AttributeValue> }
-    // A boolean (`BOOL`).
-    export struct Bool { value: Bool }
-    // The null value (`NULL`); its `value` is always `true`.
-    export struct Null { value: Bool }
-}
-
 export type AttributeValue = (
-    AttributeValue.S
-    | AttributeValue.N
-    | AttributeValue.B
-    | AttributeValue.Ss
-    | AttributeValue.Ns
-    | AttributeValue.Bs
-    | AttributeValue.M
-    | AttributeValue.L
-    | AttributeValue.Bool
-    | AttributeValue.Null
+    // A string value (`S`).
+    S Str
+    // A number, as its decimal string (`N`).
+    | N Str
+    // Binary data (`B`).
+    | B Bytes
+    // A string set (`SS`).
+    | Ss List<Str>
+    // A number set, each as its decimal string (`NS`).
+    | Ns List<Str>
+    // A binary set (`BS`).
+    | Bs List<Bytes>
+    // A map of attribute values (`M`).
+    | M Map<Str, AttributeValue>
+    // A list of attribute values (`L`).
+    | L List<AttributeValue>
+    // A boolean (`BOOL`).
+    | Bool Bool
+    // The null value (`NULL`); its payload is always `true`.
+    | Null Bool
 )
 
 // A code Ddb answers with: one arm per error the model names for these

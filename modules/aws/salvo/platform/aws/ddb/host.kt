@@ -831,30 +831,30 @@ private fun fromSdkDeleteTableOutput(v: aws.sdk.kotlin.services.dynamodb.model.D
     tableDescription = v.tableDescription?.let { fromSdkTableDescription(it) },
 )
 
-private fun toSdkAttributeValue(v: Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>): aws.sdk.kotlin.services.dynamodb.model.AttributeValue = when (v) {
-    is Union10.U1<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.S; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S(x.value) }
-    is Union10.U2<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.N; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N(x.value) }
-    is Union10.U3<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.B; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B(x.value.toByteArray()) }
-    is Union10.U4<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Ss; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss(x.value) }
-    is Union10.U5<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Ns; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns(x.value) }
-    is Union10.U6<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Bs; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs(x.value.map { it.toByteArray() }) }
-    is Union10.U7<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.M; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M(x.value.associate { (k, e) -> k to toSdkAttributeValue(e) }) }
-    is Union10.U8<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.L; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L(x.value.map { toSdkAttributeValue(it) }) }
-    is Union10.U9<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Bool; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool(x.value) }
-    is Union10.U10<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Null; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null(x.value) }
+private fun toSdkAttributeValue(v: AttributeValue): aws.sdk.kotlin.services.dynamodb.model.AttributeValue = when (v) {
+    is AttributeValue.S -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S(v.value)
+    is AttributeValue.N -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N(v.value)
+    is AttributeValue.B -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B(v.value.toByteArray())
+    is AttributeValue.Ss -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss(v.value)
+    is AttributeValue.Ns -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns(v.value)
+    is AttributeValue.Bs -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs(v.value.map { it.toByteArray() })
+    is AttributeValue.M -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M(v.value.associate { (k, e) -> k to toSdkAttributeValue(e) })
+    is AttributeValue.L -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L(v.value.map { toSdkAttributeValue(it) })
+    is AttributeValue.Bool -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool(v.value)
+    is AttributeValue.Null -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null(v.value)
 }
 
-private fun fromSdkAttributeValue(v: aws.sdk.kotlin.services.dynamodb.model.AttributeValue): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = when (v) {
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S -> Union10.U1(AttributeValue.S(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N -> Union10.U2(AttributeValue.N(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B -> Union10.U3(AttributeValue.B(value = salvo.SalvoBytes(v.value)))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss -> Union10.U4(AttributeValue.Ss(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns -> Union10.U5(AttributeValue.Ns(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs -> Union10.U6(AttributeValue.Bs(value = v.value.map { salvo.SalvoBytes(it) }))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M -> Union10.U7(AttributeValue.M(value = salvo.platform.std.core.map.canonicalMap(v.value.entries.sortedBy { it.key }.map { (k, e) -> k to fromSdkAttributeValue(e) })))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L -> Union10.U8(AttributeValue.L(value = v.value.map { fromSdkAttributeValue(it) }))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool -> Union10.U9(AttributeValue.Bool(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null -> Union10.U10(AttributeValue.Null(value = v.value))
+private fun fromSdkAttributeValue(v: aws.sdk.kotlin.services.dynamodb.model.AttributeValue): AttributeValue = when (v) {
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S -> AttributeValue.S(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N -> AttributeValue.N(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B -> AttributeValue.B(salvo.SalvoBytes(v.value))
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss -> AttributeValue.Ss(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns -> AttributeValue.Ns(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs -> AttributeValue.Bs(v.value.map { salvo.SalvoBytes(it) })
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M -> AttributeValue.M(salvo.platform.std.core.map.canonicalMap(v.value.entries.sortedBy { it.key }.map { (k, e) -> k to fromSdkAttributeValue(e) }))
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L -> AttributeValue.L(v.value.map { fromSdkAttributeValue(it) })
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool -> AttributeValue.Bool(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null -> AttributeValue.Null(v.value)
     else -> error("DynamoDB sent an attribute value this client does not map: $v")
 }
 

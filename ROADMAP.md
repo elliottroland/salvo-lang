@@ -469,6 +469,13 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+- **DECISION: `is Bool` over a union with a `Bool Bool` arm** (left by N14e). A tag named like a type is the tag in its own
+  declaration, but in an `is` test the bare name is the type (U10: a type name wins over a tag unless the expected type is the
+  union), so `is Bool` on an `AttributeValue` takes both `Bool`-payload arms (`Bool Bool`, `Null Bool`) and a later `is Null` arm
+  matches nothing; `is AttributeValue.Bool` is the tag. Options: (a) leave it; (b) count an `is` subject's union as the expected
+  type, so `is Bool` is the tag when the subject's union declares it. Recommendation: (b), since the subject's union is in view and
+  the type test there means the same arms anyway when no tag shadows it.
+
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
 - **A named union in a Rust host position** is refused, `rs-platform-factory:named-like-type` (its factories would be named like the
@@ -4167,14 +4174,6 @@ Found landing the user's `println<T>(value: T, ?to_str: (T) -> Str)`
   candidate whose implicits nothing fills; a named implicit argument its
   signature does not have is a reason of the same kind. Repro: any `Str`
   argument with `to_str = f`.
-- **`modules/aws`'s host project is stale** (`modules/aws/check.sh host`):
-  the generated ABI mirrors of std's `string`, `runtime`, `actor` and the
-  scheduler under `modules/aws/salvo/platform/` differ from what `salvo
-  platform generate` writes now. Not from the `println` overload (std's
-  console has no platform surface it changed); from earlier std changes.
-  Regenerate with `salvo platform generate --backend '*'` in
-  `modules/aws`, and run `check.sh host` with the SDKs available.
-
 ### 0bh — What `type?` and `type!(x: T)` left (2026-11-11)
 
 Found building [type-query] and [type-assert] (COMPLETED.md).

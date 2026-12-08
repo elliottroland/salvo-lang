@@ -1182,198 +1182,50 @@ impl crate::wire::__Wire_ for DeleteTableOutput {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueS {
-    pub value: String,
-}
-crate::lent::lent_by_clone!([] AttributeValueS);
-
-impl crate::wire::__Wire_ for AttributeValueS {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueN {
-    pub value: String,
-}
-crate::lent::lent_by_clone!([] AttributeValueN);
-
-impl crate::wire::__Wire_ for AttributeValueN {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueB {
-    pub value: crate::std_core_bytes::Bytes,
-}
-crate::lent::lent_by_clone!([] AttributeValueB);
-
-impl crate::wire::__Wire_ for AttributeValueB {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueSs {
-    pub value: Vec<String>,
-}
-crate::lent::lent_by_clone!([] AttributeValueSs);
-
-impl crate::wire::__Wire_ for AttributeValueSs {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueNs {
-    pub value: Vec<String>,
-}
-crate::lent::lent_by_clone!([] AttributeValueNs);
-
-impl crate::wire::__Wire_ for AttributeValueNs {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueBs {
-    pub value: Vec<crate::std_core_bytes::Bytes>,
-}
-crate::lent::lent_by_clone!([] AttributeValueBs);
-
-impl crate::wire::__Wire_ for AttributeValueBs {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueM {
-    pub value: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>,
-}
-crate::lent::lent_by_clone!([] AttributeValueM);
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueL {
-    pub value: Vec<crate::aws_ddb::AttributeValue>,
-}
-crate::lent::lent_by_clone!([] AttributeValueL);
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueBool {
-    pub value: bool,
-}
-crate::lent::lent_by_clone!([] AttributeValueBool);
-
-impl crate::wire::__Wire_ for AttributeValueBool {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttributeValueNull {
-    pub value: bool,
-}
-crate::lent::lent_by_clone!([] AttributeValueNull);
-
-impl crate::wire::__Wire_ for AttributeValueNull {
-    fn __enc_(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire_::__enc_(&self.value, out);
-    }
-    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        Some(Self {
-            value: crate::wire::__Wire_::__dec_(r)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub enum AttributeValue {
-    S(crate::aws_ddb::AttributeValueS),
-    N(crate::aws_ddb::AttributeValueN),
-    B(crate::aws_ddb::AttributeValueB),
-    Ss(crate::aws_ddb::AttributeValueSs),
-    Ns(crate::aws_ddb::AttributeValueNs),
-    Bs(crate::aws_ddb::AttributeValueBs),
-    M(crate::aws_ddb::AttributeValueM),
-    L(crate::aws_ddb::AttributeValueL),
-    Bool(crate::aws_ddb::AttributeValueBool),
-    Null(crate::aws_ddb::AttributeValueNull),
+    S(String),
+    N(String),
+    B(crate::std_core_bytes::Bytes),
+    Ss(Vec<String>),
+    Ns(Vec<String>),
+    Bs(Vec<crate::std_core_bytes::Bytes>),
+    M(crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>),
+    L(Vec<crate::aws_ddb::AttributeValue>),
+    Bool(bool),
+    Null(bool),
 }
 crate::lent::lent_by_clone!([] AttributeValue);
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl AttributeValue {
-    pub fn s(value: crate::aws_ddb::AttributeValueS) -> Self {
+    pub fn s(value: String) -> Self {
         crate::aws_ddb::AttributeValue::S(value)
     }
-    pub fn n(value: crate::aws_ddb::AttributeValueN) -> Self {
+    pub fn n(value: String) -> Self {
         crate::aws_ddb::AttributeValue::N(value)
     }
-    pub fn b(value: crate::aws_ddb::AttributeValueB) -> Self {
+    pub fn b(value: crate::std_core_bytes::Bytes) -> Self {
         crate::aws_ddb::AttributeValue::B(value)
     }
-    pub fn ss(value: crate::aws_ddb::AttributeValueSs) -> Self {
+    pub fn ss(value: Vec<String>) -> Self {
         crate::aws_ddb::AttributeValue::Ss(value)
     }
-    pub fn ns(value: crate::aws_ddb::AttributeValueNs) -> Self {
+    pub fn ns(value: Vec<String>) -> Self {
         crate::aws_ddb::AttributeValue::Ns(value)
     }
-    pub fn bs(value: crate::aws_ddb::AttributeValueBs) -> Self {
+    pub fn bs(value: Vec<crate::std_core_bytes::Bytes>) -> Self {
         crate::aws_ddb::AttributeValue::Bs(value)
     }
-    pub fn m(value: crate::aws_ddb::AttributeValueM) -> Self {
+    pub fn m(value: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>) -> Self {
         crate::aws_ddb::AttributeValue::M(value)
     }
-    pub fn l(value: crate::aws_ddb::AttributeValueL) -> Self {
+    pub fn l(value: Vec<crate::aws_ddb::AttributeValue>) -> Self {
         crate::aws_ddb::AttributeValue::L(value)
     }
-    pub fn bool(value: crate::aws_ddb::AttributeValueBool) -> Self {
+    pub fn bool(value: bool) -> Self {
         crate::aws_ddb::AttributeValue::Bool(value)
     }
-    pub fn null(value: crate::aws_ddb::AttributeValueNull) -> Self {
+    pub fn null(value: bool) -> Self {
         crate::aws_ddb::AttributeValue::Null(value)
     }
 }

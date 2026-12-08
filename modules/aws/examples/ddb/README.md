@@ -14,30 +14,32 @@ cargo run -q --manifest-path ../../../../Cargo.toml -- run
 
 ## What to look for
 
-**`AttributeValue` is a namespace.** DynamoDB's central type is a Smithy
+**`AttributeValue` is a tagged union.** DynamoDB's central type is a Smithy
 *union* — an attribute is one of ten wire types (`S`, `N`, `B`, `M`, `L`, …) —
-so the generator emits it as a `namespace`:
+so the generator emits it as a union with one tag per wire type, recursive
+through `M` and `L`:
 
 ```
-export namespace AttributeValue {
-    export struct S { value: Str }
-    export struct N { value: Str }
-    export struct M { value: Map<Str, AttributeValue> }
+export type AttributeValue = (
+    S Str
+    | N Str
+    | B Bytes
     …
-}
-export type AttributeValue = AttributeValue.S | AttributeValue.N | …
+    | M Map<Str, AttributeValue>
+    | L List<AttributeValue>
+    | Bool Bool
+    | Null Bool
+)
 ```
 
 An item is a `Map<Str, AttributeValue>`. The program builds one with a small
-helper per arm (`s("Ada")` is `AttributeValue.S { value: "Ada" }`), and reads
-one back in `show`, where the **leading-dot shorthand** names an arm by a
-suffix of its namespaced type — `is .S` is `is AttributeValue.S`, unambiguous
-because only one arm ends in `S`:
+helper per arm (`s("Ada")` is `AttributeValue.S "Ada"`), and reads one back in
+`show`, where each `when` arm names a tag and `v` is that arm's payload:
 
 ```
 when v {
-    is .S { return "\"${v.value}\"" }
-    is .N { return v.value }
+    is S { return "\"${v}\"" }
+    is N { return v }
     …
 }
 ```

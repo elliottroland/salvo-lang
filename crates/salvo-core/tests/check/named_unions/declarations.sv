@@ -135,3 +135,25 @@ type Open = Any | Int
 fn use_gone(x: Gone, y: Open) -> Int {
     return 1
 }
+
+//--- a_tag_named_like_a_type_is_the_tag_in_its_declaration
+// [union-tag-scope] `Bool Bool` declares the tag `Bool` over a `Bool`, though the type is in
+// scope; recursion through a container does not change that.
+type Attr = S Str | Bool Bool | Null Bool | L List<Attr>
+
+fn flag(b: Bool) [] -> Attr {
+    return Attr.Bool b
+}
+
+fn none() [] -> Attr {
+    return Attr.Null true
+}
+
+fn read(a: Attr) [] -> Int => a {
+    return when a {
+        is S { 1 }
+        is Attr.Bool { 2 }
+        is Attr.Null { 3 }
+        is L { size(a) }
+    }
+}

@@ -681,56 +681,43 @@ final class Generator {
      * with [AwsError] for a call that got no response.
      */
     /**
-     * DynamoDB's `AttributeValue` union, written out by hand: a namespace of one
-     * struct per wire type and the union of them [mod-namespace]. The ten arms are
-     * fixed by the protocol, so they are not derived from the model.
+     * DynamoDB's `AttributeValue` union, written out by hand: a tagged recursive
+     * union, one arm per wire type [union-decl] [union-recursive]. The ten arms
+     * are fixed by the protocol, so they are not derived from the model.
      */
     private static String salvoAttributeValue() {
         return """
                 // A DynamoDB attribute value: one of the ten wire types. Recursive through
                 // `M` (a map of attributes) and `L` (a list of them). A number arrives as its
                 // decimal string, as DynamoDB sends it on the wire.
-                export namespace AttributeValue {
-                    // A string value (`S`).
-                    export struct S { value: Str }
-                    // A number, as its decimal string (`N`).
-                    export struct N { value: Str }
-                    // Binary data (`B`).
-                    export struct B { value: Bytes }
-                    // A string set (`SS`).
-                    export struct Ss { value: List<Str> }
-                    // A number set, each as its decimal string (`NS`).
-                    export struct Ns { value: List<Str> }
-                    // A binary set (`BS`).
-                    export struct Bs { value: List<Bytes> }
-                    // A map of attribute values (`M`).
-                    export struct M { value: Map<Str, AttributeValue> }
-                    // A list of attribute values (`L`).
-                    export struct L { value: List<AttributeValue> }
-                    // A boolean (`BOOL`).
-                    export struct Bool { value: Bool }
-                    // The null value (`NULL`); its `value` is always `true`.
-                    export struct Null { value: Bool }
-                }
-
                 export type AttributeValue = (
-                    AttributeValue.S
-                    | AttributeValue.N
-                    | AttributeValue.B
-                    | AttributeValue.Ss
-                    | AttributeValue.Ns
-                    | AttributeValue.Bs
-                    | AttributeValue.M
-                    | AttributeValue.L
-                    | AttributeValue.Bool
-                    | AttributeValue.Null
+                    // A string value (`S`).
+                    S Str
+                    // A number, as its decimal string (`N`).
+                    | N Str
+                    // Binary data (`B`).
+                    | B Bytes
+                    // A string set (`SS`).
+                    | Ss List<Str>
+                    // A number set, each as its decimal string (`NS`).
+                    | Ns List<Str>
+                    // A binary set (`BS`).
+                    | Bs List<Bytes>
+                    // A map of attribute values (`M`).
+                    | M Map<Str, AttributeValue>
+                    // A list of attribute values (`L`).
+                    | L List<AttributeValue>
+                    // A boolean (`BOOL`).
+                    | Bool Bool
+                    // The null value (`NULL`); its payload is always `true`.
+                    | Null Bool
                 )
                 """;
     }
 
     /**
      * The arms of `AttributeValue` in declaration order — which is union arm
-     * order [type-union-arm-identity] — named as the Salvo struct and, in both SDKs,
+     * order [type-union-arm-identity] — named as the Salvo tag and, in both SDKs,
      * the variant.
      */
     private static final List<String> AV_ARMS = List.of("S", "N", "B", "Ss", "Ns", "Bs", "M", "L", "Bool", "Null");
@@ -1211,16 +1198,16 @@ final class Generator {
         String blob = crate + "::primitives::Blob";
         String av = "AttributeValue";
         Map<String, String> to = new LinkedHashMap<>();
-        to.put("S", "x.value.clone()");
-        to.put("N", "x.value.clone()");
-        to.put("B", blob + "::new(x.value.clone())");
-        to.put("Ss", "x.value.clone()");
-        to.put("Ns", "x.value.clone()");
-        to.put("Bs", "x.value.iter().map(|b| " + blob + "::new(b.clone())).collect()");
-        to.put("M", "x.value.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()");
-        to.put("L", "x.value.iter().map(|e| to_sdk_attribute_value(e)).collect()");
-        to.put("Bool", "x.value");
-        to.put("Null", "x.value");
+        to.put("S", "x.clone()");
+        to.put("N", "x.clone()");
+        to.put("B", blob + "::new(x.clone())");
+        to.put("Ss", "x.clone()");
+        to.put("Ns", "x.clone()");
+        to.put("Bs", "x.iter().map(|b| " + blob + "::new(b.clone())).collect()");
+        to.put("M", "x.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()");
+        to.put("L", "x.iter().map(|e| to_sdk_attribute_value(e)).collect()");
+        to.put("Bool", "*x");
+        to.put("Null", "*x");
         Map<String, String> from = new LinkedHashMap<>();
         from.put("S", "x.to_string()");
         from.put("N", "x.to_string()");
@@ -1246,7 +1233,7 @@ final class Generator {
         for (int i = 0; i < AV_ARMS.size(); i++) {
             String a = AV_ARMS.get(i);
             out.append("        ").append(sdk).append("::").append(a).append("(x) => AttributeValue::").append(a)
-                    .append("(AttributeValue").append(a).append(" { value: ").append(from.get(a)).append(" }),\n");
+                    .append('(').append(from.get(a)).append("),\n");
         }
         out.append("        other => panic!(\"DynamoDB sent an attribute value this client does not map: {:?}\", other),\n");
         out.append("    }\n}\n");
@@ -1523,10 +1510,6 @@ final class Generator {
     }
 
     // ========================================================== Kotlin glue ===
-
-    private static String stars(int n) {
-        return "<" + String.join(", ", java.util.Collections.nCopies(n, "*")) + ">";
-    }
 
     /** Salvo → SDK, from a non-null expression [v]; [d] numbers nested lambda parameters. */
     private String ktToSdk(Shape t, String v, int d) {
@@ -1906,20 +1889,18 @@ final class Generator {
     }
 
     /**
-     * The `AttributeValue` conversions. The Salvo union is a `UnionN` over its
-     * arms in declaration order [type-union-arm-identity], each arm a nested class
-     * of the `AttributeValue` namespace object; the SDK's is a sealed class
-     * with a variant of each name.
+     * The `AttributeValue` conversions. The Salvo union is a sealed interface
+     * with a nested class per arm, named for its tag [kt-union-class]; the SDK's
+     * is a sealed class with a variant of each name.
      */
     private String kotlinAttributeValue() {
         String sdk = ktModel() + ".AttributeValue";
-        String n = "Union" + AV_ARMS.size();
-        String av = n + "<" + String.join(", ", AV_ARMS.stream().map(a -> "AttributeValue." + a).toList()) + ">";
+        String av = "AttributeValue";
         Map<String, String> to = new LinkedHashMap<>();
-        to.put("B", "x.value.toByteArray()");
-        to.put("Bs", "x.value.map { it.toByteArray() }");
-        to.put("M", "x.value.associate { (k, e) -> k to toSdkAttributeValue(e) }");
-        to.put("L", "x.value.map { toSdkAttributeValue(it) }");
+        to.put("B", "v.value.toByteArray()");
+        to.put("Bs", "v.value.map { it.toByteArray() }");
+        to.put("M", "v.value.associate { (k, e) -> k to toSdkAttributeValue(e) }");
+        to.put("L", "v.value.map { toSdkAttributeValue(it) }");
         Map<String, String> from = new LinkedHashMap<>();
         from.put("B", "salvo.SalvoBytes(v.value)");
         from.put("Bs", "v.value.map { salvo.SalvoBytes(it) }");
@@ -1928,20 +1909,16 @@ final class Generator {
         from.put("L", "v.value.map { fromSdkAttributeValue(it) }");
         StringBuilder out = new StringBuilder();
         out.append("\nprivate fun toSdkAttributeValue(v: ").append(av).append("): ").append(sdk).append(" = when (v) {\n");
-        for (int i = 0; i < AV_ARMS.size(); i++) {
-            String a = AV_ARMS.get(i);
-            out.append("    is ").append(n).append(".U").append(i + 1).append(stars(AV_ARMS.size())).append(" -> { val x = v.value as AttributeValue.")
-                    .append(a).append("; ").append(sdk).append('.').append(a).append('(').append(to.getOrDefault(a, "x.value"))
-                    .append(") }\n");
+        for (String a : AV_ARMS) {
+            out.append("    is ").append(av).append('.').append(a).append(" -> ").append(sdk).append('.').append(a).append('(')
+                    .append(to.getOrDefault(a, "v.value")).append(")\n");
         }
         out.append("}\n");
         // A variant newer than this client (the SDK's `SdkUnknown`) has no Salvo arm.
         out.append("\nprivate fun fromSdkAttributeValue(v: ").append(sdk).append("): ").append(av).append(" = when (v) {\n");
-        for (int i = 0; i < AV_ARMS.size(); i++) {
-            String a = AV_ARMS.get(i);
-            out.append("    is ").append(sdk).append('.').append(a).append(" -> ").append(n).append(".U").append(i + 1)
-                    .append("(AttributeValue.").append(a).append("(value = ").append(from.getOrDefault(a, "v.value"))
-                    .append("))\n");
+        for (String a : AV_ARMS) {
+            out.append("    is ").append(sdk).append('.').append(a).append(" -> ").append(av).append('.').append(a)
+                    .append('(').append(from.getOrDefault(a, "v.value")).append(")\n");
         }
         out.append("    else -> error(\"DynamoDB sent an attribute value this client does not map: $v\")\n");
         out.append("}\n");

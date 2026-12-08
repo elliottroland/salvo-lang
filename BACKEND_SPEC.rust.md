@@ -3240,6 +3240,11 @@ the blanket rule:
   the whole value. The recursive reference inside the union's payloads is an
   instance whose view is its own name, an enum by key (`Enums::fits`), so its
   spelling never expands the view.
+  A recursive union is never positional (its `UnionN` would not end): a lend
+  that would make an instance `positional_only` leaves a recursive one its
+  enum (`ir::unions::finish`), a self-reference left unexpanded in a view
+  renders as the enum, and a recursive enum's host factory takes each arm's
+  declared payload (2026-12-31, N14e).
 * [rs-union-enum] **A named union is an enum of its own** when nothing
   makes it positional (2026-12, NAMED_UNIONS_BUILD.md N13a1): one `enum` per
   union declaration, declared in its module beside it, with a variant per

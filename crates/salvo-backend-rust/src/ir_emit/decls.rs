@@ -126,6 +126,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-union-recursive] A recursive union's reference to itself, left unexpanded
+                // in a view, is its enum.
+                if self.s.symbols.type_aliases.contains_key(name.as_str()) && self.s.ir.unions.unions.iter().any(|u| u.key == *name && u.recursive) {
+                    if self.s.enums.tags(name).is_some() {
+                        let a: Vec<String> = args.iter().map(|x| self.ty(x)).collect();
+                        let base = self.type_path(name);
+                        return if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) };
+                    }
+                }
                 if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()) {
                     if let Some(target) = alias.alias.as_ref() {
                         let subst: std::collections::HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
@@ -1127,9 +1136,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 seen.push(f.name.clone());
                 // An enum's arm takes its payload as the instance's view spells it.
                 let arm_ty = sig_enum.as_ref().and_then(|t| self.s.enums.of_ty(t)).and_then(|(_, _, view)| view.value_arms().get(f.arm).map(|a| (*a).clone()));
-                let param = match &arm_ty {
-                    Some(a) => self.ty(a),
-                    None => self.ty(&f.param),
+                // [rs-union-recursive] A recursive enum's arm takes its declared payload, whose
+                // self-references name the enum (a checker type would spell them out).
+                let recursive_decl = enum_key.and_then(|k| {
+                    let u = self.s.ir.unions.unions.iter().find(|u| u.key == k && u.recursive && u.params.is_empty())?;
+                    u.decl_payloads.get(f.arm).cloned()
+                });
+                let param = match (&arm_ty, &recursive_decl) {
+                    (Some(a), _) => self.ty(a),
+                    (None, Some(d)) => self.ty(d),
+                    (None, None) => self.ty(&f.param),
                 };
                 // [rs-union-enum] An enum's factory builds its variant.
                 let path = match (enum_key, &sig_enum) {

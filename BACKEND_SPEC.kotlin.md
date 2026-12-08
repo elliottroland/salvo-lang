@@ -535,7 +535,12 @@ Conventions:
     erased, so each declaration is one class for all its instances.
   * A subset is its ceiling's interface; a `when` over it ends in an `else`
     that throws. `Shape?` is `Shape?`. An arm's position in the type is
-    turned into the declared arm by its tag, or by payload type in order.
+    turned into the declared arm by its tag, or by payload type in order. A
+    recursive union held whole is its interface whatever its view spells a
+    self-reference as (the view may expand it a level down, where the class
+    names the union), and a re-lend of a sealed value into the same arms held
+    through a projection (`S (Str in item) | …`, a borrowed map entry copied)
+    is that object, no re-wrap (2026-12-31, N14e).
   * [kt-union-bridge] **Bridging**: where the IR passes a value of a sealed
     union to a slot of the positional union of the same arms (the IR calls
     them one type) — a `let`, a `return`, a call argument — it is converted

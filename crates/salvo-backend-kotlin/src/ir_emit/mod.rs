@@ -3006,6 +3006,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !permuted && !rebuilt && identity && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
+        // [kt-union-class] A sealed union into the same arms held through a projection
+        // (`S (Str in item) | …`, a borrowed read the core re-lends): Kotlin holds no
+        // projection, so the value is that union's object already.
+        if !permuted && !rebuilt && identity && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() && self.same_sealed_arms(from, &from_arms, &to_arms) {
+            return code.to_string();
+        }
         // Where source arm `a` lands directly in the target.
         let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
             ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {

@@ -1010,31 +1010,31 @@ fn from_sdk_delete_table_output(v: &aws_sdk_dynamodb::operation::delete_table::D
 
 fn to_sdk_attribute_value(v: &AttributeValue) -> aws_sdk_dynamodb::types::AttributeValue {
     match v {
-        AttributeValue::S(x) => aws_sdk_dynamodb::types::AttributeValue::S(x.value.clone()),
-        AttributeValue::N(x) => aws_sdk_dynamodb::types::AttributeValue::N(x.value.clone()),
-        AttributeValue::B(x) => aws_sdk_dynamodb::types::AttributeValue::B(aws_sdk_dynamodb::primitives::Blob::new(x.value.clone())),
-        AttributeValue::Ss(x) => aws_sdk_dynamodb::types::AttributeValue::Ss(x.value.clone()),
-        AttributeValue::Ns(x) => aws_sdk_dynamodb::types::AttributeValue::Ns(x.value.clone()),
-        AttributeValue::Bs(x) => aws_sdk_dynamodb::types::AttributeValue::Bs(x.value.iter().map(|b| aws_sdk_dynamodb::primitives::Blob::new(b.clone())).collect()),
-        AttributeValue::M(x) => aws_sdk_dynamodb::types::AttributeValue::M(x.value.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()),
-        AttributeValue::L(x) => aws_sdk_dynamodb::types::AttributeValue::L(x.value.iter().map(|e| to_sdk_attribute_value(e)).collect()),
-        AttributeValue::Bool(x) => aws_sdk_dynamodb::types::AttributeValue::Bool(x.value),
-        AttributeValue::Null(x) => aws_sdk_dynamodb::types::AttributeValue::Null(x.value),
+        AttributeValue::S(x) => aws_sdk_dynamodb::types::AttributeValue::S(x.clone()),
+        AttributeValue::N(x) => aws_sdk_dynamodb::types::AttributeValue::N(x.clone()),
+        AttributeValue::B(x) => aws_sdk_dynamodb::types::AttributeValue::B(aws_sdk_dynamodb::primitives::Blob::new(x.clone())),
+        AttributeValue::Ss(x) => aws_sdk_dynamodb::types::AttributeValue::Ss(x.clone()),
+        AttributeValue::Ns(x) => aws_sdk_dynamodb::types::AttributeValue::Ns(x.clone()),
+        AttributeValue::Bs(x) => aws_sdk_dynamodb::types::AttributeValue::Bs(x.iter().map(|b| aws_sdk_dynamodb::primitives::Blob::new(b.clone())).collect()),
+        AttributeValue::M(x) => aws_sdk_dynamodb::types::AttributeValue::M(x.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()),
+        AttributeValue::L(x) => aws_sdk_dynamodb::types::AttributeValue::L(x.iter().map(|e| to_sdk_attribute_value(e)).collect()),
+        AttributeValue::Bool(x) => aws_sdk_dynamodb::types::AttributeValue::Bool(*x),
+        AttributeValue::Null(x) => aws_sdk_dynamodb::types::AttributeValue::Null(*x),
     }
 }
 
 fn from_sdk_attribute_value(v: &aws_sdk_dynamodb::types::AttributeValue) -> AttributeValue {
     match v {
-        aws_sdk_dynamodb::types::AttributeValue::S(x) => AttributeValue::S(AttributeValueS { value: x.to_string() }),
-        aws_sdk_dynamodb::types::AttributeValue::N(x) => AttributeValue::N(AttributeValueN { value: x.to_string() }),
-        aws_sdk_dynamodb::types::AttributeValue::B(x) => AttributeValue::B(AttributeValueB { value: x.as_ref().to_vec() }),
-        aws_sdk_dynamodb::types::AttributeValue::Ss(x) => AttributeValue::Ss(AttributeValueSs { value: x.iter().map(|s| s.to_string()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Ns(x) => AttributeValue::Ns(AttributeValueNs { value: x.iter().map(|s| s.to_string()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Bs(x) => AttributeValue::Bs(AttributeValueBs { value: x.iter().map(|b| b.as_ref().to_vec()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::M(x) => AttributeValue::M(AttributeValueM { value: { let mut __es: Vec<_> = x.iter().map(|(k, e)| (k.clone(), from_sdk_attribute_value(e))).collect(); __es.sort_by(|a, b| a.0.cmp(&b.0)); crate::platform_std_core_map::canonical_map(__es) } }),
-        aws_sdk_dynamodb::types::AttributeValue::L(x) => AttributeValue::L(AttributeValueL { value: x.iter().map(|e| from_sdk_attribute_value(e)).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Bool(x) => AttributeValue::Bool(AttributeValueBool { value: *x }),
-        aws_sdk_dynamodb::types::AttributeValue::Null(x) => AttributeValue::Null(AttributeValueNull { value: *x }),
+        aws_sdk_dynamodb::types::AttributeValue::S(x) => AttributeValue::S(x.to_string()),
+        aws_sdk_dynamodb::types::AttributeValue::N(x) => AttributeValue::N(x.to_string()),
+        aws_sdk_dynamodb::types::AttributeValue::B(x) => AttributeValue::B(x.as_ref().to_vec()),
+        aws_sdk_dynamodb::types::AttributeValue::Ss(x) => AttributeValue::Ss(x.iter().map(|s| s.to_string()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Ns(x) => AttributeValue::Ns(x.iter().map(|s| s.to_string()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Bs(x) => AttributeValue::Bs(x.iter().map(|b| b.as_ref().to_vec()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::M(x) => AttributeValue::M({ let mut __es: Vec<_> = x.iter().map(|(k, e)| (k.clone(), from_sdk_attribute_value(e))).collect(); __es.sort_by(|a, b| a.0.cmp(&b.0)); crate::platform_std_core_map::canonical_map(__es) }),
+        aws_sdk_dynamodb::types::AttributeValue::L(x) => AttributeValue::L(x.iter().map(|e| from_sdk_attribute_value(e)).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Bool(x) => AttributeValue::Bool(*x),
+        aws_sdk_dynamodb::types::AttributeValue::Null(x) => AttributeValue::Null(*x),
         other => panic!("DynamoDB sent an attribute value this client does not map: {:?}", other),
     }
 }

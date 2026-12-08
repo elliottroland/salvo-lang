@@ -768,8 +768,12 @@ Conventions:
   union, a unit tag or a payload whose references are under `?`, in a container,
   an array or a function type (`union-decl:no-base`: `type Loop = Here Loop |
   There (Int, Loop)`; `needs_self`). A struct that contains itself stays
-  [type-no-cycle]. Not built: a recursive union with a row parameter, roots or
-  `?` arms that build no ceiling (`union-decl:not-yet`).
+  [type-no-cycle]. A walk over a union's *view* (which unfolds a level per step)
+  stops at a recursive union it is already inside: `repr_agrees` on two equal
+  types, a host boundary's check plan (`boundary_plan`, as for a recursive
+  struct) and the IR's struct collection (`structs_named`). Not built: a
+  recursive union with a row parameter, roots or `?` arms that build no ceiling
+  (`union-decl:not-yet`).
 * [tag-claims] **A claim is written inside a tag, and the claim predicates
   see through tags**: a claim written outside a tag is moved inside it by the
   type lowering, whatever the spelling (`NonEmpty Good List<Int>`, `NonEmpty
@@ -962,7 +966,9 @@ Conventions:
   `union-tag-scope:ambiguous` unless the expected union picks one; a bare tag
   that is also a type name in scope is the type unless the expected type is the
   union; a union declared in the writing module shadows a `std.core` union's
-  tag of the same name. A std module sees only std's unions (std is a fixed
+  tag of the same name. **In its own declaration a tag leading an arm is the tag**, even
+  when a type of that name is in scope (`Bool Bool`, `Str Str`: `UnionTable::tag_written_at`,
+  2026-12-31, N14e). A std module sees only std's unions (std is a fixed
   point), and a stamped template reads its own module's scope. The lookup is
   `ceiling::UnionTable::resolve_tag`; the checker uses it (`declared_tag`, among the
   tags a union declares as its own) for a tag applied to a payload

@@ -117,3 +117,31 @@ fn main() [use] -> None {
 //= view bc
 //= owned #5
 //= view a
+
+//--- a_borrowed_entry_copied_into_a_map
+// [kt-union-class] A map entry's union value, read through the borrowed entry and copied
+// into another map: the same union's object, no re-wrap.
+type Cell = Num Int | Word Str | Gap Str
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Cell = Num 1
+    let b: Cell = Word "w"
+    let src = Map(("a", a), ("b", b))
+    let out: Mut Map<Str, Cell> = Mut Map()
+    for { key, value } in src {
+        put(out, copy(key), copy(value))
+    }
+    let v = get(out, "b")
+    if v is None {
+        return None
+    }
+    let c: Cell = copy(v)
+    when c {
+        is Num { println("num ${c}") }
+        is Word { println("word ${c}") }
+        is Gap { println("gap ${c}") }
+    }
+}
+//= stdout
+//= word w

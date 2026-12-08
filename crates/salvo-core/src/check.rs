@@ -7016,6 +7016,34 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
         visiting: &mut Vec<(String, bool)>,
     ) -> Option<crate::abi::BoundaryCheck> {
+        // [union-recursive] A recursive union is walked once, as a recursive struct is:
+        // a payload that needs a check through the recursion is refused below.
+        if let Ty::Subset { ceiling, .. } = ty.strip_quals() {
+            if ceiling.info.is_recursive() {
+                let name = ty.strip_quals().to_string();
+                if let Some(seen) = visiting.iter_mut().find(|(n, _)| *n == name) {
+                    seen.1 = true;
+                    return None;
+                }
+                visiting.push((name.clone(), false));
+                let plan = self.boundary_plan_inner(ty, what, span, visiting);
+                let recursed = visiting.pop().is_some_and(|(_, r)| r);
+                if recursed && plan.is_some() {
+                    self.error(span, messages::platform_check_recursive_type(&what, &name));
+                }
+                return plan;
+            }
+        }
+        self.boundary_plan_inner(ty, what, span, visiting)
+    }
+
+    fn boundary_plan_inner(
+        &mut self,
+        ty: &Ty,
+        what: &str,
+        span: Span,
+        visiting: &mut Vec<(String, bool)>,
+    ) -> Option<crate::abi::BoundaryCheck> {
         use crate::abi::BoundaryCheck as C;
         match ty.union_view() {
             Ty::Qualified { quals, base } => {
@@ -16922,7 +16950,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         match unions.declared_tag(scope, &writer, name, None, None) {
             crate::ceiling::Looked::Hit(hit) => Some(TagInfo { name: bare.to_string(), has_payload: hit.has_payload() }),
             crate::ceiling::Looked::Ambiguous(candidates) => Some(TagInfo { name: bare.to_string(), has_payload: candidates.iter().any(|(_, unit)| !unit) }),
-            crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
+            crate::ceiling::Looked::Type => at.and_then(|r| unions.tag_written_at(r)).map(|has_payload| TagInfo { name: bare.to_string(), has_payload }),
+            crate::ceiling::Looked::Unknown => None,
         }
     }
 

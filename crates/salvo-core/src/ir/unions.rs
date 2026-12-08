@@ -118,8 +118,10 @@ pub fn finish() -> UnionTables {
             break;
         }
     }
+    // [union-recursive] A recursive union has no positional form (its view would not end):
+    // it keeps its declaration's representation wherever it is lent.
     for i in flagged {
-        c.unions[i].positional_only = true;
+        c.unions[i].positional_only = !c.unions[i].recursive;
     }
     // Ceilings that differ only in what erasure drops (roots, claims) are one instance.
     let mut unions: Vec<IrUnion> = Vec::new();

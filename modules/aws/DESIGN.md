@@ -187,7 +187,7 @@ the decisions — worth a second look:
   `<important>`/`<note>` blocks (S3's `PutObject` opens with an
   end-of-support notice). One SQS field comment changed with it.
 
-### Built: DynamoDB and the namespaced `AttributeValue` union (2026-10-17)
+### Built: DynamoDB and its `AttributeValue` union (2026-10-17; a tagged union since 2026-12-31)
 
 `aws.ddb` for six operations — `GetItem`, `PutItem`, `DeleteItem`, `Query`,
 `CreateTable`, `DeleteTable` — with `examples/ddb` in the suite (the
@@ -196,29 +196,32 @@ This is the service D7 deferred ("DynamoDB first" was declined in favour of SQS
 then S3), picked up once namespaces made its central type expressible.
 
 - **`AttributeValue` is a Smithy *union***, which the generator refused until
-  now. It is special-cased (not a general union mapping — see §9) to a
-  **namespaced union** using the language's new `namespace` feature: `namespace
-  AttributeValue { export struct S { value: Str } … }` with `type
-  AttributeValue = AttributeValue.S | … | AttributeValue.Null` over the ten arm
-  structs (`S N B SS NS BS M L BOOL NULL`, the arm names `S N B Ss Ns Bs M L
-  Bool Null`). An item is a `Map<Str, AttributeValue>`. A number is a `Str` (the
-  decimal string, as the wire carries it — DynamoDB numbers are
+  then. It is special-cased (not a general union mapping — see §9) to a
+  **tagged recursive named union**, one tag per wire type (user decision,
+  2026-12-31, NAMED_UNIONS.md Q36): `type AttributeValue = S Str | N Str | B
+  Bytes | Ss List<Str> | Ns List<Str> | Bs List<Bytes> | M Map<Str,
+  AttributeValue> | L List<AttributeValue> | Bool Bool | Null Bool`. An item is
+  a `Map<Str, AttributeValue>`, a value is built `AttributeValue.S "x"` and read
+  `when v { is S { … } }`, where `v` is the arm's payload. A number is a `Str`
+  (the decimal string, as the wire carries it — DynamoDB numbers are
   arbitrary-precision, so a `Str` is the only lossless choice). `NULL` and
-  `BOOL` are both `Bool` arms, faithful to the model.
-- **Why a namespace, not bare qualifiers:** bare top-level `S`/`N`/`M`/`L`
-  would pollute the module scope (user objection, 2026-10-16). The general
-  namespace feature was built first — see the compiler's decision log — and the
-  generator emits the union into it. The `.Thing` suffix shorthand (`when attr
-  { is .S { … } }`) is what makes the surface read well.
+  `BOOL` are both `Bool` arms, faithful to the model; since a type named `Bool`
+  is in scope, an `is` test spells those two with the union
+  (`is AttributeValue.Bool`).
+- **Before: a namespace of one-field structs** (`namespace AttributeValue {
+  struct S { value: Str } … }` and the union of them), so bare `S`/`N`/`M`/`L`
+  did not land in the module's scope (user objection, 2026-10-16). Tags are
+  names only where the union is in scope, which answers the same objection,
+  and the namespace shape is an error on Kotlin since the named-union build.
 - **The glue converts the union recursively.** `to_sdk_attribute_value` /
   `from_sdk_attribute_value` (Rust) and `toSdkAttributeValue` /
   `fromSdkAttributeValue` (Kotlin) `match`/`when` over the arms and build the
-  SDK's `AttributeValue`; the `M` and `L` arms recurse. A Salvo `type` over a
-  union lowers to the anonymous positional `Union10<…>` on both backends (not a
-  named type), so the glue matches `Union10::U1`/`is Union10.U1<…>` — found
-  while building, and the reason the converters are hand-written against that
-  shape. `rsToSdk`/`rsFromSdk`/`ktToSdk`/`ktFromSdk` route any `AttributeValue`
-  (a map or list member, say `GetItemOutput.item`) through them.
+  SDK's `AttributeValue`; the `M` and `L` arms recurse. The union is the enum
+  `AttributeValue` with a variant per tag on Rust and the sealed interface
+  `AttributeValue` with a class per tag on Kotlin, so the glue matches
+  `AttributeValue::S(x)` / `is AttributeValue.S`. `rsToSdk`/`rsFromSdk`/
+  `ktToSdk`/`ktFromSdk` route any `AttributeValue` (a map or list member, say
+  `GetItemOutput.item`) through them.
 - **A generator bug the DDB work exposed and fixed:** the recording-fake
   emitter wrote the `recorded` list as a bare field, but SQS/S3 were
   hand-patched to the `state { … }` form (commit f0a2a6d6) and the generator
@@ -500,7 +503,7 @@ types without them.
 `Document`; event streams; **general** Smithy unions (DynamoDB's
 `AttributeValue` is mapped as a special case — see "Built: DynamoDB" — but an
 arbitrary union is still refused; the general mapping would reuse the
-namespaced-union shape `AttributeValue` uses); paginators and waiters (ordinary
+tagged-union shape `AttributeValue` uses); paginators and waiters (ordinary
 Salvo over the operations, later); **uploads of unknown length** — multipart
 upload (`CreateMultipartUpload`/`UploadPart`/`CompleteMultipartUpload`), for a
 body relayed from a stream whose length nobody knows; the writer pair for Salvo-produced bodies and host-minted

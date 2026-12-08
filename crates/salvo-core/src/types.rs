@@ -3835,6 +3835,11 @@ pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
     fn all(xs: &[Ty], ys: &[Ty]) -> bool {
         xs.len() != ys.len() || xs.iter().zip(ys).all(|(x, y)| repr_agrees(x, y))
     }
+    // [union-recursive] One type is one representation; a recursive union's view
+    // unfolds a level per step, so comparing it with itself would not end.
+    if a == b {
+        return true;
+    }
     // [union-unwrap] A one-arm subset is its payload at run time, but only at the top of a
     // value: inside a type argument, a tuple or a function type it is another
     // type (decision 5: no container of one-arm subsets is a container of their payloads).

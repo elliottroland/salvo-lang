@@ -2,7 +2,7 @@ package salvo.aws.ddb
 
 data class GetItemInput(
     val tableName: String,
-    val key: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val key: salvo.platform.std.core.map.Map<String, AttributeValue>,
     val attributesToGet: List<String>? = null,
     val consistentRead: Boolean? = null,
     val returnConsumedCapacity: String? = null,
@@ -11,7 +11,7 @@ data class GetItemInput(
 )
 
 data class GetItemOutput(
-    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val item: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
 )
 
@@ -69,7 +69,7 @@ object __Codec_ThrottlingReason_ : salvo.WireCodec<ThrottlingReason> {
 
 data class PutItemInput(
     val tableName: String,
-    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val item: salvo.platform.std.core.map.Map<String, AttributeValue>,
     val expected: salvo.platform.std.core.map.Map<String, ExpectedAttributeValue>? = null,
     val returnValues: String? = null,
     val returnConsumedCapacity: String? = null,
@@ -77,31 +77,31 @@ data class PutItemInput(
     val conditionalOperator: String? = null,
     val conditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val returnValuesOnConditionCheckFailure: String? = null,
 )
 
 data class ExpectedAttributeValue(
-    val value: salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>? = null,
+    val value: AttributeValue? = null,
     val exists: Boolean? = null,
     val comparisonOperator: String? = null,
-    val attributeValueList: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributeValueList: List<AttributeValue>? = null,
 )
 
 data class PutItemOutput(
-    val attributes: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributes: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
     val itemCollectionMetrics: ItemCollectionMetrics? = null,
 )
 
 data class ItemCollectionMetrics(
-    val itemCollectionKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val itemCollectionKey: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val sizeEstimateRangeGb: List<Double>? = null,
 )
 
 data class DeleteItemInput(
     val tableName: String,
-    val key: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val key: salvo.platform.std.core.map.Map<String, AttributeValue>,
     val expected: salvo.platform.std.core.map.Map<String, ExpectedAttributeValue>? = null,
     val conditionalOperator: String? = null,
     val returnValues: String? = null,
@@ -109,12 +109,12 @@ data class DeleteItemInput(
     val returnItemCollectionMetrics: String? = null,
     val conditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val returnValuesOnConditionCheckFailure: String? = null,
 )
 
 data class DeleteItemOutput(
-    val attributes: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributes: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
     val itemCollectionMetrics: ItemCollectionMetrics? = null,
 )
@@ -130,25 +130,25 @@ data class QueryInput(
     val queryFilter: salvo.platform.std.core.map.Map<String, Condition>? = null,
     val conditionalOperator: String? = null,
     val scanIndexForward: Boolean? = null,
-    val exclusiveStartKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val exclusiveStartKey: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val returnConsumedCapacity: String? = null,
     val projectionExpression: String? = null,
     val filterExpression: String? = null,
     val keyConditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
 )
 
 data class Condition(
-    val attributeValueList: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributeValueList: List<AttributeValue>? = null,
     val comparisonOperator: String,
 )
 
 data class QueryOutput(
-    val items: List<salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>>? = null,
+    val items: List<salvo.platform.std.core.map.Map<String, AttributeValue>>? = null,
     val count: Int = 0,
     val scannedCount: Int = 0,
-    val lastEvaluatedKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val lastEvaluatedKey: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
 )
 
@@ -791,107 +791,33 @@ object __Codec_DeleteTableOutput_ : salvo.WireCodec<DeleteTableOutput> {
     override fun dec(inp: salvo.WireIn): DeleteTableOutput = DeleteTableOutput(salvo.OptCodec(__Codec_TableDescription_).dec(inp))
 }
 
-object AttributeValue {
-    data class S(
-        val value: String,
-    )
-    data class N(
-        val value: String,
-    )
-    data class B(
-        val value: salvo.platform.std.core.bytes.Bytes,
-    )
-    data class Ss(
-        val value: List<String>,
-    )
-    data class Ns(
-        val value: List<String>,
-    )
-    data class Bs(
-        val value: List<salvo.platform.std.core.bytes.Bytes>,
-    )
-    data class M(
-        val value: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
-    )
-    data class L(
-        val value: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
-    )
-    data class Bool(
-        val value: Boolean,
-    )
-    data class Null(
-        val value: Boolean,
-    )
-}
 
-object __Codec_AttributeValue_S_ : salvo.WireCodec<AttributeValue.S> {
-    override fun enc(v: AttributeValue.S, out: salvo.WireOut) {
-        salvo.StrCodec.enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.S = AttributeValue.S(salvo.StrCodec.dec(inp))
-}
-
-object __Codec_AttributeValue_N_ : salvo.WireCodec<AttributeValue.N> {
-    override fun enc(v: AttributeValue.N, out: salvo.WireOut) {
-        salvo.StrCodec.enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.N = AttributeValue.N(salvo.StrCodec.dec(inp))
-}
-
-object __Codec_AttributeValue_B_ : salvo.WireCodec<AttributeValue.B> {
-    override fun enc(v: AttributeValue.B, out: salvo.WireOut) {
-        salvo.BytesCodec.enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.B = AttributeValue.B(salvo.BytesCodec.dec(inp))
-}
-
-object __Codec_AttributeValue_Ss_ : salvo.WireCodec<AttributeValue.Ss> {
-    override fun enc(v: AttributeValue.Ss, out: salvo.WireOut) {
-        salvo.ListCodec(salvo.StrCodec).enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.Ss = AttributeValue.Ss(salvo.ListCodec(salvo.StrCodec).dec(inp))
-}
-
-object __Codec_AttributeValue_Ns_ : salvo.WireCodec<AttributeValue.Ns> {
-    override fun enc(v: AttributeValue.Ns, out: salvo.WireOut) {
-        salvo.ListCodec(salvo.StrCodec).enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.Ns = AttributeValue.Ns(salvo.ListCodec(salvo.StrCodec).dec(inp))
-}
-
-object __Codec_AttributeValue_Bs_ : salvo.WireCodec<AttributeValue.Bs> {
-    override fun enc(v: AttributeValue.Bs, out: salvo.WireOut) {
-        salvo.ListCodec(salvo.BytesCodec).enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.Bs = AttributeValue.Bs(salvo.ListCodec(salvo.BytesCodec).dec(inp))
-}
-
-object __Codec_AttributeValue_Bool_ : salvo.WireCodec<AttributeValue.Bool> {
-    override fun enc(v: AttributeValue.Bool, out: salvo.WireOut) {
-        salvo.BoolCodec.enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.Bool = AttributeValue.Bool(salvo.BoolCodec.dec(inp))
-}
-
-object __Codec_AttributeValue_Null_ : salvo.WireCodec<AttributeValue.Null> {
-    override fun enc(v: AttributeValue.Null, out: salvo.WireOut) {
-        salvo.BoolCodec.enc(v.value, out)
-    }
-    override fun dec(inp: salvo.WireIn): AttributeValue.Null = AttributeValue.Null(salvo.BoolCodec.dec(inp))
+sealed interface AttributeValue {
+    val value: Any?
+    data class S(override val value: kotlin.String) : AttributeValue
+    data class N(override val value: kotlin.String) : AttributeValue
+    data class B(override val value: salvo.platform.std.core.bytes.Bytes) : AttributeValue
+    data class Ss(override val value: kotlin.collections.List<kotlin.String>) : AttributeValue
+    data class Ns(override val value: kotlin.collections.List<kotlin.String>) : AttributeValue
+    data class Bs(override val value: kotlin.collections.List<salvo.platform.std.core.bytes.Bytes>) : AttributeValue
+    data class M(override val value: salvo.platform.std.core.map.Map<kotlin.String, salvo.aws.ddb.AttributeValue>) : AttributeValue
+    data class L(override val value: kotlin.collections.List<salvo.aws.ddb.AttributeValue>) : AttributeValue
+    data class Bool(override val value: kotlin.Boolean) : AttributeValue
+    data class Null(override val value: kotlin.Boolean) : AttributeValue
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object AttributeValues {
-    fun s(value: AttributeValue.S): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U1(value)
-    fun n(value: AttributeValue.N): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U2(value)
-    fun b(value: AttributeValue.B): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U3(value)
-    fun ss(value: AttributeValue.Ss): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U4(value)
-    fun ns(value: AttributeValue.Ns): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U5(value)
-    fun bs(value: AttributeValue.Bs): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U6(value)
-    fun m(value: AttributeValue.M): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U7(value)
-    fun l(value: AttributeValue.L): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U8(value)
-    fun bool(value: AttributeValue.Bool): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U9(value)
-    fun `null`(value: AttributeValue.Null): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U10(value)
+    fun s(value: String): AttributeValue = AttributeValue.S(value)
+    fun n(value: String): AttributeValue = AttributeValue.N(value)
+    fun b(value: salvo.platform.std.core.bytes.Bytes): AttributeValue = AttributeValue.B(value)
+    fun ss(value: List<String>): AttributeValue = AttributeValue.Ss(value)
+    fun ns(value: List<String>): AttributeValue = AttributeValue.Ns(value)
+    fun bs(value: List<salvo.platform.std.core.bytes.Bytes>): AttributeValue = AttributeValue.Bs(value)
+    fun m(value: salvo.platform.std.core.map.Map<String, AttributeValue>): AttributeValue = AttributeValue.M(value)
+    fun l(value: List<AttributeValue>): AttributeValue = AttributeValue.L(value)
+    fun bool(value: Boolean): AttributeValue = AttributeValue.Bool(value)
+    fun `null`(value: Boolean): AttributeValue = AttributeValue.Null(value)
 }
 
 data class DdbError(
@@ -899,7 +825,7 @@ data class DdbError(
     val message: String,
     val status: Int,
     val requestId: String? = null,
-    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val item: salvo.platform.std.core.map.Map<String, AttributeValue>? = null,
     val throttlingReasons: List<ThrottlingReason>? = null,
 )
 

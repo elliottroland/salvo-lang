@@ -343,19 +343,32 @@ fn host_crossing(ctx: &Ctx<'_>, t: &Ty, seen: &mut HashSet<String>) {
 }
 
 /// The struct names `t` mentions, through unions, arguments, tuples, arrays and fn types.
+/// A recursive union is walked once [union-recursive].
 fn structs_named(t: &Ty, out: &mut Vec<String>) {
+    structs_named_in(t, out, &mut Vec::new());
+}
+
+fn structs_named_in(t: &Ty, out: &mut Vec<String>, seen: &mut Vec<Ty>) {
+    if let Ty::Subset { ceiling, .. } = t.strip_quals() {
+        if ceiling.info.is_recursive() {
+            if seen.contains(t.strip_quals()) {
+                return;
+            }
+            seen.push(t.strip_quals().clone());
+        }
+    }
     match t.union_view() {
         Ty::Named { name, args, .. } => {
             out.push(name.clone());
-            args.iter().for_each(|a| structs_named(a, out));
+            args.iter().for_each(|a| structs_named_in(a, out, seen));
         }
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| structs_named(a, out)),
-        Ty::Qualified { base, .. } => structs_named(base, out),
-        Ty::Tagged { payload, .. } => structs_named(payload, out),
-        Ty::Array(e) => structs_named(e, out),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| structs_named_in(a, out, seen)),
+        Ty::Qualified { base, .. } => structs_named_in(base, out, seen),
+        Ty::Tagged { payload, .. } => structs_named_in(payload, out, seen),
+        Ty::Array(e) => structs_named_in(e, out, seen),
         Ty::Fn { params, ret, .. } => {
-            params.iter().for_each(|a| structs_named(a, out));
-            structs_named(ret, out);
+            params.iter().for_each(|a| structs_named_in(a, out, seen));
+            structs_named_in(ret, out, seen);
         }
         _ => {}
     }

@@ -149,6 +149,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let u = self.table_of(key, args)?;
         let view_arms: Vec<&Ty> = view.value_arms();
+        // [union-recursive] A recursive union held whole: its view may spell a self-reference
+        // expanded a level down, where the class names the union, so the table decides.
+        if u.recursive && view_arms.len() == u.arms.len() && !view.has_none_arm() {
+            let tags = u.arms.iter().map(|a| class_name(&a.tag)).collect();
+            let units = u.decl_payloads.iter().map(is_unit).collect();
+            let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
+            let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
+            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false });
+        }
         let mut tags = Vec::new();
         let mut units = Vec::new();
         let mut used = vec![false; u.arms.len()];
@@ -522,5 +531,51 @@ mod tests {
         let from = [arm(Ty::named("Int"), None), arm(Ty::named("Long"), None)];
         let to = [arm(Ty::named("Int"), None), arm(Ty::named("Long"), None)];
         assert_eq!(pair_arms(&from, &to), Some(vec![0, 1]));
+    }
+}
+
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [kt-union-class] Whether `from`, a sealed union, and the positional arms `to` are
+    /// one union arm for arm but for projections (which Kotlin does not hold): the
+    /// same tag, `Mut` alike, and the payload alike, a self-reference of a
+    /// recursive union matching however far the other side spells it out.
+    pub(super) fn same_sealed_arms(&mut self, from: &Ty, from_arms: &[Ty], to: &[Ty]) -> bool {
+        let Some(key) = from.instance().map(|(k, _)| k.to_string()).or_else(|| match from.strip_quals() {
+            Ty::Subset { ceiling, .. } => Some(ceiling.key.clone()),
+            _ => None,
+        }) else {
+            return false;
+        };
+        if self.sealed(from).is_none() || from_arms.len() != to.len() || to.len() < 2 {
+            return false;
+        }
+        from_arms.iter().zip(to).all(|(a, b)| arm_tag(a) == arm_tag(b) && loose_eq(a, b, &key))
+    }
+}
+
+/// `a` and `b` alike but for projections; a reference to the union `key` matches
+/// that union spelled at any depth.
+fn loose_eq(a: &Ty, b: &Ty, key: &str) -> bool {
+    if a.is_mut() != b.is_mut() {
+        return false;
+    }
+    let names_self = |t: &Ty| match t {
+        Ty::Named { name, .. } => name == key,
+        Ty::Inst { key: k, .. } => k == key,
+        _ => false,
+    };
+    let (x, y) = (a.strip_quals(), b.strip_quals());
+    let spelled = |t: &Ty| names_self(t) || matches!(t, Ty::Union(_) | Ty::Inst { .. });
+    if (names_self(x) && spelled(y)) || (names_self(y) && spelled(x)) {
+        return true;
+    }
+    let each = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(p, q)| loose_eq(p, q, key));
+    match (x, y) {
+        (Ty::Named { name: n, args: xs, .. }, Ty::Named { name: m, args: ys, .. }) => n == m && each(xs, ys),
+        (Ty::Union(xs), Ty::Union(ys)) | (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys),
+        (Ty::Array(p), Ty::Array(q)) => loose_eq(p, q, key),
+        (Ty::Tagged { tag: s, payload: p }, Ty::Tagged { tag: t, payload: q }) => s == t && loose_eq(p, q, key),
+        _ => x == y,
     }
 }
