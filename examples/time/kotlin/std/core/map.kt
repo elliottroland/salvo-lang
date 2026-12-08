@@ -97,7 +97,7 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
                 if ((theirs == null)) {
                     return false
                 }
-                val theirs__5_: V = theirs!!
+                val theirs__5_: V = (salvo.unsome((theirs as Any?)!!) as V)
                 if (!(eq(value, theirs__5_))) {
                     return false
                 }
@@ -149,13 +149,14 @@ class __Codec_MapKeyIter_<K>(private val __c_K_: salvo.WireCodec<K>) : salvo.Wir
     override fun dec(inp: salvo.WireIn): MapKeyIter<K> = MapKeyIter(salvo.ListCodec(__c_K_).dec(inp), salvo.IntCodec.dec(inp))
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K> next__MapKeyIter_(p: MapKeyIter<K>): salvo.Union2<K, salvo.std.core.iterator.Finished> {
-    val key: K? = p.items.getOrNull(p.at)
+    val key: K? = (salvo.someAt(p.items, p.at) as K?)
     if ((key == null)) {
         return salvo.Union2.U2<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val key__1_: K = key!!
+    val key__1_: K = (salvo.unsome((key as Any?)!!) as K)
     return salvo.Union2.U1<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(key__1_))
 }
 
@@ -179,6 +180,7 @@ data class MapEntriesIter<K, V>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> {
     while (true) {
         if (!((p.at < salvo.std.core.map.slotCountPlatform_(p.map)))) {
@@ -189,7 +191,7 @@ fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): salvo.Union2<MapEntry<
         val key: K? = salvo.std.core.map.keyAtPlatform_(p.map, here)
         if (!((key == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
-            val key__1_: K = key!!
+            val key__1_: K = (salvo.unsome((key as Any?)!!) as K)
             return salvo.Union2.U1<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(MapEntry<K, V>(key = key__1_, value = value)))
         }
     }

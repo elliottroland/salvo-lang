@@ -481,7 +481,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             // [tag-ir] A tagged value is its payload at run time; the
             // conversion into a union that holds the tag's arm is the
             // checker's, applied around this node.
-            AExpr::Tag { payload, .. } => self.tagged(payload, span),
+            AExpr::Tag { tag, payload, .. } => self.tagged(&tag.name, payload, span),
             AExpr::Assert { cond, message, .. } => {
                 let c = self.expr(cond);
                 let mut m = message.as_ref().map(|m| Box::new(self.expr(m)));
@@ -743,7 +743,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let id = k;
         // [option] A generic fn as a value instantiates it as a call does: refused where a type
         // variable its code holds under `?` binds a type that may be `None`.
-        if let Some(decl) = self.ctx.fn_by_key(k).filter(|d| !d.generics.is_empty()) {
+        if let Some(decl) = self.ctx.fn_by_key(k).filter(|d| !d.generics.is_empty() && !self.ctx.gate.nested_options) {
             let checked = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or_else(|| ty.clone());
             if let Some(what) = self.ctx.nested_fn_value(k, decl, &checked) {
                 self.error(span, messages::option_nested_not_yet(&what));
@@ -816,8 +816,15 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     /// [tag-ir] The value of `payload` read as the tagged value written at
     /// `span`: the payload's own value, typed as the tagged type erases.
-    fn tagged(&mut self, payload: &AExpr, span: Span) -> Expr {
+    fn tagged(&mut self, tag: &str, payload: &AExpr, span: Span) -> Expr {
         let mut v = self.expr(payload);
+        // [option] `Some` of a payload that may be `None`, typed as the whole nested optional
+        // (`Some None` is a `None?`): the payload enters the `Some` level, which a flat reading
+        // of the payload's own value would lose.
+        let nested = self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| tag == salvo_syntax::known::SOME_TAG && t.is_bare_option() && t.option_payload().is_some_and(Ty::may_be_none));
+        if nested {
+            return Expr { ty: self.ty_of(span), span, kind: ExprKind::Present { value: Box::new(v) } };
+        }
         v.ty = self.ty_of(span);
         v
     }
@@ -1536,6 +1543,9 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `T`: the callee's `T?` is a nested optional there, which a backend's one level of
     /// `None` would flatten.
     fn refuse_nested_instance(&mut self, decl: &ast::FnDecl, key: crate::check::Key, span: Span) {
+        if self.ctx.gate.nested_options {
+            return;
+        }
         let Some(CalleeKind::Fn { type_args, decl: callee }) = self.ctx.checked.call(key).map(|c| &c.callee) else { return };
         // A std callee whose own signature nests (`flat<T>(t: T??)`) makes one at every `T`, and
         // is left out of the output (a program's own is refused at its signature).
@@ -1861,7 +1871,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [tag-ir] `Good(x)` is `Good x`.
         if let (Some(CalleeKind::Tag), [payload]) = (&callee_kind, args) {
-            return self.tagged(payload, span);
+            let tag = match callee {
+                AExpr::Ident(id) => id.name.clone(),
+                _ => String::new(),
+            };
+            return self.tagged(&tag, payload, span);
         }
         // [throw] `throw(m)`.
         if let Some(CalleeKind::Throw) = callee_kind {

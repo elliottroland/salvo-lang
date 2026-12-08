@@ -209,7 +209,7 @@ inline fun <K, V> toMap(pairs: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -
 @Suppress("UNCHECKED_CAST")
 inline fun <K, V> get(map: Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? {
     val i = map.find(key, hash(key), eq)
-    return if (i < 0) null else map.values[i] as V
+    return if (i < 0) null else salvo.some(map.values[i]) as V?
 }
 
 // The claim proved the key present [qual-depend].
@@ -221,12 +221,17 @@ inline fun <K, V> put(map: MutMap<K, V>, key: K, value: V, hash: (K) -> Long, eq
     map.store(key, value, hash, eq)
 }
 
-inline fun <K, V> replace(map: MutMap<K, V>, key: K, value: V, hash: (K) -> Long, eq: (K, K) -> Boolean): V? =
-    map.store(key, value, hash, eq).second
+// [kt-option-box] The displaced value, boxed when it is itself `None`.
+@Suppress("UNCHECKED_CAST")
+inline fun <K, V> replace(map: MutMap<K, V>, key: K, value: V, hash: (K) -> Long, eq: (K, K) -> Boolean): V? {
+    val (had, old) = map.store(key, value, hash, eq)
+    return if (had) salvo.some(old) as V? else null
+}
 
+@Suppress("UNCHECKED_CAST")
 inline fun <K, V> remove(map: MutMap<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? {
     val i = map.find(key, hash(key), eq)
-    return if (i < 0) null else map.removeAt(i)
+    return if (i < 0) null else salvo.some(map.removeAt(i)) as V?
 }
 
 inline fun <K, V> containsKey(map: Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): Boolean =
@@ -247,7 +252,7 @@ fun <K, V> slotCount(map: Map<K, V>): Int = map.count
 @Suppress("UNCHECKED_CAST")
 fun <K, V> keyAt(map: Map<K, V>, at: Int): K? {
     val k = map.keys[at]
-    return if (k === SalvoMap.TOMB) null else k as K
+    return if (k === SalvoMap.TOMB) null else salvo.some(k) as K?
 }
 
 @Suppress("UNCHECKED_CAST")

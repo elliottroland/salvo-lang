@@ -145,9 +145,13 @@ inline fun <T> contains(set: SortedSet<T>, elem: T, cmp: (T, T) -> Int): Boolean
 
 fun <T> setSize(set: SortedSet<T>): Int = set.items.size
 
-fun <T> min(set: SortedSet<T>): T? = set.items.firstOrNull()
+// [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
+// is a box, so it stays apart from the absent one.
+@Suppress("UNCHECKED_CAST")
+fun <T> min(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.first()) as T?
 
-fun <T> max(set: SortedSet<T>): T? = set.items.lastOrNull()
+@Suppress("UNCHECKED_CAST")
+fun <T> max(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.last()) as T?
 
 fun <T> toList(set: SortedSet<T>): MutableList<T> = ArrayList(set.items)
 
@@ -159,29 +163,33 @@ inline fun <K, V> Mut_SortedMap(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): 
     return m
 }
 
+@Suppress("UNCHECKED_CAST")
 inline fun <K, V> get(map: SortedMap<K, V>, key: K, cmp: (K, K) -> Int): V? {
     val i = bisect(map.keys, key, cmp)
-    return if (i >= 0) map.values[i] else null
+    return if (i >= 0) salvo.some(map.values[i]) as V? else null
 }
 
 inline fun <K, V> put(map: MutSortedMap<K, V>, key: K, value: V, cmp: (K, K) -> Int) {
     map.store(key, value, cmp)
 }
 
+@Suppress("UNCHECKED_CAST")
 inline fun <K, V> removeKey(map: MutSortedMap<K, V>, key: K, cmp: (K, K) -> Int): V? {
     val i = bisect(map.keys, key, cmp)
     if (i < 0) return null
     map.keys.removeAt(i)
-    return map.values.removeAt(i)
+    return salvo.some(map.values.removeAt(i)) as V?
 }
 
 inline fun <K, V> containsKey(map: SortedMap<K, V>, key: K, cmp: (K, K) -> Int): Boolean = bisect(map.keys, key, cmp) >= 0
 
 fun <K, V> mapSize(map: SortedMap<K, V>): Int = map.keys.size
 
-fun <K, V> firstKey(map: SortedMap<K, V>): K? = map.keys.firstOrNull()
+@Suppress("UNCHECKED_CAST")
+fun <K, V> firstKey(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.first()) as K?
 
-fun <K, V> lastKey(map: SortedMap<K, V>): K? = map.keys.lastOrNull()
+@Suppress("UNCHECKED_CAST")
+fun <K, V> lastKey(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.last()) as K?
 
 fun <K, V> keyList(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
 

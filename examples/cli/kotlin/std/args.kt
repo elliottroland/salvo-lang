@@ -1363,17 +1363,17 @@ fun<B, Q> readValue(found: Found, field: String, default: Q?, refine: (B) -> Q?,
         val s__1_: String = s!!
         val v: B? = fromStr(s__1_)
         if (!((v == null))) {
-            val v__2_: B = v!!
+            val v__2_: B = (salvo.unsome((v as Any?)!!) as B)
             val q: Q? = refine(v__2_)
             if (!((q == null))) {
-                val q__3_: Q = q!!
+                val q__3_: Q = (salvo.unsome((q as Any?)!!) as Q)
                 return q__3_
             }
         }
         throw AssertionError(("salvo: " + ("`${field}`'s value was checked") + " at std.args:1999:9"))
     }
     if (!((default == null))) {
-        val default__4_: Q = default!!
+        val default__4_: Q = (salvo.unsome((default as Any?)!!) as Q)
         return default__4_
     }
     return throw AssertionError(("salvo: " + ("`${field}` was checked as required") + " at std.args:2004:5"))
@@ -1388,25 +1388,27 @@ fun<E> readOptional(found: Found, field: String, fromStr: (String) -> E?): E? {
     return fromStr(s__1_)
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<E> readAll(found: Found, field: String, fromStr: (String) -> E?): List<E> {
     val out: salvo.platform.std.core.list.MutList<E> = mutableListOf<E>()
     for (s in salvo.platform.std.core.list.each(salvo.std.args.valuesOf(found, field))) {
         val v: E? = fromStr(s)
         if (!((v == null))) {
-            val v__1_: E = v!!
+            val v__1_: E = (salvo.unsome((v as Any?)!!) as E)
             salvo.std.core.list.addPlatform_(out, v__1_)
         }
     }
     return out
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<B> checkValue(errors: salvo.platform.std.core.list.MutList<ArgError>, found: Found, field: String, shown: String, what: String, test: (B) -> String?, fromStr: (String) -> B?) {
     for (s in salvo.platform.std.core.list.each(salvo.std.args.valuesOf(found, field))) {
         val v: B? = fromStr(s)
         if ((v == null)) {
             salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = shown, value = s, reason = "expected ${what}")))
         } else {
-            val v__1_: B = v!!
+            val v__1_: B = (salvo.unsome((v as Any?)!!) as B)
             val why: String? = test(v__1_)
             if (!((why == null))) {
                 val why__2_: String = why!!

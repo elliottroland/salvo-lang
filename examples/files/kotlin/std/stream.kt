@@ -433,7 +433,7 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
     if ((v == null)) {
         return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the bytes are not a value of the type asked for"))))
     }
-    val v__6_: T = v!!
+    val v__6_: T = (salvo.unsome((v as Any?)!!) as T)
     return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(v__6_)
 }
 

@@ -99,7 +99,9 @@ enum Outcome {
     Built(Vec<String>),
 }
 
-fn build_one(name: &str, files: &[(&str, &str)]) -> Outcome {
+/// `nested`: the program is built as a backend that spells a nested optional builds it (a
+/// program only such backends run) [option].
+fn build_one(name: &str, files: &[(&str, &str)], nested: bool) -> Outcome {
     let Some(program) = build_program(files) else { return Outcome::Refused };
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
@@ -110,7 +112,7 @@ fn build_one(name: &str, files: &[(&str, &str)]) -> Outcome {
     let reachable = salvo_core::reachable_modules(&program, &resolution, &checked);
     let wanted: std::collections::HashSet<&salvo_core::ModulePath> =
         program.units().filter(|u| reachable.contains(&u.file.module)).map(|u| &u.file.module).collect();
-    let (ir, errors) = salvo_core::ir::build_program(&program, &symbols, &resolution, &checked, Some(&wanted));
+    let (ir, errors) = salvo_core::ir::build::build_program_with(&program, &symbols, &resolution, &checked, Some(&wanted), nested);
     let mut failures: Vec<String> = Vec::new();
     for e in errors {
         failures.push(format!("{name}: {e}"));
@@ -126,9 +128,11 @@ fn build_one(name: &str, files: &[(&str, &str)]) -> Outcome {
 
 /// The stamp for `body` having come to `outcome` ("built" or "refused"),
 /// or `None` when one is already on disk.
-fn stamp(name: &str, files: &[(&str, &str)], outcome: &str) -> Option<salvo_testkit::Stamp> {
+fn stamp(name: &str, files: &[(&str, &str)], outcome: &str, nested: bool) -> Option<salvo_testkit::Stamp> {
     let std = std_front();
     let what = format!("corpus ir-build {outcome}: {name}");
+    let outcome = if nested { format!("{outcome} nested") } else { outcome.to_string() };
+    let outcome = outcome.as_str();
     let compiler = salvo_testkit::self_fingerprint();
     let mut parts: Vec<&[u8]> = vec![b"corpus-ir-build", outcome.as_bytes(), compiler.as_bytes(), std.print.as_bytes()];
     // One file named `main.sv` keys as it did before files had names.
@@ -146,8 +150,8 @@ fn stamp(name: &str, files: &[(&str, &str)], outcome: &str) -> Option<salvo_test
 fn check_corpus(file: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
     let text = std::fs::read_to_string(&path).unwrap();
-    let programs: Vec<(String, Vec<(String, String)>)> =
-        inline_programs(&text).into_iter().map(|(name, body)| (name, vec![("main.sv".to_string(), body)])).collect();
+    let programs: Vec<(String, Vec<(String, String)>, bool)> =
+        inline_programs(&text).into_iter().map(|(name, body)| (name, vec![("main.sv".to_string(), body)], false)).collect();
     // Most programs now live in the run and emit data; the codegen files
     // keep the few whose tests read emitted text a data file cannot.
     check_programs(file, programs, 5);
@@ -155,7 +159,7 @@ fn check_corpus(file: &str) {
 
 /// [test-run-data] Every program of the compile-and-run data
 /// (`salvo-cli/tests/run/<area>/*.sv`), its `.sv` files alone.
-fn run_data_programs() -> Vec<(String, Vec<(String, String)>)> {
+fn run_data_programs() -> Vec<(String, Vec<(String, String)>, bool)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../salvo-cli/tests/run");
     let mut out = Vec::new();
     let mut areas: Vec<_> = std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -169,7 +173,9 @@ fn run_data_programs() -> Vec<(String, Vec<(String, String)>)> {
             for case in cases {
                 let name = format!("{}#{}", file.display(), case.name);
                 let sources = case.sources().into_iter().map(|(n, c)| (n.to_string(), c.to_string())).collect();
-                out.push((name, sources));
+                // A program the Rust backend does not run is built as Kotlin builds it.
+                let nested = !case.backends.is_empty() && !case.backends.contains(&salvo_testkit::run::Backend::Rust);
+                out.push((name, sources, nested));
             }
         }
     }
@@ -178,7 +184,7 @@ fn run_data_programs() -> Vec<(String, Vec<(String, String)>)> {
 
 /// [test-emit-data] Every program of a backend's emit data
 /// (`<backend crate>/tests/emit/<area>/*.sv`) that is not refused.
-fn emit_data_programs(backend: &str) -> Vec<(String, Vec<(String, String)>)> {
+fn emit_data_programs(backend: &str) -> Vec<(String, Vec<(String, String)>, bool)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../salvo-backend-{backend}/tests/emit"));
     let mut out = Vec::new();
     let mut areas: Vec<_> = std::fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -190,28 +196,28 @@ fn emit_data_programs(backend: &str) -> Vec<(String, Vec<(String, String)>)> {
             let text = std::fs::read_to_string(&file).unwrap();
             let cases = salvo_testkit::data::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
             for case in cases.into_iter().filter(|c| c.refused.is_empty()) {
-                out.push((format!("{}#{}", file.display(), case.name), case.files));
+                out.push((format!("{}#{}", file.display(), case.name), case.files, backend == "kotlin"));
             }
         }
     }
     out
 }
 
-fn check_programs(file: &str, programs: Vec<(String, Vec<(String, String)>)>, at_least: usize) {
+fn check_programs(file: &str, programs: Vec<(String, Vec<(String, String)>, bool)>, at_least: usize) {
     assert!(programs.len() > at_least, "found only {} programs in {file}", programs.len());
     // A stamp records the outcome in its key, so a stamped program still
     // counts towards `built` below.
     let mut built = 0;
-    let programs: Vec<(&str, Vec<(&str, &str)>)> =
-        programs.iter().map(|(n, fs)| (n.as_str(), fs.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect())).collect();
-    let mut todo: Vec<(&str, &[(&str, &str)], salvo_testkit::Stamp, salvo_testkit::Stamp)> = Vec::new();
-    for (name, files) in &programs {
-        let Some(built_stamp) = stamp(name, files, "built") else {
+    let programs: Vec<(&str, Vec<(&str, &str)>, bool)> =
+        programs.iter().map(|(n, fs, nested)| (n.as_str(), fs.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect(), *nested)).collect();
+    let mut todo: Vec<(&str, &[(&str, &str)], bool, salvo_testkit::Stamp, salvo_testkit::Stamp)> = Vec::new();
+    for (name, files, nested) in &programs {
+        let Some(built_stamp) = stamp(name, files, "built", *nested) else {
             built += 1;
             continue;
         };
-        let Some(refused_stamp) = stamp(name, files, "refused") else { continue };
-        todo.push((name, files, built_stamp, refused_stamp));
+        let Some(refused_stamp) = stamp(name, files, "refused", *nested) else { continue };
+        todo.push((name, files, *nested, built_stamp, refused_stamp));
     }
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -225,8 +231,8 @@ fn check_programs(file: &str, programs: Vec<(String, Vec<(String, String)>)>, at
                 if i >= count {
                     return;
                 }
-                let (name, files, built_stamp, refused_stamp) = todo.lock().unwrap()[i].take().unwrap();
-                let outcome = build_one(name, files);
+                let (name, files, nested, built_stamp, refused_stamp) = todo.lock().unwrap()[i].take().unwrap();
+                let outcome = build_one(name, files, nested);
                 // Each outcome is a function of its own key, so it is
                 // remembered whatever the other programs came to; a
                 // program with failures is not remembered at all.

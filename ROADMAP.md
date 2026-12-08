@@ -559,32 +559,53 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joining two instances of one union** (`if c { narrow(1) } else { wide(2) }` over `Outcome<Int, A>` and `Outcome<Int, A | B>`)
   reports `a union holds one payload type per tag` and a generic `add(xs, r ::)` into a `List` of the wider instance is
   `call-resolve:no-overload` (as for two named unions): a rebuild at a join or a generic parameter is not built. Loud; no owner.
+- **On Kotlin (N14b):** not built. The boundary conversion is the same one, and it gets simpler once a free union is its member's own
+  object on Kotlin (below, 0dh): a row that grows is then no new wrapper. Owner: the package that builds 0dh.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
-### 0cy — Left by N7c, nested optionals (2026-12-12)
+### 0dh — Left by N14b, Kotlin free unions (2026-12)
 
-The checker types nested optionals since N7c; code generation refuses every one (`option:nested-not-yet`). What N13c (Rust) and
-N14b (Kotlin) must build or check when they lift the refusal:
-- **`is` tests on a nested optional are recorded on the outer level only** (`union_test_for` reads the flat view `Int? | None`): `x is
-  Int`, `x is Some None` and `x is Some Int` on an `Int??` need a test per level. Today they are recorded wrong and never emitted.
-- **A place narrowed to its payload reads as that payload:** after `if x is None { return }` an `x: Int??` is an `Int?`, so `x is None`
-  there tests the inner `None` and narrows `x` to `None`, which a lift back (`let y: Int?? = x`) reads as the outer `None` though the
-  value is `Some None`. The checker keeps the declared type for `x is Some None`'s matched side, but not for this one. `x is Some None` after
-  the outer `None` is out is `is-union:no-arm-matches`.
+- **A free union on Kotlin is still the positional `salvo.UnionN`** (NAMED_UNIONS.md 9 says it is the member's own object, tested
+  with `is`). Correct as it is (every program runs); N14b did not change the representation, which touches every `MakeUnion`,
+  `ArmTest`, narrowing and `Rewrap` over a member set, the wire codecs and the host ABI, and wants its own package with a
+  byte-identical gate on the named-union output. 0cz's row growth waits on it. Owner: before N17b (which deletes the positional
+  generators).
+- **0cn** (an optional of a proper subset) is unchanged on Kotlin: kotlinc refuses `val __pick1_: salvo.Union2<Int, Long>? = w` (a
+  `Number?`), loudly. Its fix is the checker's positional view (owner N13c, shared).
+
+### 0cy — Left by N7c and N14b, nested optionals (2026-12-12, updated 2026-12 by N14b)
+
+The checker types nested optionals since N7c; Kotlin spells them since N14b ([kt-option-box]); Rust still refuses every one
+(`option:nested-not-yet`, `Gate::nested_options` off) until N13c. Built by N14b (shared, nested subjects only): an `is` that reaches
+into the payload is a test per level (`nested_option_test`), a value entering a nested optional is lifted one `WrapOption` per level
+(`lift_into_nested_option`, `option_levels`), and `Some` over a payload that may be `None` is a `Present` in the IR (`tagged`). What
+is left:
+- **A place narrowed to its payload** (after `if x is None { return }` an `x: Int??` is an `Int?`): `x is None` there is the inner
+  `None`, tested through the outer `Some` (`payload_level_test`, N14b), and its matched side keeps the payload type so a lift back is
+  `Some None`; `x is Some None` there is still `is-union:no-arm-matches` (write `x is None`).
 - **A `when` over a nested optional reaches no inner level:** heads `is Some None`, `is Int` are `when-exhaustive:dead-branch`; `is None`
-  and `is Some` work.
-- **Flow joins over a nested optional give its declared type** whenever the paths differ (conservative: a join of two paths that both took
-  the outer `None` out loses it).
-- **Walkers that rebuild a type from its `union_view` with `Ty::union_of` flatten a nested optional** (`[Int?, None]` joins back to `Int?`).
-  Fixed where found (`flat_arms`, `copy`'s merge, the `T in ?root` residual, `join_types_on_paths`); grep `union_of(` over a
-  `union_view`'s arms for the rest before trusting a nested type at the IR.
-- **Member calls** (`CalleeKind::Member`) are not checked for a type variable their body holds under `?` (`Ctx::option_vars` reads fns
-  and fn values only).
-- **`Ctx::option_vars` over-refuses:** a variable a callee holds under `?` counts wherever the caller passes it (`absent(xs)` with
-  `xs: List<U>` makes `U` held), so `outer<U>` at `U = Int?` is refused though no nested optional is made. Loud; the per-level
-  backends make the refusal go away.
-- **`flat`** is left out of the output (its signature nests) and every call is refused; it gets a body on each backend with the rest.
+  and `is Some` work. A three-level check after an inner one (`x is Int` on an `Int???` once `is Some Some None` was tested) is
+  `is-union:no-arm-matches`.
+- **`None?` (an `Option<None>`)**: `x is Some` and `x is Some None` on one are `is-union:no-arm-matches`; `x is None` works.
+- **`Some None` into an `Int???`** counts as `Some (Some None)`: `Some None` is a full `None?` (two levels), lifted one more level, as
+  a payload lifts into `Some` (`Int?` into `Int??`). Consistent with the lifting rule; whether a user expects it is a question for the
+  user if it comes up.
+- **Fn values over nested optionals do not check**: passing `fn lift(x: Int?) -> Int??` where `(x: Int?) -> Int??` is expected is
+  `expected (Int?) -> Int??, found (Int?) -> Int??`, and a generic `fn twice<T>(f: (x: T) -> T?, x: T)` at `T = Int?` is
+  `call-resolve:no-overload`. Loud; the Kotlin spelling of such a fn value is untested.
+- **Kotlin (N14b):** a generic call whose result Kotlin types from the expected type alone loses that inference under the `as Any?`
+  read (`first_of(List<None>())` is a kotlinc "cannot infer `T`"; binding the argument first works). Loud. A `copy` of a boxing
+  optional whose payload copies member by member is refused (`kt-option-box:unsupported`).
+- **Kotlin host ABI (N14b):** a program's generic platform fn over a `T?` is refused at a call whose type argument may be `None`
+  or is a type variable (a generic wrapper over it is refused even where every instance is safe), and a generic platform effect
+  with a `T?` member is refused whole. A per-instantiation check would let more through.
+- **Flow joins over a nested optional give its declared type** whenever the paths differ.
+- **Walkers that rebuild a type from its `union_view` with `Ty::union_of` flatten a nested optional**: grep `union_of(` over a
+  `union_view`'s arms before trusting a nested type at the IR.
+- **Member calls** (`CalleeKind::Member`) are not checked for a type variable their body holds under `?` (Rust only now).
+- **`Ctx::option_vars` over-refuses** on Rust (Kotlin skips the refusals).
+- **The wire** has no form for `Some None` (N15a); Kotlin's codecs of a nested optional are not built or tested.
 
 ### 0cx — Left by N7b, `?` arms (2026-12-11)
 

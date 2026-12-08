@@ -9,13 +9,14 @@ data class ArrayIter<T>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next(p: ArrayIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
-    val elem: T? = p.items.getOrNull(p.at)
+    val elem: T? = (salvo.someAt(p.items, p.at) as T?)
     if ((elem == null)) {
         return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 

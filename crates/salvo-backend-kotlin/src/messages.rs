@@ -123,6 +123,12 @@ salvo_syntax::messages! {
         "unsupported IR node: {what}"
     );
 
+    // [kt-option-box]
+    /// A nested optional in a position the Kotlin encoding does not reach yet.
+    kt_option_box_unsupported = "kt-option-box:unsupported" (what: &dyn std::fmt::Display) => format!(
+        "the kotlin backend cannot spell {what} yet: a nested optional's inner `None` would read as its outer one"
+    );
+
     // [kt-mixed]
     /// A spawn of a mixed handler that is not its construction.
     kt_mixed_spawn_no_construction = "kt-mixed:spawn-no-construction" () =>

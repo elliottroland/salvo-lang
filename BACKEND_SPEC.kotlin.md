@@ -282,7 +282,47 @@ Conventions:
   `copy` of it is the value itself. Rust borrows the run instead
   ([rs-str-borrow]); both print the same.
 * [kt-none-unit] `None` as a return type is `Unit`; `None` as a union arm
-  is nullability ([kt-union-nullable]).
+  is nullability ([kt-union-nullable]). The two are separate cases: a `-> None`
+  fn's result kept (`let v: None = f()`) is `Unit`, and so is a type variable
+  bound to `None`; an `Option`'s `None` is `null` at every level, and the `None`
+  value as an `Option`'s payload (`Some None` of a `None?`) is the inner `null`
+  ([kt-option-box]).
+* [kt-option-box] **A nested optional** (NAMED_UNIONS.md 9.1): `None` is `null`;
+  `Some v` is `v` itself unless `v` is `null` or already a box, when it is
+  `salvo.SomeBox(v)` (runtime `option.kt`, emitted with every program: `some`,
+  `unsome`, `boxAs`, `someAt`, `someFirst`). `Unit` (a `None` bound to a type
+  variable) boxes as the inner `null`, so a `None?` and an `Int??` hold `Some
+  None` alike. Decided on the IR's resolved types:
+  * An optional whose payload is known not to be optional (not a type
+    variable, not an optional, not `None`) is Kotlin's `X?`, built and read as
+    before: non-nested code is unchanged.
+  * An optional whose payload may itself be `None` (`Int??`, `None?`,
+    `List<Int??>`'s element) is `Any?`; one over a type variable stays `T?`
+    (an unchecked cast lets a box pass as a `T` by erasure). Both are built with
+    `salvo.some(v)` (cast to `T?`) where the IR places a value in `Some`
+    (`Present`), and read one level down with `(salvo.unsome((x as Any?)!!) as
+    P)`. `is None` is `== null` and `is Some` `!= null` at every level.
+  * Kotlin infers a generic call's `T` from its arguments and casts the result
+    to it: a generic call answering a boxing optional is read as `(call as
+    Any?)`, and one whose argument holds a box and whose type argument may be
+    `None` is cast back to the IR's result type. A boxing value placed into a
+    generic struct's field or a sealed arm (typed `T?` at `T = Int?`, so `Int?`
+    to Kotlin) goes through `salvo.boxAs`, which nothing casts on the way in.
+  * A native `?.` chain is not used where a receiver or the result boxes.
+  * std's hand-written hosts that answer a generic `T?` build it with
+    `salvo.some` (list, deque, map, sorted, and runtime's `Slot`, which stores
+    its value as a `T?`), and the array and set-snapshot reads (`get`, `first`,
+    `snapshot_at`) are `salvo.someAt` / `someFirst`. Hosts with concrete
+    optionals (`bytes.kt`'s `UByte?`, `streams.kt`) need nothing. No std
+    collection refuses a `null` element.
+  * **Refused** (`kt-option-box:unsupported`), since a program's host code is
+    hand-written and does not know the box [kt-host-abi]: its own platform fn or
+    platform-handler member whose signature holds a nested optional, and a call
+    of its own generic platform fn whose signature holds an optional of a type
+    variable at a type argument that may be `None` or is a type variable of the
+    caller's (the host's raw `T?` is right at every other `T`), and a member of
+    its own generic platform effect that takes or answers such a `T?`. A `copy` of a boxing optional whose payload copies
+    member by member is refused too.
 * [type-str] Interpolation emits native Kotlin templates, using the short
   `$name` form when the interpolated expression is a bare identifier.
 * [type-nullable] `T?` maps to Kotlin nullability: `is None` → `== null`,
@@ -1267,7 +1307,7 @@ nothing but the monitor.
   | `List<T>`, `Map<K, V>`, `Set<T>` | `List<T>`, `Map<K, V>`, `Set<T>` — insertion-ordered (`LinkedHashMap`/`LinkedHashSet`); a returned one that is not is copied at the top of a result and refused inside one [platform-check] |
   | `SortedSet<T>`, `SortedMap<K, V>` (canonical ordering) | `java.util.SortedSet` / `SortedMap` whose `comparator()` is `salvo.SalvoCanonicalOrder`; build one with `salvo.salvoSortedSetOf(…)` / `salvoSortedMapOf(…)` [platform-check] |
   | a union, to build | its factories: `FsErrors.notFound(…)`, `ReadToStr.ok(…)` [platform-factory] |
-  | `T?` | `T?` [kt-union-nullable] |
+  | `T?` | `T?` [kt-union-nullable]; a nested optional is refused in a program's own host signature, and a generic host's `T?` at a `T` that may be `None` [kt-option-box] |
   | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
   | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |

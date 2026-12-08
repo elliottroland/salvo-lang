@@ -40,7 +40,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     let (symbols, resolution) = salvo_backend::driver::resolve_for_emission(program, &mut checked);
     let reach = salvo_backend::driver::reach(program, &resolution, &symbols, &checked, abi);
     let wanted: HashSet<&ModulePath> = reach.emitted.iter().copied().collect();
-    let (mut ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, Some(&wanted));
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_with(program, &symbols, &resolution, &checked, Some(&wanted), true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
@@ -181,6 +181,8 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if shared.needs_compare {
         files.push(EmittedFile { rel_path: "compare.kt".into(), content: crate::emit::generate_compare_file() });
     }
+    // [kt-option-box] Always: std's hosts build a generic `T?` with `some` too.
+    files.push(EmittedFile { rel_path: "option.kt".into(), content: include_str!("../../runtime/option.kt").to_string() });
     if shared.needs_bytes || features.wire {
         files.push(EmittedFile { rel_path: "bytes.kt".into(), content: crate::emit::generate_bytes_file() });
     }
@@ -641,6 +643,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.ty(base)
             }
+            // [kt-option-box] An optional whose payload may itself be `None` holds a box: `Any?`
+            // (a type variable's, `T?`, holds one too, and stays `T?`).
+            Ty::Union(_) if boxes(t) && !var_payload(t) => qualify_kt_if(self.qualify, "Any?"),
             Ty::Union(arms) => {
                 let nullable = arms.iter().any(|a| a.is_none_ty());
                 let values: Vec<String> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| self.ty(a)).collect();
@@ -1056,6 +1061,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.out.push_str("}\n");
             self.out.push_str(&format!("\nopen class __Platform_{0}_{tps}(private val impl: {iface}{tps}) : {0}{tps} {{\n", i.name));
             for m in &i.members {
+                // A generic platform effect's `T?` member is instantiated where the effect is used,
+                // which the adapter does not see: refused whole, as a nested optional is.
+                if i.type_params.is_empty() {
+                    self.refuse_boxed_host_signature(&m.params, &m.ret, &m.name);
+                } else if !self.module.path.is_std_rooted() && m.params.iter().map(|p| &p.ty).chain(std::iter::once(&m.ret)).any(mentions_any_box) {
+                    let name = m.name.clone();
+                    self.error(messages::kt_option_box_unsupported(&format!("the member `{name}` of a generic platform effect, which answers or takes an optional of a type variable,")));
+                }
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);
                 // [platform-check] what the host hands back is checked (D7):
@@ -1100,6 +1113,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             let _ = impls;
+        }
+    }
+
+    /// [kt-host-abi] [kt-option-box] A program's host code is hand-written and does not know the
+    /// box: a nested optional in a platform signature is refused (an optional of a type variable
+    /// is refused at a call that binds it to a type that may be `None`, `call`). std's hosts build
+    /// their `T?` with `salvo.some` (audited, and exempt).
+    fn refuse_boxed_host_signature(&mut self, params: &[salvo_core::ir::Param], ret: &Ty, name: &str) {
+        if self.module.path.is_std_rooted() {
+            return;
+        }
+        if params.iter().map(|p| &p.ty).chain(std::iter::once(ret)).any(mentions_box) {
+            self.error(messages::kt_option_box_unsupported(&format!("the platform signature of `{name}`, which holds a nested optional,")));
         }
     }
 
@@ -1271,6 +1297,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.ret_is_unit = f.ret.is_none_ty();
         self.ret_ty = Some(f.ret.clone());
         if f.kind == FnKind::Platform {
+            self.refuse_boxed_host_signature(&f.params, &f.ret, &f.name);
             // [platform-fn] the host's fn, by its package.
             let args: Vec<String> = f
                 .params
@@ -1533,6 +1560,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if ty.is_none_ty() {
             return "null".to_string();
         }
+        // [kt-option-box] One level off an optional that may hold a box: its payload, read out
+        // of the box when it is one. Seen as `Any?` first, so Kotlin casts nothing on the way.
+        if boxes(from_ty) && option_levels(ty) < option_levels(from_ty) {
+            let payload = option_payload(from_ty).cloned().unwrap_or_else(Ty::none);
+            let t = self.ty(&payload);
+            let one = if payload.is_none_ty() { "null".to_string() } else { format!("(salvo.unsome(({src} as Any?)!!) as {t})") };
+            return if option_levels(ty) + 1 < option_levels(from_ty) { self.narrow_code(&one, &payload, ty) } else { one };
+        }
         // [kt-union-class] A sealed union's optional to the union.
         if let (Some(f), Some(t)) = (self.sealed(from_ty), self.sealed(ty)) {
             if f.path == t.path && f.nullable && !t.nullable {
@@ -1641,6 +1676,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn expr(&mut self, e: &Expr, indent: usize) -> String {
+        let code = self.expr_kind(e, indent);
+        // [kt-option-box] A generic call answering a nested optional: Kotlin types it as the
+        // callee's `T?` at the inferred `T` and would cast a box to that `T`; seen as `Any?`
+        // first, it casts nothing.
+        // At a type argument that may be `None`, an argument that holds a box (an `Any?`) makes
+        // Kotlin infer a wider `T` than the IR's: the result is cast back to the IR's type.
+        let (type_args, args) = match &e.kind {
+            ExprKind::Call { type_args, args, .. } | ExprKind::MemberCall { type_args, args, .. } => (type_args.as_slice(), args.as_slice()),
+            _ => (&[][..], &[][..]),
+        };
+        // [kt-none-unit] A generic call answering `None` at a type variable bound to `None`
+        // reads its `T` out of a `T?` as the inner `null`: the value is `Unit` whatever it held.
+        if !type_args.is_empty() && e.ty.is_none_ty() && args.iter().any(|a| mentions_box(&a.ty)) {
+            return format!("({code}).let {{ kotlin.Unit }}");
+        }
+        if !type_args.is_empty() && !e.ty.is_none_ty() && !matches!(e.ty, Ty::Never) {
+            if boxes(&e.ty) && !var_payload(&e.ty) {
+                return format!("({code} as Any?)");
+            }
+            if args.iter().any(|a| mentions_box(&a.ty)) && type_args.iter().any(|t| t.strip_quals().has_none_arm() || t.is_none_ty()) {
+                let t = self.ty(&e.ty);
+                return format!("({code} as {t})");
+            }
+        }
+        code
+    }
+
+    fn expr_kind(&mut self, e: &Expr, indent: usize) -> String {
         let pad = "    ".repeat(indent);
         match &e.kind {
             ExprKind::Int(v) => v.to_string(),
@@ -1712,6 +1775,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .iter()
                     .map(|(n, v)| {
                         let code = self.expr(v, indent);
+                        let code = box_into_slot(code, &v.ty);
                         if salvo_syntax::is_reserved_name(n) { code } else { format!("{} = {code}", kt_ident(n)) }
                     })
                     .collect();
@@ -1719,6 +1783,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::MakeUnion { arm, value, .. } => {
                 let v = self.expr(value, indent);
+                let v = box_into_slot(v, &value.ty);
                 match self.union_arm(&e.ty, *arm) {
                     Some((ctor, _)) => format!("{ctor}({v})"),
                     None => v,
@@ -1732,6 +1797,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [kt-variadic] Kotlin's spread of an array into a vararg.
                 let v = self.expr(value, indent);
                 format!("*({v})")
+            }
+            // [kt-option-box] `Some v` is `v`, unless the optional may hold a box.
+            ExprKind::Present { value } if boxes(&e.ty) => {
+                let v = self.expr(value, indent);
+                let t = self.ty(&e.ty);
+                if t.ends_with("Any?") { format!("salvo.some({v})") } else { format!("(salvo.some({v}) as {t})") }
             }
             ExprKind::Present { value } => self.expr(value, indent),
             ExprKind::Widen { value } => {
@@ -2229,6 +2300,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        // [kt-host-abi] [kt-option-box] A program's generic host fn answers its `T?` raw, which is
+        // right at every `T` but one that may itself be `None`: such a call is refused.
+        if let FnRef::Decl(id) = target {
+            if let Some(f) = self.ir_fn(id).filter(|f| f.kind == FnKind::Platform && !id.module().is_std_rooted()) {
+                let holds = f.params.iter().map(|p| &p.ty).chain(std::iter::once(&f.ret)).any(mentions_any_box);
+                // A type variable of the caller's may be bound to such a type in turn.
+                let may_be_none = |t: &Ty| t.is_none_ty() || t.strip_quals().has_none_arm() || matches!(t.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. });
+                if holds && type_args.iter().any(may_be_none) {
+                    let name = f.name.clone();
+                    self.error(messages::kt_option_box_unsupported(&format!("a call of the platform fn `{name}` at a type that may be `None`, whose host answers a raw optional,")));
+                }
+            }
+        }
         let code = self.call_inner(e, target, type_args, args, indent);
         // [kt-throw-generic] A callee whose thrown message is a type parameter is emitted once
         // for every binding, so its signal is tagged with the parameter's name (`"E"`), which
@@ -2536,6 +2620,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let arm = arms.iter().find(|a| !a.is_none_ty()).cloned().unwrap_or(Ty::Unknown);
                     return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
                         Some(salvo_core::copyplan::CopyPlan::Identity) => v,
+                        // [kt-option-box] The payload's copy would meet the box itself.
+                        Some(_) if boxes(&args[0].ty) => {
+                            self.error(messages::kt_option_box_unsupported(&format!("a `copy` of `{}`, whose payload is copied member by member,", args[0].ty)));
+                            v
+                        }
                         Some(plan) => {
                             let inner = self.render_copy(&plan, "__c_");
                             format!("({v})?.let {{ __c_ -> {inner} }}")
@@ -2665,6 +2754,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if matches!((name, recv), ("range_step" | "swap" | "disjoint", Some("[]")) | ("slice", Some("List"))) {
             self.s.needs_index = true;
+        }
+        // [kt-option-box] An element read as a `T?`: boxed when the element is itself `None`.
+        if matches!((name, recv), ("get" | "first", Some("[]")) | ("snapshot_at", Some("List"))) {
+            let t = self.ty(&e.ty);
+            let read = if name == "first" { format!("salvo.someFirst({})", a[0]) } else { format!("salvo.someAt({}, {})", a[0], a[1]) };
+            return format!("({read} as {t})");
         }
         let tas: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
         match crate::intrinsics::fn_call(name, recv, &a, &tas) {
@@ -3182,6 +3277,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the whole short-circuit.
     fn safe_nav_chain(&mut self, e: &Expr, indent: usize) -> Option<String> {
         let nav = salvo_core::ir::safe_nav::match_safe_nav(e)?;
+        // [kt-option-box] A receiver or a result that may hold a box is no native chain.
+        if boxes(&nav.receiver.ty) || boxes(&e.ty) {
+            return None;
+        }
         // The link must be a field read of the narrowed receiver.
         let (field, _) = field_link(nav.value, nav.nav)?;
         // The receiver: a nested `?.` chain, or a plain expression.
@@ -3253,6 +3352,83 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 }
 
 /// Two types equal up to qualifiers (the IR keeps only `Mut`).
+/// [kt-option-box] The payload of an optional IR type: its one value arm, or `None` for an
+/// optional of `None` (`None | None`).
+pub(crate) fn option_payload(t: &Ty) -> Option<&Ty> {
+    let Ty::Union(arms) = t.strip_quals() else { return None };
+    if !arms.iter().any(Ty::is_none_ty) {
+        return None;
+    }
+    let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+    match values.as_slice() {
+        [one] => Some(one),
+        [] if arms.iter().filter(|a| a.is_none_ty()).count() >= 2 => arms.iter().find(|a| a.is_none_ty()),
+        _ => None,
+    }
+}
+
+/// [kt-option-box] Whether an optional may hold a `SomeBox`: its payload is a type variable,
+/// or may be `None` itself (`Int??`, `None?`).
+pub(crate) fn boxes(t: &Ty) -> bool {
+    option_payload(t).is_some_and(|p| matches!(p.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. }) || p.is_none_ty() || p.strip_quals().has_none_arm())
+}
+
+/// [kt-option-box] Whether an optional's payload is a type variable (`T?`, `(T in xs)?`): Kotlin
+/// spells it `T?`, a box passing as a `T` by erasure.
+pub(crate) fn var_payload(t: &Ty) -> bool {
+    option_payload(t).is_some_and(|p| matches!(p.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. }))
+}
+
+/// [kt-option-box] Whether a type holds, anywhere, an optional Kotlin spells `Any?` for its box.
+fn mentions_box(t: &Ty) -> bool {
+    if boxes(t) && !var_payload(t) {
+        return true;
+    }
+    match t.strip_quals() {
+        Ty::Named { args, .. } => args.iter().any(mentions_box),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_box),
+        Ty::Array(e) => mentions_box(e),
+        Ty::Fn { params, ret, .. } => params.iter().any(mentions_box) || mentions_box(ret),
+        Ty::Inst { view, .. } => mentions_box(view),
+        _ => false,
+    }
+}
+
+/// [kt-option-box] Whether a type holds, anywhere, an optional that may hold a box (a type
+/// variable's `T?` included).
+fn mentions_any_box(t: &Ty) -> bool {
+    if boxes(t) {
+        return true;
+    }
+    match t.strip_quals() {
+        Ty::Named { args, .. } => args.iter().any(mentions_any_box),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_any_box),
+        Ty::Array(e) => mentions_any_box(e),
+        Ty::Fn { params, ret, .. } => params.iter().any(mentions_any_box) || mentions_any_box(ret),
+        Ty::Inst { view, .. } => mentions_any_box(view),
+        _ => false,
+    }
+}
+
+/// [kt-option-box] A value that may hold a box, passed into a field or an arm: Kotlin types the
+/// slot as the declaration's `T?` at the instance's `T` (`Int?` for a `Slot<Int?>`), which a box
+/// is not, so it passes through `salvo.boxAs`, whose result Kotlin infers to the slot's type.
+fn box_into_slot(code: String, ty: &Ty) -> String {
+    if boxes(ty) && !var_payload(ty) { format!("salvo.boxAs({code})") } else { code }
+}
+
+/// [kt-option-box] How many levels of `None` a value of an IR type holds: one per optional,
+/// and the `None` type itself as one.
+pub(crate) fn option_levels(t: &Ty) -> usize {
+    if t.is_none_ty() {
+        return 1;
+    }
+    match option_payload(t) {
+        Some(p) => 1 + option_levels(p),
+        None => 0,
+    }
+}
+
 fn erase_eq(a: &Ty, b: &Ty) -> bool {
     a.strip_quals() == b.strip_quals()
 }

@@ -5771,7 +5771,7 @@ messages! {
     /// [option] A nested optional reaching code generation, which neither backend spells
     /// yet.
     option_nested_not_yet = "option:nested-not-yet" (what: &str) => format!(
-        "{what} is not supported yet: no backend can tell its inner `None` from its outer one; \
+        "{what} is not supported yet: this backend cannot tell its inner `None` from its outer one; \
          keep one level of `?` (a struct or a named union with tags can hold the inner case)"
     );
     /// [union-wire] A named-union subset in a message or host position.

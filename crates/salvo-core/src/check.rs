@@ -41770,6 +41770,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // for the then-narrow: `k is KeyOf(m)` narrows `k` to a `KeyOf` whose
         // argument is `m` bound to its fate roots.
         let mut dependent_args: HashMap<String, Vec<Ty>> = HashMap::new();
+        let mut payload_level = false;
         if is_predicate {
             if let Some(base) = &pat.base {
                 if !is_subtype(subj_ty.strip_quals(), base) {
@@ -41777,6 +41778,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             dependent_args = self.check_predicate_quals(&pat, &resolved, &subj_ty, *span);
+        } else if let Some(test) = inner.is_none().then(|| self.payload_level_test(strip_proj_union(&repr), &subj_ty, &pat)).flatten() {
+            // [option] A place a check narrowed into a nested optional's payload is tested there.
+            payload_level = true;
+            self.out.tests.insert(self.key(*span), Test::Arms(test));
+        } else if let Some(test) = inner.is_none().then(|| self.nested_option_test(strip_proj_union(&repr), &pat)).flatten() {
+            // [option] A check that reaches into a nested optional's payload is a test per level.
+            self.out.tests.insert(self.key(*span), Test::Arms(test));
         } else if let Some(test) = self.union_test_for(strip_proj_union(inner.as_ref().unwrap_or(&repr)), &pat) {
             // Runtime lowering against the declared union representation
             // [is-narrowing] [is-precise].
@@ -41908,6 +41916,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         };
 
+        // [option] The inner `None` of a place narrowed into a nested optional's payload, read as
+        // `None`, would be the outer one wherever it is lifted back: that side keeps the payload.
+        let matched = if payload_level && (matched.is_none_ty() || matches!(matched, Ty::Never) && pat.is_none) { subj_ty.clone() } else { matched };
         // [union-narrow] The IR binds no narrowed copy where the checker narrowed to a subset
         // of several arms: the subset is its ceiling's own runtime union.
         if let Some(Test::Arms(t)) = self.out.tests.get_mut(&self.key(*span)) {
@@ -42203,6 +42214,72 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::is_union_no_arm_matches());
         }
         Some((lent(option_side(&payload, m)), Some(lent(option_side(&payload, r)))))
+    }
+
+    /// [option] The test of a check on a place stored as a nested optional (`repr`, `Int??`) that an
+    /// earlier check narrowed into its payload (`logical`, `Int?` after `x is None` returned): the
+    /// stored value is tested through the levels it is known to be `Some` at, then the check on
+    /// the payload. `None` where the place is read at its stored level.
+    fn payload_level_test(&mut self, repr: &Ty, logical: &Ty, pat: &CheckPat) -> Option<UnionTest> {
+        let stored = repr.strip_quals();
+        if !stored.option_payload().is_some_and(Ty::may_be_none) {
+            return None;
+        }
+        let gap = option_levels(stored).checked_sub(option_levels(logical))?;
+        if gap == 0 || !logical.strip_quals().has_none_arm() {
+            return None;
+        }
+        let mut test = match self.nested_option_test(logical.strip_quals(), pat) {
+            Some(t) => t,
+            None => self.union_test_for(logical.strip_quals(), pat)?,
+        };
+        let mut levels = vec![stored.clone()];
+        for _ in 1..gap {
+            let next = levels.last()?.option_payload()?.clone();
+            levels.push(next);
+        }
+        for level in levels.into_iter().rev() {
+            let Ty::Union(flat) = level.union_view() else { return None };
+            let some_arm = flat.iter().find(|a| !a.is_none_ty())?.clone();
+            let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![some_arm]), roots: Vec::new(), some: false, tag_of: None };
+            let outer = self.union_test_for(&level, &whole)?;
+            test = UnionTest { reach: Some(Box::new(test)), ..outer };
+        }
+        Some(test)
+    }
+
+    /// [option] The test of a check that reaches into a nested optional's payload, as
+    /// `split_option` reads it: the outer `Some`, then the check on the payload it holds, level
+    /// by level (`x is Int` on `Int??` is `Some`, then `Some` again; `x is Some None` is `Some`,
+    /// then `None`). `None` for a check the outer level decides (`is None`, `is Some`), which
+    /// the flat test answers.
+    fn nested_option_test(&mut self, subj: &Ty, pat: &CheckPat) -> Option<UnionTest> {
+        let payload = subj.option_payload().filter(|p| p.is_bare_option())?.clone();
+        let Ty::Union(flat) = subj.strip_quals().union_view() else { return None };
+        let flat = flat.clone();
+        // The rest of `is Some …` is about the payload; a `Some` it still names is the payload's
+        // own (`is Some Some None`), and a `None` it ends on is the payload's `None`.
+        let inner = pat.some.then(|| {
+            let p = option_some_test(CheckPat { some: false, ..pat.clone() }, &payload);
+            if p.some || !p.tags.is_empty() {
+                return p;
+            }
+            CheckPat { is_none: p.is_none || p.base.as_ref().is_some_and(Ty::is_none_ty), base: p.base.clone().filter(|b| !b.is_none_ty()), ..p }
+        });
+        let all: Vec<&Ty> = flat.iter().collect();
+        let outer_hit = !pat.some && !pat.is_none && pat.exact.is_none() && flat.iter().any(|a| self.arm_matches_among(a, &all, pat));
+        if inner.is_none() && (outer_hit || pat.is_none || pat.exact.is_some()) {
+            return None;
+        }
+        let through = inner.unwrap_or_else(|| pat.clone());
+        let some_arm = flat.iter().find(|a| !a.is_none_ty())?.clone();
+        let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![some_arm]), roots: Vec::new(), some: false, tag_of: None };
+        let outer = self.union_test_for(subj.strip_quals(), &whole)?;
+        let in_payload = match self.nested_option_test(&payload, &through) {
+            Some(t) => t,
+            None => self.union_test_for(&payload, &through)?,
+        };
+        Some(UnionTest { reach: Some(Box::new(in_payload)), ..outer })
     }
 
     /// Splits an `is` check into qualifier names and an optional base type.
@@ -43957,6 +44034,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [option] Into a nested optional, a value is lifted level by level.
+        if self.lift_into_nested_option(span, logical, expected) {
+            return;
+        }
         // The emitter unwraps identifier uses narrowed to a single arm, so
         // the effective representation is the narrowed type in that case.
         // The same holds for a `T?` representation narrowed to its value
@@ -44332,6 +44413,41 @@ impl<'p, 'r> Checker<'p, 'r> {
             steps.push(ConvertStep::WrapOption { target: expected.clone() });
             self.out.converts.insert(self.key(span), Convert { steps });
         }
+    }
+
+    /// [option] A value entering a nested optional (`Int??`, `None?`): one `WrapOption` per level
+    /// it lacks, counted by [`option_levels`] (an `Int` into an `Int??` is `Some (Some 3)`, an
+    /// `Int?` is `Some` of it, a `Some None` is `Some` of the inner `None`). The `None` value is
+    /// the outer `None`, and a value already at the expected depth is itself. Whether it was
+    /// handled; a flat optional is left to the rules below, which build it as they always have.
+    fn lift_into_nested_option(&mut self, span: Span, logical: &Ty, expected: &Ty) -> bool {
+        let want = expected.strip_quals();
+        if !want.option_payload().is_some_and(Ty::may_be_none) || logical.strip_quals().is_none_ty() {
+            return false;
+        }
+        let have = match logical.strip_quals() {
+            // [union-unwrap] A one-arm `Some` is its payload at run time, the `None` in it the
+            // innermost level.
+            t @ Ty::Subset { ceiling, arms, .. } if t.is_option() && arms.len() == 1 => match arms.iter().next() {
+                Some(0) => option_levels(&ceiling.args[0]).max(usize::from(ceiling.args[0].strip_quals().is_none_ty())),
+                _ => return false,
+            },
+            t => option_levels(t),
+        };
+        let need = option_levels(want);
+        if need <= have {
+            return need == have;
+        }
+        let mut targets = Vec::new();
+        let mut at = want.clone();
+        for _ in have..need {
+            targets.push(at.clone());
+            let Some(p) = at.option_payload().cloned() else { break };
+            at = p;
+        }
+        let steps = targets.into_iter().rev().map(|target| ConvertStep::WrapOption { target }).collect();
+        self.out.converts.insert(self.key(span), Convert { steps });
+        true
     }
 
     /// [union-tag-type] The steps that convert the payload of a tagged value to the
@@ -57197,6 +57313,25 @@ fn option_payload_part(payload: &Ty, values: Vec<Ty>) -> Ty {
 /// [option-arms] What [`Checker::find_tag`] answers for std's `Option.Some`, which no tagged
 /// type carries: `Some x` is `x`.
 const OPTION_SOME: &str = "Option.Some";
+
+/// [option] How many levels of `None` a value of `ty` holds at run time: one per `Option`, and
+/// the `None` type itself as one (the payload of `Some None`).
+fn option_levels(ty: &Ty) -> usize {
+    let t = ty.strip_quals();
+    if t.is_none_ty() {
+        return 1;
+    }
+    match t {
+        Ty::Subset { ceiling, arms, .. } if t.is_option() && arms.len() == 1 => match arms.iter().next() {
+            Some(0) => option_levels(&ceiling.args[0]),
+            _ => 1,
+        },
+        _ if t.is_option() => t.option_payload().map_or(1, |p| 1 + option_levels(p)),
+        // A flat reading of an optional (a narrowing's side): `None` beside its value arms.
+        Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => 1 + arms.iter().filter(|a| !a.is_none_ty()).map(option_levels).max().unwrap_or(0),
+        _ => 0,
+    }
+}
 
 /// [option-arms] `is Some` on an `Option` tests its value arms, and `is Some P` tests `P` on its
 /// payload: the flat optional the value is at run time has no `Some` to test.

@@ -1311,7 +1311,14 @@ Conventions:
     and narrows the place to `None`, which a lift back reads as the outer one; nothing is
     emitted, owner N13c). Paths whose types differ join as the declared type even when
     every path took the outer `None` out.
-    Code generation refuses every nested optional [option].
+    The checker records an `is` that reaches into the payload as a test per level
+    (`nested_option_test`: the outer `Some`, then the payload's test, as a `reach` chain the
+    IR tests level by level), and a value entering a nested optional as one `WrapOption` per
+    level it lacks (`lift_into_nested_option`, counted by `option_levels`: an `Int` into an
+    `Int??` is `Some (Some 3)`, an `Int?` `Some` of it, a full `None?` is already at depth
+    two, and `None` is the outer `None`); the IR builds `Some` over a payload that may be
+    `None` as a `Present` (`Some None` is `Some` of the inner `None`). Code generation spells
+    nested optionals on Kotlin, and refuses them on Rust until N13c [option].
   - **`flat<T>(t: T??) -> T?`** (std `std.core.option`, in the prelude; U10) takes a level
     off: `None` and `Some None` are both `None`.
   - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?`-marked arm, `None`
@@ -1354,9 +1361,11 @@ Conventions:
     arms left (`type Two<T, ...E> = First T | Second Str | ?Fail ...E` as `Two<Int>`) the
     value is no one arm's payload, so it stays `arm-marked:none`. The other side never runs but still meets that arm's type as a live
     pick's does (`arm-marked:dead-join`).
-* [option] **A nested optional is refused at code generation** (transitional, N7a until the
-  plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet; the
-  checker types them since N7c): `option:nested-not-yet` for a value, a signature, a
+* [option] **A nested optional is refused at code generation on a backend that has no
+  second level of `None`** (transitional, N7a until the plan's N13c on Rust; the checker
+  types them since N7c; Kotlin spells them since N14b, [kt-option-box], and builds its IR
+  with `Gate::nested_options` set, `ir::build::build_program_with`, which skips every
+  refusal below): `option:nested-not-yet` for a value, a signature, a
   written local type or a field whose type holds one (`Int??`, `List<Str??>`, `Some None`,
   `Good (Int?) | None`: a tag over a payload that may be `None` is that optional at run
   time, `Ty::may_be_none`), for a generic struct instantiated at such a type for a
@@ -1373,9 +1382,7 @@ Conventions:
   is one (`Boxed<Int?>` for `type Boxed<T> = Held T? | Bare`). The reading over-approximates:
   a variable a callee holds under `?` counts wherever the caller passes it, inside a
   `List<U>` too, so some calls that make no nested optional are refused. A std function whose own signature nests (`flat`) is left out
-  of the output and every call of it is refused. The checker's `is` tests on a nested
-  optional are recorded on its outer level only, which is what N13c and N14b replace with
-  a test per level. Member calls of generic effects and handlers are not read for their
+  of the output and every call of it is refused. Member calls of generic effects and handlers are not read for their
   bodies' `T?` (owner N13c). IR builder: `Lower::ty_of`, `fn_decl`, `fields`, `let_stmt`,
   `signature_nests`, `Lower::refuse_nested_instance`, `Ctx::option_vars`, `Ctx::nested_in`.
 * [union-bridge] **A named union and a structural union meet by arm type**

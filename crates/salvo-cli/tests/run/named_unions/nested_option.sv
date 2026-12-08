@@ -1,0 +1,192 @@
+// [option] [kt-option-box] Nested optionals at run time: `Int??` holds `None`, `Some None` and
+// `Some (Some 3)` apart, through lifts, `is` tests per level, `?:`, `flat`, generic code over a
+// `T?` at an optional `T`, generic structs and named unions whose arms hold `T?`, and fn values.
+// Kotlin spells a nested level with `SomeBox`; Rust lifts its refusal in N13c, so these run on
+// Kotlin alone until then.
+
+//--- the_levels_of_a_nested_optional
+// BACKENDS: kotlin
+fn depth(x: Int??) [] -> Str => x {
+    if x is Some None {
+        return "Some None"
+    }
+    if x is None {
+        return "None"
+    }
+    if x is Int {
+        return "Some (Some ${x})"
+    }
+    return "unreachable"
+}
+
+fn wrap<T>(x: T) [] -> T? => !x {
+    return x
+}
+
+fn id<T>(x: T?) [] -> T? => !x {
+    return x
+}
+
+fn absent<T>(x: T?) [] -> Bool => x {
+    return x is None
+}
+
+fn unwrap_or<T>(x: T?, d: T) [] -> T => !x, !d {
+    return x ?: d
+}
+
+fn back(x: Int??) [] -> Int?? => !x {
+    if x is None {
+        return None
+    }
+    let inner: Int? = x
+    let again: Int?? = inner
+    return again
+}
+
+fn picked(a: Int??) [] -> Str => a {
+    let q = a ?: 7
+    return "${q ?: -1}"
+}
+
+fn three(x: Int???) [] -> Str => x {
+    if x is Some Some None {
+        return "SSN"
+    }
+    if x is Some None {
+        return "SN"
+    }
+    if x is None {
+        return "N"
+    }
+    return "SSS"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = Some(Some 3)
+    let d: Int?? = 4
+    let e: Int? = None
+    let f: Int?? = e
+    println("${depth(a)} | ${depth(b)} | ${depth(c)} | ${depth(d)} | ${depth(f)}")
+    println("${depth(wrap(e))} | ${depth(wrap(Some 5))} | ${depth(id(b))} | ${depth(id(c))}")
+    println("${absent(a)} ${absent(b)} ${absent(wrap(e))} ${absent(e)}")
+    let u: Int? = unwrap_or(b, 9)
+    let v: Int? = unwrap_or(a, 9)
+    println("${u ?: -1} ${v ?: -1}")
+    println("${depth(back(a))} | ${depth(back(b))} | ${depth(back(c))}")
+    println("${picked(a)} ${picked(b)} ${picked(c)}")
+    let xs = List<Int?>(None, 2)
+    println("${depth(copy(xs.get(0)))} | ${depth(copy(xs.get(1)))} | ${depth(copy(xs.get(5)))}")
+    println("${flat(b) ?: -1} ${flat(c) ?: -1} ${flat(a) ?: -1}")
+    let t0: Int??? = None
+    let t1: Int??? = Some None
+    let t2: Int??? = Some(Some None)
+    let t3: Int??? = 8
+    println("${three(t0)} ${three(t1)} ${three(t2)} ${three(t3)}")
+}
+//= stdout
+//= None | Some None | Some (Some 3) | Some (Some 4) | Some None
+//= Some None | Some (Some 5) | Some None | Some (Some 3)
+//= true false false true
+//= -1 9
+//= None | Some None | Some (Some 3)
+//= 7 -1 3
+//= Some None | Some (Some 2) | None
+//= -1 3 -1
+//= N SSN SSN SSS
+
+//--- generic_code_holds_its_type_variable_under_an_optional
+// BACKENDS: kotlin
+struct Slot<T> {
+    v: T?
+}
+
+type Verdict<T> = Good T
+
+type Boxed<T> = Held T? | Bare
+
+fn absent<T>(x: T) [] -> Bool => x {
+    let y: T? = x
+    return y is None
+}
+
+fn through<U>(u: U) [] -> Bool => u {
+    return absent(u)
+}
+
+fn empty<T>(s: Slot<T>) [] -> Bool => s {
+    return s.v is None
+}
+
+fn apply(f: (x: Int?) -> Bool, v: Int?) [] -> Bool => f, v {
+    return f(v)
+}
+
+fn held(b: Boxed<Int?>) [] -> Str => b {
+    return when b {
+        is Held {
+            let inner: Int?? = b
+            if inner is None {
+                "held none"
+            } else {
+                "held some"
+            }
+        }
+        is Bare { "bare" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let n: Int? = None
+    let three: Int? = 3
+    println("${absent(n)} ${absent(three)} ${through(n)} ${absent(Good n)}")
+    let s = Slot<Int?> { v: n }
+    let t = Slot<Int?> { v: None }
+    println("${s.v is None} ${t.v is None} ${empty(s)} ${empty(t)}")
+    println("${apply(absent, n)}")
+    let w = Some n
+    let z = Some None
+    println("${w is None} ${z is None}")
+    println("${held(Held n)} ${held(Held three)} ${held(Bare)}")
+}
+//= stdout
+//= false false false false
+//= false true false true
+//= false
+//= false false
+//= held some held some bare
+
+//--- a_place_narrowed_into_the_payload_tests_the_inner_none
+// BACKENDS: kotlin
+// After the outer `None` is out, `x is None` is the inner one, and `x` lifted back is `Some None`.
+fn f(x: Int??) [] -> Str => !x {
+    if x is None {
+        return "outer"
+    }
+    if x is None {
+        let y: Int?? = x
+        if y is Some None {
+            return "inner, lifted back as Some None"
+        }
+        return "wrong"
+    }
+    return "value"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = 1
+    println(f(a))
+    println(f(b))
+    println(f(c))
+}
+//= stdout
+//= outer
+//= inner, lifted back as Some None
+//= value

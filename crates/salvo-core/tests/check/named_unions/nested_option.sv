@@ -3,7 +3,7 @@
 // the inner one, and `x is Int` reaches through both levels. std's `flat` takes a level off.
 // The checker keeps the levels apart everywhere a flat view would merge them: a join, a
 // conversion, a call, a generic `T?` at an optional `T`. (Code generation refuses a nested
-// optional until a backend spells one: the emit tests.)
+// optional on Rust until N13c; Kotlin runs them: `run/named_unions/nested_option.sv`.)
 
 //--- the_values_of_a_nested_optional
 fn f(x: Int?) [] -> Int => x {

@@ -223,7 +223,20 @@ pub fn build_program<'p>(
     checked: &'p Checked,
     modules: Option<&HashSet<&crate::ModulePath>>,
 ) -> (Program, Vec<String>) {
-    let gate = super::gate::Gate::default();
+    build_program_with(program, symbols, resolution, checked, modules, false)
+}
+
+/// `build_program`, for a backend that spells a nested optional when `nested_options`
+/// is set [option]; off, a nested optional is refused.
+pub fn build_program_with<'p>(
+    program: &'p CoreProgram,
+    symbols: &'p Symbols<'p>,
+    resolution: &'p Resolution<'p>,
+    checked: &'p Checked,
+    modules: Option<&HashSet<&crate::ModulePath>>,
+    nested_options: bool,
+) -> (Program, Vec<String>) {
+    let gate = super::gate::Gate { nested_options, ..Default::default() };
     let (mut ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
     // [proj-query] [proj-assert] The flow pass's probes are not the
     // backends' (`ir::analyze` builds its own IR, and keeps them).

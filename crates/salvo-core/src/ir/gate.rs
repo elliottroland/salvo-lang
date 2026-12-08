@@ -50,6 +50,10 @@ pub struct Gate {
     pub interfaces: HashSet<(usize, usize)>,
     /// Declarations whose body broke: built without it, not checked.
     pub bodies: HashSet<(usize, usize)>,
+    /// [option] The backend spells a nested optional (`Int??`, a `T?` at an optional `T`):
+    /// the builder does not refuse one. Off, a backend that has no second level of `None`
+    /// is refused loudly.
+    pub nested_options: bool,
 }
 
 impl Gate {

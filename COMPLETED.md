@@ -164,6 +164,46 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-29 — Kotlin spells nested optionals with a box (NAMED_UNIONS_BUILD.md package N14b; [kt-option-box] [option] [kt-none-unit] [kt-host-abi])
+
+**What was built.** NAMED_UNIONS.md 9.1's encoding on Kotlin: `None` is `null` at every level, `Some v` is `v` unless `v` is `null`
+or a box, when it is `salvo.SomeBox(v)` (new runtime `option.kt`, emitted with every program; std's hosts use it). An optional whose
+payload is known not to be optional renders and runs exactly as before; one whose payload may be `None` is `Any?`, one over a type
+variable stays `T?`, and both are built with `salvo.some` (`Present`) and read with `salvo.unsome` (one level per narrowing). A
+generic call answering a boxing optional is read as `Any?`, and one whose argument holds a box is cast back to the IR's type, so
+Kotlin's inference never casts a box; a boxing value entering a generic struct's field or a sealed arm passes through `salvo.boxAs`;
+no native `?.` chain over one. std's hand-written hosts that answered a raw `T?` build it with `some` (list, deque, map, sorted,
+runtime's `Slot`); the array and set-snapshot intrinsics are `salvo.someAt`/`someFirst`. A program's own platform signature that
+holds a nested optional is refused (`kt-option-box:unsupported`), and so is a call of its own generic platform fn over a `T?` at a
+`T` that may be `None` (decided per call: the host's raw `T?` is right at every other `T`, so `platform/boundary.sv`'s generic hosts
+keep running). A generic call answering `None` whose `T` came out of a box is read as `Unit` (`.let { Unit }`), and a `copy` of a
+boxing optional whose payload copies member by member is refused.
+
+**Shared, backend-neutral, nested subjects only (Rust refuses those, so its output is byte-identical):** `Gate::nested_options`
+and `ir::build::build_program_with` (Kotlin builds with it set, so none of the `option:nested-not-yet` refusals fire there; Rust
+keeps `build_program`); in the checker, an `is` that reaches into a nested optional's payload is a `reach` chain, one test per level
+(`nested_option_test`), a check on a place an earlier check narrowed into the payload is tested through the outer `Some`s
+(`payload_level_test`), whose matched side keeps the payload so a lift back is `Some None`, and a value entering a nested optional
+gets one `WrapOption` per level it lacks (`lift_into_nested_option`, `option_levels`); the IR builds `Some` over a payload that may
+be `None` as a `Present`. `corpus_tests` builds a Kotlin-only run program and Kotlin's emit data as Kotlin does. The
+`option:nested-not-yet` message says "this backend". `None` as a return type is `Unit`, a separate case from `None` as an arm, and
+a type variable bound to `None` (Kotlin's `Unit`) boxes as the inner `null`, so a `None?` and an `Int??` hold `Some None` alike.
+
+**Deviation from the plan.** The plan's text makes a type variable's optional `Any?`; it stays `T?` here (a box passes as a `T` by
+erasure under an unchecked cast), so generic signatures keep their Kotlin types and a caller at `T = Int` needs no cast. **Not
+built:** a free union as its member's own object (ROADMAP 0dh: correct as positional `UnionN`, wants its own package); 0cz on
+Kotlin (waits on 0dh); 0cn (shared positional view, owner N13c). The wire form of a nested optional (N15a).
+
+**Tests.** Kotlin emit data `unions/option.sv` (5 cases; `nested_option_refused.sv` retired on Kotlin, its programs are run data
+now); run data `named_unions/nested_option.sv` (3, Kotlin), `option_host.sv` (2: host collections at an optional element, Kotlin;
+a `Result<Int?, Str>` through them, both backends), `option_generic.sv` (1, Kotlin), `none_unit.sv` (3: `-> None`, `Result<None,
+E>`, both; `None?` and a type variable bound to `None`, Kotlin); `collections/constructors.sv` annotations follow the new array reads.
+
+**Suite.** Warm nextest 1014 tests, 1013 pass; the red `run_data::every_program_runs` is the three Rust programs of ROADMAP 0cp
+(owner N13a2), as on main. 4m46 wall (the first run after the std host edits timed `every_program_runs` out at 360 s while every
+Kotlin program recompiled, with the lane's cold kotlinc). Rust output byte-identical (no Rust golden, emit datum or example
+changed).
+
 ### 2026-12-28 — On Rust a named union is an enum of its own (NAMED_UNIONS_BUILD.md package N13a1; [rs-union-enum] [ir-union-tables] [ir-union-instance])
 
 Every union declaration that nothing makes positional is a Rust `enum` declared beside it, a variant per tag holding the arm's

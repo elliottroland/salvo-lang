@@ -438,6 +438,7 @@ fun<T> swap__MutList_Int_Int_(list: salvo.platform.std.core.list.MutList<T>, i: 
 
 fun<T> swapAtPlatform_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): Boolean = salvo.platform.std.core.list.swapAt(list, i, j)
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
     val m: salvo.platform.std.core.list.MutList<T> = salvo.std.core.list.intoMutPlatform_(list)
     salvo.std.core.list.reverse(m)
@@ -449,7 +450,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
             val __pick1_: T? = salvo.std.core.list.removeLastPlatform_(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: T = __pick1_!!
+                    val __pick1__1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
                     __pick1__1_
                 }
                 else -> {
@@ -471,12 +472,13 @@ fun<T> first__List_(list: List<T>): T? {
     return salvo.std.core.list.getPlatform_(list, 0)
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> first__NonEmptyList_(list: List<T>): T {
     return kotlin.run {
         val __pick2_: T? = salvo.std.core.list.getPlatform_(list, 0)
         when {
             (__pick2_ != null) -> {
-                val __pick2__1_: T = __pick2_!!
+                val __pick2__1_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
                 __pick2__1_
             }
             else -> {
@@ -508,6 +510,7 @@ fun<T> removeBack(list: salvo.platform.std.core.list.MutList<T>, n: Int): salvo.
     return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
     var n: Int = 0
     while (true) {
@@ -515,7 +518,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
             val __pick3_: T? = salvo.std.core.list.getPlatform_(list, n)
             when {
                 (__pick3_ != null) -> {
-                    val __pick3__1_: T = __pick3_!!
+                    val __pick3__1_: T = (salvo.unsome((__pick3_ as Any?)!!) as T)
                     __pick3__1_
                 }
                 else -> {
@@ -530,6 +533,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
     return salvo.std.core.list.removeRangePlatform_(list, 0, n)
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
     var at: Int = salvo.std.core.list.sizePlatform_(list)
     while (true) {
@@ -537,7 +541,7 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
             val __pick4_: T? = salvo.std.core.list.getPlatform_(list, (at - 1))
             when {
                 (__pick4_ != null) -> {
-                    val __pick4__1_: T = __pick4_!!
+                    val __pick4__1_: T = (salvo.unsome((__pick4_ as Any?)!!) as T)
                     __pick4__1_
                 }
                 else -> {
@@ -644,6 +648,7 @@ fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     return null
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
     var i: Int = 0
     while (true) {
@@ -654,7 +659,7 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
             val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick5_ != null) -> {
-                    val __pick5__1_: T = __pick5_!!
+                    val __pick5__1_: T = (salvo.unsome((__pick5_ as Any?)!!) as T)
                     __pick5__1_
                 }
                 else -> {
@@ -673,6 +678,7 @@ fun<T, E> any(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
     return !((salvo.std.core.list.findFirst(e_, list, pick) == null))
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
     var i: Int = 0
     while (true) {
@@ -683,7 +689,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
             val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick6_ != null) -> {
-                    val __pick6__1_: T = __pick6_!!
+                    val __pick6__1_: T = (salvo.unsome((__pick6_ as Any?)!!) as T)
                     __pick6__1_
                 }
                 else -> {
@@ -698,6 +704,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
     return true
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
     var n: Int = 0
     var i: Int = 0
@@ -709,7 +716,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
             val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__1_: T = __pick7_!!
+                    val __pick7__1_: T = (salvo.unsome((__pick7_ as Any?)!!) as T)
                     __pick7__1_
                 }
                 else -> {
@@ -724,6 +731,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
     return n
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> T): kotlin.Pair<salvo.platform.std.core.list.MutList<T>, salvo.platform.std.core.list.MutList<T>> {
     val yes: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     val no: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
@@ -736,7 +744,7 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
             val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick8_ != null) -> {
-                    val __pick8__1_: T = __pick8_!!
+                    val __pick8__1_: T = (salvo.unsome((__pick8_ as Any?)!!) as T)
                     __pick8__1_
                 }
                 else -> {
@@ -776,13 +784,14 @@ data class ListIter<T>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next__ListIter_(p: ListIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
         return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
@@ -795,13 +804,14 @@ data class ListReversedIter<T>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next__ListReversedIter_(p: ListReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
         return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at - 1)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
@@ -824,6 +834,7 @@ data class ListEnumerateIter<T>(
     var step: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
@@ -831,7 +842,7 @@ fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): salvo.Union2<Enumerate
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem__1_)))
 }
 
@@ -1543,6 +1554,40 @@ fun salvoApart(a: Any?, b: Any?, at: String) {
     if (!apart) throw AssertionError("salvo: two handles to one element at $at")
 }
 
+// ===== option.kt =====
+// Generated by the Salvo compiler: the encoding of a nested optional [kt-option-box].
+package salvo
+
+// `None` is `null` at every level. `Some v` is `v` itself, unless `v` is
+// `null` or a box already, which Kotlin's one level of `?` could not tell
+// from the outer `None`: then it is a `SomeBox` holding it. The static type
+// says how many levels to take off, one `unsome` each.
+//
+// The `None` value as a payload (`Some None` of a `None?`, or a type
+// variable bound to `None`, which Kotlin holds as `Unit`) is the inner `null`,
+// so a `None?` and an `Int??` hold `Some None` alike.
+data class SomeBox(@JvmField val value: Any?)
+
+fun some(v: Any?): Any? = when {
+    v == null || v is SomeBox -> SomeBox(v)
+    v === Unit -> SomeBox(null)
+    else -> v
+}
+
+fun unsome(x: Any): Any? = if (x is SomeBox) x.value else x
+
+// A list's element at `i` as a `T?`, and its first: the reads std's arrays
+// and set snapshots answer an optional with.
+fun someAt(xs: List<*>, i: Int): Any? = if (i >= 0 && i < xs.size) some(xs[i]) else null
+
+fun someFirst(xs: List<*>): Any? = if (xs.isEmpty()) null else some(xs[0])
+
+// A value that may be a box, handed to a slot Kotlin types as a generic `T?`
+// at an optional `T` (a generic struct's field, a sealed union's arm): erased,
+// so nothing casts the box on the way in.
+@Suppress("UNCHECKED_CAST")
+fun <T> boxAs(x: Any?): T = x as T
+
 // ===== bytes.kt =====
 // Generated by the Salvo compiler: the `Bytes` buffer.
 package salvo
@@ -2061,7 +2106,10 @@ typealias MutList<T> = kotlin.collections.MutableList<T>
 // [platform-iterable] The host's loop over a list: the list itself.
 fun <T> each(list: List<T>): Iterable<T> = list
 
-fun <T> get(list: List<T>, index: Int): T? = list.getOrNull(index)
+// [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
+// (a `List<Int?>`'s) is a box, so it stays apart from the absent element.
+@Suppress("UNCHECKED_CAST")
+fun <T> get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
 
 // [col-idx] The total read: the index was proven in range, and the element is
 // answered as it is, so a stored `null` stays a value.
@@ -2079,20 +2127,24 @@ fun <T> append(list: MutList<T>, items: List<T>) {
     list.addAll(items)
 }
 
-fun <T> removeFirst(list: MutList<T>): T? = if (list.isEmpty()) null else list.removeAt(0)
+@Suppress("UNCHECKED_CAST")
+fun <T> removeFirst(list: MutList<T>): T? = if (list.isEmpty()) null else salvo.some(list.removeAt(0)) as T?
 
-fun <T> removeLast(list: MutList<T>): T? = if (list.isEmpty()) null else list.removeAt(list.size - 1)
+@Suppress("UNCHECKED_CAST")
+fun <T> removeLast(list: MutList<T>): T? = if (list.isEmpty()) null else salvo.some(list.removeAt(list.size - 1)) as T?
 
+@Suppress("UNCHECKED_CAST")
 fun <T> removeAt(list: MutList<T>, index: Int): T? =
-    if (index >= 0 && index < list.size) list.removeAt(index) else null
+    if (index >= 0 && index < list.size) salvo.some(list.removeAt(index)) as T? else null
 
 // [col-insert] The element back when the index is outside 0..=size.
+@Suppress("UNCHECKED_CAST")
 fun <T> insertAt(list: MutList<T>, index: Int, elem: T): T? =
     if (index >= 0 && index <= list.size) {
         list.add(index, elem)
         null
     } else {
-        elem
+        salvo.some(elem) as T?
     }
 
 // [col-remove-range] Clamped to the list.

@@ -30,7 +30,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (mut ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_with(program, &symbols, &resolution, &checked, None, true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
