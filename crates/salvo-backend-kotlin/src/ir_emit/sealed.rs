@@ -104,15 +104,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 && !u.decl_payloads.iter().any(salvo_core::literal::mentions_lit)
                 && !u.arms.iter().any(|a| salvo_core::literal::mentions_lit(&a.payload));
         }
-        // A union whose name is also a namespace of structs (`type Json { Str … }`), or
-        // that is declared in a namespace (`Shapes.Shape`), keeps positional
-        // wrappers: the namespace is an `object` whose structs are named as
-        // the arm classes would be, or that cannot hold an interface beside them.
+        // [kt-union-namespaced] A union whose name is also a namespace of structs (`type Json
+        // { Str … }`), or that is declared in a namespace (`Shapes.Shape`), is refused: the
+        // namespace is an `object` whose structs are named as the arm classes would be, or
+        // that cannot hold an interface beside them (its design is open).
         let plain = salvo_core::typekey::plain(key);
         let module = self.s.symbols.key_modules.get(key).cloned();
         let namespaced = self.s.symbols.structs.keys().any(|k| {
             salvo_core::typekey::plain(k).strip_prefix(plain).is_some_and(|rest| rest.starts_with('.')) && self.s.symbols.key_modules.get(*k).cloned() == module
         });
+        if any && ok && (namespaced || plain.contains('.')) {
+            self.error(messages::kt_union_namespaced_unsupported(&plain));
+        }
         let b = any && ok && !namespaced && !plain.contains('.');
         self.s.named_decls.insert(key.to_string(), b);
         b

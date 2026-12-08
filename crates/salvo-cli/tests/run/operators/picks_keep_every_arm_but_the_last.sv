@@ -128,7 +128,10 @@ type AB = A | B
 
 // [type-union] A named union in an optional keeps all of its arms: the
 // demo's `to_json<T>(value: T?, ?to_json)`, with a `Str` and a struct.
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- a_named_union_in_an_optional
+// BACKENDS: rust
 namespace Json {
     struct Num { value: Int }
     struct Text { value: Str }

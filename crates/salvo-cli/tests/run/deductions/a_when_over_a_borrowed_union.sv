@@ -7,7 +7,10 @@
 // elements are built with an explicit type argument, which each one widens
 // to [call-type-args].
 
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- the_json_printer
+// BACKENDS: rust
 namespace Json {
     struct Object { value: Map<Str, Json> }
     struct Array { value: List<Json> }
@@ -69,7 +72,10 @@ fn main() [use] {
 //= stdout
 //= {a: "x", b: 3, c: [true, null]}
 
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- the_json_printer_in_the_alias_body
+// BACKENDS: rust
 // [type-union-body] The same printer with the union's `to_str` written in
 // its body: the body fn and the arms' top-level overloads rank as before —
 // the entry's `Json in _` value and the whole `Json` reach the body fn, a

@@ -6,7 +6,10 @@
 
 // A cursor over a string, as a JSON reader's: every loop reads and steps the
 // cursor's own `pos` through its alias, so nothing is checked back in.
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- a_cursor_parsing_loop
+// BACKENDS: rust
 struct Cursor(r) canbe Mut {
     str: Str in r
     pos: Int

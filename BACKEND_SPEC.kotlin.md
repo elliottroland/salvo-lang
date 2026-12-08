@@ -517,6 +517,16 @@ Conventions:
 
 ## Unions
 
+* [kt-union-namespaced] **A union declared in a namespace, or named like a
+  namespace of structs, is refused** (user decision 2026-12, NAMED_UNIONS.md
+  thirty-second batch (2); `kt-union-namespaced:unsupported`): `namespace Ns {
+  export type B = … }`, and `type Json = Json.Num | Json.Text` beside
+  `namespace Json { struct Num … }`. A namespace is a Kotlin `object` whose
+  structs take the names the arm classes would, and an `object` cannot hold the
+  sealed interface beside them; the positional `UnionN` the backend fell back
+  to before is gone. The design is the user's, to be picked up after the
+  named-union build. Checked once per declaration the IR's tables hold
+  (`ModuleEmitter::is_sealed_decl`). The same programs run on Rust.
 * [kt-union-class] **A named union is its own `sealed interface`**, declared
   in its module beside the declaration, with a nested class per arm named by
   the arm's tag (`Number.Int`), never a payload's class made to implement it:
@@ -530,7 +540,8 @@ Conventions:
   * Which unions: every named union the IR's tables hold ([ir-union-tables],
     read through the `Ty::Inst` of each IR type [ir-union-instance]) except
     `Option` (a nullable, [kt-none-unit]) and a declaration with literal arms (a
-    literal union is its base value). `positional_only` and `borrowed` are
+    literal union is its base value). A union declared in a namespace or named
+    like one is refused [kt-union-namespaced]. `positional_only` and `borrowed` are
     the Rust backend's: a Kotlin value is a reference, and generic code is
     erased, so each declaration is one class for all its instances.
   * A subset is its ceiling's interface; a `when` over it ends in an `else`

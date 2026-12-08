@@ -6,7 +6,10 @@
 //
 // Compile-and-run data ([test-run-data]).
 
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- links_over_the_kept_arms_whole_and_a_chain
+// BACKENDS: rust
 namespace Json {
     struct Num { value: Int }
     struct Text { value: Str }

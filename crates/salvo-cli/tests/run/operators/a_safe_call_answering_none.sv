@@ -38,7 +38,10 @@ fn main() [use] {
 // The pick keeps every arm of the flattened `Json?` but `None`, so a present
 // `Str` encodes as the `Json.Text` its `to_json` answers (until 2026-11-13
 // the pick kept `Json.Num` alone and the `Str` came out `null`).
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- a_safe_call_then_a_pick_over_a_generic_optional
+// BACKENDS: rust
 namespace Json {
     struct Num { value: Int }
     struct Text { value: Str }

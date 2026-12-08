@@ -164,6 +164,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A namespaced union is an error on Kotlin (NAMED_UNIONS_BUILD.md package N14e, slice B; [kt-union-namespaced])
+
+- **User decision (thirty-second batch (2)).** A union declared inside a namespace, or named like one (`type Json = Json.Num | …`
+  beside `namespace Json { struct Num … }`), is an error on Kotlin rather than the positional fallback N14a built; its design is
+  picked up after this round of packages.
+- **What was built.** `kt-union-namespaced:unsupported`, reported once per such declaration the IR's tables hold
+  (`ModuleEmitter::is_sealed_decl`); the fallback's only remaining user, the bridge from a sealed union into a namespaced positional
+  one, is gone with it.
+- **Programs now refused on Kotlin** (run on Rust only, `// BACKENDS: rust` with the reason): run data `control/aliases.sv`
+  `a_cursor_parsing_loop` (`Token`), `deductions/a_when_over_a_borrowed_union.sv` `the_json_printer` and
+  `the_json_printer_in_the_alias_body` (`Json`), `modules/type_identity.sv` `a_type_namespace` (`StorageClass`),
+  `operators/a_safe_call_answering_none.sv` `a_safe_call_then_a_pick_over_a_generic_optional`,
+  `operators/picks_keep_every_arm_but_the_last.sv` `a_named_union_in_an_optional`, `operators/safe_nav_per_arm.sv` (all `Json`),
+  `types/named_union_bodies.sv` `generic_optional_scalar_and_namespaced_unions` (`Shapes.Shape`). Deleted, since they tested only
+  the fallback: run data `named_unions/bridge_pairing.sv` `a_namespaced_union_of_one_payload_keeps_its_arms`, Kotlin emit data
+  `unions/bridge.sv` `a_sealed_union_enters_a_positional_one_by_tag`. The aws module's `AttributeValue`, the shape's one user
+  outside the tests, was rewritten first (slice A). `docs/language/Modules.md`'s namespaced-union example stands: the language
+  accepts it, and Rust runs it.
+- **Tests.** Kotlin emit data `unions/namespaced.sv` (a union in a namespace, a union named like a namespace of structs).
+
 ### 2026-12-31 — DynamoDB's `AttributeValue` is a tagged recursive union (NAMED_UNIONS_BUILD.md package N14e, slice A; [union-recursive] [union-tag-scope] [rs-union-recursive] [kt-union-class])
 
 - **User decision (thirty-third batch, Q36 (a)).** The aws module's `AttributeValue`, a namespace of one-field structs and a union of

@@ -113,6 +113,12 @@ salvo_syntax::messages! {
         "intrinsic handler `{handler}` is not supported by the kotlin backend"
     );
 
+    // [kt-union-namespaced]
+    /// A named union declared in a namespace, or sharing its name with one.
+    kt_union_namespaced_unsupported = "kt-union-namespaced:unsupported" (union: &dyn std::fmt::Display) => format!(
+        "the union `{union}` is declared in a namespace or named like one, which the kotlin backend does not support yet: declare it at the top level of its module under a name no namespace has"
+    );
+
     // [kt-ir]
     /// A value of a type no Kotlin spelling exists for.
     kt_ir_unrenderable_type = "kt-ir:unrenderable-type" (ty: &dyn std::fmt::Display) => format!(

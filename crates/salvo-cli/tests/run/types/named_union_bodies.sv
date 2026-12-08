@@ -49,7 +49,10 @@ fn main() [use] {
 //= Circle { r: 1 }
 //= 9
 
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- generic_optional_scalar_and_namespaced_unions
+// BACKENDS: rust
 // A body on a generic union, on `A?`, on a union of scalars, and on a union
 // declared in a namespace.
 struct A { x: Int }

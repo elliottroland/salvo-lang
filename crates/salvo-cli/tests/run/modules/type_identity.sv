@@ -239,7 +239,10 @@ fn main() [use, spawn] {
 // holding its arms — the shape the aws generator uses for Smithy enums: Rust
 // concatenates the names, Kotlin nests the members in an `object` named for
 // the type.
+// Rust only: a union declared in a namespace or named like one is refused on Kotlin
+// (`kt-union-namespaced`) until its design is picked up.
 //--- a_type_namespace
+// BACKENDS: rust
 // FILE: sc.sv
 export type StorageClass = StorageClass.Standard | StorageClass.Glacier | StorageClass.Unknown
 

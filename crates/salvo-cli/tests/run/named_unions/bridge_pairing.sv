@@ -28,39 +28,6 @@ fn main() [use] -> None {
 //= view v
 //= owned o
 
-//--- a_namespaced_union_of_one_payload_keeps_its_arms
-// `Ns.B` is declared in a namespace, so Kotlin keeps it positional: the sealed `A` meets it by tag.
-type A = One Str | Two Str | N Int
-
-namespace Ns {
-    export type B = Two Str | One Str | N Int
-}
-
-fn f(x: A) -> Ns.B => !x {
-    return x ::
-}
-
-fn show(b: Ns.B) -> Str {
-    return when b {
-        is One { "one ${b}" }
-        is Two { "two ${b}" }
-        is N { "n ${b}" }
-    }
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let one: A = One "a"
-    let two: A = Two "b"
-    println(show(f(one)))
-    println(show(f(two)))
-    println(show(f(N 3)))
-}
-//= stdout
-//= one a
-//= two b
-//= n 3
-
 //--- a_tagged_subset_widens_to_its_ceiling
 type Verdict = Good Int | Bad Str | Unsure Bool
 
