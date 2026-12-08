@@ -1,8 +1,8 @@
 //! [rs-union-enum] A named union is a Rust `enum` of its own, one variant
 //! per arm named by its tag (a root-generic one generic over its arms'
 //! types), and one with `Mut` arms is lent as its lent enum
-//! (`Abc__Lent<&mut A, &mut B, &mut C>`); free, literal and recursive unions
-//! stay positional `UnionN`s.
+//! (`Abc__Lent<&mut A, &mut B, &mut C>`); a recursive one boxes the arms that
+//! hold it; free and literal unions stay positional `UnionN`s.
 //!
 //! The choice is per declaration, never per program, so every build and the
 //! host project's ABI files agree: a generic union is one generic enum for
@@ -27,6 +27,9 @@ pub(crate) struct Enums {
     /// lent form a union of borrows is (`lent_of`): each instance's, and the
     /// declaration's over its parameters (a body generic over them).
     lent_shapes: Vec<(String, Vec<Ty>, Vec<String>)>,
+    /// [rs-union-recursive] The arms of a recursive enum whose payload holds the enum: their
+    /// variant holds the payload boxed (`Neg(Box<Expr>)`), so the enum has a size.
+    boxed: HashSet<(String, usize)>,
 }
 
 impl Enums {
@@ -54,6 +57,11 @@ impl Enums {
                 }
                 _ => {
                     out.tags.insert(u.key.clone(), tags);
+                    for (i, p) in u.decl_payloads.iter().enumerate() {
+                        if u.recursive && mentions_key(p, &u.key) {
+                            out.boxed.insert((u.key.clone(), i));
+                        }
+                    }
                     if u.decl_borrowed {
                         out.mut_armed.insert(u.key.clone());
                     }
@@ -61,6 +69,7 @@ impl Enums {
             }
         }
         out.tags.retain(|k, _| !refused.contains(k.as_str()));
+        out.boxed.retain(|(k, _)| out.tags.contains_key(k));
         out.mut_armed.retain(|k| out.tags.contains_key(k));
         for u in &tables.unions {
             if !out.mut_armed.contains(&u.key) {
@@ -128,6 +137,17 @@ impl Enums {
         ir.unions.unions.iter().find(|u| u.key == key).map(|u| u.params.as_slice())
     }
 
+    /// [rs-union-recursive] Whether arm `arm` of the enum `t` (looking through qualifiers)
+    /// holds its payload boxed.
+    pub fn boxed(&self, t: &Ty, arm: usize) -> bool {
+        self.of_ty(t).is_some_and(|(key, _, _)| self.boxed.contains(&(key.to_string(), arm)))
+    }
+
+    /// [rs-union-recursive] Whether arm `arm` of enum `key` holds its payload boxed.
+    pub fn boxed_key(&self, key: &str, arm: usize) -> bool {
+        self.boxed.contains(&(key.to_string(), arm))
+    }
+
     /// Whether `t` is an enum whose declaration writes an arm `Mut`.
     pub fn mut_armed(&self, t: &Ty) -> bool {
         self.of_ty(t).is_some_and(|(key, _, _)| self.mut_armed.contains(key))
@@ -157,6 +177,11 @@ impl Enums {
     /// view has the declaration's arms (and possibly `None`, an optional of
     /// it).
     fn fits(&self, key: &str, view: &Ty) -> bool {
+        // [rs-union-recursive] A reference inside the union's own payloads names the union by
+        // key, its view left unexpanded.
+        if matches!(view, Ty::Named { name, .. } if name == key) {
+            return self.tags.contains_key(key);
+        }
         self.tags.get(key).is_some_and(|tags| view.union_arms().is_some_and(|arms| arms.iter().filter(|a| !a.is_none_ty()).count() == tags.len()))
     }
 
@@ -273,7 +298,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>) -> Ty {
 
 /// Whether a declaration may be an enum, decided on the declaration alone
 /// so every program (and the host project's ABI files) agrees: not
-/// `Option`, not recursive, two or more arms, tags that name distinct
+/// `Option`, two or more arms, tags that name distinct
 /// variants, no literal arm, and no `Mut`-armed declaration with an arm it
 /// writes as a projection. A root-generic union (`Text(l)`) is an enum
 /// generic over its arms. An instance's arguments never decide: a `Mut`
@@ -281,7 +306,6 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>) -> Ty {
 fn representable(u: &IrUnion) -> bool {
     let mut seen = HashSet::new();
     !u.option
-        && !u.recursive
         && u.arms.len() >= 2
         && u.arms.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
         && u.decl_payloads.len() == u.arms.len()
@@ -291,6 +315,23 @@ fn representable(u: &IrUnion) -> bool {
         // every arm to have a borrow of its own: an arm the declaration
         // itself writes as a projection has none.
         && !(u.decl_borrowed && u.decl_payloads.iter().any(lends_proj))
+}
+
+/// [rs-union-recursive] Whether `t` holds a value of the union `key` inline: directly, in a
+/// tuple, an optional or a struct's arguments; not behind a container's or a function's
+/// indirection, which already has a size.
+fn mentions_key(t: &Ty, key: &str) -> bool {
+    match t.union_view() {
+        Ty::Inst { key: k, args, view } => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(view, key)),
+        Ty::Named { name, args, .. } => {
+            let container = matches!(salvo_core::typekey::plain(name), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
+            name == key || (!container && args.iter().any(|a| mentions_key(a, key)))
+        }
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
+        Ty::Qualified { base, .. } => mentions_key(base, key),
+        Ty::Tagged { payload, .. } => mentions_key(payload, key),
+        _ => false,
+    }
 }
 
 /// An arm with its qualifiers and tag taken off, at every level of its top.
@@ -321,7 +362,7 @@ mod tests {
     }
 
     fn enums() -> Enums {
-        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new(), lent_shapes: Vec::new() }
+        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new(), lent_shapes: Vec::new(), boxed: HashSet::new() }
     }
 
     /// [rs-union-enum] An optional enum is the enum with `None`; a view of

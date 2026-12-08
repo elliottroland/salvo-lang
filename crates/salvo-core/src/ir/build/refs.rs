@@ -25,7 +25,7 @@ use crate::ir::*;
 
 /// Whether `ty` carries a `ref` qualifier at its top or in a union arm.
 pub fn has_ref(ty: &Ty) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
         Ty::Union(arms) => arms.iter().any(has_ref),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -35,7 +35,7 @@ pub fn has_ref(ty: &Ty) -> bool {
 
 /// The container a handle type names (its `ref` qualifier's argument).
 pub fn ref_container(ty: &Ty) -> Option<&Ty> {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
         Ty::Union(arms) => arms.iter().find_map(ref_container),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
@@ -126,7 +126,7 @@ type Lends = HashMap<DeclId, (Option<usize>, bool)>;
 
 /// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
 fn top_slots(ty: &Ty) -> Vec<String> {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Qualified { quals, .. } => quals
             .iter()
             .filter(|q| crate::types::is_proj_name(&q.name))

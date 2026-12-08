@@ -86,7 +86,7 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
     if depth > 8 {
         return false;
     }
-    match ty.shape().union_view() {
+    match ty.shape().walk_view() {
         Ty::Named { name, args, .. } => {
             if has_auto_linear(symbols, name) {
                 return true;

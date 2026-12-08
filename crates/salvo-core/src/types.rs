@@ -487,6 +487,13 @@ impl PartialEq for Ty {
         if self.is_bare_option() || other.is_bare_option() {
             return self.union_view() == other.union_view();
         }
+        // [union-recursive] A recursive union's instance is one type whether it holds its view
+        // or, at a recursive position, its name.
+        if let (Ty::Inst { key: ka, args: aa, .. }, Ty::Inst { key: kb, args: ab, .. }) = (self, other) {
+            if !ka.is_empty() && ka == kb && (self.is_recursive_ref() || other.is_recursive_ref()) {
+                return aa == ab;
+            }
+        }
         // [ir-union-instance] An instance is its positional view to equality.
         if matches!(self, Ty::Inst { .. }) || matches!(other, Ty::Inst { .. }) {
             return self.union_view() == other.union_view();
@@ -537,7 +544,7 @@ fn fn_contracts_same(pa: &[Ty], ra: &Ty, ca: &Option<Vec<FnParamContract>>, pb: 
 /// type's parameters or result names one of `names`.
 fn claims_name(params: &[Ty], ret: &Ty, names: &[Option<String>]) -> bool {
     fn walk(t: &Ty, names: &[Option<String>]) -> bool {
-        match t.union_view() {
+        match t.walk_view() {
             Ty::ValueRef { path, .. } => {
                 let head = path.split('.').next().unwrap_or(path);
                 names.iter().flatten().any(|n| n == head)
@@ -559,6 +566,14 @@ impl std::hash::Hash for Ty {
         // [proj-type-var] A rooted variable hashes as its variable.
         if let Ty::RootedVar { name, .. } = self {
             return Ty::Var(name.clone()).hash(state);
+        }
+        // [union-recursive] A recursive union's instance as its name and arguments, as
+        // equality reads it.
+        if let Ty::Inst { key, args, .. } = self {
+            if !key.is_empty() && self.inst_is_recursive() {
+                key.hash(state);
+                return args.hash(state);
+            }
         }
         // [option-arms] As its flat optional, as equality reads it.
         if self.is_bare_option() || matches!(self, Ty::Inst { .. }) {
@@ -812,7 +827,7 @@ impl Ty {
 
     fn collect_binders(&self, out: &mut Vec<String>) {
         match self {
-            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.union_view().collect_binders(out),
+            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.walk_view().collect_binders(out),
             Ty::Lit(_) => {}
             Ty::ValueRef { .. } | Ty::Const(_) => {}
             Ty::FnName(FnId::Binder(name)) => {
@@ -1058,7 +1073,7 @@ impl Ty {
     /// as `X?` whose `X` leads with one. Anywhere deeper it appears inside the
     /// rendering rather than in front of it, and a prefix is still informative.
     pub fn presents_proj(&self) -> bool {
-        match self.union_view() {
+        match self.walk_view() {
             Ty::Qualified { quals, .. } => quals.iter().any(|q| is_proj_name(&q.name)),
             Ty::Union(arms) => {
                 let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
@@ -1341,6 +1356,48 @@ impl Ty {
         }
     }
 
+    /// [union-recursive] Whether this IR type is a recursive position: an instance
+    /// whose view is its own name (`erase` inside the union's own erasure).
+    pub fn is_recursive_ref(&self) -> bool {
+        matches!(self, Ty::Inst { key, view, .. } if matches!(&**view, Ty::Named { name, .. } if name == key))
+    }
+
+    /// [union-recursive] Whether this IR instance is of a union that names itself:
+    /// a recursive position, or a view holding one of its own instance.
+    pub fn inst_is_recursive(&self) -> bool {
+        fn holds(t: &Ty, key: &str) -> bool {
+            // An IR type: erased, so its view is itself.
+            match t.union_view() {
+                Ty::Inst { key: k, view, .. } => (k == key && t.is_recursive_ref()) || holds(view, key),
+                Ty::Named { args, .. } => args.iter().any(|a| holds(a, key)),
+                Ty::Qualified { base, .. } => holds(base, key),
+                Ty::Tagged { payload, .. } => holds(payload, key),
+                Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| holds(x, key)),
+                Ty::Array(x) => holds(x, key),
+                Ty::Fn { params, ret, .. } => params.iter().any(|p| holds(p, key)) || holds(ret, key),
+                _ => false,
+            }
+        }
+        match self {
+            Ty::Inst { key, view, .. } => self.is_recursive_ref() || holds(view, key),
+            _ => false,
+        }
+    }
+
+    /// [union-recursive] This type as a **walker** over its parts reads it: the
+    /// [`Ty::union_view`], except that a union whose payload names itself holds
+    /// that reference as the union's name (`Ty::Named` of its key, as its
+    /// declaration does), so a walk that descends into every arm ends. A reader
+    /// that takes an arm's payload as a value's type reads [`Ty::union_view`].
+    pub fn walk_view(&self) -> &Ty {
+        match self {
+            Ty::Subset { ceiling, arms, view } if !ceiling.info.arms.iter().any(|a| a.transparent) => view
+                .walk_or_init(|| ceiling.info.is_recursive().then(|| Ty::union_of_arms(arms.iter().map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect())))
+                .unwrap_or_else(|| self.union_view()),
+            _ => self.union_view(),
+        }
+    }
+
     /// [union-model] This type as the legacy structural reader sees it: a
     /// [`Ty::Subset`] or [`Ty::Free`] as the [`Ty::Union`] of the arms it
     /// holds, in declared (subset) or canonical (free) order, one arm as that
@@ -1419,8 +1476,20 @@ impl Ty {
         match self {
             Ty::Subset { ceiling, arms, .. } => {
                 let info = &ceiling.info;
+                // [union-recursive] A recursive position met while its own union's arms are
+                // being rewritten is that union again: the walker reaches its arguments.
+                if REBUILDING.with(|r| r.borrow().iter().any(|c| c == ceiling)) {
+                    return self.map_set(&mut f);
+                }
                 let before: Vec<Ty> = (0..info.arms.len()).map(|i| ceiling.arm_ty(i)).collect();
+                let recursive = before.iter().any(|b| mentions_ceiling(b, ceiling));
+                if recursive {
+                    REBUILDING.with(|r| r.borrow_mut().push(ceiling.clone()));
+                }
                 let after: Vec<Ty> = before.iter().map(&mut f).collect();
+                if recursive {
+                    REBUILDING.with(|r| r.borrow_mut().pop());
+                }
                 // [union-root] Links take part: equality is blind to them, and a
                 // walker over links (a root filled, a link taken out) changes
                 // nothing else.
@@ -1675,6 +1744,12 @@ fn option_view(ceiling: &Ceiling, arms: &ArmSet) -> Ty {
     // optional held, which a narrowing takes out of `Some` whole.
     let mut flat: Vec<Ty> = Vec::new();
     for a in held {
+        // [union-recursive] A union that names itself stays one arm: its arms would hold this
+        // optional again.
+        if matches!(&a, Ty::Subset { ceiling: c, .. } if c.info.is_recursive()) {
+            flat.push(a);
+            continue;
+        }
         if let Ty::Subset { ceiling: c, arms: one, .. } = &a {
             if one.len() == 1 {
                 let arm = c.arm_ty(one.iter().next().unwrap_or(0));
@@ -1913,7 +1988,7 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
     fn all_same(a: &[Ty], b: &[Ty]) -> bool {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
     }
-    match (have.union_view(), want.union_view()) {
+    match (have.walk_view(), want.walk_view()) {
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
             qa.len() == qb.len()
                 && qa.iter().zip(qb).all(|(x, y)| (!is_proj_name(&x.name) || chain_fits(&x.links, &y.links)) && all_same(&x.args, &y.args))
@@ -1945,7 +2020,7 @@ pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
         return true;
     }
     fn rooted_structs(t: &Ty, out: &mut Vec<String>) {
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Named { name, roots, args } => {
                 if roots.iter().any(has_root_params) {
                     out.push(name.clone());
@@ -1963,7 +2038,7 @@ pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
         }
     }
     fn unknown(t: &Ty, structs: &[String]) -> bool {
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Qualified { quals, base } => {
                 quals.iter().any(|q| (is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(|a| unknown(a, structs))) || unknown(base, structs)
             }
@@ -1982,7 +2057,7 @@ pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
 /// [fn-type-roots] Whether `t` holds a projection naming no root, outside
 /// any fn type.
 pub fn has_rootless_proj(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| (is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(has_rootless_proj)) || has_rootless_proj(base),
         Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(has_rootless_proj),
         Ty::Array(x) => has_rootless_proj(x),
@@ -2096,7 +2171,7 @@ pub fn join_links(a: &Ty, b: &Ty) -> Ty {
     if a.is_set() {
         return a.clone();
     }
-    match (a.union_view(), b.union_view()) {
+    match (a.walk_view(), b.walk_view()) {
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) if qa.len() == qb.len() => Ty::Qualified {
             quals: qa
                 .iter()
@@ -2143,7 +2218,7 @@ impl Ty {
         fn all(a: &[Ty], b: &[Ty]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.links_agree(y))
         }
-        match (self.union_view(), other.union_view()) {
+        match (self.walk_view(), other.walk_view()) {
             (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
                 let pa = qa.iter().find(|q| is_proj_name(&q.name));
                 let pb = qb.iter().find(|q| is_proj_name(&q.name));
@@ -2179,7 +2254,7 @@ impl Ty {
                 }
             }
         };
-        match self.union_view() {
+        match self.walk_view() {
             // [tag-claims] A tag lives in its payload's roots.
             Ty::Tagged { payload, .. } => return payload.own_roots(),
             Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
@@ -2219,7 +2294,7 @@ impl Ty {
                 }
             };
             match t {
-                Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => walk(t.union_view(), out),
+                Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => walk(t.walk_view(), out),
                 Ty::Named { roots, args, .. } => {
                     add(roots, out);
                     args.iter().for_each(|a| walk(a, out));
@@ -2256,7 +2331,7 @@ impl Ty {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_with_links(y))
         }
         // [union-root] A set compares through its view, whose arms carry its roots.
-        match (self.union_view(), other.union_view()) {
+        match (self.walk_view(), other.walk_view()) {
             (Ty::Named { name: na, roots: ra, args: aa }, Ty::Named { name: nb, roots: rb, args: ab }) => na == nb && all(ra, rb) && all(aa, ab),
             (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
                 qa.len() == qb.len() && qa.iter().zip(qb).all(|(x, y)| x == y && all(&x.args, &y.args) && all(&x.links, &y.links)) && ba.same_with_links(bb)
@@ -2284,7 +2359,7 @@ impl Ty {
     /// at every level: the invariant `qualify` keeps.
     pub fn one_proj_qual(&self) -> bool {
         match self {
-            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.union_view().one_proj_qual(),
+            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.walk_view().one_proj_qual(),
             Ty::Qualified { quals, base } => {
                 quals.iter().filter(|q| is_proj_name(&q.name)).count() <= 1
                     && quals.iter().all(|q| q.args.iter().all(Ty::one_proj_qual))
@@ -2309,7 +2384,7 @@ impl Ty {
 pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut impl FnMut(&Ty)) {
         f(t);
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Qualified { quals, base } => {
                 for q in quals {
                     q.args.iter().for_each(|a| walk(a, f));
@@ -2647,7 +2722,7 @@ pub fn unsay_fn_root_params(t: &Ty) -> Ty {
 /// [fn-type-roots] Whether `t` names a fn type's own parameter outside any
 /// nested fn type.
 pub fn has_root_params(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Qualified { quals, base } => {
             quals.iter().any(|q| q.links.iter().any(has_root_params) || q.args.iter().any(has_root_params)) || has_root_params(base)
         }
@@ -2664,7 +2739,7 @@ pub fn has_root_params(t: &Ty) -> bool {
 /// [fn-type-roots] Whether `t` holds a fn type naming its result's or
 /// parameters' roots by index anywhere.
 pub fn mentions_root_params(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).chain(std::iter::once(&**ret)).any(|x| has_root_params(x) || mentions_root_params(x)),
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(mentions_root_params)) || mentions_root_params(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_root_params),
@@ -2718,7 +2793,7 @@ pub fn tag_payload_conflict(arms: &[Ty]) -> Option<(String, Ty, Ty)> {
 
 /// Whether a type variable occurs anywhere in `t`.
 pub fn mentions_var(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
@@ -2846,12 +2921,12 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     // their arms.
     match (a, b) {
         // [option-arms] An `Option` is spelled as the flat optional it reads as.
-        (x, y) if x.is_bare_option() || y.is_bare_option() => return same_but_spelling(x.union_view(), y.union_view()),
+        (x, y) if x.is_bare_option() || y.is_bare_option() => return same_but_spelling(x.walk_view(), y.walk_view()),
         (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args),
         (s @ Ty::Subset { .. }, _) | (_, s @ Ty::Subset { .. }) if !s.is_one_arm_subset() => return false,
         _ => {}
     }
-    match (a.union_view(), b.union_view()) {
+    match (a.walk_view(), b.walk_view()) {
         (Ty::ValueRef { roots: ra, at: aa, .. }, Ty::ValueRef { roots: rb, at: ab, .. }) if !ra.is_empty() && !rb.is_empty() => {
             same_identity(ra, aa, rb, ab)
         }
@@ -3441,7 +3516,7 @@ fn widening_only(x: &Ty, y: &Ty) -> bool {
 /// [union-variance] Whether the type has a `Mut` claim anywhere inside it, a union's
 /// declared `Mut` arms included.
 fn mentions_mut(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || mentions_mut(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_mut),
         Ty::Tagged { payload, .. } => mentions_mut(payload),
@@ -3506,7 +3581,7 @@ pub fn aligned(a: &Ty, b: &Ty) -> bool {
     fn all(x: &[Ty], y: &[Ty]) -> bool {
         x.len() == y.len() && x.iter().zip(y).all(|(p, q)| aligned(p, q))
     }
-    match (a.union_view(), b.union_view()) {
+    match (a.walk_view(), b.walk_view()) {
         (Ty::Unknown, _) | (_, Ty::Unknown) => true,
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
             qa.len() == qb.len() && qa.iter().zip(qb).all(|(x, y)| x.name == y.name && x.effect == y.effect && all(&x.args, &y.args)) && aligned(ba, bb)
@@ -3539,7 +3614,7 @@ pub fn links_same(a: &Ty, b: &Ty) -> bool {
     fn all(x: &[Ty], y: &[Ty]) -> bool {
         x.len() == y.len() && x.iter().zip(y).all(|(p, q)| links_same(p, q))
     }
-    match (a.union_view(), b.union_view()) {
+    match (a.walk_view(), b.walk_view()) {
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
             qa.len() == qb.len() && qa.iter().zip(qb).all(|(x, y)| (!is_proj_name(&x.name) || chains(&x.links, &y.links)) && all(&x.args, &y.args)) && links_same(ba, bb)
         }
@@ -5548,8 +5623,30 @@ pub fn holds_declared_tags(ty: &Ty) -> bool {
     if let Ty::Subset { ceiling, .. } = bare.strip_quals() {
         return ceiling.info.arms.iter().any(|a| !a.auto_tagged);
     }
-    match bare.strip_quals().union_view() {
+    match bare.strip_quals().walk_view() {
         Ty::Union(arms) => arms.iter().any(holds_declared_tags),
+        _ => false,
+    }
+}
+
+thread_local! {
+    /// [union-recursive] The ceilings whose arms [`Ty::rebuild_set`] is rewriting.
+    static REBUILDING: std::cell::RefCell<Vec<Ceiling>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// [union-recursive] Whether `t` holds the union `c` itself (a recursive
+/// position), looking through every type that is not a set of its own.
+pub fn mentions_ceiling(t: &Ty, c: &Ceiling) -> bool {
+    match t {
+        Ty::Subset { ceiling, .. } if ceiling == c => true,
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().any(|a| mentions_ceiling(a, c)),
+        Ty::Free { members, .. } => members.iter().any(|m| mentions_ceiling(m, c)),
+        Ty::Named { args, .. } => args.iter().any(|a| mentions_ceiling(a, c)),
+        Ty::Qualified { base, .. } => mentions_ceiling(base, c),
+        Ty::Tagged { payload, .. } => mentions_ceiling(payload, c),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| mentions_ceiling(x, c)),
+        Ty::Array(x) => mentions_ceiling(x, c),
+        Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions_ceiling(p, c)) || mentions_ceiling(ret, c),
         _ => false,
     }
 }

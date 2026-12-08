@@ -742,6 +742,33 @@ Conventions:
   with a plain `Int`). A reader that asks which type a value is (an
   expected, declared or implicit type, a union arm, an `is` test, an
   equality of types) keeps the tag: `Good Int` is no `Bad Int` at any of them.
+  **A narrowed name is its payload** wherever the payload fits, the whole union
+  wanted included (user decision, 2026-12-31, the thirty-first batch): under
+  `is Neg` on `type Expr = … | Neg Expr`, `eval(e)` passes the child, and so it
+  does after a narrowing inside the payload (`is Wrap { if e is None {…} else {
+  eval(e) } }` on `Wrap Expr?`). `Checker::coerce_repr` reads a name narrowed to
+  one tagged arm (logical type unlike its storage) as the payload; the IR
+  narrows the name below the arm even where the payload's type is the
+  declared one (`narrowed_local`, at a narrowing binding), and Rust destructures
+  an arm test's narrowing even when the payload's type is the union's
+  ([rs-union-recursive]).
+* [union-recursive] **A named union may hold itself** (NAMED_UNIONS.md 4.8;
+  user decisions 2026-12-31): directly, in a tuple, under `?` or in a container
+  (`type Expr = Num Int | Add (Expr, Expr) | Wrap Expr?`, `type Tree<T> = Leaf T |
+  Node (Tree<T>, Tree<T>)`, `type Doc = Block List<Doc>`). The ceiling's record
+  keeps each recursive position as the union's name (`UnionInfo::is_recursive`),
+  unfolded one level on demand (`union_model::unfold_self`, `Ceiling::arm_ty`);
+  walkers read `Ty::walk_view`, which keeps the name, so a walk ends; lowering a
+  use inside its own expansion returns the name leaf (`recursive_expanding`), and
+  the IR erases a recursive position as an instance whose view is its own name
+  (`Ty::is_recursive_ref`). **Regular only**: a recursive reference names the
+  union at its own parameters (`union-decl:non-regular`: `Deeper Grow<List<T>>`
+  inside `Grow<T>`). **A base case**: some arm can be built without a value of the
+  union, a unit tag or a payload whose references are under `?`, in a container,
+  an array or a function type (`union-decl:no-base`: `type Loop = Here Loop |
+  There (Int, Loop)`; `needs_self`). A struct that contains itself stays
+  [type-no-cycle]. Not built: a recursive union with a row parameter, roots or
+  `?` arms that build no ceiling (`union-decl:not-yet`).
 * [tag-claims] **A claim is written inside a tag, and the claim predicates
   see through tags**: a claim written outside a tag is moved inside it by the
   type lowering, whatever the spelling (`NonEmpty Good List<Int>`, `NonEmpty

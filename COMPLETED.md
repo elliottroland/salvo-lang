@@ -164,6 +164,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Recursive named unions, on both backends (NAMED_UNIONS_BUILD.md package N13c, fourth slice; [union-recursive] [rs-union-recursive] [union-unwrap])
+
+- **User decisions (thirty-first batch).** A narrowed name whose payload also fits where the whole union is wanted means the
+  payload, always, also after a narrowing inside it (`is Neg { eval(e) }`, `is Wrap { if e is None {0} else { eval(e) } }`
+  recurse on the child); a struct that contains itself stays refused (`type-no-cycle`); a recursive union with no base case
+  is an error (`union-decl:no-base`).
+- **What was built.** The checker keeps a recursive position as the union's name in the ceiling's record and unfolds it one
+  level on demand (`unfold_self`), walkers read `Ty::walk_view`, and non-regular recursion is refused
+  (`union-decl:non-regular`); `needs_self` finds a union with no buildable arm. `coerce_repr` reads a name narrowed to a
+  tagged arm as its payload; the IR narrows such a name below the arm even where the payload's type is the declared one
+  (`narrowed_local`). Kotlin's sealed union treats the recursive reference as the whole union. Rust: a recursive union is
+  an enum, an arm that holds it inline holds its payload in a `Box` (one per arm, not per position, so the payload keeps
+  the IR's type), built with `Box::new` and opened through the box at a narrowing; the codec encodes what the box holds;
+  the other sites refuse a boxed arm (`rs-union-recursive:not-yet`). An arm-test narrowing destructures even when the
+  payload's type is the union's own: read in place it was the whole value, an infinite recursion.
+- **Deviation from the plan.** The plan and the design wrote the boxes at the positions (`Box<Expr>`, `Option<Box<Expr>>`);
+  Rust boxes the variant's payload (`Neg(Box<Expr>)`, `Wrap(Box<Option<Expr>>)`), which changes only the sites that build
+  or open a variant. Free-union enums on Rust stay positional `UnionN`s (recorded with the second slice).
+- **Tests.** Run data `named_unions/recursive_union.sv` (an expression tree, a generic tree, a list of itself; both
+  backends); Rust emit data `unions/recursive.sv`; checker `named_unions/declarations.sv` (declares, no base, non-regular);
+  `ir_union_tests::a_recursive_union_is_tabled_as_recursive` (replaces the refusal test). ROADMAP §17 now lists what is left.
+
 ### 2026-12-31 — One-arm unions are nominal: two of one tag and payload are two members of a row (NAMED_UNIONS_BUILD.md package N13c, third slice; [union-nominal] [free-union])
 
 - **The defect.** `type Count = Num Int` lowered as its tag over the payload, so `type Other = Num Int` was the same type, and in

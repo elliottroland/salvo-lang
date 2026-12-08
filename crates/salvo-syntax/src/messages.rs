@@ -5631,6 +5631,23 @@ messages! {
     union_decl_marked_outside = "union-decl:marked-outside" () =>
         "a `?` before an arm marks it for the `?` operators, and only an arm of a type declaration's union can be marked: \
          write `type Result<T, E> = Ok T | ?Err E`";
+    /// [union-recursive] A recursive reference at other type arguments than the
+    /// declaration's own: each level would be a new type.
+    union_decl_non_regular = "union-decl:non-regular" (name: &str, written: &str, own: &str) => format!(
+        "`{written}` names the union `{name}` at other type arguments than its own: a recursive union refers to itself as `{own}`"
+    );
+    /// [union-recursive] A name narrowed, past an exit, to an arm whose payload is the union
+    /// itself: the IR has no arm to narrow it to yet.
+    union_recursive_narrow_after = "union-recursive:narrow-after" (name: &str) => format!(
+        "`{name}` is narrowed here to an arm that holds its own union, by the exit before it, and that is not \
+         built yet: narrow it with `is` or `when` around the use (`if {name} is … {{ … }}`)"
+    );
+    /// [union-recursive] A recursive union every arm of which needs a value of the union
+    /// itself: no value of it can be built.
+    union_decl_no_base = "union-decl:no-base" (name: &str) => format!(
+        "every arm of `{name}` holds a `{name}`, so no value of it can ever be built: add an arm that does not \
+         (a unit tag, or a payload with the union under `?` or in a container)"
+    );
     /// [union-decl] A declaration with a `?`-marked arm or a row parameter,
     /// until the checker builds named-union declarations.
     union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(

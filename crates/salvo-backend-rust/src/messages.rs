@@ -313,6 +313,14 @@ salvo_syntax::messages! {
          be lent as a copy of it and the writes left behind. Pass the `{to}` itself, or narrow to one arm"
     );
 
+    // [rs-union-recursive]
+    /// An arm of a recursive enum, boxed, read or built where the emitter does not
+    /// box or unbox it yet.
+    rs_union_recursive_not_yet = "rs-union-recursive:not-yet" (union: &dyn std::fmt::Display, tag: &dyn std::fmt::Display) => format!(
+        "cannot lower this use of the `{tag}` arm of the recursive union `{union}` on Rust yet: the arm holds its \
+         payload boxed, and this conversion of a union does not unbox it. Narrow the value to the arm first"
+    );
+
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(

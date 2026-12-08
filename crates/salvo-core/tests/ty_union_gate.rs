@@ -390,7 +390,8 @@ fn violations(src: &str) -> Vec<(usize, String)> {
         }
         let end = if code.at(from) == b'(' { code.close[from] + 1 } else { from };
         let Some(kind) = code.follows(end) else { continue };
-        let reads_view = |s: &str| s.contains("union_view");
+        // [union-recursive] `walk_view` is the union view a walker over a recursive union reads.
+        let reads_view = |s: &str| s.contains("union_view") || s.contains("walk_view");
         let ok = match kind {
             Kind::Arm => match code.match_head(pos) {
                 Some((scrutinee, body)) => match code.tuple_element(scrutinee, pos) {

@@ -3210,6 +3210,36 @@ the blanket rule:
 
 ## Unions [rs-union-enums]
 
+* [rs-union-recursive] **A recursive union's arms that hold it are boxed**
+  (2026-12-31, N13c; [union-recursive]): a variant whose declared payload holds
+  the union inline (directly, in a tuple, an optional or a struct's arguments;
+  not in a `Vec` or a fn) holds the payload in a `Box`, so the enum has a size
+  (`Enums::boxed`):
+  ```rust
+  pub enum Expr {
+      Num(i32),
+      Add(Box<(crate::Expr, crate::Expr)>),
+      Neg(Box<crate::Expr>),
+      Wrap(Box<Option<crate::Expr>>),
+  }
+  ```
+  One box per arm, round the whole payload, rather than one per recursive
+  position (`(Box<Expr>, Box<Expr>)`, `Option<Box<Expr>>`): the payload's type is
+  then the IR's, so a narrowed name, a tuple read and an `Option` test need no
+  deref of their own, and only the sites that build or open the variant change.
+  Built with `Box::new` where an arm is made (`arm_built`: a union value, a value
+  into a union) and opened through the box where a narrowing binds it
+  (`narrow`: `&**__v_`, `&mut **__v_`, `*__v_` by the binding's shape); an ABI
+  factory boxes too; the codec encodes what the
+  box holds. Every other site that names a boxed variant with a payload
+  (a rewrap, a growth, a conversion between unions) refuses,
+  `rs-union-recursive:not-yet`, instead of emitting a variant without its box
+  (`arm_path`; `arm_path_raw` is for the sites that handle it or read nothing,
+  `P(_)`). A narrowing that an arm test justifies destructures even when the
+  payload's type is the union's own (`Neg Expr`): read in place, it would be
+  the whole value. The recursive reference inside the union's payloads is an
+  instance whose view is its own name, an enum by key (`Enums::fits`), so its
+  spelling never expands the view.
 * [rs-union-enum] **A named union is an enum of its own** when nothing
   makes it positional (2026-12, NAMED_UNIONS_BUILD.md N13a1): one `enum` per
   union declaration, declared in its module beside it, with a variant per
@@ -3228,7 +3258,7 @@ the blanket rule:
   crate::lent::lent_by_clone!([] Shape);
   ```
   * **Per declaration, the same in every program.** A declaration is an enum
-    unless it is `Option` (Rust's own), recursive (N13c), has a literal arm,
+    unless it is `Option` (Rust's own), has a literal arm,
     or has tags that do not name distinct variants. A root-generic union
     (`type Text(l) = View (Str in l) | Owned Str`, Q29) is an enum generic
     over its arms' types, `enum Text<A_arm0, A_arm1> { View(A_arm0),

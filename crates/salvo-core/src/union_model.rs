@@ -91,9 +91,11 @@ impl Ceiling {
         Ceiling { key: info.key.clone(), args, info }
     }
 
-    /// Arm `i` as a type under this ceiling's arguments.
+    /// Arm `i` as a type under this ceiling's arguments. A recursive
+    /// position (the union's own name in its payload) reads as the whole
+    /// union at the arguments written there [union-recursive].
     pub fn arm_ty(&self, i: usize) -> Ty {
-        self.info.arm_ty(i, &self.args)
+        unfold_self(&self.info.arm_ty(i, &self.args), &self.info)
     }
 }
 
@@ -152,11 +154,17 @@ impl ArmSet {
 /// first use and shared by its clones. It is a function of the type's other
 /// fields, so it takes no part in equality or hashing.
 #[derive(Clone, Default)]
-pub struct ViewCell(Arc<OnceLock<Ty>>);
+pub struct ViewCell(Arc<(OnceLock<Ty>, OnceLock<Option<Ty>>)>);
 
 impl ViewCell {
     pub fn get_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
-        self.0.get_or_init(f)
+        self.0 .0.get_or_init(f)
+    }
+
+    /// [union-recursive] The view a walker reads ([`Ty::walk_view`]), when it is not the
+    /// reader's: `None` for a union that does not name itself.
+    pub fn walk_or_init(&self, f: impl FnOnce() -> Option<Ty>) -> Option<&Ty> {
+        self.0 .1.get_or_init(f).as_ref()
     }
 }
 
@@ -202,6 +210,49 @@ fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
             contract: contract.clone(),
             effects: effects.iter().map(rec).collect(),
         },
+        Ty::Subset { ceiling, arms, .. } => Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(rec).collect()), arms.clone()),
+        Ty::Free { members, .. } => Ty::free_of(members.iter().map(rec).collect()),
+        _ => ty.clone(),
+    }
+}
+
+impl UnionInfo {
+    /// [union-recursive] Whether a payload names the union itself.
+    pub fn is_recursive(&self) -> bool {
+        fn names(t: &Ty, key: &str) -> bool {
+            match t {
+                Ty::Named { name, args, .. } => name == key || args.iter().any(|a| names(a, key)),
+                Ty::Qualified { base, .. } => names(base, key),
+                Ty::Tagged { payload, .. } => names(payload, key),
+                Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| names(x, key)),
+                Ty::Array(x) => names(x, key),
+                Ty::Fn { params, ret, .. } => params.iter().any(|p| names(p, key)) || names(ret, key),
+                Ty::Subset { ceiling, .. } => ceiling.args.iter().any(|a| names(a, key)),
+                Ty::Free { members, .. } => members.iter().any(|m| names(m, key)),
+                _ => false,
+            }
+        }
+        self.arms.iter().any(|a| names(&a.payload, &self.key))
+    }
+}
+
+/// [union-recursive] `ty` with every reference to the union `info` declares
+/// (a `Ty::Named` of its key, as the declaration's own payloads hold it) read
+/// as the whole union at that reference's arguments: one level, so the
+/// record stays finite and each further level unfolds on demand.
+pub fn unfold_self(ty: &Ty, info: &Arc<UnionInfo>) -> Ty {
+    let rec = |t: &Ty| unfold_self(t, info);
+    match ty {
+        Ty::Named { name, roots, args } if *name == info.key && roots.is_empty() && args.len() == info.params.len() => {
+            Ty::subset(Ceiling::new(info.clone(), args.iter().map(rec).collect()), ArmSet::all(info.arms.len()))
+        }
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(rec).collect() },
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(rec(base)) },
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), rec(payload)),
+        Ty::Union(xs) => Ty::union_of(xs.iter().map(rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(rec(x))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.iter().map(rec).collect() },
         Ty::Subset { ceiling, arms, .. } => Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(rec).collect()), arms.clone()),
         Ty::Free { members, .. } => Ty::free_of(members.iter().map(rec).collect()),
         _ => ty.clone(),

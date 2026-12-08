@@ -554,8 +554,45 @@ and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`).
 is the type. A union you declare shadows a standard-library name in its module, so a module may declare
 its own `Ok`.
 
-A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`). A union with a
-recursive payload is checked and recorded, but **using** one is not built yet (`union-decl:not-yet`).
+A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`).
+
+### Recursive unions
+
+A union may hold itself, directly, in a tuple, under `?` or in a container:
+
+```salvo
+type Expr = Num Int | Add (Expr, Expr) | Neg Expr | Wrap Expr?
+
+fn eval(e: Expr) -> Int => e {
+    return when e {
+        is Num { e }
+        is Add { eval(e.0) + eval(e.1) }
+        is Neg { 0 - eval(e) }        // `e` is the child here
+        is Wrap {
+            if e is None {
+                0
+            } else {
+                eval(e)               // and here, past the `None`
+            }
+        }
+    }
+}
+```
+
+A name narrowed to an arm is that arm's payload wherever the payload fits, and that holds when the payload
+is of the union's own type too: under `is Neg`, `eval(e)` recurses on the child, never on the whole value,
+and so it does after a test inside the payload (`e is None`). To pass the whole value, pass it before
+narrowing it, or rebuild it (`Neg e`).
+
+A recursive union refers to itself at its own type arguments: `type Tree<T> = Leaf T | Node (Tree<T>,
+Tree<T>)` is one type at every level, and `Deeper Grow<List<T>>` inside `Grow<T>` would be a new type at
+each level (`union-decl:non-regular`). Some arm must be buildable without a value of the union: a unit
+tag, a payload with no reference to it, or one with the reference under `?` or in a container;
+`type Loop = Here Loop | There (Int, Loop)` has no value (`union-decl:no-base`). A struct still may not
+contain itself (`type-no-cycle`): a recursive union, or a `List` of the struct, is the way to write one.
+On Rust an arm that holds the union holds it boxed, which costs an allocation per level; Kotlin needs
+nothing. A recursive union with a row parameter, roots or `?` arms that build no ceiling cannot be used yet
+(`union-decl:not-yet`).
 
 ### The `?` arms
 
@@ -1813,4 +1850,4 @@ bracketed, `(Held Int)?`. A tag over an optional payload beside `None` (`Good (I
 optional of an optional at run time, which code generation refuses for now.
 
 Not built yet: a tag whose payload carries `Mut` below its top (`Good List<Mut P>`) is refused, and so
-is a union that would need a tagged arm's payload converted inside it. A union declared with a row parameter or a recursive payload cannot be used yet.
+is a union that would need a tagged arm's payload converted inside it.

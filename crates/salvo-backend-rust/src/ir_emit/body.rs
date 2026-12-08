@@ -3580,7 +3580,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {
-                    format!("{}({v})", self.arm_path(&e.ty, arms.len(), *arm))
+                    self.arm_built(&e.ty, arms.len(), *arm, &v)
                 } else {
                     v
                 };
@@ -4538,7 +4538,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let opt = st.strip_quals().has_none_arm();
         let pat = |s: &mut Self, i: usize, inner: &str| -> String {
             let p = if n >= 2 {
-                format!("{}({inner})", s.arm_path(st, n, i))
+                let path = if inner == "_" { s.arm_path_raw(st, n, i) } else { s.arm_path(st, n, i) };
+                format!("{path}({inner})")
             } else {
                 inner.to_string()
             };
@@ -5011,8 +5012,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{pad}let mut {n} = ();\n");
         }
         // No narrowing at all (a value loop that may not assign): the
-        // storage, read in place.
-        if alike(ty, from_ty) {
+        // storage, read in place. [rs-union-recursive] Not an arm test's: the
+        // payload of a recursive union's arm can be of the union's own type.
+        let arm_tested = nn >= 2 && matches!(test, Some(ArmTest::Arm(_)));
+        if alike(ty, from_ty) && !arm_tested {
             if is_copy_ty(ty) {
                 self.f.kinds.insert(local.0.clone(), Kind::Owned);
                 return format!("{pad}let mut {n} = {src};\n");
@@ -5096,7 +5099,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{pad}let mut {n} = {r};\n");
         }
         let i = arm.unwrap_or(0);
-        let arm_at = if nn >= 2 { self.arm_path(from_ty, nn, i) } else { String::new() };
+        let arm_at = if nn >= 2 { self.arm_path_raw(from_ty, nn, i) } else { String::new() };
+        // [rs-union-recursive] A boxed arm's binding is its box: the payload is read through it.
+        let boxed = nn >= 2 && self.s.enums.boxed(from_ty, i);
+        let (by_ref, by_mut, moved, copied, cloned) = if boxed { ("&**__v_", "&mut **__v_", "*__v_", "**__v_", "(**__v_).clone()") } else { ("__v_", "__v_", "__v_", "*__v_", "__v_.clone()") };
         let pat = |_: usize, inner: &str| -> String {
             let p = format!("{arm_at}({inner})");
             if opt { format!("Some({p})") } else { p }
@@ -5110,19 +5116,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let arm_holds_ref = from_arms.get(i).is_some_and(|a| is_proj(a));
         let (code, kind) = if is_proj(ty) && !arm_holds_ref && !is_copy_ty(ty) {
             if is_mut_borrow(ty) {
-                let code = if nn >= 2 { format!("match &mut {src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
+                let code = if nn >= 2 { format!("match &mut {src} {{ {} => {by_mut}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
                 (code, Kind::RefMut)
             } else {
-                let code = if nn >= 2 { format!("match &{src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap()") };
+                let code = if nn >= 2 { format!("match &{src} {{ {} => {by_ref}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap()") };
                 (code, Kind::Ref)
             }
         } else if copy_or_ref {
             let k = if is_copy_ty(ty) { Kind::Owned } else if is_mut_borrow(ty) { Kind::RefMut } else { Kind::Ref };
             let code = if nn >= 2 {
                 if is_proj(ty) && is_mut(ty) && owned_root {
-                    format!("match {src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_"))
+                    format!("match {src} {{ {} => {moved}, _ => unreachable!() }}", pat(i, "__v_"))
                 } else {
-                    format!("match &{src} {{ {} => *__v_, _ => unreachable!() }}", pat(i, "__v_"))
+                    format!("match &{src} {{ {} => {copied}, _ => unreachable!() }}", pat(i, "__v_"))
                 }
             } else if is_proj(ty) && is_mut(ty) {
                 if owned_root { format!("{src}.unwrap()") } else { format!("{src}.as_deref_mut().unwrap()") }
@@ -5133,7 +5139,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             (code, k)
         } else if moves {
-            let code = if nn >= 2 { format!("match {src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.unwrap()") };
+            let code = if nn >= 2 { format!("match {src} {{ {} => {moved}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.unwrap()") };
             (code, Kind::Owned)
         } else if self.f.reassigned.contains(&local.0) {
             // [rs-narrow-mut] An `is` binding reassigned as a whole is its
@@ -5144,7 +5150,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (nn >= 2 && super::decls::ty_carries_mut(ty)) {
                 self.error(messages::rs_narrow_mut_reassigned_alias(&n));
             }
-            let code = if nn >= 2 { format!("match &{src} {{ {} => __v_.clone(), _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap().clone()") };
+            let code = if nn >= 2 { format!("match &{src} {{ {} => {cloned}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap().clone()") };
             (code, Kind::Owned)
         } else if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (enum_lent_mut && nn >= 2) || (nn >= 2 && root_kind != Kind::Ref && super::decls::ty_carries_mut(ty)) {
             // [rs-narrow-mut] A narrowing written through (`p.n = …` with `p`
@@ -5157,10 +5163,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.error(messages::rs_narrow_mut_read_only_arm(&r));
             }
             let target = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("*{src}") } else { src.clone() };
-            let code = if nn >= 2 { format!("match &mut {target} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
+            let code = if nn >= 2 { format!("match &mut {target} {{ {} => {by_mut}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
             (code, Kind::RefMut)
         } else {
-            let code = if nn >= 2 { format!("match &{src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap()") };
+            let code = if nn >= 2 { format!("match &{src} {{ {} => {by_ref}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap()") };
             (code, Kind::Ref)
         };
         self.f.kinds.insert(local.0.clone(), kind);
@@ -7680,7 +7686,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.rewrap(code, from, to);
         }
         match ta.iter().position(|a| alike(a, from)) {
-            Some(i) => format!("{}({code})", self.arm_path(to, ta.len(), i)),
+            Some(i) => self.arm_built(to, ta.len(), i, code),
             None => code.to_string(),
         }
     }

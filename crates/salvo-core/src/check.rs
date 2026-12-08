@@ -3904,7 +3904,7 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
 /// (`str` for `Idx(str) Int`, `inner.text` for `Idx(inner.text) Int`): the
 /// places a declared type's claims are about.
 fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::ValueRef { path, roots, .. } if roots.is_empty() => out.push(path.clone()),
         Ty::Qualified { quals, base } => {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| value_ref_paths(a, out)));
@@ -3921,7 +3921,7 @@ fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
 /// arm, a type argument, a tuple element or an array element.
 fn ty_mentions_proj(t: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag().union_view() {
+    match t.untag().walk_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || ty_mentions_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_mentions_proj),
         Ty::Array(e) => ty_mentions_proj(e),
@@ -3936,7 +3936,7 @@ fn ty_mentions_proj(t: &Ty) -> bool {
 /// projection cannot falsify.
 fn identity_claims_only(t: &Ty, sib: &str) -> bool {
     fn go(t: &Ty, sib: &str, ok: &mut bool) {
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Qualified { quals, base } => {
                 for q in quals {
                     for a in &q.args {
@@ -3965,7 +3965,7 @@ fn identity_claims_only(t: &Ty, sib: &str) -> bool {
 /// [qual-depend-field] Every rooted place argument in `t`: its spelling and
 /// identity.
 fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::ValueRef { path, roots, at } if !roots.is_empty() => out.push((path.clone(), (roots.clone(), at.clone()))),
         Ty::Qualified { quals, base } => {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| rooted_value_refs(a, out)));
@@ -4091,7 +4091,7 @@ fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
 /// (`droppable_claim`) anywhere: at the top, on a union's arms, in a type
 /// argument or a tuple element.
 fn has_droppable_claim(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Qualified { quals, base } => {
             quals.iter().any(|q| droppable_claim(q) || q.args.iter().any(has_droppable_claim)) || has_droppable_claim(base)
         }
@@ -4982,6 +4982,10 @@ struct Checker<'p, 'r> {
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
     ceiling_infos: HashMap<usize, Option<std::sync::Arc<crate::types::UnionInfo>>>,
+    /// [union-recursive] The recursive unions being expanded, by declaration address, with
+    /// the arguments of the expansion: a reference to one inside its own expansion is the
+    /// union's name, which [`crate::types::Ceiling::arm_ty`] reads back as the union.
+    recursive_expanding: Vec<(usize, Vec<Ty>)>,
     /// [union-set] The written sets already reported: a type is lowered more than once.
     /// [union-ceiling] Lowering the base of a borrowed group: its set stays structural.
     structural_sets: bool,
@@ -5746,6 +5750,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             declaring_union: None,
             one_arm_tag: None,
             ceiling_infos: HashMap::new(),
+            recursive_expanding: Vec::new(),
             structural_sets: false,
             set_without_none: None,
             provenance_tags: false,
@@ -7653,7 +7658,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-decl] A tag is told apart by its name across the program (`Symbols::union_tags`):
         // one another module declares as a type or qualifier is no tag there. Reported
         // for a union whose uses are built: the others make no value of it yet.
-        let usable = !d.recursive;
+        let usable = true;
+        // [union-recursive] A recursive reference keeps the declaration's own parameters, so
+        // every level is one type (Rust monomorphises it; a non-regular one would not end).
+        if d.recursive {
+            let own_args: Vec<&str> = d.decl.generics.iter().map(|g| g.name.as_str()).collect();
+            let own = if own_args.is_empty() { d.decl.name.name.clone() } else { format!("{}<{}>", d.decl.name.name, own_args.join(", ")) };
+            let mut refs = Vec::new();
+            for arm in &d.arms {
+                if let Some(p) = &arm.payload {
+                    self_refs(p, &d.decl.name.name, &mut refs);
+                }
+            }
+            // [union-recursive] Some arm must be buildable without a value of the union.
+            if d.arms.iter().all(|a| a.payload.as_ref().is_some_and(|p| needs_self(p, &d.decl.name.name))) {
+                self.error(d.decl.name.span, messages::union_decl_no_base(&d.decl.name.name));
+            }
+            for r in refs {
+                let regular = r.args.len() == own_args.len() && r.args.iter().zip(&own_args).all(|(a, g)| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == *g));
+                if !regular {
+                    let written = salvo_syntax::print::type_text(&ast::Type::Named { qualifiers: Vec::new(), base: r.clone() });
+                    self.error(r.span, messages::union_decl_non_regular(&d.decl.name.name, &written, &own));
+                }
+            }
+        }
         for arm in d.arms.iter().filter(|a| a.declared && usable) {
             let known = if arm.unit { self.symbols.unit_tag_struct(&arm.tag).is_some() } else { self.symbols.union_tags.contains(arm.tag.as_str()) };
             if !known {
@@ -8478,7 +8506,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if depth > 8 {
             return false;
         }
-        match ty.strip_quals().union_view() {
+        match ty.strip_quals().walk_view() {
             Ty::Fn { .. } => true,
             Ty::Union(arms) | Ty::Tuple(arms) => {
                 arms.iter().any(|a| self.ty_holds_fn(a, depth + 1))
@@ -8532,7 +8560,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         };
-        match ty.union_view() {
+        match ty.walk_view() {
             Ty::Fn { params, ret, .. } => {
                 for p in params {
                     self.fn_held_walk(p, true, depth + 1, out);
@@ -16903,7 +16931,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.symbols.union_tags.is_empty() {
             return None;
         }
-        match ty.union_view() {
+        match ty.walk_view() {
             Ty::Tagged { payload, .. } => self.tag_problem(payload),
             Ty::Union(arms) => {
                 if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
@@ -17215,7 +17243,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// its links.
     fn fully_rooted(&self, ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
                 Some(q) => !q.links.is_empty(),
                 None => self.fully_rooted(base),
@@ -17309,7 +17337,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn unsaid_roots_in(&self, ty: &Ty, through_fns: bool) -> bool {
         let deeper = |t: &Ty| self.unsaid_roots_in(t, through_fns);
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| (crate::types::is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(deeper)) || deeper(base),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(deeper),
             Ty::Array(e) => deeper(e),
@@ -17498,7 +17526,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// depth (fn types aside).
     fn partly_rooted(&self, ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| self.partly_rooted(a))) || self.partly_rooted(base),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.partly_rooted(x)),
             Ty::Array(e) => self.partly_rooted(e),
@@ -19990,7 +20018,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return true;
         }
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::Named { args, .. } => args.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
             Ty::Qualified { base, .. } => self.ty_or_args_hold_proj(base, depth + 1),
             // [union-root] An arm of a union over a root (`View (Str in l)`)
@@ -20010,7 +20038,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn ty_holds_proj(&self, ty: &Ty) -> bool {
         fn names(ty: &Ty, out: &mut Vec<String>) {
             // [tag-claims] A tag holds its payload's claims.
-            match ty.untag().union_view() {
+            match ty.untag().walk_view() {
                 Ty::Named { name, .. } => out.push(name.clone()),
                 Ty::Qualified { base, .. } => names(base, out),
                 Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| names(a, out)),
@@ -20730,7 +20758,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ty.is_mut() {
             return true;
         }
-        match ty.shape().union_view() {
+        match ty.shape().walk_view() {
             Ty::Named { name, args, .. } => {
                 if args.iter().any(|a| self.ty_transitively_mut(a, visited)) {
                     return true;
@@ -20899,7 +20927,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag().union_view() {
+        match t.untag().walk_view() {
             Ty::Fn { params, ret, .. } => {
                 for p in params {
                     self.fn_param_held(p, false, subst, generics, depth + 1, out);
@@ -20968,7 +20996,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// may be one. `writable` asks only for positions (`Mut X in c`).
     fn ty_is_or_holds_projection(&self, ty: &Ty, writable: bool) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             // A slotted type parameter of the current fn may be a
             // projection; whether it may be a place is its own callers'
             // question, so it is not counted writable here.
@@ -21215,7 +21243,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             me.not_mut_inside(t, marked, seen)
         };
-        match ty.shape().union_view() {
+        match ty.shape().walk_view() {
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => var(self, v),
             Ty::Named { name, args, .. } if args.is_empty() && self.generics.contains(name) => var(self, name),
             Ty::Named { name, args, .. } => {
@@ -21629,7 +21657,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn slot_container(&self, i: usize, pt: &Ty, pairings: &[(usize, Ty)], args: &[&Expr]) -> Option<(u32, String)> {
         fn holds(t: &Ty, e: &Ty) -> bool {
             crate::types::same_but_spelling(t, e)
-                || match t.untag().union_view() {
+                || match t.untag().walk_view() {
                     Ty::Qualified { base, .. } => holds(base, e),
                     Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(|a| holds(a, e)),
                     Ty::Array(x) => holds(x, e),
@@ -28456,7 +28484,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
         out: &mut Vec<(String, Ty, Span, Option<String>)>,
     ) {
-        match ty.union_view() {
+        match ty.walk_view() {
             Ty::Qualified { quals, base } => {
                 for q in quals {
                     // [cmp-carry] A qualifier's type arguments come first, its
@@ -29346,6 +29374,33 @@ impl<'p, 'r> Checker<'p, 'r> {
         (whole.union_arms() == Some(arms)).then_some(whole)
     }
 
+    /// [union-recursive] A use of a union whose payload names it: its whole ceiling, the
+    /// self-references in the expansion read back as the union. A shape no ceiling can be
+    /// built for (a row, roots, `?` arms the type cannot hold) is refused.
+    fn lower_recursive_union(&mut self, alias: &'p ast::TypeDecl, base: &TypeRef, key: &str, args: &[Ty], alias_subst: &HashMap<String, Ty>, depth: usize) -> Ty {
+        let target = alias.alias.as_ref().expect("a union declaration has a body");
+        let saved_ns = self.own_alias_namespace.take();
+        self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+        let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
+        let lowered = self.lower_type_subst(target, alias_subst, depth + 1);
+        self.provenance_tags = saved_tags;
+        self.own_alias_namespace = saved_ns;
+        if row_position(alias).is_none() && alias_roots(alias).is_empty() {
+            if let (Some(info), Some(arms)) = (self.ceiling_info_for(alias, key, depth), lowered.union_arms()) {
+                let unfolded: Vec<Ty> = arms.iter().map(|a| crate::union_model::unfold_self(a, &info)).collect();
+                let whole = Ty::subset(crate::types::Ceiling::new(info.clone(), args.to_vec()), crate::types::ArmSet::all(info.arms.len()));
+                if whole.union_arms() == Some(unfolded.as_slice()) {
+                    return whole;
+                }
+            }
+        }
+        if args.len() == alias.generics.len() && !args.iter().any(Ty::is_unknown) && self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
+            let what = format!("using the union `{}`, declared with a recursive payload and a row, roots or `?` arms,", alias.name.name);
+            self.error(base.span, messages::union_decl_not_yet(&what));
+        }
+        Ty::Unknown
+    }
+
     /// [union-row] A union's row argument: the free union of the members written
     /// (`A | B`), one type as itself, `...E` as the row variable. A written set that
     /// names its union (`Code.A | B`) is a subset of that union, one type
@@ -29726,7 +29781,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
         let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
+        let addr = alias as *const ast::TypeDecl as usize;
+        self.recursive_expanding.push((addr, params.iter().map(|p| Ty::Var(p.clone())).collect()));
         let template = self.lower_type_subst(target, &vars, depth + 1);
+        self.recursive_expanding.pop();
         self.provenance_tags = saved_tags;
         self.own_alias_namespace = saved_ns;
         self.out.errors.truncate(mark);
@@ -30056,16 +30114,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => Ty::Unknown,
                     };
                 }
-                // [union-decl] A union declared with a recursive payload has no use
-                // yet, unless the use is inside its own declaration (a recursive
-                // payload). Tags and payload-less arms expand as a Phase 1 set of
-                // tags does, until `lower_base_ref_inner` returns the ceiling.
-                if self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && d.recursive)) {
-                    if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
-                        let what = format!("using the union `{}`, declared with a recursive payload,", alias.name.name);
-                        self.error(base.span, messages::union_decl_not_yet(&what));
-                    }
-                    return Ty::Unknown;
+                // [union-recursive] A union whose payload names it: inside its own
+                // expansion the reference is the union's name (finite), read back as the
+                // union one level at a time; the use itself is its whole ceiling.
+                let recursive = self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && d.recursive));
+                let addr = alias as *const ast::TypeDecl as usize;
+                if recursive && self.recursive_expanding.iter().any(|(a, _)| *a == addr) {
+                    return Ty::Named { name: meaning.key(self.symbols).unwrap_or(name).to_string(), roots: Vec::new(), args };
+                }
+                if recursive {
+                    self.recursive_expanding.push((addr, args.clone()));
+                    let whole = self.lower_recursive_union(alias, base, meaning.key(self.symbols).unwrap_or(name), &args, &alias_subst, depth);
+                    self.recursive_expanding.pop();
+                    return whole;
                 }
                 let saved_ns = self.own_alias_namespace.take();
                 self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
@@ -34564,11 +34625,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(at, messages::union_decl_not_yet(&what));
             return Some(None);
         }
-        if hit.declared.recursive {
-            let what = format!("using the union `{}`, declared with a recursive payload,", hit.visible);
-            self.error(at, messages::union_decl_not_yet(&what));
-            return Some(None);
-        }
         self.record_def_ref(at, &bare);
         if !hit.has_payload() {
             self.error(at, messages::union_tag_apply_no_payload(&bare));
@@ -36041,7 +36097,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 });
                 return if whole { set } else { None };
             }
-            Some(match ty.union_view() {
+            Some(match ty.walk_view() {
                 Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
                     let mut parts = path.split('.');
                     let first = parts.next().unwrap_or(path);
@@ -38883,7 +38939,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if Self::carries_mut(ty) && !ty.is_proj() {
             return true;
         }
-        match ty.shape().union_view() {
+        match ty.shape().walk_view() {
             Ty::Union(arms) | Ty::Tuple(arms) => arms.clone().iter().any(|a| self.holds_declared_mut(a, seen)),
             Ty::Array(e) => self.holds_declared_mut(&e.clone(), seen),
             Ty::Tagged { payload, .. } => self.holds_declared_mut(&payload.clone(), seen),
@@ -44093,6 +44149,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.lift_into_nested_option(span, logical, expected) {
             return;
         }
+        // [union-unwrap] A name narrowed to one tagged arm means its payload where the payload
+        // fits, the whole union included. A one-arm subset already is its payload (`is Neg {
+        // eval(e) }` recurses on the child, below); a narrowing inside the payload retags it
+        // (`Wrap Expr` for `is Wrap { if e is None {…} else { eval(e) } }`), which is read here.
+        if logical != repr && repr.is_union_like() {
+            let payload = match logical.strip_quals() {
+                Ty::Tagged { payload, .. } => Some((**payload).clone()),
+                _ => None,
+            };
+            if let Some(p) = payload.filter(|p| !p.is_unknown() && is_subtype(p, expected)) {
+                return self.coerce_repr(span, &p, &p, expected, site);
+            }
+        }
         // The emitter unwraps identifier uses narrowed to a single arm, so
         // the effective representation is the narrowed type in that case.
         // The same holds for a `T?` representation narrowed to its value
@@ -44813,7 +44882,7 @@ fn expr_literal(e: &Expr) -> Option<TypeLit> {
 /// type stays its base.
 fn adopt_literal(expected: Option<&Ty>, lit: TypeLit) -> Option<Ty> {
     fn lists(t: &Ty, lit: &TypeLit) -> bool {
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Lit(l) => l == lit,
             Ty::Union(arms) => arms.iter().any(|a| lists(a, lit)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -45706,6 +45775,13 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             }
         }
     }
+    // [union-recursive] A union that names itself meets one of its own ceiling by its
+    // arguments: its arms would meet this union again.
+    if let (Ty::Subset { ceiling: pc, arms: pa, .. }, Ty::Subset { ceiling: ac, arms: aa, .. }) = (param.strip_quals(), arg.strip_quals()) {
+        if pc.key == ac.key && pc.info.is_recursive() && pc.args.len() == ac.args.len() && param.quals().is_empty() && arg.quals().is_empty() {
+            return aa.iter().all(|i| pa.contains(i)) && pc.args.iter().zip(&ac.args).all(|(p, a)| unify(p, a, subst));
+        }
+    }
     // [option-arms] `T?` against an `Option` binds `T` to its payload: `Number?` binds `T =
     // Number`, not the arms it reads as, and `Int??` binds `T = Int?`.
     if let Some(pp) = param.option_payload().filter(|_| param.is_bare_option()) {
@@ -46344,7 +46420,7 @@ pub(crate) fn effect_row_of(bound: &Ty) -> Vec<Ty> {
 /// [effect-var] The effect variables among `vars` whose handle `t` mentions
 /// (`eff[E]`).
 fn collect_handle_vars(t: &Ty, vars: &HashSet<&str>, out: &mut Vec<String>) {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Named { name, args, .. } => {
             if name == EFF_TYPE {
                 if let [Ty::Var(g)] = args.as_slice() {
@@ -46406,7 +46482,7 @@ fn unify_effect_row(pe: &[Ty], ae: &[Ty], subst: &mut HashMap<String, Ty>) -> bo
 /// when unbound). Foreign `Var`s (the caller's generics) are left alone.
 /// Does `ty` mention the type variable `g` anywhere? [call-type-args]
 fn ty_mentions_var(ty: &Ty, g: &str) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => v == g,
         Ty::Named { args, .. } => args.iter().any(|a| ty_mentions_var(a, g)),
         Ty::Qualified { quals, base } => {
@@ -46436,7 +46512,7 @@ fn ty_mentions_vars(ty: &Ty, vars: &HashSet<String>) -> bool {
 /// nothing inferred, or a union with an arm that can. A qualified variable
 /// (`Ok A`) cannot: a lambda carries no qualifier.
 fn could_hold_fn(ty: &Ty) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Fn { .. } | Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown => true,
         Ty::Qualified { base, .. } => matches!(base.strip_quals(), Ty::Fn { .. }),
         Ty::Union(arms) => arms.iter().any(could_hold_fn),
@@ -46804,7 +46880,7 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
 /// turn one un-inferred value into a second diagnostic
 /// [fn-overload-rank].
 fn ty_mentions_unknown(ty: &Ty) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Unknown => true,
         Ty::Named { args, .. } => args.iter().any(ty_mentions_unknown),
         Ty::Qualified { quals, base } => {
@@ -47156,7 +47232,7 @@ struct FnSlotInfo {
 /// [type-slot-resolve] Whether an un-inferred type occurs anywhere in `t`: a
 /// slot wanted at one is not resolved [type-unknown-lenient].
 fn mentions_unknown(t: &Ty) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Unknown => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_unknown),
         Ty::Qualified { base, .. } => mentions_unknown(base),
@@ -47285,7 +47361,7 @@ fn positions_only(ty: &Ty, id: u32) -> bool {
     // (found as a position, found as a borrow)
     fn walk(t: &Ty, id: u32, top: bool, out: &mut (bool, bool)) {
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag().union_view() {
+        match t.untag().walk_view() {
             Ty::Qualified { quals, base } => {
                 let writable = quals.iter().any(|q| q.name == "Mut");
                 for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -47325,7 +47401,7 @@ fn positions_only(ty: &Ty, id: u32) -> bool {
 fn nested_mut(ty: &Ty) -> bool {
     fn any_mut(t: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag().union_view() {
+        match t.untag().walk_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || any_mut(base),
             Ty::Named { args, .. } => args.iter().any(any_mut),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(any_mut),
@@ -47350,7 +47426,7 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
 /// signature's own check refuses (`proj-root:several`).
 fn writes_through_several_roots(ty: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag().union_view() {
+    match ty.untag().walk_view() {
         Ty::Qualified { quals, base } => {
             let mutable = quals.iter().any(|q| q.name == "Mut");
             quals.iter().any(|q| mutable && crate::types::is_proj_name(&q.name) && q.links.first().is_some_and(|l| crate::types::link_variables(l) > 1))
@@ -47379,7 +47455,7 @@ struct RootPositions {
 
 fn root_positions_of(ty: &Ty, nested: bool, out: &mut RootPositions) {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag().union_view() {
+    match ty.untag().walk_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
                 if q.links.len() > 1 {
@@ -47435,7 +47511,7 @@ fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
 /// say precisely (no projection at the top, a slot, a temporary).
 fn precise_top_links(ty: &Ty) -> Option<Vec<Ty>> {
     fn walk(t: &Ty, out: &mut Vec<Ty>) -> bool {
-        match t.untag().union_view() {
+        match t.untag().walk_view() {
             Ty::Qualified { quals, .. } => {
                 let mut any = false;
                 for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -49012,7 +49088,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// front of the substitutions above.
     fn ty_has_value_ref(ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::ValueRef { .. } => true,
             Ty::Qualified { quals, base } => {
                 quals.iter().any(|q| q.args.iter().chain(&q.links).any(Self::ty_has_value_ref))
@@ -49087,7 +49163,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         };
-        match ty.untag().union_view() {
+        match ty.untag().walk_view() {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
                 Some(q) => {
                     if let Some(l) = q.links.first() {
@@ -50085,7 +50161,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // takes a `ByA` only with a claim about `a`, and a `ByB` only with one about `b`.
         if pattern.is_union_like() || matches!(pattern, Ty::Tagged { .. }) {
             fn demands(t: &Ty) -> bool {
-                match t.union_view() {
+                match t.walk_view() {
                     Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| matches!(a, Ty::ValueRef { .. } | Ty::Const(_)))) || demands(base),
                     Ty::Tagged { payload, .. } => demands(payload),
                     Ty::Union(arms) => arms.iter().any(demands),
@@ -50095,11 +50171,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !demands(pattern) {
                 return true;
             }
-            let wanted: Vec<&Ty> = match pattern.union_view() {
+            let wanted: Vec<&Ty> = match pattern.walk_view() {
                 Ty::Union(arms) => arms.iter().collect(),
                 one => vec![one],
             };
-            let had: Vec<&Ty> = match arg.union_view() {
+            let had: Vec<&Ty> = match arg.walk_view() {
                 Ty::Union(arms) => arms.iter().collect(),
                 one => vec![one],
             };
@@ -53794,6 +53870,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !local.is_param || self.may_hold_state(&local.declared) {
                 return;
             }
+            // [union-recursive] A name narrowed to a tagged arm is the arm's payload, another
+            // value (`is Neg` on an `Expr` reads the `Expr` it holds).
+            if matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !a.transparent))) {
+                return;
+            }
             let Some(k) = own_params.iter().position(|q| q.name.span == local.decl_span) else { return };
             map.push(k);
         }
@@ -53835,7 +53916,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn holds_state(&self, ty: &Ty, seen: &mut Vec<String>) -> bool {
-        match ty.union_view() {
+        match ty.walk_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || self.holds_state(base, seen),
             Ty::Fn { .. } | Ty::FnName(_) => true,
             Ty::Union(tys) | Ty::Tuple(tys) => tys.iter().any(|t| self.holds_state(t, seen)),
@@ -54655,7 +54736,7 @@ fn has_nested_ref(ty: &Ty) -> bool {
         t.is_ref() || inner(t)
     }
     fn inner(t: &Ty) -> bool {
-        match t.shape().union_view() {
+        match t.shape().walk_view() {
             Ty::Named { args, .. } => args.iter().any(any_ref),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(inner),
             Ty::Array(e) => any_ref(e),
@@ -55000,7 +55081,7 @@ fn template_root_paths(t: &Ty, out: &mut Vec<String>) {
             }
         }
     };
-    match t.untag().union_view() {
+    match t.untag().walk_view() {
         Ty::Qualified { quals, base } => {
             for q in quals {
                 q.links.iter().for_each(|l| link(l, out));
@@ -55187,7 +55268,7 @@ fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
 /// reads a written one).
 fn first_ty_proj(t: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag().union_view() {
+    match t.untag().walk_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || first_ty_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(first_ty_proj),
         Ty::Array(e) => first_ty_proj(e),
@@ -55335,6 +55416,55 @@ fn ceiling_arm(target: &Ty, i: usize) -> usize {
         s @ Ty::Subset { .. } if s.is_option() => s.option_runtime_arm(i),
         Ty::Subset { arms, .. } => arms.iter().nth(i).unwrap_or(i),
         _ => i,
+    }
+}
+
+/// [union-recursive] Whether a value of `ty` cannot be built without a value of the union `name`
+/// first: a direct reference, or one inside a tuple or a struct's type arguments. A reference
+/// under `?`, in a container, an array or a function type can be left empty. Read off the
+/// written type by name: a struct argument counts as held even where the struct holds it under
+/// `?`, and an alias of a tuple is not expanded (a missed case is a type with no value, not a
+/// wrong program).
+fn needs_self(ty: &ast::Type, name: &str) -> bool {
+    match ty {
+        ast::Type::Named { base, .. } if base.name.name == name => true,
+        ast::Type::Named { base, .. } => {
+            let container = matches!(base.name.name.as_str(), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
+            !container && base.args.iter().any(|a| needs_self(a, name))
+        }
+        ast::Type::QualifiedGroup { base, .. } => needs_self(base, name),
+        ast::Type::Tuple { elems, .. } => elems.iter().any(|e| needs_self(e, name)),
+        ast::Type::Union { arms, .. } => !arms.is_empty() && arms.iter().all(|a| needs_self(a, name)),
+        ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => needs_self(inner, name),
+        ast::Type::Nullable { .. } | ast::Type::Array { .. } | ast::Type::Fn { .. } | ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
+    }
+}
+
+/// [union-recursive] Every reference to the type named `name` in a written type.
+fn self_refs<'a>(ty: &'a ast::Type, name: &str, out: &mut Vec<&'a TypeRef>) {
+    match ty {
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
+        ast::Type::Named { qualifiers, base } => {
+            for q in qualifiers {
+                for a in &q.args {
+                    self_refs(a, name, out);
+                }
+            }
+            if base.name.name == name {
+                out.push(base);
+            }
+            for a in &base.args {
+                self_refs(a, name, out);
+            }
+        }
+        ast::Type::QualifiedGroup { base, .. } => self_refs(base, name, out),
+        ast::Type::Array { elem, .. } => self_refs(elem, name, out),
+        ast::Type::Tuple { elems: xs, .. } | ast::Type::Union { arms: xs, .. } => xs.iter().for_each(|x| self_refs(x, name, out)),
+        ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self_refs(inner, name, out),
+        ast::Type::Fn { params, ret, .. } => {
+            params.iter().for_each(|p| self_refs(p, name, out));
+            self_refs(ret, name, out);
+        }
     }
 }
 
@@ -55882,7 +56012,7 @@ fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
                 }
             }
         };
-        match (f.union_view(), v.union_view()) {
+        match (f.walk_view(), v.walk_view()) {
             (Ty::Qualified { quals: fq, base: fb }, _) => {
                 let vq = v.quals();
                 for q in fq.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -55929,7 +56059,7 @@ fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
 /// the place its value is in.
 fn top_proj_roots(t: &Ty) -> Vec<Ty> {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag().union_view() {
+    match t.untag().walk_view() {
         Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
             Some(q) => q.links.first().map(|l| crate::types::link_roots(l).to_vec()).unwrap_or_default(),
             None => top_proj_roots(base),
@@ -55943,7 +56073,7 @@ fn top_proj_roots(t: &Ty) -> Vec<Ty> {
 /// it lives in. A fn type's roots are about its own calls.
 fn roots_outside_fn_types(t: &Ty) -> Vec<Ty> {
     fn walk(t: &Ty, out: &mut Vec<Ty>) {
-        match t.untag().union_view() {
+        match t.untag().walk_view() {
             Ty::Fn { .. } => {}
             Ty::Qualified { quals, base } => {
                 for q in quals {
@@ -55983,7 +56113,7 @@ fn roots_writable(t: &Ty) -> bool {
 /// claims an annotation names, before `root_annotation` roots them).
 fn root_free_value_paths(t: &Ty, out: &mut Vec<String>) {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag().union_view() {
+    match t.untag().walk_view() {
         Ty::ValueRef { path, roots, .. } if roots.is_empty() => out.push(path.clone()),
         Ty::Qualified { quals, base } => {
             for q in quals {
@@ -56235,7 +56365,7 @@ fn takes_mut_callback(decl: &ast::FnDecl) -> bool {
 /// [proj-write-claims] Whether a type holds a writable projection among its
 /// type arguments (`List<Mut P in squad>`).
 fn holds_mut_proj(ty: &Ty) -> bool {
-    match ty.shape().union_view() {
+    match ty.shape().walk_view() {
         Ty::Named { args, .. } => args.iter().any(|a| (a.is_proj() && a.is_mut()) || holds_mut_proj(a)),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| (a.is_proj() && a.is_mut()) || holds_mut_proj(a)),
         Ty::Array(elem) => (elem.is_proj() && elem.is_mut()) || holds_mut_proj(elem),
@@ -56341,7 +56471,7 @@ fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
 /// union arm (an optional handle is `(Mut T in c)?`).
 fn has_ref_arm(ty: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag().union_view() {
+    match ty.untag().walk_view() {
         Ty::Union(arms) => arms.iter().any(has_ref_arm),
         Ty::Qualified { base, .. } => ty.is_ref() || has_ref_arm(base),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -56690,7 +56820,7 @@ fn roots_by_param_only(ret: &Ty) -> Option<Vec<usize>> {
 
 /// [actor-message] Whether `ty` names `Message<…>` anywhere.
 fn mentions_message(ty: &Ty) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Named { name, args, .. } => name == known::MESSAGE_TYPE || args.iter().any(mentions_message),
         Ty::Qualified { base, .. } => mentions_message(base),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_message),
@@ -57206,7 +57336,7 @@ fn union_fits_expected(d: &crate::ceiling::Declared<'_>, arms: &[(String, Ty)]) 
 
 /// Whether the type variable `name` occurs in `t`.
 fn mentions_this_var(t: &Ty, name: &str) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Var(v) => v == name,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_this_var(a, name)),
         Ty::Qualified { base, .. } => mentions_this_var(base, name),

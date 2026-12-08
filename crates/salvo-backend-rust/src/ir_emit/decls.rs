@@ -537,13 +537,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let (mut opaque, mut no_clone) = (false, false);
         let mut variants = String::new();
         let arm_vars: std::collections::HashMap<String, Ty> = declared_ps.iter().filter(|p| p.starts_with('#')).map(|p| (p.clone(), Ty::Var(p.replace('#', "A_")))).collect();
-        for (tag, arm) in tags.iter().zip(&arms) {
+        for (i, (tag, arm)) in tags.iter().zip(&arms).enumerate() {
             let renamed = subst_ty(arm, &arm_vars);
             let arm = &renamed;
             let (o, c) = self.host_limits(arm, 0);
             opaque |= o || matches!(arm.strip_quals(), Ty::Fn { .. });
             no_clone |= c;
             let payload = if matches!(arm.strip_quals(), Ty::Fn { .. }) { self.fn_ty(arm, FnPos::Stored) } else { self.ty(arm) };
+            // [rs-union-recursive] An arm that holds the enum holds it boxed.
+            let payload = if self.s.enums.boxed_key(&key, i) { format!("Box<{payload}>") } else { payload };
             variants.push_str(&format!("    {}({payload}),\n", rs_ident(tag)));
         }
         let derives = if !opaque {
@@ -570,8 +572,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut dec = String::new();
             for (i, tag) in tags.iter().enumerate() {
                 let v = rs_ident(tag);
-                enc.push_str(&format!("            {name}::{v}(v) => {{\n                out.push({i});\n                crate::wire::__Wire_::__enc_(v, out);\n            }}\n"));
-                dec.push_str(&format!("            {i} => Some({name}::{v}(crate::wire::__Wire_::__dec_(r)?)),\n"));
+                // [rs-union-recursive] A boxed arm encodes what its box holds.
+                let (val, built) = if self.s.enums.boxed_key(&key, i) { ("&**v", "Box::new(crate::wire::__Wire_::__dec_(r)?)") } else { ("v", "crate::wire::__Wire_::__dec_(r)?") };
+                enc.push_str(&format!("            {name}::{v}(v) => {{\n                out.push({i});\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
+                dec.push_str(&format!("            {i} => Some({name}::{v}({built})),\n"));
             }
             self.out.push_str(&format!(
                 "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
@@ -590,7 +594,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let declared = self.s.enums.declared(self.s.ir, key).unwrap_or_default();
             return u.type_params.len() == args.len() && args.iter().all(|a| self.wire_capable(a, depth + 1)) && declared.iter().all(|a| self.wire_capable(a, depth + 1));
         }
-        match t.union_view() {
+        match t.walk_view() {
             Ty::Var(_) => true,
             Ty::Fn { .. } => false,
             Ty::Qualified { quals, base } => !quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && self.wire_capable(base, depth + 1),
@@ -1136,10 +1140,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             continue;
                         }
                     },
-                    (None, Some(t)) => self.arm_path(t, set.arity, f.arm),
+                    (None, Some(t)) => self.arm_path_raw(t, set.arity, f.arm),
                     (None, None) => self.s.union_arm_path(set.arity, f.arm),
                 };
-                let mut build = format!("{path}(value)");
+                // [rs-union-recursive] A boxed arm is built boxed.
+                let boxed = enum_key.is_some_and(|k| self.s.enums.boxed_key(k, f.arm)) || sig_enum.as_ref().is_some_and(|t| self.s.enums.boxed(t, f.arm));
+                let mut build = if boxed { format!("{path}(Box::new(value))") } else { format!("{path}(value)") };
                 if set.nullable {
                     build = format!("Some({build})");
                 }

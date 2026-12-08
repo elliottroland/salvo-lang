@@ -155,7 +155,8 @@ fn a_recursive_payload_names_the_union_and_terminates() {
     let expr = Ty::subset(Ceiling::new(expr_info(), Vec::new()), ArmSet::all(2));
     let arms = expr.arms();
     assert_eq!(arms.len(), 2);
-    assert_eq!(arms[1], Ty::tagged("Add", Ty::Tuple(vec![Ty::named("Expr"), Ty::named("Expr")])));
+    // [union-recursive] A recursive position unfolds one level, into the whole union.
+    assert_eq!(arms[1], Ty::tagged("Add", Ty::Tuple(vec![expr.clone(), expr.clone()])));
     assert_eq!(expr.to_string(), "Expr");
     assert_eq!(expr, Ty::subset(Ceiling::new(expr_info(), Vec::new()), ArmSet::all(2)));
     // A list of the union is a type of its own, equal to another built apart.

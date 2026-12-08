@@ -63,6 +63,19 @@ type Twice = Hold Int | Hold Str
 
 //--- a_recursive_union_declares
 type Expr = Num Int | Add (Expr, Expr) | Wrap Expr?
+type Tree<T> = Leaf T | Node (Tree<T>, Tree<T>)
+type Doc = Block List<Doc>
+type Chain = Link (Int, Chain?)
+
+//--- a_recursive_union_with_no_base_case
+// [union-recursive] Every arm holds the union: no value of it can be built.
+//~ error[union-decl:no-base]
+type Loop = Here Loop | There (Int, Loop)
+
+//--- a_recursive_union_at_other_arguments
+// [union-recursive] Each level would be a new type.
+//~ error[union-decl:non-regular]
+type Grow<T> = Base T | Deeper Grow<List<T>>
 
 //--- row_parameter_placement
 // R2: the last parameter, at most one (`union-row:param-position`, N1).

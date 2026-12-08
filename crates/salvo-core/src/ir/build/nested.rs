@@ -284,7 +284,7 @@ fn bind_walk(declared: &Ty, given: &Ty, held: &HashSet<String>, out: &mut HashMa
     }
     if d.is_option() {
         // An erased optional is the flat union with `None` it reads as.
-        let given_payload = match g.union_view() {
+        let given_payload = match g.walk_view() {
             _ if g.is_option() => g.option_payload().cloned(),
             Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => Some(Ty::union_of_legacy(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
             _ => None,

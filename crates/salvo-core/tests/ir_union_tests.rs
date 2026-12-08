@@ -35,10 +35,21 @@ fn a_union_under_mut_is_positional_only() {
     assert!(t.contains("[positional-only]"), "{t}");
 }
 
+/// [union-recursive] A union that holds itself is tabled, marked recursive.
 #[test]
-fn a_recursive_union_is_refused_with_a_diagnostic_not_tabled() {
-    let errors = salvo_testkit::front::check(&[("main.sv", "type Expr = Num Int | Add (Expr, Expr)\nexport fn f(e: Expr) -> Int { return 1 }\n")]).errors();
-    assert!(errors.iter().any(|d| d.contains("declared with a recursive payload")), "{errors:?}");
+fn a_recursive_union_is_tabled_as_recursive() {
+    let text = dump("type Expr = Num Int | Add (Expr, Expr)\nexport fn f(e: Expr) -> Int { return 1 }\n");
+    assert!(tables(&text).contains("[recursive]"), "{text}");
+}
+
+/// [union-recursive] A name narrowed past an exit to an arm that holds its own union is refused:
+/// read in place it would be the whole value.
+#[test]
+fn an_exit_narrowing_to_an_arm_of_the_union_itself_is_refused() {
+    let src = "type Expr = Num Int | Neg Expr | Pos Expr\nexport fn f(e: Expr) -> Int {\n    if e !is Neg {\n        return 0\n    }\n    return 1 + f(e)\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let errors = salvo_testkit::front::build_ir("kt", &program).err().unwrap_or_default();
+    assert!(errors.iter().any(|e| e.contains("holds its own union")), "{errors:?}");
 }
 
 #[test]

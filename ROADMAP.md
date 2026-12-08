@@ -5767,7 +5767,7 @@ deliberately cut, in the order the decisions put it:
   the **first** arm more often the deeper the value is nested, and always from
   depth 8. A probe (`Tree = Branch | Leaf`, `Branch { kids: List<Tree> }`, the
   recursive arm first) terminates on both backends, because every recursion
-  cycle passes through a `List` today (direct recursion is ROADMAP §17) and
+  cycle passes through a `List` in that probe (direct recursion is built since N13c) and
   lists draw empty from depth 5. So the bias is not what makes it finite, and
   [prop-derive]'s old wording ("its base case goes first") overstated it.
   Decide: keep the bias, or drop it and rely on the list cutoff; and what the
@@ -6052,40 +6052,25 @@ the union's arms choosing the implicit per arm, which a union value's runtime ar
 index permits [type-union-arm-identity] — and whether [interp-to-str] extends to one
 `to_str` per arm.
 
-### 17 — Recursive types (DECISION, end of the queue)
+### 17 — Left by recursive unions (N13c, 2026-12-31)
 
-Investigated 2026-09-12; nothing needs it, and List-mediated recursion covers its
-customers (trees, ASTs, JSON) meanwhile. §0j's sorted containers confirm it: a
-tree there is an arena (`List<Node>` with `Int` children), which is the fast
-layout on both hosts anyway. Where it stands: nothing rejects a
-recursive type, so `struct Node { value: Int, next: Node | None }` passes the
-checker, runs on Kotlin and dies at rustc with E0072 — an accept/reject
-divergence. Recursion **through `List<T>` already works end to end on both
-backends**.
+Recursive named unions are built ([union-recursive], [rs-union-recursive]; COMPLETED.md 2026-12-31). Left:
 
-- **Step 1, the diagnostic** (a defect fix, independent of the feature): an SCC
-  walk over the type graph (struct fields, union arms, alias expansions;
-  `List`/array/fn-typed edges do **not** count — they indirect already) and an
-  error at the declaration naming the field that closes the cycle, with the
-  `List<T>` encoding as the named remedy. [type-no-cycle] landed the declaration
-  refusal for the *direct* case 2026-09-25; N12 (2026-12-26) probed the union-arm, mutual, alias, named-union and
-  generic-union (`Result<A, B>` in `B`) cases: all refused now, so step 1 is done (the last gap, a generic union's stored
-  argument, closed in N12). The IR's union tables carry a `recursive` flag for step 2.
-- **Step 2, the feature**: a boxing rule for the Rust backend — where the box goes
-  (minimal-edge boxing, the presumption), transparency at every use site (literals
-  wrap, reads autoderef, matches need explicit derefs since box patterns are not
-  stable, partial moves keep working, `Mut` paths get `&mut` via `DerefMut`,
-  `copy` deep-clones), and **non-regular (polymorphic) recursion refused in
-  Salvo** — a type may recurse only at its own instantiation, or Rust
-  monomorphizes forever while Kotlin's erasure accepts it.
-- **The semantic edges**, each a small language call: **constructibility**
-  (`struct A { a: A }` has no base case — refuse cycles with no optional/union
-  escape arm, recommended); **depth, not cycles** (values are acyclic, so
-  `to_str`/equality/drop terminate, but each recurses per node and a 100k chain
-  overflows generated `toString`/derived `Drop` — accept-and-document for v1);
-  **linearity stays out** (refuse recursion + linearity in one declaration for
-  v1); and an `iter fn` over a recursive subject snapshots per field, which is a
-  deep copy.
+- **Rust conversions of a boxed arm**: a rewrap, a row growth or a conversion between two unions that names a boxed variant
+  with its payload is refused (`rs-union-recursive:not-yet`); only building an arm and narrowing to one box and unbox.
+- **Depth**: values are acyclic, so `to_str`, equality and drop end, but each recurses per node; a long chain (100k levels)
+  overflows the stack in derived code on both hosts. Accepted for now.
+- **Linearity and recursion in one declaration** are not checked together; a linear arm in a recursive union is untested.
+- **A recursive union with a row parameter, roots or `?` arms that build no ceiling** stays `union-decl:not-yet`.
+- **A name narrowed past an exit to an arm that holds its own union** (`if e !is Neg { return 0 }` then `eval(e)`) is refused,
+  `union-recursive:narrow-after`: the IR's narrowing after a branch names no arm, and the arm's payload has the union's own
+  type, so neither the IR nor a backend can tell it from the whole value. Fix: carry the arm on the `After` narrowing.
+- **Open defect, not recursion's: a name narrowed to a one-arm subset, as the payload of a tag over an optional of a union**
+  (`type Inner = Num Int | Neg Int`, `type Outer = Wrap Inner? | Bare Int`, `if i is Neg { return Wrap i }`) is wrapped in
+  `Some` twice on Rust (`Wrap(Some(Neg(Some(i))))`, a rustc error; Kotlin is right). Present on main before N13c.
+- **Open defect: a tag application nested in a tag over an optional of a recursive union** (`Wrap(Neg(Num 2))` on `type Expr =
+  Num Int | Neg Expr | Wrap Expr?`) gets no lift into the union: Rust emits `Wrap(Box::new(Some(2i32)))` and kotlinc fails
+  (both loud). Bound through a local (`let n: Expr = Neg(Num 2)`, `Wrap n`) it runs.
 
 ### 5 — LSP responsiveness: what is left (user decisions 2026-10-10; phases 1–3 built, 4 recorded, 5 open)
 

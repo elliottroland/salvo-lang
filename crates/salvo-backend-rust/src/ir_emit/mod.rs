@@ -1354,12 +1354,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `n` runtime arms: its enum's variant when `u` is one (or a `Mut`-armed
     /// enum's lent form), `UnionN::Uk` otherwise.
     pub fn arm_path(&mut self, u: &Ty, n: usize, arm: usize) -> String {
+        // [rs-union-recursive] A boxed arm is built and read only where its box is handled.
+        if self.s.enums.boxed(u, arm) {
+            let tag = self.s.enums.of_ty(u).and_then(|(key, _, _)| self.s.enums.tags(key).and_then(|t| t.get(arm)).map(|t| (key.to_string(), t.clone())));
+            if let Some((key, tag)) = tag {
+                self.error(messages::rs_union_recursive_not_yet(&salvo_core::typekey::plain(&key), &tag));
+            }
+        }
+        self.arm_path_raw(u, n, arm)
+    }
+
+    /// [rs-union-recursive] [`Self::arm_path`] for a site that boxes and unboxes the arm's
+    /// payload itself ([`Self::boxed_arm`]), or does not read it (`P(_)`).
+    pub fn arm_path_raw(&mut self, u: &Ty, n: usize, arm: usize) -> String {
         if let Some((key, _, _)) = self.s.enums.of_ty(u) {
             if let Some(tag) = self.s.enums.tags(key).and_then(|t| t.get(arm)) {
                 return format!("{}::{}", self.type_path(key), rs_ident(tag));
             }
         }
         self.positional_arm(u, n, arm)
+    }
+
+    /// [rs-union-recursive] Arm `arm` of `u` built from `inner`: boxed where the enum holds it so.
+    pub fn arm_built(&mut self, u: &Ty, n: usize, arm: usize, inner: &str) -> String {
+        let path = self.arm_path_raw(u, n, arm);
+        if self.s.enums.boxed(u, arm) { format!("{path}(Box::new({inner}))") } else { format!("{path}({inner})") }
     }
 
     /// [rs-union-enum] The path of arm `arm` of a union that is positional by

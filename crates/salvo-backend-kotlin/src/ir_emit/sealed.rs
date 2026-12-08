@@ -138,6 +138,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if key.is_empty() || !self.is_sealed_decl(key) {
             return None;
         }
+        // [union-recursive] A recursive position names the whole union: every arm of its table.
+        if ty.strip_quals().is_recursive_ref() {
+            let u = self.table_of(key, args)?;
+            let tags = u.arms.iter().map(|a| class_name(&a.tag)).collect();
+            let units = u.decl_payloads.iter().map(is_unit).collect();
+            let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
+            let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
+            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false });
+        }
         let u = self.table_of(key, args)?;
         let view_arms: Vec<&Ty> = view.value_arms();
         let mut tags = Vec::new();

@@ -948,7 +948,7 @@ pub(super) fn lambda_like(e: &Expr) -> bool {
 /// `known` (the enclosing declaration's): a callee's variable no argument
 /// has bound yet.
 fn mentions_unknown_var(t: &Ty, known: &HashSet<String>) -> bool {
-    match t.union_view() {
+    match t.walk_view() {
         Ty::Var(name) | Ty::RootedVar { name, .. } => !known.contains(name),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_unknown_var(a, known)),
         Ty::Qualified { base, .. } => mentions_unknown_var(base, known),

@@ -947,7 +947,20 @@ impl<'a, 'p> Lower<'a, 'p> {
             return bound.local.clone();
         };
         let logical = self.ty_of(span);
-        if logical.is_unknown() || same_repr(&self.ctx.ir_ty(declared), &logical) || same_repr(&bound.ty, &logical) {
+        // [union-recursive] Under a narrowing the declared type can be the payload again (`Wrap
+        // Expr?` narrowed past `None` is an `Expr`): it is the declared type only at the root.
+        let at_root = self.storage.get(&bound.local).is_none_or(|(r, _)| *r == bound.local);
+        if at_root && self.current_test.is_none() && !logical.is_unknown() && same_repr(&self.ctx.ir_ty(declared), &logical) {
+            // An arm whose payload is the union itself, reached past an exit (`if e !is Neg {
+            // return 0 }`): nothing at the read says which arm, and read in place it is the
+            // whole value.
+            let raw = self.ctx.checked.ty_of(self.file_idx, span).map(|t| t.strip_quals().clone());
+            if raw.is_some_and(|t| t.is_one_arm_subset() || matches!(t, Ty::Tagged { .. })) && declared.is_union_like() {
+                self.error(span, messages::union_recursive_narrow_after(name));
+                return bound.local.clone();
+            }
+        }
+        if logical.is_unknown() || (at_root && same_repr(&self.ctx.ir_ty(declared), &logical)) || same_repr(&bound.ty, &logical) {
             return bound.local.clone();
         }
         // [qual-retype] [str-drop-mut] A builder read as the plain type (a

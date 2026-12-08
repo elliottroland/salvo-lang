@@ -305,7 +305,7 @@ fn note_named(ceiling: &Ceiling) {
         .iter()
         .enumerate()
         .map(|(k, a)| {
-            let payload = super::build::erased::erase(&ceiling.info.arm_ty(k, &ceiling.args));
+            let payload = super::build::erased::erase(&ceiling.arm_ty(k));
             IrArm { tag: a.tag.clone(), unit: a.payload.is_none_ty() || payload.strip_quals().is_none_ty(), payload, marked: a.marked }
         })
         .collect();
@@ -313,7 +313,7 @@ fn note_named(ceiling: &Ceiling) {
     let vars: Vec<Ty> = params.iter().map(|p| Ty::Var(p.clone())).collect();
     // Not quiet: an arm naming another union over the parameters (`Has Wrap<T>`) records that
     // instance, which a backend reads when it spells the payload.
-    let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect();
+    let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&crate::union_model::unfold_self(&ceiling.info.arm_ty(k, &vars), &ceiling.info))).collect();
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
     let decl_lent = ceiling.info.arms.iter().any(|a| arm_lends(&a.payload));
     let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
@@ -396,8 +396,8 @@ fn arm_lends(arm: &Ty) -> bool {
 /// Whether `ty` names the union `key` anywhere.
 fn mentions_key(ty: &Ty, key: &str) -> bool {
     match ty {
-        Ty::Subset { ceiling, .. } => ceiling.key == key,
-        Ty::Named { name, args, .. } => crate::typekey::plain(name) == key || args.iter().any(|a| mentions_key(a, key)),
+        Ty::Subset { ceiling, .. } => ceiling.key == key || ceiling.args.iter().any(|a| mentions_key(a, key)),
+        Ty::Named { name, args, .. } => name == key || crate::typekey::plain(name) == key || args.iter().any(|a| mentions_key(a, key)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
         Ty::Free { members, .. } => members.iter().any(|a| mentions_key(a, key)),
         Ty::Qualified { base, .. } => mentions_key(base, key),

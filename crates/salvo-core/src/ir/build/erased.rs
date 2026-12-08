@@ -140,8 +140,26 @@ pub fn erase(ty: &Ty) -> Ty {
     // ceiling's arms (or its members) at this boundary, whatever its own arms
     // are: lowered first, since a literal arm of the ceiling collapses there.
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        // [union-recursive] A union whose payload names it: inside its own erasure the
+        // reference is the instance with its name for a view (finite), which equality and
+        // hashing read as the instance whole (`Ty::is_recursive_ref`).
+        let recursive = match ty {
+            Ty::Subset { ceiling, .. } if !ceiling.info.arms.iter().any(|a| a.transparent) && ceiling.info.is_recursive() => Some(ceiling.clone()),
+            _ => None,
+        };
+        if let Some(c) = &recursive {
+            if ERASING.with(|e| e.borrow().contains(c)) {
+                let args: Vec<Ty> = crate::ir::unions::quiet(|| c.args.iter().map(erase).collect());
+                return Ty::inst(c.key.clone(), args.clone(), Ty::Named { name: c.key.clone(), roots: Vec::new(), args });
+            }
+            ERASING.with(|e| e.borrow_mut().push(c.clone()));
+        }
         crate::ir::unions::note(ty);
-        return crate::ir::unions::instance(ty, erase(&ty.runtime_union()));
+        let out = crate::ir::unions::instance(ty, erase(&ty.runtime_union()));
+        if recursive.is_some() {
+            ERASING.with(|e| e.borrow_mut().pop());
+        }
+        return out;
     }
     // [type-literal] literals collapse into their base first, so a union of
     // literals of one base is that base.
@@ -424,4 +442,9 @@ fn writes_roots(t: &ast::Type) -> bool {
     let mut find = Find(false);
     salvo_syntax::visit::walk_type(&mut find, t);
     find.0
+}
+
+thread_local! {
+    /// [union-recursive] The recursive unions being erased.
+    static ERASING: std::cell::RefCell<Vec<crate::types::Ceiling>> = const { std::cell::RefCell::new(Vec::new()) };
 }

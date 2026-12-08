@@ -139,7 +139,7 @@ fn layout(value_arms: &[&Ty]) -> Layout {
 /// Whether a type mentions a literal anywhere (the cheap test that lets
 /// every other type through [`collapse_ty`] untouched).
 pub fn mentions_lit(ty: &Ty) -> bool {
-    match ty.union_view() {
+    match ty.walk_view() {
         Ty::Lit(_) => true,
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_lit),
         Ty::Named { args, .. } => args.iter().any(mentions_lit),
