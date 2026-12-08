@@ -3507,8 +3507,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {
-                    self.s.union_sizes.insert(arms.len());
-                    format!("crate::unions::Union{}::U{}({v})", arms.len(), arm + 1)
+                    format!("{}({v})", self.s.union_arm_path(arms.len(), *arm))
                 } else {
                     v
                 };
@@ -4349,8 +4348,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let opt = st.strip_quals().has_none_arm();
         let pat = |s: &mut Self, i: usize, inner: &str| -> String {
             let p = if n >= 2 {
-                s.s.union_sizes.insert(n);
-                format!("crate::unions::Union{n}::U{}({inner})", i + 1)
+                format!("{}({inner})", s.s.union_arm_path(n, i))
             } else {
                 inner.to_string()
             };

@@ -614,6 +614,15 @@ impl<'p> Shared<'p> {
         })
     }
 
+    /// [rs-union-repr] The path of arm `arm` (0-based) of a union of `n`
+    /// runtime arms, and the record that `UnionN` is needed. The one place
+    /// that spells a union's variants, so a representation per declaration
+    /// can replace it.
+    pub fn union_arm_path(&mut self, n: usize, arm: usize) -> String {
+        self.union_sizes.insert(n);
+        format!("crate::unions::Union{n}::U{}", arm + 1)
+    }
+
     /// [actor-msg] The generated enum a type key names, and its module.
     pub fn generated_enum(&self, key: &str) -> Option<(&'p salvo_core::ir::EnumDecl, ModulePath)> {
         let module = salvo_core::typekey::module_of(key)?;
