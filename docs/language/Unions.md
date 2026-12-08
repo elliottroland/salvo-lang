@@ -708,7 +708,7 @@ check or a `when` head that names a member inside it is an error (`union-row:ins
 Fail`) is not. The caller, who knows the members, tests them. `...E | Timeout` adds a member to a row (one already
 in `E` is not added twice), and since a member is a named type, a call that binds `E` to a type that is not one
 (`Str`) is an error naming the signature that asks for it (`free-union:member`). A function that grows a row in its
-signature type-checks but is not generated yet (`union-row:grow-not-yet`), and a row of no types is not yet inferred
+signature type-checks, and Kotlin generates it; Rust does not yet (`union-row:grow-not-yet`). A row of no types is not yet inferred
 at a call to a function generic over the row. A row is no type of a value: writing it without `...` (`x: E`) is
 `union-row:bare`.
 

@@ -50,6 +50,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(c) = self.sealed_codec(ty) {
                     return c;
                 }
+                if let Some(c) = self.free_codec(ty) {
+                    return c;
+                }
                 let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
                 let inner = match arms.len() {
                     0 => "salvo.UnitCodec".to_string(),

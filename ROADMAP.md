@@ -551,26 +551,32 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   union `Union2<T, Union2<E, Timeout>>`, which at `E = Union2<A, B>` is not the caller's flat `Union3`. N8c did not remove it: it needs a
   representation decision (a conversion from the callee's nested union to the caller's flat one at every call boundary, both ways, or
   one copy of the function per member set); the tables exist (N12) but the conversion is emitter work: owner N13a2 (Rust; N13a1 left it, the refusal is in core and needs
-  a call-boundary conversion between the nested and the flat row, not a representation of its own) / N14a (Kotlin).
+  a call-boundary conversion between the nested and the flat row, not a representation of its own); built on Kotlin by N14c (below).
 - **A row-generic call with a row of no types cannot infer the row**: `same(r)` with `r: Outcome<Int>` (a one-arm subset) is
   `call-resolve:cannot-infer` for `E`. N8c tried binding `E` to no types: the checker then accepts it, but the one-arm subset is its
   payload at run time (`Int`) while the generic body takes the whole union (`Union2<T, E>`), and rustc and kotlinc refuse the call.
-  Needs the same boundary conversion as the row above (the payload wrapped into the arm going in, read out coming back); same owner.
+  Needs a boundary conversion (the payload wrapped into the arm going in, read out coming back); same owner.
 - **Joining two instances of one union** (`if c { narrow(1) } else { wide(2) }` over `Outcome<Int, A>` and `Outcome<Int, A | B>`)
   reports `a union holds one payload type per tag` and a generic `add(xs, r ::)` into a `List` of the wider instance is
   `call-resolve:no-overload` (as for two named unions): a rebuild at a join or a generic parameter is not built. Loud; no owner.
-- **On Kotlin (N14b):** not built. The boundary conversion is the same one, and it gets simpler once a free union is its member's own
-  object on Kotlin (below, 0dh): a row that grows is then no new wrapper. Owner: the package that builds 0dh.
+- **On Kotlin (N14c):** a row that grows in a signature or a local is generated (a free union is its member's own object, so the body
+  rebuilds nothing; `Gate::growing_rows`), and the Rust refusal stays. A row of no types is still not inferred at a row-generic call on
+  Kotlin: the one-arm subset is its payload (`Int`) while the generic body takes the whole `Outcome<T, E>` class, so the call needs the
+  payload wrapped into the arm going in and read out coming back (and the checker bound `E` to no types, which Rust cannot spell yet).
+  Owner: the package that builds the Rust call-boundary conversion.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
-### 0dh — Left by N14b, Kotlin free unions (2026-12)
+### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 
-- **A free union on Kotlin is still the positional `salvo.UnionN`** (NAMED_UNIONS.md 9 says it is the member's own object, tested
-  with `is`). Correct as it is (every program runs); N14b did not change the representation, which touches every `MakeUnion`,
-  `ArmTest`, narrowing and `Rewrap` over a member set, the wire codecs and the host ABI, and wants its own package with a
-  byte-identical gate on the named-union output. 0cz's row growth waits on it. Owner: before N17b (which deletes the positional
-  generators).
+- **A free union with a member that is a one-arm named union stays the positional `salvo.UnionN` on Kotlin** (`type Count = Num Int` in
+  `Outcome<Int, Count | Plain>`): the IR types such a member as its payload (`Int`, or `Uno1 Int` only where two clash), so `is` cannot tell
+  two of them or a payload apart, and the declaration is not in the IR. Correct as it is (every program runs); a call that binds a row a
+  generic function grows to such a member is refused on Kotlin, `kt-free-union:row`. The fix is in core: keep the member's declaration
+  key in the free union's members (the arms of `Ty::Inst` with no key, and `IrFreeUnion`), then Kotlin boxes the member in its own arm
+  class. Rust has the same need for a variant per such member (N13a2). Owner: before N17b.
+- **A throw row that grows** (`[Throw<A | ...E>]`) is still refused on Kotlin as on Rust (`union-row:grow-not-yet`): the signal's tag
+  for the added members is not worked out.
 - **0cn** (an optional of a proper subset) is unchanged on Kotlin: kotlinc refuses `val __pick1_: salvo.Union2<Int, Long>? = w` (a
   `Number?`), loudly. Its fix is the checker's positional view (owner N13c, shared).
 

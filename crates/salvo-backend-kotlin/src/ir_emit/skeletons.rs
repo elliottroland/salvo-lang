@@ -30,7 +30,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (mut ir, build_errors) = salvo_core::ir::build::build_program_with(program, &symbols, &resolution, &checked, None, true);
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_spelling(program, &symbols, &resolution, &checked, None, true, true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
@@ -57,6 +57,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         emit_args: false,
         named_decls: HashMap::new(),
         named_codecs: std::collections::BTreeMap::new(),
+        free_files: std::collections::BTreeMap::new(),
     };
     for m in &ir.modules {
         for d in &m.decls {

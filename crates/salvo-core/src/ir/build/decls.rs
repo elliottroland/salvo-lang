@@ -671,7 +671,7 @@ fn fn_decl(
     // [union-row] A row that grows in a generic signature (`...E | Timeout`) has members
     // only per call, and no generic body spells them yet.
     for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
-        if let Some(open) = ctx.written_ty_unerased(t).as_ref().and_then(Ty::open_row_set) {
+        if let Some(open) = Some(t).filter(|_| !ctx.gate.growing_rows).and_then(|t| ctx.written_ty_unerased(t)).as_ref().and_then(Ty::open_row_set) {
             let what = format!("a signature with the growing row `{open}`");
             lower.error(t.span(), salvo_syntax::messages::union_row_grow_not_yet(&what));
         }

@@ -180,7 +180,7 @@ fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
 }
 
 fn caller(r: Result<Int, A | B>) [Throw<A | B>] -> Int => !r {
-    //~ emits:     return (try { salvo.main.generic(r) } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw (when (val __t_: salvo.Union2<A, B> = (__s_.payload as salvo.Union2<A, B>)) { is salvo.Union2.U1<*, *> -> salvo.ThrowSignal(__t_.value, "A"); is salvo.Union2.U2<*, *> -> salvo.ThrowSignal(__t_.value, "B"); else -> salvo.ThrowSignal(__t_, "A | B") }) else throw __s_ })
+    //~ emits:     return (try { salvo.main.generic(r) } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw (when (val __t_: Any = (__s_.payload as Any)) { is A -> salvo.ThrowSignal(__t_, "A"); is B -> salvo.ThrowSignal(__t_, "B"); else -> salvo.ThrowSignal(__t_, "A | B") }) else throw __s_ })
     return generic(r)
 }
 

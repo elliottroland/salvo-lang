@@ -183,6 +183,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(n) = self.sealed(ty) {
             return n.star(arm);
         }
+        if let Some(star) = self.free_star(ty, arm) {
+            return star;
+        }
         let n = ty.strip_quals().value_arms().len();
         self.s.union_sizes.insert(n);
         format!("salvo.Union{n}.U{}<{}>", arm + 1, vec!["*"; n].join(", "))
@@ -192,6 +195,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(super) fn union_star(&mut self, ty: &Ty) -> String {
         if let Some(n) = self.sealed(ty) {
             return n.star_ty();
+        }
+        if self.free(ty).is_some() {
+            return "Any".to_string();
         }
         let n = ty.strip_quals().value_arms().len();
         self.s.union_sizes.insert(n);

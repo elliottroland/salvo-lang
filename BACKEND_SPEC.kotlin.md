@@ -561,8 +561,31 @@ Conventions:
   * **Hosts** [kt-host-abi]: host code builds and tests the generated classes
     (`Result.Ok(Unit)`, `FsError.NotFound(NotFound(path))`); `fs/host.kt` and
     `net.kt` do.
-* [kt-union-wrappers] Unions that are not named (free and anonymous unions,
-  literal unions with more than one base) emit as generated sealed hierarchies,
+* [kt-free-union] **A free union is its member's own object** (NAMED_UNIONS.md 6.3, 9):
+  no wrapper, typed `Any` (`Any?` with a `None` arm), an arm built as its member
+  (`Outcome.Fail<Int, Any>(ParseError(at = n))`) and tested `is Member` (a generic member's
+  arguments starred, a named union member its sealed interface). The arm index is the view's.
+  Members are named types and disjoint, so the test proves the member.
+  * Widening a row (`Outcome<Int, A | B>` into `Outcome<Int, A | B | C>`) rebuilds nothing:
+    both sides are `Outcome<Int, Any>`, and a rebuild between two free unions is the value as
+    it is.
+  * **A free union with a member that is no class in the IR stays positional**: a one-arm
+    named union (`type Count = Num Int`) is its payload there (`Int`), which `is` cannot tell
+    from another such member or from a payload, and its declaration is not in the IR. The
+    union is the `salvo.UnionN` of [kt-union-wrappers] as before (the mixed rewraps go
+    arm by arm), and a call that binds a row a generic function grows to such a member is
+    refused, `kt-free-union:row`.
+  * **Row-generic functions.** A row's type variable `E` is a member's object: a function that
+    adds to its row (`...E | Timeout`, [union-row]) is generated, its arm built through
+    `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type
+    that may be null. A throw row that grows stays refused, `union-row:grow-not-yet`.
+  * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's
+    index in the arm order, then the member.
+  * **Hosts** [kt-host-abi]: a free union in a program's own platform signature is refused,
+    `kt-free-union:host` (the host would receive an `Any` and the member set would be
+    unchecked).
+* [kt-union-wrappers] Unions that are not named (anonymous unions, free unions with a member
+  that is no class [kt-free-union], literal unions with more than one base) emit as generated sealed hierarchies,
   **one file per arity** (`unions/UnionN.kt`, its codec in
   `unions/UnionNCodec.kt`; user decision 2026-10-05, so an arity has one place
   whoever compiles it [kt-std-library]): `sealed interface UnionN<out T1..TN> { val value: Any? }`
@@ -1309,6 +1332,7 @@ nothing but the monitor.
   | a union, to build | its factories: `FsErrors.notFound(…)`, `ReadToStr.ok(…)` [platform-factory] |
   | `T?` | `T?` [kt-union-nullable]; a nested optional is refused in a program's own host signature, and a generic host's `T?` at a `T` that may be `None` [kt-option-box] |
   | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
+  | a free union whose members are classes | `Any` (`Any?` with a `None` arm): the member's own object, tested `is Member` [kt-free-union] |
   | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |
   | `Checked<T>` | `salvo.std.core.checked.Checked(value)` |

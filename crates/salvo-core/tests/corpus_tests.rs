@@ -99,7 +99,7 @@ enum Outcome {
     Built(Vec<String>),
 }
 
-/// `nested`: the program is built as a backend that spells a nested optional builds it (a
+/// `nested`: the program is built as a backend that spells a nested optional and a growing row builds it (a
 /// program only such backends run) [option].
 fn build_one(name: &str, files: &[(&str, &str)], nested: bool) -> Outcome {
     let Some(program) = build_program(files) else { return Outcome::Refused };
@@ -112,7 +112,7 @@ fn build_one(name: &str, files: &[(&str, &str)], nested: bool) -> Outcome {
     let reachable = salvo_core::reachable_modules(&program, &resolution, &checked);
     let wanted: std::collections::HashSet<&salvo_core::ModulePath> =
         program.units().filter(|u| reachable.contains(&u.file.module)).map(|u| &u.file.module).collect();
-    let (ir, errors) = salvo_core::ir::build::build_program_with(&program, &symbols, &resolution, &checked, Some(&wanted), nested);
+    let (ir, errors) = salvo_core::ir::build::build_program_spelling(&program, &symbols, &resolution, &checked, Some(&wanted), nested, nested);
     let mut failures: Vec<String> = Vec::new();
     for e in errors {
         failures.push(format!("{name}: {e}"));

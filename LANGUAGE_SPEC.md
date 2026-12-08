@@ -1445,10 +1445,11 @@ Conventions:
   A row passed on unchanged
   (`fn same<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E>`) is generated as any generic
   is; one that grows in a generic signature or local (`-> Result<T, ...E | Timeout>`) has
-  its members only per call, and is refused at code generation (`union-row:grow-not-yet`,
+  its members only per call. Kotlin generates it (a free union is its member's own object, so the body
+  rebuilds nothing, [kt-free-union]); Rust refuses it at code generation (`union-row:grow-not-yet`,
   transitional: the erased body's nested union is not the caller's flat one, and a
   conversion at the call boundary is not built, ROADMAP 0cz; `Ty::open_row_set`, `ir/build/decls.rs` `fn_decl`,
-  `Lower::let_stmt`). `Throw<>` is an error
+  `Lower::let_stmt`, off when the backend sets `Gate::growing_rows`). `Throw<>` is an error
   (a function that throws nothing declares no `Throw`, `throw-row:empty` [throw-row]). A union that
   declares a row is used and its tags applied as any other's ([union-tag-apply]): `Fail
   x` against `Outcome<Int, A | B>` takes `x` as the payload the row argument is, so a member

@@ -54,6 +54,9 @@ pub struct Gate {
     /// the builder does not refuse one. Off, a backend that has no second level of `None`
     /// is refused loudly.
     pub nested_options: bool,
+    /// [union-row] The backend spells a generic function whose row grows (`...E | Timeout`)
+    /// in its signature or a local. Off, one is refused at code generation (`union-row:grow-not-yet`).
+    pub growing_rows: bool,
 }
 
 impl Gate {

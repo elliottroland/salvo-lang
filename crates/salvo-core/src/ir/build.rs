@@ -236,7 +236,21 @@ pub fn build_program_with<'p>(
     modules: Option<&HashSet<&crate::ModulePath>>,
     nested_options: bool,
 ) -> (Program, Vec<String>) {
-    let gate = super::gate::Gate { nested_options, ..Default::default() };
+    build_program_spelling(program, symbols, resolution, checked, modules, nested_options, false)
+}
+
+/// `build_program_with`, for a backend that also spells a row that grows in a generic
+/// signature when `growing_rows` is set [union-row]; off, one is refused.
+pub fn build_program_spelling<'p>(
+    program: &'p CoreProgram,
+    symbols: &'p Symbols<'p>,
+    resolution: &'p Resolution<'p>,
+    checked: &'p Checked,
+    modules: Option<&HashSet<&crate::ModulePath>>,
+    nested_options: bool,
+    growing_rows: bool,
+) -> (Program, Vec<String>) {
+    let gate = super::gate::Gate { nested_options, growing_rows, ..Default::default() };
     let (mut ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
     // [proj-query] [proj-assert] The flow pass's probes are not the
     // backends' (`ir::analyze` builds its own IR, and keeps them).

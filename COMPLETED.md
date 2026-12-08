@@ -164,6 +164,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-30 — A free union is its member's own object on Kotlin; a growing row is generated there (NAMED_UNIONS_BUILD.md package N14c; [kt-free-union] [union-row])
+
+**Built.** A free union whose members are all classes (a struct, a generic struct instance, a sealed named union) has no wrapper on
+Kotlin: its type is `Any` (`Any?` with a `None` arm), an arm is built as the member itself, and tested `is Member` with the arguments
+starred (`ir_emit/free.rs`: `free`, `free_star`, `free_ctor`, `arm_value`; `union_arm`, `arm_star`, `union_star` answer for it, and every
+site that read `.value` off an arm asks `arm_value`, which is empty here). Widening a row is no rebuild (both sides are
+`Outcome<Int, Any>`), so a rebuild between two free unions is the value as it is (`rewrap_inner`, `noop_rebuild`). The wire codec is
+`salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's index in the arm order, then the member. A free union in a
+program's own platform signature is refused, `kt-free-union:host`. **0cz on Kotlin:** `Gate::growing_rows` (salvo-core, off by default, so
+Rust keeps `union-row:grow-not-yet`; `build_program_spelling`) turns off the refusal for a signature or a local that grows a row; the body
+of `fn timed<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E | Timeout>` rebuilds nothing, and a row's type variable `E`, which Kotlin
+knows as a type that may be null, is built into the arm through `salvo.member` (`unions/Member.kt`). A call that binds a row such a function
+grows to a member that is no class is refused, `kt-free-union:row`; a test or a codec over a row's member in generic code, `kt-free-union:open`.
+
+**Decision taken: a free union with a member that is no class in the IR stays the positional `UnionN`.** A one-arm named union
+(`type Count = Num Int`) is its payload in the IR (`Int`; `Uno1 Int` only where two such members clash), so `is Int` cannot tell two
+of them or a payload apart, and its declaration key is not in the IR. Such a set keeps the wrapper and runs as before (every Kotlin
+output with no all-class free union is byte-identical); a rewrap between an object set and a positional one goes arm by arm through the
+existing path. Recorded in ROADMAP 0dh with the fix (keep the member's declaration key in the free union's members; core).
+
+**Not built.** A row of no types at a row-generic call (needs the payload wrapped into the arm and read back; the checker would bind
+`E` to no types, which Rust cannot spell), a throw row that grows, and a one-arm named union as an object member (ROADMAP 0cz, 0dh).
+**Shared edits:** `Gate::growing_rows`, `build_program_spelling` (`ir/build.rs`), the gating in `ir/build/decls.rs` and
+`ir/build/body.rs`, `corpus_tests.rs` builds a Kotlin-only program with it; the test allow list gains `free.rs`.
+
+**Tests.** Kotlin emit data `unions/free.sv` (7 cases; `row_grow_refused.sv` retired on Kotlin, the Rust one stays); `throwing/throw.sv`'s
+annotation follows the object form; run data `named_unions/free_object.sv` (3: a row grows, twice, an actor's wire; the first two Kotlin
+only). Warm nextest 1014 tests: 1013 pass; red `run_data::every_program_runs` is the 3 Rust programs of ROADMAP 0cp (owner N13a2), as on
+main; 5m10 wall, cold kotlinc.
+
 ### 2026-12-29 — Kotlin spells nested optionals with a box (NAMED_UNIONS_BUILD.md package N14b; [kt-option-box] [option] [kt-none-unit] [kt-host-abi])
 
 **What was built.** NAMED_UNIONS.md 9.1's encoding on Kotlin: `None` is `null` at every level, `Some v` is `v` unless `v` is `null`

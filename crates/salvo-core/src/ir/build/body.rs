@@ -674,7 +674,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             self.error(written.map_or(span, ast::Type::span), messages::option_nested_not_yet(&what));
         }
         // [union-row] So has a local of a row that grows in a generic body.
-        if let Some(open) = written.and_then(|w| self.ctx.written_ty_unerased(w)).as_ref().and_then(Ty::open_row_set) {
+        if let Some(open) = written.filter(|_| !self.ctx.gate.growing_rows).and_then(|w| self.ctx.written_ty_unerased(w)).as_ref().and_then(Ty::open_row_set) {
             let what = format!("a local of the growing row `{open}`");
             self.error(written.map_or(span, ast::Type::span), messages::union_row_grow_not_yet(&what));
         }

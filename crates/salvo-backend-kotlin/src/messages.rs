@@ -123,6 +123,20 @@ salvo_syntax::messages! {
         "unsupported IR node: {what}"
     );
 
+    // [kt-free-union]
+    /// A row a generic fn grows bound to a member that is no class.
+    kt_free_union_row = "kt-free-union:row" (callee: &str, member: &dyn std::fmt::Display) => format!(
+        "`{callee}` adds members to its row, and a free union is its member's own object on Kotlin: `{member}`, which this call binds the row to, has no class of its own (a one-arm named union is its payload)"
+    );
+    /// An arm test or a codec over a row's member that only a call knows.
+    kt_free_union_open = "kt-free-union:open" (what: &str) => format!(
+        "{what} reads a member of a row this generic code does not know, which Kotlin could only test as `Any`"
+    );
+    /// A free union in a platform signature.
+    kt_free_union_host = "kt-free-union:host" (what: &dyn std::fmt::Display) => format!(
+        "the kotlin backend cannot pass a free union across the host boundary ({what}): the host would receive an `Any`, and the member set would be unchecked; declare a named union for the host"
+    );
+
     // [kt-option-box]
     /// A nested optional in a position the Kotlin encoding does not reach yet.
     kt_option_box_unsupported = "kt-option-box:unsupported" (what: &dyn std::fmt::Display) => format!(
