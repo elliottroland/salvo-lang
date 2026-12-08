@@ -19,6 +19,7 @@ use crate::std_stream::Packet;
 use crate::std_fs_path::Path;
 use crate::std_fs::PathEscapes;
 use crate::std_fs::PermissionDenied;
+use crate::std_stream::Read;
 use crate::std_core_set::Set;
 use crate::std_stream::StreamFailed;
 use crate::std_fs::Streaming;
@@ -340,7 +341,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
             let mut got__1_ = match got { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             let mut open: crate::std_fs_mem::MemRead = crate::std_fs_mem::mem_read_state(&self.reads, s.handle);
             crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-            (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: (open.source).to_string(), message: String::from("read failed") })))));
+            (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: (open.source).to_string(), message: String::from("read failed") })))));
             crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(got__1_);
             return;
         };
@@ -348,10 +349,10 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         let mut data: crate::std_core_bytes::Bytes = got__2_;
         if (crate::std_core_bytes::size_platform_(&data) == 0i32) {
             crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-            (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U2(crate::std_stream::End {})));
+            (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::std_stream::Read::End(crate::std_stream::End {})));
             return;
         };
-        (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U1(crate::std_stream::Packet { bytes: data, stream: s })));
+        (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::std_stream::Read::Ok(crate::std_stream::Packet { bytes: data, stream: s })));
     }
     fn from_bytes(&mut self, data: crate::std_core_bytes::Bytes) -> crate::std_stream::InStream {
         let mut handle: i64 = crate::std_stream::fresh_handle();

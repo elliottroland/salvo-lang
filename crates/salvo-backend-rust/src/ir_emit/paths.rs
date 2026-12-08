@@ -406,6 +406,7 @@ impl<'p> Shared<'p> {
 fn mentions_var(t: &Ty) -> bool {
     match t {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
+        Ty::Inst { view, .. } => mentions_var(view),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
@@ -423,6 +424,7 @@ pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
             }
             collect_handles(base, out);
         }
+        Ty::Inst { view, .. } => collect_handles(view, out),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| collect_handles(a, out)),
         Ty::Array(e) => collect_handles(e, out),

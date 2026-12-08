@@ -1,8 +1,9 @@
 //! [rs-lent] The lent form in emitted code: a program's structs, union, optional,
 //! generic struct and linear struct, emitted as the backend emits them, with a
 //! hand-written module appended that uses `crate::lent` over them the way
-//! generic bodies will (lend a `Union2<A, B>` as `Union2<&A, &B>`, own it back,
-//! lend it mutably and write through), compiled by `rustc --test` and run.
+//! generic bodies will (lend a positional `Union2<A, B>` as `Union2<&A, &B>`,
+//! own it back, lend it mutably and write through; lend an enum union as a
+//! borrow of it [rs-union-enum]), compiled by `rustc --test` and run.
 //! A second compile checks that a linear struct has no `Own`.
 //!
 //! Content-cached like every toolchain test: the stamp is keyed by the
@@ -13,8 +14,22 @@ use std::process::Command;
 const PROGRAM: &str = r#"
 struct A { xs: List<Int> }
 struct B { name: Str }
+struct C { n: Int }
 struct Box2<T> { value: T }
 linear struct Lin { id: Int }
+
+// `AOrB` is reached through a `Mut List`, so it stays a positional `Union2`;
+// `BOrC` is an enum.
+fn keep(xs: Mut List<AOrB>, v: AOrB) -> None => xs: Mut, !v {
+    add(xs, v)
+}
+
+fn show_bc(v: B | C) -> Int {
+    when v {
+        is B { return 100 + size(v.name) }
+        is C { return v.n }
+    }
+}
 
 fn show(v: A | B) -> Int {
     when v {
@@ -41,6 +56,7 @@ fn main() [use] {
 }
 
 type AOrB = A | B
+type BOrC = B | C
 "#;
 
 /// The generic bodies are written as packages 2 and 3 of the lent form will
@@ -50,7 +66,7 @@ const DRIVER: &str = r#"
 mod __lent_check {
     use crate::lent::{Lent, LentAt, LentMut, LentMutAt, Mut, Own, Ref};
     use crate::unions::Union2;
-    use crate::{Box2, Lin, A, B};
+    use crate::{BOrC, Box2, Lin, A, B, C};
 
     fn a(n: i32) -> A {
         A { xs: (0..n).collect() }
@@ -94,6 +110,18 @@ mod __lent_check {
         assert_eq!(crate::show(r), 102);
         assert_eq!(<Union2<A, B>>::own(r), u);
         assert_eq!(dup::<Union2<A, B>>(u.lend()), u);
+    }
+
+    #[test]
+    fn an_enum_union_is_lent_whole_and_owned_back() {
+        let u = BOrC::C(C { n: 3 });
+        let r: &BOrC = u.lend();
+        assert_eq!(crate::show_bc(r), 3);
+        assert_eq!(<BOrC>::own(r), u);
+        assert_eq!(dup::<BOrC>(u.lend()), u);
+        let v = BOrC::B(b("x"));
+        let (p, q) = twice::<BOrC>(v.lend());
+        assert_eq!(crate::show_bc(p) + crate::show_bc(q), 202);
     }
 
     #[test]
@@ -148,6 +176,7 @@ mod __lent_check {
         assert_copy::<Ref<'static, Option<Union2<A, String>>>>();
         assert_copy::<Ref<'static, Union2<Box2<A>, Lin>>>();
         assert_copy::<Ref<'static, (A, i32)>>();
+        assert_copy::<Ref<'static, BOrC>>();
     }
 }
 "#;
@@ -193,7 +222,7 @@ fn emitted_types_lend_lend_mutably_and_own() {
     assert!(out.status.success(), "rustc rejected the lent-form program:\n{}", String::from_utf8_lossy(&out.stderr));
     let run = Command::new(dir.join("program")).output().expect("failed to run the tests");
     let stdout = String::from_utf8_lossy(&run.stdout);
-    assert!(run.status.success() && stdout.contains("test result: ok. 6 passed"), "{stdout}\n{}", String::from_utf8_lossy(&run.stderr));
+    assert!(run.status.success() && stdout.contains("test result: ok. 7 passed"), "{stdout}\n{}", String::from_utf8_lossy(&run.stderr));
     let (_, out) = compile("lent-form-linear", NOT_OWNED, false);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && stderr.contains("E0277") && stderr.contains("Own"), "a linear struct must not be `Own`:\n{stderr}");

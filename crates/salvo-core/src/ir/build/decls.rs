@@ -1,7 +1,7 @@
 //! Declarations: structs, unions, interfaces (effects), impls (handlers),
 //! fns and platform types (IR record §3, §6).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::param_mode::PassMode;
 use crate::source::SourceFile;
@@ -321,6 +321,46 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
     }
 }
 
+/// [ir-union-tables] Records the unions of `t`, a type a host signature
+/// names, as host-crossing (they stay positional, as the host files spell
+/// them): `t` itself, and the fields of every struct it reaches, since a
+/// host reads and builds those too.
+fn host_crossing(ctx: &Ctx<'_>, t: &Ty, seen: &mut HashSet<String>) {
+    crate::ir::unions::lent(|| super::erased::erase(t));
+    let mut named: Vec<String> = Vec::new();
+    structs_named(t, &mut named);
+    for name in named {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let Some(sd) = ctx.symbols.structs.get(name.as_str()) else { continue };
+        for field in &sd.fields {
+            if let Some(ft) = field.ty.as_ref().and_then(|ty| ctx.written_ty_unerased(ty)) {
+                host_crossing(ctx, &ft, seen);
+            }
+        }
+    }
+}
+
+/// The struct names `t` mentions, through unions, arguments, tuples, arrays and fn types.
+fn structs_named(t: &Ty, out: &mut Vec<String>) {
+    match t.union_view() {
+        Ty::Named { name, args, .. } => {
+            out.push(name.clone());
+            args.iter().for_each(|a| structs_named(a, out));
+        }
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| structs_named(a, out)),
+        Ty::Qualified { base, .. } => structs_named(base, out),
+        Ty::Tagged { payload, .. } => structs_named(payload, out),
+        Ty::Array(e) => structs_named(e, out),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|a| structs_named(a, out));
+            structs_named(ret, out);
+        }
+        _ => {}
+    }
+}
+
 fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDecl) -> InterfaceDecl {
     let item = ctx.item_of(id);
     // [effect-prereq] As the checker expanded them (aliases flattened).
@@ -330,6 +370,10 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
         .get(&ctx.checked.key_at(file_idx, e.name.span))
         .map(|l| ctx.ir_tys(l))
         .unwrap_or_default();
+    // [platform-handler] Some platform or intrinsic handler implements the
+    // effect: its members are host code.
+    let effect_key = ctx.symbols.key_or(e, &e.name.name);
+    let platform_handled = ctx.symbols.handlers.values().any(|h| (h.platform || h.intrinsic) && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if ctx.checked.written_key(base) == effect_key));
     let members: Vec<Member> = e
         .fns
         .iter()
@@ -363,6 +407,16 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             let result_check = ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.check.clone());
             let mut factories: Vec<crate::abi::Factories> = Vec::new();
             factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.factories.clone()));
+            // [ir-union-tables] A platform-handled member's signature is a host
+            // signature: its unions stay positional, as the host files spell them.
+            if platform_handled {
+                let mut seen = HashSet::new();
+                for t in m.params.iter().filter(|p| !p.implicit).map(|p| &p.ty).chain(m.return_type.iter()) {
+                    if let Some(u) = ctx.written_ty_unerased(t) {
+                        host_crossing(ctx, &u, &mut seen);
+                    }
+                }
+            }
             for p in &m.params {
                 factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.factories.clone()));
             }
@@ -684,9 +738,10 @@ fn fn_decl(
     // [ir-union-tables] A union in a host signature stays positional: the
     // hand-written host files spell it.
     if f.platform || f.intrinsic {
+        let mut seen = HashSet::new();
         for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
             if let Some(u) = ctx.written_ty_unerased(t) {
-                crate::ir::unions::lent(|| super::erased::erase(&u));
+                host_crossing(ctx, &u, &mut seen);
             }
         }
     }

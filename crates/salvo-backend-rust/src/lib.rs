@@ -9,6 +9,8 @@ pub use emit::{
     emit_abi, emit_program, emit_program_over, emit_program_reporting, emit_program_with_entry,
     platform_skeletons, EmittedFile,
 };
+#[doc(hidden)]
+pub use emit::emit_program_over_edited;
 
 use std::path::{Path, PathBuf};
 

@@ -22,6 +22,7 @@ use super::ModuleEmitter;
 fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
     match t {
         Ty::Named { name, args, .. } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
+        Ty::Inst { view, .. } => names_struct(view, pred),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
         Ty::Qualified { base, .. } => names_struct(base, pred),
         Ty::Array(e) => names_struct(e, pred),
@@ -291,6 +292,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 args.iter().all(|a| self.handed_places_in(a, out, in_scope))
             }
             Ty::Qualified { base, .. } => self.handed_places_in(base, out, in_scope),
+            Ty::Inst { view, .. } => self.handed_places_in(view, out, in_scope),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|a| self.handed_places_in(a, out, in_scope)),
             Ty::Array(e) => self.handed_places_in(e, out, in_scope),
             _ => true,

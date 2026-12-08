@@ -47,8 +47,8 @@ fn main() [use] -> None {
 type AB = A | B
 
 //--- a_fn_over_a_union_of_variables_takes_the_arms_lent_forms
-// `?f: (v: Either<T, S>)` is `FnMut(Union2<Ref<'_, T>, Ref<'_, S>>)`, forwarded as it is to a
-// slot bound to `Either<T, S>`.
+// [rs-union-enum] `?f: (v: Either<T, S>)` is `FnMut(&Either<T, S>)`, the generic enum's
+// borrow, forwarded as it is to a slot bound to `Either<T, S>` (whose lent form is that borrow).
 struct A { n: Int }
 struct B { s: Str }
 type Either<T, S> = Left T | Right S
@@ -57,8 +57,8 @@ fn apply<X>(x: X, ?f: (v: X) -> Int) -> Int => x {
     return f(x)
 }
 
-//~ emits: pub fn outer<'i_, 'u0_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_>(mut x: crate::unions::Union2<crate::lent::Ref<'u0_, T>, crate::lent::Ref<'u0_, S>>, f: &'i_ mut dyn FnMut(crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32) -> i32 {
-//~ emits: return crate::apply::<crate::unions::Union2<T, S>>(x, &mut *f);
+//~ emits: pub fn outer<T: crate::lent::Own, S: crate::lent::Own>(x: &crate::Either<T, S>, f: &mut dyn FnMut(&crate::Either<T, S>) -> i32) -> i32 {
+//~ emits: return crate::apply::<crate::Either<T, S>>(x, &mut *f);
 //~ !emits: clone()
 fn outer<T, S>(x: Either<T, S>, ?f: (v: Either<T, S>) -> Int) -> Int => x {
     return apply<Either<T, S>>(x)
@@ -71,7 +71,7 @@ fn f(v: Either<A, B>) -> Int {
     }
 }
 
-//~ emits: &mut |__a0_: crate::unions::Union2<&crate::A, &crate::B>| crate::f(__a0_)
+//~ emits: &mut |__a0_: &crate::Either<crate::A, crate::B>| crate::f(__a0_)
 fn main() [use] -> None {
     use StdConsole()
     let u: Either<A, B> = Left(A { n: 1 })
@@ -122,7 +122,7 @@ fn main() [use] -> None {
 // A struct reached twice through fields bounds both variables; a fn naming
 // a `Mut`-lending struct bounds its variable `LentMut`; a union declared with `Mut` arms in
 // a fn type is a union of `&mut` borrows; a kept closure's capture of a
-// union of lent arms is its own, owned arm by arm.
+// kept enum is its own copy [rs-union-enum].
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
 type Either<T, S> = Left T | Right S
@@ -158,7 +158,7 @@ fn count<T, U>(o: Outer<T, U>) -> Int => o {
     return 2
 }
 
-//~ emits: { let mut x: crate::unions::Union2<T, S> = match x { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(<T as crate::lent::Own>::own(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(<S as crate::lent::Own>::own(__v_)) }; move || -> i32 {
+//~ emits: { let mut x = x.clone(); move || -> i32 {
 fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
@@ -224,13 +224,13 @@ fn main() [use] -> None {
     println("${a.k("abc")}")
 }
 
-//--- a_kept_closure_capturing_a_lent_arm_beside_a_borrow_is_refused
-// `Either<T, A>` is lent as `Union2<Ref<'_, T>, &A>`: no `Own` copies the `&A`
-// arm into the kept closure.
+//--- a_kept_closure_copies_a_kept_enum_over_a_variable_and_a_struct
+// [rs-union-enum] `Either<T, A>` is a generic enum, lent as its borrow: the
+// kept closure captures a copy of it, which its `Clone` makes.
 struct A { n: Int }
 type Either<T, S> = Left T | Right S
 
-//~ refused[rs-lent:kept-capture]
+//~ emits: { let mut x = x.clone(); move || -> i32 {
 fn mix<T>(x: Either<T, A>, ?w: (v: Either<T, A>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }

@@ -392,32 +392,18 @@ as a `match` whose every arm is `unreachable!`); the baseline compiler before th
 work does the same, and `Good None | Int` reaches it too. Kotlin runs it. Loud. `if r is Int`
 works on both, which is what `run/tags/payload.sv` uses.
 
-### 0co — Open defects found by N4b (2026-12-06; both predate it; the `for` element of tagged values was fixed by N5c2)
-
-- **A kept closure capturing a kept union parameter on Rust** (owner N13a1, Rust union emission): `fn stored(u: A | B | C) -> Int {
-  let p = Probe { f: () -> show3(u) } … }` with `struct Probe { f: () -> Int }` emits `let mut u = u.clone(); move || …` over a
-  `Union3<&A, &B, &C>`, and rustc refuses (`'1` must outlive `'static`). Loud; Kotlin runs it. A narrowing used to hide it for
-  several arms of a union (the IR's narrowed copy was owned arm by arm); since N4b a narrowing of a named union to several arms
-  makes no copy, so `run/types/narrow_several_arms.sv#a_union_narrowed_to_several_arms_is_read_where_it_stands` (its `stored`
-  and "stored local" lines) fails on Rust with the same rustc error until the capture owns the union arm by arm.
-
 ### 0cp — Left by N5a, a named union as one arm (2026-12-06)
 
-- **Rust lends a named union that is an arm of another as `&Union`** (owner N13a1, Rust union emission): a kept parameter or a
-  keyed container's function over `Key = Json | Str` (`Mut Set<Key>(key_hash, key_eq)`, a generic `same<T>(a: T, b: T, ?eq)`)
+- **Rust lends a named union that is an arm of another, held by a keyed container, as `&Union`** (owner N13a2, which owns the
+  lent forms of positional unions): a keyed container's function over `Key = Json | Str` (`Mut Set<Key>(key_hash, key_eq)`)
   makes a closure taking `&Union2<Union3<Num, Txt, Nul>, String>` where the generic slot's lent form is `Union2<Union3<&Num, …>,
-  &str>`, and rustc refuses (E0631, E0308). Loud; Kotlin runs them. Red on Rust: `run/comptime/union_identity.sv#a_named_component_is_one_arm`
-  and four `run/functions/over.sv` cases (`an_implicit_lambda_carves_its_arguments`, `a_keyed_set_and_an_ordering_by_parts`,
-  `a_keyed_set_by_a_named_part_list`, `a_carved_function_value_reaches_each_parts_function`). Making `kept_union`/`borrowed_arms`
-  lend a nested union arm by arm moved the refusal to `cannot lend …` at the call sites, so it needs the lend paths together.
-  Since N7a also `run/functions/fn_values_over_union_parameters.sv#a union filling an implicit over the narrowed union` (renamed by N6a1b, which dropped its `plain` function: an arm passed to an implicit fill over its union is a lift, no fit now): `u is Int`
-  on a `(Json | Int)?` leaves `Option<JsonOrInt.Json>`, whose one value arm is the `Json` union (`Union2<Num, Txt>?`), and lending
-  it to `opt<T>(x: T?)` as `(Num in _ | Txt in _)?` is `rs-opt-borrow:cannot-lend` (loud; Kotlin runs it).
-  **N5b added one** with the same cause, where a tagged generic union replaced a bare-variable set (`pair<AB, C>` at `Either<AB, C>`):
-  `rs-opt-borrow:cannot-lend` in `run/types/lent_generics.sv#pair_binds_a_union_from_a_lent_wider_union`. The `[generic-union-span]`
-  emit cases that showed a flat `A | B | C` lent into `Union2<Union2<&A, &B>, &C>` were deleted with the bare variable arms
-  (`emit/functions/lent_generics.sv#a_union_bound_arm_is_lent_nested`, `#a_narrowed_name_is_lent_to_a_generic_slot`); when this lands, add
-  an emit case for the nested `Either<AB, C>`.
+  &str>`, and rustc refuses (E0631). `Set` is a host type, so `Key` and `Json` stay positional and N13a1's enums do not reach it.
+  Loud; Kotlin runs them. Red on Rust: `run/comptime/union_identity.sv#a_named_component_is_one_arm`,
+  `run/functions/over.sv#a_keyed_set_and_an_ordering_by_parts`, `#a_keyed_set_by_a_named_part_list`. N13a1 closed the other four of
+  the seven (`over.sv#an_implicit_lambda_carves_its_arguments`, `#a_carved_function_value_reaches_each_parts_function`,
+  `fn_values_over_union_parameters.sv#a union filling an implicit over the narrowed union`,
+  `types/lent_generics.sv#pair_binds_a_union_from_a_lent_wider_union`): their unions are enums now, lent as a borrow. When the
+  positional lent paths are fixed, add an emit case for the nested `Either<AB, C>`.
 - **`is` reaches one named union deep** (cut, NAMED_UNIONS.md 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
   | Bool` with `Code = ParseError | Timeout` is `is-union:no-arm-matches`; test `o is Code` first. A flat union read back two named
   unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are
@@ -436,9 +422,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0cr — Left by N5c1, `Mut` on a union value (2026-12-06)
 
-- **A nested `when` over a narrowed named-union arm emits an empty pattern on Rust** (owner N13a1; predates N5c1, reachable since N5a):
-  `type Word = Proved Str | Unproved Str`, `type WordOrInt = Word | Int`, `let s: Word | Int = Proved "x"`, then `when s { is Int { … }
-  is Word { when s { is Proved { … } is Unproved { … } } } }` emits `if matches!(s__4_, ) {` and rustc refuses. Loud; Kotlin runs it.
 - **`if t is Mut A a { add(a.xs, 5) }` over an owned local that is not `Mut`** (owner N13a2; predates N5c1, legacy unions too:
   `let t = take(true)` with `-> Mut A | Int | None`): the binding is `match &t { … }`, and rustc refuses the write behind `&`. Loud.
 - **A narrowed `Good List<Mut P>` on Rust** (owner N13a2): since N6a2 lifted `union-tag-payload:mut-below-top`, `fn total(v: Good
@@ -519,10 +502,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0de — Left by N10a, `Throw` rows (2026-12-21)
 
-- **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->
-  Int { return r ?: 0 }` (no `=> !r`) is refused at code generation, `cannot lend a Int | (A | B) as a Int | A in _ | B in _`; Kotlin
-  runs it. Loud. Owner N13a1 (kept unions on Rust); N12 built the tables that
-  decide it (`positional_only`) and left the emitter side.
 - **Kotlin refuses a call to a function whose message holds a type parameter** (`Throw<List<E>>`, `kt-throw-generic:holds`):
   the signal's tag spells the parameter inside a type, so a call cannot re-tag it. A tag computed at run time, or a re-tag that
   rebuilds the spelling, would lift it. Loud.
@@ -571,7 +550,8 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   N8c), but is refused at code generation (`union-row:grow-not-yet`, transitional): its erased signature is the nested positional
   union `Union2<T, Union2<E, Timeout>>`, which at `E = Union2<A, B>` is not the caller's flat `Union3`. N8c did not remove it: it needs a
   representation decision (a conversion from the callee's nested union to the caller's flat one at every call boundary, both ways, or
-  one copy of the function per member set); the tables exist (N12) but the conversion is emitter work: owner N13a1 (Rust) / N14a (Kotlin).
+  one copy of the function per member set); the tables exist (N12) but the conversion is emitter work: owner N13a2 (Rust; N13a1 left it, the refusal is in core and needs
+  a call-boundary conversion between the nested and the flat row, not a representation of its own) / N14a (Kotlin).
 - **A row-generic call with a row of no types cannot infer the row**: `same(r)` with `r: Outcome<Int>` (a one-arm subset) is
   `call-resolve:cannot-infer` for `E`. N8c tried binding `E` to no types: the checker then accepts it, but the one-arm subset is its
   payload at run time (`Int`) while the generic body takes the whole union (`Union2<T, E>`), and rustc and kotlinc refuse the call.
@@ -610,9 +590,6 @@ N14b (Kotlin) must build or check when they lift the refusal:
 
 - **`arm-marked:borrowed`** (transitional): a pick over a named union borrowed from a container (`for e in xs` over `List<Either<Int, Str>>`)
   is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. Owner N13b (borrowed unions).
-- **A pick over a read-only `Str` payload on Rust** (`let kept = x ?: return …` over `type Mid = A Int | ?B Str | C Bool`) emits `x.clone()` of a
-  `Union3<i32, &str, bool>` into a `Union3<i32, String, bool>`: rustc refuses, Kotlin runs (`run/named_unions/marked_arms.sv#a_kept_str_arm_survives_the_pick`
-  is Kotlin-only). Owner N13a1 (owned and read-only forms), with 0cp.
 - **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
   marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
   is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).

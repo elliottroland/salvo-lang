@@ -166,6 +166,7 @@ fn mentions(t: &Ty, generics: &HashSet<String>, out: &mut HashSet<String>) {
                 mentions(a, generics, out);
             }
         }
+        Ty::Inst { view, .. } => mentions(view, generics, out),
         Ty::Union(args) | Ty::Tuple(args) => {
             for a in args {
                 mentions(a, generics, out);

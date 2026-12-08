@@ -63,7 +63,7 @@ fn wide_mut(u: MAbc) -> None {
 fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
-    //~ emits: crate::show((&u).as_ref())
+    //~ emits: crate::show(&u)
     //~ emits: crate::grow((&mut m).as_mut());
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
@@ -98,7 +98,7 @@ fn pass(v: AnyABC.A | B) -> Int {
 fn main() [use] {
     use StdConsole()
     // From an owned local: borrowed where it stands.
-    //~ emits: crate::show3((&w).as_ref())
+    //~ emits: crate::show3(&w)
     let w: AnyABC.A | B = B { s: "w" }
     println("${show3(w ::)}")
 }

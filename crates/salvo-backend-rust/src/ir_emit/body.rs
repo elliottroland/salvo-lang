@@ -425,6 +425,7 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
         Ty::Named { .. } => t.map_args(|a| if is_proj(a) && !is_copy_ty(a) { Ty::Var("_".to_string()) } else { infer_nested_borrows(a) }),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(infer_nested_borrows(base)) },
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(infer_nested_borrows).collect()),
+        inst @ Ty::Inst { .. } => inst.rebuild_set(infer_nested_borrows).unwrap_or_else(|| inst.clone()),
         Ty::Union(arms) => Ty::Union(arms.iter().map(infer_nested_borrows).collect()),
         Ty::Array(e) => Ty::Array(Box::new(infer_nested_borrows(e))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
@@ -436,6 +437,7 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
 fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
     match t {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => scope.contains(v).then(|| v.clone()),
+        Ty::Inst { view, .. } => generic_var_in(view, scope),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| generic_var_in(a, scope)),
         Ty::Qualified { base, .. } => generic_var_in(base, scope),
         Ty::Array(e) => generic_var_in(e, scope),
@@ -449,6 +451,7 @@ fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
 pub(crate) fn foreign_var(t: &Ty, scope: &HashSet<String>) -> bool {
     match t {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => !scope.contains(v),
+        Ty::Inst { view, .. } => foreign_var(view, scope),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| foreign_var(a, scope)),
         Ty::Qualified { base, .. } => foreign_var(base, scope),
         Ty::Array(e) => foreign_var(e, scope),
@@ -1014,6 +1017,7 @@ fn strip_all(t: &Ty) -> Ty {
     match t {
         Ty::Qualified { base, .. } => strip_all(base),
         Ty::Named { .. } => t.map_named(strip_all),
+        inst @ Ty::Inst { .. } => inst.rebuild_set(strip_all).unwrap_or_else(|| inst.clone()),
         Ty::Union(a) => Ty::Union(a.iter().map(strip_all).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(strip_all).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_all(e))),
@@ -1052,15 +1056,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let slot_arms = salvo_core::types::spread_union_quals(ty);
         if vt.value_arms().len() >= 2 && !vt.has_none_arm() && slot_arms.value_arms().len() == 1 && !slot_arms.has_none_arm() {
             let n = vt.value_arms().len();
-            self.s.union_sizes.insert(n);
             let code = self.borrow(value, indent);
             let arms: Vec<String> = vt
                 .value_arms()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<Ty>>()
                 .iter()
                 .enumerate()
                 .map(|(i, a)| {
                     let x = if is_proj(a) { "*__a_".to_string() } else if super::is_str(a) { "__a_.as_str()".to_string() } else { "__a_".to_string() };
-                    format!("crate::unions::Union{n}::U{}(__a_) => {x}", i + 1)
+                    format!("{}(__a_) => {x}", self.positional_arm(n, i))
                 })
                 .collect();
             return format!("(match {code} {{ {} }})", arms.join(", "));
@@ -1111,12 +1117,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let root = self.render_path(&m.prefix.root, &m.prefix.steps, false);
         let n = arms_t.len();
-        self.s.union_sizes.insert(n);
         self.s.needs_seq = true;
         let miss_code = self.block(&miss.body, Some(ty), indent);
         let x = self.fresh("l");
         let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
-        let code = format!("{{ {pre}match {} {{ Some({x}) => crate::unions::Union{n}::U{}(crate::seq::At::Ix({x})), None => {miss_code} }} }}", m.code, k + 1);
+        let arm = self.positional_arm(n, *k);
+        let code = format!("{{ {pre}match {} {{ Some({x}) => {arm}(crate::seq::At::Ix({x})), None => {miss_code} }} }}", m.code);
         Some((code, *k, root))
     }
 
@@ -2773,6 +2779,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             match t {
                 Ty::Fn { .. } => true,
                 Ty::Qualified { base, .. } => has_fn(base),
+                Ty::Inst { view, .. } => has_fn(view),
                 Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_fn),
                 Ty::Array(e) => has_fn(e),
                 Ty::Unknown | Ty::Any | Ty::Never => true,
@@ -3429,7 +3436,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             } else {
                                 "(*__v_).clone()".to_string()
                             };
-                            arms.push(format!("crate::unions::Union{n}::U{k}(__v_) => crate::unions::Union{n}::U{k}({val})", k = i + 1));
+                            let u = self.positional_arm(n, i);
+                            arms.push(format!("{u}(__v_) => {u}({val})"));
                         }
                         return format!("match {text} {{ {} }}", arms.join(", "));
                     }
@@ -3507,7 +3515,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {
-                    format!("{}({v})", self.s.union_arm_path(arms.len(), *arm))
+                    format!("{}({v})", self.arm_path(&e.ty, arms.len(), *arm))
                 } else {
                     v
                 };
@@ -3671,7 +3679,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let ok = arms.first().cloned().unwrap_or(Ty::none());
                 let n = arms.len().max(2);
-                self.s.union_sizes.insert(n);
+                let ok_arm = self.arm_path(&e.ty, n, 0);
                 let saved = self.f.kinds.clone();
                 let mut out = self.stmts(&body.stmts, indent + 1);
                 let v = match &body.value {
@@ -3680,7 +3688,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 self.f.kinds = saved;
                 self.f.tries.pop();
-                out.push_str(&format!("{}crate::unions::Union{n}::U1({v})\n", Self::pad(indent + 1)));
+                out.push_str(&format!("{}{ok_arm}({v})\n", Self::pad(indent + 1)));
                 format!("({label}: {{\n{out}{}}})", Self::pad(indent))
             }
             ExprKind::Unsupported(what) => {
@@ -3991,10 +3999,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if identity && !rebuilt && self.ty(from) == self.ty(to) && fo == to_opt && !(own && fa.iter().any(is_proj)) {
             return code.to_string();
         }
-        let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
-            let p = if arms.len() >= 2 {
-                s.s.union_sizes.insert(arms.len());
-                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
+        let pat = |s: &mut Self, u: &Ty, n: usize, i: usize, opt: bool, inner: &str| -> String {
+            let p = if n >= 2 {
+                format!("{}({inner})", s.arm_path(u, n, i))
             } else {
                 inner.to_string()
             };
@@ -4003,6 +4010,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // The payload of source arm `a`, owned if asked and the arm is a
         // borrow.
         let own_payload = |a: &Ty, inner: &str| -> String {
+            // [rs-lent] A lent arm's owned copy is its type's own.
+            if own && super::is_lent(a) {
+                return format!("crate::lent::Own::own({inner})");
+            }
             if own && !is_copy_ty(a) && is_proj(a) {
                 // [rs-str-borrow] A borrowed string's owned copy.
                 if super::is_str(a) { format!("({inner}).to_string()") } else { format!("({inner}).clone()") }
@@ -4020,7 +4031,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mut arms = Vec::new();
         for (i, a) in fa.iter().enumerate() {
-            let lhs = pat(self, &fa, i, fo, "__v_");
+            let lhs = pat(self, from, fa.len(), i, fo, "__v_");
             let lands = match &map {
                 Some(m) => m[i],
                 None => land(&ta, a),
@@ -4032,7 +4043,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some(r) => self.convert_union_inner(&payload, &r.from, &r.to, own, Some(&r.arms), Some(&r.inner)),
                         None => payload,
                     };
-                    let rhs = pat(self, &ta, j, to_opt, &payload);
+                    let rhs = pat(self, to, ta.len(), j, to_opt, &payload);
                     arms.push(format!("{lhs} => {rhs}"));
                 }
                 None => {
@@ -4055,7 +4066,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }) {
                         let payload = own_payload(a, "__v_");
                         let inner = self.convert_union(&payload, a, &inner_ty, own);
-                        let rhs = pat(self, &ta, oj, to_opt, &inner);
+                        let rhs = pat(self, to, ta.len(), oj, to_opt, &inner);
                         arms.push(format!("{lhs} => {rhs}"));
                         continue;
                     }
@@ -4075,10 +4086,50 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => land(&ta, &from.strip_quals()).or_else(|| fa.first().and_then(|a| land(&ta, a))),
             }
             .unwrap_or(0);
-            return pat(self, &ta, j, to_opt, &payload);
+            return pat(self, to, ta.len(), j, to_opt, &payload);
         }
         arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
         format!("(match {code} {{ {} }})", arms.join(", "))
+    }
+
+    /// [rs-union-enum] An owned copy, as the enum `to`, of the union `code`
+    /// holds as `from` (a union of borrows, a lent form, an optional of
+    /// fewer arms): matched by reference, each arm copied into the variant
+    /// its type lands on. `None` where an arm lands nowhere.
+    fn own_into_enum(&mut self, code: &str, from: &Ty, to: &Ty) -> Option<String> {
+        let fa: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
+        let ta: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
+        let (fo, topt) = (from.strip_quals().has_none_arm(), to.strip_quals().has_none_arm());
+        if fa.is_empty() || (fo && !topt) {
+            return None;
+        }
+        let mut arms = Vec::new();
+        for (i, a) in fa.iter().enumerate() {
+            let plain = Self::unlent(a);
+            let j = ta.iter().position(|t| salvo_core::types::same_repr(t, &plain)).or_else(|| {
+                let same: Vec<usize> = ta.iter().enumerate().filter(|(_, t)| alike(t, &plain)).map(|(j, _)| j).collect();
+                (same.len() == 1).then(|| same[0])
+            })?;
+            let payload = if super::is_lent(a) {
+                "crate::lent::Own::own(*__v_)".to_string()
+            } else if is_copy_ty(a) {
+                "*__v_".to_string()
+            } else if is_proj(a) {
+                if super::is_str(a) { "(**__v_).to_string()".to_string() } else { "(**__v_).clone()".to_string() }
+            } else {
+                "(*__v_).clone()".to_string()
+            };
+            let lhs = if fa.len() >= 2 { format!("{}(__v_)", self.arm_path(from, fa.len(), i)) } else { "__v_".to_string() };
+            let rhs = format!("{}({payload})", self.arm_path(to, ta.len(), j));
+            arms.push(if fo { format!("Some({lhs}) => Some({rhs})") } else if topt { format!("{lhs} => Some({rhs})") } else { format!("{lhs} => {rhs}") });
+        }
+        if fo {
+            arms.push("None => None".to_string());
+        }
+        if fa.len() >= 2 {
+            arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
+        }
+        Some(format!("(match &({code}) {{ {} }})", arms.join(", ")))
     }
 
     /// The plain union reshape: payloads pass through unchanged
@@ -4348,7 +4399,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let opt = st.strip_quals().has_none_arm();
         let pat = |s: &mut Self, i: usize, inner: &str| -> String {
             let p = if n >= 2 {
-                format!("{}({inner})", s.s.union_arm_path(n, i))
+                format!("{}({inner})", s.arm_path(st, n, i))
             } else {
                 inner.to_string()
             };
@@ -4459,7 +4510,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// borrowed where it stands, a borrow is copied out or reborrowed
     /// (`&mut **__v_`). `None`: `scrut` is a union of shared borrows (or
     /// `Copy` values), matched by value and its payloads moved.
-    fn borrow_rewrap(&mut self, scrut: &str, fa: &[Ty], fo: bool, ident: &Ty, to: &Ty, by_ref: Option<bool>, arms: Option<(&[Ty], &[Option<usize>])>) -> String {
+    fn borrow_rewrap(&mut self, scrut: &str, src: &Ty, fa: &[Ty], fo: bool, ident: &Ty, to: &Ty, by_ref: Option<bool>, arms: Option<(&[Ty], &[Option<usize>])>) -> String {
         let ta: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
         let ia: Vec<Ty> = salvo_core::types::spread_union_quals(ident).value_arms().into_iter().cloned().collect();
         // [rs-union-convert] The core's arm map is from the value's arms to
@@ -4478,10 +4529,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut drop = salvo_core::types::proj_names();
         drop.insert("Mut".to_string());
         let key = |t: &Ty| t.clone().remove_quals(&drop);
-        let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
+        // The source's arms are its own (an enum's variants); the target is a
+        // union of borrows, positional.
+        let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                s.s.union_sizes.insert(arms.len());
-                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
+                let path = if source { s.arm_path(src, arms.len(), i) } else { s.positional_arm(arms.len(), i) };
+                format!("{path}({inner})")
             } else {
                 inner.to_string()
             };
@@ -4521,7 +4574,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let mut arms = Vec::new();
         for (i, f) in fa.iter().enumerate() {
-            let lhs = pat(self, fa, i, fo, "__v_");
+            let lhs = pat(self, true, fa, i, fo, "__v_");
             let Some(j) = lands[i] else {
                 arms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")"));
                 continue;
@@ -4549,7 +4602,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 "__v_"
             };
-            let rhs = pat(self, &ta, j, topt, val);
+            let rhs = pat(self, false, &ta, j, topt, val);
             arms.push(format!("{lhs} => {rhs}"));
         }
         if fo {
@@ -4587,13 +4640,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if arms >= 2 && !ft.has_none_arm() && ty.strip_quals().value_arms().len() == 1 && !ty.strip_quals().has_none_arm() {
                     let i = arm_of(&ft, ty).unwrap_or(0);
                     let src = rs_local(&from.root.0);
-                    self.s.union_sizes.insert(arms);
+                    let u = self.positional_arm(arms, i);
                     if let Some(Some(root)) = p.arms.get(&i) {
                         self.f.kinds.insert(local.0.clone(), Kind::Ref);
-                        return format!("{pad}let mut {n} = match &{src} {{ crate::unions::Union{arms}::U{}(__v_) => __v_.of(&{root}), _ => unreachable!() }};\n", i + 1);
+                        return format!("{pad}let mut {n} = match &{src} {{ {u}(__v_) => __v_.of(&{root}), _ => unreachable!() }};\n");
                     }
                     self.f.kinds.insert(local.0.clone(), Kind::Ref);
-                    return format!("{pad}let mut {n} = match &{src} {{ crate::unions::Union{arms}::U{}(__v_) => __v_, _ => unreachable!() }};\n", i + 1);
+                    return format!("{pad}let mut {n} = match &{src} {{ {u}(__v_) => __v_, _ => unreachable!() }};\n");
                 }
                 self.error(messages::rs_proj_partial_unsupported("a value held as positions, narrowed to more than one arm"));
             }
@@ -4626,10 +4679,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // (`proj-handle:narrowed-union-write`).
                     let mutable = false;
                     let place = self.render_path(&h.root, &h.steps, mutable);
-                    self.s.union_sizes.insert(arms);
+                    let u = self.arm_path(from_ty, arms, i);
                     let r = if mutable { "&mut " } else { "&" };
                     self.f.kinds.insert(local.0.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
-                    return format!("{pad}let mut {n} = match {r}{place} {{ crate::unions::Union{arms}::U{}(__v_) => __v_, _ => unreachable!() }};\n", i + 1);
+                    return format!("{pad}let mut {n} = match {r}{place} {{ {u}(__v_) => __v_, _ => unreachable!() }};\n");
                 }
                 Some(b) => {
                     self.bind_handle(&local.0, b);
@@ -4645,7 +4698,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (src, _) = self.place_text(from, indent);
             let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
             let sopt = st.has_none_arm();
-            let still_union = ty.strip_quals().has_none_arm() || ty.strip_quals().value_arms().len() >= 2;
+            // [rs-union-enum] An enum that is one arm of the storage is that arm.
+            let one_enum_arm = self.s.enums.of_ty(ty).is_some() && arm_of(from_ty, ty).is_some();
+            let still_union = !one_enum_arm && (ty.strip_quals().has_none_arm() || ty.strip_quals().value_arms().len() >= 2);
             if still_union {
                 // [rs-opt-borrow] The narrow keeps a union (≥2 arms, or one
                 // arm plus `None`). A bare alias is right only when nothing
@@ -4677,9 +4732,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let any_mut = sarms.iter().any(is_mut_borrow);
                     let code = if any_mut {
                         let r = if mutable { "&mut " } else { "&" };
-                        self.borrow_rewrap(&format!("{r}{src}"), &sarms, sopt, ty, &to, Some(mutable), None)
+                        self.borrow_rewrap(&format!("{r}{src}"), st, &sarms, sopt, ty, &to, Some(mutable), None)
                     } else {
-                        self.borrow_rewrap(&src, &sarms, sopt, ty, &to, None, None)
+                        self.borrow_rewrap(&src, st, &sarms, sopt, ty, &to, None, None)
                     };
                     let k = if is_mut_borrow_union(&to) { Kind::RefMut } else { Kind::Owned };
                     self.f.lent_narrows.insert(local.0.clone());
@@ -4718,8 +4773,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let take = if lm { format!(".as_mut().map(|__m_| <{var} as crate::lent::LentMut>::reborrow(__m_))") } else { String::new() };
                         return format!("{pad}let mut {n} = {src}{take}.unwrap();\n");
                     }
-                    self.s.union_sizes.insert(sarms.len());
-                    let mut p = format!("crate::unions::Union{}::U{}(__v_)", sarms.len(), i + 1);
+                    let mut p = format!("{}(__v_)", self.positional_arm(sarms.len(), i));
                     if sopt {
                         p = format!("Some({p})");
                     }
@@ -4739,8 +4793,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let take = if mutable { ".as_deref_mut()" } else { "" };
                     return format!("{pad}let mut {n} = {src}{take}.unwrap();\n");
                 }
-                self.s.union_sizes.insert(sarms.len());
-                let mut p = format!("crate::unions::Union{}::U{}(__v_)", sarms.len(), i + 1);
+                let mut p = format!("{}(__v_)", self.positional_arm(sarms.len(), i));
                 if sopt {
                     p = format!("Some({p})");
                 }
@@ -4803,7 +4856,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let to = super::borrowed_arms(ty, mutable);
                 let r = if mutable { "&mut " } else { "&" };
-                let code = self.borrow_rewrap(&format!("{r}{src}"), &from_arms, opt, ty, &to, Some(mutable), None);
+                let code = self.borrow_rewrap(&format!("{r}{src}"), from_ty, &from_arms, opt, ty, &to, Some(mutable), None);
                 let k = if mutable { Kind::RefMut } else { Kind::Owned };
                 self.f.lent_narrows.insert(local.0.clone());
                 self.f.tys.insert(local.0.clone(), to);
@@ -4821,13 +4874,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if !moving && self.uncloneable(from_ty) {
                 let to_arms: Vec<Ty> = ty.strip_quals().value_arms().into_iter().cloned().collect();
                 if to_arms.len() >= 2 && !to_arms.iter().any(|a| self.uncloneable(a)) {
-                    self.s.union_sizes.insert(to_arms.len());
                     let mut ms: Vec<String> = Vec::new();
                     for (k, a) in from_arms.iter().enumerate() {
-                        let inner = format!("crate::unions::Union{nn}::U{}(__v_)", k + 1);
+                        let inner = format!("{}(__v_)", self.arm_path(from_ty, nn, k));
                         let lhs = if opt { format!("Some({inner})") } else { inner };
                         match to_arms.iter().position(|b| alike(b, a)) {
-                            Some(j) => ms.push(format!("{lhs} => crate::unions::Union{}::U{}(__v_.clone())", to_arms.len(), j + 1)),
+                            Some(j) => ms.push(format!("{lhs} => {}(__v_.clone())", self.arm_path(ty, to_arms.len(), j))),
                             None => ms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")")),
                         }
                     }
@@ -4853,14 +4905,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let r = if from.steps.is_empty() && matches!(root_kind, Kind::Ref | Kind::RefMut) { format!("&*{src}") } else { format!("&{src}") };
             return format!("{pad}let mut {n} = {r};\n");
         }
-        let pat = |i: usize, inner: &str| -> String {
-            let p = format!("crate::unions::Union{nn}::U{}({inner})", i + 1);
+        let i = arm.unwrap_or(0);
+        let arm_at = if nn >= 2 { self.arm_path(from_ty, nn, i) } else { String::new() };
+        let pat = |_: usize, inner: &str| -> String {
+            let p = format!("{arm_at}({inner})");
             if opt { format!("Some({p})") } else { p }
         };
-        if nn >= 2 {
-            self.s.union_sizes.insert(nn);
-        }
-        let i = arm.unwrap_or(0);
         let copy_or_ref = is_copy_ty(ty) || is_proj(ty);
         let owned_root = root_kind == Kind::Owned && !self.through_ref(from);
         let moves = !copy_or_ref && owned_root && self.f.consumed.contains(&local.0);
@@ -5748,6 +5798,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // A call answering a lent result of the slot's type is that already.
         // A plain `&T` over a variable (a rooted or bundled one) or a union
         // kept whole takes no lent form.
+        // [rs-union-enum] A kept enum takes a borrow of an enum: a value held
+        // otherwise (a union of borrows, a lent form, another union's arms)
+        // is copied into one, owned, and that is lent.
+        if p.mode == PassMode::Lent && !p.variadic {
+            let slot = super::decls::subst_ty(&p.ty, &self.f.call_subst);
+            if let Some((key, _, _)) = self.s.enums.of_ty(&slot) {
+                // A borrow of a value as the slot's union is the value itself, re-wrapped.
+                let a = match &a.kind {
+                    ExprKind::BorrowAs { value, .. } => value.as_ref(),
+                    _ => a,
+                };
+                let st = self.storage_ty(a);
+                let same = self.s.enums.of_ty(&st).is_some_and(|(k, _, _)| k == key) && st.strip_quals().has_none_arm() == slot.strip_quals().has_none_arm();
+                if !same && !st.is_unknown() && (st.strip_quals().is_union_like() || st.strip_quals().has_none_arm() || super::is_borrowed_union(&st)) {
+                    let v = self.value(a, indent);
+                    if let Some(conv) = self.own_into_enum(&v, &st, &slot) {
+                        return format!("&{conv}");
+                    }
+                }
+            }
+        }
         let kept_plain = p.mode == PassMode::Lent && !super::has_type_var(&p.ty) && !matches!(salvo_core::types::spread_union_quals(&p.ty), Ty::Union(_));
         if p.mode != PassMode::LentMut && (kept_plain || super::is_lent(&p.ty) || super::is_borrowed_union(&p.ty)) {
             let slot = super::decls::subst_ty(&Self::unlent(&p.ty), &self.f.call_subst);
@@ -5950,7 +6021,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let all_borrowed = super::is_borrowed_union(&st) && st.value_arms().into_iter().all(|x| is_proj(x) || is_copy_ty(x));
                 if all_borrowed && !is_mut_borrow_union(&st) && !mutable {
                     let v = if bare(value).is_some() { self.raw(value, indent) } else { self.value(value, indent) };
-                    return self.borrow_rewrap(&v, &src_arms, fo, &a.ty, slot, None, Some((&own_arms, arms)));
+                    return self.borrow_rewrap(&v, &st, &src_arms, fo, &a.ty, slot, None, Some((&own_arms, arms)));
                 }
                 let stored = bare(value).and_then(|r| self.f.tys.get(&r.0)).is_some_and(super::is_borrowed_union);
                 let r = if stored {
@@ -5961,7 +6032,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     self.borrow(value, indent)
                 };
-                return self.borrow_rewrap(&r, &src_arms, fo, &a.ty, slot, Some(mutable), Some((&own_arms, arms)));
+                return self.borrow_rewrap(&r, &st, &src_arms, fo, &a.ty, slot, Some(mutable), Some((&own_arms, arms)));
             }
             ExprKind::Present { value } if slot.has_none_arm() => {
                 let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
@@ -5987,8 +6058,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 if let Some(j) = found {
                     let v = if sa.get(j).is_some_and(super::is_lent) { self.lend_to_var(value, &sa[j], indent) } else { self.lend_one(value, mutable, indent) };
-                    self.s.union_sizes.insert(sa.len());
-                    let c = format!("crate::unions::Union{}::U{}({v})", sa.len(), j + 1);
+                    let c = format!("{}({v})", self.positional_arm(sa.len(), j));
                     return if slot.has_none_arm() { format!("Some({c})") } else { c };
                 }
             }
@@ -6109,8 +6179,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let val = if is_copy_ty(f) || super::is_lent(&fa[i]) { "__v_" } else if mutable { "&mut *__v_" } else { "&*__v_" };
             let wrap = |arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
                 let p = if arms.len() >= 2 {
-                    s.s.union_sizes.insert(arms.len());
-                    format!("crate::unions::Union{}::U{}({inner})", arms.len(), k + 1)
+                    format!("{}({inner})", s.positional_arm(arms.len(), k))
                 } else {
                     inner.to_string()
                 };
@@ -6173,7 +6242,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let owned_base;
         let from = match from {
             Ty::Qualified { quals, base }
-                if matches!(**base, Ty::Union(_)) && quals.iter().any(|q| q.name == "proj") && !quals.iter().any(|q| q.name == "ref") =>
+                if matches!(**base, Ty::Union(_) | Ty::Inst { .. }) && quals.iter().any(|q| q.name == "proj") && !quals.iter().any(|q| q.name == "ref") =>
             {
                 let rest: Vec<_> = quals.iter().filter(|q| q.name != "proj").cloned().collect();
                 owned_base = (**base).clone().qualify(rest);
@@ -6189,10 +6258,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.error(messages::rs_opt_borrow_cannot_lend(&from, &to));
             return "panic!()".to_string();
         };
-        let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
+        // The source is the owned union (an enum's variants), the target its
+        // lent form, positional.
+        let from_ty = from.clone();
+        let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                s.s.union_sizes.insert(arms.len());
-                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
+                let path = if source { s.arm_path(&from_ty, arms.len(), i) } else { s.positional_arm(arms.len(), i) };
+                format!("{path}({inner})")
             } else {
                 inner.to_string()
             };
@@ -6253,8 +6325,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 "__v_"
             };
-            let lhs = pat(self, &fa, i, fo, "__v_");
-            let rhs = pat(self, &ta, j, topt, val);
+            let lhs = pat(self, true, &fa, i, fo, "__v_");
+            let rhs = pat(self, false, &ta, j, topt, val);
             out.push(format!("{lhs} => {rhs}"));
         }
         if fo {
@@ -7284,9 +7356,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = da.len();
         let mut arms = Vec::new();
         for (i, (d, a)) in da.iter().zip(&ia).enumerate() {
-            let p = format!("crate::unions::Union{n}::U{}(__v_)", i + 1);
+            let p = format!("{}(__v_)", self.arm_path(decl, n, i));
             let v = if flat(d, a) { "*__v_" } else if strv(d, a) { "String::as_str(__v_)" } else if is_proj(d) && !is_proj(a) { if is_copy_ty(a) { "*__v_" } else { "__v_.clone()" } } else { "__v_" };
-            let r = format!("crate::unions::Union{n}::U{}({v})", i + 1);
+            let r = format!("{}({v})", self.arm_path(inst, n, i));
             if opt {
                 arms.push(format!("Some({p}) => Some({r})"));
             } else {
@@ -7306,7 +7378,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
             let msg = arms.get(1).cloned().unwrap_or(Ty::Unknown);
             let conv = self.into_union(m, mt, &msg);
-            return format!("break {label} crate::unions::Union{}::U2({conv})", arms.len().max(2));
+            let err = self.arm_path(&outcome, arms.len().max(2), 1);
+            return format!("break {label} {err}({conv})");
         }
         match self.f.throws.clone() {
             Some(t) => {
@@ -7331,10 +7404,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.rewrap(code, from, to);
         }
         match ta.iter().position(|a| alike(a, from)) {
-            Some(i) => {
-                self.s.union_sizes.insert(ta.len());
-                format!("crate::unions::Union{}::U{}({code})", ta.len(), i + 1)
-            }
+            Some(i) => format!("{}({code})", self.arm_path(to, ta.len(), i)),
             None => code.to_string(),
         }
     }
@@ -8619,19 +8689,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
-                    let p = format!("crate::unions::Union{}::U{}(__v_)", arms.len(), i + 1);
+                    let p = format!("{}(__v_)", self.positional_arm(arms.len(), i));
                     let lent_val;
                     let val = if super::is_lent(a) {
                         lent_val = self.own_lent("*__v_", a, "", true);
                         lent_val.as_str()
                     } else if super::is_str(a) { "__v_.to_string()" } else if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
                     let r = if !collapsed {
-                        format!("crate::unions::Union{}::U{}({val})", arms.len(), i + 1)
+                        format!("{}({val})", self.arm_path(&e.ty, arms.len(), i))
                     } else if res.len() < 2 {
                         val.to_string()
                     } else {
                         match res.iter().position(|r| alike(r, a)) {
-                            Some(j) => format!("crate::unions::Union{}::U{}({val})", res.len(), j + 1),
+                            Some(j) => format!("{}({val})", self.arm_path(&e.ty, res.len(), j)),
                             None => {
                                 self.error(messages::rs_ir_unsupported_node(&"a copy into a union whose arms do not match the copied value's"));
                                 val.to_string()
@@ -8885,6 +8955,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
 /// [rs-iter-place] The type with every writable `ref` read-only.
 fn demote_refs(t: &Ty) -> Ty {
     match t {
+        inst @ Ty::Inst { .. } => inst.rebuild_set(demote_refs).unwrap_or_else(|| inst.clone()),
         Ty::Union(arms) => Ty::Union(arms.iter().map(demote_refs).collect()),
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals
@@ -8902,6 +8973,7 @@ fn demote_refs(t: &Ty) -> Ty {
 /// [rs-iter-place] Whether a type is a writable `ref`, or a union with one.
 fn ref_mut_arm(t: &Ty) -> bool {
     match t {
+        Ty::Inst { view, .. } => ref_mut_arm(view),
         Ty::Union(arms) => arms.iter().any(ref_mut_arm),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
         _ => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
@@ -8912,6 +8984,7 @@ fn ref_mut_arm(t: &Ty) -> bool {
 fn holds_position(t: &Ty) -> bool {
     match t {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || holds_position(base),
+        Ty::Inst { view, .. } => holds_position(view),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_position),
         Ty::Array(e) => holds_position(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,

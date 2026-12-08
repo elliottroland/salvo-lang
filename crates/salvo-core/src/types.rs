@@ -1612,6 +1612,13 @@ impl Ty {
         if self.is_set() {
             return self.clone();
         }
+        // [ir-union-instance] An optional instance without its `None` is the instance.
+        if let Ty::Inst { key, args, view } = self {
+            return match view.union_arms() {
+                Some(arms) if arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 => Ty::inst(key.clone(), args.clone(), Ty::Union(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
+                _ => view.without_none(),
+            };
+        }
         match self.union_view() {
             Ty::Union(arms) => {
                 Ty::union_of(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())
@@ -2393,20 +2400,28 @@ pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
 /// [ir-union-instance] `t` with every [`Ty::Inst`] replaced by its positional
 /// view, at any depth.
 pub fn expand_instances(t: &Ty) -> Ty {
-    let rec = expand_instances;
+    expand_instances_where(t, &|_| true)
+}
+
+/// [ir-union-instance] `t` with each [`Ty::Inst`] that `expand` answers true
+/// for replaced by its positional view, at any depth; the others kept, their
+/// arguments and views expanded the same way.
+pub fn expand_instances_where(t: &Ty, expand: &dyn Fn(&Ty) -> bool) -> Ty {
+    let rec = |x: &Ty| expand_instances_where(x, expand);
     match t {
-        Ty::Inst { view, .. } => rec(view),
-        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(rec).collect() },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Inst { view, .. } if expand(t) => rec(view),
+        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(&rec).collect(), view: Box::new(rec(view)) },
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(&rec).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(&rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(&rec).collect()),
         Ty::Array(x) => Ty::Array(Box::new(rec(x))),
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.iter().map(|q| q.map_tys(rec)).collect(), base: Box::new(rec(base)) },
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
-            params: params.iter().map(rec).collect(),
+            params: params.iter().map(&rec).collect(),
             ret: Box::new(rec(ret)),
             contract: contract.clone(),
-            effects: effects.iter().map(rec).collect(),
+            effects: effects.iter().map(&rec).collect(),
         },
         other => other.clone(),
     }

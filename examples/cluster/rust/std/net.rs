@@ -767,6 +767,47 @@ impl crate::wire::__Wire_ for Intro {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Handshake {
+    Hello(crate::std_net::Hello),
+    Ack(crate::std_net::Ack),
+    Leaving(crate::std_net::Leaving),
+    Intro(crate::std_net::Intro),
+}
+crate::lent::lent_by_clone!([] Handshake);
+
+impl crate::wire::__Wire_ for Handshake {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Handshake::Hello(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Handshake::Ack(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Handshake::Leaving(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Handshake::Intro(v) => {
+                out.push(3);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Handshake::Hello(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Handshake::Ack(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(Handshake::Leaving(crate::wire::__Wire_::__dec_(r)?)),
+            3 => Some(Handshake::Intro(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
+
 pub fn send_control(to: &crate::std_net::NodeId, channel: &str, mut payload: crate::std_core_bytes::Bytes) {
     crate::std_runtime_routing::send_control(to.value, (channel).to_string(), payload);
 }
@@ -784,7 +825,7 @@ pub fn peer_protocol(node: &crate::std_net::NodeId, protocol: &str) -> Option<St
 }
 
 pub fn hello_frame(transport_: &crate::std_net::Transport, group: &str) -> crate::std_core_bytes::Bytes {
-    let mut hello: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U1(crate::std_net::Hello { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
+    let mut hello: crate::std_net::Handshake = crate::std_net::Handshake::Hello(crate::std_net::Hello { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
     return crate::std_runtime_routing::control_frame(String::from(""), crate::wire::salvo_encode(&hello));
 }
 
@@ -842,33 +883,33 @@ impl crate::wire::__Wire_ for PeerIntro {
     }
 }
 
-pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: crate::std_net::NodeId, mut data: crate::std_core_bytes::Bytes) -> Option<crate::unions::Union3<crate::std_net::PeerHello, crate::std_net::PeerGone, crate::std_net::PeerIntro>> {
-    let mut msg: Option<crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro>> = crate::wire::salvo_decode::<crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro>>(&data);
-    return if matches!(msg, Some(crate::unions::Union4::U1(_))) {
-        let mut msg__1_ = match &msg { Some(crate::unions::Union4::U1(__v_)) => __v_, _ => unreachable!() };
+pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: crate::std_net::NodeId, mut data: crate::std_core_bytes::Bytes) -> Option<crate::std_net::HandshakeReply> {
+    let mut msg: Option<crate::std_net::Handshake> = crate::wire::salvo_decode::<crate::std_net::Handshake>(&data);
+    return if matches!(msg, Some(crate::std_net::Handshake::Hello(_))) {
+        let mut msg__1_ = match &msg { Some(crate::std_net::Handshake::Hello(__v_)) => __v_, _ => unreachable!() };
         if !((&msg__1_.group[..] == &group[..])) {
             return None;
         };
         crate::std_net::add_route(&(from).clone(), &(msg__1_.at).clone());
         crate::std_net::set_peer_protocols(&(from).clone(), &(msg__1_.protocols).clone());
-        let mut ack: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U2(crate::std_net::Ack { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
+        let mut ack: crate::std_net::Handshake = crate::std_net::Handshake::Ack(crate::std_net::Ack { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
         crate::std_net::send_control(&(from).clone(), &String::from(""), crate::wire::salvo_encode(&ack));
-        return Some(crate::unions::Union3::U1(crate::std_net::PeerHello { node: from, at: (msg__1_.at).clone() }));
-    } else if matches!(msg, Some(crate::unions::Union4::U2(_))) {
-        let mut msg__2_ = match &msg { Some(crate::unions::Union4::U2(__v_)) => __v_, _ => unreachable!() };
+        return Some(crate::std_net::HandshakeReply::PeerHello(crate::std_net::PeerHello { node: from, at: (msg__1_.at).clone() }));
+    } else if matches!(msg, Some(crate::std_net::Handshake::Ack(_))) {
+        let mut msg__2_ = match &msg { Some(crate::std_net::Handshake::Ack(__v_)) => __v_, _ => unreachable!() };
         if !((&msg__2_.group[..] == &group[..])) {
             return None;
         };
         crate::std_net::add_route(&(from).clone(), &(msg__2_.at).clone());
         crate::std_net::set_peer_protocols(&(from).clone(), &(msg__2_.protocols).clone());
-        return Some(crate::unions::Union3::U1(crate::std_net::PeerHello { node: from, at: (msg__2_.at).clone() }));
-    } else if matches!(msg, Some(crate::unions::Union4::U3(_))) {
-        let mut msg__3_ = match &msg { Some(crate::unions::Union4::U3(__v_)) => __v_, _ => unreachable!() };
+        return Some(crate::std_net::HandshakeReply::PeerHello(crate::std_net::PeerHello { node: from, at: (msg__2_.at).clone() }));
+    } else if matches!(msg, Some(crate::std_net::Handshake::Leaving(_))) {
+        let mut msg__3_ = match &msg { Some(crate::std_net::Handshake::Leaving(__v_)) => __v_, _ => unreachable!() };
         crate::std_net::node_left(&(from).clone());
-        return Some(crate::unions::Union3::U2(crate::std_net::PeerGone { node: from }));
-    } else if matches!(msg, Some(crate::unions::Union4::U4(_))) {
-        let mut msg__4_ = match &msg { Some(crate::unions::Union4::U4(__v_)) => __v_, _ => unreachable!() };
-        return Some(crate::unions::Union3::U3(crate::std_net::PeerIntro { peers: (msg__4_.peers).clone() }));
+        return Some(crate::std_net::HandshakeReply::PeerGone(crate::std_net::PeerGone { node: from }));
+    } else if matches!(msg, Some(crate::std_net::Handshake::Intro(_))) {
+        let mut msg__4_ = match &msg { Some(crate::std_net::Handshake::Intro(__v_)) => __v_, _ => unreachable!() };
+        return Some(crate::std_net::HandshakeReply::PeerIntro(crate::std_net::PeerIntro { peers: (msg__4_.peers).clone() }));
     } else if msg.is_none() {
         return None;
     } else {
@@ -877,7 +918,7 @@ pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: 
 }
 
 pub fn introduce(node: &crate::std_net::NodeId, peers: &Vec<crate::std_net::NodeEndpoint>) {
-    let mut intro: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U4(crate::std_net::Intro { peers: (peers).clone() });
+    let mut intro: crate::std_net::Handshake = crate::std_net::Handshake::Intro(crate::std_net::Intro { peers: (peers).clone() });
     crate::std_net::send_control(&(node).clone(), &String::from(""), crate::wire::salvo_encode(&intro));
 }
 
@@ -888,7 +929,7 @@ pub fn leave_group(known: &crate::std_core_map::Map<crate::std_net::NodeId, crat
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut id: crate::std_net::NodeId = __emitted__3_;
-            let mut leaving: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U3(crate::std_net::Leaving {});
+            let mut leaving: crate::std_net::Handshake = crate::std_net::Handshake::Leaving(crate::std_net::Leaving {});
             crate::std_net::send_control(&(id).clone(), &String::from(""), crate::wire::salvo_encode(&leaving));
         } else {
             break;
@@ -932,9 +973,9 @@ impl StaticNodeGroup {
         }
     }
     fn control(&mut self, from: crate::std_net::NodeId, data: crate::std_core_bytes::Bytes) {
-        let mut event: Option<crate::unions::Union3<crate::std_net::PeerHello, crate::std_net::PeerGone, crate::std_net::PeerIntro>> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
-        if matches!(event, Some(crate::unions::Union3::U1(_))) {
-            let mut event__1_ = match &event { Some(crate::unions::Union3::U1(__v_)) => __v_, _ => unreachable!() };
+        let mut event: Option<crate::std_net::HandshakeReply> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
+        if matches!(event, Some(crate::std_net::HandshakeReply::PeerHello(_))) {
+            let mut event__1_ = match &event { Some(crate::std_net::HandshakeReply::PeerHello(__v_)) => __v_, _ => unreachable!() };
             if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event__1_.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) {
                 return;
             };
@@ -943,8 +984,8 @@ impl StaticNodeGroup {
             for mut w in self.watchers.iter().copied() {
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
-        } else if matches!(event, Some(crate::unions::Union3::U2(_))) {
-            let mut event__2_ = match &event { Some(crate::unions::Union3::U2(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerGone(_))) {
+            let mut event__2_ = match &event { Some(crate::std_net::HandshakeReply::PeerGone(__v_)) => __v_, _ => unreachable!() };
             let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event__2_.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
             if n.is_none() {
                 return;
@@ -953,8 +994,8 @@ impl StaticNodeGroup {
                 let mut n__3_ = n.as_ref().unwrap();
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Left((n__3_).clone(), String::from("left")), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
-        } else if matches!(event, Some(crate::unions::Union3::U3(_))) {
-            let mut event__4_ = match &event { Some(crate::unions::Union3::U3(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerIntro(_))) {
+            let mut event__4_ = match &event { Some(crate::std_net::HandshakeReply::PeerIntro(__v_)) => __v_, _ => unreachable!() };
         } else if event.is_none() {
         } else {
             panic!("salvo: unhandled union arm at std.net:888:9");
@@ -1099,9 +1140,9 @@ impl GossipNodeGroup {
         }
     }
     fn control(&mut self, from: crate::std_net::NodeId, data: crate::std_core_bytes::Bytes) {
-        let mut event: Option<crate::unions::Union3<crate::std_net::PeerHello, crate::std_net::PeerGone, crate::std_net::PeerIntro>> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
-        if matches!(event, Some(crate::unions::Union3::U1(_))) {
-            let mut event__1_ = match &event { Some(crate::unions::Union3::U1(__v_)) => __v_, _ => unreachable!() };
+        let mut event: Option<crate::std_net::HandshakeReply> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
+        if matches!(event, Some(crate::std_net::HandshakeReply::PeerHello(_))) {
+            let mut event__1_ = match &event { Some(crate::std_net::HandshakeReply::PeerHello(__v_)) => __v_, _ => unreachable!() };
             if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event__1_.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) {
                 return;
             };
@@ -1129,8 +1170,8 @@ impl GossipNodeGroup {
             for mut w in self.watchers.iter().copied() {
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
-        } else if matches!(event, Some(crate::unions::Union3::U2(_))) {
-            let mut event__6_ = match &event { Some(crate::unions::Union3::U2(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerGone(_))) {
+            let mut event__6_ = match &event { Some(crate::std_net::HandshakeReply::PeerGone(__v_)) => __v_, _ => unreachable!() };
             let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event__6_.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
             if n.is_none() {
                 return;
@@ -1139,8 +1180,8 @@ impl GossipNodeGroup {
                 let mut n__7_ = n.as_ref().unwrap();
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Left((n__7_).clone(), String::from("left")), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
-        } else if matches!(event, Some(crate::unions::Union3::U3(_))) {
-            let mut event__8_ = match &event { Some(crate::unions::Union3::U3(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerIntro(_))) {
+            let mut event__8_ = match &event { Some(crate::std_net::HandshakeReply::PeerIntro(__v_)) => __v_, _ => unreachable!() };
             for mut e in event__8_.peers.iter() {
                 crate::std_net::dial(&self.__dep0_, &mut self.dialed, &self.name, (e).clone());
             }
@@ -2152,6 +2193,41 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
 
 pub fn cut_key(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> String {
     return format!("{}>{}", crate::std_net::to_str__NodeEndpoint_(a), crate::std_net::to_str__NodeEndpoint_(b));
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum HandshakeReply {
+    PeerHello(crate::std_net::PeerHello),
+    PeerGone(crate::std_net::PeerGone),
+    PeerIntro(crate::std_net::PeerIntro),
+}
+crate::lent::lent_by_clone!([] HandshakeReply);
+
+impl crate::wire::__Wire_ for HandshakeReply {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            HandshakeReply::PeerHello(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            HandshakeReply::PeerGone(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            HandshakeReply::PeerIntro(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(HandshakeReply::PeerHello(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(HandshakeReply::PeerGone(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(HandshakeReply::PeerIntro(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

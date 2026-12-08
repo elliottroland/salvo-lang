@@ -147,6 +147,7 @@ impl<'p> Shared<'p> {
             },
             // A claim's binders (`Sorted<T>(?cmp)`) are not held.
             Ty::Qualified { base, .. } => self.holds_fn(base, what, seen),
+            Ty::Inst { view, .. } => self.holds_fn(view, what, seen),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.holds_fn(x, what, seen)),
             Ty::Array(e) => self.holds_fn(e, what, seen),
             Ty::Named { name, args, .. } => {
@@ -224,6 +225,7 @@ impl<'p> Shared<'p> {
                 let Some(d) = self.struct_decl(name) else { return false };
                 d.fields.iter().any(|f| !sig::field_root_slots(d, f).is_empty() || self.holds_projection_in(&f.ty, &HashSet::new(), seen))
             }
+            Ty::Inst { view, .. } => self.holds_projection_in(view, own_proj, seen),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.holds_projection_in(a, own_proj, seen)),
             Ty::Array(e) => self.holds_projection_in(e, own_proj, seen),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
@@ -244,6 +246,7 @@ fn mentions(t: &Ty, v: &str) -> bool {
         Ty::Var(n) | Ty::RootedVar { name: n, .. } => n == v,
         Ty::Named { name, args, .. } => (name == v && args.is_empty()) || args.iter().any(|a| mentions(a, v)),
         Ty::Qualified { quals, base } => mentions(base, v) || quals.iter().any(|q| q.args.iter().any(|a| mentions(a, v))),
+        Ty::Inst { view, .. } => mentions(view, v),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| mentions(x, v)),
         Ty::Array(e) => mentions(e, v),
         _ => false,
@@ -383,6 +386,7 @@ pub(crate) fn bare_plain(t: &Ty, v: &str) -> bool {
 fn writes_var(t: &Ty, v: &str) -> bool {
     match t {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && super::rooted::is_bare_var(base, v)) || writes_var(base, v),
+        Ty::Inst { view, .. } => writes_var(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
         Ty::Array(e) => writes_var(e, v),
         Ty::Fn { params, .. } => params.iter().any(|p| writes_var(p, v)),
@@ -395,6 +399,7 @@ fn holds_fn_over(t: &Ty, v: &str) -> bool {
     match t {
         Ty::Fn { .. } => super::rooted::mentions(t, v),
         Ty::Qualified { base, .. } => holds_fn_over(base, v),
+        Ty::Inst { view, .. } => holds_fn_over(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| holds_fn_over(a, v)),
         Ty::Array(e) => holds_fn_over(e, v),
         _ => false,
@@ -407,6 +412,7 @@ fn writable_args(t: &Ty) -> bool {
     fn has_mut(t: &Ty) -> bool {
         match t {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || has_mut(base),
+            Ty::Inst { view, .. } => has_mut(view),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_mut),
             Ty::Array(e) => has_mut(e),
             _ => false,
@@ -419,6 +425,7 @@ fn writable_args(t: &Ty) -> bool {
 pub(crate) fn holds_mut_proj(t: &Ty) -> bool {
     match t {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && quals.iter().any(|q| q.name == "Mut")) || holds_mut_proj(base),
+        Ty::Inst { view, .. } => holds_mut_proj(view),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_mut_proj),
         Ty::Array(e) => holds_mut_proj(e),
         _ => false,
@@ -467,6 +474,7 @@ fn collect_link_roots(t: &Ty, out: &mut Vec<String>) {
                 }
             }
         }
+        Ty::Inst { view, .. } => collect_link_roots(view, out),
         Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| collect_link_roots(a, out)),
         Ty::Array(e) => collect_link_roots(e, out),
         _ => {}

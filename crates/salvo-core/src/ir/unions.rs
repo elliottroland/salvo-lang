@@ -34,7 +34,8 @@ pub struct IrUnion {
     pub args: Vec<Ty>,
     pub arms: Vec<IrArm>,
     /// The declaration's type parameters, and each arm's payload over them
-    /// (erased): what a backend that declares one type per union needs.
+    /// (erased, in arm order, e.g. `T`, `E` for `Result`): what a backend that
+    /// declares one generic type per union needs.
     pub params: Vec<String>,
     pub decl_payloads: Vec<Ty>,
     /// An arm's payload names the union itself.
@@ -175,12 +176,13 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
         return view;
     }
     match ty {
-        // An optional named union keeps its payload's instance over the
-        // flat view (`Shape?` is `Circle Int | Sq Int | None`), for a backend
-        // that renders it as the union's type made nullable.
-        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match ceiling.args.first().map(|a| quiet(|| super::build::erased::erase(a))) {
-            Some(Ty::Inst { key, args, view: inner })
-                if !key.is_empty() && view.value_arms().len() == inner.value_arms().len() && view.has_none_arm() && !inner.has_none_arm() =>
+        // An optional named union (`Number?`) names its payload's instance: its view is that
+        // instance's arms and `None`. The payload is erased where the optional is, not quietly:
+        // the optional's flat view never names the payload union, so this records its instance,
+        // under the optional's own lent state and parent.
+        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match (ty.option_payload().map(super::build::erased::erase), view.union_arms()) {
+            (Some(Ty::Inst { key, args, view: inner }), Some(arms))
+                if !inner.has_none_arm() && arms.iter().any(Ty::is_none_ty) && inner.union_arms().is_some_and(|i| i.iter().eq(arms.iter().filter(|a| !a.is_none_ty()))) =>
             {
                 Ty::inst(key, args, view)
             }
@@ -198,14 +200,15 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
     }
 }
 
-/// [ir-union-instance] The IR type `ty | None` for an IR type `ty`: flat, as
-/// every optional is, and still naming `ty`'s instance when `ty` is a named
-/// union (as `instance` does for a written `Shape?`).
+/// [ir-union-instance] The optional of the IR type `ty`: an instance stays
+/// that instance, its view gaining the `None` arm (as `instance` writes an
+/// optional named union); any other type is the flat optional.
 pub fn optional_of(ty: &Ty) -> Ty {
     match ty {
-        // The view is what the optional of the positional union is, so a
-        // backend that expands instances sees what it saw before.
-        Ty::Inst { key, args, view } if !key.is_empty() && !ty.has_none_arm() => Ty::inst(key.clone(), args.clone(), Ty::union_of(vec![(**view).clone(), Ty::none()])),
+        Ty::Inst { key, args, view } if !view.has_none_arm() && view.union_arms().is_some() => {
+            let arms = view.union_arms().unwrap_or_default().iter().cloned().chain(std::iter::once(Ty::none())).collect();
+            Ty::inst(key.clone(), args.clone(), Ty::Union(arms))
+        }
         _ => Ty::union_of(vec![ty.clone(), Ty::none()]),
     }
 }
@@ -290,7 +293,7 @@ fn note_named(ceiling: &Ceiling) {
         .collect();
     let params = ceiling.info.params.clone();
     let vars: Vec<Ty> = params.iter().map(|p| Ty::Var(p.clone())).collect();
-    let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect();
+    let decl_payloads: Vec<Ty> = quiet(|| (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect());
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
     let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
     let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));

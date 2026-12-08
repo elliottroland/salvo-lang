@@ -5,7 +5,7 @@
 //--- two_tags_over_one_type_are_two_arms
 type Verdict<T> = Good T | Bad T
 
-//~ emits: pub fn show(r: &crate::unions::Union2<i32, i32>) -> String
+//~ emits: pub fn show(r: &crate::Verdict<i32>) -> String
 fn show(r: Good Int | Bad Int) -> Str {
     return when r {
         is Good { "good" }
@@ -21,7 +21,7 @@ fn main() -> None {
 type Verdict<T> = Good T | Bad T
 type Nested = Good (Bad Int) | Bad (Good Int)
 
-//~ emits: pub fn which(r: &crate::unions::Union2<i32, i32>) -> String
+//~ emits: pub fn which(r: &crate::main::Nested) -> String
 fn which(r: Nested) -> Str {
     return when r {
         is Good { "good" }
@@ -33,13 +33,13 @@ fn which(r: Nested) -> Str {
 type Verdict<T> = Good T | Bad T
 type Lits = Good "a" | Bad "b"
 
-//~ emits: pub fn lit(mut r: crate::unions::Union2<&str, &str>)
+//~ emits: pub fn lit(r: &crate::main::Lits)
 fn lit(r: Lits) -> None {}
 
 //--- a_payload_less_tag_is_a_struct
 
 //~ emits: pub struct Timeout {
-//~ emits: pub fn pick(mut n: i32) -> crate::unions::Union2<crate::main::Timeout, i32>
+//~ emits: pub fn pick(mut n: i32) -> crate::main::TimeoutOrInt
 fn pick(n: Int) -> Timeout | Int {
     if n == 0 { return Timeout }
     return n

@@ -213,6 +213,7 @@ fn proj_links(t: &Ty, out: &mut Vec<Ty>) {
             }
             proj_links(base, out);
         }
+        Ty::Inst { view, .. } => proj_links(view, out),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_links(a, out)),
         Ty::Array(x) => proj_links(x, out),
         _ => {}
@@ -278,6 +279,7 @@ fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| proj_over_vars(a, f)));
             proj_over_vars(base, f);
         }
+        Ty::Inst { view, .. } => proj_over_vars(view, f),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_over_vars(a, f)),
         Ty::Array(x) => proj_over_vars(x, f),
         Ty::Fn { params, ret, .. } => {
@@ -317,6 +319,7 @@ fn with_handed_args(t: &Ty, handed: &HashMap<String, Handed>) -> Ty {
             }
             Ty::Named { name: name.clone(), roots: roots.clone(), args }
         }
+        inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
         Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
@@ -358,6 +361,7 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
             if kept.is_empty() { base } else { base.qualify(kept) }
         }
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(un).collect() },
+        inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
         Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
@@ -379,6 +383,7 @@ fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<
                 quals.iter().for_each(|q| q.args.iter().for_each(|a| walk(a, f)));
                 walk(base, f);
             }
+            Ty::Inst { view, .. } => walk(view, f),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
             Ty::Array(x) => walk(x, f),
             Ty::Fn { params, ret, .. } => {
@@ -473,6 +478,7 @@ fn slots_in(t: &Ty, out: &mut Vec<String>) {
             slots_in(base, out);
         }
         Ty::Named { roots, args, .. } => roots.iter().chain(args.iter()).for_each(|a| slots_in(a, out)),
+        Ty::Inst { view, .. } => slots_in(view, out),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| slots_in(a, out)),
         Ty::Array(e) => slots_in(e, out),
         Ty::Fn { params, ret, .. } => {
@@ -514,6 +520,7 @@ fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
             }
             args.iter().for_each(|a| within_pairs(a, out));
         }
+        Ty::Inst { view, .. } => within_pairs(view, out),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| within_pairs(a, out)),
         Ty::Array(e) => within_pairs(e, out),
         Ty::Fn { params, ret, .. } => {
@@ -546,6 +553,7 @@ pub fn slot_groups(sig: Sig<'_>, vars: &[String], is_step: &dyn Fn(&Ty) -> bool)
                 quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_in(a, out));
                 rooted_in(base, out);
             }
+            Ty::Inst { view, .. } => rooted_in(view, out),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| rooted_in(a, out)),
             Ty::Array(e) => rooted_in(e, out),
             Ty::Fn { params, ret, .. } => {
@@ -690,6 +698,7 @@ pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
 fn writes_var(t: &Ty, v: &str) -> bool {
     match t {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && matches!(base.as_ref(), Ty::Var(x) if x == v)) || writes_var(base, v),
+        Ty::Inst { view, .. } => writes_var(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
         Ty::Array(e) => writes_var(e, v),
         _ => false,

@@ -197,6 +197,45 @@ The pairing is a pure function (`pair_arms`) with 8 unit tests for the refusals 
 `tests/emit/unions/bridge.sv` (Kotlin emit data, 2 cases, 21 with N14a's) and `run/named_unions/bridge_pairing.sv` (4 programs, both
 backends).
 
+### 2026-12-28 — On Rust a named union is an enum of its own (NAMED_UNIONS_BUILD.md package N13a1; [rs-union-enum] [ir-union-tables] [ir-union-instance])
+
+Every union declaration that nothing makes positional is a Rust `enum` declared beside it, a variant per tag holding the arm's
+payload, generic over the declaration's parameters (`pub enum Shape { Circle(crate::Circle), Square(crate::Square) }`,
+`crate::std_core_result::Result<i32, String>`); `Option` stays Rust's, free and literal unions stay positional. The choice is per
+declaration (`ir_emit/enums.rs`, from N12's tables): any instance `positional_only`, borrowed or recursive keeps all of them
+`UnionN`. What it took:
+- **Core (shared, backend-neutral).** An optional named union (`Number?`) now names its payload's instance, its view holding
+  `None` (`ir::unions::instance`); `ir::unions::optional` and `Ty::without_none` keep an instance; `types::expand_instances_where`;
+  `IrUnion::declared` (the payloads over the declaration's own parameters, what a generic enum is declared from). The host flag of
+  N12 now also covers the members of an effect a platform or intrinsic handler implements and the fields of every struct a host
+  signature reaches (`host_crossing` in `ir/build/decls.rs`): before, `Transport.listen` in `std.net` returned an enum the
+  hand-written `net.rs` spelled positionally. The loop-value optional keeps the instance. Kotlin expands every instance where the IR
+  enters it, so its output is byte-identical.
+- **Rust.** `arm_path` spells a variant where `UnionN::Uk` was (construction, tests, narrowings, conversions, `try`, `throw`);
+  `positional_arm` the sites only a positional union reaches (unions of borrows, mixed and projection-rooted unions, lent forms,
+  host factories and boundary checks). About 45 type walkers see through `Ty::Inst`. The enum's derives, lent forms and codec are
+  a struct's. A kept enum parameter is `&Enum`; a union of borrows, a lent form or another union's value handed to one is copied
+  into it by reference (`own_into_enum`); a read-only projection of an enum is a borrow of it. An enum under `Mut` is the internal error
+  `rs-union-enum:positional-path`: every IR type is scanned before emission (`Enums::lent_enums`); `codegen_tests.rs`
+  `an_enum_under_mut_is_an_internal_error` edits a built IR by hand (`emit_program_over_edited`) to reach it.
+- **Fell out.** The checker reads a structural union and a named one of the same arms as one type, so nothing converts where they
+  meet (the elvis default of a `StrOrInt?` was a positional `Union2` beside a `StrOrInt`); the emitter spells a structural union with
+  exactly one enum instance's arms, in its order, as that enum, which is the same value. `host_imports` no longer imports an enum's
+  variants or `Result`/`Option` (a host file's glob import would shadow Rust's prelude). Fixed on the way: ROADMAP 0cr (a nested
+  `when` over a narrowed named-union arm), 0de (a row-generic fn keeping its `Result<Int, ...E>`), 0cx's Rust pick over a read-only
+  `Str` payload (`marked_arms.sv#a_kept_str_arm_survives_the_pick` runs on both), 0co (a kept closure capturing a kept union
+  parameter: an enum's capture is its `clone`), and four of 0cp's seven Rust programs (their unions are enums, lent as a
+  borrow); 0cp's three keyed-container programs stay red (their unions reach a host `Set`, so they are positional: N13a2).
+- **Declarations that became enums** wherever a program leaves them unflagged: std's `Number`, `Result`, `Work`, `WaitStep`,
+  `PoolWork`, and every test or example union with no `Mut`, projection or host path (`ServeOrFetch`, `InputSource`, `Shape`...).
+  **Left positional:** every union reached by `Mut List<U>`, a projection or a host signature (std's `ArgError`, `FsError`,
+  `Entry`, `Token`'s `Target` where a host reaches it, the stream and fs results, `Enqueued`), borrowed unions (N13b), recursive
+  unions (N13c), free unions, and everything in ABI mode (`lib/platform` is unchanged).
+- Tests: `run/named_unions/rust_enum_boundary.sv` (7 programs, both backends; one has two declarations of the same arms, one
+  positional), two unit tests in `enums.rs`, one codegen test; the Rust goldens, `examples/*/rust`
+  and 14 Rust emit-data files rewritten to the enum spelling (`lent_fn_types.sv`'s refused kept capture of a lent arm became a
+  copy of the enum, now emitted).
+
 ### 2026-12-27 — An IR type names its union instance (package N13a1, commit A; [ir-union-instance])
 
 Option A of the lane's question, the user's answer: `erase` lowers a named union or a subset of one to `Ty::Inst { key, args, view }`

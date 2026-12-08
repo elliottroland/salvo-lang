@@ -277,6 +277,7 @@ pub fn expand_instances(program: &mut Program) {
     for u in &mut program.unions.unions {
         u.args.iter_mut().for_each(|t| *t = t.expand_instances());
         u.arms.iter_mut().for_each(|a| a.payload = a.payload.expand_instances());
+        u.decl_payloads.iter_mut().for_each(|t| *t = t.expand_instances());
     }
     for f in &mut program.unions.free {
         f.members.iter_mut().for_each(|t| *t = t.expand_instances());

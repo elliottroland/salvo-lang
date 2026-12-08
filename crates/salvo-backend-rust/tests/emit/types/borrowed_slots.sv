@@ -78,15 +78,18 @@ fn main() [use] {
 }
 
 //--- unions_of_borrows
-// [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `Mut A in _ | B`
-// value, an owned union and an optional `get` all reach kept `A | B` and
-// `(A | B)?` parameters, which bind, narrow and pass the union on; a `MAB`
-// (declared with `Mut` arms) parameter is mutated through its arm; `copy` of a borrowed union
-// is an owned one.
+// [proj-opt-slot] [rs-opt-borrow] [rs-union-enum] Unions of borrows: a
+// `Mut A in _ | B` value, an owned union and an optional `get` all reach kept
+// `A | B` and `(A | B)?` parameters, which bind, narrow and pass the union
+// on; `A | B` is the enum `AOrB`, kept as its borrow, so a union of borrows
+// reaching it is copied into one; a `MAB` (declared with `Mut` arms)
+// parameter is a union of `&mut` borrows, mutated through its arm; `copy` of
+// a borrowed union is an owned one.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
 
-//~ emits: pub fn describe(mut x: crate::unions::Union2<&crate::A, &crate::B>) -> String
+//~ emits: pub fn describe(x: &crate::AOrB) -> String
+//~ emits: pub fn describe_mab(mut x: crate::unions::Union2<&mut crate::A, &mut crate::B>) -> String
 fn describe(x: A | B) -> Str => x {
     if x is A {
         return "a${x.n}"

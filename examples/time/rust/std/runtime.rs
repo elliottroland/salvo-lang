@@ -664,6 +664,12 @@ impl std::fmt::Debug for RunTask {
     }
 }
 
+pub enum Work {
+    RunActor(crate::std_runtime::RunActor),
+    RunTask(crate::std_runtime::RunTask),
+}
+crate::lent::lent_by_ref!([] Work);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Retire {
 }
@@ -845,6 +851,16 @@ impl crate::wire::__Wire_ for Stuck {
     }
 }
 
+pub enum WaitStep {
+    Got(crate::std_runtime::Got),
+    RunActor(crate::std_runtime::RunActor),
+    RunTask(crate::std_runtime::RunTask),
+    Sleep(crate::std_runtime::Sleep),
+    Again(crate::std_runtime::Again),
+    Stuck(crate::std_runtime::Stuck),
+}
+crate::lent::lent_by_ref!([] WaitStep);
+
 pub fn drop_got(mut g: crate::std_runtime::Got) {
     let mut __destructured__1_: crate::std_runtime::Got = g;
     let mut value: crate::std_runtime::Dyn = __destructured__1_.value;
@@ -854,7 +870,7 @@ pub fn drop_got(mut g: crate::std_runtime::Got) {
 pub trait __Stateless_SchedTable_: Send + Sync {
     fn new_pool(&self, sink: i32, dedicated: bool) -> i32;
     fn new_actor(&self, pool: i32, bound: i32, body: crate::std_runtime::Body) -> i32;
-    fn enqueue(&self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::unions::Union4<crate::std_runtime::Sent, crate::std_runtime::Dead, crate::std_runtime::Full, crate::std_runtime::Remote>;
+    fn enqueue(&self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::std_runtime::Enqueued;
     fn set_proxy(&self, addr: i32);
     fn enqueue_remote(&self, addr: i32, msg: crate::std_runtime::Dyn, from: i64) -> bool;
     fn kill(&self, addr: i32, reason: String);
@@ -864,10 +880,10 @@ pub trait __Stateless_SchedTable_: Send + Sync {
     fn deliver(&self, t: crate::std_runtime::Token, value: crate::std_runtime::Dyn);
     fn watch_actor(&self, addr: i32, t: crate::std_runtime::Token);
     fn idle_hook(&self, pool: i32, t: crate::std_runtime::Token);
-    fn next_work(&self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>>;
+    fn next_work(&self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::std_runtime::PoolWork>;
     fn retired_workers(&self) -> i32;
     fn waiter_records(&self) -> i32;
-    fn wait_step(&self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck>;
+    fn wait_step(&self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::std_runtime::WaitStep;
     fn finish(&self, addr: i32, body: crate::std_runtime::Body, fault: Option<String>);
     fn task_done(&self, pool: i32, fault: Option<String>);
     fn pool_of_actor(&self, addr: i32) -> i32;
@@ -883,13 +899,13 @@ pub trait __Stateless_SchedTable_: Send + Sync {
     fn random_bits(&self) -> i64;
     fn random_unit(&self) -> f64;
     fn clock_hook(&self, t: crate::std_runtime::Token);
-    fn virtual_work(&self, own: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>>;
+    fn virtual_work(&self, own: i32) -> Option<crate::std_runtime::Work>;
 }
 
 pub trait __Stateful_SchedTable_: Send {
     fn new_pool(&mut self, sink: i32, dedicated: bool) -> i32;
     fn new_actor(&mut self, pool: i32, bound: i32, body: crate::std_runtime::Body) -> i32;
-    fn enqueue(&mut self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::unions::Union4<crate::std_runtime::Sent, crate::std_runtime::Dead, crate::std_runtime::Full, crate::std_runtime::Remote>;
+    fn enqueue(&mut self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::std_runtime::Enqueued;
     fn set_proxy(&mut self, addr: i32);
     fn enqueue_remote(&mut self, addr: i32, msg: crate::std_runtime::Dyn, from: i64) -> bool;
     fn kill(&mut self, addr: i32, reason: String);
@@ -899,10 +915,10 @@ pub trait __Stateful_SchedTable_: Send {
     fn deliver(&mut self, t: crate::std_runtime::Token, value: crate::std_runtime::Dyn);
     fn watch_actor(&mut self, addr: i32, t: crate::std_runtime::Token);
     fn idle_hook(&mut self, pool: i32, t: crate::std_runtime::Token);
-    fn next_work(&mut self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>>;
+    fn next_work(&mut self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::std_runtime::PoolWork>;
     fn retired_workers(&mut self) -> i32;
     fn waiter_records(&mut self) -> i32;
-    fn wait_step(&mut self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck>;
+    fn wait_step(&mut self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::std_runtime::WaitStep;
     fn finish(&mut self, addr: i32, body: crate::std_runtime::Body, fault: Option<String>);
     fn task_done(&mut self, pool: i32, fault: Option<String>);
     fn pool_of_actor(&mut self, addr: i32) -> i32;
@@ -918,7 +934,7 @@ pub trait __Stateful_SchedTable_: Send {
     fn random_bits(&mut self) -> i64;
     fn random_unit(&mut self) -> f64;
     fn clock_hook(&mut self, t: crate::std_runtime::Token);
-    fn virtual_work(&mut self, own: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>>;
+    fn virtual_work(&mut self, own: i32) -> Option<crate::std_runtime::Work>;
 }
 
 pub struct SchedTable {
@@ -964,7 +980,7 @@ impl SchedTable {
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().new_actor(pool, bound, body),
         }
     }
-    pub fn enqueue(&self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::unions::Union4<crate::std_runtime::Sent, crate::std_runtime::Dead, crate::std_runtime::Full, crate::std_runtime::Remote> {
+    pub fn enqueue(&self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::std_runtime::Enqueued {
         match &self.inner {
             __Inner_SchedTable_::Shared(h) => h.enqueue(addr, msg, waiter),
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().enqueue(addr, msg, waiter),
@@ -1024,7 +1040,7 @@ impl SchedTable {
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().idle_hook(pool, t),
         }
     }
-    pub fn next_work(&self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>> {
+    pub fn next_work(&self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::std_runtime::PoolWork> {
         match &self.inner {
             __Inner_SchedTable_::Shared(h) => h.next_work(pool, idle),
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().next_work(pool, idle),
@@ -1042,7 +1058,7 @@ impl SchedTable {
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().waiter_records(),
         }
     }
-    pub fn wait_step(&self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck> {
+    pub fn wait_step(&self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::std_runtime::WaitStep {
         match &self.inner {
             __Inner_SchedTable_::Shared(h) => h.wait_step(wid, pool, own, frame, me),
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().wait_step(wid, pool, own, frame, me),
@@ -1138,7 +1154,7 @@ impl SchedTable {
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().clock_hook(t),
         }
     }
-    pub fn virtual_work(&self, own: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
+    pub fn virtual_work(&self, own: i32) -> Option<crate::std_runtime::Work> {
         match &self.inner {
             __Inner_SchedTable_::Shared(h) => h.virtual_work(own),
             __Inner_SchedTable_::Locked(h) => h.lock().unwrap().virtual_work(own),
@@ -1204,22 +1220,22 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         crate::std_core_list::add_platform_::<crate::std_runtime::ActorRec>(&mut self.actors, crate::std_runtime::ActorRec { body: crate::std_runtime::slot_of_platform_::<crate::std_runtime::Body>(body), pool: pool, bound: bound, queue: crate::std_core_deque::mut_deque_of::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(), slots: crate::std_core_deque::mut_deque_of::<i64>(), user_len: 0i32, gate: None, running: false, dead: false, exit_reason: String::from(""), blocked: vec![], watchers: vec![], owed: 0i32, ready: false, proxy: false });
         return i32::wrapping_sub(crate::std_core_list::size_platform_::<crate::std_runtime::ActorRec>(&self.actors), 1i32);
     }
-    fn enqueue(&mut self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::unions::Union4<crate::std_runtime::Sent, crate::std_runtime::Dead, crate::std_runtime::Full, crate::std_runtime::Remote> {
+    fn enqueue(&mut self, addr: i32, msg: crate::std_runtime::Dyn, waiter: crate::std_runtime::Parker) -> crate::std_runtime::Enqueued {
         if ((addr < 0i32) || (addr >= crate::std_core_list::size_platform_::<crate::std_runtime::ActorRec>(&self.actors))) {
             crate::std_runtime::drop_dyn_platform_(msg);
-            return crate::unions::Union4::U2(crate::std_runtime::Dead {});
+            return crate::std_runtime::Enqueued::Dead(crate::std_runtime::Dead {});
         };
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:884:38");
         if self.actors[__h1__].dead {
             crate::std_runtime::drop_dyn_platform_(msg);
-            return crate::unions::Union4::U2(crate::std_runtime::Dead {});
+            return crate::std_runtime::Enqueued::Dead(crate::std_runtime::Dead {});
         };
         if self.actors[__h1__].proxy {
-            return crate::unions::Union4::U4(crate::std_runtime::Remote { msg: msg });
+            return crate::std_runtime::Enqueued::Remote(crate::std_runtime::Remote { msg: msg });
         };
         if (self.actors[__h1__].user_len >= self.actors[__h1__].bound) {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.actors[__h1__].blocked, waiter);
-            return crate::unions::Union4::U3(crate::std_runtime::Full { msg: msg });
+            return crate::std_runtime::Enqueued::Full(crate::std_runtime::Full { msg: msg });
         };
         let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U1(crate::std_runtime::Delivered { msg: msg, from: ((i32::wrapping_neg(1i32)) as i64) });
         crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut self.actors[__h1__].queue, e);
@@ -1229,7 +1245,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             let mut pool: i32 = self.actors[__h1__].pool;
             crate::std_runtime::wake_pool(&mut self.pools, pool);
         };
-        return crate::unions::Union4::U1(crate::std_runtime::Sent {});
+        return crate::std_runtime::Enqueued::Sent(crate::std_runtime::Sent {});
     }
     fn set_proxy(&mut self, addr: i32) {
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1160:38");
@@ -1333,24 +1349,24 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         crate::std_core_list::add_platform_::<crate::std_runtime::IdleHook>(&mut self.idle_hooks, crate::std_runtime::IdleHook { pool: pool, token: hook });
         crate::std_runtime::wake_all_pools(&mut self.pools);
     }
-    fn next_work(&mut self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>> {
+    fn next_work(&mut self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::std_runtime::PoolWork> {
         if {
             let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1001:33");
             self.pools[__h1__].retired
         } {
             self.retired = i32::wrapping_add(self.retired, 1i32);
-            return Some(crate::unions::Union3::U3(crate::std_runtime::Retire {}));
+            return Some(crate::std_runtime::PoolWork::Retire(crate::std_runtime::Retire {}));
         };
-        let mut w: Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> = crate::std_runtime::take_work(&mut self.actors, &mut self.pools, pool, i32::wrapping_neg(1i32));
-        if matches!(w, Some(crate::unions::Union2::U1(_))) {
-            let mut ra = match w { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
+        let mut w: Option<crate::std_runtime::Work> = crate::std_runtime::take_work(&mut self.actors, &mut self.pools, pool, i32::wrapping_neg(1i32));
+        if matches!(w, Some(crate::std_runtime::Work::RunActor(_))) {
+            let mut ra = match w { Some(crate::std_runtime::Work::RunActor(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return Some(crate::unions::Union3::U1(ra));
+            return Some(crate::std_runtime::PoolWork::RunActor(ra));
         };
-        if matches!(w, Some(crate::unions::Union2::U2(_))) {
-            let mut rt = match w { Some(crate::unions::Union2::U2(__v_)) => __v_, _ => unreachable!() };
+        if matches!(w, Some(crate::std_runtime::Work::RunTask(_))) {
+            let mut rt = match w { Some(crate::std_runtime::Work::RunTask(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return Some(crate::unions::Union3::U2(rt));
+            return Some(crate::std_runtime::PoolWork::RunTask(rt));
         };
         let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1014:37");
         crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.pools[__h2__].idle, idle);
@@ -1368,7 +1384,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     fn waiter_records(&mut self) -> i32 {
         return crate::std_core_list::size_platform_::<crate::std_runtime::WaiterRec>(&self.waiters);
     }
-    fn wait_step(&mut self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck> {
+    fn wait_step(&mut self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::std_runtime::WaitStep {
         let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1035:38");
         if (self.waiters[__h1__].waiting == 0i32) {
             self.waiters[__h1__].waiting = frame;
@@ -1393,36 +1409,36 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             self.waiters[__h1__].waiting_actor = i32::wrapping_neg(1i32);
             crate::std_core_list::add_platform_::<i32>(&mut self.free_waiters, wid);
             crate::std_runtime::wake_pool(&mut self.pools, pool);
-            return crate::unions::Union6::U1(crate::std_runtime::Got { value: v });
+            return crate::std_runtime::WaitStep::Got(crate::std_runtime::Got { value: v });
         };
-        let mut work: Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> = crate::std_runtime::take_for(&mut self.actors, &mut self.pools, pool, own, self.virtual_mode);
-        if matches!(work, Some(crate::unions::Union2::U1(_))) {
-            let mut ra = match work { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
+        let mut work: Option<crate::std_runtime::Work> = crate::std_runtime::take_for(&mut self.actors, &mut self.pools, pool, own, self.virtual_mode);
+        if matches!(work, Some(crate::std_runtime::Work::RunActor(_))) {
+            let mut ra = match work { Some(crate::std_runtime::Work::RunActor(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return crate::unions::Union6::U2(ra);
+            return crate::std_runtime::WaitStep::RunActor(ra);
         };
-        if matches!(work, Some(crate::unions::Union2::U2(_))) {
-            let mut rt = match work { Some(crate::unions::Union2::U2(__v_)) => __v_, _ => unreachable!() };
+        if matches!(work, Some(crate::std_runtime::Work::RunTask(_))) {
+            let mut rt = match work { Some(crate::std_runtime::Work::RunTask(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return crate::unions::Union6::U3(rt);
+            return crate::std_runtime::WaitStep::RunTask(rt);
         };
         let mut q: bool = crate::std_runtime::quiet(&mut self.actors, &mut self.waiters, &mut self.pools, self.externals);
         if ((self.virtual_mode && (crate::std_core_list::size_platform_::<crate::std_runtime::Token>(&self.clock_hooks) > 0i32)) && q) {
             crate::std_runtime::fire_clock(&mut self.actors, &mut self.waiters, &mut self.pools, &mut self.clock_hooks);
-            return crate::unions::Union6::U5(crate::std_runtime::Again {});
+            return crate::std_runtime::WaitStep::Again(crate::std_runtime::Again {});
         };
         if ((!((crate::std_core_list::size_platform_::<crate::std_runtime::IdleHook>(&self.idle_hooks) == 0i32)) && (self.active == 0i32)) && q) {
             crate::std_runtime::fire_idle(&mut self.actors, &mut self.waiters, &mut self.pools, &mut self.idle_hooks);
-            return crate::unions::Union6::U5(crate::std_runtime::Again {});
+            return crate::std_runtime::WaitStep::Again(crate::std_runtime::Again {});
         };
         if (self.virtual_mode || (((self.active == self.parked_frames) && (self.main_waits > 0i32)) && q)) {
-            return crate::unions::Union6::U6(crate::std_runtime::Stuck { report: crate::std_runtime::deadlock_report(&mut self.actors, &mut self.waiters, own) });
+            return crate::std_runtime::WaitStep::Stuck(crate::std_runtime::Stuck { report: crate::std_runtime::deadlock_report(&mut self.actors, &mut self.waiters, own) });
         };
         let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1094:43");
         self.waiters[__h2__].parker = Some((me).clone());
         let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1096:37");
         crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.pools[__h3__].idle, me);
-        return crate::unions::Union6::U4(crate::std_runtime::Sleep {});
+        return crate::std_runtime::WaitStep::Sleep(crate::std_runtime::Sleep {});
     }
     fn finish(&mut self, addr: i32, body: crate::std_runtime::Body, fault: Option<String>) {
         self.active = i32::wrapping_sub(self.active, 1i32);
@@ -1575,17 +1591,17 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         let mut hook: crate::std_runtime::Token = crate::std_runtime::untrack(&mut self.actors, &mut self.waiters, &mut self.pools, t);
         crate::std_core_list::add_platform_::<crate::std_runtime::Token>(&mut self.clock_hooks, hook);
     }
-    fn virtual_work(&mut self, own: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
-        let mut w: Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> = crate::std_runtime::take_for(&mut self.actors, &mut self.pools, 0i32, own, true);
-        if matches!(w, Some(crate::unions::Union2::U1(_))) {
-            let mut ra = match w { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
+    fn virtual_work(&mut self, own: i32) -> Option<crate::std_runtime::Work> {
+        let mut w: Option<crate::std_runtime::Work> = crate::std_runtime::take_for(&mut self.actors, &mut self.pools, 0i32, own, true);
+        if matches!(w, Some(crate::std_runtime::Work::RunActor(_))) {
+            let mut ra = match w { Some(crate::std_runtime::Work::RunActor(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return Some(crate::unions::Union2::U1(ra));
+            return Some(crate::std_runtime::Work::RunActor(ra));
         };
-        if matches!(w, Some(crate::unions::Union2::U2(_))) {
-            let mut rt = match w { Some(crate::unions::Union2::U2(__v_)) => __v_, _ => unreachable!() };
+        if matches!(w, Some(crate::std_runtime::Work::RunTask(_))) {
+            let mut rt = match w { Some(crate::std_runtime::Work::RunTask(__v_)) => __v_, _ => unreachable!() };
             self.active = i32::wrapping_add(self.active, 1i32);
-            return Some(crate::unions::Union2::U2(rt));
+            return Some(crate::std_runtime::Work::RunTask(rt));
         };
         return None;
     }
@@ -1701,7 +1717,7 @@ pub fn fire_clock(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
     };
 }
 
-pub fn take_for(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut exclude: i32, mut any: bool) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
+pub fn take_for(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut exclude: i32, mut any: bool) -> Option<crate::std_runtime::Work> {
     if !(any) {
         return crate::std_runtime::take_work(&mut *actors, &mut *pools, pool, exclude);
     };
@@ -1710,14 +1726,14 @@ pub fn take_for(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<
         if !((i < crate::std_core_list::size_platform_::<crate::std_runtime::PoolRec>(&*pools))) {
             break;
         };
-        let mut w: Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> = crate::std_runtime::take_work(&mut *actors, &mut *pools, i, exclude);
-        if matches!(w, Some(crate::unions::Union2::U1(_))) {
-            let mut ra = match w { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
-            return Some(crate::unions::Union2::U1(ra));
+        let mut w: Option<crate::std_runtime::Work> = crate::std_runtime::take_work(&mut *actors, &mut *pools, i, exclude);
+        if matches!(w, Some(crate::std_runtime::Work::RunActor(_))) {
+            let mut ra = match w { Some(crate::std_runtime::Work::RunActor(__v_)) => __v_, _ => unreachable!() };
+            return Some(crate::std_runtime::Work::RunActor(ra));
         };
-        if matches!(w, Some(crate::unions::Union2::U2(_))) {
-            let mut rt = match w { Some(crate::unions::Union2::U2(__v_)) => __v_, _ => unreachable!() };
-            return Some(crate::unions::Union2::U2(rt));
+        if matches!(w, Some(crate::std_runtime::Work::RunTask(_))) {
+            let mut rt = match w { Some(crate::std_runtime::Work::RunTask(__v_)) => __v_, _ => unreachable!() };
+            return Some(crate::std_runtime::Work::RunTask(rt));
         };
         i = i32::wrapping_add(i, 1i32);
     }
@@ -1929,7 +1945,7 @@ pub fn deadlock_report(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: 
     return format!("salvo: deadlock: nothing can run while {} waits{}", who, detail);
 }
 
-pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut exclude: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
+pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut exclude: i32) -> Option<crate::std_runtime::Work> {
     let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1616:33");
     let mut task: Option<crate::std_runtime::TaskRun> = crate::std_core_deque::remove_first_platform_::<crate::std_runtime::TaskRun>(&mut pools[__h1__].tasks);
     if task.is_some() {
@@ -1937,7 +1953,7 @@ pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
         let mut __destructured__2_: crate::std_runtime::TaskRun = t;
         let mut body: crate::std_runtime::Body = __destructured__2_.body;
         let mut value: crate::std_runtime::Dyn = __destructured__2_.value;
-        return Some(crate::unions::Union2::U2(crate::std_runtime::RunTask { pool: pool, body: body, value: value }));
+        return Some(crate::std_runtime::Work::RunTask(crate::std_runtime::RunTask { pool: pool, body: body, value: value }));
     };
     loop {
         let mut __subject__3_: Option<i32> = crate::std_core_deque::remove_first_platform_::<i32>(&mut pools[__h1__].ready);
@@ -1985,7 +2001,7 @@ pub fn mark_ready(a: &mut crate::std_runtime::ActorRec, pools: &mut Vec<crate::s
     return true;
 }
 
-pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>, mut body: crate::std_runtime::Body) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
+pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>, mut body: crate::std_runtime::Body) -> Option<crate::std_runtime::Work> {
     if matches!(e, crate::unions::Union3::U1(_)) {
         let mut d = match e { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
         a.user_len = i32::wrapping_sub(a.user_len, 1i32);
@@ -2000,11 +2016,11 @@ pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate
         if (from >= 0i64) {
             crate::std_runtime::granted_platform_(addr, a.pool, from);
         };
-        return Some(crate::unions::Union2::U1(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 0i32, slot: 0i64, value: msg, body: body }));
+        return Some(crate::std_runtime::Work::RunActor(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 0i32, slot: 0i64, value: msg, body: body }));
     };
     if matches!(e, crate::unions::Union3::U3(_)) {
         let mut r = match &e { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
-        return Some(crate::unions::Union2::U1(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 2i32, slot: 0i64, value: crate::std_runtime::erase_platform_::<String>((r.reason).to_string()), body: body }));
+        return Some(crate::std_runtime::Work::RunActor(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 2i32, slot: 0i64, value: crate::std_runtime::erase_platform_::<String>((r.reason).to_string()), body: body }));
     };
     let mut e__2_ = match e { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
     let mut __destructured__3_: crate::std_runtime::Answered = e__2_;
@@ -2018,7 +2034,7 @@ pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate
     if opens {
         a.gate = None;
     };
-    return Some(crate::unions::Union2::U1(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 1i32, slot: slot, value: value, body: body }));
+    return Some(crate::std_runtime::Work::RunActor(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 1i32, slot: slot, value: value, body: body }));
 }
 
 pub fn deliverable(slots: &std::collections::VecDeque<i64>, gate: &Option<i64>) -> Option<i32> {
@@ -2152,12 +2168,12 @@ pub fn send_dyn(mut addr: i32, mut msg: crate::std_runtime::Dyn) {
 }
 
 pub fn send_or_back(mut addr: i32, mut msg: crate::std_runtime::Dyn) -> Option<crate::std_runtime::Dyn> {
-    let mut r: crate::unions::Union4<crate::std_runtime::Sent, crate::std_runtime::Dead, crate::std_runtime::Full, crate::std_runtime::Remote> = crate::std_runtime::__module_use1_0_().enqueue(addr, msg, crate::std_runtime::this_parker_platform_());
+    let mut r: crate::std_runtime::Enqueued = crate::std_runtime::__module_use1_0_().enqueue(addr, msg, crate::std_runtime::this_parker_platform_());
     loop {
-        if !(matches!(r, crate::unions::Union4::U3(_))) {
+        if !(matches!(r, crate::std_runtime::Enqueued::Full(_))) {
             break;
         };
-        let mut full = match r { crate::unions::Union4::U3(__v_) => __v_, _ => unreachable!() };
+        let mut full = match r { crate::std_runtime::Enqueued::Full(__v_) => __v_, _ => unreachable!() };
         if crate::std_runtime::__module_use1_0_().is_virtual() {
             crate::std_runtime::make_room(addr);
             let mut __destructured__1_: crate::std_runtime::Full = full;
@@ -2174,13 +2190,13 @@ pub fn send_or_back(mut addr: i32, mut msg: crate::std_runtime::Dyn) -> Option<c
         let mut back: crate::std_runtime::Dyn = __destructured__2_.msg;
         r = crate::std_runtime::__module_use1_0_().enqueue(addr, back, crate::std_runtime::this_parker_platform_());
     }
-    if matches!(r, crate::unions::Union4::U3(_)) {
-        let mut full = match r { crate::unions::Union4::U3(__v_) => __v_, _ => unreachable!() };
+    if matches!(r, crate::std_runtime::Enqueued::Full(_)) {
+        let mut full = match r { crate::std_runtime::Enqueued::Full(__v_) => __v_, _ => unreachable!() };
         crate::std_runtime::drop_full(full);
         return None;
     };
-    if matches!(r, crate::unions::Union4::U4(_)) {
-        let mut remote = match r { crate::unions::Union4::U4(__v_) => __v_, _ => unreachable!() };
+    if matches!(r, crate::std_runtime::Enqueued::Remote(_)) {
+        let mut remote = match r { crate::std_runtime::Enqueued::Remote(__v_) => __v_, _ => unreachable!() };
         let mut __destructured__3_: crate::std_runtime::Remote = remote;
         let mut back: crate::std_runtime::Dyn = __destructured__3_.msg;
         return Some(back);
@@ -2189,14 +2205,14 @@ pub fn send_or_back(mut addr: i32, mut msg: crate::std_runtime::Dyn) -> Option<c
 }
 
 pub fn make_room(mut addr: i32) {
-    let mut w: Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> = crate::std_runtime::__module_use1_0_().virtual_work(crate::std_runtime::here_actor_platform_());
-    if matches!(w, Some(crate::unions::Union2::U1(_))) {
-        let mut ra = match w { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
+    let mut w: Option<crate::std_runtime::Work> = crate::std_runtime::__module_use1_0_().virtual_work(crate::std_runtime::here_actor_platform_());
+    if matches!(w, Some(crate::std_runtime::Work::RunActor(_))) {
+        let mut ra = match w { Some(crate::std_runtime::Work::RunActor(__v_)) => __v_, _ => unreachable!() };
         crate::std_runtime::run_actor(ra);
         return;
     };
-    if matches!(w, Some(crate::unions::Union2::U2(_))) {
-        let mut rt = match w { Some(crate::unions::Union2::U2(__v_)) => __v_, _ => unreachable!() };
+    if matches!(w, Some(crate::std_runtime::Work::RunTask(_))) {
+        let mut rt = match w { Some(crate::std_runtime::Work::RunTask(__v_)) => __v_, _ => unreachable!() };
         crate::std_runtime::run_task(rt);
         return;
     };
@@ -2273,25 +2289,25 @@ pub fn await_answer(mut wid: i32) -> crate::std_runtime::Dyn {
         1i32
     };
     loop {
-        let mut step: crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck> = crate::std_runtime::__module_use1_0_().wait_step(wid, pool, own, frame, crate::std_runtime::this_parker_platform_());
-        if matches!(step, crate::unions::Union6::U1(_)) {
-            let mut g = match step { crate::unions::Union6::U1(__v_) => __v_, _ => unreachable!() };
+        let mut step: crate::std_runtime::WaitStep = crate::std_runtime::__module_use1_0_().wait_step(wid, pool, own, frame, crate::std_runtime::this_parker_platform_());
+        if matches!(step, crate::std_runtime::WaitStep::Got(_)) {
+            let mut g = match step { crate::std_runtime::WaitStep::Got(__v_) => __v_, _ => unreachable!() };
             let mut __destructured__1_: crate::std_runtime::Got = g;
             let mut value: crate::std_runtime::Dyn = __destructured__1_.value;
             return value;
         };
-        if matches!(step, crate::unions::Union6::U2(_)) {
-            let mut ra = match step { crate::unions::Union6::U2(__v_) => __v_, _ => unreachable!() };
+        if matches!(step, crate::std_runtime::WaitStep::RunActor(_)) {
+            let mut ra = match step { crate::std_runtime::WaitStep::RunActor(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime::run_actor(ra);
-        } else if matches!(step, crate::unions::Union6::U3(_)) {
-            let mut rt = match step { crate::unions::Union6::U3(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(step, crate::std_runtime::WaitStep::RunTask(_)) {
+            let mut rt = match step { crate::std_runtime::WaitStep::RunTask(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime::run_task(rt);
-        } else if matches!(step, crate::unions::Union6::U6(_)) {
-            let mut s = match &step { crate::unions::Union6::U6(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(step, crate::std_runtime::WaitStep::Stuck(_)) {
+            let mut s = match &step { crate::std_runtime::WaitStep::Stuck(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime::__module_use0_0_().report(&(s.report).to_string());
             crate::std_runtime::exit_process_platform_(1i32);
-        } else if matches!(step, crate::unions::Union6::U4(_)) {
-            let mut step__2_ = match &step { crate::unions::Union6::U4(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(step, crate::std_runtime::WaitStep::Sleep(_)) {
+            let mut step__2_ = match &step { crate::std_runtime::WaitStep::Sleep(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
         };
     }
@@ -2339,15 +2355,15 @@ pub fn run_task(mut rt: crate::std_runtime::RunTask) {
 pub fn serve_pool(mut pool: i32) {
     crate::std_runtime::set_here_platform_(pool, crate::std_runtime::no_frame());
     loop {
-        let mut w: Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>> = crate::std_runtime::__module_use1_0_().next_work(pool, crate::std_runtime::this_parker_platform_());
-        if matches!(w, Some(crate::unions::Union3::U1(_))) {
-            let mut ra = match w { Some(crate::unions::Union3::U1(__v_)) => __v_, _ => unreachable!() };
+        let mut w: Option<crate::std_runtime::PoolWork> = crate::std_runtime::__module_use1_0_().next_work(pool, crate::std_runtime::this_parker_platform_());
+        if matches!(w, Some(crate::std_runtime::PoolWork::RunActor(_))) {
+            let mut ra = match w { Some(crate::std_runtime::PoolWork::RunActor(__v_)) => __v_, _ => unreachable!() };
             crate::std_runtime::run_actor(ra);
-        } else if matches!(w, Some(crate::unions::Union3::U2(_))) {
-            let mut rt = match w { Some(crate::unions::Union3::U2(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(w, Some(crate::std_runtime::PoolWork::RunTask(_))) {
+            let mut rt = match w { Some(crate::std_runtime::PoolWork::RunTask(__v_)) => __v_, _ => unreachable!() };
             crate::std_runtime::run_task(rt);
-        } else if matches!(w, Some(crate::unions::Union3::U3(_))) {
-            let mut w__1_ = match &w { Some(crate::unions::Union3::U3(__v_)) => __v_, _ => unreachable!() };
+        } else if matches!(w, Some(crate::std_runtime::PoolWork::Retire(_))) {
+            let mut w__1_ = match &w { Some(crate::std_runtime::PoolWork::Retire(__v_)) => __v_, _ => unreachable!() };
             return;
         } else {
             crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
@@ -2461,3 +2477,18 @@ pub fn spawn_inert() -> i32 {
         crate::std_runtime::drop_dyn_platform_(value)
     })));
 }
+
+pub enum Enqueued {
+    Sent(crate::std_runtime::Sent),
+    Dead(crate::std_runtime::Dead),
+    Full(crate::std_runtime::Full),
+    Remote(crate::std_runtime::Remote),
+}
+crate::lent::lent_by_ref!([] Enqueued);
+
+pub enum PoolWork {
+    RunActor(crate::std_runtime::RunActor),
+    RunTask(crate::std_runtime::RunTask),
+    Retire(crate::std_runtime::Retire),
+}
+crate::lent::lent_by_ref!([] PoolWork);

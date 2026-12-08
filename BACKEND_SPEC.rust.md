@@ -3186,6 +3186,75 @@ the blanket rule:
 
 ## Unions [rs-union-enums]
 
+* [rs-union-enum] **A named union is an enum of its own** when nothing
+  makes it positional (2026-12, NAMED_UNIONS_BUILD.md N13a1): one `enum` per
+  union declaration, declared in its module beside it, with a variant per
+  arm named by the arm's tag and holding its payload (a payload-less tag
+  holds its unit struct), generic over the declaration's parameters, so
+  every instance is one Rust type (`crate::std_core_result::Result<i32,
+  String>`) and a subset is its ceiling's enum. The variants come from the
+  IR's union tables (`Program::unions`, `IrUnion::declared`), and an IR type
+  names the instance (`Ty::Inst`); `ir_emit/enums.rs` decides which.
+  ```rust
+  #[derive(Clone, Debug, PartialEq)]
+  pub enum Shape {
+      Circle(crate::Circle),
+      Square(crate::Square),
+  }
+  crate::lent::lent_by_clone!([] Shape);
+  ```
+  * **Positional unless every instance is unflagged.** A declaration stays a
+    positional `UnionN`, all its instances together, when any instance is
+    `positional_only` in the tables (it reaches `Mut`, a projection, a lent
+    arm, a platform or intrinsic signature, a member of an effect a platform
+    or intrinsic handler implements, or a field of a struct such a signature
+    reaches, or is a payload of a union that does), is borrowed (a `Mut` or
+    projection arm), is recursive, or has tags that do not name distinct
+    variants. Free unions and literal unions stay positional; so does
+    everything in ABI mode, whose host files spell unions positionally. A
+    union that crosses to the host is therefore always positional, and a
+    hand-written host file never meets an enum.
+  * **Derives, lent forms and codec as a struct's** [rs-lent] [rs-wire]:
+    `Clone, Debug, PartialEq` unless an arm holds a fn or a host value,
+    lent as a borrow of the whole (`lent_by_clone!`, `lent_by_ref!` when an
+    arm cannot be cloned), and a codec when the wire runtime is mounted and
+    every payload has one: one byte for the arm's index, then the payload,
+    the positional union's format.
+  * **A kept enum parameter is a borrow of it** (`x: &crate::Shape`), on
+    fns, effect members and fn types alike, and a kept closure captures a
+    copy (`let mut x = x.clone();`). A value that is not the enum (a union
+    of borrows, a lent form, an optional of fewer arms) handed to one is
+    copied into it, matched by reference arm by arm (`own_into_enum`), and
+    the copy lent.
+  * **Construction, tests, narrowings and conversions** spell the variant
+    where a positional union spells `UnionN::Uk` (`ModuleEmitter::arm_path`):
+    `crate::Shape::Circle(c)`, `matches!(s, crate::Shape::Square(_))`,
+    `match &s { crate::Shape::Circle(__v_) => __v_, _ => unreachable!() }`;
+    an optional enum is `Option<Enum>`. A conversion between an enum and a
+    positional union of another ceiling is a `match` from one's variants to
+    the other's arms by the IR's arm map, so the two representations meet
+    by arm, both ways. A narrowing to the enum when it is one arm of the
+    storage is that arm.
+  * **A structural union with an enum's arms is that enum.** The checker
+    reads a structural union and a named union of the same arms as one
+    type, so no conversion stands where they meet; the emitter spells a
+    structural union whose value arms are exactly one enum instance's, in
+    its order, as that instance (`Enums::expand_others`). Positions agree,
+    so the value is the same. Arms another instance also has (an enum's or
+    a positional union's) are no enum's, and a host's bodiless fn keeps its
+    written spelling.
+  * **What only a positional union is built for** — unions of borrows,
+    mixed and projection-rooted unions, the lent forms of a union, host
+    factories and boundary checks — spells `UnionN` through
+    `ModuleEmitter::positional_arm`. A read-only projection of an enum is a
+    borrow of it, as a struct's is; an enum under `Mut` is an internal
+    error, `rs-union-enum:positional-path`,
+    never code: every IR type is scanned for one before anything is
+    emitted (`Enums::lent_enums`), and `arm_path` checks again; the tables
+    keep such a union positional, so the error would be a bug upstream.
+  * Std's `Number`, `Result` (where nothing flags them), `Work`,
+    `WaitStep` and `PoolWork` are enums in the programs that keep them
+    unflagged; `Option` is Rust's own.
 * [kt-union-wrappers]-equivalent: wrapper unions emit as generated
   enums, one file per arity (`unions/unionN.rs`) under a `unions/mod.rs`
   that mounts and re-exports them (as Kotlin's; a host project's runtime

@@ -6,9 +6,9 @@
 type Number = Int | Long | Double
 
 fn read(x: Int | Long) -> Str {
-    //~ emits: pub fn read(x: &crate::unions::Union3<i32, i64, f64>) -> String {
-    //~ emits: return if matches!(x, crate::unions::Union3::U1(_)) {
-    //~ emits: } else if matches!(x, crate::unions::Union3::U2(_)) {
+    //~ emits: pub fn read(x: &crate::Number) -> String {
+    //~ emits: return if matches!(x, crate::Number::Int(_)) {
+    //~ emits: } else if matches!(x, crate::Number::Long(_)) {
     //~ emits: panic!("salvo: unhandled union arm at main:
     return when x {
         is Int { "int" }
@@ -46,7 +46,7 @@ fn main() -> None {
 type Number = Int | Long | Double
 
 fn one(n: Number) -> Int {
-    //~ emits: let mut n__1_ = match &n { crate::unions::Union3::U1(__v_) => *__v_, _ => unreachable!() };
+    //~ emits: let mut n__1_ = match &n { crate::Number::Int(__v_) => *__v_, _ => unreachable!() };
     //~ emits: return i32::wrapping_add(n__1_, 1i32);
     if n is Int {
         return n + 1

@@ -43,7 +43,7 @@ fn main() [use] -> None {
     println("${q.n} ${sa(q)}")
     let k: A | B = A { n: 4 }
     let l: A | B = B { s: "qq" }
-    //~ emits: crate::show(crate::pick::<crate::unions::Union2<crate::A, crate::B>>((&k).as_ref(), (&l).as_ref(), false))
+    //~ emits: crate::show(crate::pick::<crate::AOrB>(&k, &l, false))
     println(show(pick(k, l, false)))
 }
 

@@ -126,6 +126,7 @@ pub(crate) fn positions_spelled(t: &Ty) -> Ty {
         Ty::Qualified { quals, .. } if quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && quals.iter().any(|q| q.name == "Mut") => Ty::named("Pool"),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(positions_spelled(base)) },
         Ty::Named { name, args, roots } => Ty::Named { name: name.clone(), args: args.iter().map(positions_spelled).collect(), roots: roots.clone() },
+        inst @ Ty::Inst { .. } => inst.rebuild_set(positions_spelled).unwrap_or_else(|| inst.clone()),
         Ty::Union(a) => Ty::Union(a.iter().map(positions_spelled).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(positions_spelled).collect()),
         Ty::Array(e) => Ty::Array(Box::new(positions_spelled(e))),
@@ -158,6 +159,7 @@ pub(crate) fn list_run(t: &Ty) -> Option<Ty> {
 pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
     match t.strip_quals() {
         Ty::Var(v) => out.push(v.clone()),
+        Ty::Inst { view, .. } => lent_needs(view, out),
         Ty::Union(arms) => arms.iter().for_each(|a| lent_needs(a, out)),
         _ => {}
     }
@@ -379,6 +381,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.lent_vars_in(a, plain, out);
                 }
             }
+            Ty::Inst { view, .. } => self.lent_vars_in(view, plain, out),
             Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| self.lent_vars_in(a, plain, out)),
             Ty::Array(e) => self.lent_vars_in(e, plain, out),
             _ => {}

@@ -298,6 +298,14 @@ salvo_syntax::messages! {
          a time."
     );
 
+    // [rs-union-enum]
+    /// An internal error: a union represented as an enum reached a `Mut`
+    /// position, which only a positional union is built for.
+    rs_union_enum_positional_path = "rs-union-enum:positional-path" (union: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
+        "internal error: union `{union}` is an enum, but it reached {how}, which only a positional union is \
+         emitted for; the union tables should have kept it positional"
+    );
+
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(

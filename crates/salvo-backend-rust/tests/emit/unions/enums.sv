@@ -1,30 +1,34 @@
-// Unions lower to positional enums, one file per arity under `unions/`.
+// A named union lowers to an enum of its own, a variant per tag
+// [rs-union-enum]; a union that must stay positional lowers to a positional
+// enum, one file per arity under `unions/`.
 
 //--- unions_emit_enums
-// [rs-union-enums] [type-union-arm-identity]
-// One file per arity under `unions/mod.rs` [rs-union-enums].
-//~ emits(unions/union2.rs): pub enum Union2<T1, T2>
-//~ emits(unions/union3.rs): pub enum Union3<T1, T2, T3>
-//~ emits(unions/union2.rs): impl<T1, T2> std::fmt::Display for Union2<T1, T2>
+// [rs-union-enum] [rs-union-enums] [type-union-arm-identity]
+// A declared union is its own enum, its variants named by its tags.
+//~ emits: pub enum Precise {
+//~|     Yes(String),
+//~|     NoStr(String),
+//~|     NoBool(bool),
+//~|}
+//~ !emits: crate::unions::Union3
 type Precise = Yes Str | NoStr Str | NoBool Bool
 
 fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return crate::unions::Union2::U1(input);
+        //~ emits: return crate::std_core_result::Result::Ok(input);
         return Ok(input)
     }
-    //~ emits: return crate::unions::Union2::U2(String::from("negative age"));
+    //~ emits: return crate::std_core_result::Result::Err(String::from("negative age"));
     return Err("negative age")
 }
 
 // `when` lowers to an arm test per branch, each with its narrowed read
-// peeled out of the union of borrows the kept parameter is
-// [rs-opt-borrow].
-//~ emits: pub fn describe(mut result: crate::unions::Union2<i32, &str>) -> String
+// borrowed out of the enum the kept parameter borrows [rs-union-enum].
+//~ emits: pub fn describe(result: &crate::std_core_result::Result<i32, String>) -> String
 fn describe(result: Result<Int, Str>) -> Str {
-    //~ emits: if matches!(result, crate::unions::Union2::U1(_))
-    //~ emits: match result { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() }
+    //~ emits: if matches!(result, crate::std_core_result::Result::Ok(_))
+    //~ emits: match &result { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() }
     let msg = when result {
         is Ok {
             "age ${result}"
@@ -45,10 +49,10 @@ fn main() [use] -> None {
 
     let precise: Precise = Yes "yes"
     // Precise `is NoStr` tests a single arm.
-    //~ emits: matches!(precise, crate::unions::Union3::U2(_))
+    //~ emits: matches!(precise, crate::Precise::NoStr(_))
     if precise is NoStr {
         println("err str: ${precise}")
-    //~ emits: matches!(precise, crate::unions::Union3::U1(_))
+    //~ emits: matches!(precise, crate::Precise::Yes(_))
     } elif precise is Yes {
         println("ok: ${precise}")
     } else {
@@ -130,7 +134,7 @@ struct Holder {
 fn main() [use] -> None {
     use StdConsole
     let h = Holder {result: Ok(1)}
-    //~ emits: matches!(h.result, crate::unions::Union2::U1(_))
+    //~ emits: matches!(h.result, crate::std_core_result::Result::Ok(_))
     if h.result is Ok r {
         println("ok ${r}")
     }

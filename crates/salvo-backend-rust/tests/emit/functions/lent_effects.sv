@@ -12,7 +12,8 @@ struct B { s: Str }
 
 type Either<T, S> = Left T | Right S
 
-//~ emits: fn measure(&self, x: crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32;
+// [rs-union-enum] A union of the effect's variables is a generic enum, kept as its borrow.
+//~ emits: fn measure(&self, x: &crate::Either<T, S>) -> i32;
 //~ emits: pub trait __Stateless_Measure_<T: 'static + crate::lent::Lent, S: 'static + crate::lent::Lent>: Send + Sync {
 effect Measure<T, S> {
     fn measure(x: Either<T, S>) -> Int => x
@@ -27,7 +28,7 @@ handler Sizes for Measure<A, B> {
     }
 }
 
-//~ emits: .measure((&b).as_ref())
+//~ emits: .measure(&b)
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()

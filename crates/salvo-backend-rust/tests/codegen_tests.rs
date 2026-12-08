@@ -1291,3 +1291,50 @@ fn reachability_follows_resolution_not_names() {
         "…nor the modules that merely share a name: {iterating:?}"
     );
 }
+
+/// [rs-union-enum] An enum-represented union under `Mut` is the emitter's
+/// internal error, never code: no checked program builds one (the union
+/// tables keep a union under `Mut` positional), so the IR is edited by hand
+/// after the representation is decided.
+#[test]
+fn an_enum_under_mut_is_an_internal_error() {
+    let program = build_program(&[(
+        "main.sv",
+        r#"
+struct Circle { r: Int }
+struct Square { side: Int }
+type Shape = Circle | Square
+
+fn area(s: Shape) -> Int => s {
+    return when s {
+        is Circle { s.r }
+        is Square { s.side }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let c: Shape = Circle { r: 2 }
+    println("${area(c)}")
+}
+"#,
+    )]);
+    let front = salvo_testkit::front::std("rs");
+    // Untouched, `Shape` is an enum.
+    let files = salvo_backend_rust::emit_program_over(&program, front.cache()).expect("emits");
+    assert!(files.iter().any(|f| f.content.contains("pub enum Shape {")), "Shape is an enum");
+    let under_mut = |ir: &mut salvo_core::ir::Program| {
+        for m in &mut ir.modules {
+            for d in &mut m.decls {
+                if let salvo_core::ir::Decl::Fn(f) = d {
+                    if f.name == "area" {
+                        let p = &mut f.params[0];
+                        p.ty = salvo_core::types::Ty::Qualified { quals: vec![salvo_core::types::Qual::plain("Mut", Vec::new())], base: Box::new(p.ty.clone()) };
+                    }
+                }
+            }
+        }
+    };
+    let errors = salvo_backend_rust::emit_program_over_edited(&program, front.cache(), &under_mut).expect_err("an enum under `Mut` is refused");
+    assert!(errors.iter().any(|e| e.contains("rs-union-enum:positional-path") || e.contains("is an enum, but it reached a `Mut` position")), "{errors:?}");
+}

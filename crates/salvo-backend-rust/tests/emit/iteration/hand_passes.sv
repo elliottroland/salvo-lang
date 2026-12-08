@@ -153,7 +153,7 @@ fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
         r.at = r.at + 1
         if line == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
-            //~ emits: crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::unions::Union2<String, String>>(bad))
+            //~ emits: crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_result::Result<String, String>>(bad))
             return emitted(bad)
         }
         let good: Result<Str, Str> = Ok(copy(line))

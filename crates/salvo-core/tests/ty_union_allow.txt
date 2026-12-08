@@ -8,6 +8,9 @@ crates/salvo-backend-kotlin/src/ir_emit/sealed.rs :: * :: an emitter reads IR ty
 crates/salvo-backend-rust/src/ir_emit/body.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/bundle.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/decls.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/enums.rs :: collect_instances :: reads the IR's instance types and the positional unions beside them, which `erase` has already lowered
+crates/salvo-backend-rust/src/ir_emit/enums.rs :: lent_enums_in :: walks IR types, which `erase` has already lowered, for an enum instance under `Mut` or a projection
+crates/salvo-backend-rust/src/ir_emit/enums.rs :: canonical :: rewrites the positional unions of IR types, which `erase` has already lowered, as the enum instance of the same arms
 crates/salvo-backend-rust/src/ir_emit/generic_proj.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/lent.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/mixed.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
@@ -20,4 +23,4 @@ crates/salvo-core/src/ir/build/refs.rs :: set_container :: rewrites the arms of 
 crates/salvo-core/src/ir/build/refs.rs :: fix_fn_types :: rewrites the arms of a legacy union in place, after a set is replaced by its view
 crates/salvo-core/src/check.rs :: join_in_ceiling :: the join of plain values is the structural union it is built as, which it gives a ceiling; a subset is no join of values
 crates/salvo-core/src/types.rs :: union_of_in :: builds the union: a legacy union among its arms is read for its `None` arm, which makes it an `Option`
-crates/salvo-core/src/types.rs :: expand_instances :: rebuilds every type with an instance written as its positional union
+crates/salvo-core/src/types.rs :: expand_instances_where :: rebuilds every type with the instances it is told to expand written as their positional unions

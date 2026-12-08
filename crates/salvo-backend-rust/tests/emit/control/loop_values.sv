@@ -94,7 +94,7 @@ fn main() [use] -> None {
 
     let n = 0
     // A union-typed loop value keeps the declared arm order.
-    //~ emits: let mut __loop__20_: Option<crate::unions::Union2<i32, String>> = None;
+    //~ emits: let mut __loop__20_: Option<crate::std_core_result::Result<i32, String>> = None;
     let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
             break done(n)

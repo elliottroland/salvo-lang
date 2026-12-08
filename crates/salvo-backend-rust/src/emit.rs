@@ -54,6 +54,14 @@ pub fn emit_program_over(program: &Program, cache: &salvo_core::CheckCache) -> R
     crate::ir_emit::emit_program_ir_over(program, None, Some(cache)).map(|(files, _warnings)| files)
 }
 
+/// [rs-union-enum] [`emit_program_over`] with `edit` applied to the IR once
+/// the union representation is decided; for tests that hand the emitter an IR
+/// no checked program builds.
+#[doc(hidden)]
+pub fn emit_program_over_edited(program: &Program, cache: &salvo_core::CheckCache, edit: &dyn Fn(&mut salvo_core::ir::Program)) -> Result<Vec<EmittedFile>, Vec<String>> {
+    crate::ir_emit::emit_program_ir_edited(program, Some(cache), edit).map(|(files, _warnings)| files)
+}
+
 /// [platform-abi] [rs-abi] The declaration files of a platform root's host
 /// crate: every struct, type alias and effect the platform surface reaches
 /// (`salvo_core::abi::platform_closure`), emitted as the build emits them, the

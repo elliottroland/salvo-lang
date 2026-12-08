@@ -164,10 +164,8 @@ fn main() [use] -> None {
 //= c true
 
 //--- a_kept_str_arm_survives_the_pick
-// BACKENDS: kotlin
-// Rust: the kept arms of a read-only `Str` payload are rebuilt owned (`x.clone()` of a
-// `Union3<i32, &str, bool>` into a `Union3<i32, String, bool>`), which rustc refuses:
-// the owned and read-only forms of a union are N13a1's.
+// The kept arms of a read-only `Str` payload: on Rust `Mid` is an enum, borrowed whole,
+// and the kept value is read out of it.
 type Mid = A Int | ?B Str | C Bool
 
 fn mid(x: Mid) -> Str {
