@@ -385,6 +385,12 @@ salvo_syntax::messages! {
         "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
     );
 
+    // [rs-row-grow]
+    /// A grown row met inside a generic body, where its members cannot be told apart.
+    rs_row_grow_open = "rs-row-grow:open" (ty: &str) => format!(
+        "`{ty}` is a row that grows (`...E | Member`) inside a generic function, where `E` is not known; the Rust backend holds a grown row nested until a call with known members rebuilds it, so it cannot test or return it here yet (the Kotlin backend runs it). Call the growing function where the row's members are written"
+    );
+
     // [rs-root-bundle]
     /// A use of the root bundle the backend does not render.
     rs_root_bundle_unsupported = "rs-root-bundle:unsupported" (what: &str) => format!(

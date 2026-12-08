@@ -1,8 +1,7 @@
-// [kt-free-union] A free union is its member's own object on Kotlin. A row that grows in a generic
-// function is not generated on Rust yet, so those programs run on Kotlin only; the others run on both.
+// [kt-free-union] A free union is its member's own object on Kotlin; on Rust it is the shared `UnionN` of its member set, and a row
+// that grows in a generic function is rebuilt at the call ([rs-row-grow]).
 
 //--- a_function_adds_a_member_to_a_row
-// BACKENDS: kotlin
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
@@ -40,7 +39,6 @@ fn main() [use] -> None {
 //= parse 9
 
 //--- a_row_grows_twice_and_a_member_is_not_added_twice
-// BACKENDS: kotlin
 struct ParseError { at: Int }
 struct Timeout { ms: Int }
 type Outcome<T, ...E> = Done T | ?Fail ...E

@@ -76,7 +76,7 @@ fn run(
     let (symbols, resolution) = salvo_backend::driver::resolve_for_emission(program, &mut checked);
     let reach = salvo_backend::driver::reach(program, &resolution, &symbols, &checked, abi);
     let wanted: HashSet<&ModulePath> = reach.emitted.iter().copied().collect();
-    let (mut ir, build_errors) = salvo_core::ir::build::build_program_with(program, &symbols, &resolution, &checked, Some(&wanted), true);
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_spelling(program, &symbols, &resolution, &checked, Some(&wanted), true, true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }

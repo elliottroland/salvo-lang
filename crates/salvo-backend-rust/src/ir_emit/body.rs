@@ -3511,7 +3511,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.call_take_lent = take;
                 let code = self.call(e, target, type_args, args, indent);
                 self.f.take_lent = take;
-                code
+                self.grown_result(code, e, target, type_args, args)
             }
             ExprKind::MemberCall { instance, member, args, type_args, .. } => {
                 let inst = self.raw(instance, indent);
@@ -4161,6 +4161,52 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
         format!("(match {code} {{ {} }})", arms.join(", "))
+    }
+
+    /// [rs-row-grow] A call of a fn whose result row grows (`...E | Timeout`)
+    /// returns the row nested (`Union2<E, Timeout>` at `E = Union2<A, B>`);
+    /// the caller's type holds the flat set, so the result is rebuilt.
+    fn grown_result(&mut self, code: String, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr]) -> String {
+        let FnRef::Decl(id) = target else { return code };
+        let Some(f) = self.s.fn_decl(id) else { return code };
+        if !mentions_free(&f.ret) {
+            return code;
+        }
+        if mentions_free(&e.ty) {
+            self.error(messages::rs_row_grow_open(&e.ty.to_string()));
+            return code;
+        }
+        let subst = call_subst_of(f, type_args, args);
+        let from = super::decls::subst_ty(&f.ret, &subst);
+        if from.is_unknown() || e.ty.is_unknown() || self.ty(&from) == self.ty(&e.ty) {
+            return code;
+        }
+        self.convert_growth(&code, &from, &e.ty)
+    }
+
+    /// [rs-row-grow] `code` of the nested-row type `from` as the flat `to`: the
+    /// same declared union is rebuilt arm by arm, a payload that differs by its
+    /// own conversion; any other pair is an arm-by-arm reshape.
+    fn convert_growth(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
+        if self.ty(from) == self.ty(to) {
+            return code.to_string();
+        }
+        let (fs, ts) = (from.strip_quals(), to.strip_quals());
+        if let (Ty::Inst { key: k1, .. }, Ty::Inst { key: k2, .. }) = (fs, ts) {
+            let fa: Vec<Ty> = fs.value_arms().into_iter().cloned().collect();
+            let ta: Vec<Ty> = ts.value_arms().into_iter().cloned().collect();
+            if k1 == k2 && !k1.is_empty() && fa.len() == ta.len() && fa.len() >= 2 && !fs.has_none_arm() && !ts.has_none_arm() {
+                let mut arms = Vec::new();
+                for i in 0..fa.len() {
+                    let payload = self.convert_growth("__v_", &fa[i], &ta[i]);
+                    let (lp, rp) = (self.arm_path(fs, fa.len(), i), self.arm_path(ts, ta.len(), i));
+                    arms.push(format!("{lp}(__v_) => {rp}({payload})"));
+                }
+                arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
+                return format!("(match {code} {{ {} }})", arms.join(", "));
+            }
+        }
+        self.convert_union(code, from, to, false)
     }
 
     /// [rs-union-enum] An owned copy, as the enum `to`, of the union `code`
@@ -9393,4 +9439,13 @@ fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
     let upper = matches!(rhs.as_ref(), A::Binary { op: BinaryOp::Lt, lhs, rhs, .. } if named(lhs, i)
         && matches!(rhs.as_ref(), A::Call { callee, args, named: n, type_args, .. } if named(callee, m) && n.is_empty() && type_args.is_empty() && matches!(args.as_slice(), [a] if named(a, c))));
     lower && upper
+}
+
+/// [rs-row-grow] Whether `t` is a named union one of whose arguments is a set
+/// holding a type variable (a row that may grow: `E | Timeout`).
+fn mentions_free(t: &Ty) -> bool {
+    match t {
+        Ty::Inst { args, .. } => args.iter().any(|a| matches!(a, Ty::Union(xs) if xs.iter().any(|x| matches!(x, Ty::Var(_))))),
+        _ => false,
+    }
 }

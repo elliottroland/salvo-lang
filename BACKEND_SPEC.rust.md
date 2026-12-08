@@ -3044,6 +3044,15 @@ the blanket rule:
   * `lent` is a reserved module name, like `unions`: a project module of
     that name is mounted as `lent_`, and a top-level `lent.sv` collides with
     the runtime file ([backend-derived-names]).
+* [rs-row-grow] **A call whose result row grows is rebuilt at the call.** A generic fn
+  returning `Outcome<T, ...E | Timeout>` is one Rust fn, so its result is the nested
+  `Union2<E, Timeout>`; at `E = A | B` the caller's type is the flat `Union3<A, B, Timeout>`.
+  The call site rebuilds the value arm by arm (`convert_growth`: the same declared union is
+  rebuilt per arm, a payload that differs by its own rebuild, a source arm that is a union
+  spread across the target's arms). Where the call's own result still holds the row variable
+  (inside a generic body: the `E | Timeout` of a call `g(r)`), the members cannot be told
+  apart, and it is refused, `rs-row-grow:open`; the Kotlin backend runs it.
+
 * [rs-union-convert] **One primitive converts a value of any union type into
   any other** (`ModuleEmitter::convert_union`, 2026-10-12): a `match` that
   maps each source arm to a target arm. For an IR `Rewrap` the map is the
