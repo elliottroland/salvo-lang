@@ -503,6 +503,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return;
         }
         let tps: Vec<String> = u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+        // The payloads must be over the declaration's own parameters, or the variants would name others.
+        if self.s.enums.declared_params(self.s.ir, &key).is_some_and(|ps| ps != tps.as_slice()) {
+            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its payloads are not over its declared type parameters", u.name)));
+            return;
+        }
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
         let name = rs_ident(&u.name);
         let (mut opaque, mut no_clone) = (false, false);

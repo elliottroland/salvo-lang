@@ -62,6 +62,12 @@ impl Enums {
         ir.unions.unions.iter().find(|u| u.key == key).map(|u| u.decl_payloads.as_slice())
     }
 
+    /// The type parameters `declared`'s payloads are over.
+    pub fn declared_params<'t>(&self, ir: &'t IrProgram, key: &str) -> Option<&'t [String]> {
+        self.tags.get(key)?;
+        ir.unions.unions.iter().find(|u| u.key == key).map(|u| u.params.as_slice())
+    }
+
     /// The tags of enum `key`, in arm order.
     pub fn tags(&self, key: &str) -> Option<&[String]> {
         self.tags.get(key).map(Vec::as_slice)

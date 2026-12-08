@@ -293,7 +293,9 @@ fn note_named(ceiling: &Ceiling) {
         .collect();
     let params = ceiling.info.params.clone();
     let vars: Vec<Ty> = params.iter().map(|p| Ty::Var(p.clone())).collect();
-    let decl_payloads: Vec<Ty> = quiet(|| (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect());
+    // Not quiet: an arm naming another union over the parameters (`Has Wrap<T>`) records that
+    // instance, which a backend reads when it spells the payload.
+    let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&ceiling.info.arm_ty(k, &vars))).collect();
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
     let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
     let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));
