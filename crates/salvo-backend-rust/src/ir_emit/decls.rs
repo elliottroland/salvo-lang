@@ -74,7 +74,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // union before a backend sees a type; a literal arm of its ceiling is
         // collapsed there, so the set is lowered before the literal test.
         if matches!(t, Ty::Subset { .. } | Ty::Free { .. }) {
-            return self.ty(&salvo_core::ir::build::erase(t));
+            return self.ty(&salvo_core::ir::build::erase_positional(t));
         }
         if let Ty::Named { name, args, .. } = t {
             if args.is_empty() && self.f.render_subst.contains_key(name) {
@@ -95,6 +95,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         match t {
             Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
+            Ty::Inst { view, .. } => self.ty(view),
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             // [union-tag-type] The IR erases tags before a backend sees a type; a
             // lone tag is its payload.
@@ -118,7 +119,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if let Some(target) = alias.alias.as_ref() {
                         let subst: std::collections::HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
                         if let Some(expanded) = salvo_core::approx_ty(target, &subst, self.s.symbols) {
-                            return self.ty(&salvo_core::ir::build::erase(&expanded));
+                            return self.ty(&salvo_core::ir::build::erase_positional(&expanded));
                         }
                     }
                 }

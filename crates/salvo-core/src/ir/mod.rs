@@ -46,6 +46,30 @@ pub fn dump_program(
     dump_program_over(program, all, module, None)
 }
 
+/// [ir-union-instance] Test support: the IR of `program`'s user modules as a
+/// backend is handed it (union instances still in its types), checked
+/// through a clone of `cache`; the check's errors when it has any. What
+/// [`dump_program_over`] builds before it renders, without the dump's
+/// module selection.
+pub fn build_user_program_over(program: &crate::Program, cache: Option<&crate::CheckCache>) -> Result<nodes::Program, Vec<String>> {
+    let symbols = crate::Symbols::collect(program);
+    let resolution = match cache {
+        Some(c) => c.transient().resolve(program),
+        None => crate::resolve(program),
+    };
+    let checked = crate::check_over(program, &resolution, &symbols, cache);
+    if checked.errors.iter().any(|d| d.is_error()) {
+        return Err(crate::diag::render_shown(checked.errors.iter(), &program.files));
+    }
+    let wanted: std::collections::HashSet<&crate::ModulePath> = program.units().filter(|u| !u.file.is_std && !u.file.is_test).map(|u| &u.file.module).collect();
+    let (ir, errors) = build::build_program(program, &symbols, &resolution, &checked, Some(&wanted));
+    if errors.is_empty() {
+        Ok(ir)
+    } else {
+        Err(errors)
+    }
+}
+
 /// [lsp-check-cache] [`dump_program`] checked through a clone of `cache` (one
 /// warmed with std, so only the program's own files are checked).
 pub fn dump_program_over(

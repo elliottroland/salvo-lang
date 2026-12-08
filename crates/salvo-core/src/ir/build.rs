@@ -22,7 +22,7 @@ mod decls;
 mod nested;
 
 pub use body::Lower;
-pub use erased::{apply_convert, erase};
+pub use erased::{apply_convert, erase, erase_positional};
 
 /// Everything the builder reads, shared by every module.
 pub struct Ctx<'p> {

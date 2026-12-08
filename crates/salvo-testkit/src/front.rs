@@ -233,3 +233,9 @@ pub fn check_main(src: &str) -> Checked {
 pub fn dump_ir(ext: &str, program: &Program, all: bool, module: Option<&str>) -> Result<(String, Vec<String>), Vec<String>> {
     salvo_core::ir::dump_program_over(program, all, module, Some(std(ext).cache()))
 }
+
+/// The IR of `program`'s user modules as a backend is handed it
+/// (`ir::build_user_program_over`), over std's front for `ext`.
+pub fn build_ir(ext: &str, program: &Program) -> Result<salvo_core::ir::Program, Vec<String>> {
+    salvo_core::ir::build_user_program_over(program, Some(std(ext).cache()))
+}

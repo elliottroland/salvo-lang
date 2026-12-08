@@ -164,6 +164,16 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-27 — An IR type names its union instance (package N13a1, commit A; [ir-union-instance])
+
+Option A of the lane's question, the user's answer: `erase` lowers a named union or a subset of one to `Ty::Inst { key, args, view }`
+(a free union is the same with an empty key and its members as `args`), `view` being the positional union it erased to before. A subset
+shares its ceiling's instance; an `Option` and a one-arm subset stay what they were. Equality, hashing and printing are the view's, so
+no reader that matched the positional union changes; `Ty::same_instance` also reads the instance. `Ty::union_view`, `map_set` and
+`rebuild_set` see through it (the walkers that already used them needed nothing). Both backends expand instances where the IR enters
+them (`ir::walk::expand_instances`, `ir::build::erase_positional` for the four `erase` calls in the emitters), so generated code is
+byte-identical on both; the Rust lane's later commits keep an instance where they emit an enum. New tests in `ir_union_tests.rs` (4).
+
 ### 2026-12-26 — The IR carries union tables (NAMED_UNIONS_BUILD.md package N12, first part; [ir-union-tables])
 
 Built: `ir/unions.rs` and `Program::unions`: one `IrUnion` per named-union instance (arms with tag, erased payload, `?` mark, unit flag;

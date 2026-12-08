@@ -169,7 +169,7 @@ fn mut_platform_value(symbols: &Symbols<'_>, name: &str) -> bool {
 pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> bool {
     match ty.union_view() {
         // [union-model] `union_view` never returns a set; the arm keeps the match total.
-        Ty::Subset { .. } | Ty::Free { .. } => immutable(symbols, ty.union_view(), visiting),
+        Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => immutable(symbols, ty.union_view(), visiting),
         Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) => true,
         Ty::Qualified { quals, base } => !quals.iter().any(|q| q.name == "Mut") && immutable(symbols, base, visiting),
         // [union-tag-type] A tag is its payload at run time.

@@ -443,6 +443,15 @@ pub enum Ty {
     /// one set is one type whatever order it was written in. Build one with
     /// [`Ty::free_of`].
     Free { members: Vec<Ty>, view: ViewCell },
+    /// [ir-union-instance] IR types only: a named-union instance or a free
+    /// union as `erase` lowers it. `view` is the positional union a backend
+    /// that does not read the instance sees (what `erase` built before this
+    /// variant); `key` and `args` say which instance it is (`key` is empty for
+    /// a free union, whose `args` are its members). Equality, hashing and
+    /// printing are the view's, so every comparison that read the positional
+    /// union reads this identically; [`Ty::same_instance`] is the one that
+    /// also reads the instance.
+    Inst { key: String, args: Vec<Ty>, view: Box<Ty> },
     Tuple(Vec<Ty>),
     Array(Box<Ty>),
     /// A function/lambda type; `contract` carries the written per-param
@@ -476,6 +485,10 @@ impl PartialEq for Ty {
         // [option-arms] An `Option` is the flat optional it reads as, to equality and hashing:
         // a walker that rebuilds a type through its view (`T | None`) gives back the same type.
         if self.is_bare_option() || other.is_bare_option() {
+            return self.union_view() == other.union_view();
+        }
+        // [ir-union-instance] An instance is its positional view to equality.
+        if matches!(self, Ty::Inst { .. }) || matches!(other, Ty::Inst { .. }) {
             return self.union_view() == other.union_view();
         }
         match (self, other) {
@@ -548,7 +561,7 @@ impl std::hash::Hash for Ty {
             return Ty::Var(name.clone()).hash(state);
         }
         // [option-arms] As its flat optional, as equality reads it.
-        if self.is_bare_option() {
+        if self.is_bare_option() || matches!(self, Ty::Inst { .. }) {
             return self.union_view().hash(state);
         }
         std::mem::discriminant(self).hash(state);
@@ -582,6 +595,7 @@ impl std::hash::Hash for Ty {
                 arms.hash(state);
             }
             Ty::Free { members, .. } => members.hash(state),
+            Ty::Inst { .. } => unreachable!("[ir-union-instance] hashed as its view above"),
             Ty::Array(e) => e.hash(state),
             Ty::Fn { params, ret, contract, effects } => {
                 params.hash(state);
@@ -798,7 +812,7 @@ impl Ty {
 
     fn collect_binders(&self, out: &mut Vec<String>) {
         match self {
-            Ty::Subset { .. } | Ty::Free { .. } => self.union_view().collect_binders(out),
+            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.union_view().collect_binders(out),
             Ty::Lit(_) => {}
             Ty::ValueRef { .. } | Ty::Const(_) => {}
             Ty::FnName(FnId::Binder(name)) => {
@@ -1345,8 +1359,39 @@ impl Ty {
             }),
             // [free-union] A member that is a named union stays one arm, so two members that share an arm stay two.
             Ty::Free { members, view } => view.get_or_init(|| Ty::union_of_arms(members.clone())),
+            // [ir-union-instance] The positional union the instance erased to.
+            Ty::Inst { view, .. } => view,
             other => other,
         }
+    }
+
+    /// [ir-union-instance] An IR type naming a union instance: `view` is its
+    /// positional union, `key` the declaration (empty for a free union) and
+    /// `args` the erased type arguments (the members, for a free union).
+    pub fn inst(key: impl Into<String>, args: Vec<Ty>, view: Ty) -> Ty {
+        Ty::Inst { key: key.into(), args, view: Box::new(view) }
+    }
+
+    /// [ir-union-instance] The instance this type names, as its key and
+    /// arguments, when it is one.
+    pub fn instance(&self) -> Option<(&str, &[Ty])> {
+        match self.strip_quals() {
+            Ty::Inst { key, args, .. } => Some((key, args)),
+            _ => None,
+        }
+    }
+
+    /// [ir-union-instance] Whether two types are one instance: `==` and
+    /// whether both name the same instance (or neither does).
+    pub fn same_instance(&self, other: &Ty) -> bool {
+        self == other && self.instance() == other.instance()
+    }
+
+    /// [ir-union-instance] This type with every instance written as its
+    /// positional union, at any depth: what a backend that does not read
+    /// instances emits from.
+    pub fn expand_instances(&self) -> Ty {
+        expand_instances(self)
     }
 
     /// [union-model] A subset with `f` applied to its type arguments, or a
@@ -1356,6 +1401,7 @@ impl Ty {
         match self {
             Ty::Subset { ceiling, arms, .. } => Some(Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(&mut f).collect()), arms.clone())),
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(&mut f).collect())),
+            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: Box::new(f(view)) }),
             _ => None,
         }
     }
@@ -1416,6 +1462,7 @@ impl Ty {
                 Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
             }
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
+            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: Box::new(f(view)) }),
             _ => None,
         }
     }
@@ -2134,7 +2181,7 @@ impl Ty {
                 }
             };
             match t {
-                Ty::Subset { .. } | Ty::Free { .. } => walk(t.union_view(), out),
+                Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => walk(t.union_view(), out),
                 Ty::Named { roots, args, .. } => {
                     add(roots, out);
                     args.iter().for_each(|a| walk(a, out));
@@ -2199,7 +2246,7 @@ impl Ty {
     /// at every level: the invariant `qualify` keeps.
     pub fn one_proj_qual(&self) -> bool {
         match self {
-            Ty::Subset { .. } | Ty::Free { .. } => self.union_view().one_proj_qual(),
+            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => self.union_view().one_proj_qual(),
             Ty::Qualified { quals, base } => {
                 quals.iter().filter(|q| is_proj_name(&q.name)).count() <= 1
                     && quals.iter().all(|q| q.args.iter().all(Ty::one_proj_qual))
@@ -2338,6 +2385,28 @@ pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
             ret: Box::new(un(ret)),
             contract: contract.clone(),
             effects: effects.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// [ir-union-instance] `t` with every [`Ty::Inst`] replaced by its positional
+/// view, at any depth.
+pub fn expand_instances(t: &Ty) -> Ty {
+    let rec = expand_instances;
+    match t {
+        Ty::Inst { view, .. } => rec(view),
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(rec).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(rec(x))),
+        Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.iter().map(|q| q.map_tys(rec)).collect(), base: Box::new(rec(base)) },
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(rec).collect(),
+            ret: Box::new(rec(ret)),
+            contract: contract.clone(),
+            effects: effects.iter().map(rec).collect(),
         },
         other => other.clone(),
     }
@@ -4173,7 +4242,7 @@ impl fmt::Display for Ty {
             }
         }
         match self.union_view() {
-            Ty::Subset { .. } | Ty::Free { .. } => write!(f, "{}", self.union_view()),
+            Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => write!(f, "{}", self.union_view()),
             Ty::Lit(lit) => write!(f, "{lit}"),
             // [qual-depend] A place argument reads as it is written:
             // `KeyOf(m)`, `ValidFor(state.data)`.

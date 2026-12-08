@@ -20713,6 +20713,18 @@ replaced the working document TESTING.md).
   [borrowed]`, then `position tag payload`, a `?` before a marked tag, `()` for
   a unit payload; `free A | B`). A recursive union is refused where it is used
   (`union-decl`), so no table is flagged recursive in a program that checks.
+* [ir-union-instance] **An IR type names the union instance it is** (N13a1,
+  T4). `erase` lowers a named union or a subset of one to `Ty::Inst`: the
+  ceiling's key and erased type arguments, and the positional union it
+  erased to (`view`); a free union is an `Inst` with an empty key whose
+  arguments are its members. A subset shares its ceiling's instance, so
+  `f(n: Number)` and `g(n: Int | Long | Double | Float)` take one type. An
+  `Option` and a one-arm subset (which is its payload) stay what they were.
+  Equality, hashing and printing are the view's, so every reader that sees
+  the positional union sees it unchanged; `Ty::same_instance` also reads the
+  instance. A backend that does not read instances expands them
+  (`ir::walk::expand_instances`, `ir::build::erase_positional`) and emits as
+  before.
 * [ir-dump] The text form (`salvo_core::ir::dump`) is for reading and golden
   tests, never parsed back: one declaration per paragraph, `#n` node ids,
   `!read` for a consuming read, parameter modes before each parameter. An

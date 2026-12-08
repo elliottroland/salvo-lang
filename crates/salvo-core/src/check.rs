@@ -49837,6 +49837,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let rec = |t: &Ty| Self::substitute_links(t, map);
         match ty.union_view() {
+            // [ir-union-instance] IR types only; the checker never holds one.
+            Ty::Inst { .. } => ty.clone(),
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals
                     .iter()

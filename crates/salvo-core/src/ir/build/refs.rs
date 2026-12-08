@@ -72,6 +72,10 @@ fn set_container(ty: &mut Ty, c: &Ty) {
             set_container(base, c);
         }
         Ty::Union(arms) => arms.iter_mut().for_each(|a| set_container(a, c)),
+        Ty::Inst { args, view, .. } => {
+            args.iter_mut().for_each(|a| set_container(a, c));
+            set_container(view, c);
+        }
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
@@ -105,6 +109,10 @@ fn fix_fn_types(ty: &mut Ty) {
             }
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
+        Ty::Inst { args, view, .. } => {
+            args.iter_mut().for_each(fix_fn_types);
+            fix_fn_types(view);
+        }
         Ty::Array(e) => fix_fn_types(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}

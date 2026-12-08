@@ -127,6 +127,12 @@ impl<'p> Ctx<'p> {
     }
 }
 
+/// [ir-union-instance] `erase`, with every union instance written as its
+/// positional union: a backend that does not read instances types from it.
+pub fn erase_positional(ty: &Ty) -> Ty {
+    erase(ty).expand_instances()
+}
+
 /// [ir-types] Qualifiers are erased from every type the IR carries, except
 /// `Mut`, the one a backend may represent as a different type.
 pub fn erase(ty: &Ty) -> Ty {
@@ -135,7 +141,7 @@ pub fn erase(ty: &Ty) -> Ty {
     // are: lowered first, since a literal arm of the ceiling collapses there.
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
         crate::ir::unions::note(ty);
-        return erase(&ty.runtime_union());
+        return crate::ir::unions::instance(ty, erase(&ty.runtime_union()));
     }
     // [type-literal] literals collapse into their base first, so a union of
     // literals of one base is that base.
@@ -144,6 +150,8 @@ pub fn erase(ty: &Ty) -> Ty {
     }
     match ty {
         Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
+        // [ir-union-instance] Erased already.
+        Ty::Inst { .. } => ty.clone(),
         // [union-tag-type] Claims live inside a tag, so a claim written over one is
         // erased there.
         Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
@@ -309,6 +317,7 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     let rec = |t: &Ty| rename_links(t, local);
     match ty {
         Ty::Subset { .. } | Ty::Free { .. } => rec(&ty.runtime_union()),
+        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(rec).collect(), view: Box::new(rec(view)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
             base: Box::new(rec(base)),

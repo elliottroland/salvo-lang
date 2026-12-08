@@ -43,6 +43,8 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    // [ir-union-instance] This backend emits unions positionally: every pass below reads them so.
+    salvo_core::ir::walk::expand_instances(&mut ir);
     // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
     // as nothing: every later read converts as it needs.
     salvo_backend::retype::spell_as_narrowings(&mut ir);
@@ -511,7 +513,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match t {
             // [union-model] The IR erases a named or free union to its
             // positional union before a backend sees a type.
-            Ty::Subset { .. } | Ty::Free { .. } => self.ty(&salvo_core::ir::build::erase(t)),
+            Ty::Subset { .. } | Ty::Free { .. } => self.ty(&salvo_core::ir::build::erase_positional(t)),
             Ty::Named { name, args, .. } => {
                 // [cmp-carry] an identity a container carries is not a type argument.
                 // [effect-generic-decl] an erased declaration's arguments are dropped.

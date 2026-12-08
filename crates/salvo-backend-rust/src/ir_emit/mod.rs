@@ -79,6 +79,8 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    // [ir-union-instance] This backend emits unions positionally: every pass below reads them so.
+    salvo_core::ir::walk::expand_instances(&mut ir);
     // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
     // as nothing: every later read converts as it needs.
     salvo_backend::retype::spell_as_narrowings(&mut ir);
@@ -676,7 +678,7 @@ impl<'p> Shared<'p> {
                 if let Some(target) = alias.alias.as_ref() {
                     let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
                     if let Some(expanded) = salvo_core::approx_ty(target, &subst, self.symbols) {
-                        return self.unalias(&salvo_core::ir::build::erase(&expanded)).qualify(quals);
+                        return self.unalias(&salvo_core::ir::build::erase_positional(&expanded)).qualify(quals);
                     }
                 }
             }

@@ -152,6 +152,37 @@ pub fn lent<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Runs `f` with nothing recorded: erasing a type a second time, for its
+/// shape only.
+pub fn quiet<R>(f: impl FnOnce() -> R) -> R {
+    let held = COLLECT.with(|c| c.borrow_mut().take());
+    let r = f();
+    COLLECT.with(|c| *c.borrow_mut() = held);
+    r
+}
+
+/// [ir-union-instance] The IR type for `ty`, a `Ty::Subset` or `Ty::Free`,
+/// whose positional union is `view`: the instance with that view when `view`
+/// is a union of arms, the view itself otherwise (an `Option`, a one-arm
+/// subset, which is its payload).
+pub fn instance(ty: &Ty, view: Ty) -> Ty {
+    // A one-arm subset is its payload, which names its own instance if it is one.
+    if ty.is_one_arm_subset() || matches!(view, Ty::Inst { .. }) || view.union_arms().is_none() {
+        return view;
+    }
+    match ty {
+        Ty::Subset { ceiling, .. } if !ceiling.info.arms.iter().all(|a| a.transparent) => {
+            let args = quiet(|| ceiling.args.iter().map(super::build::erased::erase).collect());
+            Ty::inst(ceiling.key.clone(), args, view)
+        }
+        Ty::Free { members, .. } => {
+            let members = quiet(|| members.iter().map(super::build::erased::erase).collect());
+            Ty::inst("", members, view)
+        }
+        _ => view,
+    }
+}
+
 /// Whether a qualifier set makes what it holds lent.
 pub fn lends(quals: &[crate::types::Qual]) -> bool {
     quals.iter().any(|q| q.name == "Mut" || is_proj_name(&q.name))

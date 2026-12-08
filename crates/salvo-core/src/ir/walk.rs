@@ -265,6 +265,24 @@ pub fn unwrap_single_borrows(program: &mut Program) {
     });
 }
 
+/// [ir-union-instance] Rewrites every union instance type of the program,
+/// the tables' payloads and arguments included, as its positional union:
+/// what a backend that does not read the instances emits from.
+pub fn expand_instances(program: &mut Program) {
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            decl_tys_mut(d, &mut |t| *t = t.expand_instances());
+        }
+    }
+    for u in &mut program.unions.unions {
+        u.args.iter_mut().for_each(|t| *t = t.expand_instances());
+        u.arms.iter_mut().for_each(|a| a.payload = a.payload.expand_instances());
+    }
+    for f in &mut program.unions.free {
+        f.members.iter_mut().for_each(|t| *t = t.expand_instances());
+    }
+}
+
 /// [actor-sent] Calls `f` on every type a declaration holds: its
 /// signature's, its statements' and every expression's, at any depth. What
 /// an instantiation of a generic declaration rewrites with.
