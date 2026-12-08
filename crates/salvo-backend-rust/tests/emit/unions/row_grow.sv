@@ -46,3 +46,19 @@ fn main() [use] -> None {
     let a: Outcome<Int, ParseError> = Done 1
     let _t = same(a)
 }
+
+//--- a_grown_row_below_the_result_is_refused
+struct Timeout { ms: Int }
+struct ParseError { at: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+//~ refused[rs-row-grow:nested]
+fn wrapped<T, ...E>(r: Outcome<T, ...E>) [] -> List<Outcome<T, ...E | Timeout>> => !r {
+    return List<Outcome<T, ...E | Timeout>>()
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Outcome<Int, ParseError> = Done 1
+    let _t = wrapped(a)
+}

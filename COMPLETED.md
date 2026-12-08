@@ -164,6 +164,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A grown row is rebuilt at the call on Rust; an optional of a proper subset is its ceiling's optional (NAMED_UNIONS_BUILD.md package N13c, second slice; [rs-row-grow] [option-arms] [union-row])
+
+- **What was built.** Rust sets `Gate::growing_rows`: a generic fn returning `Outcome<T, ...E | Timeout>` is one Rust fn over the
+  nested row (`Union2<E, Timeout>`), and the call rebuilds its result as the caller's flat set (`grown_result`, `convert_growth` in
+  `ir_emit/body.rs`: the same declared union per arm, a payload that differs by its own rebuild, a nested source arm spread into the
+  target by `convert_union`). A call whose own result still holds the row variable (inside another generic) is refused,
+  `rs-row-grow:open`: found by `free_object.sv#a_generic_hands_its_row_to_a_growing_one`, which printed `other` for a `Timeout` in
+  the row before the refusal (a `Timeout` inside `E` is not the outer arm). Emit data `unions/row_grow.sv` replaces
+  `row_grow_refused.sv`; the three growing programs of `free_object.sv` run on Rust (the fourth stays Kotlin-only).
+- **0cn closed.** `ir::unions::instance` types an optional of a proper multi-arm subset as the optional of its whole ceiling's
+  instance (qualifiers kept): `Number?` for `(Int | Long)?`, the one form the checker's positions, rustc and kotlinc agree on. Rust was
+  already right from the first slice; Kotlin's `kotlinc` mismatch (`Union4<…>?` against `Number?`) is gone. Run data
+  `named_unions/option_proper_subset.sv`.
+- **Free unions on Rust need no new representation.** A free union is already one shared positional `UnionN` per member set in canonical
+  order (`unions/`), the same type in every module and in std; the enum-per-set naming of the plan would change spelling only.
+  **One-arm named members:** two one-arm unions with the same tag and payload are one member of a row (a tagged type is
+  structural), so `is Other` answers for `Count`; distinct tags are distinct variants on both backends. Recorded in ROADMAP 0dh.
+- **Left.** `rs-row-grow:open` (ROADMAP 0cz); growing throw rows; recursion (parked on `wip/N13c-recursion`).
+
 ### 2026-12-31 — Rust spells nested optionals as `Option<Option<T>>` (NAMED_UNIONS_BUILD.md package N13c, first slice; [option] [rs-option-nested])
 
 - **What was built.** Rust builds its IR with `Gate::nested_options` set, so `option:nested-not-yet` no longer fires there

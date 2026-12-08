@@ -4170,15 +4170,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let FnRef::Decl(id) = target else { return code };
         let Some(f) = self.s.fn_decl(id) else { return code };
         if !mentions_free(&f.ret) {
+            if grows_below(&f.ret) {
+                self.error(messages::rs_row_grow_nested(&f.ret.to_string()));
+            }
             return code;
         }
-        if mentions_free(&e.ty) {
+        if mentions_free(&e.ty) || grows_below(&e.ty) {
             self.error(messages::rs_row_grow_open(&e.ty.to_string()));
             return code;
         }
         let subst = call_subst_of(f, type_args, args);
         let from = super::decls::subst_ty(&f.ret, &subst);
-        if from.is_unknown() || e.ty.is_unknown() || self.ty(&from) == self.ty(&e.ty) {
+        if from.is_unknown() || e.ty.is_unknown() {
+            return code;
+        }
+        if has_var(&from) {
+            self.error(messages::rs_row_grow_open(&from.to_string()));
+            return code;
+        }
+        if self.ty(&from) == self.ty(&e.ty) {
             return code;
         }
         self.convert_growth(&code, &from, &e.ty)
@@ -9446,6 +9456,30 @@ fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
 fn mentions_free(t: &Ty) -> bool {
     match t {
         Ty::Inst { args, .. } => args.iter().any(|a| matches!(a, Ty::Union(xs) if xs.iter().any(|x| matches!(x, Ty::Var(_))))),
+        _ => false,
+    }
+}
+
+/// [rs-row-grow] Whether a row that may grow sits below the top of `t` (in a list, a
+/// tuple, a field type or an argument): the call's rebuild covers the result itself only.
+fn grows_below(t: &Ty) -> bool {
+    match t {
+        Ty::Inst { args, view, .. } => args.iter().any(|a| mentions_free(a) || grows_below(a)) || grows_below(view),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_free(a) || grows_below(a)),
+        Ty::Qualified { base, .. } => mentions_free(base) || grows_below(base),
+        Ty::Array(e) => mentions_free(e) || grows_below(e),
+        _ => false,
+    }
+}
+
+/// Whether `t` still names a type variable.
+fn has_var(t: &Ty) -> bool {
+    match t {
+        Ty::Var(_) => true,
+        Ty::Inst { args, view, .. } => args.iter().any(has_var) || has_var(view),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_var),
+        Ty::Qualified { base, .. } => has_var(base),
+        Ty::Array(e) => has_var(e),
         _ => false,
     }
 }

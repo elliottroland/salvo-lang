@@ -573,11 +573,12 @@ Owner: unassigned (Rust backend).
   two of them or a payload apart, and the declaration is not in the IR. Correct as it is (every program runs); a call that binds a row a
   generic function grows to such a member is refused on Kotlin, `kt-free-union:row`. The fix is in core: keep the member's declaration
   key in the free union's members (the arms of `Ty::Inst` with no key, and `IrFreeUnion`), then Kotlin boxes the member in its own arm
-  class. Rust has the same need for a variant per such member (N13a2). Owner: before N17b.
+  class. Rust spells each such member as its own positional variant already (every program runs), so it needs nothing. Two one-arm
+  unions with the same tag and payload (`type Count = Num Int`, `type Other = Num Int`) are one member of a row: a tagged type is structural
+  (`Num Int`), so `r is Other` answers for `Count` too (a language question for the user: whether declared one-arm unions should be nominal
+  as members of a row; recommendation: leave, the tag is the identity). Owner of the Kotlin side: before N17b.
 - **A throw row that grows** (`[Throw<A | ...E>]`) is still refused on Kotlin as on Rust (`union-row:grow-not-yet`): the signal's tag
   for the added members is not worked out.
-- **0cn** (an optional of a proper subset) is unchanged on Kotlin: kotlinc refuses `val __pick1_: salvo.Union2<Int, Long>? = w` (a
-  `Number?`), loudly. Its fix is the checker's positional view (owner N13c, shared).
 
 ### 0cy — Left by N7c and N14b, nested optionals (2026-12-12, updated 2026-12 by N14b)
 
@@ -619,21 +620,6 @@ is left:
   marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
   is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).
 - **A `when` head `is Bad Str`** on a `Bad (Str | Bool)` still reports `when-exhaustive:dead-branch` (the reach-through is built for `is` only); the `when` form needs the tag head first (`is Bad { … }`, then `is Str` inside).
-
-### 0cn — Open defect: an optional of a proper subset erases to the flat union (found 2026-12-06; not closed by N7a)
-
-With a written `Int | Long` now a subset of its declared union, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>` binds `T` to the flattened
-`Int | Long | None` while the value is the ceiling's `Option<Union4>`; rustc and kotlinc both refuse the generated code. Loud. Repro (run both
-backends; the last `println` fails): `let s: List<Int | Long> = List<Int | Long>(1, 2L)`, `let w = s.get(0)`, `println(show2(copy(w) ?: 9))` with
-`fn show2(n: Int | Long) -> Str` a `when` over the two arms (the full program is in `notes/NU-N4a2.md`). N6c (generics bind subsets) did not
-close it, and the cause is the optional, not the binding: `T` is bound to the subset, but `T?` is a flat legacy union (T3, until `Option` is a
-declared union), so `get`'s result is typed `Int | Long | None` while the value is the ceiling's `Option<Union4>`. **Still open after N7a**
-(re-run 2026-12, both backends still refuse): `T?` is now `Option<T>`, but an `Option` of a proper subset erases to its flat reading view
-(`Union2<Int, Long>?`) while a value of the subset is held in its ceiling's union (`Union4?`). Erasing it through the payload's runtime union
-alone is not enough: `ceiling_arm` positions a lift into an `Option` on the flat view, so lifts then build the wrong arm (`run/types/union_to_optional.sv`
-went red when tried). The fix makes `Ty::runtime_view`, `ceiling_arm` and every positional reader of an `Option` agree on the ceiling's
-positions (with `None` after them); N12 did not close it (the `Option` view and `ceiling_arm` are checker types, not table reads); owner N13c/N14b. N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
-`pair<A | B, C>(u)` now names the subset.
 
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
 

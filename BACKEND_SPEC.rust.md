@@ -3051,7 +3051,7 @@ the blanket rule:
   rebuilt per arm, a payload that differs by its own rebuild, a source arm that is a union
   spread across the target's arms). Where the call's own result still holds the row variable
   (inside a generic body: the `E | Timeout` of a call `g(r)`), the members cannot be told
-  apart, and it is refused, `rs-row-grow:open`; the Kotlin backend runs it.
+  apart, and it is refused, `rs-row-grow:open`, as is a grown row below the top of a result type (`rs-row-grow:nested`); the Kotlin backend runs both. A fn value of a generic fn and a member with type parameters are refused by the checker, so a call is the one way to reach a growing fn.
 
 * [rs-union-convert] **One primitive converts a value of any union type into
   any other** (`ModuleEmitter::convert_union`, 2026-10-12): a `match` that

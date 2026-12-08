@@ -391,6 +391,11 @@ salvo_syntax::messages! {
         "`{ty}` is a row that grows (`...E | Member`) inside a generic function, where `E` is not known; the Rust backend holds a grown row nested until a call with known members rebuilds it, so it cannot test or return it here yet (the Kotlin backend runs it). Call the growing function where the row's members are written"
     );
 
+    /// A grown row below the top of a result type.
+    rs_row_grow_nested = "rs-row-grow:nested" (ty: &str) => format!(
+        "`{ty}` holds a row that grows (`...E | Member`) inside another type; the Rust backend rebuilds a grown row only where it is the call's own result (the Kotlin backend runs it). Return the grown union itself"
+    );
+
     // [rs-root-bundle]
     /// A use of the root bundle the backend does not render.
     rs_root_bundle_unsupported = "rs-root-bundle:unsupported" (what: &str) => format!(

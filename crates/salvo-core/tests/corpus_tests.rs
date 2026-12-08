@@ -99,9 +99,9 @@ enum Outcome {
     Built(Vec<String>),
 }
 
-/// Every program is built as both backends build it: spelling a nested optional [option]. `nested`: also as a
-/// backend that spells a growing row builds it (a program only such backends run) [union-row].
-fn build_one(name: &str, files: &[(&str, &str)], nested: bool) -> Outcome {
+/// Every program is built as both backends build it: spelling a nested optional and a growing row [option] [union-row].
+/// `nested`: a program only the Kotlin backend runs (kept in the stamp key).
+fn build_one(name: &str, files: &[(&str, &str)], _nested: bool) -> Outcome {
     let Some(program) = build_program(files) else { return Outcome::Refused };
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
@@ -112,7 +112,7 @@ fn build_one(name: &str, files: &[(&str, &str)], nested: bool) -> Outcome {
     let reachable = salvo_core::reachable_modules(&program, &resolution, &checked);
     let wanted: std::collections::HashSet<&salvo_core::ModulePath> =
         program.units().filter(|u| reachable.contains(&u.file.module)).map(|u| &u.file.module).collect();
-    let (ir, errors) = salvo_core::ir::build::build_program_spelling(&program, &symbols, &resolution, &checked, Some(&wanted), true, nested);
+    let (ir, errors) = salvo_core::ir::build::build_program_spelling(&program, &symbols, &resolution, &checked, Some(&wanted), true, true);
     let mut failures: Vec<String> = Vec::new();
     for e in errors {
         failures.push(format!("{name}: {e}"));
