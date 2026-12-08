@@ -46,7 +46,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
             }
-            Ty::Union(_) => {
+            Ty::Union(_) | Ty::Inst { .. } => {
                 let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
                 let inner = match arms.len() {
                     0 => "salvo.UnitCodec".to_string(),

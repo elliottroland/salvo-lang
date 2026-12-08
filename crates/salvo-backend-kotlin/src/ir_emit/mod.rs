@@ -44,7 +44,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         return Err(build_errors);
     }
     // [ir-union-instance] This backend emits unions positionally: every pass below reads them so.
-    salvo_core::ir::walk::expand_instances(&mut ir);
+    // salvo_core::ir::walk::expand_instances(&mut ir);
     // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
     // as nothing: every later read converts as it needs.
     salvo_backend::retype::spell_as_narrowings(&mut ir);
@@ -514,6 +514,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [union-model] The IR erases a named or free union to its
             // positional union before a backend sees a type.
             Ty::Subset { .. } | Ty::Free { .. } => self.ty(&salvo_core::ir::build::erase_positional(t)),
+            Ty::Inst { view, .. } => self.ty(view),
             Ty::Named { name, args, .. } => {
                 // [cmp-carry] an identity a container carries is not a type argument.
                 // [effect-generic-decl] an erased declaration's arguments are dropped.
@@ -1655,7 +1656,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::DropMut { value } => {
                 let v = self.expr(value, indent);
-                match value.ty.strip_quals() {
+                match value.ty.strip_quals().union_view() {
                     Ty::Named { name, .. } => match crate::intrinsics::drop_mut_suffix(name) {
                         Some(suffix) => format!("{v}{suffix}"),
                         None => v,
@@ -2327,7 +2328,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if name == "copy" {
             let v = self.expr(&args[0], indent);
             // [proj-opt-slot] A union copies arm by arm.
-            if let Ty::Union(arms) = &args[0].ty {
+            if let Ty::Union(arms) = args[0].ty.union_view() {
                 let values: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
                 if values.len() >= 2 {
                     let n = values.len();
@@ -2381,7 +2382,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return format!("({v}).let {{ when (it) {{ {} }} }}", out.join("; "));
                 }
             }
-            if let Ty::Union(arms) = &args[0].ty {
+            if let Ty::Union(arms) = args[0].ty.union_view() {
                 if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) {
                     let arm = arms.iter().find(|a| !a.is_none_ty()).cloned().unwrap_or(Ty::Unknown);
                     return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
@@ -2671,7 +2672,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// raw (never flattens), so the nested shape is preserved.
     fn span_nested_slot(&self, declared: &Ty, subst: &std::collections::HashMap<String, Ty>) -> Option<Ty> {
         let d = declared.strip_quals();
-        let Ty::Union(arms) = d else { return None };
+        let Ty::Union(arms) = d.union_view() else { return None };
         let nests = arms.iter().any(|arm| {
             matches!(arm, Ty::Var(g) if subst.get(g).is_some_and(|b| b.strip_quals().value_arms().len() >= 2))
         });
@@ -3109,6 +3110,7 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
         Ty::Named { .. } => t.map_named(|a| subst_ty_raw(a, s)),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_ty_raw(base, s)) },
         Ty::Union(a) => Ty::Union(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
+        Ty::Inst { view, .. } => subst_ty_raw(view, s),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_ty_raw(e, s))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -3245,6 +3247,7 @@ fn top_var(t: &Ty) -> Option<String> {
 fn kt_mentions_var(t: &Ty, v: &str) -> bool {
     match t {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
+        Ty::Inst { view, .. } => kt_mentions_var(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| kt_mentions_var(a, v)),
         Ty::Qualified { base, .. } | Ty::Array(base) => kt_mentions_var(base, v),
         Ty::Fn { params, ret, effects, .. } => {
