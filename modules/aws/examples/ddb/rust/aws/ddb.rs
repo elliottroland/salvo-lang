@@ -10,7 +10,7 @@ use crate::std_core_checked::checked;
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetItemInput {
     pub table_name: String,
-    pub key: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub key: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>,
     pub attributes_to_get: Option<Vec<String>>,
     pub consistent_read: Option<bool>,
     pub return_consumed_capacity: Option<String>,
@@ -21,7 +21,7 @@ crate::lent::lent_by_clone!([] GetItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetItemOutput {
-    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
 crate::lent::lent_by_clone!([] GetItemOutput);
@@ -105,7 +105,7 @@ impl crate::wire::__Wire_ for ThrottlingReason {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutItemInput {
     pub table_name: String,
-    pub item: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub item: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>,
     pub expected: Option<crate::std_core_map::Map<String, crate::aws_ddb::ExpectedAttributeValue>>,
     pub return_values: Option<String>,
     pub return_consumed_capacity: Option<String>,
@@ -113,23 +113,23 @@ pub struct PutItemInput {
     pub conditional_operator: Option<String>,
     pub condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
 crate::lent::lent_by_clone!([] PutItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExpectedAttributeValue {
-    pub value: Option<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: Option<crate::aws_ddb::AttributeValue>,
     pub exists: Option<bool>,
     pub comparison_operator: Option<String>,
-    pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attribute_value_list: Option<Vec<crate::aws_ddb::AttributeValue>>,
 }
 crate::lent::lent_by_clone!([] ExpectedAttributeValue);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutItemOutput {
-    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attributes: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
@@ -137,7 +137,7 @@ crate::lent::lent_by_clone!([] PutItemOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemCollectionMetrics {
-    pub item_collection_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item_collection_key: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub size_estimate_range_gb: Option<Vec<f64>>,
 }
 crate::lent::lent_by_clone!([] ItemCollectionMetrics);
@@ -145,7 +145,7 @@ crate::lent::lent_by_clone!([] ItemCollectionMetrics);
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemInput {
     pub table_name: String,
-    pub key: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub key: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>,
     pub expected: Option<crate::std_core_map::Map<String, crate::aws_ddb::ExpectedAttributeValue>>,
     pub conditional_operator: Option<String>,
     pub return_values: Option<String>,
@@ -153,14 +153,14 @@ pub struct DeleteItemInput {
     pub return_item_collection_metrics: Option<String>,
     pub condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
 crate::lent::lent_by_clone!([] DeleteItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemOutput {
-    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attributes: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
@@ -178,29 +178,29 @@ pub struct QueryInput {
     pub query_filter: Option<crate::std_core_map::Map<String, crate::aws_ddb::Condition>>,
     pub conditional_operator: Option<String>,
     pub scan_index_forward: Option<bool>,
-    pub exclusive_start_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub exclusive_start_key: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub return_consumed_capacity: Option<String>,
     pub projection_expression: Option<String>,
     pub filter_expression: Option<String>,
     pub key_condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
 }
 crate::lent::lent_by_clone!([] QueryInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
-    pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attribute_value_list: Option<Vec<crate::aws_ddb::AttributeValue>>,
     pub comparison_operator: String,
 }
 crate::lent::lent_by_clone!([] Condition);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryOutput {
-    pub items: Option<Vec<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>>,
+    pub items: Option<Vec<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>>,
     pub count: i32,
     pub scanned_count: i32,
-    pub last_evaluated_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub last_evaluated_key: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
 crate::lent::lent_by_clone!([] QueryOutput);
@@ -1285,13 +1285,13 @@ impl crate::wire::__Wire_ for AttributeValueBs {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueM {
-    pub value: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>,
 }
 crate::lent::lent_by_clone!([] AttributeValueM);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueL {
-    pub value: Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: Vec<crate::aws_ddb::AttributeValue>,
 }
 crate::lent::lent_by_clone!([] AttributeValueL);
 
@@ -1329,39 +1329,52 @@ impl crate::wire::__Wire_ for AttributeValueNull {
     }
 }
 
-pub type AttributeValue = crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum AttributeValue {
+    S(crate::aws_ddb::AttributeValueS),
+    N(crate::aws_ddb::AttributeValueN),
+    B(crate::aws_ddb::AttributeValueB),
+    Ss(crate::aws_ddb::AttributeValueSs),
+    Ns(crate::aws_ddb::AttributeValueNs),
+    Bs(crate::aws_ddb::AttributeValueBs),
+    M(crate::aws_ddb::AttributeValueM),
+    L(crate::aws_ddb::AttributeValueL),
+    Bool(crate::aws_ddb::AttributeValueBool),
+    Null(crate::aws_ddb::AttributeValueNull),
+}
+crate::lent::lent_by_clone!([] AttributeValue);
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl AttributeValue {
     pub fn s(value: crate::aws_ddb::AttributeValueS) -> Self {
-        crate::unions::Union10::U1(value)
+        crate::aws_ddb::AttributeValue::S(value)
     }
     pub fn n(value: crate::aws_ddb::AttributeValueN) -> Self {
-        crate::unions::Union10::U2(value)
+        crate::aws_ddb::AttributeValue::N(value)
     }
     pub fn b(value: crate::aws_ddb::AttributeValueB) -> Self {
-        crate::unions::Union10::U3(value)
+        crate::aws_ddb::AttributeValue::B(value)
     }
     pub fn ss(value: crate::aws_ddb::AttributeValueSs) -> Self {
-        crate::unions::Union10::U4(value)
+        crate::aws_ddb::AttributeValue::Ss(value)
     }
     pub fn ns(value: crate::aws_ddb::AttributeValueNs) -> Self {
-        crate::unions::Union10::U5(value)
+        crate::aws_ddb::AttributeValue::Ns(value)
     }
     pub fn bs(value: crate::aws_ddb::AttributeValueBs) -> Self {
-        crate::unions::Union10::U6(value)
+        crate::aws_ddb::AttributeValue::Bs(value)
     }
     pub fn m(value: crate::aws_ddb::AttributeValueM) -> Self {
-        crate::unions::Union10::U7(value)
+        crate::aws_ddb::AttributeValue::M(value)
     }
     pub fn l(value: crate::aws_ddb::AttributeValueL) -> Self {
-        crate::unions::Union10::U8(value)
+        crate::aws_ddb::AttributeValue::L(value)
     }
     pub fn bool(value: crate::aws_ddb::AttributeValueBool) -> Self {
-        crate::unions::Union10::U9(value)
+        crate::aws_ddb::AttributeValue::Bool(value)
     }
     pub fn null(value: crate::aws_ddb::AttributeValueNull) -> Self {
-        crate::unions::Union10::U10(value)
+        crate::aws_ddb::AttributeValue::Null(value)
     }
 }
 
@@ -1371,20 +1384,25 @@ pub struct DdbError {
     pub message: String,
     pub status: i32,
     pub request_id: Option<String>,
-    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item: Option<crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue>>,
     pub throttling_reasons: Option<Vec<crate::aws_ddb::ThrottlingReason>>,
 }
 crate::lent::lent_by_clone!([] DdbError);
 
-pub type DdbFailure = crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum DdbFailure {
+    DdbError(crate::aws_ddb::DdbError),
+    AwsError(crate::aws::AwsError),
+}
+crate::lent::lent_by_clone!([] DdbFailure);
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl DdbFailure {
     pub fn ddb_error(value: crate::aws_ddb::DdbError) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::aws_ddb::DdbFailure::DdbError(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::aws_ddb::DdbFailure::AwsError(value)
     }
 }
 
@@ -1540,27 +1558,27 @@ impl FakeDdb {
 impl crate::aws_ddb::__Stateful_Ddb_ for FakeDdb {
     fn get_item(&mut self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("get_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::GetItemOutput { item: None, consumed_capacity: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_ddb::GetItemOutput { item: None, consumed_capacity: None })));
     }
     fn put_item(&mut self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("put_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::PutItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_ddb::PutItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
     }
     fn delete_item(&mut self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_item"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::DeleteItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_ddb::DeleteItemOutput { attributes: None, consumed_capacity: None, item_collection_metrics: None })));
     }
     fn query(&mut self, input: crate::aws_ddb::QueryInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("query"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>(crate::unions::Union2::U2(crate::aws::AwsError { code: String::from("NotStubbed"), message: String::from("FakeDdb cannot answer query") })))));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::AwsError(crate::aws::AwsError { code: String::from("NotStubbed"), message: String::from("FakeDdb cannot answer query") })))));
     }
     fn create_table(&mut self, input: crate::aws_ddb::CreateTableInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("create_table"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::CreateTableOutput { table_description: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_ddb::CreateTableOutput { table_description: None })));
     }
     fn delete_table(&mut self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_table"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_ddb::DeleteTableOutput { table_description: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_ddb::DeleteTableOutput { table_description: None })));
     }
 }
 

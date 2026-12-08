@@ -71,6 +71,7 @@ fun<T> last(d: kotlin.collections.ArrayDeque<T>): T? {
 
 fun<T> sizePlatform_(d: kotlin.collections.ArrayDeque<T>): Int = salvo.platform.std.core.deque.size(d)
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit) {
     val m: salvo.platform.std.core.deque.MutDeque<T> = salvo.std.core.deque.intoMutPlatform_(d)
     while (true) {
@@ -81,7 +82,7 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
             val __pick1_: T? = salvo.std.core.deque.removeFirstPlatform_(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: T = __pick1_!!
+                    val __pick1__1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
                     __pick1__1_
                 }
                 else -> {
@@ -132,13 +133,14 @@ data class DequeIter<T>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next__DequeIter_(p: DequeIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
         return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
@@ -151,13 +153,14 @@ data class DequeReversedIter<T>(
     var at: Int,
 )
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
         return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at - 1)
-    val elem__1_: T = elem!!
+    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
     return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 

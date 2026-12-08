@@ -193,10 +193,16 @@ object __Codec_SqsError_ : salvo.WireCodec<SqsError> {
 }
 
 
+sealed interface SqsFailure {
+    val value: Any?
+    data class SqsError(override val value: salvo.aws.sqs.SqsError) : SqsFailure
+    data class AwsError(override val value: salvo.aws.AwsError) : SqsFailure
+}
+
 // Factories for the host: one per arm of the union [platform-factory].
 object SqsFailures {
-    fun sqsError(value: SqsError): salvo.Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): salvo.Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun sqsError(value: SqsError): SqsFailure = SqsFailure.SqsError(value)
+    fun awsError(value: salvo.aws.AwsError): SqsFailure = SqsFailure.AwsError(value)
 }
 
 interface Sqs {
@@ -264,37 +270,37 @@ open class __Platform_Sqs_(private val impl: SqsPlatform) : Sqs {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object CreateQueue {
-    fun ok(value: CreateQueueOutput): salvo.Union2<CreateQueueOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<CreateQueueOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: CreateQueueOutput): salvo.std.core.result.Result<CreateQueueOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<CreateQueueOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<CreateQueueOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<CreateQueueOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object GetQueueUrl {
-    fun ok(value: GetQueueUrlOutput): salvo.Union2<GetQueueUrlOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<GetQueueUrlOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: GetQueueUrlOutput): salvo.std.core.result.Result<GetQueueUrlOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<GetQueueUrlOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<GetQueueUrlOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<GetQueueUrlOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object SendMessage {
-    fun ok(value: SendMessageOutput): salvo.Union2<SendMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<SendMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: SendMessageOutput): salvo.std.core.result.Result<SendMessageOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<SendMessageOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<SendMessageOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<SendMessageOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object ReceiveMessage {
-    fun ok(value: ReceiveMessageOutput): salvo.Union2<ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: ReceiveMessageOutput): salvo.std.core.result.Result<ReceiveMessageOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<ReceiveMessageOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<ReceiveMessageOutput, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<ReceiveMessageOutput, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteMessage {
-    fun ok(value: Unit): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteQueue {
-    fun ok(value: Unit): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<SqsFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<SqsFailure>): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<SqsFailure>> = salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<SqsFailure>>(value)
 }
 

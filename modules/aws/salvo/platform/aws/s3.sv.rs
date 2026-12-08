@@ -301,15 +301,42 @@ impl crate::wire::__Wire_ for S3Error {
     }
 }
 
-pub type S3Failure = crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum S3Failure {
+    S3Error(crate::aws_s3::S3Error),
+    AwsError(crate::aws::AwsError),
+}
+crate::lent::lent_by_clone!([] S3Failure);
+
+impl crate::wire::__Wire_ for S3Failure {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            S3Failure::S3Error(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            S3Failure::AwsError(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(S3Failure::S3Error(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(S3Failure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl S3Failure {
     pub fn s3_error(value: crate::aws_s3::S3Error) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::aws_s3::S3Failure::S3Error(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::aws_s3::S3Failure::AwsError(value)
     }
 }
 
@@ -392,11 +419,11 @@ impl<T: S3PlatformSync> __Stateless_S3_ for __Platform_S3_<T> {
 pub struct PutObject;
 
 impl PutObject {
-    pub fn ok(value: crate::aws_s3::PutObjectOutput) -> crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_s3::PutObjectOutput) -> crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_s3::S3Failure>) -> crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -404,10 +431,10 @@ impl PutObject {
 pub struct GetObject;
 
 impl GetObject {
-    pub fn ok(value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_s3::GetObjectOutput) -> crate::std_core_result::Result<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_s3::S3Failure>) -> crate::std_core_result::Result<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }

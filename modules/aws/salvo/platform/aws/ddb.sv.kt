@@ -908,10 +908,16 @@ data class DdbError(
 )
 
 
+sealed interface DdbFailure {
+    val value: Any?
+    data class DdbError(override val value: salvo.aws.ddb.DdbError) : DdbFailure
+    data class AwsError(override val value: salvo.aws.AwsError) : DdbFailure
+}
+
 // Factories for the host: one per arm of the union [platform-factory].
 object DdbFailures {
-    fun ddbError(value: DdbError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun ddbError(value: DdbError): DdbFailure = DdbFailure.DdbError(value)
+    fun awsError(value: salvo.aws.AwsError): DdbFailure = DdbFailure.AwsError(value)
 }
 
 interface Ddb {
@@ -979,37 +985,37 @@ open class __Platform_Ddb_(private val impl: DdbPlatform) : Ddb {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object GetItem {
-    fun ok(value: GetItemOutput): salvo.Union2<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: GetItemOutput): salvo.std.core.result.Result<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object PutItem {
-    fun ok(value: PutItemOutput): salvo.Union2<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: PutItemOutput): salvo.std.core.result.Result<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteItem {
-    fun ok(value: DeleteItemOutput): salvo.Union2<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: DeleteItemOutput): salvo.std.core.result.Result<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object Query {
-    fun ok(value: QueryOutput): salvo.Union2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: QueryOutput): salvo.std.core.result.Result<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object CreateTable {
-    fun ok(value: CreateTableOutput): salvo.Union2<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: CreateTableOutput): salvo.std.core.result.Result<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteTable {
-    fun ok(value: DeleteTableOutput): salvo.Union2<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>): salvo.Union2<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: DeleteTableOutput): salvo.std.core.result.Result<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Ok<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
+    fun err(value: salvo.std.core.checked.Checked<DdbFailure>): salvo.std.core.result.Result<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = salvo.std.core.result.Result.Err<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(value)
 }
 

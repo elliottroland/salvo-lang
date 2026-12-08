@@ -33,14 +33,20 @@ fun <T> addLast(d: MutDeque<T>, elem: T) = d.addLast(elem)
 
 fun <T> addFirst(d: MutDeque<T>, elem: T) = d.addFirst(elem)
 
-fun <T> removeFirst(d: MutDeque<T>): T? = d.removeFirstOrNull()
+// [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
+// is a box, so it stays apart from the absent one.
+@Suppress("UNCHECKED_CAST")
+fun <T> removeFirst(d: MutDeque<T>): T? = if (d.isEmpty()) null else salvo.some(d.removeFirst()) as T?
 
-fun <T> removeLast(d: MutDeque<T>): T? = d.removeLastOrNull()
+@Suppress("UNCHECKED_CAST")
+fun <T> removeLast(d: MutDeque<T>): T? = if (d.isEmpty()) null else salvo.some(d.removeLast()) as T?
 
+@Suppress("UNCHECKED_CAST")
 fun <T> removeAt(d: MutDeque<T>, index: Int): T? =
-    if (index >= 0 && index < d.size) d.removeAt(index) else null
+    if (index >= 0 && index < d.size) salvo.some(d.removeAt(index)) as T? else null
 
-fun <T> get(d: Deque<T>, index: Int): T? = d.getOrNull(index)
+@Suppress("UNCHECKED_CAST")
+fun <T> get(d: Deque<T>, index: Int): T? = if (index >= 0 && index < d.size) salvo.some(d[index]) as T? else null
 
 // [col-idx] The total read and write: the index was proven in range.
 fun <T> getAt(d: Deque<T>, index: Int): T = d[index]

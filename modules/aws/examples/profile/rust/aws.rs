@@ -50,18 +50,51 @@ impl crate::wire::__Wire_ for DefaultChain {
     }
 }
 
-pub type Credentials = crate::unions::Union3<crate::aws::ProfileCredentials, crate::aws::EnvironmentCredentials, crate::aws::DefaultChain>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum Credentials {
+    ProfileCredentials(crate::aws::ProfileCredentials),
+    EnvironmentCredentials(crate::aws::EnvironmentCredentials),
+    DefaultChain(crate::aws::DefaultChain),
+}
+crate::lent::lent_by_clone!([] Credentials);
+
+impl crate::wire::__Wire_ for Credentials {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Credentials::ProfileCredentials(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Credentials::EnvironmentCredentials(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Credentials::DefaultChain(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Credentials::ProfileCredentials(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Credentials::EnvironmentCredentials(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(Credentials::DefaultChain(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl Credentials {
     pub fn profile_credentials(value: crate::aws::ProfileCredentials) -> Self {
-        crate::unions::Union3::U1(value)
+        crate::aws::Credentials::ProfileCredentials(value)
     }
     pub fn environment_credentials(value: crate::aws::EnvironmentCredentials) -> Self {
-        crate::unions::Union3::U2(value)
+        crate::aws::Credentials::EnvironmentCredentials(value)
     }
     pub fn default_chain(value: crate::aws::DefaultChain) -> Self {
-        crate::unions::Union3::U3(value)
+        crate::aws::Credentials::DefaultChain(value)
     }
 }
 
@@ -84,7 +117,7 @@ impl crate::wire::__Wire_ for Region {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AwsConfig {
-    pub credentials: crate::unions::Union3<crate::aws::ProfileCredentials, crate::aws::EnvironmentCredentials, crate::aws::DefaultChain>,
+    pub credentials: crate::aws::Credentials,
     pub region: crate::aws::Region,
     pub endpoint: Option<String>,
 }

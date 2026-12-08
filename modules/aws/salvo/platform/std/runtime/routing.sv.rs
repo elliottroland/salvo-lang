@@ -226,6 +226,53 @@ impl crate::wire::__Wire_ for ControlFrame {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum Frame {
+    MsgFrame(crate::std_runtime_routing::MsgFrame),
+    AnswerFrame(crate::std_runtime_routing::AnswerFrame),
+    GrantFrame(crate::std_runtime_routing::GrantFrame),
+    OpenFrame(crate::std_runtime_routing::OpenFrame),
+    ControlFrame(crate::std_runtime_routing::ControlFrame),
+}
+crate::lent::lent_by_clone!([] Frame);
+
+impl crate::wire::__Wire_ for Frame {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Frame::MsgFrame(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Frame::AnswerFrame(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Frame::GrantFrame(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Frame::OpenFrame(v) => {
+                out.push(3);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Frame::ControlFrame(v) => {
+                out.push(4);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Frame::MsgFrame(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Frame::AnswerFrame(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(Frame::GrantFrame(crate::wire::__Wire_::__dec_(r)?)),
+            3 => Some(Frame::OpenFrame(crate::wire::__Wire_::__dec_(r)?)),
+            4 => Some(Frame::ControlFrame(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct RemoteRef {
     pub node: i64,
     pub actor: i64,
@@ -410,13 +457,48 @@ impl crate::wire::__Wire_ for MakeDead {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Import {
+    Found(crate::std_runtime_routing::Found),
+    MakeProxy(crate::std_runtime_routing::MakeProxy),
+    MakeDead(crate::std_runtime_routing::MakeDead),
+}
+crate::lent::lent_by_clone!([] Import);
+
+impl crate::wire::__Wire_ for Import {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Import::Found(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Import::MakeProxy(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Import::MakeDead(v) => {
+                out.push(2);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Import::Found(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Import::MakeProxy(crate::wire::__Wire_::__dec_(r)?)),
+            2 => Some(Import::MakeDead(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
+
 pub trait __Stateless_RouteTable_: Send + Sync {
     fn node_of_pool(&self, pool: i32) -> i64;
     fn adopt_pool(&self, pool: i32, node: i64);
     fn add_node(&self) -> i64;
     fn hosts(&self, node: i64) -> bool;
     fn identity_of(&self, addr: i32, pool: i32) -> crate::std_runtime_routing::RemoteRef;
-    fn find_import(&self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead>;
+    fn find_import(&self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::std_runtime_routing::Import;
     fn register_proxy(&self, r: crate::std_runtime_routing::RemoteRef, idx: i32, here: i64) -> i32;
     fn register_dead(&self, idx: i32) -> i32;
     fn is_proxy(&self, addr: i32) -> bool;
@@ -456,7 +538,7 @@ pub trait __Stateful_RouteTable_: Send {
     fn add_node(&mut self) -> i64;
     fn hosts(&mut self, node: i64) -> bool;
     fn identity_of(&mut self, addr: i32, pool: i32) -> crate::std_runtime_routing::RemoteRef;
-    fn find_import(&mut self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead>;
+    fn find_import(&mut self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::std_runtime_routing::Import;
     fn register_proxy(&mut self, r: crate::std_runtime_routing::RemoteRef, idx: i32, here: i64) -> i32;
     fn register_dead(&mut self, idx: i32) -> i32;
     fn is_proxy(&mut self, addr: i32) -> bool;
@@ -551,7 +633,7 @@ impl RouteTable {
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().identity_of(addr, pool),
         }
     }
-    pub fn find_import(&self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead> {
+    pub fn find_import(&self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::std_runtime_routing::Import {
         match &self.inner {
             __Inner_RouteTable_::Shared(h) => h.find_import(r, here),
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().find_import(r, here),
@@ -890,7 +972,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn identity_of(&mut self, addr: i32, pool: i32) -> crate::std_runtime_routing::RemoteRef {
         return crate::std_runtime_routing::identity_in(&self.remote, &mut self.bits, &self.pool_node, self.node_id, addr, pool);
     }
-    fn find_import(&mut self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead> {
+    fn find_import(&mut self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::std_runtime_routing::Import {
         if (r.node == here) {
             let mut idx: i32 = ((r.actor) as i32);
             let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&self.bits, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(self.bits[__l1__]), None => None } };
@@ -901,19 +983,19 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
                 false
             } {
                 let mut known = b.unwrap();
-                return crate::unions::Union3::U1(crate::std_runtime_routing::Found { idx: idx });
+                return crate::std_runtime_routing::Import::Found(crate::std_runtime_routing::Found { idx: idx });
             };
             if (self.dead_entry >= 0i32) {
-                return crate::unions::Union3::U1(crate::std_runtime_routing::Found { idx: self.dead_entry });
+                return crate::std_runtime_routing::Import::Found(crate::std_runtime_routing::Found { idx: self.dead_entry });
             };
-            return crate::unions::Union3::U3(crate::std_runtime_routing::MakeDead {});
+            return crate::std_runtime_routing::Import::MakeDead(crate::std_runtime_routing::MakeDead {});
         };
         let mut p: Option<i32> = { match crate::std_core_map::get_platform_(&self.proxies, r, &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_)) { Some(__l2__) => Some(self.proxies[__l2__]), None => None } };
         if p.is_some() {
             let mut idx = p.unwrap();
-            return crate::unions::Union3::U1(crate::std_runtime_routing::Found { idx: idx });
+            return crate::std_runtime_routing::Import::Found(crate::std_runtime_routing::Found { idx: idx });
         };
-        return crate::unions::Union3::U2(crate::std_runtime_routing::MakeProxy {});
+        return crate::std_runtime_routing::Import::MakeProxy(crate::std_runtime_routing::MakeProxy {});
     }
     fn register_proxy(&mut self, r: crate::std_runtime_routing::RemoteRef, idx: i32, here: i64) -> i32 {
         let mut existing: Option<i32> = { match crate::std_core_map::get_platform_(&self.proxies, &r, &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_)) { Some(__l1__) => Some(self.proxies[__l1__]), None => None } };
@@ -924,7 +1006,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         crate::std_core_map::put_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&mut self.remote, idx, (r).clone(), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
         crate::std_core_map::put_platform_::<crate::std_runtime_routing::RemoteRef, i32>(&mut self.proxies, (r).clone(), idx, &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_));
         crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, idx, 0i32, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
-        let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U4(crate::std_runtime_routing::OpenFrame { to: r.node, actor: r.actor, bits: r.bits, from: here }); crate::wire::salvo_encode(&__enc_) };
+        let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::OpenFrame(crate::std_runtime_routing::OpenFrame { to: r.node, actor: r.actor, bits: r.bits, from: here }); crate::wire::salvo_encode(&__enc_) };
         crate::std_runtime_routing::stage_in(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked, here, r.node, frame);
         return idx;
     }
@@ -966,7 +1048,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn grant(&mut self, addr: i32, pool: i32, from: i64, n: i32) {
         { let __arg1__ = addr; let __arg2__ = i32::wrapping_add(crate::std_runtime_routing::held_in(&self.held_n, addr), n); crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, __arg1__, __arg2__, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) };
         let mut me: crate::std_runtime_routing::RemoteRef = crate::std_runtime_routing::identity_in(&self.remote, &mut self.bits, &self.pool_node, self.node_id, addr, pool);
-        let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U3(crate::std_runtime_routing::GrantFrame { to: from, host: me.node, actor: me.actor, bits: me.bits, n: n }); crate::wire::salvo_encode(&__enc_) };
+        let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::GrantFrame(crate::std_runtime_routing::GrantFrame { to: from, host: me.node, actor: me.actor, bits: me.bits, n: n }); crate::wire::salvo_encode(&__enc_) };
         crate::std_runtime_routing::stage_in(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked, me.node, from, frame);
     }
     fn take_outbox(&mut self) -> Vec<crate::std_runtime_routing::Staged> {
@@ -1322,14 +1404,14 @@ pub fn same_actor(mut a: i32, mut b: i32) -> bool {
 pub fn import_addr(mut node: i64, mut actor: i64, mut bits: i64) -> i32 {
     let mut r: crate::std_runtime_routing::RemoteRef = crate::std_runtime_routing::RemoteRef { node: node, actor: actor, bits: bits };
     let mut here: i64 = crate::std_runtime_routing::here_node();
-    let mut found: crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead> = crate::std_runtime_routing::__module_use0_0_().find_import(&(r).clone(), here);
-    if matches!(found, crate::unions::Union3::U1(_)) {
-        let mut f = match &found { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+    let mut found: crate::std_runtime_routing::Import = crate::std_runtime_routing::__module_use0_0_().find_import(&(r).clone(), here);
+    if matches!(found, crate::std_runtime_routing::Import::Found(_)) {
+        let mut f = match &found { crate::std_runtime_routing::Import::Found(__v_) => __v_, _ => unreachable!() };
         return f.idx;
     };
     let mut idx: i32 = crate::std_runtime::spawn_inert();
-    if matches!(found, crate::unions::Union3::U3(_)) {
-        let mut found__1_ = match &found { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+    if matches!(found, crate::std_runtime_routing::Import::MakeDead(_)) {
+        let mut found__1_ = match &found { crate::std_runtime_routing::Import::MakeDead(__v_) => __v_, _ => unreachable!() };
         crate::std_runtime::kill_actor(idx, String::from("unknown identity"));
         return crate::std_runtime_routing::__module_use0_0_().register_dead(idx);
     };
@@ -1355,7 +1437,7 @@ pub fn send_remote(mut addr: i32, mut proto: String, mut payload: crate::std_cor
         if (got == 1i32) {
             let mut from: i64 = crate::std_runtime_routing::here_node();
             let mut r__1_ = r.as_ref().unwrap();
-            let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U1(crate::std_runtime_routing::MsgFrame { to: r__1_.node, actor: r__1_.actor, bits: r__1_.bits, from: from, proto: proto, payload: payload }); crate::wire::salvo_encode(&__enc_) };
+            let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::MsgFrame(crate::std_runtime_routing::MsgFrame { to: r__1_.node, actor: r__1_.actor, bits: r__1_.bits, from: from, proto: proto, payload: payload }); crate::wire::salvo_encode(&__enc_) };
             crate::std_runtime_routing::__module_use0_0_().stage(from, r__1_.node, frame);
             crate::std_runtime_routing::flush();
             return;
@@ -1373,7 +1455,7 @@ pub fn send_remote(mut addr: i32, mut proto: String, mut payload: crate::std_cor
 
 pub fn answer_remote(mut t: crate::std_runtime_routing::ReplyParts, mut payload: crate::std_core_bytes::Bytes) {
     let mut from: i64 = crate::std_runtime_routing::here_node();
-    let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U2(crate::std_runtime_routing::AnswerFrame { to: t.node, kind: t.kind, id: t.id, slot: t.slot, bits: t.bits, payload: payload }); crate::wire::salvo_encode(&__enc_) };
+    let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::AnswerFrame(crate::std_runtime_routing::AnswerFrame { to: t.node, kind: t.kind, id: t.id, slot: t.slot, bits: t.bits, payload: payload }); crate::wire::salvo_encode(&__enc_) };
     crate::std_runtime_routing::__module_use0_0_().stage(from, t.node, frame);
     crate::std_runtime_routing::flush();
 }
@@ -1444,13 +1526,13 @@ pub fn watch_control(mut channel: String, mut sink: i32) {
 
 pub fn send_control(mut to: i64, mut channel: String, mut payload: crate::std_core_bytes::Bytes) {
     let mut from: i64 = crate::std_runtime_routing::here_node();
-    let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U5(crate::std_runtime_routing::ControlFrame { to: to, from: from, channel: channel, payload: payload }); crate::wire::salvo_encode(&__enc_) };
+    let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::ControlFrame(crate::std_runtime_routing::ControlFrame { to: to, from: from, channel: channel, payload: payload }); crate::wire::salvo_encode(&__enc_) };
     crate::std_runtime_routing::__module_use0_0_().stage(from, to, frame);
     crate::std_runtime_routing::flush();
 }
 
 pub fn control_frame(mut channel: String, mut payload: crate::std_core_bytes::Bytes) -> crate::std_core_bytes::Bytes {
-    return { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U5(crate::std_runtime_routing::ControlFrame { to: 0i64, from: crate::std_runtime_routing::here_node(), channel: channel, payload: payload }); crate::wire::salvo_encode(&__enc_) };
+    return { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::ControlFrame(crate::std_runtime_routing::ControlFrame { to: 0i64, from: crate::std_runtime_routing::here_node(), channel: channel, payload: payload }); crate::wire::salvo_encode(&__enc_) };
 }
 
 pub fn node_left(mut node: i64) {
@@ -1476,9 +1558,9 @@ pub fn peer_protocol(mut node: i64, protocol: &str) -> Option<String> {
 }
 
 pub fn deliver(data: &crate::std_core_bytes::Bytes) -> bool {
-    let mut f: Option<crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame>> = crate::wire::salvo_decode::<crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame>>(&data);
-    if matches!(f, Some(crate::unions::Union5::U1(_))) {
-        let mut m = match &f { Some(crate::unions::Union5::U1(__v_)) => __v_, _ => unreachable!() };
+    let mut f: Option<crate::std_runtime_routing::Frame> = crate::wire::salvo_decode::<crate::std_runtime_routing::Frame>(&data);
+    if matches!(f, Some(crate::std_runtime_routing::Frame::MsgFrame(_))) {
+        let mut m = match &f { Some(crate::std_runtime_routing::Frame::MsgFrame(__v_)) => __v_, _ => unreachable!() };
         if !(crate::std_runtime_routing::__module_use0_0_().accepts(m.to, m.actor, m.bits)) {
             return false;
         };
@@ -1492,16 +1574,16 @@ pub fn deliver(data: &crate::std_core_bytes::Bytes) -> bool {
         };
         return false;
     };
-    if matches!(f, Some(crate::unions::Union5::U2(_))) {
-        let mut a = match &f { Some(crate::unions::Union5::U2(__v_)) => __v_, _ => unreachable!() };
+    if matches!(f, Some(crate::std_runtime_routing::Frame::AnswerFrame(_))) {
+        let mut a = match &f { Some(crate::std_runtime_routing::Frame::AnswerFrame(__v_)) => __v_, _ => unreachable!() };
         return crate::std_runtime_routing::deliver_answer(a);
     };
-    if matches!(f, Some(crate::unions::Union5::U3(_))) {
-        let mut g = match &f { Some(crate::unions::Union5::U3(__v_)) => __v_, _ => unreachable!() };
+    if matches!(f, Some(crate::std_runtime_routing::Frame::GrantFrame(_))) {
+        let mut g = match &f { Some(crate::std_runtime_routing::Frame::GrantFrame(__v_)) => __v_, _ => unreachable!() };
         return crate::std_runtime_routing::__module_use0_0_().credited(crate::std_runtime_routing::RemoteRef { node: g.host, actor: g.actor, bits: g.bits }, g.to, g.n);
     };
-    if matches!(f, Some(crate::unions::Union5::U4(_))) {
-        let mut o = match &f { Some(crate::unions::Union5::U4(__v_)) => __v_, _ => unreachable!() };
+    if matches!(f, Some(crate::std_runtime_routing::Frame::OpenFrame(_))) {
+        let mut o = match &f { Some(crate::std_runtime_routing::Frame::OpenFrame(__v_)) => __v_, _ => unreachable!() };
         if !(crate::std_runtime_routing::__module_use0_0_().accepts(o.to, o.actor, o.bits)) {
             return false;
         };
@@ -1514,8 +1596,8 @@ pub fn deliver(data: &crate::std_core_bytes::Bytes) -> bool {
         crate::std_runtime_routing::flush();
         return true;
     };
-    if matches!(f, Some(crate::unions::Union5::U5(_))) {
-        let mut c = match &f { Some(crate::unions::Union5::U5(__v_)) => __v_, _ => unreachable!() };
+    if matches!(f, Some(crate::std_runtime_routing::Frame::ControlFrame(_))) {
+        let mut c = match &f { Some(crate::std_runtime_routing::Frame::ControlFrame(__v_)) => __v_, _ => unreachable!() };
         let mut node: i64 = c.to;
         if (node == 0i64) {
             node = crate::std_runtime_routing::here_node();

@@ -232,8 +232,8 @@ pub trait __Stateless_StreamTable_: Send + Sync {
     fn next_handle(&self) -> i64;
     fn put_in(&self, handle: i64, e: crate::std_runtime_streams::InEntry);
     fn put_out(&self, handle: i64, e: crate::std_runtime_streams::OutEntry);
-    fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
-    fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenIn;
+    fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenOut;
     fn forget(&self, handle: i64);
     fn add_pending(&self, p: crate::std_runtime_streams::Pending);
     fn take_pending(&self, handle: i64) -> Option<crate::std_runtime_streams::Pending>;
@@ -243,8 +243,8 @@ pub trait __Stateful_StreamTable_: Send {
     fn next_handle(&mut self) -> i64;
     fn put_in(&mut self, handle: i64, e: crate::std_runtime_streams::InEntry);
     fn put_out(&mut self, handle: i64, e: crate::std_runtime_streams::OutEntry);
-    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
-    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenIn;
+    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenOut;
     fn forget(&mut self, handle: i64);
     fn add_pending(&mut self, p: crate::std_runtime_streams::Pending);
     fn take_pending(&mut self, handle: i64) -> Option<crate::std_runtime_streams::Pending>;
@@ -299,13 +299,13 @@ impl StreamTable {
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().put_out(handle, e),
         }
     }
-    pub fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    pub fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenIn {
         match &self.inner {
             __Inner_StreamTable_::Shared(h) => h.take_in(handle, me),
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().take_in(handle, me),
         }
     }
-    pub fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    pub fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenOut {
         match &self.inner {
             __Inner_StreamTable_::Shared(h) => h.take_out(handle, me),
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().take_out(handle, me),
@@ -376,12 +376,12 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         crate::std_core_list::add_platform_::<i64>(&mut self.out_keys, handle);
         crate::std_core_list::add_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, e);
     }
-    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenIn {
         let mut at: i32 = crate::std_runtime_streams::index_in(&self.in_keys, handle);
         if (at >= 0i32) {
             let mut _k: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.in_keys, at);
             crate::std_core_list::add_platform_::<i64>(&mut self.busy, handle);
-            return crate::unions::Union3::U1({
+            return crate::std_runtime_streams::TakenIn::InEntry({
                 let mut __pick1_: Option<crate::std_runtime_streams::InEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::InEntry>(&mut self.ins, at);
                 if __pick1_.is_some() {
                     let mut __pick1__1_ = __pick1_.unwrap();
@@ -393,16 +393,16 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         };
         if (crate::std_runtime_streams::index_in(&self.busy, handle) >= 0i32) {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.waiting, me);
-            return crate::unions::Union3::U2(crate::std_runtime_streams::Busy {});
+            return crate::std_runtime_streams::TakenIn::Busy(crate::std_runtime_streams::Busy {});
         };
-        return crate::unions::Union3::U3(crate::std_runtime_streams::Unknown {});
+        return crate::std_runtime_streams::TakenIn::Unknown(crate::std_runtime_streams::Unknown {});
     }
-    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::std_runtime_streams::TakenOut {
         let mut at: i32 = crate::std_runtime_streams::index_in(&self.out_keys, handle);
         if (at >= 0i32) {
             let mut _k: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.out_keys, at);
             crate::std_core_list::add_platform_::<i64>(&mut self.busy, handle);
-            return crate::unions::Union3::U1({
+            return crate::std_runtime_streams::TakenOut::OutEntry({
                 let mut __pick2_: Option<crate::std_runtime_streams::OutEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, at);
                 if __pick2_.is_some() {
                     let mut __pick2__1_ = __pick2_.unwrap();
@@ -414,9 +414,9 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         };
         if (crate::std_runtime_streams::index_in(&self.busy, handle) >= 0i32) {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.waiting, me);
-            return crate::unions::Union3::U2(crate::std_runtime_streams::Busy {});
+            return crate::std_runtime_streams::TakenOut::Busy(crate::std_runtime_streams::Busy {});
         };
-        return crate::unions::Union3::U3(crate::std_runtime_streams::Unknown {});
+        return crate::std_runtime_streams::TakenOut::Unknown(crate::std_runtime_streams::Unknown {});
     }
     fn forget(&mut self, handle: i64) {
         crate::std_runtime_streams::unbusy(&mut self.busy, &mut self.waiting, handle);
@@ -515,13 +515,13 @@ pub fn register_bytes(mut data: crate::std_core_bytes::Bytes) -> i64 {
 
 pub fn checkout_in(mut handle: i64) -> crate::std_runtime_streams::InEntry {
     loop {
-        let mut got: crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_in(handle, crate::std_runtime::this_parker_platform_());
-        if matches!(got, crate::unions::Union3::U1(_)) {
-            let mut e = match got { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+        let mut got: crate::std_runtime_streams::TakenIn = crate::std_runtime_streams::__module_use0_0_().take_in(handle, crate::std_runtime::this_parker_platform_());
+        if matches!(got, crate::std_runtime_streams::TakenIn::InEntry(_)) {
+            let mut e = match got { crate::std_runtime_streams::TakenIn::InEntry(__v_) => __v_, _ => unreachable!() };
             return e;
         };
-        if matches!(got, crate::unions::Union3::U3(_)) {
-            let mut got__1_ = match &got { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+        if matches!(got, crate::std_runtime_streams::TakenIn::Unknown(_)) {
+            let mut got__1_ = match &got { crate::std_runtime_streams::TakenIn::Unknown(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime_streams::not_ours_platform_(handle);
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
@@ -532,13 +532,13 @@ pub fn checkout_in(mut handle: i64) -> crate::std_runtime_streams::InEntry {
 
 pub fn checkout_out(mut handle: i64) -> crate::std_runtime_streams::OutEntry {
     loop {
-        let mut got: crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_out(handle, crate::std_runtime::this_parker_platform_());
-        if matches!(got, crate::unions::Union3::U1(_)) {
-            let mut e = match got { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
+        let mut got: crate::std_runtime_streams::TakenOut = crate::std_runtime_streams::__module_use0_0_().take_out(handle, crate::std_runtime::this_parker_platform_());
+        if matches!(got, crate::std_runtime_streams::TakenOut::OutEntry(_)) {
+            let mut e = match got { crate::std_runtime_streams::TakenOut::OutEntry(__v_) => __v_, _ => unreachable!() };
             return e;
         };
-        if matches!(got, crate::unions::Union3::U3(_)) {
-            let mut got__1_ = match &got { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
+        if matches!(got, crate::std_runtime_streams::TakenOut::Unknown(_)) {
+            let mut got__1_ = match &got { crate::std_runtime_streams::TakenOut::Unknown(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime_streams::not_ours_platform_(handle);
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
@@ -841,4 +841,150 @@ pub fn take_for_host(mut handle: i64) -> crate::std_runtime_streams::InEntry {
     let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
     crate::std_runtime_streams::__module_use0_0_().forget(handle);
     return e;
+}
+
+pub enum TakenIn {
+    InEntry(crate::std_runtime_streams::InEntry),
+    Busy(crate::std_runtime_streams::Busy),
+    Unknown(crate::std_runtime_streams::Unknown),
+}
+crate::lent::lent_by_ref!([] TakenIn);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TakenIn__Lent<T1, T2, T3> {
+    InEntry(T1),
+    Busy(T2),
+    Unknown(T3),
+}
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for TakenIn__Lent<T1, T2, T3> {
+    type Ref = TakenIn__Lent<T1::Ref, T2::Ref, T3::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(crate::lent::LentAt::lend(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(crate::lent::LentAt::lend(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent> crate::lent::Lent for TakenIn__Lent<T1, T2, T3> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::shorten(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::shorten(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own> crate::lent::Own for TakenIn__Lent<T1, T2, T3> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::own(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::own(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for TakenIn__Lent<T1, T2, T3> {
+    type Mut = TakenIn__Lent<T1::Mut, T2::Mut, T3::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(crate::lent::LentMutAt::lend_mut(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(crate::lent::LentMutAt::lend_mut(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut> crate::lent::LentMut for TakenIn__Lent<T1, T2, T3> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::reborrow(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::reborrow(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::read(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::read(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::read(v)),
+        }
+    }
+}
+
+pub enum TakenOut {
+    OutEntry(crate::std_runtime_streams::OutEntry),
+    Busy(crate::std_runtime_streams::Busy),
+    Unknown(crate::std_runtime_streams::Unknown),
+}
+crate::lent::lent_by_ref!([] TakenOut);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TakenOut__Lent<T1, T2, T3> {
+    OutEntry(T1),
+    Busy(T2),
+    Unknown(T3),
+}
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for TakenOut__Lent<T1, T2, T3> {
+    type Ref = TakenOut__Lent<T1::Ref, T2::Ref, T3::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(crate::lent::LentAt::lend(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(crate::lent::LentAt::lend(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent> crate::lent::Lent for TakenOut__Lent<T1, T2, T3> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::shorten(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::shorten(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own> crate::lent::Own for TakenOut__Lent<T1, T2, T3> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::own(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::own(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for TakenOut__Lent<T1, T2, T3> {
+    type Mut = TakenOut__Lent<T1::Mut, T2::Mut, T3::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(crate::lent::LentMutAt::lend_mut(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(crate::lent::LentMutAt::lend_mut(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut> crate::lent::LentMut for TakenOut__Lent<T1, T2, T3> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::reborrow(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::reborrow(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::read(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::read(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::read(v)),
+        }
+    }
 }

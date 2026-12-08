@@ -288,15 +288,42 @@ impl crate::wire::__Wire_ for SqsError {
     }
 }
 
-pub type SqsFailure = crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqsFailure {
+    SqsError(crate::aws_sqs::SqsError),
+    AwsError(crate::aws::AwsError),
+}
+crate::lent::lent_by_clone!([] SqsFailure);
+
+impl crate::wire::__Wire_ for SqsFailure {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            SqsFailure::SqsError(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            SqsFailure::AwsError(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(SqsFailure::SqsError(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(SqsFailure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl SqsFailure {
     pub fn sqs_error(value: crate::aws_sqs::SqsError) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::aws_sqs::SqsFailure::SqsError(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::aws_sqs::SqsFailure::AwsError(value)
     }
 }
 
@@ -427,11 +454,11 @@ impl<T: SqsPlatformSync> __Stateless_Sqs_ for __Platform_Sqs_<T> {
 pub struct CreateQueue;
 
 impl CreateQueue {
-    pub fn ok(value: crate::aws_sqs::CreateQueueOutput) -> crate::unions::Union2<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_sqs::CreateQueueOutput) -> crate::std_core_result::Result<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -439,11 +466,11 @@ impl CreateQueue {
 pub struct GetQueueUrl;
 
 impl GetQueueUrl {
-    pub fn ok(value: crate::aws_sqs::GetQueueUrlOutput) -> crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_sqs::GetQueueUrlOutput) -> crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -451,11 +478,11 @@ impl GetQueueUrl {
 pub struct SendMessage;
 
 impl SendMessage {
-    pub fn ok(value: crate::aws_sqs::SendMessageOutput) -> crate::unions::Union2<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_sqs::SendMessageOutput) -> crate::std_core_result::Result<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -463,11 +490,11 @@ impl SendMessage {
 pub struct ReceiveMessage;
 
 impl ReceiveMessage {
-    pub fn ok(value: crate::aws_sqs::ReceiveMessageOutput) -> crate::unions::Union2<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_sqs::ReceiveMessageOutput) -> crate::std_core_result::Result<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -475,11 +502,11 @@ impl ReceiveMessage {
 pub struct DeleteMessage;
 
 impl DeleteMessage {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }
 
@@ -487,10 +514,10 @@ impl DeleteMessage {
 pub struct DeleteQueue;
 
 impl DeleteQueue {
-    pub fn ok(value: ()) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: ()) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Ok(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>> {
+        crate::std_core_result::Result::Err(value)
     }
 }

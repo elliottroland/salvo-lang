@@ -285,15 +285,42 @@ impl crate::wire::__Wire_ for SqsError {
     }
 }
 
-pub type SqsFailure = crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>;
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqsFailure {
+    SqsError(crate::aws_sqs::SqsError),
+    AwsError(crate::aws::AwsError),
+}
+crate::lent::lent_by_clone!([] SqsFailure);
+
+impl crate::wire::__Wire_ for SqsFailure {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            SqsFailure::SqsError(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            SqsFailure::AwsError(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(SqsFailure::SqsError(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(SqsFailure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl SqsFailure {
     pub fn sqs_error(value: crate::aws_sqs::SqsError) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::aws_sqs::SqsFailure::SqsError(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::aws_sqs::SqsFailure::AwsError(value)
     }
 }
 
@@ -449,27 +476,27 @@ impl FakeSqs {
 impl crate::aws_sqs::__Stateful_Sqs_ for FakeSqs {
     fn create_queue(&mut self, input: crate::aws_sqs::CreateQueueInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("create_queue"));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::aws_sqs::CreateQueueOutput { queue_url: None }));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(crate::aws_sqs::CreateQueueOutput { queue_url: None }));
     }
     fn get_queue_url(&mut self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("get_queue_url"));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::aws_sqs::GetQueueUrlOutput { queue_url: None }));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(crate::aws_sqs::GetQueueUrlOutput { queue_url: None }));
     }
     fn send_message(&mut self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("send_message"));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::aws_sqs::SendMessageOutput { md5_of_message_body: None, md5_of_message_attributes: None, md5_of_message_system_attributes: None, message_id: None, sequence_number: None }));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(crate::aws_sqs::SendMessageOutput { md5_of_message_body: None, md5_of_message_attributes: None, md5_of_message_system_attributes: None, message_id: None, sequence_number: None }));
     }
     fn receive_message(&mut self, input: crate::aws_sqs::ReceiveMessageInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("receive_message"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::aws_sqs::ReceiveMessageOutput { messages: None })));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>::new(crate::std_core_result::Result::Ok(crate::aws_sqs::ReceiveMessageOutput { messages: None })));
     }
     fn delete_message(&mut self, input: crate::aws_sqs::DeleteMessageInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_message"));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(()));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(()));
     }
     fn delete_queue(&mut self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("delete_queue"));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(()));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(()));
     }
 }
 

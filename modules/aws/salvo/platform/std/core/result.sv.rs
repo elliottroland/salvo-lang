@@ -2,3 +2,32 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 073f7d840e04bdba
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Result<T, E> {
+    Ok(T),
+    Err(E),
+}
+crate::lent::lent_by_clone!([T, E] Result<T, E>);
+
+impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Result<T, E> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        match self {
+            Result::Ok(v) => {
+                out.push(0);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+            Result::Err(v) => {
+                out.push(1);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
+        }
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        match r.u8()? {
+            0 => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
+            _ => None,
+        }
+    }
+}

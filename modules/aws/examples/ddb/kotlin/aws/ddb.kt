@@ -904,10 +904,16 @@ data class DdbError(
 )
 
 
+sealed interface DdbFailure {
+    val value: Any?
+    data class DdbError(override val value: salvo.aws.ddb.DdbError) : DdbFailure
+    data class AwsError(override val value: salvo.aws.AwsError) : DdbFailure
+}
+
 // Factories for the host: one per arm of the union [platform-factory].
 object DdbFailures {
-    fun ddbError(value: DdbError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun ddbError(value: DdbError): DdbFailure = DdbFailure.DdbError(value)
+    fun awsError(value: salvo.aws.AwsError): DdbFailure = DdbFailure.AwsError(value)
 }
 
 interface Ddb {
@@ -974,27 +980,27 @@ class FakeDdb : Ddb, DdbCalls {
     var recorded: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     override fun getItem(input: GetItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "get_item")
-        reply.send(salvo.Union2.U1<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(GetItemOutput(item = null, consumedCapacity = null)))
+        reply.send(salvo.std.core.result.Result.Ok<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(GetItemOutput(item = null, consumedCapacity = null)))
     }
     override fun putItem(input: PutItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "put_item")
-        reply.send(salvo.Union2.U1<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
+        reply.send(salvo.std.core.result.Result.Ok<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
     }
     override fun deleteItem(input: DeleteItemInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_item")
-        reply.send(salvo.Union2.U1<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
+        reply.send(salvo.std.core.result.Result.Ok<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>>(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null)))
     }
     override fun query(input: QueryInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "query")
-        reply.send(salvo.Union2.U2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U2<DdbError, salvo.aws.AwsError>(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query")))))
+        reply.send(salvo.std.core.result.Result.Err<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>>(salvo.std.core.checked.checked(DdbFailure.AwsError(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query")))))
     }
     override fun createTable(input: CreateTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "create_table")
-        reply.send(salvo.Union2.U1<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(CreateTableOutput(tableDescription = null)))
+        reply.send(salvo.std.core.result.Result.Ok<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(CreateTableOutput(tableDescription = null)))
     }
     override fun deleteTable(input: DeleteTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "delete_table")
-        reply.send(salvo.Union2.U1<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(DeleteTableOutput(tableDescription = null)))
+        reply.send(salvo.std.core.result.Result.Ok<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>>(DeleteTableOutput(tableDescription = null)))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

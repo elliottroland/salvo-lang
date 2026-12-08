@@ -44,7 +44,7 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
     let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
         .region(aws_config::Region::new(config.region.code.clone()));
     match &config.credentials {
-        Union3::U1(p) => {
+        Credentials::ProfileCredentials(p) => {
             use aws_config::profile::profile_file::{ProfileFileKind, ProfileFiles};
             let files = ProfileFiles::builder()
                 .with_file(ProfileFileKind::Credentials, salvo_expand_home(&p.path))
@@ -55,12 +55,12 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
                 .build();
             loader = loader.credentials_provider(provider);
         }
-        Union3::U2(_) => {
+        Credentials::EnvironmentCredentials(_) => {
             loader = loader.credentials_provider(
                 aws_config::environment::EnvironmentVariableCredentialsProvider::new(),
             );
         }
-        Union3::U3(_) => {}
+        Credentials::DefaultChain(_) => {}
     }
     if let Some(endpoint) = &config.endpoint {
         loader = loader.endpoint_url(endpoint.clone());
@@ -127,19 +127,19 @@ impl crate::aws_s3::S3PlatformSync for HostS3 {
                 Some(n) if n >= 0 => n,
                 _ => {
                     drop(body);
-                    let failed: Union2<PutObjectOutput, Checked<Union2<S3Error, AwsError>>> = PutObject::err(Checked { value: S3Failure::aws_error(AwsError { code: "MissingContentLength".to_string(), message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes".to_string() }) });
+                    let failed: crate::std_core_result::Result<PutObjectOutput, Checked<S3Failure>> = PutObject::err(Checked { value: S3Failure::aws_error(AwsError { code: "MissingContentLength".to_string(), message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes".to_string() }) });
                     reply.send(failed);
                     return;
                 }
             };
             let (upload, problem) = salvo_upload(body, length);
             let call = call.set_body(Some(aws_sdk_s3::primitives::ByteStream::from_body_1_x(upload)));
-            let answer: Union2<PutObjectOutput, Checked<Union2<S3Error, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<PutObjectOutput, Checked<S3Failure>> = match call.send().await {
                 Ok(out) => { let _ = &out; PutObject::ok(from_sdk_put_object_output(&out)) }
                 Err(e) => PutObject::err(salvo_failure(e, |_, _| {})),
             };
             let problem = problem.lock().unwrap().take();
-            let answer: Union2<PutObjectOutput, Checked<Union2<S3Error, AwsError>>> = match problem {
+            let answer: crate::std_core_result::Result<PutObjectOutput, Checked<S3Failure>> = match problem {
                 Some(message) => PutObject::err(Checked { value: S3Failure::aws_error(AwsError { code: "StreamFailed".to_string(), message }) }),
                 None => answer,
             };
@@ -174,7 +174,7 @@ impl crate::aws_s3::S3PlatformSync for HostS3 {
             .set_expected_bucket_owner(input.expected_bucket_owner.as_ref().map(|x| x.clone()))
             .set_checksum_mode(input.checksum_mode.as_ref().map(|x| aws_sdk_s3::types::ChecksumMode::from(x.as_str())));
         self.rt.spawn(async move {
-            let answer: Union2<GetObjectOutput, Checked<Union2<S3Error, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<GetObjectOutput, Checked<S3Failure>> = match call.send().await {
                 Ok(out) => GetObject::ok(from_sdk_get_object_output(out, &rt)),
                 Err(e) => GetObject::err(salvo_failure(e, |err, out| {
                 if let aws_sdk_s3::operation::get_object::GetObjectError::InvalidObjectState(x) = err {
@@ -280,7 +280,7 @@ fn salvo_code(code: &str) -> String {
 fn salvo_failure<E>(
     e: aws_sdk_s3::error::SdkError<E, aws_sdk_s3::config::http::HttpResponse>,
     extra: impl FnOnce(&E, &mut S3Error),
-) -> Checked<Union2<S3Error, AwsError>>
+) -> Checked<S3Failure>
 where
     E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
 {
