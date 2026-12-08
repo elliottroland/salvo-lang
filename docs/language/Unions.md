@@ -825,9 +825,9 @@ Unions of literals are their base everywhere, since their arms are one arm at ru
 function is chosen for the argument: a generic one (`xs.add(read())` on a `List<Int>`), a function value
 (`f(u)` with `f: (n: Int) -> Str`), the enclosing function's own implicit (`to_str(u)`, `u == w`, `-u`
 and `u + 1` through a `?to_str`, `?eq`, `?neg` or `?plus` over `Int`, and a `for` over the union through
-an own `?iter` or `?next`), a capture, and a function passed by name. An
-interpolation is the exception: `"${u}"` runs `to_str` for each arm, as `to_str(u) over *` does, while
-the call `to_str(u)` written out needs the `over *`.
+an own `?iter` or `?next`), a capture, a function passed by name, and an interpolation, which is the
+call `to_str(u)`: `"${u}"` uses the union's own `to_str`, and `"${to_str(u) over *}"` runs `to_str` for
+each arm.
 
 **A union inside a type argument is not converted**: a `List<Result<Int, Int>>` is no `List<Int>`;
 `map` makes one.
@@ -1014,10 +1014,9 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
   literals. `f(next(), u) over *` is refused rather than reading `u` before `next()` runs.
 - **Implicits are carved with the call**: with no `show` over `A | B`, `label(u)` cannot fill
   `?show: (A | B) -> Str`, and `label(u) over *` fills it once per arm (`println(u) over *` likewise). An interpolated
-  union is the call `to_str(u)` written for you, so `"${u}"` runs the `to_str` of each arm, and fills what
-  the part needs below it the same way ([Implicit
-  parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)), while an explicit `to_str(u)`
-  needs `over *`. A function value written by name (`apply(u, show)`) is found by
+  union is the call `to_str(u)` written for you, so it is carved the same way, `"${to_str(u) over *}"`,
+  unless the union declares its own `to_str` ([Implicit
+  parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). A function value written by name (`apply(u, show)`) is found by
   its type and is not carved; `apply(u, show over A | B)` is the carved form ([Passing a carved
   function](#passing-a-carved-function-f-over-p)).
 

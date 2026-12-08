@@ -3,6 +3,8 @@
 pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]

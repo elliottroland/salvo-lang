@@ -101,9 +101,11 @@ fn second(n: Int) -> Outcome<Long, Slow | Gone> {
 }
 
 fn show(r: Outcome<Long, Slow | Gone>) -> Str => r {
-    if r is Slow { return "slow ${r}" }
-    if r is Gone { return "gone ${r}" }
-    return "done ${r}"
+    return when r {
+        is Slow { "slow ${r}" }
+        is Gone { "gone ${r}" }
+        is Done { "done ${r}" }
+    }
 }
 
 fn main() [use] -> None {

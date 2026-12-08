@@ -19,9 +19,9 @@ type Code = Code Int
 type Wait = Timeout | Done
 
 //--- an_arm_that_is_a_namespaced_type_is_tagged_by_its_last_segment
-// [name-dot] `AttributeValue.S` is the arm `S`, and the namespaced struct of
-// that name is the same arm.
-namespace AttributeValue {
+// [name-dot] `Wire.S` is the arm `S`, and the namespaced struct of that name is
+// the same arm.
+namespace Wire {
     struct S {
         text: Str
     }
@@ -29,7 +29,17 @@ namespace AttributeValue {
         digits: Str
     }
 }
-type AttributeValue = AttributeValue.S | AttributeValue.N | ?Absent
+type AttributeValue = Wire.S | Wire.N | ?Absent
+
+//--- a_union_named_like_a_namespace_beside_it_is_refused
+// [union-decl-namespace-name] A union whose name is also a namespace's: its arms are tags.
+namespace AttributeValue {
+    struct S {
+        text: Str
+    }
+}
+//~ error[union-decl:namespace-name]
+type AttributeValue = AttributeValue.S | ?Absent
 
 //--- a_qualified_spelling_denoting_two_things
 namespace Number {
@@ -38,6 +48,7 @@ namespace Number {
     }
 }
 //~ error[union-decl:ambiguous-qualified]
+//~ error[union-decl:namespace-name]
 type Number = Whole Int | Int
 
 //--- the_claim_only_pair_is_an_error_beside_a_tag

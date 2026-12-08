@@ -124,12 +124,12 @@ fn a_declaration_of_ok_and_err_declares_tags() {
 #[test]
 fn a_namespaced_arm_is_qualified_by_its_unions_name() {
     let src = "
-namespace AttributeValue {
+namespace Wire {
     struct S { text: Str }
     struct N { digits: Str }
 }
-type AttributeValue = AttributeValue.S | AttributeValue.N | ?Absent
-fn f(x: AttributeValue.S | AttributeValue.N) -> Int { return 1 }";
+type AttributeValue = Wire.S | Wire.N | ?Absent
+fn f(x: Wire.S | Wire.N) -> Int { return 1 }";
     assert_eq!(one(src), Unique("AttributeValue".into()));
 }
 

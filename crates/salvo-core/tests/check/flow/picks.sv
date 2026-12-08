@@ -3,13 +3,7 @@
 // the last, the last being `None` wherever it is written and the written
 // last arm otherwise.
 
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 struct A { x: Int }
 struct B { x: Int }
@@ -52,7 +46,7 @@ fn pick_three(t: Int | Str | None, u: Int | Str | Bool, n: None | Int | Str) [] 
 
 // A named union in an optional keeps every arm of the named union.
 fn pick_json(j: Json?) [] -> None {
-    let _f = j ?: Json.Null {}
+    let _f = j ?: Null
     //~ type[Json.Num | Json.Text | Json.Null]
     type?(_f)
 }

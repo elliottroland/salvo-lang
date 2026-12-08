@@ -7,36 +7,24 @@
 // elements are built with an explicit type argument, which each one widens
 // to [call-type-args].
 
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
 //--- the_json_printer
-// BACKENDS: rust
-namespace Json {
-    struct Object { value: Map<Str, Json> }
-    struct Array { value: List<Json> }
-    struct Str { value: Str }
-    struct Number { value: Int }
-    struct Bool { value: Bool }
-    struct Null {}
-}
-
-type Json = Json.Object | Json.Array | Json.Str | Json.Number | Json.Bool | Json.Null
+type Json = Object Map<Str, Json> | Array List<Json> | Str Str | Number Int | Bool Bool | Null
 
 fn to_str(json: Json in ?root) -> Str {
     return when json {
-        is .Object { json.to_str() }
-        is .Array { json.to_str() }
-        is .Str { "\"${json.value}\"" }
-        is .Number { "${json.value}" }
-        is .Bool { "${json.value}" }
-        is .Null { "null" }
+        is Object { object_text(json) }
+        is Array { array_text(json) }
+        is Json.Str { "\"${json}\"" }
+        is Number { "${json}" }
+        is Json.Bool { "${json}" }
+        is Null { "null" }
     }
 }
 
-fn to_str(json: Json.Object) -> Str {
+fn object_text(json: Map<Str, Json> in ?r) -> Str {
     let str = Mut Str("{")
-    let remaining_entries = json.value.size()
-    for entry in json.value {
+    let remaining_entries = json.size()
+    for entry in json {
         str.append("${entry.key}: ")
         str.append(entry.value.to_str())
         if remaining_entries-- > 1 {
@@ -47,10 +35,10 @@ fn to_str(json: Json.Object) -> Str {
     return str
 }
 
-fn to_str(json: Json.Array) -> Str {
+fn array_text(json: List<Json> in ?r) -> Str {
     let str = Mut Str("[")
-    let remaining = json.value.size()
-    for elem in json.value {
+    let remaining = json.size()
+    for elem in json {
         str.append(elem.to_str())
         if remaining-- > 1 {
             str.append(", ")
@@ -63,49 +51,38 @@ fn to_str(json: Json.Array) -> Str {
 fn main() [use] {
     use StdConsole()
     let m = Mut Map<Str, Json>()
-    m.put("a", Json.Str { value: "x" })
-    m.put("b", Json.Number { value: 3 })
-    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true }, Json.Null {}) })
-    let j: Json = Json.Object { value: m }
+    m.put("a", Json.Str "x")
+    m.put("b", Json.Number 3)
+    let items = List<Json>(Json.Bool true, Null)
+    m.put("c", Json.Array items)
+    let entries: Map<Str, Json> = m
+    let j: Json = Json.Object entries
     println(to_str(j))
 }
 //= stdout
 //= {a: "x", b: 3, c: [true, null]}
 
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
 //--- the_json_printer_in_the_alias_body
-// BACKENDS: rust
 // [type-union-body] The same printer with the union's `to_str` written in
-// its body: the body fn and the arms' top-level overloads rank as before —
-// the entry's `Json in _` value and the whole `Json` reach the body fn, a
-// `Json.Object` and the narrowed `json` inside `is .Object` reach the arm's.
-namespace Json {
-    struct Object { value: Map<Str, Json> }
-    struct Array { value: List<Json> }
-    struct Str { value: Str }
-    struct Number { value: Int }
-    struct Bool { value: Bool }
-    struct Null {}
-}
-
-type Json = Json.Object | Json.Array | Json.Str | Json.Number | Json.Bool | Json.Null {
+// its body: the entry's `Json in _` value and the whole `Json` reach the body
+// fn, by name, by `to_str@Json` and through interpolation.
+type Json = Object Map<Str, Json> | Array List<Json> | Str Str | Number Int | Bool Bool | Null {
     fn to_str(json: Json in ?root) -> Str {
         return when json {
-            is .Object { json.to_str() }
-            is .Array { json.to_str() }
-            is .Str { "\"${json.value}\"" }
-            is .Number { "${json.value}" }
-            is .Bool { "${json.value}" }
-            is .Null { "null" }
+            is Object { object_text(json) }
+            is Array { array_text(json) }
+            is Json.Str { "\"${json}\"" }
+            is Number { "${json}" }
+            is Json.Bool { "${json}" }
+            is Null { "null" }
         }
     }
 }
 
-fn to_str(json: Json.Object) -> Str {
+fn object_text(json: Map<Str, Json> in ?r) -> Str {
     let str = Mut Str("{")
-    let remaining_entries = json.value.size()
-    for entry in json.value {
+    let remaining_entries = json.size()
+    for entry in json {
         str.append("${entry.key}: ")
         str.append(entry.value.to_str())
         if remaining_entries-- > 1 {
@@ -116,10 +93,10 @@ fn to_str(json: Json.Object) -> Str {
     return str
 }
 
-fn to_str(json: Json.Array) -> Str {
+fn array_text(json: List<Json> in ?r) -> Str {
     let str = Mut Str("[")
-    let remaining = json.value.size()
-    for elem in json.value {
+    let remaining = json.size()
+    for elem in json {
         str.append(elem.to_str())
         if remaining-- > 1 {
             str.append(", ")
@@ -132,12 +109,16 @@ fn to_str(json: Json.Array) -> Str {
 fn main() [use] {
     use StdConsole()
     let m = Mut Map<Str, Json>()
-    m.put("a", Json.Str { value: "x" })
-    m.put("b", Json.Number { value: 3 })
-    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true }, Json.Null {}) })
-    let j: Json = Json.Object { value: m }
+    m.put("a", Json.Str "x")
+    m.put("b", Json.Number 3)
+    let items = List<Json>(Json.Bool true, Null)
+    m.put("c", Json.Array items)
+    let entries: Map<Str, Json> = m
+    let j: Json = Json.Object entries
     println(to_str(j))
-    println(to_str(Json.Object { value: Map<Str, Json>() }))
+    let none = Map<Str, Json>()
+    let empty: Json = Json.Object none
+    println(to_str(empty))
     println(to_str@Json(j))
     let f = to_str@Json
     println(f(j))

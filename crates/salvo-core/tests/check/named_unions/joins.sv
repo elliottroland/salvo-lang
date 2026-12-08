@@ -212,3 +212,47 @@ fn pick(c: Bool, a: Count, b: Other) [] -> Int {
     let _y = if c { a } else { b }
     return 1
 }
+
+//--- tags_of_two_unions_over_one_payload_join_to_no_union
+// [union-join] A tag application belongs to its union, as a one-arm subset of it:
+// `Two.Num 1` and `Three.Num 1` are values of two unions, though both are typed
+// `Num Int`, so with no type written the join is refused. Two tags of one union
+// join to it.
+type Two = Num Int | Txt Str
+type Three = Num Int | Flag Bool
+type Sign = Pos Int | Neg Int
+
+fn joins(c: Bool) -> None {
+    //~ error[union-join:none]
+    let _j = if c { Two.Num 1 } else { Three.Num 1 }
+    let _w: Two = if c { Two.Num 1 } else { Two.Num 2 }
+    //~ warning[var-unused:never-used]
+    let k = if c { Sign.Pos 1 } else { Sign.Neg 1 }
+    //~ type[Sign]
+    type?(k)
+}
+
+//--- tags_of_two_one_arm_unions_join_to_no_union
+// [union-join] The same for one-arm unions, whose application is the union itself, and
+// inside blocks with statements before the value.
+type Count = Num Int
+type Other = Num Int
+type Two = Num2 Int | Txt Str
+type Three = Num2 Int | Flag Bool
+
+fn joins(c: Bool) -> None {
+    //~ error[union-join:none]
+    let _j = if c { Count.Num 1 } else { Other.Num 1 }
+    let n = 2
+    let _b = if c {
+        let m = n + 1
+        //~ error[union-join:none]
+        Two.Num2 m
+    } else {
+        Three.Num2 n
+    }
+    let k = if c { Count.Num 1 } else { Count.Num 2 }
+    //~ type[Count]
+    type?(k)
+    let _k2 = k
+}

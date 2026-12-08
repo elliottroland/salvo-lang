@@ -265,19 +265,25 @@ Conventions:
   * **Native**: the scalars (`Int`, `Long`, `Float`, `Double`, `Bool`,
     `Char`, `Byte`) and `Str`. `Mut Str` never reaches the question: a
     builder is converted first [str-drop-mut].
-  * **A union is the call too** (user decision 2026-11-18, D2, replacing
-    the 2026-10-06 per-arm text forms and their `UnionToStr` IR node): a
-    `to_str` that takes the union whole wins, and otherwise the call is
-    dispatched over the union's arms [interp-union], as the fill of an
-    implicit `?to_str: (U) -> Str` is (`ImplicitArg::Arms`, recorded at the
-    part's `Key::INTERP_TEXT` with no call there; the IR builder's
-    `arm_switch` lowers it to the switch). An arm with no `to_str` is
-    `interp-union:unresolved`, naming the arms; no arm with one leaves
-    the part's own `interp-to-str:no-text`. An optional part is refused
-    before the call (narrow it first). A part passed to a whole `to_str`
-    over its arms in another order (`"a" | Int` to `to_str(s: Shape)` over
-    `Int | Str`) is rewrapped [type-rewrap], recorded at the part's
-    `Key::INTERP_TEXT` (`interp_rewrap`).
+  * **A union is the call too, and nothing else** (user decision 2026-12,
+    NAMED_UNIONS.md thirty-second batch (5), retiring the per-arm dispatch of
+    2026-11-18): the part needs a `to_str` that takes the union whole. A
+    named union's is the one its body declares (`: ToStr<self> by auto`, or a
+    `fn to_str` written there; `by auto` counts as declaring [union-derive]);
+    no text is derived for a union. A union with none is
+    `interp-to-str:no-text`, whose sentence names `: ToStr<self> by auto` for
+    the program's own union without a row, and the carved form
+    `"${to_str(x) over *}"` [call-over] for any other (std's, one with a row,
+    or an instance holding a free union). The one exception is a **mixed
+    value** [interp-union]. An optional part is refused before the call
+    (narrow it first). A `to_str` that takes the part only by widening it
+    into another union (`Result<Int, Int>` to a `to_str(StrOrInt)`) is no
+    text form: the part is not converted [type-widen] (`interp_rewrap`). A
+    part passed to a whole `to_str` over its arms in another order is
+    rewrapped [type-rewrap], recorded at the part's `Key::INTERP_TEXT`. A
+    `to_str` that is no fn value at the part's type but takes it as a call
+    (a union body's `to_str(json: Json in ?root)`) is the part's text: the
+    call is tried and kept when it resolves (`check_interpolable`).
 * [interp-float] **A float's text is Salvo's rule, which is Kotlin's** (user
   decision 2026-09-25): the shortest digits that round-trip, **always a
   decimal point**, and computerized scientific notation outside
@@ -442,9 +448,9 @@ Conventions:
     to [qual-retype]; a union of several arms converts to no non-union
     parameter, so `takes(read() ::)` is `qual-retype:missing-arms`
     [union-convert].
-  * **An interpolation is exempt**: `"${u}"` with only `to_str(Int)` runs
-    `to_str` per arm ([interp-to-str]; `interp_has_text` counts only a
-    whole-union `to_str`), while the call `to_str(u)` is `type-union:no-whole`.
+  * **An interpolation is no exemption**: `"${u}"` with only `to_str(Int)` is
+    `interp-to-str:no-text` ([interp-to-str]; it names `over`), as the call
+    `to_str(u)` is `type-union:no-whole`.
 * [type-union-arm-identity] Union arm identity is *positional over the runtime
   union's non-`None` arms, in order of first appearance* (qualifiers
   erased). For a union without literals the runtime union is the declared
@@ -576,9 +582,19 @@ Conventions:
     join; across two named unions these rebuild [union-convert]. A union of literals into its base is not a union at run time.
   * **Not refused, since `::` cannot be written there**: an `over`
     expansion handing a part to its leaf's parameter (`f(u) over Json |
-    Str` with `f(Json | Str)`), the calls a `for` and an interpolation
-    make on their subject, and a tuple assignment's element
-    that is not written in a tuple literal.
+    Str` with `f(Json | Str)`), the calls a `for` makes on its subject,
+    and a tuple assignment's element that is not written in a tuple
+    literal. An interpolation's `to_str` that takes the part only by
+    changing its union is no text form [interp-to-str] (N14e).
+  * **Selection prefers no change of union** (N14e, `changes_union`: a
+    widening as above, or a tagged value whose tag the target union does
+    not declare, `Ok 1` into `Number`): an overload that takes an argument
+    only so yields to one that takes it as it is (`select_overload`), and a
+    fn value or an implicit fill over another union does not fit the
+    position at all (`fn_value_fits`, `arg_fit_fn_value`): each call
+    would change the union, which nothing writes. Without this, std's
+    `to_str(Number)` tied with `to_str(Int)` at an `Ok Int` and filled a
+    `?to_str: (Result<Int, Int>) -> Str`.
   * **A place is widened with `::` too** (user decision 2026-12, for
     consistency): a subset of a union declared with `Mut` or borrowed
     arms into a wider subset of the same union (`grow3(v ::)` with
@@ -617,6 +633,14 @@ Conventions:
   tag name. A tag is told apart by its name across the program, so a tag named
   like a type or qualifier another module declares (one the writing module does
   not see) is `union-decl:tag-taken`.
+* [union-decl-namespace-name] **A union may not share its name with a namespace of its module**
+  (user decision 2026-12, NAMED_UNIONS.md thirty-fourth batch, N14e): `type Json = Json.Num |
+  Json.Text` beside `namespace Json { struct Num … }` is `union-decl:namespace-name`, on every
+  backend, naming a member of the namespace and asking for tagged arms (`type Json = Num Float |
+  Text Str`). The shape kept a union's arms apart before tags existed; tags do that now. A
+  namespace's members are its structs, unions, effects and qualifiers
+  (`Checker::report_union_problems`). A union declared *inside* a namespace (`Shapes.Shape`) is
+  the language's, and a Kotlin refusal for now [kt-union-namespaced].
 * [union-tag-apply] **`Good x` applies a tag a union declares to the next
   postfix expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
@@ -1326,8 +1350,12 @@ Conventions:
   NAMED_UNIONS.md thirty-second batch (3), N14e), values of two declared unions are
   `union-join:none` naming them (`Count`, `Other`; `join_across_ceilings`), and two tags
   over one payload type are looked for like any arms (`Many 1` and `Few 1` of two unions:
-  none holds both). A tag application is its tag's type whichever union it is written with,
-  so `Count.Num 1` and `Other.Num 1` are one type and join (ROADMAP 0ct). Subsets of one ceiling merge into one subset as before
+  none holds both). A tag application belongs to its union, as its one-arm subset (user
+  decision 2026-12, thirty-fifth batch): it stays typed as its tag, and the union `find_tag`
+  found is recorded at the application's node (`tag_app_unions`), which the join reads, so
+  `Two.Num 1` and `Three.Num 1` (both `Num Int`) are `union-join:none` naming `Two.Num`,
+  `Three.Num`, while `Sign.Pos 1` and `Sign.Neg 1` join to `Sign`; a one-arm union's application
+  is the union itself (`Count.Num 1` beside `Other.Num 1`: `Count`, `Other`). Subsets of one ceiling merge into one subset as before
   (`Ty::union_of`). A join with `None` is `Option` of the join of the rest [option-arms]
   (`1`, `1L` and `None` are `(Number.Int | Long)?`). Kept as the structural union they
   are: a type written for the value that holds every arm and has no ceiling, a `Mut`, a
@@ -7582,48 +7610,36 @@ Conventions:
   census (the pipeline record §II.13) found its 25 divergences. The round
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
-* [interp-union] **An interpolated part is the one place a union is applied
-  to its arms with no `over`** (user decision 2026-11-14, kept by the
-  declared-tags work): `"${u}"` is the call `to_str(u)`; a `to_str` that
-  takes the union whole wins, and otherwise the call is made on each arm, as
-  a call on that arm would be chosen (`ImplicitArg::Arms`, recorded at the
-  part's `Key::INTERP_TEXT` with no call there; the IR builder's `text_of`
-  and `arm_switch` lower it to the switch). A fill reached from the part
-  (`"${xs}"` with `xs: List<Str | Int>` needs `?to_str` over `Str | Int`)
-  is filled per arm throughout its chain: an implicit position of fn type
-  `(x: A | B) -> R` that no candidate takes whole, by the ordinary order
-  (written, forwarded, resolved), is filled with the auto-lambda `(x) ->
-  when x { is A { name(x) } is B { name(x) } }`, each arm's fill found by
-  the same order at `(x: A) -> R`, silently, and recorded as
-  `ImplicitArg::Arms` (the collapsed union's arms [type-literal] in runtime
-  order, each with its fill). A candidate that fits the union whole wins,
-  an ambiguous resolution is not dispatched, and neither is a binder
-  [cmp-carry] or a position performing an effect variable's row
-  [effect-var]. The IR lowers the fill to a `Lambda` over the union whose
-  body is the `Switch` (`arm_switch`), each arm a `Narrow` and a direct call
-  of its fill. **The checker's flag `in_interp` keeps this path alive for
-  interpolation only**: it is set while an interpolated part's `to_str` is
-  resolved (both `interp_has_text` probes and `interp_call`) and while the
-  text of an `assert!` subject is, saved and cleared when a lambda body is
-  checked, so a fill anywhere else is the refusal of [union-refusal], and
-  the applicability probe of the implicit-fit rule [implicit-fit] counts an
-  arm-wise fill only while the flag is set (`println(xs)` is not applicable
-  outside an interpolation). An arm with no `to_str` is
-  `interp-union:unresolved`, naming the arms (inside a nested fill, the
-  chain's failure [implicit-recursive]); when only `None` fails, or no arm
-  but `None` fills, the position's own refusal stands; an arm whose fill is
-  ambiguous is that `fn-overload-ambiguous:implicit`, and one whose fill's
-  own implicits cannot be filled that `implicit-recursive:` refusal. When no
-  arm has a `to_str` the part's own `interp-to-str:no-text` stands. A fn
-  value written by name is found by its type and is not dispatched.
-  `interp-union:lower-arm-mismatch` is the IR builder's report that the
-  union it lowers is unlike the arms the checker filled.
-* [union-refusal] **Nothing but an interpolation is applied to a union's
-  arms with no `over`** (user decision 2026-11-14, narrowed 2026-12 by the
-  union-tags work: a call is carved with `over` [call-over], an implicit
-  fill is carved the same way, and an operator, a field read and a `?.` or
-  `?>` link ask for narrowing; an interpolated part and the fills it reaches
-  keep the per-arm form [interp-union]).
+* [interp-union] **A mixed value is the one union an interpolation applies to
+  its arms with no `over`** (user decision 2026-11-14; narrowed to mixed values
+  2026-12 by N14e under the thirty-second batch (5), the mixed-value exception being
+  N14e's reading, put to the user): a union whose arms
+  but `None` are one type, viewed or owned (`Str in xs | Str` from `get(xs, i)
+  ?: label(i)`, or `(Str in xs | Str) in ms | Str`, an element of a list of
+  them; `Checker::is_mixed_position`), is printed by that type's `to_str`, filled
+  arm by arm: `"${u}"` is the call `to_str(u)` made on each arm
+  (`ImplicitArg::Arms`, recorded at the part's `Key::INTERP_TEXT` with no call
+  there; the IR builder's `text_of` and `arm_switch` lower it to the switch),
+  and a fill the part reaches (`"${xs}"` with `xs: List<Str in ys | Str>`) is
+  filled per arm through its chain, with the auto-lambda `(x) -> when x { is
+  A { name(x) } is B { name(x) } }`. A binder [cmp-carry] and a position
+  performing an effect variable's row [effect-var] are not dispatched. **The
+  checker's flag `in_interp` keeps this path to interpolation**: it is set
+  while an interpolated part's `to_str` is resolved and while the text of an
+  `assert!` subject is, and saved and cleared when a lambda body is checked;
+  anywhere else a mixed value is carved with `over` like any union
+  [union-refusal]. Every other union's text is its declared `to_str`
+  [interp-to-str]. The arms of a mixed value are one type, so either every
+  arm has a `to_str` or none does: `interp-union:unresolved` (an arm with none
+  while another has one) cannot arise from a mixed value and stays only as
+  the guard of that path. `interp-union:lower-arm-mismatch` is the IR builder's
+  report that the union it lowers is unlike the arms the checker filled.
+* [union-refusal] **Nothing is applied to a union's arms with no `over`**
+  (user decision 2026-11-14, narrowed 2026-12 by the union-tags work and by
+  N14e: a call is carved with `over` [call-over], an implicit fill and an
+  interpolation are carved the same way, and an operator, a field read and a
+  `?.` or `?>` link ask for narrowing; only a mixed value's interpolation
+  keeps the per-arm form [interp-union]).
   An operator, which is the call it names [op-arith] [op-equality]
   [op-order] (`u + 1`, `-u`, `u < v`; not `&&`/`||`/`!`), a field read
   (`u.x`) and a call by name are checked as written, so a callee or field
@@ -7681,10 +7697,10 @@ Conventions:
     `?to_str`). A union nested inside the position's type
     (`?to_str: (List<Str | Int>) -> Str` needing `?to_str` at `Str | Int`)
     cannot be carved, so the refusal, `implicit-recursive:incomplete`, names
-    the interpolation, where it is filled per arm [interp-union], or a
-    function for the union whole (`messages::implicit_fill_carve`). Where
-    the position is reached from an interpolation's part or an `assert!`
-    subject's text the refusal does not apply [interp-union].
+    a function for the union whole, declared in its body
+    (`messages::implicit_fill_carve`); an interpolation is refused the same
+    way. Only for a mixed value reached from an interpolation's part or an
+    `assert!` subject's text does the refusal not apply [interp-union].
   * **Ownership, effects and borrowing are each arm's**, as in any `when`:
     a linear operand is consumed once, in the arm that runs, and an arm
     whose overload consumes the operand and one that borrows it are two
@@ -10540,7 +10556,12 @@ Conventions:
   on one without a declaration is `union-derive:free-union`, naming the `over` call (and the
   declaration, for the program's own union, `own_row_union`), and a refused implicit fill
   adds the `over` call (`Ty::holds_free_union`, `union_derive_free_union_hint`). A row of
-  one type keeps std's generic functions, and interpolation keeps its `over *`. **A plain
+  one type keeps std's generic functions, and an interpolation is carved with `over *` like a call
+  (`"${to_str(r) over *}"`). **Nothing is derived for a named union** (user decision 2026-12,
+  thirty-second batch (5), confirmed: `by auto` written in its body counts as declaring): its
+  `to_str`, `eq`, `hash`, `cmp` and operators are the ones the program declares, and no
+  interpolation, `==` or implicit fill makes one up from the arms [interp-to-str]
+  [union-refusal]. **A plain
   type variable never binds a free union**: `fn first<T, E>(a: Result<T, E>, …)` takes only
   single-type rows, a free union binds only a row parameter (`…E`); the candidate is dropped
   at call selection. Tests add `derived_free_union.sv#a_plain_type_variable_binds_no_free_union`
@@ -18585,12 +18606,13 @@ between endpoints and delivers what arrives into the scheduler.
   annotations, `for` types, `is` checks, `+Q` constructors, `canbe`
   clauses, deduction clauses, struct literals; the leading-dot shorthand
   (`.Id`) applies wherever an expected type is in view [mod-namespace].
-  * A struct or `type` may share its name with the namespace beside it
-    (`struct Environment { id: Environment.Id }`, `type StorageClass =
-    StorageClass.Standard | …`), which is how a generated enum keeps its
-    cases apart from another enum's `Standard`. The struct may be generic:
-    the namespace's members cannot see its type parameters, and Kotlin nests
-    them as plain nested classes [kt-nested-dot-name].
+  * A struct may share its name with the namespace beside it (`struct
+    Environment { id: Environment.Id }`). The struct may be generic: the
+    namespace's members cannot see its type parameters, and Kotlin nests them
+    as plain nested classes [kt-nested-dot-name]. A **union** may not
+    [union-decl-namespace-name]: its arms are its tags, which is how a
+    generated enum keeps its cases apart from another enum's (`type
+    StorageClass = Standard | Glacier | Other Str`).
   * **Collision ban:** nothing visible in the file may carry the
     *concatenated* spelling (`EnvironmentId` beside `Environment.Id`).
     The Rust backend flattens namespaced names, and overload mangling embeds
@@ -18604,10 +18626,7 @@ between endpoints and delivers what arrives into the scheduler.
     Backends translate at the point
     a Salvo name becomes target syntax: Kotlin renders a *type* verbatim (a
     valid nested reference) and flattens a *fn* name to underscores
-    (`Outer_Inner_make`); Rust flattens every dotted name. Kotlin nests a
-    `type`'s namespace members in an `object` of the type's name
-    [kt-nested-dot-name] (the type itself is expanded structurally, so the
-    name is free); Rust concatenates.
+    (`Outer_Inner_make`); Rust flattens every dotted name.
 * [mod-namespace] A **`namespace X { … }`** groups any top-level declarations —
   functions, types, structs, qualifiers, effects, handlers, and nested
   namespaces — under a capitalized name (user decision 2026-10-16). `namespace`
@@ -18622,10 +18641,10 @@ between endpoints and delivers what arrives into the scheduler.
   [syntax-lowered], and its `...` [expr-terminal-scope]), so the rest of
   the compiler handles it as one name [name-dot]. Namespaces nest to
   any depth (`Outer.Inner.Thing`).
-  * A namespace is a **separate facet**: it may share its name with a type at
-    the same level — `namespace AttributeValue { … }` beside
-    `type AttributeValue = AttributeValue.S | …`. Two namespaces of one name
-    at one level, or any other kind-vs-namespace clash, is a collision
+  * A namespace is a **separate facet**: it may share its name with a struct at
+    the same level — `namespace Environment { … }` beside `struct Environment`
+    — but not with a union [union-decl-namespace-name]. Two namespaces of one
+    name at one level, or any other kind-vs-namespace clash, is a collision
     [mod-collision].
   * **`export namespace X`** exports every member (a shorthand); a member may
     also carry its own `export`, and an outer `export namespace` distributes
@@ -19468,12 +19487,12 @@ replaced the working document TESTING.md).
     specific [fn-overload-rank]. A type with no `to_str` in scope drops
     the generic one [implicit-fit], so the call is "no matching overload"
     naming the unfilled `?to_str` (`implicit-fit:no-fill`); that includes an
-    optional (`T?`), which is not dispatched over its `None`. An anonymous
-    union (`Int | Str`), which cannot have a `to_str` of its own
-    [op-unique-shape], prints arm by arm where the call is carved
-    (`println(u) over *` [call-over]) and where it is interpolated
-    (`"${u}"` [interp-to-str]); `println(u)` itself is the refusal of
-    [union-refusal]. A named union prints through the `to_str` it declares.
+    optional (`T?`), which is not dispatched over its `None`. A union prints
+    through the `to_str` its body declares (`: ToStr<self> by auto`), and
+    one with none prints arm by arm only where the call is carved
+    (`println(u) over *` [call-over]); `println(u)` and `"${u}"` are the
+    refusals of [union-refusal] and [interp-to-str] (decided 2026-12, N14e:
+    `println(u)` says what `"${u}"` does, since neither dispatches).
     No `to_str` is ever ambiguous here, since a
     type's `to_str` lives in its own file [op-unique-shape]. `println` named as
     a value is two functions: a position with a fn type selects one, and an

@@ -3,13 +3,7 @@
 // last arm passed through. A link with only a function per arm is refused
 // (`elvis/nav_arms.sv`).
 
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 struct A { x: Int }
 struct B { x: Str }

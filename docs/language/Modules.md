@@ -407,24 +407,34 @@ function by that name everywhere else.
 
 ### A namespace beside a type
 
-A namespace may **share its name with a type**, which is how a tagged union
-keeps its arms under its own name:
+A namespace may **not** share its name with a union. A union's arms are its
+tags, so a tagged union needs no namespace to keep them apart:
 
 ```salvo
-namespace AttributeValue {
+type Attribute = S Str | N Str | Null Bool
+```
+
+A namespace of structs can still supply a union's arms, under a name of its
+own:
+
+```salvo
+namespace Wire {
     struct S { value: Str }
     struct N { value: Str }
     struct Null { value: Bool }
 }
 
-type AttributeValue = AttributeValue.S | AttributeValue.N | AttributeValue.Null
+type AttributeValue = Wire.S | Wire.N | Wire.Null
 ```
+
+Writing `namespace AttributeValue { … }` beside `type AttributeValue = …` is
+an error naming the namespace's member, which asks for tags instead.
 
 ### The leading-dot shorthand
 
 Inside a `when` (or any place the expected type is known) you don't have to
 write the namespace: the **leading-dot shorthand** names an arm by a *suffix*
-of its path, `.Thing` being the shortest:
+of its path, `.Thing` being the shortest (here over the `Wire` arms above):
 
 ```salvo
 fn describe(v: AttributeValue) -> Str {

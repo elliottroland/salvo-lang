@@ -107,12 +107,11 @@ fn claim(s: Str) [] -> None => !s {
 }
 
 //--- every_kind_of_automatic_dispatch
-// [union-refusal] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
-// of per-arm dispatch the checker still does on its own: an interpolated
-// union, an implicit fill, and an interpolation and a `println` of a union
-// whose arms one `to_str(Int)` takes. A call by name needs `over`, and a
-// field read, an operator and a `?.` or `?>` link ask for narrowing. A fn
-// value over such a union is refused.
+// [union-refusal] [op-safe-nav] [expr-safe-pipe] [interp-to-str] The checker
+// dispatches over a union's arms on its own nowhere: a call by name, an
+// implicit fill and an interpolation need `over` (or the union's own `to_str`,
+// declared in its body), and a field read, an operator and a `?.` or `?>`
+// link ask for narrowing. A fn value over such a union is refused.
 struct A { x: Int }
 struct B { x: Int }
 
@@ -151,7 +150,9 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let _text = "${u}"
     let _shown = label(u) over *
     let r = read(5)
+    //~ error[interp-to-str:no-text]
     let _fit = "${r}"
+    let _carved = "${to_str(r) over *}"
     let xs: List<Str | Int> = List(pick(true), pick(false))
     let _list = "${xs}"
     println(r) over *
@@ -160,5 +161,5 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let _m = rs.map(show)
 }
 
-type StrOrInt = Str | Int
-type AOrB = A | B
+type StrOrInt = Str | Int : ToStr<self> by auto
+type AOrB = A | B : ToStr<self> by auto

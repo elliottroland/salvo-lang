@@ -469,21 +469,32 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
-- **DECISION: `is Bool` over a union with a `Bool Bool` arm** (left by N14e). A tag named like a type is the tag in its own
-  declaration, but in an `is` test the bare name is the type (U10: a type name wins over a tag unless the expected type is the
-  union), so `is Bool` on an `AttributeValue` takes both `Bool`-payload arms (`Bool Bool`, `Null Bool`) and a later `is Null` arm
-  matches nothing; `is AttributeValue.Bool` is the tag. Options: (a) leave it; (b) count an `is` subject's union as the expected
-  type, so `is Bool` is the tag when the subject's union declares it. Recommendation: (b), since the subject's union is in view and
-  the type test there means the same arms anyway when no tag shadows it.
-
-- **DECISION: a qualified tag application is not its union's** (left by N14e). The thirty-second batch (3) makes
-  `if c { Count.Num 1 } else { Other.Num 1 }` an error ("no union holds `Count | Other`"), but a tag application is typed as
-  its tag (`Num Int`), whichever union names it, so the two branches are one type and the join is accepted (as `Num Int`, which
-  either union takes). Built: values typed as the two unions (`if c { a } else { b }` for `a: Count`, `b: Other`) and two
-  tags of two unions over one payload (`Many 1`, `Few 1`) are `union-join:none`. Making the example an error needs `Count.Num
-  1` to be typed as `Count`'s one-arm subset (a type-representation change: every qualified application, and what a bare
-  `Num 1` is when one union is in scope). Options: (a) type a qualified application as its union's subset, a bare one as the
-  tag; (b) leave a tag application a tag. Recommendation: (a), since `Union.Tag` is written exactly to say which union.
+- **An impossible tag test is accepted silently** (left by N14e, loud, no owner). On a `v: AttributeValue` already narrowed
+  to `S Str`, `if v is AttributeValue.Bool { … }` is accepted with no diagnostic and `v` stays `S Str` inside: no arm is left
+  for the test to match. It should be `is-union:no-arm-matches` (or a dead-branch warning), as a type test with no arm is.
+- **Early returns on row arms do not narrow what is left** (left by N14e). In `fn show(r: Outcome<Long, Slow | Gone>)`,
+  `if r is Slow { return … }` then `if r is Gone { return … }` leaves `r` typed `Outcome<Long, Gone | Slow>`, not `Done Long`
+  (`type?(r)`), so `"done ${r}"` after them has no text form; a `when` over the three arms works
+  (`run/named_unions/propagate.sv`).
+- **A bare `::` argument fits any union parameter in selection** (left by N14e): `g(e ::)` for `fn g(n: Number)` and `e` a
+  narrowed `FsError` is selected, then refused (`union-arm-entry:no-arm`); beside `to_str(FsError)` the call `to_str(e ::)` was
+  ambiguous with `to_str(Number)` (std's `fs.sv` doc example now writes `to_str(e)`, a lift). Selection should test
+  `converts_by_arms` before counting the candidate.
+- **A whole-union candidate that cannot take the union still decides the diagnostic** (left by N14e): with `Number`'s `to_str`
+  in std, `to_str(u)` for `u: Good Int | Bad Int` is `type-widen:explicit` naming `Number` (and its `::` remedy cannot work:
+  two arms into one), where `type-union:no-whole` naming `over` would help; `println(r)` for `r: Result<Int, Int>` says "the
+  `to_str` in scope is `(Number) -> Str`" (`implicit-resolve:no-fit`). Diagnostics only; nothing is accepted.
+- **std's `Result` has no `to_str`** (left by N14e, a question for the user): it has a row, so `: ToStr<self> by auto` is
+  `union-derive:row-clause`, and `"${r}"` is now written `"${to_str(r) over *}"`. A generic `to_str<T, E>(r: Result<T, E>, ?to_str:
+  (T) -> Str, ?to_str: (E) -> Str)` beside its `eq` was tried and dropped: it ties with `to_str(Int)` at every one-arm subset
+  (`Ok Int`, a narrowed `r`), so `"${n}"` after `is Ok` became ambiguous; [union-rank-payload] does not reach a generic.
+- **A one-arm subset's text ties with its payload's** (left by N14e): with `to_str(Int)`, `to_str(IntOrStr)` and
+  `to_str(Sh)` in scope (`type Sh = Sq Int | Ci Int | Gone : …`), `"${Sh.Sq 2}"` is `fn-overload-ambiguous:call`; the tag
+  application is `Sq Int`, which all three take.
+- **`salvo fmt` moves a comment written between a union's arms** after the declaration (left by N14e): `type AV = ( // a\n S
+  Str // b\n | N Str )` prints the arms bare with the two comments below it, so a doc comment on an arm does not survive a
+  format and a file holding one is not its own print (`print_tests`). The aws generator writes the arms' descriptions in the
+  union's doc comment instead.
 
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
@@ -4162,17 +4173,6 @@ that day).
 Found landing the user's `println<T>(value: T, ?to_str: (T) -> Str)`
 [std-console] (COMPLETED.md).
 
-- **DECISION: `println(u)` of a union whose arms each have a text form.**
-  `"${u}"` renders an `Int | Str` arm by arm [interp-to-str], but
-  `println(u)` is `implicit-fit:no-fill`: an implicit `?to_str: (Int | Str)
-  -> Str` is filled by a function of that name and type, and a union has
-  one only in a file that defines every arm [union-arm-home] (since
-  2026-12-02; an anonymous union's was `std.core.basic`'s before), so a
-  union of std's types never has one. The options: leave it
-  (documented in `docs/language/Data-and-Types.md` and the doc comment), or
-  have an implicit `to_str` position over a union take the arm-by-arm
-  rendering interpolation uses, which would make `println(u)` say what
-  `println("${u}")` does for every type.
 - **Open defect: an override naming an implicit does not drop the overloads
   that lack it.** `println("hi", to_str = shout)` is
   `implicit-override:no-implicit` ("`println` has no implicit parameter
@@ -6171,6 +6171,13 @@ reports one error, since many `eq`s suppress it as an ambiguity).
 nor hides this.
 
 ## Recorded, not scheduled
+
+- **Kotlin union arms allocate on every write** (user, 2026-12, to revisit after the named-unions build is done). A union arm is an
+  immutable `data class X(override val value: …)`, so a write through a narrowed name (`if o is Int { o++ }`) re-wraps (`o =
+  Number.Int(old + 1)`) and `copy(o)` shares the object. That keeps value semantics without copying on `copy`, but every narrowed
+  write allocates. Rethink the Kotlin rendering (mutable arms with copy-on-duplicate, inline/value classes for scalar arms, or
+  another encoding) once the build is done; the Salvo rule (inside a branch narrowed to one arm the name is an alias into the
+  variable's payload; the thirty-sixth batch) does not change.
 
 - **Phase 2 of the union tags work: representation, canonical order, wire and row variables** (user, 2026-12; UNION_REPR.md holds
   the scope, the decisions, the review findings and the last drafted packages). After Phase 1 (UNION_TAGS.md: `::`, explicit widening,

@@ -61,7 +61,7 @@ import unions.union2
 
 fn main() [use] {
     use StdConsole()
-    println("${pick(true)}")
+    println(pick(true)) over *
 }
 // FILE: unions/union2.sv
 export fn pick(b: Bool) -> Int | Str {

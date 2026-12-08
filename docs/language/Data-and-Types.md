@@ -351,19 +351,31 @@ directly: `println(point)` prints what `to_str(point)` answers, found the same
 way, so it says what `println("${point}")` does. A type with no text form is
 an error at the call.
 
-A union is interpolated by the same call, `to_str(u)`. A `to_str` that takes
-the union whole is used (a named union may declare one); otherwise the call
-runs on whichever arm the value holds
-([a call over a union's arms](Unions.md#calling-a-function-with-a-union)), so
-the union has a text form when every arm has one (a scalar, `Str`, or a type
-with a `to_str`), and an arm without one is an error naming it. `println(u)`
-is a plain call, so it is refused like any call over a union no function takes
-whole: `println(u) over *` prints an `Int | Str` by its arm, and so does
-`println("${u}")`. A union nested in a type is the interpolation's alone
-(`"${xs}"` with `xs: List<Int | Str>`; `println(xs)` is refused, and a nested
-union cannot be carved with `over`). A value that may be `None` is refused in
-an interpolation, and `println` of one finds nothing for its `None` arm: narrow
-it first, or default it with `?:`.
+A union is interpolated by the same call, `to_str(u)`, so it needs a `to_str`
+that takes it whole. Nothing makes one up from the arms: a named union declares
+its text in its body, where `: ToStr<self> by auto` writes the one that prints
+the arm the value holds, by that arm's own `to_str`:
+
+```salvo
+type IntOrStr = Int | Str : ToStr<self> by auto
+
+fn show(u: IntOrStr) [Console] {
+    println("${u}")      // `3`, or the text itself
+    println(u)           // the same
+}
+```
+
+A union with no `to_str` of its own (std's `Result`, a union instance holding
+a free union) is printed per arm by carving the call
+([a call over a union's arms](Unions.md#calling-a-function-with-a-union)):
+`"${to_str(r) over *}"`, `println(r) over *`. A union nested in a type
+(`"${xs}"` with `xs: List<Int | Str>`) needs the union's own `to_str`, since a
+nested union cannot be carved with `over`. The one value an interpolation
+prints arm by arm is a **mixed** one, `Str in xs | Str` (one type, viewed in
+one arm and owned in the other, as `get(xs, i) ?: label(i)` makes): it prints
+as that type. A value that may be `None` is refused in an interpolation, and
+`println` of one finds nothing for its `None` arm: narrow it first, or default
+it with `?:`.
 
 **An interpolation may hold a string literal**, and that literal may
 interpolate in turn: `"${name ?: "unknown"}"` is an ordinary thing to write,

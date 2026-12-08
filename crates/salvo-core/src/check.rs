@@ -4980,6 +4980,12 @@ struct Checker<'p, 'r> {
     /// [union-nominal] The one-arm union whose tag `find_tag` found, taken by its caller
     /// at once, for `tag_applied` to type the application as that union, not as its tag.
     one_arm_tag: Option<(&'p ast::TypeDecl, String)>,
+    /// [union-join] The union whose tag `find_tag` found last, taken by its caller at once.
+    found_tag_union: Option<String>,
+    /// [union-join] The union each tag application typed as its tag names (`Two.Num 1` is
+    /// `Two`'s), by the application's node: a join reads it, so two unions' tags over one
+    /// payload are two unions, not one tag.
+    tag_app_unions: HashMap<Key, String>,
     /// [union-ceiling] The declared record of each union a use lowered as its
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
@@ -5751,6 +5757,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             unions: None,
             declaring_union: None,
             one_arm_tag: None,
+            found_tag_union: None,
+            tag_app_unions: HashMap::new(),
             ceiling_infos: HashMap::new(),
             recursive_expanding: Vec::new(),
             structural_sets: false,
@@ -7733,6 +7741,27 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-decl] The problems `ceiling::analyze` found in a declaration's arms.
     fn report_union_problems(&mut self, d: &crate::ceiling::Declared<'p>) {
         use crate::ceiling::Problem;
+        // [union-decl-namespace-name] A union named like a namespace of its module (`type Json =
+        // Json.Num | Json.Text` beside `namespace Json { struct Num … }`) is refused: its arms are
+        // tags (`type Json = Num Float | Text Str`).
+        let plain = crate::typekey::plain(d.key);
+        let prefix = format!("{plain}.");
+        let same_module = |k: &&str| self.symbols.key_modules.get(*k).is_some_and(|m| **m == d.module);
+        let mut members: Vec<&str> = self
+            .symbols
+            .structs
+            .keys()
+            .chain(self.symbols.type_aliases.keys())
+            .chain(self.symbols.effects.keys())
+            .chain(self.symbols.qualifiers.keys())
+            .copied()
+            .filter(|k| crate::typekey::plain(k).starts_with(&prefix) && same_module(k))
+            .map(crate::typekey::plain)
+            .collect();
+        if !members.is_empty() {
+            members.sort();
+            self.error(d.decl.name.span, messages::union_decl_namespace_name(plain, members[0]));
+        }
         for p in &d.problems {
             match p {
                 Problem::Untagged { span } => {
@@ -10578,10 +10607,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return true;
             }
         }
-        // [interp-union] A position over a union nothing takes whole is
+        // [interp-union] A position over a mixed value nothing takes whole is
         // filled arm by arm inside an interpolation, so it is filled there
         // when an arm but `None` is; elsewhere it is not applicable.
-        if !self.in_interp {
+        if !self.in_interp || !Self::is_mixed_position(want) {
             return false;
         }
         if let Some(arms) = Self::dispatch_arms_of(want) {
@@ -10969,12 +10998,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     ))
                 }
                 Err(why) => {
-                    // [interp-union] Nothing takes the union whole: inside an
+                    // [interp-union] Nothing takes a mixed value whole: inside an
                     // interpolation's chain the fill is the call, dispatched
                     // over its arms; anywhere else it is the refusal below.
                     // A binder's fill is an identity a container carries
                     // [cmp-carry], which a dispatching lambda is not.
-                    if self.in_interp && !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
+                    if self.in_interp && Self::is_mixed_position(&want) && !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
                         let filled = self.arm_dispatch_fill(&imp.name, callee, &want, subst, span);
                         match filled {
                             Ok(arg) => return Some((arg, None)),
@@ -11114,6 +11143,32 @@ impl<'p, 'r> Checker<'p, 'r> {
         // it holds.
         let Ty::Union(arms) = collapsed.shape().union_view() else { return None };
         (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.clone())
+    }
+
+    /// [interp-union] Whether `want`'s one parameter is a mixed value: a union
+    /// whose arms but `None` are one type, viewed or owned (`Str in xs | Str`,
+    /// or a list's element of that, `(Str in xs | Str) in ms | Str`). Only such a
+    /// value is filled arm by arm, and only inside an interpolation.
+    fn is_mixed_position(want: &Ty) -> bool {
+        fn base(t: &Ty) -> Option<Ty> {
+            let t = t.strip_top_proj();
+            // A named union, a tag or a free union is no view of one type.
+            if matches!(t.strip_quals(), Ty::Tagged { .. } | Ty::Subset { .. } | Ty::Free { .. }) {
+                return None;
+            }
+            let Some(arms) = t.strip_quals().union_arms() else { return Some(t.clone()) };
+            let mut bases = arms.iter().filter(|a| !a.is_none_ty()).map(base);
+            let first = bases.next()??;
+            bases.all(|b| b.as_ref() == Some(&first)).then_some(first)
+        }
+        let Ty::Fn { params, .. } = want.strip_quals() else { return false };
+        let [p] = params.as_slice() else { return false };
+        let top = p.strip_top_proj();
+        if matches!(top.strip_quals(), Ty::Tagged { .. } | Ty::Subset { .. } | Ty::Free { .. }) {
+            return false;
+        }
+        let Some(arms) = top.strip_quals().union_arms() else { return false };
+        arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 && base(p).is_some()
     }
 
     /// [interp-union] `want` with its one parameter replaced by `arm`.
@@ -12460,6 +12515,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // one that fits without: the rebuild became implicit, the resolution did not change.
         if pool.iter().any(|&i| !viable[i].rebuilds_row) {
             pool.retain(|&i| !viable[i].rebuilds_row);
+        }
+        // [type-widen] A candidate that takes an argument only by changing its union into another
+        // (`Result<Int, Int>` into `to_str(Number)`), which the call refuses unless it is written,
+        // yields to one that takes it as it is.
+        let widens = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| !a.is_unknown() && changes_union(a.strip_quals(), p.strip_quals())));
+        if pool.iter().any(|&i| !widens(&viable[i])) {
+            pool.retain(|&i| !widens(&viable[i]));
         }
         // [fn-overload-return] Candidates whose parameter types are identical
         // are one alternative for the ranking (parameters cannot tell them
@@ -18551,6 +18613,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ty_mentions_vars(&param, &generics) {
             return;
         }
+        // [type-widen] A part is not widened into another union for its text
+        // (`Result<Int, Int>` into a `to_str(StrOrInt)`), as an argument is not.
+        if union_widening(ty.strip_quals(), param.strip_quals()).is_some() {
+            let why = format!(" — the `to_str` that fits by type takes `{param}`, and a union changes into another union only where the program says so");
+            self.error(at, messages::interp_to_str_no_text(ty, &why));
+            return;
+        }
         let (from, to) = (crate::literal::collapse_ty(ty.strip_quals()), crate::literal::collapse_ty(param.strip_quals()));
         if !from.is_wrapper_union() || !to.is_wrapper_union() || from.runtime_view().value_arms() == to.runtime_view().value_arms() {
             return;
@@ -18577,12 +18646,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             let payload = ty.untag().clone();
             return self.check_interpolable_part(expr, &payload);
         }
-        // [interp-to-str] [interp-union] The part is the call `to_str(part)`:
-        // a `to_str` taking a union whole wins; otherwise the call is
-        // dispatched over the union's arms, as the fill of an implicit
-        // `?to_str: (U) -> Str` is (user decision 2026-11-18, D2).
+        // [interp-to-str] [interp-union] The part is the call `to_str(part)`.
+        // A union's text is the `to_str` its program declares; only a mixed
+        // value (`Str in xs | Str`, one type viewed or owned) is dispatched
+        // over its arms, as the fill of an implicit `?to_str: (U) -> Str` is.
         let want = Ty::Fn { params: vec![ty.clone()], ret: Box::new(Ty::named("Str")), contract: None, effects: Vec::new() };
-        if !self.interp_has_text(ty) && Self::dispatch_arms_of(&want).is_some() {
+        if Self::is_mixed_position(&want) && !self.interp_has_text(ty) && Self::dispatch_arms_of(&want).is_some() {
             let span = expr.span();
             let filled = self.arm_dispatch_fill("to_str", "to_str", &want, &HashMap::new(), span);
             match filled {
@@ -18603,10 +18672,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.interp_call(expr, ty);
             return;
         }
+        // [interp-to-str] [type-union-body] A `to_str` that is no fn value at the part's type
+        // but takes it as a call (a union body's `to_str(json: Json in ?root)`) is the part's
+        // text: the call is tried, and kept when it resolves. A failed try drops its
+        // diagnostics and its call; the facts it may have recorded below the call stay, which
+        // is harmless, since the part's own refusal follows and the program is not emitted.
+        let (e0, r0) = (self.out.errors.len(), self.refusals.len());
+        self.interp_call(expr, ty);
+        if self.out.errors.len() == e0 && self.out.calls.contains_key(&self.key(expr.span()).synthetic(Key::INTERP_TEXT)) {
+            return;
+        }
+        self.out.errors.truncate(e0);
+        self.refusals.truncate(r0);
+        let key = self.key(expr.span()).synthetic(Key::INTERP_TEXT);
+        self.out.calls.remove(&key);
         // [interp-to-str] No `to_str` in scope. A struct interpolates by
         // opting in (user decision 2026-09-28, replacing the default-on
         // derivation): the remedy is one clause.
+        // [interp-to-str] [union-derive] A union's text is never derived: the program's own
+        // union declares it in its body, and any other is written per arm with `over`.
+        let std_union = |key: &str| crate::typekey::module_of(key).is_none_or(|m| m == "std" || m.starts_with("std."));
         let remedy = match ty.shape() {
+            Ty::Subset { ceiling, .. } if !std_union(&ceiling.key) && !ty.holds_free_union() && !self.symbols.type_aliases.get(ceiling.key.as_str()).is_some_and(|d| d.row.is_some()) => {
+                let name = crate::typekey::plain(&ceiling.key);
+                format!(" — a union's text is declared in its body (`: ToStr<self> by auto` on `{name}` prints the arm it holds), or written per arm with `over` (`\"${{to_str(x) over *}}\"`)")
+            }
+            Ty::Subset { .. } | Ty::Union(_) => " — write it per arm with `over`: `\"${to_str(x) over *}\"`".to_string(),
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare `: ToStr<self> by auto` on `{name}` for the field-wise one, or a \
                  `to_str` of your own"
@@ -30397,7 +30488,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-join] Subsets of two declared unions with no type written for the value: no
         // union holds both (`Count.Num 1` and `Other.Num 1`), so the join asks for one rather
         // than merging arms that only look alike.
-        if let Some(text) = self.join_across_ceilings(&arms) {
+        if let Some(text) = self.join_across_ceilings(&arms, tails) {
             let at = tails.first().map(|t| t.span).unwrap_or_default();
             if at.is_written() && !self.judging_annotation {
                 self.error(at, messages::union_join_none(&text));
@@ -30487,7 +30578,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [union-join] The text of a join's values when they are subsets of two or more declared
     /// unions and no union is written for the value: `Count.Num`, `Other.Num`.
-    fn join_across_ceilings(&self, arms: &[Ty]) -> Option<String> {
+    fn join_across_ceilings(&self, arms: &[Ty], tails: &[&TailInfo]) -> Option<String> {
         if self.value_expected.is_some() {
             return None;
         }
@@ -30503,8 +30594,35 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [union-join] A tag application is its union's one-arm subset here (user decision
+        // 2026-12, thirty-fifth batch): `Two.Num 1` and `Three.Num 1` are two unions' values,
+        // though both are typed `Num Int`.
+        let mut tagged: Vec<String> = Vec::new();
+        for t in tails {
+            if let (Ty::Tagged { tag, .. }, Some(key)) = (t.logical.strip_quals(), self.tag_app_unions.get(&self.key(t.span))) {
+                if !keys.contains(&key.as_str()) {
+                    keys.push(key);
+                }
+                let shown = format!("{}.{tag}", crate::typekey::plain(key));
+                if !tagged.contains(&shown) {
+                    tagged.push(shown);
+                }
+            }
+        }
         if keys.len() < 2 {
             return None;
+        }
+        if !tagged.is_empty() {
+            let mut shown: Vec<String> = sets
+                .iter()
+                .filter_map(|a| match a {
+                    Ty::Subset { ceiling, .. } => Some(crate::typekey::plain(&ceiling.key).to_string()),
+                    _ => None,
+                })
+                .collect();
+            shown.extend(tagged);
+            shown.dedup();
+            return Some(shown.join("`, `"));
         }
         let text = sets
             .iter()
@@ -34642,6 +34760,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let found = self.find_tag(&tag.name, tag.span, expected);
         // Taken now: checking the payload may look up other tags.
         let one_arm = self.one_arm_tag.take();
+        let tag_union = self.found_tag_union.take();
         let want = match &found {
             Some(Some((_, Some(arm)))) => Some(arm.clone()),
             _ => None,
@@ -34693,7 +34812,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Unknown
             }
             Some(None) => Ty::Unknown,
-            Some(Some((bare, _))) => self.tag_applied(&bare, payload_ty, one_arm, span),
+            Some(Some((bare, _))) => {
+                let ty = self.tag_applied(&bare, payload_ty, one_arm, span);
+                if let (Ty::Tagged { .. }, Some(key)) = (&ty, tag_union) {
+                    let at = self.key(span);
+                    self.tag_app_unions.insert(at, key);
+                }
+                ty
+            }
         }
     }
 
@@ -34741,6 +34867,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if info.arms.len() == 1 && info.params.is_empty() {
             self.one_arm_tag = Some((hit.declared.decl, hit.declared.key.to_string()));
         }
+        self.found_tag_union = Some(hit.declared.key.to_string());
         let arm_payload = info.arms[hit.arm].payload.clone();
         // [union-tag-apply] A generic union's arguments the payload does not fix come from
         // the expected type; with none, there is nothing to take them from.
@@ -45403,7 +45530,10 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
         ) => {
             cp.len() == wp.len()
                 && cp.iter().zip(wp).enumerate().all(|(i, (c, w))| {
-                    is_subtype(w, c)
+                    // [type-widen] A parameter over another union takes the position's only by
+                    // changing the union, which nothing here writes (`to_str(Number)` is no
+                    // `(Result<Int, Int>) -> Str`).
+                    (is_subtype(w, c) && !changes_union(w.strip_quals(), c.strip_quals()))
                         || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
                 && {
@@ -46956,6 +47086,20 @@ fn is_relend(arg: &Ty, param: &Ty) -> bool {
 /// re-lends into a wider union of the same kind of arms ([`is_relend`]):
 /// the call writes `::`, which lends it again; any other change of a place
 /// is not implicit either, and `::` refuses it.
+/// [type-widen] Whether a value of `arg` reaches `param` only by changing union: a union widened,
+/// narrowed or given `None` into another ([`union_widening`]), or a tagged value whose tag the
+/// union `param` does not declare (`Ok 1` into `Number`). A candidate or fn value that needs it
+/// does not take the value as it is.
+fn changes_union(arg: &Ty, param: &Ty) -> bool {
+    if union_widening(arg, param).is_some() {
+        return true;
+    }
+    match (arg.strip_quals(), param.strip_quals()) {
+        (Ty::Tagged { tag, .. }, Ty::Subset { ceiling, .. }) => !ceiling.info.arms.iter().any(|a| &a.tag == tag),
+        _ => false,
+    }
+}
+
 fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
     // [union-widen] Within one ceiling a subset widens by value, implicitly: the
     // value is the same at run time (a set is positioned in its ceiling). A place
@@ -50548,6 +50692,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         if arg.is_unknown() || param.is_unknown() || matches!(arg, Ty::Never) {
             ArgFit::Whole
         } else if !is_subtype(arg.strip_quals(), param.strip_quals()) {
+            ArgFit::No
+        } else if changes_union(arg.strip_quals(), param.strip_quals()) {
+            // [type-widen] A fn value over another union does not take this one: each call would
+            // change the union into it, which nothing here writes.
             ArgFit::No
         } else if arm_wise_only(arg, param) {
             ArgFit::ArmWise

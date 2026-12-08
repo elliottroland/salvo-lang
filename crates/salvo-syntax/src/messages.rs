@@ -154,12 +154,12 @@ pub fn narrow_only(kind: &str) -> String {
 /// function over a union that each arm has a function for: a call carves the
 /// union with `over` (`callee(…) over *`, one call per arm, each filling its
 /// own); a union nested inside the position's type (`List<Str | Int>`) cannot
-/// be carved, and an interpolation of the value is the one place it is filled
-/// per arm [interp-union]. The refusal keeps its own id [diag-id].
+/// be carved, so the union's own function is declared [union-derive]. The
+/// refusal keeps its own id [diag-id].
 pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
     if nested {
-        " — a union inside another type cannot be carved with `over`: interpolate the value (`\"${…}\"`), \
-         which fills it arm by arm, or declare a function for the union whole"
+        " — a union inside another type cannot be carved with `over`: declare a function for the union \
+         whole, in its body (`: ToStr<self> by auto` writes its `to_str`)"
             .to_string()
     } else {
         format!(" — a union's arms are filled one by one only where the call is carved with `over`: `{callee}(…) over *`")
@@ -5661,6 +5661,10 @@ messages! {
     /// [union-decl] An arm whose type is a type variable and has no tag.
     union_decl_untagged_variable = "union-decl:untagged-variable" (name: &str) => format!(
         "an arm of type `{name}` must be tagged, since a type variable names no tag: write `Tag {name}`"
+    );
+    /// [union-decl-namespace-name] A union whose name is also a namespace's in its module.
+    union_decl_namespace_name = "union-decl:namespace-name" (name: &str, member: &str) => format!(
+        "the union `{name}` is named like the namespace beside it (`{member}`): a union's arms are its tags, so write them as tags (`type {name} = Num Float | Text Str`) and drop the namespace, or rename one"
     );
     /// [union-decl] Two arms of one union with one tag.
     union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(

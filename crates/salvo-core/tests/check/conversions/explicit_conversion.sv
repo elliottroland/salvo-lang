@@ -189,14 +189,16 @@ fn argument() [] -> Int {
     return n + xs.size()
 }
 
-// An interpolation runs `to_str` per arm; an explicit call needs `over`.
+// An interpolation and an explicit call need `over`.
 fn texts(u: Good Int | Bad Int) [] -> Str {
-    let a = "${u}"
-    //~ error[type-union:no-whole]
+    //~ error[interp-to-str:no-text]
+    let _a = "${u}"
+    // `Number`'s `to_str` takes the union only by widening it.
+    //~ error[type-widen:explicit]
     let _b = to_str(u)
     let c = to_str(u) over *
     let d = to_str(u :: Int)
-    return "${a}${c}${d}"
+    return "${c}${d}"
 }
 
 //--- through_a_fn_value_and_own_implicits
@@ -220,7 +222,8 @@ fn compared(u: Result<Int, Int>, w: Result<Int, Int>, ?eq: (a: Int, b: Int) -> B
 fn shown<T>(u: Result<Int, Int>, ?to_str: (n: Int) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _s = to_str(u)
-    //~ error[type-union:no-whole]
+    // `Number`'s `to_str` takes a union whole, so `::` names it, and the arms cannot enter it.
+    //~ error[union-arm-entry:no-arm]
     return to_str(u ::)
 }
 

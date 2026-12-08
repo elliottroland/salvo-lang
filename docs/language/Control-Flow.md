@@ -232,27 +232,21 @@ The `when` matches the union's arms, and each arm stays borrowed: inside
 anything, and they read as borrows too.
 
 ```salvo
-namespace Json {
-    struct Str { value: Str }
-    struct Number { value: Int }
-    struct Null {}
-}
-
-type Json = Json.Str | Json.Number | Json.Null
+type Json = Str Str | Number Int | Null
 
 fn to_str(json: Json in _) -> Str {
     return when json {
-        is .Str { "\"${json.value}\"" }   // `json` is a `Json.Str in _`
-        is .Number { "${json.value}" }
-        is .Null { "null" }
+        is Json.Str { "\"${json}\"" }   // `json` is a `Str in _`
+        is Number { "${json}" }
+        is Null { "null" }
     }
 }
 ```
 
 The same rules as for any `when` apply: it must cover every arm, an arm may
-cover several (`is .Str | .Null`, a borrowed union of the two), and a binding
+cover several (`is Json.Str | Null`, a borrowed union of the two), and a binding
 binds the borrowed arm. What a borrow cannot do, a narrowed borrow cannot do
-either: assigning a field of `json` in `is .Str`, or passing it where the
+either: assigning through `json` in `is Json.Str`, or passing it where the
 value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
 a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 (B in _)`.

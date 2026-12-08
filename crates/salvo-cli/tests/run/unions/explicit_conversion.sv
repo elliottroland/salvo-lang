@@ -44,8 +44,8 @@ type AnyABC = A | B | C
 //= Bb
 
 //--- a_union_reaches_a_non_union_one_arm_at_a_time
-// A union of several arms gives no `Int` its payload: a per-arm call with `over`, an interpolation
-// (which calls `to_str` per arm), or a narrowing.
+// A union of several arms gives no `Int` its payload: a per-arm call with `over` (an interpolated
+// one too), or a narrowing.
 fn read(n: Int) -> Result<Int, Int> {
     if n > 0 { return Ok(n) }
     return Err(n)
@@ -56,7 +56,7 @@ fn takes(n: Int) -> Int { return n * 10 }
 fn main() [use] -> None {
     use StdConsole
     let u = read(5)
-    println("${u} ${to_str(u) over *} ${takes(read(-3)) over *}")
+    println("${to_str(u) over *} ${to_str(u) over *} ${takes(read(-3)) over *}")
     let w = read(-4)
     if w is Err {
         println(takes(w))

@@ -1488,7 +1488,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.expect = if is_value_join(value) { self.sealed(ty).map(|_| ty.clone()) } else { None };
                 let code = self.expr(value, indent);
                 self.expect = None;
-                let code = self.bridge(&code, &self.src_ty(value), ty);
+                let src = self.src_ty(value);
+                let code = self.bridge(&code, &src, ty);
                 self.local_tys.insert(local.clone(), ty.clone());
                 let t = self.ty(ty);
                 // `val` unless the fn assigns the local somewhere.
@@ -1505,6 +1506,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Stmt::Retype { .. } => unreachable!("a re-typing is spelled before emission"),
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
                 let src = self.place(from, indent);
+                // [kt-union-class] A sealed optional narrowed past `None` (`j ?: …` over a
+                // `Json?`) is that union: the IR may name its arms positionally.
+                let sealed_ty = self.narrowed_sealed(from_ty, ty);
+                let ty = sealed_ty.as_ref().unwrap_or(ty);
                 // The arm the justification names tells same-typed arms
                 // apart (`Result<Int, Int>`).
                 let test = match because {

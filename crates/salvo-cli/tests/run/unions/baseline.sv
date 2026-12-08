@@ -5,10 +5,10 @@
 //--- every_kind_of_automatic_dispatch_runs
 // [union-refusal] [op-safe-nav] [expr-safe-pipe] [interp-to-str] A call
 // carved with `over`, a field read and an operator narrowed with `when`, a
-// `?.` and a `?>` link taking the kept arms whole, an interpolated union, an
-// implicit fill carved with `over`, and an interpolation and a `println`
-// carved with `over` of a union whose arms one `to_str(Int)` takes, each run
-// arm by arm.
+// `?.` and a `?>` link taking the kept arms whole, an interpolated union by
+// its declared text, an implicit fill carved with `over`, and an
+// interpolation and a `println` carved with `over` of a union whose arms one
+// `to_str(Int)` takes, each run arm by arm.
 struct A { x: Int }
 struct B { x: Int }
 
@@ -50,22 +50,22 @@ fn main() [use] -> None {
         is Int { l + 1 }
         is Long { l + 1 }
     }
-    println("${l1}")
+    println("${to_str(l1) over *}")
     println("${m?.shouted() ?: "-"}")
     println("${(m ?> shouted(_)) ?: "-"}")
     println("${u}")
     println(label(u) over *)
     let r = read(5)
-    println("${r}")
+    println("${to_str(r) over *}")
     let xs: List<Str | Int> = List(pick(true), pick(false))
     println("${xs}")
     println(r) over *
     let rs: List<Result<Int, Int>> = List(read(1), read(-2))
-    println("${rs}")
+    println("${to_str(rs, to_str = (x) -> to_str(x) over *)}")
 }
 
-type AOrB = A | B
-type StrOrInt = Str | Int
+type AOrB = A | B : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto
 //= stdout
 //= 2
 //= 7

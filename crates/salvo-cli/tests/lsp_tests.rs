@@ -4985,7 +4985,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
 
     let text = "\
 namespace Json {
-    struct Object { value: Map<Str, Json> }
+    struct Object { value: Map<Str, Data> }
     struct Array { value: List<Json.Object> }
     struct Str { value: Str }
     struct Null {}
@@ -4999,17 +4999,17 @@ namespace Json {
     }
 }
 
-type Json = Json.Object | Json.Array | Json.Str | Json.Null
+type Data = Json.Object | Json.Array | Json.Str | Json.Null
 
 fn wrap(items: List<Json.Array>, leaf: Json.Deep.Leaf, s: Str) -> Json.Str {
-    let j: Json = Json.Str { value: s.copy() }
+    let j: Data = Json.Str { value: s.copy() }
     if j is Json.Object {
         return Json.Str { value: \"o\" }
     }
     return Json.Str { value: s.copy() }
 }
 
-fn kind(j: Json) -> Int {
+fn kind(j: Data) -> Int {
     return when j {
         is Json.Object { 1 }
         is Json.Array | Json.Str | Json.Null { 2 }

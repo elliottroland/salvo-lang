@@ -6,26 +6,13 @@
 
 // A cursor over a string, as a JSON reader's: every loop reads and steps the
 // cursor's own `pos` through its alias, so nothing is checked back in.
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
 //--- a_cursor_parsing_loop
-// BACKENDS: rust
 struct Cursor(r) canbe Mut {
     str: Str in r
     pos: Int
 }
 
-namespace Token {
-    struct Number {
-        value: Int
-    }
-    struct Word {
-        text: Str
-    }
-    struct End {}
-}
-
-type Token = Token.Number | Token.Word | Token.End
+type Token = Number Int | Word Str | Eof
 
 fn skip_spaces(c: Mut Cursor(?r)) [] -> None => c: Mut {
     alias { str, pos } = c
@@ -68,24 +55,24 @@ fn next_token(c: Mut Cursor(?r)) [] -> Token => c: Mut {
     c.skip_spaces()
     alias { str, pos } = c
     if pos !is Idx(str) {
-        return Token.End {}
+        return Eof
     }
     let ch = str.char_at(pos)
     if ch >= '0' && ch <= '9' {
-        return Token.Number { value: next_number(c) }
+        return Token.Number next_number(c)
     }
-    return Token.Word { text: next_word(c) }
+    return Token.Word next_word(c)
 }
 
 fn show(t: Token) [] -> Str {
     when t {
-        is .Number {
-            return "number ${t.value}"
+        is Number {
+            return "number ${t}"
         }
-        is .Word {
-            return "word ${t.text}"
+        is Word {
+            return "word ${t}"
         }
-        is .End {
+        is Eof {
             return "end"
         }
     }
@@ -98,7 +85,7 @@ fn main() [use] -> None {
     while !done {
         let t = next_token(c)
         println(show(t))
-        done = t is Token.End
+        done = t is Eof
     }
     alias at = c.pos
     println("stopped at ${at}")

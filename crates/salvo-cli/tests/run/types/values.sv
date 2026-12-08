@@ -95,7 +95,7 @@ struct Box<A> : ToStr<self> by auto {
     v: A
 }
 
-type Either<A> = Box<A> | Int
+type Either<A> = Box<A> | Int : ToStr<self> by auto
 
 fn main() [use] {
     use StdConsole()

@@ -59,7 +59,7 @@ fn main() [use] {
     println("${wide}")
 }
 
-type IntOrBool = Int | Bool
+type IntOrBool = Int | Bool : ToStr<self> by auto
 type IntOrStr = Int | Str
 //= stdout
 //= 7 7 8 true true

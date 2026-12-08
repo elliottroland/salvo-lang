@@ -235,28 +235,17 @@ fn main() [use, spawn] {
 //= first 7
 //= total 5
 
-// [name-dot] [kt-nested-dot-name] A `type` beside a namespace of its name
-// holding its arms — the shape the aws generator uses for Smithy enums: Rust
-// concatenates the names, Kotlin nests the members in an `object` named for
-// the type.
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
+// [union-tag-scope] A union imported by name brings its tags: `StorageClass.Glacier` and
+// `is Glacier` in the importing module.
 //--- a_type_namespace
-// BACKENDS: rust
 // FILE: sc.sv
-export type StorageClass = StorageClass.Standard | StorageClass.Glacier | StorageClass.Unknown
-
-export namespace StorageClass {
-    struct Standard {}
-    struct Glacier {}
-    struct Unknown { value: Str }
-}
+export type StorageClass = Standard | Glacier | Unknown Str
 
 export fn describe(c: StorageClass) [] -> Str => c {
     when c {
-        is StorageClass.Standard { return "standard" }
-        is StorageClass.Glacier { return "glacier" }
-        is StorageClass.Unknown { return "unknown: ${c.value}" }
+        is Standard { return "standard" }
+        is Glacier { return "glacier" }
+        is Unknown { return "unknown: ${c}" }
     }
 }
 // FILE: main.sv
@@ -265,10 +254,10 @@ import sc.describe
 
 fn main() [use] {
     use StdConsole()
-    let one: StorageClass = StorageClass.Glacier {}
+    let one: StorageClass = Glacier
     println(describe(one))
-    println(describe(StorageClass.Standard {}))
-    println(describe(StorageClass.Unknown { value: "DEEP" }))
+    println(describe(Standard))
+    println(describe(StorageClass.Unknown "DEEP"))
 }
 //= stdout
 //= glacier

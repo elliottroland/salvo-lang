@@ -1,10 +1,10 @@
-// [interp-to-str] [interp-union] An interpolated part is the call
-// `to_str(part)`, and an implicit `?to_str` is that call as a value: a union
-// no `to_str` takes whole is dispatched over its arms, each arm's `to_str`
-// chosen as a call on that arm would choose it. A named union's own
-// `to_str` takes it whole, so it wins.
+// [interp-to-str] [union-derive] An interpolated part is the call
+// `to_str(part)`, and an implicit `?to_str` is that call as a value. A
+// union's `to_str` is the one its body declares (`: ToStr<self> by auto`
+// prints the arm it holds, by that arm's own `to_str`); nothing prints a
+// union arm by arm unless the call says so with `over`.
 
-//--- a_union_prints_arm_by_arm
+//--- a_union_prints_by_its_declared_text
 struct P { x: Int }
 
 fn to_str(p: P) [] -> Str => p {
@@ -47,8 +47,8 @@ fn main() [use] {
     }
 }
 
-type StrOrInt = Str | Int
-type POrInt = P | Int
+type StrOrInt = Str | Int : ToStr<self> by auto
+type POrInt = P | Int : ToStr<self> by auto
 //= stdout
 //= s 3
 //= s
@@ -63,8 +63,8 @@ type POrInt = P | Int
 
 //--- a_named_union_s_own_to_str_wins
 // Its arms are this file's own, so the union may have a `to_str`
-// [union-arm-home], and it wins over the arms' own. A union of other arms
-// (`"a" | Int`) prints arm by arm.
+// [union-arm-home], and it wins over the arms' own. A free union
+// (`"a" | Int`) prints per arm only through `over`.
 struct Circle { r: Int }
 struct Square { side: Int }
 
@@ -92,10 +92,10 @@ fn main() [use] {
     let s: Shape = Circle { r: 3 }
     println(s)
     println("${s}")
-    println("${code(true)} ${code(false)}")
+    println("${to_str(code(true)) over *} ${to_str(code(false)) over *}")
     println(code(false)) over *
     let c: "a" | Int = 4
-    println("${c}")
+    println("${to_str(c) over *}")
 }
 //= stdout
 //= shape
@@ -105,6 +105,8 @@ fn main() [use] {
 //= 4
 
 //--- a_mixed_value_prints
+// A mixed value (`Str in xs | Str`) is one type, viewed or owned: it prints
+// as that type, with no `over`.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -159,7 +161,7 @@ fn main() [use] {
     both(i)
 }
 
-type StrOrInt = Str | Int
+type StrOrInt = Str | Int : ToStr<self> by auto
 //= stdout
 //= 9 and 9
 //= 9
@@ -168,9 +170,9 @@ type StrOrInt = Str | Int
 //= 2
 //= (2)
 
-// [interp-union] An `assert!` subject's text is built like an interpolated
-// part: a union nested in the value is shown arm by arm.
-//--- an_assert_text_of_a_nested_union_is_built_per_arm
+// [interp-to-str] An `assert!` subject's text is built like an interpolated
+// part: a union nested in the value is shown by its declared text.
+//--- an_assert_text_of_a_nested_union_shows_its_declared_text
 qualifier Short for List<Str | Int> {
     fn qualifies(xs: List<Str | Int>) -> Bool {
         return size(xs) < 2
@@ -190,7 +192,26 @@ fn main() [use] {
     println("after")
 }
 
-type StrOrInt = Str | Int
+type StrOrInt = Str | Int : ToStr<self> by auto
 //= trap [s, 3] is not Short at main:
 //= stdout
 //= before
+
+// [interp-to-str] std's `Number` declares its `to_str` (and `eq`) in its body,
+// so a number of any of the four types prints and compares.
+//--- std_s_number_prints_by_the_to_str_its_body_declares
+fn main() [use] {
+    use StdConsole()
+    let o: Number = 2.5
+    let i: Number = 3
+    println("${o} ${i}")
+    println(o)
+    let xs: List<Number> = List<Number>(1, 2L, 0.5)
+    println("${xs}")
+    println(o == i)
+}
+//= stdout
+//= 2.5 3
+//= 2.5
+//= [1, 2, 0.5]
+//= false

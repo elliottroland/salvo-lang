@@ -122,6 +122,25 @@ fun<A, B, C, D, E, F> cmp__TupleABCDEF_TupleABCDEF_(a: salvo.Tuple6<A, B, C, D, 
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun toStr__Number_(value: Number): String {
+    return (if ((value is Number.Int)) {
+        val value__1_: Int = ((value as Number.Int).value as Int)
+        (value__1_).toString()
+    } else if ((value is Number.Long)) {
+        val value__2_: Long = ((value as Number.Long).value as Long)
+        (value__2_).toString()
+    } else if ((value is Number.Double)) {
+        val value__3_: Double = ((value as Number.Double).value as Double)
+        (value__3_).toString()
+    } else if ((value is Number.Float)) {
+        val value__4_: Float = ((value as Number.Float).value as Float)
+        (value__4_).toString()
+    } else {
+        throw AssertionError("salvo: unreachable at std.core.basic:71:16")
+    })
+}
+
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun eq__Number_Number_(a: Number, b: Number): Boolean {
     val eqDiag: Boolean? = (if (((a is Number.Int) && (b is Number.Int))) {
         val a__1_: Int = ((a as Number.Int).value as Int)

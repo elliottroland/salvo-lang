@@ -164,6 +164,66 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Nothing is derived for a union's text; a union named like a namespace is refused (NAMED_UNIONS_BUILD.md package N14e, slices B rework and F, and C's extension; [interp-to-str] [interp-union] [union-refusal] [union-derive] [union-decl-namespace-name] [kt-union-namespaced] [union-join])
+
+- **User decisions.** Thirty-second batch (5), with the user confirming that `by auto` written in a union's body counts as
+  declaring: a named union's `to_str`, `eq`, `hash`, `cmp` and operators are the ones its body declares, nothing is derived for
+  it, a free union is printed only through `over`, and the arm-by-arm dispatch of `"${u}"` over a union retires. Thirty-fourth
+  batch: a union whose name is also a namespace's is refused by the checker on every backend; a union declared *inside* a
+  namespace stays a Kotlin refusal. Thirty-fifth batch: a tag application belongs to its union, so `Two.Num 1` and `Three.Num 1`
+  with no type written join to no union; two tags of one union (`Sign.Pos 1`, `Sign.Neg 1`) join to it; `v is Bool` stays the
+  type test and `v is AV.Bool` the arm test (ROADMAP 0ct's two DECISIONs closed). ROADMAP 0bi's `println(u)` DECISION is
+  resolved by (5): `println(u)` and `"${u}"` say the same, since neither dispatches.
+- **What was built (F).** `check_interpolable` no longer dispatches over a union's arms: the part needs a `to_str` that takes it
+  whole, and `interp-to-str:no-text` names `: ToStr<self> by auto` (the program's own union without a row) or
+  `"${to_str(x) over *}"` (any other). The per-arm machinery (`ImplicitArg::Arms`, `arm_dispatch_fill`, the IR's `arm_switch`)
+  is kept for one case, a **mixed value** (`Str in xs | Str`, one type viewed or owned, as `get(xs, i) ?: label(i)` makes;
+  `is_mixed_position`), inside an interpolation only: a mixed value is one type to the user, `==` already compares it by value
+  [proj-mixed-eq], and its nested form (`(Str in xs | Str) in ms | Str`) cannot be carved with `over`, so refusing it would
+  leave a working program with no way to print. Two fixes fell out: a `to_str` that is no fn value at the part's type but takes
+  it as a call (a union body's `to_str(json: Json in ?root)`) is now found (the call is tried and kept when it resolves); and a
+  part is no longer widened into another union for its text (`"${r}"` for `r: Result<Int, Int>` reached a `to_str(StrOrInt)`
+  silently; now `interp-to-str:no-text`, `interp_rewrap`). `implicit_fill_carve`'s nested hint names the union's own function
+  instead of interpolation. **std:** `Number` declares `to_str` in its body (`to_str(value) over *`), beside its `eq`, so
+  `"${n}"` keeps working (run data `types/union_text.sv` `std_s_number_prints_by_the_to_str_its_body_declares`); its
+  `cmp`/`hash` were never derived. No other std named union printed before (`FsError`, `StreamError`, `NetError` have their
+  own `to_str`; `Verdict`, `Token` and the runtime's arms have none); `Result` has a row (ROADMAP 0ct). Adding `Number`'s
+  exposed the widening gap three ways, each now closed with `changes_union` [type-widen] (a union widened into another, or a
+  tag its target does not declare): an overload that takes an argument only by changing its union yields to one that takes it
+  as it is (`select_overload`); and a fn value or an implicit fill over another union does not fit (`fn_value_fits`,
+  `arg_fit_fn_value`), so `Result<Int, Int>`'s `?to_str` is no longer filled by `to_str(Number)` or `to_str(StrOrInt)`.
+  Diagnostic ids that moved: `println(r)` for `r: Result<Int, Int>` is `implicit-resolve:no-fit`; `to_str(u)` for `u: Good Int |
+  Bad Int` is `type-widen:explicit` and `to_str(u ::)` for a `Result<Int, Int>` `union-arm-entry:no-arm` (both name `Number`;
+  ROADMAP 0ct). `Number`'s `to_str` is in every program's std, so the generated std output moved: goldens, every example's
+  `rust/` and `kotlin/`, `lib/platform` and the aws module's examples and host project, regenerated; a Rust tree now carries
+  `strings.rs` (the float text helper `to_str(Number)` calls).
+- **What was built (B rework).** `union-decl:namespace-name` (`Checker::report_union_problems`, any member kind of the namespace
+  in the union's module), and `kt-union-namespaced` narrowed to a union declared inside a namespace. A Kotlin fix: a sealed
+  optional narrowed past `None` renders its sealed type (`narrowed_sealed`); without it kotlinc refuses run data
+  `operators/picks_keep_every_arm_but_the_last` `a_named_union_in_an_optional` (`Any` where `Json` is wanted). Programs rewritten to tagged unions: run data
+  `control/aliases` `a_cursor_parsing_loop` (`Token`; `End` became `Eof`, since std's unit tag `End` collides on Rust),
+  `deductions/a_when_over_a_borrowed_union` (two JSON printers; arm helpers `object_text`/`array_text`),
+  `modules/type_identity` `a_type_namespace` (`StorageClass`), `operators/{a_safe_call_answering_none,
+  picks_keep_every_arm_but_the_last, safe_nav_per_arm}` (`Json`); check data `elvis/elvis`, `flow/nav_arms`, `flow/picks`,
+  `unique_shape/union_homes`, `named_unions/declarations` (a new refusal case), `names/dot_names`, `names/namespaces` (now
+  refusal cases); `ceiling_tests.rs`; Kotlin emit `unions/namespaced.sv` case 2 deleted; the LSP namespace-path test's union
+  renamed `Data`; docs `Modules.md`, `Control-Flow.md`.
+- **What was built (C's extension).** The union a tag application names is recorded by node (`tag_app_unions`, set from
+  `find_tag`), and `join_across_ceilings` reads it, so two unions' tags typed as one tag are two unions there
+  (`union-join:none`, naming `Two.Num`, `Three.Num`). No type-representation change: the application stays typed as its tag.
+- **The sweep (F)**, measured before it: 20 run-data programs, 17 check-data cases, 4 emit-data cases, 1 golden test, ~110
+  diagnostic lines. Named unions got `: ToStr<self> by auto` where the old output was structural; std's `Result` and free
+  unions got `"${to_str(r) over *}"`; the expected output of every program is unchanged. A row arm's early returns do not narrow
+  (`named_unions/propagate.sv` now uses a `when`; ROADMAP 0ct). The aws generator writes `AttributeValue`'s arm descriptions in
+  its doc comment, since `salvo fmt` moves comments between arms (ROADMAP 0ct).
+- **Tests.** Check data `dispatch/fills_and_text.sv` rewritten (new: `an_interpolated_union_needs_a_declared_text`,
+  `a_nested_union_is_filled_by_its_declared_text`, `a_nested_union_with_no_text_is_refused`,
+  `a_mixed_value_is_filled_per_arm_only_in_an_interpolation`; `the_flag_is_restored_after_an_interpolation` deleted),
+  `strings/strings.sv`, `named_unions/joins.sv` `tags_of_two_unions_over_one_payload_join_to_no_union` and
+  `tags_of_two_one_arm_unions_join_to_no_union` (one-arm unions, and tails after statements); run data
+  `types/union_text.sv` (`a_union_prints_by_its_declared_text`), golden
+  `a_refused_fill_over_a_union_names_the_carved_form`.
+
 ### 2026-12-31 — An expected union binds a type variable the arguments disagree on (NAMED_UNIONS_BUILD.md package N14e, slice E; [union-generic] [inference-written-wins])
 
 - **User decision (thirty-third batch, Q35 (b)).** `let m: IntOrStr = pick(1, "x")` for `fn pick<T>(a: T, b: T) -> T` takes
@@ -196,9 +256,8 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
   payloads and kept the structural union, so `if c { Many 1 } else { Few 1 }` of two unions was accepted with no union holding
   it; with no type written for the value it is now looked for (and refused). Under an expected type the old exemption stays, so a
   join beside a one-arm subset reports `type-union:no-whole` alone.
-- **Not built:** the decision's own example. A tag application is typed as its tag, whichever union qualifies it, so `Count.Num
-  1` and `Other.Num 1` are the same `Num Int` and join; making it an error is a type-representation change (ROADMAP 0ct, a
-  DECISION for the user).
+- **Not built here:** the decision's own example for multi-arm unions (a tag application is typed as its tag); built by the
+  entry above, after the user's thirty-fifth batch.
 - **Tests.** Check data `named_unions/joins.sv` `two_tags_over_one_payload_join_only_in_a_union_holding_both`,
   `values_of_two_unions_join_only_in_a_union_holding_both`.
 
@@ -63804,6 +63863,14 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **An interpolation's call is checked with no coercion** (N14e): `interp_call` resolves `to_str(part)` with the part "read,
+  not passed", so a candidate that takes the part only by widening it into another union (`Result<Int, Int>` into
+  `to_str(StrOrInt)`) resolved silently and the IR converted it; `interp_rewrap` now refuses it. The implicit fit
+  (`arg_fit_fn_value`, `is_subtype`) still accepts it for a nested `?to_str` (ROADMAP 0ct). When adding a `by auto` `to_str` to a
+  test's union, check that no other union's value now reaches it.
+- **A mixed value looks like a union of one type** (N14e): after a fill, `Str in xs | Str` may print as `Str | Str`, and an
+  element of a list of them is `(Str in xs | Str) in ms | Str`. `is_mixed_position` compares arms with their projections
+  stripped, recursively; `over` cannot carve the nested form.
 - **A nested `Option` read through its flat view loses a level** (N7c): `Int??`'s `union_view` is `[Int?, None]`, and
   `Ty::union_of` of those arms is `Int?` again, since a `None` beside an `Option` joins as its own `None`. Any walker that
   rebuilds a type from its view (joins, merges, residuals, flow joins) must keep a nested `Option` whole (`Ty::may_be_none`

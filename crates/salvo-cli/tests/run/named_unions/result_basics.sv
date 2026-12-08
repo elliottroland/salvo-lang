@@ -35,7 +35,7 @@ fn main() [use] -> None {
     if r is Ok {
         println("narrowed ${r + 1}")
     }
-    println("${half(2)} ${half(7)}")
+    println("${to_str(half(2)) over *} ${to_str(half(7)) over *}")
     println("${half(2) == half(2)} ${half(2) == half(4)}")
 }
 //= stdout

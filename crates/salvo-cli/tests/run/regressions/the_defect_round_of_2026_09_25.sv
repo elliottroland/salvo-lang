@@ -2131,7 +2131,7 @@ type AOrB = A | B
 
 struct P { x: Int }
 fn to_str(p: P) -> Str { return "P(${p.x})" }
-type Either = Int | Str | P
+type Either = Int | Str | P : ToStr<self> by auto
 
 fn widen(x: AnyIntStrBool.Int | Str) -> Int | Str | Bool
 => !x { return x }
@@ -2152,8 +2152,8 @@ fn main() [use] {
     println("l=${l}")
 }
 
-type AnyIntStrBool = Int | Str | Bool
-type ListOrStr = List<Int> | Str
+type AnyIntStrBool = Int | Str | Bool : ToStr<self> by auto
+type ListOrStr = List<Int> | Str : ToStr<self> by auto
 //= stdout
 //= 3
 //= hi

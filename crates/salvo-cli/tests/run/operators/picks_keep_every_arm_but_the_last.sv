@@ -128,43 +128,34 @@ type AB = A | B
 
 // [type-union] A named union in an optional keeps all of its arms: the
 // demo's `to_json<T>(value: T?, ?to_json)`, with a `Str` and a struct.
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
 //--- a_named_union_in_an_optional
-// BACKENDS: rust
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 fn to_json(n: Int) [] -> Json {
-    return Json.Num { value: n }
+    return Json.Num n
 }
 
 fn to_json(s: Str) [] -> Json {
-    return Json.Text { value: s.copy() }
+    return Json.Text s.copy()
 }
 
 fn to_json<T>(value: T?, ?to_json: (T) -> Json) [] -> Json {
-    return value?.to_json() ?: Json.Null {}
+    return value?.to_json() ?: Null
 }
 
 fn shown(j: Json) [] -> Str {
     return when j {
-        is Json.Num { "num ${j.value}" }
-        is Json.Text { "text ${j.value}" }
-        is Json.Null { "null" }
+        is Num { "num ${j}" }
+        is Text { "text ${j}" }
+        is Null { "null" }
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let j: Json? = Json.Text { value: "kept" }
+    let j: Json? = Json.Text "kept"
     let k: Json? = None
-    println("${shown(j ?: Json.Null {})} ${shown(k ?: Json.Num { value: 0 })}")
+    println("${shown(j ?: Null)} ${shown(k ?: Json.Num 0)}")
     let s: Str? = "Roland"
     let i: Int? = None
     println("${shown(to_json(s))} ${shown(to_json(i))}")

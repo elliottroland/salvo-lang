@@ -201,7 +201,7 @@ fn main() [use] {
     }
     // Consumed in one fall-through arm -> unusable after the `when`.
     //~ error[flow-use-after-move:consumed]
-    println("${result}")
+    println("${to_str(result) over *}")
 }
 
 //--- when_arm_that_consumes_and_exits_contributes_nothing

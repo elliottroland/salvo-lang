@@ -4,7 +4,7 @@
 // of std's unions is declared nowhere. A use is written per member with `over` (`eq(a, b) over *
 // else { false }`), which the refusal names; a union of the program's own with a row may declare
 // the functions of an instance in its own file. A row of one type keeps std's generic functions,
-// and interpolation keeps its `over *`. [free-union] A plain type variable never binds a free union.
+// and an interpolation writes its `over *` too (`"${to_str(r) over *}"`). [free-union] A plain type variable never binds a free union.
 
 //--- an_instance_with_a_free_union_has_no_derived_functions
 struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
@@ -25,7 +25,9 @@ fn a_result(r: Result<Int, A | B>, s: Result<Int, A | B>) [] -> Bool => r, s {
     let _t = to_str(r)
     //~ error[implicit-recursive:incomplete]
     let _g = same(r, s)
+    //~ error[interp-to-str:no-text]
     let _i = "${r}"
+    let _j = "${to_str(r) over *}"
     //~ error[union-derive:free-union]
     return r == s
 }

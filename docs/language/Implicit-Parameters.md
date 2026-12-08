@@ -219,27 +219,25 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
-- **A position over a union is filled arm by arm only in an interpolation.**
-  A function that takes the union whole (a named union's own `to_str`) fills
-  it. When none does, the call is refused, as any call over a union no
-  function takes whole is
+- **A position over a union is filled by a function that takes it whole.**
+  A named union's own `to_str` (declared in its body, `: ToStr<self> by
+  auto` included) fills it. When none does, the call is refused, as any call
+  over a union no function takes whole is
   ([calling a function with a union](Unions.md#calling-a-function-with-a-union)):
   `println(u)` on a `u: Int | Point` cannot fill
   `?to_str: (x: Int | Point) -> Str`, and `println(u) over *` is the call
   carved, once per arm, each arm filling its own `?to_str`. An
-  interpolation is the exception, since `"${u}"` is the call `to_str(u)`
-  written for you: its part, and what the part needs below it (the element
-  `to_str` printing a `List<Int | Point>` needs one over `Int | Point`), is
-  filled with the lambda
+  interpolation is the same call, `to_str(u)`, so `"${u}"` is refused too,
+  and `"${to_str(u) over *}"` carves it. `println(xs)` and `"${xs}"` with
+  `xs: List<Int | Point>` are refused, and a union inside a type cannot be
+  carved with `over`: declare the union's `to_str`. The one exception is a
+  mixed value (`Str in xs | Str`, one type viewed or owned): inside an
+  interpolation, it and what it needs below it are filled arm by arm, with
+  the lambda
 
   ```salvo
-  (x) -> when x { is Int { to_str(x) } is Point { to_str(x) } }
+  (x) -> when x { is Str in xs { to_str(x) } is Str { to_str(x) } }
   ```
-
-  each arm's `to_str` chosen as that call would choose it, and an arm with
-  none is one error naming the arms. `println(xs)` with
-  `xs: List<Int | Point>` is refused, and a union inside a type cannot be carved with `over`:
-  interpolate the value, or declare a function for the union.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the

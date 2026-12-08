@@ -92,11 +92,12 @@ export fn println(message: Str) [Console] -> None => message {
 // ```
 //
 // A type with no `to_str` in scope does not print: the call is an error
-// naming the `?to_str` nothing fills. A union prints through a `to_str`
-// that takes it whole, such as a named union's own, and otherwise arm by
-// arm: an `Int | Str` fills `?to_str` with the `to_str` of whichever arm
-// it holds, as `println("${u}")` does. An optional (`T?`) does not print
-// until it is narrowed past `None`.
+// naming the `?to_str` nothing fills. A union prints through the `to_str`
+// its body declares (`type IntOrStr = Int | Str : ToStr<self> by auto`
+// prints the arm it holds); one with none prints per arm only where the
+// call says so, `println(u) over *`, and `println("${u}")` is refused the
+// same way. An optional (`T?`) does not print until it is narrowed past
+// `None`.
 //
 // @param value   the value to print
 // @param to_str  found at the call site: renders `value` as text

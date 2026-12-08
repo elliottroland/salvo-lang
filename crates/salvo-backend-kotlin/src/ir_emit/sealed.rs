@@ -104,19 +104,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 && !u.decl_payloads.iter().any(salvo_core::literal::mentions_lit)
                 && !u.arms.iter().any(|a| salvo_core::literal::mentions_lit(&a.payload));
         }
-        // [kt-union-namespaced] A union whose name is also a namespace of structs (`type Json
-        // { Str … }`), or that is declared in a namespace (`Shapes.Shape`), is refused: the
-        // namespace is an `object` whose structs are named as the arm classes would be, or
-        // that cannot hold an interface beside them (its design is open).
+        // [kt-union-namespaced] A union declared in a namespace (`Shapes.Shape`) is refused:
+        // the namespace is an `object`, and nesting the sealed interface in it is not built.
+        // (A union named like a namespace beside it is the checker's `union-decl:namespace-name`.)
         let plain = salvo_core::typekey::plain(key);
-        let module = self.s.symbols.key_modules.get(key).cloned();
-        let namespaced = self.s.symbols.structs.keys().any(|k| {
-            salvo_core::typekey::plain(k).strip_prefix(plain).is_some_and(|rest| rest.starts_with('.')) && self.s.symbols.key_modules.get(*k).cloned() == module
-        });
-        if any && ok && (namespaced || plain.contains('.')) {
+        if any && ok && plain.contains('.') {
             self.error(messages::kt_union_namespaced_unsupported(&plain));
         }
-        let b = any && ok && !namespaced && !plain.contains('.');
+        let b = any && ok && !plain.contains('.');
         self.s.named_decls.insert(key.to_string(), b);
         b
     }
@@ -539,6 +534,19 @@ mod tests {
 
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [kt-union-class] The sealed union `from` (an optional instance) is without its `None`,
+    /// when `to` names the same arms positionally.
+    pub(super) fn narrowed_sealed(&mut self, from: &Ty, to: &Ty) -> Option<Ty> {
+        let Ty::Inst { key, args, view } = from.strip_quals() else { return None };
+        if !matches!(to.strip_quals(), Ty::Union(_)) || to.strip_quals().has_none_arm() || !view.has_none_arm() || self.sealed(to).is_some() {
+            return None;
+        }
+        let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
+        let whole = Ty::inst(key.clone(), args.clone(), Ty::Union(arms.clone()));
+        let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
+        self.same_sealed_arms(&whole, &arms, &to_arms).then_some(whole)
+    }
+
     /// [kt-union-class] Whether `from`, a sealed union, and the positional arms `to` are
     /// one union arm for arm but for projections (which Kotlin does not hold): the
     /// same tag, `Mut` alike, and the payload alike, a self-reference of a

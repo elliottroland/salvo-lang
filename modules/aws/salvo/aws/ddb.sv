@@ -1325,26 +1325,22 @@ export struct DeleteTableOutput {
 // A DynamoDB attribute value: one of the ten wire types. Recursive through
 // `M` (a map of attributes) and `L` (a list of them). A number arrives as its
 // decimal string, as DynamoDB sends it on the wire.
+//
+// The arms, by their wire names: `S` a string, `N` a number as its decimal
+// string, `B` binary data, `Ss` a string set (`SS`), `Ns` a number set, each
+// as its decimal string (`NS`), `Bs` a binary set (`BS`), `M` a map of
+// attribute values, `L` a list of them, `Bool` a boolean (`BOOL`), and `Null`
+// the null value (`NULL`), whose payload is always `true`.
 export type AttributeValue = (
-    // A string value (`S`).
     S Str
-    // A number, as its decimal string (`N`).
     | N Str
-    // Binary data (`B`).
     | B Bytes
-    // A string set (`SS`).
     | Ss List<Str>
-    // A number set, each as its decimal string (`NS`).
     | Ns List<Str>
-    // A binary set (`BS`).
     | Bs List<Bytes>
-    // A map of attribute values (`M`).
     | M Map<Str, AttributeValue>
-    // A list of attribute values (`L`).
     | L List<AttributeValue>
-    // A boolean (`BOOL`).
     | Bool Bool
-    // The null value (`NULL`); its payload is always `true`.
     | Null Bool
 )
 

@@ -65,6 +65,12 @@ export intrinsic type Never
 
 // Any of the four numeric types.
 export type Number = Int | Long | Double | Float {
+    // The text of the number it holds, as that type writes it: `3`, `3`,
+    // `2.5`, `2.5`.
+    fn to_str(value: Number) -> Str => value {
+        return to_str(value) over *
+    }
+
     fn eq(a: Number, b: Number) -> Bool => a, b {
         let eq_diag = eq(a, b) over * else { None }
         if eq_diag !is None {

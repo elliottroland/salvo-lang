@@ -6,17 +6,8 @@
 //
 // Compile-and-run data ([test-run-data]).
 
-// Rust only: a union declared in a namespace or named like one is refused on Kotlin
-// (`kt-union-namespaced`) until its design is picked up.
 //--- links_over_the_kept_arms_whole_and_a_chain
-// BACKENDS: rust
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 struct A { x: Int }
 struct B { x: Str }
@@ -51,9 +42,9 @@ fn take(v: A | B) [] -> Str {
 
 fn show(j: Json) [] -> Str {
     return when j {
-        is Json.Num { "num ${j.value}" }
-        is Json.Text { "text ${j.value}" }
-        is Json.Null { "null" }
+        is Num { "num ${j}" }
+        is Text { "text ${j}" }
+        is Null { "null" }
     }
 }
 
@@ -72,12 +63,12 @@ fn json(n: Int) [] -> Json? {
         return None
     }
     if n == 1 {
-        return Json.Num { value: 5 }
+        return Json.Num 5
     }
     if n == 2 {
-        return Json.Text { value: "t" }
+        return Json.Text "t"
     }
-    return Json.Null {}
+    return Null
 }
 
 // A link inside another's arguments.

@@ -250,7 +250,7 @@ fn main() [use] -> None {
 //= str s
 
 //--- a_join_of_owned_values_is_rebuilt
-type A1 = Fst Str | Snd Str
+type A1 = Fst Str | Snd Str : ToStr<self> by auto
 type A2 = Snd Str | Fst Str
 
 fn name(s: A2) -> Str {

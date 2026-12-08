@@ -36,7 +36,7 @@ effect Counter {
 threadsafe platform handler HostCounter(start: Int) for Counter
 
 //~ refused[rs-derived-names:platform-trait]
-type CounterPlatformSync = Int | Str
+type CounterPlatformSync = Int | Str : ToStr<self> by auto
 
 fn main() [use] {
     use StdConsole()

@@ -7,6 +7,8 @@
 pub mod unions;
 #[path = "salvo/lent.sv.rs"]
 pub mod lent;
+#[path = "salvo/strings.sv.rs"]
+pub mod strings;
 #[path = "salvo/seq.sv.rs"]
 pub mod seq;
 #[path = "salvo/index.sv.rs"]

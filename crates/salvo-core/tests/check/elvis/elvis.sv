@@ -94,18 +94,12 @@ fn no_none(u: Int | Str | Bool) [] -> Int | Str
 }
 
 // [op-elvis-last] [type-union] A named union inside an optional flattens, and
-// the pick keeps all of it: `Json?` is `Json.Num | Json.Text | Json.Null |
+// the pick keeps all of it: `Json?` is `Num Int | Text Str | Null |
 // None`, and `j ?: d` is a `Json`.
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 fn json_or_null(j: Json?) [] -> Json {
-    return j ?: Json.Null {}
+    return j ?: Null
 }
 
 // [op-elvis-guard] A `?:` whose right side **leaves** has proved its subject

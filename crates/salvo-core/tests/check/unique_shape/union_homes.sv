@@ -11,7 +11,7 @@
 // `json.sv` defines `Json`'s arms, the namespaced structs and the qualifiers
 // `Good` and `Bad`, so each of these is its file's to declare.
 // FILE: json.sv
-export namespace Json {
+export namespace Parse {
     export struct Number { value: Int }
     export struct ParseError { at: Int }
 }
@@ -30,7 +30,7 @@ export fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 export fn eq(a: Json?, b: Json?) [] -> Bool => a, b { return true }
 // A concrete base is its own file's, whatever its qualifiers (`Good` and
 // `Bad` here).
-export fn eq(a: Good Json.Number | Bad Json.ParseError, b: Good Json.Number | Bad Json.ParseError) [] -> Bool => a, b { return true }
+export fn eq(a: Good Parse.Number | Bad Parse.ParseError, b: Good Parse.Number | Bad Parse.ParseError) [] -> Bool => a, b { return true }
 // Arms built from type variables are their qualifiers'.
 export fn eq<T, S>(a: Good T | Bad S, b: Good T | Bad S) [] -> Bool => a, b { return true }
 export fn to_str<T>(a: Good List<T> | Bad T) [] -> Str => a { return "g" }
@@ -61,7 +61,7 @@ export provenance qualifier Valid<T> for T
 // FILE: json.sv
 import claims
 
-export namespace Json {
+export namespace Parse {
     export struct Number { value: Int }
     export struct ParseError { at: Int }
 }
@@ -146,7 +146,7 @@ fn to_str(a: Json?) [] -> Str => a { return "r" }
 //~ error[union-arm-home:foreign-arm]
 fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 //~ error[union-arm-home:foreign-arm]
-fn eq(a: Good Json.Number | Bad Json.ParseError, b: Good Json.Number | Bad Json.ParseError) [] -> Bool => a, b { return true }
+fn eq(a: Good Parse.Number | Bad Parse.ParseError, b: Good Parse.Number | Bad Parse.ParseError) [] -> Bool => a, b { return true }
 //~ error[union-arm-home:foreign-arm]
 fn to_str<T, S>(a: Good T | Bad S) [] -> Str => a { return "g" }
 //~ error[union-arm-home:foreign-arm]

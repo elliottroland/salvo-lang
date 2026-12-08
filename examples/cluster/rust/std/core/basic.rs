@@ -148,6 +148,24 @@ pub fn cmp__TupleABCDEF_TupleABCDEF_<'i_, A: crate::lent::Own + 'i_, B: crate::l
     return cmp__5(crate::lent::LentAt::lend(&*&a.5), crate::lent::LentAt::lend(&*&b.5));
 }
 
+pub fn to_str__Number_(value: &crate::std_core_basic::Number) -> String {
+    return if matches!(value, crate::std_core_basic::Number::Int(_)) {
+        let mut value__1_ = match &value { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        format!("{}", value__1_)
+    } else if matches!(value, crate::std_core_basic::Number::Long(_)) {
+        let mut value__2_ = match &value { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        format!("{}", value__2_)
+    } else if matches!(value, crate::std_core_basic::Number::Double(_)) {
+        let mut value__3_ = match &value { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
+        crate::strings::salvo_f64_text(value__3_)
+    } else if matches!(value, crate::std_core_basic::Number::Float(_)) {
+        let mut value__4_ = match &value { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
+        crate::strings::salvo_f32_text(value__4_)
+    } else {
+        panic!("salvo: unreachable at std.core.basic:71:16")
+    };
+}
+
 pub fn eq__Number_Number_(a: &crate::std_core_basic::Number, b: &crate::std_core_basic::Number) -> bool {
     let mut eq_diag: Option<bool> = if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Int(_))) {
         let mut a__1_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };

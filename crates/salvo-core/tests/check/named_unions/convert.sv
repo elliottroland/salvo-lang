@@ -220,7 +220,7 @@ fn owned(a: A1, d: A1, c: Bool) [] -> A2 => !a, !d {
 }
 
 //--- a_rebuilt_local_is_consumed
-type A1 = Fst Str | Snd Str
+type A1 = Fst Str | Snd Str : ToStr<self> by auto
 type A2 = Snd Str | Fst Str
 
 fn used_after(a: A1) [] -> Str => !a {

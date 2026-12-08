@@ -512,11 +512,11 @@ type AOrB = A | B
     assert!(errors[2].contains("bind it, and the operands before it, to names first, then write `over`"), "{}", errors[2]);
 }
 
-/// [union-refusal] [interp-union] An implicit fill over a union no function
-/// takes whole is refused outside an interpolation, and the refusal names the
+/// [union-refusal] [union-derive] An implicit fill over a union no function
+/// takes whole is refused, in an interpolation too, and the refusal names the
 /// carved form (`println(…) over *`); a union nested in the position's type
-/// cannot be carved, and the refusal names the interpolation, where it is
-/// filled per arm. `Ok Int | Err Int` with only `to_str(Int)` is the first.
+/// cannot be carved, and the refusal names the union's own function, declared
+/// in its body. `Ok Int | Err Int` with only `to_str(Int)` is the second.
 #[test]
 fn a_refused_fill_over_a_union_names_the_carved_form() {
     let src = "fn read(n: Int) [] -> Result<Int, Int> {\n    if n > 0 {\n        return Ok(n)\n    }\n    return Err(n)\n}\n\n\
@@ -526,10 +526,10 @@ type IntOrStr = Int | Str
     let out = salvo_testkit::front::check_main(src);
     let messages = out.error_messages();
     let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
-    assert_eq!(ids, ["implicit-fit:no-fill", "implicit-fit:no-fill", "implicit-recursive:incomplete"], "{messages:#?}");
+    assert_eq!(ids, ["implicit-fit:no-fill", "implicit-resolve:no-fit", "implicit-recursive:incomplete", "implicit-fit:no-fill"], "{messages:#?}");
     assert!(messages[0].contains("`println(…) over *`"), "{}", messages[0]);
     assert!(messages[1].contains("`println(…) over *`"), "{}", messages[1]);
-    assert!(messages[2].contains("interpolate the value") && !messages[2].contains("over *"), "{}", messages[2]);
+    assert!(messages[2].contains("in its body") && !messages[2].contains("over *"), "{}", messages[2]);
 }
 
 /// [call-over] [ir-switch] In the IR a call carved with `over *` is a branch
