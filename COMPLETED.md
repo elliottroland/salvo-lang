@@ -265,7 +265,8 @@ E>`, both; `None?` and a type variable bound to `None`, Kotlin); `collections/co
 (owner N13a2), as on main. 4m46 wall (the first run after the std host edits timed `every_program_runs` out at 360 s while every
 Kotlin program recompiled, with the lane's cold kotlinc). Rust output byte-identical (no Rust golden, emit datum or example
 changed).
-### 2026-12-29 — On Rust a union is an enum wherever it goes: `Mut`, lends, hosts (NAMED_UNIONS_BUILD.md package N13a2, first slice; [rs-union-enum] [rs-platform-factory] [ir-union-tables])
+
+### 2026-12-29 — On Rust a union is an enum wherever it goes: `Mut`, lends, hosts (NAMED_UNIONS_BUILD.md package N13a2; [rs-union-enum] [rs-platform-factory] [ir-union-tables])
 
 - **What was built.** The Rust backend no longer reads `positional_only`: whether a named union is an enum is decided on
   the declaration alone (`ir_emit/enums.rs` `representable`), so a union under `Mut`, in a `Mut List`, lent, in a host
@@ -292,10 +293,20 @@ changed).
   `lent_tests.rs`'s driver lends a positional `Union2` through a `show` of its own (the program's `A | B` is the enum
   `AOrB` now), and emit `functions/lent_fn_types.sv#a_union_fn_type_is_its_union_of_borrows` became
   `#a_union_fn_type_lends_its_enum` (`Fn(&AB)`). A written union always names a declared one, so outside free rows,
-  literal, recursive, mixed and root-generic unions no named union is a union of borrows any more. Examples' Rust output
+  literal, recursive, mixed and root-generic unions no named union is a union of borrows any more (the second slice
+  lends one with `Mut` arms as one). Examples' Rust output
   regenerated; Kotlin output unchanged.
-- **Left (second slice / later):** declarations with `Mut` arms (`Abc = Mut A | Mut B | Mut C`, std's `TakenIn`/
-  `TakenOut`) stay positional unions of borrows; ROADMAP 0cz (row growth) stays refused.
+- **Second slice: `Mut` arms.** A declaration with `Mut` arms (`Abc = Mut A | Mut B | Mut C`, std's `TakenIn`/`TakenOut`)
+  is an enum of its owned payloads, lent as the positional union of its arms' borrows (`kept_union` reads the enum's view;
+  tests and narrowings of a value held so go by position, `tested_ty`). A first try lent it as `&mut Abc` and was silently
+  wrong where an arm's borrow is lent as the whole union (`touch(u, (x) -> poke(x)) over *` built `&mut Abc::A(x.clone())`,
+  the writes lost; `run/types/lent_generics.sv#a_mut_t_at_a_union_narrowed_from_a_wider_mut_union` caught it): a `&mut A` is
+  no `&mut Abc`. That lent form is positional until N13b. A narrowing of an enum lent `&mut` binds every arm mutably
+  (`match &mut *v`). A `Mut`-armed declaration with a nested union or fn arm stays positional (its arms have no borrow of
+  their own to lend), and a value that is not the enum itself lent mutably as a whole `Mut`-armed enum is refused
+  (`rs-union-enum:mut-copy`) where it would have been lent as a copy. Run test
+  `named_unions/mut_union.sv#a_slot_is_written_through_each_relend_and_a_copy_is_its_own`. ROADMAP 0cz (row growth) stays
+  refused.
 
 ### 2026-12-28 — On Rust a named union is an enum of its own (NAMED_UNIONS_BUILD.md package N13a1; [rs-union-enum] [ir-union-tables] [ir-union-instance])
 

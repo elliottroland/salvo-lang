@@ -298,6 +298,13 @@ salvo_syntax::messages! {
          a time."
     );
 
+    // [rs-union-enum]
+    /// A value that is not an enum with `Mut` arms, lent mutably as one whole.
+    rs_union_enum_mut_copy = "rs-union-enum:mut-copy" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "cannot lend a `{from}` as a writable `{to}` on Rust: the enum is lent whole here, so the value would \
+         be lent as a copy of it and the writes left behind. Pass the `{to}` itself, or narrow to one arm"
+    );
+
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(

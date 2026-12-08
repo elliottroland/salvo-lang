@@ -3636,7 +3636,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Test { id, subject, test } => {
                 self.f.test_arms.insert((id.0, usize::MAX), test.clone());
                 let s = self.raw_subject(subject, indent);
-                self.test_code(&s, &subject.ty, test)
+                let st = self.tested_ty(subject);
+                self.test_code(&s, &st, test)
             }
             ExprKind::Lambda { params, ret, body, .. } => self.lambda(params, ret, body, &e.ty, FnPos::Local, indent),
             ExprKind::FnValue(r) => self.fn_value(e, r, &e.ty, FnPos::Local, indent),
@@ -4372,7 +4373,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else if last && matches!(a.test, ArmTest::Else) {
                 out.push_str(&body);
             } else {
-                let cond = self.test_code(&subj, &subject.ty, &a.test);
+                let st = self.tested_ty(subject);
+                let cond = self.test_code(&subj, &st, &a.test);
                 out.push_str(&format!("if {cond} {body}"));
                 if last {
                     out.push_str(if slot.is_some() { " else { unreachable!() }" } else { "" });
@@ -4383,6 +4385,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(p) => format!("{{ {p} {out} }}"),
             None => out,
         }
+    }
+
+    /// [rs-union-enum] The type a test reads its subject as: the enum it
+    /// is, unless the subject is held as its arms' borrows (a kept enum with
+    /// `Mut` arms), which are tested by position.
+    fn tested_ty(&self, subject: &Expr) -> Ty {
+        let st = self.storage_ty(subject);
+        if self.s.enums.mut_armed(&subject.ty) && super::is_borrowed_union(&st) {
+            return st;
+        }
+        subject.ty.clone()
     }
 
     fn test_code(&mut self, subject: &str, st: &Ty, test: &ArmTest) -> String {
@@ -4695,11 +4708,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // borrow its arm holds.
         let stored = if from.steps.is_empty() { self.f.tys.get(&from.root.0).filter(|t| super::is_borrowed_union(t) && !super::is_borrowed_union(from_ty)).cloned() } else { None };
         if let Some(st) = &stored {
+            // [rs-union-enum] An enum with `Mut` arms held as its arms'
+            // borrows narrows as that union of borrows does, by position.
+            // [rs-union-enum] An enum that is one arm of the storage is that arm.
+            let one_enum_arm = self.s.enums.of_ty(ty).is_some() && arm_of(from_ty, ty).is_some();
+            let lent_view;
+            let ty = match self.s.enums.of_ty(ty) {
+                Some((_, _, view)) if !one_enum_arm && self.s.enums.mut_armed(ty) => {
+                    lent_view = view.clone();
+                    &lent_view
+                }
+                _ => ty,
+            };
             let (src, _) = self.place_text(from, indent);
             let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
             let sopt = st.has_none_arm();
-            // [rs-union-enum] An enum that is one arm of the storage is that arm.
-            let one_enum_arm = self.s.enums.of_ty(ty).is_some() && arm_of(from_ty, ty).is_some();
             let still_union = !one_enum_arm && (ty.strip_quals().has_none_arm() || ty.strip_quals().value_arms().len() >= 2);
             if still_union {
                 // [rs-opt-borrow] The narrow keeps a union (≥2 arms, or one
@@ -4913,6 +4936,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let copy_or_ref = is_copy_ty(ty) || is_proj(ty);
         let owned_root = root_kind == Kind::Owned && !self.through_ref(from);
+        let enum_lent_mut = from.steps.is_empty() && root_kind == Kind::RefMut && self.s.enums.of_ty(from_ty).is_some();
         let moves = !copy_or_ref && owned_root && self.f.consumed.contains(&local.0);
         // Whether the storage's arm holds a borrow itself (an `Option<&T>`),
         // or the borrow comes from reading owned storage in place.
@@ -4955,15 +4979,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let code = if nn >= 2 { format!("match &{src} {{ {} => __v_.clone(), _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap().clone()") };
             (code, Kind::Owned)
-        } else if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) {
+        } else if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (enum_lent_mut && nn >= 2) {
             // [rs-narrow-mut] A narrowing written through (`p.n = …` with `p`
             // narrowed from a `Mut Inner?`) borrows the storage `&mut`, as
-            // one lent `Mut` does.
+            // one lent `Mut` does; so does every arm of an enum lent `&mut`
+            // [rs-union-enum], whose arms are the caller's to write.
             if root_kind == Kind::Ref {
                 let r = rs_local(&from.root.0);
                 self.error(messages::rs_narrow_mut_read_only_arm(&r));
             }
-            let code = if nn >= 2 { format!("match &mut {src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
+            let target = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("*{src}") } else { src.clone() };
+            let code = if nn >= 2 { format!("match &mut {target} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };
             (code, Kind::RefMut)
         } else {
             let code = if nn >= 2 { format!("match &{src} {{ {} => __v_, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap()") };
@@ -5844,6 +5870,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+        // [rs-union-enum] An enum with `Mut` arms lent whole (`&mut Enum`, its
+        // arms' borrows could not be kept) takes only that enum itself: a
+        // value that is not it would be lent as a copy, and the writes lost.
+        if p.mode == PassMode::LentMut && !p.variadic {
+            let slot = super::decls::subst_ty(&p.ty, &self.f.call_subst);
+            if let Some((key, _, _)) = self.s.enums.of_ty(&slot).filter(|_| self.s.enums.mut_armed(&slot)) {
+                let inner = match &a.kind {
+                    ExprKind::BorrowAs { value, .. } => value.as_ref(),
+                    _ => a,
+                };
+                let st = self.storage_ty(inner);
+                let same = !super::is_borrowed_union(&st) && self.s.enums.of_ty(&st).is_some_and(|(k, _, _)| k == key) && st.strip_quals().has_none_arm() == slot.strip_quals().has_none_arm();
+                if !same && !st.is_unknown() {
+                    self.error(messages::rs_union_enum_mut_copy(&st, &slot));
+                    return "panic!()".to_string();
+                }
+            }
+        }
         let kept_plain = p.mode == PassMode::Lent && !super::has_type_var(&p.ty) && !matches!(salvo_core::types::spread_union_quals(&p.ty), Ty::Union(_));
         if p.mode != PassMode::LentMut && (kept_plain || super::is_lent(&p.ty) || super::is_borrowed_union(&p.ty)) {
             let slot = super::decls::subst_ty(&Self::unlent(&p.ty), &self.f.call_subst);
@@ -6329,8 +6373,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return format!("({code}).{m}()");
         }
-        // An owned union lent whole, arm for arm: the union's own lend.
+        // An owned union lent whole, arm for arm: the union's own lend (an
+        // enum has none; it is matched arm by arm below).
         let whole = fa.len() >= 2
+            && self.s.enums.of_ty(from).is_none()
             && fa.len() == ta.len()
             && fa.iter().all(|f| !is_proj(f) && !is_copy_ty(f) && (mutable || !super::is_str_base(f)))
             && map.iter().enumerate().all(|(j, i)| *i == Some(j))

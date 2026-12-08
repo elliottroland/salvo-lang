@@ -3205,9 +3205,17 @@ the blanket rule:
   ```
   * **Per declaration, the same in every program.** A declaration is an enum
     unless it is `Option` (Rust's own), recursive (N13c), has a literal arm,
-    tags that do not name distinct variants, or writes an arm lent itself
-    (`Mut P`, a projection-rooted `View (Str in l)`: `decl_borrowed`, or a
-    declaration generic over its arms; N13b). Nothing an instance or a program
+    tags that do not name distinct variants, or writes an arm as a
+    projection (a projection-rooted `View (Str in l)`, a declaration generic
+    over its arms; N13b). A declaration with `Mut` arms (`Abc = Mut A | Mut B
+    | Mut C`, std's `TakenIn`) is an enum of the owned payloads, and is *lent*
+    as the positional union of its arms' borrows (`Union3<&mut A, &mut B,
+    &mut C>`, matched out of the enum arm by arm): an arm's own borrow can be
+    lent as the union, and a `&mut A` is no `&mut Abc` (`Enums::mut_armed`;
+    N13b's projection-rooted enums replace it). One with a nested union or fn
+    arm stays positional, and a value that is not the enum itself, lent
+    mutably as a whole one (its arms' borrows could not be kept), is refused
+    (`rs-union-enum:mut-copy`): it would be lent as a copy. Nothing an instance or a program
     does decides it: a union reaching `Mut`, a lend, a `Mut List`, a host
     signature or a struct a host builds is an enum as well, and an instance
     whose argument is lent is the enum at a borrow (`Result<&mut Chunks,

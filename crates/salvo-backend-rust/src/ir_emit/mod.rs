@@ -787,10 +787,17 @@ impl<'p> Shared<'p> {
     fn kept_union(&self, ty: &Ty, mode: salvo_core::ir::PassMode) -> Option<Ty> {
         let mutable = mode == salvo_core::ir::PassMode::LentMut;
         // [rs-union-enum] An enum is lent whole, as a struct is (`&Enum`,
-        // `&Option<Enum>`).
-        if self.enums.of_ty(ty).is_some() {
-            return None;
-        }
+        // `&Option<Enum>`); one with `Mut` arms as the union of its arms'
+        // borrows, which an arm's borrow can be lent as.
+        let view;
+        let ty = match self.enums.of_ty(ty) {
+            Some(_) if !self.enums.mut_armed(ty) => return None,
+            Some((_, _, v)) => {
+                view = v.clone();
+                &view
+            }
+            None => ty,
+        };
         let ty = salvo_core::types::spread_union_quals(ty);
         let Ty::Union(arms) = &ty else { return None };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();

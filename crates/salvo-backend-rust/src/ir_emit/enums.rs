@@ -17,6 +17,10 @@ use salvo_core::types::Ty;
 #[derive(Default)]
 pub(crate) struct Enums {
     tags: HashMap<String, Vec<String>>,
+    /// The enums whose declaration writes an arm `Mut`: lent as the union
+    /// of their arms' borrows, not as a borrow of the whole (an arm's borrow
+    /// can be lent as one, and a `&mut A` is no `&mut Enum`).
+    mut_armed: HashSet<String>,
 }
 
 impl Enums {
@@ -44,10 +48,14 @@ impl Enums {
                 }
                 _ => {
                     out.tags.insert(u.key.clone(), tags);
+                    if u.decl_borrowed {
+                        out.mut_armed.insert(u.key.clone());
+                    }
                 }
             }
         }
         out.tags.retain(|k, _| !refused.contains(k.as_str()));
+        out.mut_armed.retain(|k| out.tags.contains_key(k));
         out
     }
 
@@ -62,6 +70,11 @@ impl Enums {
     pub fn declared_params<'t>(&self, ir: &'t IrProgram, key: &str) -> Option<&'t [String]> {
         self.tags.get(key)?;
         ir.unions.unions.iter().find(|u| u.key == key).map(|u| u.params.as_slice())
+    }
+
+    /// Whether `t` is an enum whose declaration writes an arm `Mut`.
+    pub fn mut_armed(&self, t: &Ty) -> bool {
+        self.of_ty(t).is_some_and(|(key, _, _)| self.mut_armed.contains(key))
     }
 
     /// The tags of enum `key`, in arm order.
@@ -212,9 +225,33 @@ fn representable(u: &IrUnion) -> bool {
         && u.arms.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
         && u.decl_payloads.len() == u.arms.len()
         && u.decl_payloads.iter().all(|p| !salvo_core::literal::mentions_lit(p))
-        && !u.decl_borrowed
+        // A declaration with `Mut` arms holds them owned and is lent as the
+        // positional union of its arms' borrows (`Enums::mut_armed`), which
+        // needs every arm to have a borrow of its own: an arm written as a
+        // projection is N13b's, and a nested union or fn arm keeps the
+        // declaration positional.
+        && !(u.decl_borrowed && u.decl_payloads.iter().any(|p| lends_proj(p) || nests_union_or_fn(p)))
         // A declaration generic over its arms (a root-generic `Text(l)`) is N13b's.
         && !u.params.iter().any(|p| p.starts_with('#'))
+}
+
+/// Whether a declared payload is itself a union (a named one included) or a fn.
+fn nests_union_or_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { base, .. } => nests_union_or_fn(base),
+        Ty::Tagged { payload, .. } => nests_union_or_fn(payload),
+        Ty::Inst { .. } | Ty::Fn { .. } => true,
+        other => other.is_union_like(),
+    }
+}
+
+/// Whether a declared payload holds its value as a projection (`Str in l`).
+fn lends_proj(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) || lends_proj(base),
+        Ty::Tagged { payload, .. } => lends_proj(payload),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -227,7 +264,7 @@ mod tests {
     }
 
     fn enums() -> Enums {
-        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]) }
+        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new() }
     }
 
     /// [rs-union-enum] An optional enum is the enum with `None`; a view of

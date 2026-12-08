@@ -64,7 +64,7 @@ fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
     //~ emits: crate::show(&u)
-    //~ emits: crate::grow((&mut m).as_mut());
+    //~ emits: crate::grow(match &mut m { crate::MAbc::A(__v_) => crate::unions::Union3::U1(__v_), crate::MAbc::B(__v_) => crate::unions::Union3::U2(__v_), crate::MAbc::C(__v_) => crate::unions::Union3::U3(__v_) });
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
         println("${show(u ::)}")

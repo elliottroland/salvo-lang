@@ -533,6 +533,24 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   arguments, reads as a tag too. `over` sets it per position (N9a). Since N10b removed the `Ok` qualifier, only a program that
   declares a provenance qualifier named like one of its tags reaches it; untested.
 
+### 0dk — Left by N13a2: a write through a nested `Mut` union arm (2026-12-30)
+
+A union with an arm that is another union with `Mut` arms is positional on Rust, and a write through the inner union's
+arm fails rustc (loud, E0596: the inner narrowing binds `&`). Kotlin runs it. Repro (`a 2` expected):
+```salvo
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+type Ab = Mut A | Mut B
+struct Q canbe Mut { n: Int }
+type Wide = W Ab | Other Mut Q
+fn poke(w: Wide) -> None {
+    if w is W ab {
+        if ab is A { add(ab.xs, 9) }
+    }
+}
+```
+Owner: N13b (with the projection-rooted enums that replace the positional lent form).
+
 ### 0cz — Left by N8a, rows and free unions (2026-12-13)
 
 - **A function generic over a row that adds members to it** (`fn timed<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E |

@@ -172,3 +172,32 @@ fn main() [use] {
 }
 //= stdout
 //= 4
+
+//--- a_slot_is_written_through_each_relend_and_a_copy_is_its_own
+struct A canbe Mut { xs: Mut List<Int> }
+type Slot = Got Mut A | Busy Int
+
+fn poke(s: Slot) -> None {
+    if s is Got a {
+        add(a.xs, 1)
+    }
+}
+
+fn relend(s: Slot) -> None {
+    poke(s)
+    poke(s)
+    let c = copy(s)
+    poke(c)
+}
+
+
+fn main() [use] {
+    use StdConsole()
+    let s: Slot = Got(Mut A { xs: Mut List(1) })
+    relend(s)
+    if s is Got a {
+        println("got ${size(a.xs)}")
+    }
+}
+//= stdout
+//= got 3
