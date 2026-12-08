@@ -45,7 +45,7 @@ fn grow3(v: MAbc) -> None {
 // Re-wrapped into a wider `Mut` slot of its own ceiling: reborrowed at the
 // ceiling's positions, never copied.
 fn rewrap_mut(u: MAbc) -> None {
-    //~ emits: crate::grow3(match &mut u { crate::unions::Union3::U1(__v_) => crate::unions::Union3::U1(&mut **__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union3::U2(&mut **__v_),
+    //~ emits: crate::grow3(match &mut u { crate::MAbc__Lent::A(__v_) => crate::MAbc__Lent::A(&mut **__v_), crate::MAbc__Lent::B(__v_) => crate::MAbc__Lent::B(&mut **__v_),
     if u is A | B {
         grow3(u ::)
     }
@@ -54,7 +54,7 @@ fn rewrap_mut(u: MAbc) -> None {
 // A `Mut` kept parameter narrowed to a subset of its ceiling: each `&mut`
 // reborrowed out of it where it stands.
 fn wide_mut(u: MAbc) -> None {
-    //~ emits: crate::grow(match &mut u { crate::unions::Union3::U1(__v_) => crate::unions::Union3::U1(&mut **__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union3::U2(&mut **__v_),
+    //~ emits: crate::grow(match &mut u { crate::MAbc__Lent::A(__v_) => crate::MAbc__Lent::A(&mut **__v_), crate::MAbc__Lent::B(__v_) => crate::MAbc__Lent::B(&mut **__v_),
     if u is A | B {
         grow(u)
     }
@@ -64,7 +64,7 @@ fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
     //~ emits: crate::show(&u)
-    //~ emits: crate::grow(match &mut m { crate::MAbc::A(__v_) => crate::unions::Union3::U1(__v_), crate::MAbc::B(__v_) => crate::unions::Union3::U2(__v_), crate::MAbc::C(__v_) => crate::unions::Union3::U3(__v_) });
+    //~ emits: crate::grow(match &mut m { crate::MAbc::A(__v_) => crate::MAbc__Lent::A(__v_), crate::MAbc::B(__v_) => crate::MAbc__Lent::B(__v_), crate::MAbc::C(__v_) => crate::MAbc__Lent::C(__v_) });
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
         println("${show(u ::)}")

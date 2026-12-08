@@ -226,6 +226,14 @@ salvo_syntax::messages! {
          over the list, or the place itself)"
     );
 
+    /// A union arm built from a place holding `Mut`, which would be a copy.
+    rs_mut_field_copied_union = "rs-mut-field:copied-union" (place: &dyn std::fmt::Display) => format!(
+        "cannot lower this union on Rust: its arm is built from `{place}`, which holds `Mut` (itself or its \
+         elements), and on Rust the arm would be a copy of it: a write through the union would not reach \
+         `{place}`, nor one through `{place}` the union. Build the arm's value in place, pass the union \
+         straight to the parameter that takes it, or `copy(…)` the place for a value of its own"
+    );
+
     /// A binding of a place holding a `Mut` field, which would be a copy.
     rs_mut_field_copied_binding = "rs-mut-field:copied-binding" (local: &dyn std::fmt::Display) => format!(
         "cannot lower this binding on Rust: `{local}` holds a `Mut` field, and here it cannot be bound as the \

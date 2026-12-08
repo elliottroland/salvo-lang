@@ -92,10 +92,8 @@ fn main() [use] -> None {
 //= again
 
 //--- a_mut_payload_below_the_top_of_a_tag_is_read_through
-// BACKENDS: kotlin
-// Rust: the narrowed binding of a tag over `List<Mut P>` is a `&` borrow of the union and
-// rustc refuses the `iter_mut` its elements need (the plain `List<Mut P>` twin runs on both);
-// owner N13a2 (a union holding `Mut` below an arm).
+// A union parameter whose arm holds `Mut` elements is borrowed mutably on
+// Rust, so its narrowed arm walks them in place.
 struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
@@ -112,9 +110,59 @@ fn total(v: Good List<Mut P> | Bad Str) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    let ps: Mut List<Mut P> = Mut List(Mut P { n: 1 }, Mut P { n: 5 })
-    let v: Good List<Mut P> | Bad Str = Good ps
+    let v: Good List<Mut P> | Bad Str = Good(Mut List(Mut P { n: 1 }, Mut P { n: 5 }))
     println(total(v))
 }
 //= stdout
 //= 6
+
+//--- a_union_arm_copied_from_a_place_of_mut_elements_is_refused_on_rust
+// BACKENDS: kotlin
+// Kotlin shares `ps`'s elements with `v`'s arm, so the write is seen
+// through `ps`. On Rust the arm would be a copy, so the binding is refused
+// (`rs-mut-field:copied-union`, Rust emit data `unions/mut_payloads.sv`).
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn bump(v: Good List<Mut P> | Bad Str) -> None {
+    if v is Good {
+        for p in v { p.n += 10 }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let ps: Mut List<Mut P> = Mut List(Mut P { n: 1 })
+    let v: Good List<Mut P> | Bad Str = Good ps
+    bump(v)
+    for p in ps { println(p.n) }
+}
+//= stdout
+//= 11
+
+//--- a_write_through_a_mut_payload_below_a_tag_reaches_the_caller
+// The narrowed arm's `Mut` elements are the caller's: a write through
+// them is read back in the caller.
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn bump(v: Good List<Mut P> | Bad Str) -> None {
+    if v is Good {
+        for p in v {
+            p.n += 10
+        }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let v: Good List<Mut P> | Bad Str = Good(Mut List(Mut P { n: 1 }, Mut P { n: 5 }))
+    bump(v)
+    bump(v)
+    if v is Good {
+        for p in v { println(p.n) }
+    }
+}
+//= stdout
+//= 21
+//= 25

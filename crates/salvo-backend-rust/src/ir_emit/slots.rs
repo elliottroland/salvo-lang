@@ -680,6 +680,10 @@ pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
 /// Whether `t` is a union with the slot `s` right over `v` for one arm and
 /// the bare `v` for another (`T in ?s | T`).
 pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
+    let t = match t.strip_quals() {
+        Ty::Inst { view, .. } => view.as_ref(),
+        other => other,
+    };
     let Ty::Union(arms) = t.strip_quals() else { return false };
     arms.iter().any(|a| top_slot_at(a, s, v)) && arms.iter().any(|a| bare_at(a, v))
 }

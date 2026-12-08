@@ -533,23 +533,17 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   arguments, reads as a tag too. `over` sets it per position (N9a). Since N10b removed the `Ok` qualifier, only a program that
   declares a provenance qualifier named like one of its tags reaches it; untested.
 
-### 0dk — Left by N13a2: a write through a nested `Mut` union arm (2026-12-30)
+### 0dl — Left by N13b: Rust lends of unions holding `Mut` below an arm (2026-12-31)
 
-A union with an arm that is another union with `Mut` arms is positional on Rust, and a write through the inner union's
-arm fails rustc (loud, E0596: the inner narrowing binds `&`). Kotlin runs it. Repro (`a 2` expected):
-```salvo
-struct A canbe Mut { xs: Mut List<Int> }
-struct B canbe Mut { name: Str }
-type Ab = Mut A | Mut B
-struct Q canbe Mut { n: Int }
-type Wide = W Ab | Other Mut Q
-fn poke(w: Wide) -> None {
-    if w is W ab {
-        if ab is A { add(ab.xs, 9) }
-    }
-}
-```
-Owner: N13b (with the projection-rooted enums that replace the positional lent form).
+Both loud (rustc), Kotlin runs both:
+- **A kept *enum* parameter whose arm holds `Mut` elements** and is written through is `&Enum`, and the walk's
+  `iter_mut()` fails E0596 (`fn bump(v: Verdict<List<Mut P>>) { if v is Good { for p in v { p.n += 1 } } }`). The
+  written-set form (`Good List<Mut P> | Bad Str`, a legacy union) is lent mutably since N13b; an enum needs the same
+  promotion (lent `&mut Enum`, callers lending `&mut`).
+- **A `Mut`-armed union with a fn arm** (`type Af = Mut A | F ((n: Int) -> Int)`): `poke(F((n: Int) -> n + 1) ::)`
+  builds the variant from a bare closure where the enum holds an `Arc<dyn Fn>` (E0308).
+
+Owner: unassigned (Rust backend).
 
 ### 0cz — Left by N8a, rows and free unions (2026-12-13)
 
@@ -624,7 +618,7 @@ is left:
 ### 0cx — Left by N7b, `?` arms (2026-12-11)
 
 - **`arm-marked:borrowed`** (transitional): a pick over a named union borrowed from a container (`for e in xs` over `List<Either<Int, Str>>`)
-  is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. Owner N13b (borrowed unions).
+  is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. A checker join, not emitter work: N13b (the Rust borrowed unions) left it; owner unassigned.
 - **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
   marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
   is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).

@@ -846,9 +846,141 @@ pub enum TakenIn {
 }
 crate::lent::lent_by_ref!([] TakenIn);
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TakenIn__Lent<T1, T2, T3> {
+    InEntry(T1),
+    Busy(T2),
+    Unknown(T3),
+}
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for TakenIn__Lent<T1, T2, T3> {
+    type Ref = TakenIn__Lent<T1::Ref, T2::Ref, T3::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(crate::lent::LentAt::lend(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(crate::lent::LentAt::lend(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent> crate::lent::Lent for TakenIn__Lent<T1, T2, T3> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::shorten(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::shorten(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own> crate::lent::Own for TakenIn__Lent<T1, T2, T3> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::own(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::own(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for TakenIn__Lent<T1, T2, T3> {
+    type Mut = TakenIn__Lent<T1::Mut, T2::Mut, T3::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(crate::lent::LentMutAt::lend_mut(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(crate::lent::LentMutAt::lend_mut(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut> crate::lent::LentMut for TakenIn__Lent<T1, T2, T3> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::reborrow(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::reborrow(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            TakenIn__Lent::InEntry(v) => TakenIn__Lent::InEntry(T1::read(v)),
+            TakenIn__Lent::Busy(v) => TakenIn__Lent::Busy(T2::read(v)),
+            TakenIn__Lent::Unknown(v) => TakenIn__Lent::Unknown(T3::read(v)),
+        }
+    }
+}
+
 pub enum TakenOut {
     OutEntry(crate::std_runtime_streams::OutEntry),
     Busy(crate::std_runtime_streams::Busy),
     Unknown(crate::std_runtime_streams::Unknown),
 }
 crate::lent::lent_by_ref!([] TakenOut);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TakenOut__Lent<T1, T2, T3> {
+    OutEntry(T1),
+    Busy(T2),
+    Unknown(T3),
+}
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for TakenOut__Lent<T1, T2, T3> {
+    type Ref = TakenOut__Lent<T1::Ref, T2::Ref, T3::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(crate::lent::LentAt::lend(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(crate::lent::LentAt::lend(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent> crate::lent::Lent for TakenOut__Lent<T1, T2, T3> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::shorten(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::shorten(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own> crate::lent::Own for TakenOut__Lent<T1, T2, T3> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::own(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::own(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for TakenOut__Lent<T1, T2, T3> {
+    type Mut = TakenOut__Lent<T1::Mut, T2::Mut, T3::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(crate::lent::LentMutAt::lend_mut(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(crate::lent::LentMutAt::lend_mut(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut> crate::lent::LentMut for TakenOut__Lent<T1, T2, T3> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::reborrow(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::reborrow(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            TakenOut__Lent::OutEntry(v) => TakenOut__Lent::OutEntry(T1::read(v)),
+            TakenOut__Lent::Busy(v) => TakenOut__Lent::Busy(T2::read(v)),
+            TakenOut__Lent::Unknown(v) => TakenOut__Lent::Unknown(T3::read(v)),
+        }
+    }
+}

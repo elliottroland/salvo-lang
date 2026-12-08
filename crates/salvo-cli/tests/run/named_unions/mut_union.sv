@@ -201,3 +201,39 @@ fn main() [use] {
 }
 //= stdout
 //= got 3
+
+//--- a_write_through_a_nested_mut_armed_arm_reaches_the_caller
+// An arm that is itself a union of `Mut` arms is lent as that union's lent
+// form: a write through the inner arm reaches the caller's value, through
+// every relend.
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+type Ab = Mut A | Mut B
+struct Q canbe Mut { ns: Mut List<Int> }
+type Wide = W Ab | Other Mut Q
+
+fn poke(w: Wide) -> None {
+    if w is W ab {
+        if ab is A { add(ab.xs, 9) }
+    }
+    if w is Other q { add(q.ns, 2) }
+}
+
+fn twice(w: Wide) -> None {
+    poke(w)
+    poke(w)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a = Mut A { xs: Mut List(1) }
+    poke(W a)
+    twice(W a)
+    println(size(a.xs))
+    let q = Mut Q { ns: Mut List() }
+    twice(Other q)
+    println(size(q.ns))
+}
+//= stdout
+//= 4
+//= 2

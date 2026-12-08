@@ -1287,6 +1287,18 @@ the blanket rule:
     reads is written in the body: `let v = t` captured by a lambda while
     `poke(t)` writes `t` would print the old value. A copy nothing writes
     is left a copy (it cannot be told apart).
+  * **A union built from a place holding `Mut` elements** (`let v:
+    Verdict<List<Mut P>> = Good ps`) shares them on Kotlin; on Rust its arm
+    would be a copy of `ps`, so the owned arm is refused
+    (`rs-mut-field:copied-union`) wherever the union is built by value (a
+    binding, an assignment, a result), unless the place is a local the body
+    uses only there (no other read, write, alias or narrowing of it), once,
+    outside any loop or lambda, which leaves no other name to see the
+    difference. Built in place (`Good(Mut List(…))`), copied
+    (`Good(copy(ps))`), moved (a struct literal's field) or passed where it is
+    used (`bump(Good ps)`, lent from the place), it is emitted. A narrowing to
+    such an arm that is reassigned whole is a copy, and refused
+    (`rs-narrow-mut:reassigned-alias`).
   * **A write through a local bound as a read-only borrow**: an element a
     lookup found (`let t = get(ts, 0) ?: …` over a `List<Team>`, whose
     element type has no `Mut` and so is lent read-only) or the arm of an
@@ -3205,15 +3217,31 @@ the blanket rule:
   ```
   * **Per declaration, the same in every program.** A declaration is an enum
     unless it is `Option` (Rust's own), recursive (N13c), has a literal arm,
-    tags that do not name distinct variants, or writes an arm as a
-    projection (a projection-rooted `View (Str in l)`, a declaration generic
-    over its arms; N13b). A declaration with `Mut` arms (`Abc = Mut A | Mut B
+    or has tags that do not name distinct variants. A root-generic union
+    (`type Text(l) = View (Str in l) | Owned Str`, Q29) is an enum generic
+    over its arms' types, `enum Text<A_arm0, A_arm1> { View(A_arm0),
+    Owned(A_arm1) }`, whose instances name their payloads (`Text<&str,
+    String>`, a struct holding one carrying the borrow's lifetime); lent
+    whole as any enum is. A declaration with `Mut` arms (`Abc = Mut A | Mut B
     | Mut C`, std's `TakenIn`) is an enum of the owned payloads, and is *lent*
-    as the positional union of its arms' borrows (`Union3<&mut A, &mut B,
-    &mut C>`, matched out of the enum arm by arm): an arm's own borrow can be
-    lent as the union, and a `&mut A` is no `&mut Abc` (`Enums::mut_armed`;
-    N13b's projection-rooted enums replace it). One with a nested union or fn
-    arm stays positional, and a value that is not the enum itself, lent
+    as its **lent enum**, declared beside it: `enum Abc__Lent<T1, T2, T3> {
+    A(T1), B(T2), C(T3) }` at the arms' borrows (`Abc__Lent<&mut A, &mut B,
+    &mut C>`; `Enums::lent_of` recognises a union of borrows with the enum's
+    arms, read through their qualifiers and tags, a declared parameter
+    matching any type variable, and `positional_arm` spells its variants, so
+    a free union with those arms is spelled the same; where two `Mut`-armed
+    declarations have the same arms neither is chosen, and the union of
+    borrows stays a positional `UnionN`): an arm's own borrow can be
+    lent as the union, and a `&mut A` is no `&mut Abc`. An arm that is
+    itself a `Mut`-armed enum is lent as that enum's lent enum
+    (`Wide__Lent<Ab__Lent<&mut A, &mut B>, &mut Q>`), built from the caller's
+    place (`Wide__Lent::W(Ab__Lent::A(&mut a))`), narrowed and relent by
+    reborrowing each arm (`reborrow_lent`), so a write through the inner arm
+    reaches the caller. A union parameter whose arm holds `Mut` elements
+    (`Good List<Mut P> | Bad Str`) is lent mutably, as a plain `List<Mut P>`
+    is, and a narrowing of an owned union to such an arm borrows `&mut`. A
+    `Mut`-armed declaration that writes an arm as a projection itself stays
+    positional, and a value that is not the enum itself, lent
     mutably as a whole one (its arms' borrows could not be kept), is refused
     (`rs-union-enum:mut-copy`): it would be lent as a copy. Nothing an instance or a program
     does decides it: a union reaching `Mut`, a lend, a `Mut List`, a host
@@ -3252,9 +3280,10 @@ the blanket rule:
     so the value is the same. Arms another instance also has (an enum's or
     a positional union's) are no enum's, and a host's bodiless fn keeps its
     written spelling.
-  * **What only a positional union is built for** — unions of borrows,
-    mixed and projection-rooted unions, the lent forms of a union, boundary
-    checks — spells `UnionN` through `ModuleEmitter::positional_arm`. A
+  * **What only a positional union is built for** — unions of borrows of
+    a free or legacy union, boundary checks — spells `UnionN` through
+    `ModuleEmitter::positional_arm` (a `Mut`-armed enum's lent form spells
+    its lent enum there). A
     read-only projection of an enum is a borrow of it, as a struct's is, and
     a mutable one `&mut` of it; a kept optional enum is `&Option<Enum>`, and
     at a kept `T?` its lent form `Option<&Enum>` (`LentAt::lend`), owned

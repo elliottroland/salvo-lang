@@ -804,6 +804,9 @@ impl<'p> Shared<'p> {
         if values.is_empty() || !values.iter().any(|v| !is_copy_ty(v)) {
             return None;
         }
+        // An arm holding `Mut` elements is read through a mutable borrow, as a plain parameter of it is.
+        let upgraded = !mutable && values.iter().any(|v| !is_proj(v) && decls::ty_carries_mut(v));
+        let mutable = mutable || upgraded;
         // [rs-lent] A type variable's arm is its lent form; an arm holding
         // a variable keeps the union whole, as it was.
         if values.iter().any(|v| matches!(v.strip_quals(), Ty::Fn { .. } | Ty::Union(_)) || (salvo_core::types::mentions_var(v) && !lends_var(v)) || (!is_proj(v) && self.holds_proj(v))) {
@@ -812,7 +815,23 @@ impl<'p> Shared<'p> {
         if values.iter().any(|v| is_proj(v) && (mutable != is_mut_borrow(v))) {
             return None;
         }
-        Some(borrowed_arms(&ty, mutable))
+        let out = borrowed_arms(&ty, mutable);
+        let Ty::Union(out_arms) = out else { return Some(out) };
+        let arms = out_arms
+            .into_iter()
+            .zip(arms)
+            .map(|(a, own)| {
+                // [rs-union-enum] An arm that is a `Mut`-armed enum is lent
+                // as that enum's lent form, so its arms are the caller's.
+                if self.enums.mut_armed(own) {
+                    if let Some(inner) = self.kept_union(own, salvo_core::ir::PassMode::LentMut) {
+                        return inner;
+                    }
+                }
+                if upgraded && is_proj(&a) && !is_mut(&a) && decls::ty_carries_mut(&a) { a.qualify(vec![salvo_core::types::Qual::plain("Mut", Vec::new())]) } else { a }
+            })
+            .collect();
+        Some(Ty::Union(arms))
     }
 
     /// [rs-loc] Whether a fn type answers a mutable lend (a callback that
@@ -1332,22 +1351,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-union-enum] The path of arm `arm` (0-based) of the union `u`, of
-    /// `n` runtime arms: its enum's variant when `u` is one, `UnionN::Uk`
-    /// otherwise.
+    /// `n` runtime arms: its enum's variant when `u` is one (or a `Mut`-armed
+    /// enum's lent form), `UnionN::Uk` otherwise.
     pub fn arm_path(&mut self, u: &Ty, n: usize, arm: usize) -> String {
         if let Some((key, _, _)) = self.s.enums.of_ty(u) {
             if let Some(tag) = self.s.enums.tags(key).and_then(|t| t.get(arm)) {
                 return format!("{}::{}", self.type_path(key), rs_ident(tag));
             }
         }
-        self.s.union_arm_path(n, arm)
+        self.positional_arm(u, n, arm)
     }
 
     /// [rs-union-enum] The path of arm `arm` of a union that is positional by
-    /// construction: a union of borrows, a mixed or projection-rooted union,
-    /// the lent form of a union. No enum reaches these.
-    pub fn positional_arm(&mut self, n: usize, arm: usize) -> String {
+    /// construction (a union of borrows, the lent form of a union): the
+    /// variant of the lent enum of the `Mut`-armed enum it lends, or
+    /// `UnionN::Uk`.
+    pub fn positional_arm(&mut self, u: &Ty, n: usize, arm: usize) -> String {
+        if let Some(key) = self.s.enums.lent_of(u).map(str::to_string) {
+            if let Some(tag) = self.s.enums.tags(&key).filter(|t| t.len() == n).and_then(|t| t.get(arm)) {
+                return format!("{}::{}", self.lent_enum_path(&key), rs_ident(tag));
+            }
+        }
         self.s.union_arm_path(n, arm)
+    }
+
+    /// [rs-union-enum] The path of the lent enum of `Mut`-armed enum `key`.
+    pub fn lent_enum_path(&self, key: &str) -> String {
+        format!("{}__Lent", self.type_path(key))
     }
 
     /// A type's Rust path by its symbol key.

@@ -145,7 +145,7 @@ handler Grower for Grow<A, B> {
     }
 }
 
-//~ emits 2: grow(match &mut x { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(<T as crate::lent::LentMut>::reborrow(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(<S as crate::lent::LentMut>::reborrow(__v_)) });
+//~ emits 2: grow(match &mut x { crate::Either__Lent::Left(__v_) => crate::Either__Lent::Left(<T as crate::lent::LentMut>::reborrow(__v_)), crate::Either__Lent::Right(__v_) => crate::Either__Lent::Right(<S as crate::lent::LentMut>::reborrow(__v_)) });
 fn grow_twice<T, S>(x: Either<T, S>) [Grow<T, S>] -> None {
     grow<T, S>(x)
     grow<T, S>(x)

@@ -1,6 +1,8 @@
 //! [rs-union-enum] A named union is a Rust `enum` of its own, one variant
-//! per arm named by its tag; free, literal, recursive, mixed and
-//! root-generic unions stay positional `UnionN`s.
+//! per arm named by its tag (a root-generic one generic over its arms'
+//! types), and one with `Mut` arms is lent as its lent enum
+//! (`Abc__Lent<&mut A, &mut B, &mut C>`); free, literal and recursive unions
+//! stay positional `UnionN`s.
 //!
 //! The choice is per declaration, never per program, so every build and the
 //! host project's ABI files agree: a generic union is one generic enum for
@@ -21,6 +23,10 @@ pub(crate) struct Enums {
     /// of their arms' borrows, not as a borrow of the whole (an arm's borrow
     /// can be lent as one, and a `&mut A` is no `&mut Enum`).
     mut_armed: HashSet<String>,
+    /// The `Mut`-armed enums' arms, qualifiers and tags off, for finding the
+    /// lent form a union of borrows is (`lent_of`): each instance's, and the
+    /// declaration's over its parameters (a body generic over them).
+    lent_shapes: Vec<(String, Vec<Ty>, Vec<String>)>,
 }
 
 impl Enums {
@@ -56,7 +62,57 @@ impl Enums {
         }
         out.tags.retain(|k, _| !refused.contains(k.as_str()));
         out.mut_armed.retain(|k| out.tags.contains_key(k));
+        for u in &tables.unions {
+            if !out.mut_armed.contains(&u.key) {
+                continue;
+            }
+            let inst: Vec<Ty> = u.arms.iter().map(|a| bare(&a.payload)).collect();
+            let decl: Vec<Ty> = u.decl_payloads.iter().map(bare).collect();
+            for (shape, params) in [(inst, Vec::new()), (decl, u.params.clone())] {
+                if !out.lent_shapes.iter().any(|(k, s, _)| *k == u.key && *s == shape) {
+                    out.lent_shapes.push((u.key.clone(), shape, params));
+                }
+            }
+        }
         out
+    }
+
+    /// [rs-union-enum] The `Mut`-armed enum whose lent form `t` is: a union
+    /// of borrows (every arm that is not `Copy` a borrow) whose arms are the
+    /// enum's, read through their qualifiers. Spelled as that enum's lent
+    /// enum (`Abc__Lent<&mut A, &mut B, &mut C>`) rather than a positional
+    /// `UnionN`. `None` where no `Mut`-armed enum, or more than one, has
+    /// those arms.
+    pub fn lent_of(&self, t: &Ty) -> Option<&str> {
+        let arms = t.strip_quals().union_arms()?;
+        let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+        let lent_arm = |a: &Ty| super::is_proj(a) || super::is_lent(a) || self.lent_of(a).is_some();
+        if values.len() < 2 || !values.iter().all(|a| super::is_copy_ty(a) || lent_arm(a)) || !values.iter().any(|a| lent_arm(a)) {
+            return None;
+        }
+        let mut found: Option<&str> = None;
+        for (key, pat, params) in &self.lent_shapes {
+            if pat.len() == values.len() && pat.iter().zip(&values).all(|(p, a)| self.fits_shape(p, a, params)) {
+                match found {
+                    Some(k) if k != key => return None,
+                    _ => found = Some(key),
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the arm `a` of a union of borrows is the declared arm `p`
+    /// (qualifiers and tags off): a parameter of the declaration matches a
+    /// type variable, and a `Mut`-armed enum's lent form matches the enum.
+    fn fits_shape(&self, p: &Ty, a: &Ty, params: &[String]) -> bool {
+        if a.strip_quals().is_union_like() {
+            return matches!(p, Ty::Inst { key, .. } if self.lent_of(a) == Some(key.as_str()));
+        }
+        match p {
+            Ty::Var(v) if params.contains(v) => matches!(bare(a), Ty::Var(_)),
+            _ => *p == bare(a),
+        }
     }
 
     /// The declared payloads of enum `key` (over its type parameters), in
@@ -75,6 +131,11 @@ impl Enums {
     /// Whether `t` is an enum whose declaration writes an arm `Mut`.
     pub fn mut_armed(&self, t: &Ty) -> bool {
         self.of_ty(t).is_some_and(|(key, _, _)| self.mut_armed.contains(key))
+    }
+
+    /// Whether enum `key`'s declaration writes an arm `Mut`.
+    pub fn mut_armed_key(&self, key: &str) -> bool {
+        self.mut_armed.contains(key)
     }
 
     /// The tags of enum `key`, in arm order.
@@ -213,10 +274,10 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>) -> Ty {
 /// Whether a declaration may be an enum, decided on the declaration alone
 /// so every program (and the host project's ABI files) agrees: not
 /// `Option`, not recursive, two or more arms, tags that name distinct
-/// variants, and no arm the declaration itself writes lent or literal (a
-/// mixed or root-generic union, a literal arm: N13b's). An instance's
-/// arguments never decide: a `Mut` argument is a variant holding a borrow
-/// (`Result<&'a mut Chunks, E>`).
+/// variants, no literal arm, and no `Mut`-armed declaration with an arm it
+/// writes as a projection. A root-generic union (`Text(l)`) is an enum
+/// generic over its arms. An instance's arguments never decide: a `Mut`
+/// argument is a variant holding a borrow (`Result<&'a mut Chunks, E>`).
 fn representable(u: &IrUnion) -> bool {
     let mut seen = HashSet::new();
     !u.option
@@ -225,23 +286,19 @@ fn representable(u: &IrUnion) -> bool {
         && u.arms.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
         && u.decl_payloads.len() == u.arms.len()
         && u.decl_payloads.iter().all(|p| !salvo_core::literal::mentions_lit(p))
-        // A declaration with `Mut` arms holds them owned and is lent as the
-        // positional union of its arms' borrows (`Enums::mut_armed`), which
-        // needs every arm to have a borrow of its own: an arm written as a
-        // projection is N13b's, and a nested union or fn arm keeps the
-        // declaration positional.
-        && !(u.decl_borrowed && u.decl_payloads.iter().any(|p| lends_proj(p) || nests_union_or_fn(p)))
-        // A declaration generic over its arms (a root-generic `Text(l)`) is N13b's.
-        && !u.params.iter().any(|p| p.starts_with('#'))
+        // A declaration with `Mut` arms holds them owned and is lent as its
+        // lent enum of its arms' borrows (`Enums::mut_armed`), which needs
+        // every arm to have a borrow of its own: an arm the declaration
+        // itself writes as a projection has none.
+        && !(u.decl_borrowed && u.decl_payloads.iter().any(lends_proj))
 }
 
-/// Whether a declared payload is itself a union (a named one included) or a fn.
-fn nests_union_or_fn(t: &Ty) -> bool {
+/// An arm with its qualifiers and tag taken off, at every level of its top.
+fn bare(t: &Ty) -> Ty {
     match t {
-        Ty::Qualified { base, .. } => nests_union_or_fn(base),
-        Ty::Tagged { payload, .. } => nests_union_or_fn(payload),
-        Ty::Inst { .. } | Ty::Fn { .. } => true,
-        other => other.is_union_like(),
+        Ty::Qualified { base, .. } => bare(base),
+        Ty::Tagged { payload, .. } => bare(payload),
+        other => other.clone(),
     }
 }
 
@@ -264,7 +321,7 @@ mod tests {
     }
 
     fn enums() -> Enums {
-        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new() }
+        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new(), lent_shapes: Vec::new() }
     }
 
     /// [rs-union-enum] An optional enum is the enum with `None`; a view of

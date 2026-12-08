@@ -1087,9 +1087,9 @@ Conventions:
   which may write it, is `proj-independent:shared`, whether the callee is a fn, a fn
   value, an effect member or a generic bound at a concrete type (`Checker::check_independent_args`);
   a projection opts in by anchoring its parameters in a third [proj-anchor], and a bare
-  type variable parameter is read-only. **Transitional (until the plan's N13a2/N13b):** the
-  backends still render a union with `Mut` arms as a union of borrows at the ceiling's
-  positions (`Ty::runtime_union`).
+  type variable parameter is read-only. The IR still erases a union with `Mut` arms to its
+  ceiling's positions (`Ty::runtime_union`), and a backend lends it arm by arm: on Rust as an
+  enum of the arms' borrows, beside the owned enum (the Rust backend spec's lent enum).
   **A qualified arm is the arm as its union declares it:** `U.Tag` names `U`'s arm with
   its payload and claims, and a lone tag qualified with its union and no payload
   (`Text.Full`) is that arm in a type (`Full NonEmpty Str`; `Checker::declared_tag_arm`);
@@ -1347,7 +1347,7 @@ Conventions:
     subject narrowed to has none left (`x is A` on a `?Gone | A Int | B Str`).
   - **`arm-marked:all`**: every arm the subject holds is marked, so the pick leaves
     nothing for the other side.
-  - **`arm-marked:borrowed`** (transitional, owner N13b with the borrowed unions): a pick over
+  - **`arm-marked:borrowed`** (transitional, a checker join; owner unassigned): a pick over
     a named union borrowed from a container (`e` of a `for e in xs` over a `List<Either<..>>`)
     has no unwrapped kept side to join yet, so it is refused; `copy(e) ?: d` is the spelling.
   - A union whose declaration marks an arm but whose type cannot be built as a ceiling

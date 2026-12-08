@@ -188,7 +188,7 @@ fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
 
 fn main() -> None {
     let e: Either<P> = Left(Mut P { xs: Mut List<Int>() })
-    //~ emits: { let __arg1__ = crate::bump(match &mut e { crate::Either::Left(__v_) => crate::unions::Union2::U1(__v_), crate::Either::Right(__v_) => crate::unions::Union2::U2(__v_) }); crate::q::<crate::P>(match &mut e { crate::Either::Left(__v_) => crate::unions::Union2::U1(__v_), crate::Either::Right(__v_) => crate::unions::Union2::U2(__v_) }, __arg1__, &mut |mut v| {
+    //~ emits: { let __arg1__ = crate::bump(match &mut e { crate::Either::Left(__v_) => crate::Either__Lent::Left(__v_), crate::Either::Right(__v_) => crate::Either__Lent::Right(__v_) }); crate::q::<crate::P>(match &mut e { crate::Either::Left(__v_) => crate::Either__Lent::Left(__v_), crate::Either::Right(__v_) => crate::Either__Lent::Right(__v_) }, __arg1__, &mut |mut v| {
     //~ !emits: clone()
     q(e, bump(e), (v) -> { add(v.xs, 7) })
 }

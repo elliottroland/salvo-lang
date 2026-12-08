@@ -164,6 +164,41 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — On Rust a borrowed or `Mut`-armed union is an enum too (NAMED_UNIONS_BUILD.md package N13b; [rs-union-enum] [rs-mut-field])
+
+- **What was built.** No named union is a positional `UnionN` on Rust any more except `Option` (Rust's own), recursive
+  unions (N13c), literal unions and a `Mut`-armed declaration that writes an arm as a projection itself (none in the
+  repository). A **root-generic union** (`type Text(l) = View (Str in l) | Owned Str`, Q29) is an enum generic over its arms'
+  types (`enum Text<A_arm0, A_arm1>`, instances `Text<&str, String>`), lent whole as any enum. A **`Mut`-armed union** keeps
+  its owned enum and is lent as a **lent enum** declared beside it (`enum Ab__Lent<T1, T2> { A(T1), B(T2) }` at the arms'
+  borrows, `Ab__Lent<&mut A, &mut B>`), replacing N13a2's positional `Union2<&mut A, &mut B>`: `Enums::lent_of` recognises
+  a union of borrows by the enum's arms and `positional_arm(&Ty, n, i)` spells its variants (every call site now passes the
+  type). `generate_unions_file` became `union_like_decl`, shared by `UnionN` (byte-identical) and the lent enums (no accessors,
+  no codec).
+- **ROADMAP 0dk closed:** an arm that is itself a `Mut`-armed union (`type Wide = W Ab | Other Mut Q`) is lent as that
+  union's lent enum (`Wide__Lent<Ab__Lent<&mut A, &mut B>, &mut Q>`), built from the caller's place
+  (`Wide__Lent::W(Ab__Lent::A(&mut a))`), narrowed and relent by reborrowing each arm (`reborrow_lent`); N13a2's
+  "nested union or fn arm stays positional" guard is gone.
+- **`Mut` below an arm.** A union parameter whose arm holds `Mut` elements (`Good List<Mut P> | Bad Str`) is lent mutably,
+  as a `List<Mut P>` parameter is, and a narrowing of an owned union to such an arm borrows `&mut`; the
+  `named_unions/unwrap_mut.sv` program N13a2 left Kotlin-only runs on both. Making that work exposed a silent copy:
+  `let v = Good ps` over `ps: Mut List<Mut P>` built `Good(ps.clone())`, which Kotlin shares, so a write through `v` missed `ps`.
+  New refusal `rs-mut-field:copied-union`, in the one place a union arm is built by value: an owned arm from a place that
+  carries `Mut`, unless the place is a local the body uses only there, once, outside loops and lambdas
+  (`FnState::read_counts`); a parameter always. A reassigned narrowing to such an arm is `rs-narrow-mut:reassigned-alias`.
+- **Not done, with reasons.** `union_lent_impls` stays (legacy `UnionN` and the lent enums need it when bound to a generic
+  `T`); the `[generic-union-span]` code stays, since a `T?` at a variable bound to a multi-arm union still reaches it
+  (measured over the run and emit data). `rs-union-enum:borrowed-not-yet` was never introduced (N13a1 kept such unions
+  positional), so there was no marker to remove; the 28 `[borrowed]` programs of N12 pass on Rust. `arm-marked:borrowed` is
+  a checker join, not emitter work: left, owner unassigned (ROADMAP 0cx). Two loud leftovers are ROADMAP 0dl. No
+  salvo-core or Kotlin file changed; Kotlin output is byte-identical.
+- **Tests.** Emit data `unions/mut_payloads.sv` (7 cases); run data `named_unions/mut_union.sv#a_write_through_a_nested_mut_armed_arm_reaches_the_caller`,
+  `unwrap_mut.sv#a_write_through_a_mut_payload_below_a_tag_reaches_the_caller` and `#a_union_arm_copied_from_a_place_of_mut_elements_is_refused_on_rust`
+  (Kotlin), each writing through the lent form and reading back in the caller; six emit files respelled
+  (`crate::Text::…`, `X__Lent`); `examples/files` and `lib/platform` regenerated for Rust (std's `TakenIn__Lent`,
+  `TakenOut__Lent`). Warm `cargo nextest run`: 1013 tests, all green after one fix (the `Ty::Union` gate caught two new
+  `Ty::Union` patterns in `enums.rs`), 4m30 wall at high load.
+
 ### 2026-12-30 — Kotlin's free-union object form: three ways it could emit wrong code, closed (N14c fix-up; [kt-free-union])
 
 A read-only review of N14c named cases where the object form would emit wrong code. Each was written as a program and run first.

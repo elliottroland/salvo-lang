@@ -406,6 +406,10 @@ pub(crate) struct FnState {
     pub narrowed_mut: HashSet<String>,
     /// Locals a lambda or a `replyto` captures.
     pub captured: HashSet<String>,
+    /// [rs-mut-field] How often the body uses each local: reads it, writes
+    /// into it, or names it by an alias or a narrowing; a use inside a loop
+    /// or a lambda counts twice, since it may run again.
+    pub read_counts: HashMap<String, usize>,
     /// [rs-fn-field] Fn-typed locals bound to a stored fn value (a call's result, a
     /// field read): they hold an `Arc<dyn Fn>`, which is called through
     /// rather than coerced to a `&mut dyn FnMut`.
@@ -1066,7 +1070,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .enumerate()
                 .map(|(i, a)| {
                     let x = if is_proj(a) { "*__a_".to_string() } else if super::is_str(a) { "__a_.as_str()".to_string() } else { "__a_".to_string() };
-                    format!("{}(__a_) => {x}", self.positional_arm(n, i))
+                    format!("{}(__a_) => {x}", self.arm_path(&value.ty, n, i))
                 })
                 .collect();
             return format!("(match {code} {{ {} }})", arms.join(", "));
@@ -1121,7 +1125,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let miss_code = self.block(&miss.body, Some(ty), indent);
         let x = self.fresh("l");
         let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
-        let arm = self.positional_arm(n, *k);
+        let arm = self.arm_path(ty, n, *k);
         let code = format!("{{ {pre}match {} {{ Some({x}) => {arm}(crate::seq::At::Ix({x})), None => {miss_code} }} }}", m.code);
         Some((code, *k, root))
     }
@@ -1641,6 +1645,42 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.reassigned.extend(reassigned);
         self.f.written_through.extend(written_through);
         self.f.captured.extend(captured);
+        let mut repeated: Vec<&Block> = Vec::new();
+        let mut lambdas: Vec<&Block> = Vec::new();
+        let mut named: Vec<String> = Vec::new();
+        let mut read: Vec<String> = Vec::new();
+        walk_block(b, &mut |s| match s {
+            Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } => repeated.push(body),
+            Stmt::Alias { place, .. } | Stmt::Narrow { from: place, .. } | Stmt::Assign { place, .. } => named.push(place.root.0.clone()),
+            _ => {}
+        }, &mut |e| match &e.kind {
+            ExprKind::Read { place, .. } => read.push(place.root.0.clone()),
+            ExprKind::Lambda { body, .. } => lambdas.push(body),
+            _ => {}
+        });
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for r in named.into_iter().chain(read) {
+            *counts.entry(r).or_default() += 1;
+        }
+        for body in repeated.into_iter().chain(lambdas) {
+            let mut again: Vec<String> = Vec::new();
+            let mut again_read: Vec<String> = Vec::new();
+            walk_block(body, &mut |s| {
+                if let Stmt::Assign { place, .. } | Stmt::Alias { place, .. } | Stmt::Narrow { from: place, .. } = s {
+                    again.push(place.root.0.clone());
+                }
+            }, &mut |e| {
+                if let ExprKind::Read { place, .. } = &e.kind {
+                    again_read.push(place.root.0.clone());
+                }
+            });
+            for r in again.into_iter().chain(again_read) {
+                *counts.entry(r).or_default() += 1;
+            }
+        }
+        for (k, v) in counts {
+            *self.f.read_counts.entry(k).or_default() += v;
+        }
         for (k, v) in handles {
             *self.f.handles.entry(k).or_default() += v;
         }
@@ -3436,8 +3476,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             } else {
                                 "(*__v_).clone()".to_string()
                             };
-                            let u = self.positional_arm(n, i);
-                            arms.push(format!("{u}(__v_) => {u}({val})"));
+                            let u = self.arm_path(&st, n, i);
+                            let w = self.arm_path(&e.ty, n, i);
+                            arms.push(format!("{u}(__v_) => {w}({val})"));
                         }
                         return format!("match {text} {{ {} }}", arms.join(", "));
                     }
@@ -3510,6 +3551,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let at = arms.get(*arm).cloned().unwrap_or(Ty::Unknown);
                 // [rs-proj-named] A value held by a read-only projection arm
                 // is held as that arm: a named string lent as a `&str`.
+                // [rs-mut-field] An owned arm built from a place holding `Mut`
+                // (`Good ps` over `ps: Mut List<Mut P>`, `W a` over `a: Mut A`)
+                // shares it on Kotlin; on Rust the arm would be a copy, and a
+                // write through either would miss the other.
+                // A local read only here, once, is no other name for the arm;
+                // a parameter is the caller's.
+                if !is_proj(&at) && !super::is_lent(&at) && super::decls::ty_carries_mut(&value.ty) && !fresh_value(value) {
+                    let roots = read_roots(value);
+                    if roots.iter().any(|r| self.f.param_names.contains(r) || self.f.read_counts.get(r).is_none_or(|n| *n > 1)) {
+                        let place = roots.first().map(|r| rs_local(r)).unwrap_or_default();
+                        self.error(messages::rs_mut_field_copied_union(&place));
+                    }
+                }
                 let v = match &value.kind {
                     ExprKind::Held { value: inner, .. } if is_proj(&at) && !is_mut_borrow(&at) && !is_proj(&value.ty) => self.held(inner, &at, indent),
                     _ => self.value_into(value, &at, indent),
@@ -4546,7 +4600,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // union of borrows, positional.
         let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                let path = if source { s.arm_path(src, arms.len(), i) } else { s.positional_arm(arms.len(), i) };
+                let path = if source { s.arm_path(src, arms.len(), i) } else { s.positional_arm(to, arms.len(), i) };
                 format!("{path}({inner})")
             } else {
                 inner.to_string()
@@ -4593,7 +4647,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             };
             let t = &ta[j];
-            let val = if by_ref.is_none() {
+            // [rs-union-enum] A `Mut`-armed enum's lent form, reached through a
+            // reference: reborrowed arm by arm.
+            let nested;
+            let val = if by_ref.is_some() && self.s.enums.lent_of(f).is_some() {
+                nested = self.reborrow_lent("__v_", f);
+                nested.as_str()
+            } else if by_ref.is_none() {
                 "__v_"
             } else if is_copy_ty(f) {
                 "*__v_"
@@ -4625,6 +4685,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("(match {scrut} {{ {} }})", arms.join(", "))
     }
 
+    /// [rs-union-enum] `r`, a reference to the lent form `t` of a `Mut`-armed
+    /// enum, as a lent form of its own: each borrow reborrowed (`&mut **`),
+    /// so the storage stays usable.
+    fn reborrow_lent(&mut self, r: &str, t: &Ty) -> String {
+        let arms: Vec<Ty> = t.value_arms().into_iter().cloned().collect();
+        let mut ms = Vec::new();
+        for (k, a) in arms.iter().enumerate() {
+            let p = self.positional_arm(t, arms.len(), k);
+            let v = if is_copy_ty(a) {
+                "*__u_".to_string()
+            } else if self.s.enums.lent_of(a).is_some() {
+                self.reborrow_lent("__u_", a)
+            } else if is_mut_borrow(a) {
+                "&mut **__u_".to_string()
+            } else {
+                "&**__u_".to_string()
+            };
+            ms.push(format!("{p}(__u_) => {p}({v})"));
+        }
+        format!("match {r} {{ {} }}", ms.join(", "))
+    }
+
     /// [rs-opt-borrow] Own a stored union of borrows into the target union
     /// `to`, cloning each borrowed payload into its owned slot. A thin
     /// wrapper over [`Self::convert_union`] with `own = true`; `sarms`/`sopt`
@@ -4653,7 +4735,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if arms >= 2 && !ft.has_none_arm() && ty.strip_quals().value_arms().len() == 1 && !ty.strip_quals().has_none_arm() {
                     let i = arm_of(&ft, ty).unwrap_or(0);
                     let src = rs_local(&from.root.0);
-                    let u = self.positional_arm(arms, i);
+                    let u = self.s.union_arm_path(arms, i);
                     if let Some(Some(root)) = p.arms.get(&i) {
                         self.f.kinds.insert(local.0.clone(), Kind::Ref);
                         return format!("{pad}let mut {n} = match &{src} {{ {u}(__v_) => __v_.of(&{root}), _ => unreachable!() }};\n");
@@ -4785,6 +4867,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => 0,
                 };
                 let arm = sarms.get(i).cloned().unwrap_or(Ty::Unknown);
+                // [rs-union-enum] An arm that is a `Mut`-armed enum's lent
+                // form: the narrowed name holds that lent form, its borrows
+                // reborrowed so the storage stays usable.
+                if sarms.len() >= 2 && !arm.has_none_arm() && self.s.enums.lent_of(&arm).is_some() {
+                    let inner_pat = self.reborrow_lent("__w_", &arm);
+                    let mut outer = format!("{}(__w_)", self.positional_arm(st, sarms.len(), i));
+                    if sopt {
+                        outer = format!("Some({outer})");
+                    }
+                    self.f.tys.insert(local.0.clone(), arm.clone());
+                    self.f.kinds.insert(local.0.clone(), Kind::Owned);
+                    return format!("{pad}let mut {n} = match &mut {src} {{ {outer} => {inner_pat}, _ => unreachable!() }};\n");
+                }
                 // [rs-lent] A lent arm: the narrowed name holds the lend, a
                 // mutable one reborrowed so the union stays usable.
                 if super::is_lent(&arm) {
@@ -4796,7 +4891,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let take = if lm { format!(".as_mut().map(|__m_| <{var} as crate::lent::LentMut>::reborrow(__m_))") } else { String::new() };
                         return format!("{pad}let mut {n} = {src}{take}.unwrap();\n");
                     }
-                    let mut p = format!("{}(__v_)", self.positional_arm(sarms.len(), i));
+                    let mut p = format!("{}(__v_)", self.positional_arm(st, sarms.len(), i));
                     if sopt {
                         p = format!("Some({p})");
                     }
@@ -4816,7 +4911,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let take = if mutable { ".as_deref_mut()" } else { "" };
                     return format!("{pad}let mut {n} = {src}{take}.unwrap();\n");
                 }
-                let mut p = format!("{}(__v_)", self.positional_arm(sarms.len(), i));
+                let mut p = format!("{}(__v_)", self.positional_arm(st, sarms.len(), i));
                 if sopt {
                     p = format!("Some({p})");
                 }
@@ -4974,16 +5069,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // as it was (a narrowed *name*'s writes go to its storage
             // [ir-narrow] and never reach here). Written through as well, it
             // would have to be both that copy and a borrow of the subject.
-            if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) {
+            if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (nn >= 2 && super::decls::ty_carries_mut(ty)) {
                 self.error(messages::rs_narrow_mut_reassigned_alias(&n));
             }
             let code = if nn >= 2 { format!("match &{src} {{ {} => __v_.clone(), _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_ref().unwrap().clone()") };
             (code, Kind::Owned)
-        } else if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (enum_lent_mut && nn >= 2) {
+        } else if self.f.lent_mut.contains(&local.0) || self.f.written_through.contains(&local.0) || (enum_lent_mut && nn >= 2) || (nn >= 2 && root_kind != Kind::Ref && super::decls::ty_carries_mut(ty)) {
             // [rs-narrow-mut] A narrowing written through (`p.n = …` with `p`
             // narrowed from a `Mut Inner?`) borrows the storage `&mut`, as
             // one lent `Mut` does; so does every arm of an enum lent `&mut`
-            // [rs-union-enum], whose arms are the caller's to write.
+            // [rs-union-enum], whose arms are the caller's to write; so does
+            // an arm holding `Mut` elements, which a walk writes in place.
             if root_kind == Kind::Ref {
                 let r = rs_local(&from.root.0);
                 self.error(messages::rs_narrow_mut_read_only_arm(&r));
@@ -6126,8 +6222,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     salvo_core::types::read_arm_map(&value.ty, &super::lent::unlent_arms(&Ty::Union(sa.clone()))).and_then(|m| m.iter().position(|(f, _)| f.is_some()))
                 };
                 if let Some(j) = found {
-                    let v = if sa.get(j).is_some_and(super::is_lent) { self.lend_to_var(value, &sa[j], indent) } else { self.lend_one(value, mutable, indent) };
-                    let c = format!("{}({v})", self.positional_arm(sa.len(), j));
+                    let v = if sa.get(j).is_some_and(super::is_lent) {
+                        self.lend_to_var(value, &sa[j], indent)
+                    } else if sa.get(j).is_some_and(|x| self.s.enums.lent_of(x).is_some()) {
+                        // [rs-union-enum] A `Mut`-armed enum's lent form inside the slot's.
+                        self.lend_value(value, &sa[j], indent)
+                    } else {
+                        self.lend_one(value, mutable, indent)
+                    };
+                    let c = format!("{}({v})", self.positional_arm(slot, sa.len(), j));
                     return if slot.has_none_arm() { format!("Some({c})") } else { c };
                 }
             }
@@ -6253,16 +6356,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let f = &Self::unlent(&fa[i]);
             // [rs-lent] A lent arm is moved on as it is.
             let val = if is_copy_ty(f) || super::is_lent(&fa[i]) { "__v_" } else if mutable { "&mut *__v_" } else { "&*__v_" };
-            let wrap = |arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
+            let wrap = |u: &Ty, arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
                 let p = if arms.len() >= 2 {
-                    format!("{}({inner})", s.positional_arm(arms.len(), k))
+                    format!("{}({inner})", s.positional_arm(u, arms.len(), k))
                 } else {
                     inner.to_string()
                 };
                 if opt { format!("Some({p})") } else { p }
             };
-            let lhs = wrap(&fa, i, fo, "__v_", self);
-            let rhs = wrap(&ta, j, topt, val, self);
+            let lhs = wrap(from, &fa, i, fo, "__v_", self);
+            let rhs = wrap(to, &ta, j, topt, val, self);
             out.push(format!("{lhs} => {rhs}"));
         }
         if fo {
@@ -6351,9 +6454,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // The source is the owned union (an enum's variants), the target its
         // lent form, positional.
         let from_ty = from.clone();
+        let to_ty = to.clone();
         let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                let path = if source { s.arm_path(&from_ty, arms.len(), i) } else { s.positional_arm(arms.len(), i) };
+                let path = if source { s.arm_path(&from_ty, arms.len(), i) } else { s.positional_arm(&to_ty, arms.len(), i) };
                 format!("{path}({inner})")
             } else {
                 inner.to_string()
@@ -6397,7 +6501,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let Some(i) = *i else { continue };
             let f = &Self::unlent(&fa[i]);
             let lent_val;
-            let val = if super::is_lent(&fa[i]) {
+            let val = if self.s.enums.lent_of(&fa[i]).is_some() {
+                // [rs-union-enum] A `Mut`-armed enum's lent form, reborrowed.
+                lent_val = self.reborrow_lent("__v_", &fa[i]);
+                lent_val.as_str()
+            } else if super::is_lent(&fa[i]) {
                 // [rs-lent] A lent arm, through a reference to the union.
                 let var = self.ty(fa[i].strip_quals());
                 lent_val = if mutable { format!("<{var} as crate::lent::LentMut>::reborrow(__v_)") } else { "*__v_".to_string() };
@@ -8781,7 +8889,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
-                    let p = format!("{}(__v_)", self.positional_arm(arms.len(), i));
+                    let p = format!("{}(__v_)", self.positional_arm(&st, arms.len(), i));
                     let lent_val;
                     let val = if super::is_lent(a) {
                         lent_val = self.own_lent("*__v_", a, "", true);

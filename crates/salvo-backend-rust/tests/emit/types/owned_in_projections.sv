@@ -40,9 +40,9 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a")
     let views: Mut List<Text(xs)> = Mut List()
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U2(crate::label(1i32)));
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::Owned(crate::label(1i32)));
     add(views, Owned label(1))
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U1({
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::View({
     add(views, View(get(xs, 0) ?: unreachable!()))
     for v in views {
         if v is Owned { println(v) }
@@ -82,7 +82,7 @@ fn main() [use] {
 // borrow and an owned value.
 type Text(l) = View (Str in l) | Owned Str
 
-//~ emits: pub elem: crate::unions::Union2<&'s_ str, String>,
+//~ emits: pub elem: crate::Text<&'s_ str, String>,
 struct Holder(r) { elem: Text(r) }
 
 fn label(n: Int) -> Str {
@@ -92,7 +92,7 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    //~ emits: crate::Holder { elem: crate::unions::Union2::U2(crate::label(2i32)) }
+    //~ emits: crate::Holder { elem: crate::Text::Owned(crate::label(2i32)) }
     let h = Holder { elem: Owned label(2) }
     let g = Holder { elem: View(get(xs, 0) ?: unreachable!()) }
     if h.elem is Owned { println(h.elem) }
@@ -104,8 +104,8 @@ fn main() [use] {
 // it computes says so, `-> Text(xs)`: it answers the union.
 type Text(l) = View (Str in l) | Owned Str
 
-//~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::unions::Union2<&str, String> {
-//~ emits: return crate::unions::Union2::U2(format!("{}", i));
+//~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::Text<&str, String> {
+//~ emits: return crate::Text::Owned(format!("{}", i));
 fn label(xs: List<Str>, i: Int) -> Text(xs) {
     if i < size(xs) {
         return View(get(xs, i) ?: unreachable!())

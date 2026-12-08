@@ -135,7 +135,7 @@ struct Outer<T, U> { a: Weigher<T>, b: Weigher<U> }
 
 struct Toucher<T> { touch: (x: Mut T) -> None }
 
-//~ emits: pub fix: std::sync::Arc<dyn Fn(crate::unions::Union2<&mut crate::A, &mut crate::B>) + Send + Sync>,
+//~ emits: pub fix: std::sync::Arc<dyn Fn(crate::MAB__Lent<&mut crate::A, &mut crate::B>) + Send + Sync>,
 struct Fixer { fix: (v: MAB) -> None }
 
 fn fix(v: MAB) -> None {
@@ -163,7 +163,7 @@ fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x
     return () -> w(x)
 }
 
-//~ emits: crate::Fixer { fix: std::sync::Arc::new(move |mut __a0_: crate::unions::Union2<&mut crate::A, &mut crate::B>| crate::fix(
+//~ emits: crate::Fixer { fix: std::sync::Arc::new(move |mut __a0_: crate::MAB__Lent<&mut crate::A, &mut crate::B>| crate::fix(
 fn main() [use] -> None {
     use StdConsole()
     let f = Fixer { fix: fix }

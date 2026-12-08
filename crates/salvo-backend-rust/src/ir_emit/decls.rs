@@ -230,9 +230,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Ty::Union(_) => {
                 let arms: Vec<Ty> = t.value_arms().into_iter().cloned().collect();
+                let lent = self.s.enums.lent_of(t).map(str::to_string);
                 let inner = match arms.len() {
                     0 => "()".to_string(),
                     1 => self.ty(&arms[0]),
+                    // [rs-union-enum] A `Mut`-armed enum's lent form.
+                    _ if lent.is_some() => {
+                        let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
+                        format!("{}<{}>", self.lent_enum_path(lent.as_deref().unwrap_or_default()), a.join(", "))
+                    }
                     n => {
                         self.s.union_sizes.insert(n);
                         let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
@@ -517,9 +523,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its declaration has {} arms, its instances {}", u.name, arms.len(), tags.len())));
             return;
         }
-        let tps: Vec<String> = u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+        let declared_ps: Vec<String> = self.s.enums.declared_params(self.s.ir, &key).map(<[String]>::to_vec).unwrap_or_default();
+        // A root-generic union is generic over its arms' types.
+        let arm_generic = declared_ps.iter().any(|p| p.starts_with('#'));
+        let tps: Vec<String> = if arm_generic { declared_ps.iter().map(|p| p.replace('#', "A_")).collect() } else { u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect() };
         // The payloads must be over the declaration's own parameters, or the variants would name others.
-        if self.s.enums.declared_params(self.s.ir, &key).is_some_and(|ps| ps != tps.as_slice()) {
+        if !arm_generic && self.s.enums.declared_params(self.s.ir, &key).is_some_and(|ps| ps != tps.as_slice()) {
             self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its payloads are not over its declared type parameters", u.name)));
             return;
         }
@@ -527,7 +536,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let name = rs_ident(&u.name);
         let (mut opaque, mut no_clone) = (false, false);
         let mut variants = String::new();
+        let arm_vars: std::collections::HashMap<String, Ty> = declared_ps.iter().filter(|p| p.starts_with('#')).map(|p| (p.clone(), Ty::Var(p.replace('#', "A_")))).collect();
         for (tag, arm) in tags.iter().zip(&arms) {
+            let renamed = subst_ty(arm, &arm_vars);
+            let arm = &renamed;
             let (o, c) = self.host_limits(arm, 0);
             opaque |= o || matches!(arm.strip_quals(), Ty::Fn { .. });
             no_clone |= c;
@@ -544,6 +556,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.push_str(&format!("\n{derives}pub enum {name}{generics} {{\n{variants}}}\n"));
         let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
         self.out.push_str(&format!("crate::lent::{by}!([{}] {name}{generics});\n", tps.join(", ")));
+        // A `Mut`-armed enum is lent as an enum of its arms' borrows.
+        if self.s.enums.mut_armed_key(&key) {
+            let variants: Vec<String> = tags.iter().map(|t| rs_ident(t)).collect();
+            self.out.push_str(&crate::emit::union_like_decl(&format!("{name}__Lent"), &variants, false, false));
+        }
         // [net-wire-format] [rs-wire] The codec: one byte for the arm's
         // index, then its payload, as a positional union's; conditional on
         // the parameters, present when every arm's payload has one.
@@ -1120,7 +1137,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     },
                     (None, Some(t)) => self.arm_path(t, set.arity, f.arm),
-                    (None, None) => self.positional_arm(set.arity, f.arm),
+                    (None, None) => self.s.union_arm_path(set.arity, f.arm),
                 };
                 let mut build = format!("{path}(value)");
                 if set.nullable {

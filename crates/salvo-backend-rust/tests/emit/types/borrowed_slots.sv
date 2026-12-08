@@ -89,7 +89,7 @@ struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
 
 //~ emits: pub fn describe(x: &crate::AOrB) -> String
-//~ emits: pub fn describe_mab(mut x: crate::unions::Union2<&mut crate::A, &mut crate::B>) -> String
+//~ emits: pub fn describe_mab(mut x: crate::MAB__Lent<&mut crate::A, &mut crate::B>) -> String
 fn describe(x: A | B) -> Str => x {
     if x is A {
         return "a${x.n}"
@@ -115,7 +115,7 @@ fn maybe(x: (A | B)?) -> Str => x {
     return "other"
 }
 
-//~ emits: x: crate::unions::Union2<&mut crate::A, &mut crate::B>
+//~ emits: x: crate::MAB__Lent<&mut crate::A, &mut crate::B>
 fn bump(x: MAB) -> None => x: None {
     if x is A {
         x.n = x.n + 1
