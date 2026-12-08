@@ -230,7 +230,7 @@ export fn to_str(kind: FsError) [] -> Str => kind {
 // A stream failure, as the filesystem's: what a one-shot answers when the read
 // behind it failed.
 fn fs_stream_error(e: Checked<StreamError>) [] -> Checked<FsError> => !e {
-    return checked<FsError>(Streaming { error: detach(e) } ::)
+    return checked<FsError>(Streaming { error: detach(e) })
 }
 
 // ===== the effect programs use =====

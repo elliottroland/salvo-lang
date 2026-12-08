@@ -60,9 +60,9 @@ fn to_str(json: Json.Array) -> Str {
 fn main() [use] {
     use StdConsole()
     let m = Mut Map<Str, Json>()
-    m.put("a", Json.Str { value: "x" } ::)
-    m.put("b", Json.Number { value: 3 } ::)
-    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true } ::, Json.Null {} ::) } ::)
+    m.put("a", Json.Str { value: "x" })
+    m.put("b", Json.Number { value: 3 })
+    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true }, Json.Null {}) })
     let j: Json = Json.Object { value: m }
     println(to_str(j))
 }
@@ -126,9 +126,9 @@ fn to_str(json: Json.Array) -> Str {
 fn main() [use] {
     use StdConsole()
     let m = Mut Map<Str, Json>()
-    m.put("a", Json.Str { value: "x" } ::)
-    m.put("b", Json.Number { value: 3 } ::)
-    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true } ::, Json.Null {} ::) } ::)
+    m.put("a", Json.Str { value: "x" })
+    m.put("b", Json.Number { value: 3 })
+    m.put("c", Json.Array { value: List<Json>(Json.Bool { value: true }, Json.Null {}) })
     let j: Json = Json.Object { value: m }
     println(to_str(j))
     println(to_str(Json.Object { value: Map<Str, Json>() }))
@@ -172,7 +172,7 @@ fn guard(v: ABC in ?root) [] -> Str {
 
 fn main() [use] {
     use StdConsole()
-    let l = List<ABC>(A { x: 1, name: "one" } ::, B { s: "bee" } ::, C {} ::)
+    let l = List<ABC>(A { x: 1, name: "one" }, B { s: "bee" }, C {})
     for v in l {
         let t = when v {
             is A { "A${v.x}" }
@@ -257,14 +257,14 @@ fn narrowed_on(v: ABC in ?root) [] -> Str {
 
 fn main() [use] {
     use StdConsole()
-    let l = List<ABC>(A { x: 1 } ::, B { s: "bee" } ::, C {} ::)
+    let l = List<ABC>(A { x: 1 }, B { s: "bee" }, C {})
     for v in l {
         println(spread(v))
         let w: ABC in v = v
         println(spread(w))
         println(narrowed_on(v))
     }
-    let ns = List<Int | Str>(1 ::, "two" ::)
+    let ns = List<Int | Str>(1, "two")
     for v in ns {
         let t = when v {
             is Int { "${takes_int(v)}" }

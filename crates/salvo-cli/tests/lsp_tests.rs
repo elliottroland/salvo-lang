@@ -4231,7 +4231,7 @@ fn quickfixes_answer_the_diagnostics_they_are_keyed_on() {
     std::fs::create_dir_all(&root).unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "struct Point {\n    x: Int,\n    y: Int\n}\n\neffect Beeper {\n    fn beep(n: Int) -> Int\n    fn boop() -> Str\n}\n\nhandler Loud for Beeper {\n    fn beep(n: Int) -> Int {\n        return n\n    }\n}\n\ntype Shape = \"a\" | \"b\" | \"c\"\n\nfn name(s: Shape) -> Int {\n    return when s {\n        is \"a\" { 1 }\n    }\n}\n\nfn mk() -> Point {\n    return Point { x: 1 }\n}\n\nfn first(xs: List<Int>) -> List<Int> {\n    return xs\n}\n\nfn show(p: Point) -> Str {\n    return to_str(p)\n}\n\nfn main() [use] {\n    use Loud\n    let p = mk()\n    let _s = show(p)\n    let _n = name(\"a\")\n    let _b = beep(1)\n    let _f = first(List<Int>())\n}\n";
+    let text = "struct Point {\n    x: Int,\n    y: Int\n}\n\neffect Beeper {\n    fn beep(n: Int) -> Int\n    fn boop() -> Str\n}\n\nhandler Loud for Beeper {\n    fn beep(n: Int) -> Int {\n        return n\n    }\n}\n\ntype Shape = \"a\" | \"b\" | \"c\"\n\nfn name(s: Shape) -> Int {\n    return when s {\n        is \"a\" { 1 }\n    }\n}\n\nfn mk() -> Point {\n    return Point { x: 1 }\n}\n\nfn first(xs: List<Int>) -> List<Int> {\n    return xs\n}\n\nfn show(p: Point) -> Str {\n    return to_str(p)\n}\n\ntype IntOrStr = Int | Str\n\nfn num(v: IntOrStr) -> Int {\n    return 1\n}\n\nfn main() [use] {\n    use Loud\n    let p = mk()\n    let _s = show(p)\n    let _n = name(\"a\")\n    let _b = beep(1)\n    let _f = first(List<Int>())\n    let _w = num(3 ::)\n}\n";
     let mut version = 1;
     let mut current = text.to_string();
     let mut diags = set_text(&mut lsp, &uri, version, &current);
@@ -4243,6 +4243,7 @@ fn quickfixes_answer_the_diagnostics_they_are_keyed_on() {
         ("does not implement `Beeper.boop()`", "Implement the 1 missing member of `Loud`", "    }\n\n    fn boop() -> Str {\n        todo!()"),
         ("`xs` is kept by default", "Declare the move", "-> List<Int> => !xs {"),
         ("no matching overload for `to_str(Point)`", "Add `: ToStr<self> by auto`", "struct Point : ToStr<self> by auto {"),
+        ("this `::` converts nothing", "Remove the `::`", "let _w = num(3)\n"),
     ] {
         let diag = diags
             .iter()

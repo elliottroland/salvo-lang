@@ -511,7 +511,7 @@ fn first(c: Bool) -> Int {
 fn main() [use] {
     use StdConsole()
     println("${drain(true, "abc${1}")} ${drain(false, "x")}")
-    println("${count(7 ::)} ${count(true ::)}")
+    println("${count(7)} ${count(true)}")
     println("${first(true)} ${first(false)}")
     let t = Mut List<Str>()
     add(t, "a")
@@ -2146,7 +2146,7 @@ fn main() [use] {
     let x: AnyIntStrBool.Int | Str = 3
     let y = widen(x)
     println("${y}")
-    println("${widen("hi" ::)}")
+    println("${widen("hi")}")
     for k in List(0, 1, 2) { println("e=${either(k)}") }
     let l: List<Int> | Str = List(1, 2)
     println("l=${l}")

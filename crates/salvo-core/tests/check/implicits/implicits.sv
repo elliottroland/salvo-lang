@@ -242,7 +242,7 @@ fn tagged(n: Int, ?tag: (x: Int) -> Str, ?tag: (x: Int | Str) -> Str) [] -> Str 
 // ordinary ambiguity ("none is more specific").
 fn tagged_tie(n: Int, ?tag: (x: Int, y: Int | Str) -> Str, ?tag: (x: Int | Str, y: Int) -> Str) [] -> Str => n {
     //~ error[implicit-same-name:ambiguous]
-    return tag(n ::, n ::)
+    return tag(n, n)
 }
 
 type IntOrBool = Int | Bool

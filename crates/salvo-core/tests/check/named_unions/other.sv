@@ -149,19 +149,30 @@ fn uses(names: List<Str>) -> Int => names {
     return n
 }
 
-//--- a_base_and_its_open_union_overload_ambiguously
-// `f(Str)` and `f(Code)` both take a `Str` and a `Code` (one widening, one classifying), and the
-// overload ranking orders neither, as for a closed literal union (ROADMAP 0dg).
+//--- an_exact_match_wins_between_a_base_and_its_open_union
+// `f(Str)` and `f(Code)` both take a `Str` and a `Code` (one widening, one classifying); the one that
+// takes the argument's own type wins, and no conversion is made for it ([fn-overload-exact]).
 type Code = "A" | Other Str
 
 fn f(s: Str) -> Int { return 1 }
-fn f(c: Code) -> Int { return 2 }
+fn f(c: Code) -> Str { return "code" }
 
-fn uses(s: Str, c: Code) -> Int {
-    //~ error[fn-overload-ambiguous:call]
-    let a = f(s)
-    //~ error[fn-overload-ambiguous:call]
-    return a + f(c)
+fn uses(s: Str, c: Code) -> None {
+    let _a = f(s)
+    //~ type[Int]
+    type?(_a)
+    let _b = f(c)
+    //~ type[Str]
+    type?(_b)
+}
+
+//--- an_open_union_alone_classifies_a_str
+type Code = "A" | Other Str
+
+fn g(c: Code) -> Int { return 2 }
+
+fn uses(s: Str) -> Int {
+    return g(s)
 }
 
 //--- other_beside_a_union_where_it_is_an_ordinary_tag

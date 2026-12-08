@@ -108,10 +108,10 @@ fn key_cmp(a: Json | Str, b: Json | Str) [] -> Int { return kc(a, b) over (*, *)
 fn main() [use] {
     use StdConsole()
     let keys = Mut Set<Json | Str>(hash = key_hash, eq = key_eq)
-    add(keys, Num { value: 1 } ::)
-    add(keys, Txt { value: "t" } ::)
-    add(keys, "a" ::)
-    add(keys, "a" ::)
+    add(keys, Num { value: 1 })
+    add(keys, Txt { value: "t" })
+    add(keys, "a")
+    add(keys, "a")
     println("${size(keys)}")
     let a: Json | Str = Num { value: 1 }
     let b: Json | Str = Txt { value: "t" }
@@ -155,13 +155,13 @@ fn key_eq(a: Json | Str | Int, b: Json | Str | Int) [] -> Bool { return eq(a, b)
 fn main() [use] {
     use StdConsole()
     let keys = Mut Set<Json | Str | Int>(hash = key_hash, eq = key_eq)
-    add(keys, Num { value: 1 } ::)
-    add(keys, Txt { value: "t" } ::)
-    add(keys, "a" ::)
-    add(keys, "a" ::)
-    add(keys, 3 ::)
-    add(keys, 3 ::)
-    add(keys, 4 ::)
+    add(keys, Num { value: 1 })
+    add(keys, Txt { value: "t" })
+    add(keys, "a")
+    add(keys, "a")
+    add(keys, 3)
+    add(keys, 3)
+    add(keys, 4)
     println("${size(keys)}")
 }
 
@@ -325,8 +325,8 @@ fn main() [use] {
     use StdConsole()
     settle(Ok(Lines { name: "a" }))
     settle(Err("b"))
-    println(side(3 ::))
-    println(side(P { n: 2 } ::))
+    println(side(3))
+    println(side(P { n: 2 }))
 }
 
 type AnyPQInt = P | Q | Int
@@ -380,7 +380,7 @@ fn main() [use] {
     println("${same(t1, t2, eq = alike)} ${same(t1, t2, eq = alike over Json | Str else { false })}")
     println("${apply(t1, show over Json | Str)} ${apply(s1, show over Json | Str)}")
     let n: Int | Str = 3
-    println("${apply(n, Geo.area over Int | Str)} ${some(n, text = loud)} ${some("s" ::, text = loud)}")
+    println("${apply(n, Geo.area over Int | Str)} ${some(n, text = loud)} ${some("s", text = loud)}")
     let h: (x: Int | Str) -> Str = (x) -> "local"
     println(apply(n, h over Int | Str))
     println("${early(t1)} ${early(s1)}")

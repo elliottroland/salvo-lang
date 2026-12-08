@@ -113,3 +113,33 @@ fn main() [use] -> None {
 //= 1 2 3 3
 //= 0 3
 //= 3
+
+//--- an_exact_match_wins_between_a_base_and_its_open_union
+// [fn-overload-exact] `f(Str)` and `f(Code)` both take a `Str` and a `Code`; each argument picks the
+// function that takes its own type, and `g` alone still classifies a `Str`.
+type Code = "A" | Other Str
+
+fn f(s: Str) -> Str { return "str ${s}" }
+fn f(c: Code) -> Str { return "code" }
+
+fn g(c: Code) -> Str {
+    return when c {
+        is "A" { "A" }
+        is Other { "other ${c}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let s: Str = "A"
+    let c: Code = Other "B"
+    println(f(s))
+    println(f(c))
+    println(g(s))
+    println(g(c))
+}
+//= stdout
+//= str A
+//= code
+//= A
+//= other B

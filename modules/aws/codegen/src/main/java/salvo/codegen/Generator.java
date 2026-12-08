@@ -647,7 +647,7 @@ final class Generator {
     /** The answer to a streamed input without its length, in Salvo. */
     private String missingLength(OperationShape op) {
         return "Err(checked<" + errorUnion() + ">(AwsError { code: \"MissingContentLength\", message: \""
-                + missingLengthText(op) + "\" } ::))";
+                + missingLengthText(op) + "\" }))";
     }
 
     private String missingLengthText(OperationShape op) {
@@ -670,7 +670,7 @@ final class Generator {
             return "Ok(" + structs.get(out.get().getId()) + body + ")";
         }
         return "Err(checked<" + errorUnion() + ">(AwsError { code: \"NotStubbed\", message: \"Fake"
-                + settings.effect() + " cannot answer " + effectOp(op) + "\" } ::))";
+                + settings.effect() + " cannot answer " + effectOp(op) + "\" }))";
     }
 
     /**

@@ -46,12 +46,12 @@ fn use_all(s: Shape) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(plus_one(41 ::))
-    println(plus_one(2.5 ::))
-    println(as_argument(3 ::))
-    println(use_all(Pt { x: 1, y: 2 } ::))
-    println(use_all("ab" ::))
-    println(use_all(List(5, 6, 7) ::))
+    println(plus_one(41))
+    println(plus_one(2.5))
+    println(as_argument(3))
+    println(use_all(Pt { x: 1, y: 2 }))
+    println(use_all("ab"))
+    println(use_all(List(5, 6, 7)))
     let s: Shape = "q"
     if s is Str {
         println("s=${s} ${s}!")
@@ -96,7 +96,7 @@ fn main() [use] -> None {
     let y: Number = 4L
     if y is Int | Long {
         y = 9L
-        println(show(y ::))
+        println(show(y))
     }
     println(show(y))
     let z: Number = 1
@@ -154,14 +154,14 @@ fn one_left(n: Number) -> Long {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(rest(1 ::))
-    println(rest(2L ::))
-    println(rest(2.5 ::))
-    println(last(1 ::))
-    println(last(2.5 ::))
-    println(one_left(1 ::))
-    println(one_left(1.5 ::))
-    println(one_left(5L ::))
+    println(rest(1))
+    println(rest(2L))
+    println(rest(2.5))
+    println(last(1))
+    println(last(2.5))
+    println(one_left(1))
+    println(one_left(1.5))
+    println(one_left(5L))
 }
 //= stdout
 //= small
@@ -235,7 +235,7 @@ fn main() [use] -> None {
     println(f(Verdict.Bad true))
     println(g(Verdict.Bad "s"))
     println(g(Verdict.Bad true))
-    println(g(3 ::))
+    println(g(3))
 }
 //= stdout
 //= str
@@ -272,10 +272,10 @@ fn payload(n: Number) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(through(1 ::))
-    println(through(2L ::))
-    println(through(2.5 ::))
-    println(payload(8 ::))
+    println(through(1))
+    println(through(2L))
+    println(through(2.5))
+    println(payload(8))
 }
 //= stdout
 //= int 1
@@ -325,8 +325,8 @@ fn g(v: Verdict) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(f(3L ::))
-    println(f(3 ::))
+    println(f(3L))
+    println(f(3))
     println(g(Verdict.Good 2))
     println(g(Verdict.Unsure true))
 }
@@ -349,7 +349,7 @@ fn kept(u: Number) -> Str => u {
 
 fn main() [use] -> None {
     use StdConsole()
-    let xs: List<Number> = List<Number>(1 ::, 2L ::, 2.5 ::)
+    let xs: List<Number> = List<Number>(1, 2L, 2.5)
     for x in xs {
         if x is Long | Double {
             if x is Double { println("D") } else { println("L") }
@@ -358,8 +358,8 @@ fn main() [use] -> None {
     for x in xs {
         println(when x { is Int { "i" } is Long { "l" } is Double { "d" } })
     }
-    println(kept(2L ::))
-    println(kept(2.5 ::))
+    println(kept(2L))
+    println(kept(2.5))
 }
 //= stdout
 //= int

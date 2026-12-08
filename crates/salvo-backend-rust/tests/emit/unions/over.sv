@@ -90,7 +90,7 @@ fn main() [use] {
     use StdConsole()
     let u: Json | Str = Txt { value: "t" }
     let w: Json | Str = "w"
-    println("${shown(u)} ${key_cmp(u, w)} ${eat(w) over Json | Str} ${fed(Num { value: 2 } ::)}")
+    println("${shown(u)} ${key_cmp(u, w)} ${eat(w) over Json | Str} ${fed(Num { value: 2 })}")
     let z: Json | Str = Nul {}
     let b = stash(z) over Json | Str
     println(show(b.v) over Json | Str)

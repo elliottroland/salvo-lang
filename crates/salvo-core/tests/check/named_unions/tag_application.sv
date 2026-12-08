@@ -145,7 +145,7 @@ fn size(c: Count) -> Int {
 }
 
 fn main() -> None {
-    let _a = size(3 ::)
+    let _a = size(3)
     let _b = size(Gone)
 }
 

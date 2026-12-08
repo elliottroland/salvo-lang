@@ -82,9 +82,9 @@ fn chain_for(x: Int | Str) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    chain3(1 ::, 6)
-    chain4(2 ::, 7)
-    chain_for(3 ::)
+    chain3(1, 6)
+    chain4(2, 7)
+    chain_for(3)
 }
 
 type IntOrStr = Int | Str
@@ -170,7 +170,7 @@ fn nested(x: Int | Str, n: Int) [Console] -> None {
 fn main() [use] -> None {
     use StdConsole()
     println("chained ${chained(Pair { left: 1, right: 2 })}")
-    nested(1 ::, 5)
+    nested(1, 5)
 }
 
 type IntOrStr = Int | Str

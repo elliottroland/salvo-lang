@@ -10,7 +10,7 @@ fn show(n: Int | Long) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    let s: List<Int | Long> = List<Int | Long>(1 ::, 2L ::)
+    let s: List<Int | Long> = List<Int | Long>(1, 2L)
     let w = s.get(0)
     println(show(copy(w) ?: 9))
     let v = s.get(1)

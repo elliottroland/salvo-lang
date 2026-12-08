@@ -249,7 +249,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let views = Mut List(get(xs, 0) ?: label(0))
-    add(views, label(3) ::)
+    add(views, label(3))
     add(views, get(xs, 9) ?: label(4))
     for v in views {
         if v is Str { println("own ${v}") } else { println("view ${v}") }

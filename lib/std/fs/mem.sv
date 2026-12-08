@@ -117,7 +117,7 @@ export handler MemFs for Fs, Streams {
         let path_text = to_str(path)
         let content = get(files, path_text)
         if content is None {
-            return Err(checked<FsError>(NotFound { path: copy(path_text) } ::))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         let handle = fresh_handle()
         put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content), at: 0, failed: false })
@@ -128,7 +128,7 @@ export handler MemFs for Fs, Streams {
         let path_text = to_str(path)
         let content = get(files, path_text)
         if content is None {
-            return Err(checked<FsError>(NotFound { path: copy(path_text) } ::))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         // A seek is a byte offset and nothing else — landing between the bytes
         // of a character is legal here exactly as it is on the host, and the
@@ -183,7 +183,7 @@ export handler MemFs for Fs, Streams {
             if fs_has_children(files, path_text) {
                 return Ok(FileInfo { size: 0, is_dir: true })
             }
-            return Err(checked<FsError>(NotFound { path: copy(path_text) } ::))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         return Ok(FileInfo { size: to_long(size(content)), is_dir: false })
     }
@@ -191,10 +191,10 @@ export handler MemFs for Fs, Streams {
     fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path {
         let path_text = to_str(path)
         if contains_key(files, path_text) {
-            return Err(checked<FsError>(NotADirectory { path: copy(path_text) } ::))
+            return Err(checked<FsError>(NotADirectory { path: copy(path_text) }))
         }
         if !fs_has_children(files, path_text) {
-            return Err(checked<FsError>(NotFound { path: copy(path_text) } ::))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         // A `Set` keeps insertion order and does the deduplication, so the
         // sorted list below is the same on both backends [col-insertion-order].
@@ -232,9 +232,9 @@ export handler MemFs for Fs, Streams {
             return Ok(None)
         }
         if fs_has_children(files, path_text) {
-            return Err(checked<FsError>(IoError { path: copy(path_text), message: "directory not empty" } ::))
+            return Err(checked<FsError>(IoError { path: copy(path_text), message: "directory not empty" }))
         }
-        return Err(checked<FsError>(NotFound { path: copy(path_text) } ::))
+        return Err(checked<FsError>(NotFound { path: copy(path_text) }))
     }
 
     fn rename_path(from: Path, to: Path) -> Result<None, Checked<FsError>> => from, to {
@@ -242,7 +242,7 @@ export handler MemFs for Fs, Streams {
         let to_text = to_str(to)
         let content = get(files, from_text)
         if content is None {
-            return Err(checked<FsError>(NotFound { path: copy(from_text) } ::))
+            return Err(checked<FsError>(NotFound { path: copy(from_text) }))
         }
         let bytes: Bytes = copy(content)
         remove(files, from_text)
@@ -313,7 +313,7 @@ export handler MemFs for Fs, Streams {
         remove(reads, s.handle)
         if failed {
             // The recorded read failure, reported where the host reports it.
-            return Err(checked<StreamError>(InvalidUtf8 { source: source } ::))
+            return Err(checked<StreamError>(InvalidUtf8 { source: source }))
         }
         return Ok(None)
     }
@@ -328,7 +328,7 @@ export handler MemFs for Fs, Streams {
         if got is Err {
             let open = mem_read_state(reads, s.handle)
             remove(reads, s.handle)
-            reply.send(Err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" } ::)))
+            reply.send(Err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" })))
             ignore(got)
             return None
         }
@@ -479,7 +479,7 @@ fn mem_read_all(
     let open = mem_read_state(reads, handle)
     let source: Str = copy(open.source)
     if open.failed {
-        return Err(checked<StreamError>(InvalidUtf8 { source: source } ::))
+        return Err(checked<StreamError>(InvalidUtf8 { source: source }))
     }
     let bytes: Bytes = copy(open.data)
     let end = size(bytes)
@@ -487,7 +487,7 @@ fn mem_read_all(
     let text = str_of_bytes(rest)
     if text is None {
         put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: end, failed: true })
-        return Err(checked<StreamError>(InvalidUtf8 { source: copy(source) } ::))
+        return Err(checked<StreamError>(InvalidUtf8 { source: copy(source) }))
     }
     put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: end, failed: false })
     return Ok(text)
@@ -502,7 +502,7 @@ fn mem_read_bytes(
     let open = mem_read_state(reads, handle)
     let source: Str = copy(open.source)
     if open.failed {
-        return Err(checked<StreamError>(InvalidUtf8 { source: source } ::))
+        return Err(checked<StreamError>(InvalidUtf8 { source: source }))
     }
     let bytes: Bytes = copy(open.data)
     let stop = open.at + max

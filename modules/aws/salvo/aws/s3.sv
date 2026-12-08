@@ -810,7 +810,7 @@ export handler FakeS3() [Streams] for S3, S3Calls {
             ignore(closed)
         }
         if unsized {
-            reply.send(Err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" } ::)))
+            reply.send(Err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))
             return None
         }
         reply.send(Ok(PutObjectOutput {}))

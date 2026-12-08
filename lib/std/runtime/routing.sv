@@ -477,7 +477,7 @@ handler Routes for RouteTable {
         put(credits, copy(idx), 0)
         let frame = encode<
             Frame
-        >(OpenFrame { to: copy(r.node), actor: copy(r.actor), bits: copy(r.bits), from: copy(here) } ::)
+        >(OpenFrame { to: copy(r.node), actor: copy(r.actor), bits: copy(r.bits), from: copy(here) })
         stage_in(routes, outbound, outbox, parked, here, copy(r.node), frame)
         return idx
     }
@@ -525,7 +525,7 @@ handler Routes for RouteTable {
         let me = identity_in(remote, bits, pool_node, node_id, copy(addr), pool)
         let frame = encode<
             Frame
-        >(GrantFrame { to: copy(from), host: copy(me.node), actor: copy(me.actor), bits: copy(me.bits), n: n } ::)
+        >(GrantFrame { to: copy(from), host: copy(me.node), actor: copy(me.actor), bits: copy(me.bits), n: n })
         stage_in(routes, outbound, outbox, parked, copy(me.node), from, frame)
     }
 
@@ -931,7 +931,7 @@ export fn send_remote(addr: Int, proto: Str, payload: Bytes) [] -> None => !addr
                 from: copy(from),
                 proto: proto,
                 payload: payload
-            } ::)
+            })
             stage(from, copy(r.node), frame)
             flush()
             return
@@ -960,7 +960,7 @@ export fn answer_remote(t: ReplyParts, payload: Bytes) [] -> None => !t, !payloa
         slot: copy(t.slot),
         bits: copy(t.bits),
         payload: payload
-    } ::)
+    })
     stage(from, copy(t.node), frame)
     flush()
 }
@@ -1061,7 +1061,7 @@ export fn watch_control(channel: Str, sink: Int) [] -> None => !channel, !sink {
 // @compilerrules [node-group, actor-group]
 export fn send_control(to: Long, channel: Str, payload: Bytes) [] -> None => !to, !channel, !payload {
     let from = here_node()
-    let frame = encode<Frame>(ControlFrame { to: copy(to), from: copy(from), channel: channel, payload: payload } ::)
+    let frame = encode<Frame>(ControlFrame { to: copy(to), from: copy(from), channel: channel, payload: payload })
     stage(from, to, frame)
     flush()
 }
@@ -1071,7 +1071,7 @@ export fn send_control(to: Long, channel: Str, payload: Bytes) [] -> None => !to
 // itself, since the peer has no route yet.
 // @compilerrules [node-group]
 export fn control_frame(channel: Str, payload: Bytes) [] -> Bytes => !channel, !payload {
-    return encode<Frame>(ControlFrame { to: 0, from: here_node(), channel: channel, payload: payload } ::)
+    return encode<Frame>(ControlFrame { to: 0, from: here_node(), channel: channel, payload: payload })
 }
 
 // Forgets [node], which has left: its route and protocol table go, and

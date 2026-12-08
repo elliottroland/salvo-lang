@@ -18,7 +18,7 @@ fn calls() -> Int {
     return take("y") + method("GET")
 }
 
-//--- a_bare_literal_into_a_base_arm_is_still_a_lift
+//--- a_bare_literal_into_a_base_arm_is_implicit
 type IntOrStr = Int | Str
 
 fn take(v: IntOrStr) -> Int => !v {
@@ -26,7 +26,6 @@ fn take(v: IntOrStr) -> Int => !v {
 }
 
 fn calls() -> Int {
-    //~ error[union-lift:explicit]
     return take("y")
 }
 

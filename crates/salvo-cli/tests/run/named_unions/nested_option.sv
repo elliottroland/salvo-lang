@@ -95,7 +95,7 @@ fn main() [use] -> None {
 //= 7 -1 3
 //= Some None | Some (Some 2) | None
 //= -1 3 -1
-//= N SSN SSN SSS
+//= N SN SSN SSS
 
 //--- generic_code_holds_its_type_variable_under_an_optional
 struct Slot<T> {
@@ -215,3 +215,33 @@ fn main() [use] -> None {
 }
 //= stdout
 //= inner none some bare
+
+//--- an_expected_type_gives_some_none_its_level
+// [option-level] `Some None` takes its level from the type it is written for: for an `Int???` it is
+// `Some` of the `Int??`'s `None`, as Rust's `Some(None)`; one level up it is `Some (Some None)`.
+fn three(x: Int???) [] -> Str => x {
+    if x is Some Some None {
+        return "SSN"
+    }
+    if x is Some None {
+        return "SN"
+    }
+    if x is None {
+        return "N"
+    }
+    return "SSS"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let t: Int??? = Some None
+    let u: Int??? = Some(Some None)
+    let n: Int??? = None
+    let v: Int??? = Some(Some 3)
+    let w: Int?? = Some None
+    println("${three(t)} ${three(u)} ${three(n)} ${three(v)}")
+    println("${t is Some None} ${w is Some None} ${w is None}")
+}
+//= stdout
+//= SN SSN N SSS
+//= true true false

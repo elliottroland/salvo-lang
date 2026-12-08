@@ -33,7 +33,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let ms = Mut List(get(xs, 0) ?: label(0))
-    add(ms, label(3) ::)
+    add(ms, label(3))
     let first = remove_first(ms)
     when first {
         is None { println("none") }
@@ -57,7 +57,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let ms = Mut List(get(xs, 0) ?: label(0))
-    add(ms, label(3) ::)
+    add(ms, label(3))
     let both = map(ms, (v) -> v)
     for v in both {
         if v is Str { println("own ${v}") } else { println("view ${v}") }

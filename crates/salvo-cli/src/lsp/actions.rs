@@ -76,6 +76,7 @@ impl Server<'_> {
         if wants(&CodeActionKind::QUICKFIX) && !diags.is_empty() {
             self.field_fixes(uri, content, diags, out);
             self.deduction_fixes(uri, content, diags, out);
+            self.needless_retype_fixes(uri, content, diags, out);
             let needs_analysis = diags.iter().any(|d| {
                 matches!(
                     code_of(d),
@@ -188,6 +189,22 @@ impl Server<'_> {
                 uri,
                 ds,
                 vec![TextEdit { range: Range::new(at, at), new_text: insert }],
+            ));
+        }
+    }
+
+    /// [lsp-quickfix] `union-lift:needless`: remove the `::` that converts nothing.
+    fn needless_retype_fixes(&self, uri: &Url, text: &str, diags: &[Diagnostic], out: &mut Vec<CodeActionOrCommand>) {
+        for d in diags.iter().filter(|d| code_of(d) == Some("union-lift:needless")) {
+            let start = position_to_offset(text, d.range.start) as usize;
+            let end = position_to_offset(text, d.range.end) as usize;
+            let Some(written) = text.get(start..end).filter(|w| w.ends_with("::")) else { continue };
+            let colons = start + written[..written.len() - 2].trim_end_matches([' ', '\t']).len();
+            out.push(quickfix(
+                "Remove the `::`".to_string(),
+                uri,
+                vec![d.clone()],
+                vec![TextEdit { range: Range::new(offset_to_position(text, colons as u32), offset_to_position(text, end as u32)), new_text: String::new() }],
             ));
         }
     }

@@ -63,7 +63,7 @@ fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
 // into the declared type a narrowing came from with `::`, converts nothing
 // it should not.
 fn lifts(a: A, u: A | B | C) [] -> Int {
-    let _n = maybe(a) + maybe(None) + wide(C {} ::)
+    let _n = maybe(a) + maybe(None) + wide(C {})
     if u is A | B {
         return wide(u ::)
     }
@@ -132,23 +132,23 @@ fn read(b: Bool) [] -> A | B {
 fn locals(flag: Bool) [] -> A | B | C {
     let w: A | B | C = C {}
     w = read(true)
-    w = read(true) ::
+    w = read(true)
     // A local whose type was inferred from its first value is held to it.
     let _i = wide()
     _i = read(false)
-    _i = read(false) ::
+    _i = read(false)
     // Implicit: an annotated `let`, a field, an element and a join.
     let _l: A | B | C = read(true)
     let x = Mut Box { v: C {} }
     x.v = read(true)
-    let xs = array_of<A | B | C>(C {} ::)
+    let xs = array_of<A | B | C>(C {})
     xs[0] = read(false)
     let _j: A | B | C = if flag { read(true) } else { C {} }
     // A tuple assignment: an element written in the literal is held to its
     // local; one a call answers cannot carry `::` and converts as before.
     let (p, q): (A | B | C, Int) = (C {}, 0)
     (p, q) = (read(true), 1)
-    (p, q) = (read(true) ::, 2)
+    (p, q) = (read(true), 2)
     (p, q) = pair()
     let _pq = (p, q)
     // And a return.

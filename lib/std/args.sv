@@ -733,7 +733,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             i = i + 1
                         }
                     } else {
-                        add(errors, UnknownCommand { name: copy(t.value) } ::)
+                        add(errors, UnknownCommand { name: copy(t.value) })
                         failed_command = true
                         i = n
                     }
@@ -747,7 +747,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                 } else {
                     let o = long_opt(spec, t.name)
                     if o is None {
-                        add(errors, UnknownOption { option: "--${t.name}" } ::)
+                        add(errors, UnknownOption { option: "--${t.name}" })
                     } else {
                         let flag = long_name(o.field)
                         let attached = t.value
@@ -758,7 +758,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             !o.takes_value {
                                 add(
                                     errors,
-                                    Invalid { what: flag, value: attached ?: "", reason: "the option takes no value" } ::
+                                    Invalid { what: flag, value: attached ?: "", reason: "the option takes no value" }
                                 )
                             }
                             attached !is None {
@@ -767,7 +767,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             else {
                                 let v = word_at(tokens, i)
                                 if v is None {
-                                    add(errors, MissingValue { option: flag } ::)
+                                    add(errors, MissingValue { option: flag })
                                 } else {
                                     add(hits, Hit { field: copy(o.field), value: v })
                                     i = i + 1
@@ -790,7 +790,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                         let o = short_opt(spec, c)
                         when {
                             o is None {
-                                add(errors, UnknownOption { option: "-${c}" } ::)
+                                add(errors, UnknownOption { option: "-${c}" })
                             }
                             !o.takes_value {
                                 add(hits, Hit { field: copy(o.field), value: "" })
@@ -807,7 +807,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             else {
                                 let v = word_at(tokens, i)
                                 if v is None {
-                                    add(errors, MissingValue { option: "-${c}" } ::)
+                                    add(errors, MissingValue { option: "-${c}" })
                                 } else {
                                     add(hits, Hit { field: copy(o.field), value: v })
                                     i = i + 1
@@ -833,13 +833,13 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             what: copy(flag),
                             value: copy(h.value),
                             reason: "expected one of ${join(o.choices, ", ")}"
-                        } ::
+                        }
                     )
                 }
             }
         }
         if count > 1 && !o.repeats {
-            add(errors, Repeated { option: copy(flag) } ::)
+            add(errors, Repeated { option: copy(flag) })
         }
         if count == 0 && o.required {
             // [args-groups] Inside a group that is all-or-none (or one arm
@@ -847,10 +847,10 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
             let why = unmet_group(spec, hits, o.group)
             when {
                 why is Str {
-                    add(errors, Requires { option: why, needs: copy(flag) } ::)
+                    add(errors, Requires { option: why, needs: copy(flag) })
                 }
                 live(spec, hits, o.group) {
-                    add(errors, Missing { what: copy(flag) } ::)
+                    add(errors, Missing { what: copy(flag) })
                 }
                 else {}
             }
@@ -875,7 +875,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                 }
             }
             if first is None && g.required {
-                add(errors, MissingOne { options: names } ::)
+                add(errors, MissingOne { options: names })
             }
         }
     }
@@ -885,7 +885,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
     for a in spec.args {
         if a.many {
             if w == nw && a.required {
-                add(errors, Missing { what: arg_name(a.field) } ::)
+                add(errors, Missing { what: arg_name(a.field) })
             }
             while w < nw {
                 add(hits, Hit { field: copy(a.field), value: copy(get(words, w) ?: unreachable!()) })
@@ -898,18 +898,18 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                     w = w + 1
                 }
                 a.required {
-                    add(errors, Missing { what: arg_name(a.field) } ::)
+                    add(errors, Missing { what: arg_name(a.field) })
                 }
                 else {}
             }
         }
     }
     while w < nw {
-        add(errors, Unexpected { value: copy(get(words, w) ?: unreachable!()) } ::)
+        add(errors, Unexpected { value: copy(get(words, w) ?: unreachable!()) })
         w = w + 1
     }
     if !is_empty(spec.commands) && command is None && !failed_command && spec.command_required {
-        add(errors, Missing { what: "<command>" } ::)
+        add(errors, Missing { what: "<command>" })
     }
     return Found { hits: hits, errors: errors, help: help, command: command, rest: rest, path: copy(spec.name) }
 }
@@ -2045,11 +2045,11 @@ fn check_value<B>(
     for s in values_of(found, field) {
         let v = from_str(copy(s))
         if v is None {
-            add(errors, Invalid { what: copy(shown), value: copy(s), reason: "expected ${what}" } ::)
+            add(errors, Invalid { what: copy(shown), value: copy(s), reason: "expected ${what}" })
         } else {
             let why = test(v)
             if why !is None {
-                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why } ::)
+                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why })
             }
         }
     }

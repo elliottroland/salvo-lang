@@ -90,9 +90,9 @@ fn main() [use] -> None {
     let pick: (Int, Int) -> Int = (_, k) -> k
     println("pick ${pick(1, 2)}")
     println(second(1, "second", true))
-    println(kind(1 ::))
-    println(kind("s" ::))
-    println(kind(true ::))
+    println(kind(1))
+    println(kind("s"))
+    println(kind(true))
     let m: Int? = 4
     let _ = "outer"
     println((m ?> to_str(_)) ?: "none")

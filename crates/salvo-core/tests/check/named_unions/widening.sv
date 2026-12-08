@@ -27,7 +27,7 @@ fn a_single_member(r: Outcome<Int, ParseError>) [] -> Outcome<Int, ParseError | 
     return r
 }
 
-//--- a_call_argument_is_widened_by_the_written_rebuild
+//--- a_call_argument_is_widened_by_the_rebuild
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
@@ -36,7 +36,6 @@ type Outcome<T, ...E> = Done T | ?Fail ...E
 fn takes(r: Outcome<Int, ParseError | HttpError | Timeout>) [] -> Int => !r { return 1 }
 
 fn plain(r: Outcome<Int, ParseError | HttpError>) [] -> Int => !r {
-    //~ error[call-resolve:no-overload]
     return takes(r)
 }
 
@@ -72,7 +71,7 @@ fn borrowed_written(h: Holder) [] -> Outcome<Int, ParseError | HttpError> {
 }
 
 fn a_copy(h: Holder) [] -> Outcome<Int, ParseError | HttpError> {
-    return copy(h.r) ::
+    return copy(h.r)
 }
 
 //~ error[deduce-default:kept-by-default-moved]

@@ -52,7 +52,7 @@ fn enters() [] -> Int | Str {
     let _u = 3 :: Int | Str
     //~ type[Int | Str]
     type?(_u)
-    return 4 ::
+    return 4
 }
 
 type IntOrStr = Int | Str
@@ -69,10 +69,10 @@ fn ab() [] -> A | B { return A {} }
 fn abc() [] -> A | B | C { return C {} }
 
 fn picks() [] -> None {
-    let _i = f(ab() ::)
+    let _i = f(ab())
     //~ type[Int]
     type?(_i)
-    let _s = f(abc() ::)
+    let _s = f(abc())
     //~ type[Str]
     type?(_s)
 }

@@ -42,10 +42,10 @@ fn pairs(t: (Number, Str)) -> Str {
 fn main() [use] -> None {
     use StdConsole()
     let xs: Mut List<Int | Long> = Mut List()
-    add(xs, 1 ::)
-    add(xs, 2L ::)
+    add(xs, 1)
+    add(xs, 2L)
     println(total(xs))
-    let ys: Array<Int | Long> = array_of<Int | Long>(4 ::, 5L ::)
+    let ys: Array<Int | Long> = array_of<Int | Long>(4, 5L)
     println(kinds(ys))
     let t: (Int | Long, Str) = (7L, "seven")
     println(pairs(t))

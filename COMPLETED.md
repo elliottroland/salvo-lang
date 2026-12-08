@@ -164,6 +164,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Lifts are implicit, a re-wrap is `::`, an exact match wins, `Some None` takes its level (NAMED_UNIONS_BUILD.md package N14d; [union-lift] [union-lift-needless] [fn-overload-exact] [option-level])
+
+- **User decisions (thirtieth batch).** Q30: the fifteenth batch's call rule goes. `::` is required exactly when the arms of one
+  declared union are mapped onto the arms of a different declared union (`Integral` passed as a `Number`); wrapping a value into an
+  arm, widening a subset or a free union, a `Str` into a union of literals and a payload inside the type arguments of one declaration
+  are implicit in every position. A container's element conversion (`List<Int>` into `List<Number>`) stays out. A `::` that converts
+  nothing is the warning `union-lift:needless` with an LSP quick fix. Q31: an exact match wins in overload ranking. Q32: `Some x` and
+  `None` take their level from the expected type.
+- **What was built.** `check_call_lifts`, `lifts_into_union`, `enters_open_arm`, `join_lift_spans`, `union-lift:explicit` and the
+  implicit-fill exclusion are deleted. `union_widening` reports only a merge, a re-wrap between two declared unions and a place's
+  re-lend (`type-widen:explicit`); a widening of a subset or a free union is implicit, and so is a free union's row widening at a call
+  (`call-resolve` viability and the unifier take `row_widening` as a fit; the rebuild itself was already recorded by `coerce_repr`).
+  `warn_needless_retype` warns on a bare `::` whose conversion `implicit_union_conversion` calls implicit; it skips a place whose type
+  is not copied for free, where `::` copies and the bare place moves (a kept parameter returned as `return x ::` is
+  `deduce-default:kept-by-default-moved` without it), and a `Some` application. Overload pool: `takes_by_conversion` prunes the candidates that convert an argument when another, non-generic one takes
+  every argument as its own type (a generic candidate and a literal argument are left to the ranking). `Some None` against an expected
+  optional types the `None` as the payload type the expected optional holds.
+- **Sweep.** The codemod gained `unlift` (the warning's offsets; a program is refused when its other diagnostics or its resolved
+  callee sequence change) and `verify --kind unlift`. 372 sites in 110 programs and projects: std and `modules/aws` 49, run data 281,
+  check data 27, emit data 10, inline 4, docs 1; the two `Generator.java` templates by hand; `check/implicits/implicits.sv`'s
+  `tag(n ::, n ::)` by hand (the codemod refused it: the `::` ordered the candidates differently, the plain call is the same tie).
+  The ones that stay are the places (`x ::` of a kept union) and real re-wraps.
+- **Operators.** `1 == "x"` follows the rule: with `eq(IntOrStr, IntOrStr)` in scope both operands wrap and it resolves; with no `eq`
+  over a declared union it is `no eq for == on Int and Str` as before (no union is invented).
+- **Resolved programs that changed:** none in the callee-sequence check of the codemod; two check-data cases moved with Q31 and the
+  generic-candidate guard (`overloads/union_arms.sv`, `tags/borrows.sv`) before the guard went in, and pass unchanged after it.
+  `run/named_unions/nested_option.sv`'s `Some None` for an `Int???` now prints `SN` (was `SSN`), per Q32.
+- **Tests.** `lift_tests.rs` rewritten (11 cases), `check/named_unions/lift_needless.sv` (7), `other.sv` (the Q31 pins replace the
+  ambiguity pin), run data `an_exact_match_wins_between_a_base_and_its_open_union`, `an_expected_type_gives_some_none_its_level`
+  (both backends), the LSP quick fix in `quickfixes_answer_the_diagnostics_they_are_keyed_on`.
+- **Review (gpu-reviewer, one round, blocked on three) and the fixes.** (1) `Any` counted as an exact match, so `show(three())` with
+  `show(Any)` beside `show(Int?)` would have moved to `Any`: an exact candidate now needs every parameter to be the argument's own
+  type. (2) A row rebuild made a concrete candidate viable that used to lose to a generic one (`row(r)` with `row<T>(x: T)` beside
+  `row(x: Outcome<Int, A | B>)`): `Viable::rebuilds_row` yields to a candidate that fits without. (3) The warning fired on `s ::` over a
+  `Str` place, where `::` copies and the bare place moves: any place whose type is not copied for free is exempt now, and so is `Some x ::`.
+  Tests for each in `check/named_unions/lift_needless.sv`.
+- **Not built, left open:** a type variable bound only by the expected type (`let m: IntOrStr = pick(1, "x")` for `pick<T>(a: T, b: T)`)
+  still has no `T`; `pick(u, "x")` with a union value works.
+
 ### 2026-12-31 — Recursive named unions, on both backends (NAMED_UNIONS_BUILD.md package N13c, fourth slice; [union-recursive] [rs-union-recursive] [union-unwrap])
 
 - **User decisions (thirty-first batch).** A narrowed name whose payload also fits where the whole union is wanted means the

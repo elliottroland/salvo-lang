@@ -189,7 +189,6 @@ fn arm_wise(g: Good (Bad Int | Good Int)) [] -> Int {
 }
 
 fn widening(g: Good (Int | Str)) [] -> Int {
-    //~ error[type-widen:explicit]
     let _w = wide(g)
     return wide(g ::)
 }

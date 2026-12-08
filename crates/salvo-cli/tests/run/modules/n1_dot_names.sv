@@ -150,7 +150,7 @@ fn describe(v: AttrValue) -> Str {
 fn main() [use] -> None {
     use StdConsole()
     println(describe(make_s("x")))
-    println(describe(Attr.N { value: "y" } ::))
+    println(describe(Attr.N { value: "y" }))
     println(Attr.tag("z"))
     let t = Outer.Inner.Thing { value: "deep" }
     println(t.value)

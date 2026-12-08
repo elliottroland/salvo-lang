@@ -115,15 +115,15 @@ fn main() [use] {
     for n in range(0, 2) {
         let u = pick(n)
         // A call, a dot call, a union operand after a name.
-        println("${shown((f(u) over *) ::)} ${shown((u.f() over *) ::)} ${shown((add(7, u) over *) ::)}")
+        println("${shown((f(u) over *))} ${shown((u.f() over *))} ${shown((add(7, u) over *))}")
         // A receiver that is not a place, evaluated once.
-        println(shown((pick(n).f() over *) ::))
+        println(shown((pick(n).f() over *)))
         // A field read on each arm, and a call on it.
         let ux = when u {
             is A { u.x }
             is B { u.x }
         }
-        println("${shown(ux ::)} ${shown((twice(ux) over *) ::)}")
+        println("${shown(ux ::)} ${shown((twice(ux) over *))}")
         // An effectful overload per arm, as a statement.
         u.note() over *
         // A linear operand, consumed once by whichever overload runs.

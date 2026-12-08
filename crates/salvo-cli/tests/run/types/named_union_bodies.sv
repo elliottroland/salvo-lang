@@ -37,7 +37,7 @@ fn main() [use] {
     println("${area(a)} ${b.area()} ${area@Shape(a)}")
     println("${a} ${b}")
     println("${cmp@Shape(a, b)} ${a < b}")
-    let small: Shape = min_of<Shape>(Circle { r: 1 } ::, Square { side: 9 } ::)
+    let small: Shape = min_of<Shape>(Circle { r: 1 }, Square { side: 9 })
     println(to_str@Shape(small))
     let f = area@Shape
     println("${f(b)}")

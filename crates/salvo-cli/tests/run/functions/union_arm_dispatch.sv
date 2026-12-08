@@ -35,10 +35,10 @@ fn both(u: Json | Str) -> Str {
 
 fn main() [use] {
     use StdConsole()
-    println(both(Num { n: 1 } ::))
-    println(both(Txt { t: "t" } ::))
-    println(both(Nul { } ::))
-    println(both("s" ::))
+    println(both(Num { n: 1 }))
+    println(both(Txt { t: "t" }))
+    println(both(Nul { }))
+    println(both("s"))
 }
 
 type JsonOrStr = Json | Str
@@ -79,10 +79,10 @@ fn both(u: Json | Str) -> Str {
 
 fn main() [use] {
     use StdConsole()
-    println(both(Num { n: 1 } ::))
-    println(both(Txt { t: "t" } ::))
-    println(both(Nul { } ::))
-    println(both("s" ::))
+    println(both(Num { n: 1 }))
+    println(both(Txt { t: "t" }))
+    println(both(Nul { }))
+    println(both("s"))
 }
 
 type JsonOrStr = Json | Str

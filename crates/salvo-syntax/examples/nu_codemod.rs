@@ -14,6 +14,8 @@
 //! nu_codemod extract --out D [--areas a,b] [--only substring]
 //! nu_codemod lift    --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
 //! nu_codemod verify  --kind lift --before D --after D2 [--areas a,b]
+//! nu_codemod unlift  --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
+//! nu_codemod verify  --kind unlift --before D --after D2 [--areas a,b]
 //! ```
 //!
 //! `--analyze PATH` (the edit commands) also runs `PATH analyze` on each check, run, emit and examples program before and after its
@@ -3341,6 +3343,15 @@ fn run() -> Res<()> {
             emit(&report, &opts.report)
         }
         "lift" => run_lift(&args),
+        "unlift" => run_unlift(&args),
+        "verify" if args.flags.get("kind").is_some_and(|k| k == "unlift") => {
+            let opts = opts_of(&args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
+            let before = PathBuf::from(args.flags.get("before").ok_or("verify needs --before")?);
+            let after = PathBuf::from(args.flags.get("after").ok_or("verify needs --after")?);
+            let (report, ok) = run_verify_unlift(&before, &after, &opts.areas)?;
+            print!("{report}");
+            if ok { Ok(()) } else { Err("verify failed".into()) }
+        }
         "verify" if args.flags.get("kind").is_some_and(|k| k == "lift") => {
             let opts = opts_of(&args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
             let before = PathBuf::from(args.flags.get("before").ok_or("verify needs --before")?);
@@ -3409,7 +3420,8 @@ fn main() {
 
 
 // ===================================================================================
-// lift: `::` at the call arguments the call-lift rule refuses (N6a1b)
+// lift: `::` at the call arguments the call-lift rule refused (N6a1b). The rule and its
+// `union-lift:explicit` are gone since N14d, so `lift` finds nothing; kept for `verify`'s record.
 // ===================================================================================
 
 /// One `union-lift:explicit` diagnostic of `salvo analyze --format json -v`.
@@ -3800,6 +3812,257 @@ fn run_verify_lift(before: &Path, after: &Path, areas: &[Area]) -> Res<(String, 
         }
     }
     let mut report = format!("verify lift: {n} changed containers compared, {} failures\n", bad.len());
+    for b in &bad {
+        let _ = writeln!(report, "FAIL {b}");
+    }
+    Ok((report, bad.is_empty()))
+}
+
+
+// ===================================================================================
+// unlift: remove the bare `::` the checker reports as `union-lift:needless` (N14d)
+// ===================================================================================
+
+const NEEDLESS: &str = "union-lift:needless";
+
+/// The deletions (byte ranges of `text`) that remove the `::` of each needless re-typing, with
+/// the parentheses an operand sweep put around a simple operand.
+fn unlift_deletions(text: &str, diags: &[&JsonDiag]) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for d in diags {
+        if d.end > text.len() || d.start >= d.end || !text[d.start..d.end].ends_with("::") {
+            continue;
+        }
+        let head = text[d.start..d.end - 2].trim_end_matches([' ', '\t']);
+        let colons = d.start + head.len();
+        let simple = !head.is_empty() && head.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.') || (head.len() >= 2 && head.starts_with('"') && head.ends_with('"') && !head[1..head.len() - 1].contains(['"', '\\']));
+        let before = text[..d.start].as_bytes();
+        let after = text[d.end..].as_bytes();
+        let paren = simple
+            && before.last() == Some(&b'(')
+            && after.first() == Some(&b')')
+            && before.len() >= 2
+            && matches!(before[before.len() - 2], b' ' | b'\t' | b'(' | b',' | b'[' | b'\n')
+            && after.get(1).is_none_or(|c| matches!(c, b' ' | b'\t' | b',' | b')' | b']' | b'\n' | b'\r' | b'}'));
+        if paren {
+            out.push((d.start - 1, d.start));
+            out.push((colons, d.end + 1));
+        } else {
+            out.push((colons, d.end));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn needless_diags(ds: &[JsonDiag]) -> Vec<&JsonDiag> {
+    let mut v: Vec<&JsonDiag> = ds.iter().filter(|d| d.id == NEEDLESS).collect();
+    v.sort_by(|a, b| (&a.file, a.start, a.end).cmp(&(&b.file, b.start, b.end)));
+    v.dedup_by(|a, b| a.file == b.file && a.start == b.start && a.end == b.end);
+    v
+}
+
+fn ids_without_needless(ds: &[JsonDiag]) -> Vec<String> {
+    let mut v: Vec<String> = ds.iter().filter(|d| d.id != NEEDLESS).map(|d| d.id.clone()).collect();
+    v.sort();
+    v
+}
+
+fn unlift_project(salvo: &Path, dir: &Path, dry: bool, report: &mut String) -> Res<usize> {
+    let ds = analyze_json(salvo, dir, false)?;
+    let needless = needless_diags(&ds);
+    if needless.is_empty() {
+        return Ok(0);
+    }
+    let baseline = ids_without_needless(&ds);
+    let callees_before = callees(salvo, dir)?;
+    let mut by_file: BTreeMap<String, Vec<&JsonDiag>> = BTreeMap::new();
+    for d in &needless {
+        by_file.entry(d.file.clone()).or_default().push(d);
+    }
+    let mut total = 0;
+    let mut written: Vec<(PathBuf, String)> = Vec::new();
+    for (file, ds) in by_file {
+        let candidates = [PathBuf::from(&file), dir.join(&file), dir.join("src").join(&file), dir.join("salvo").join(&file)];
+        let Some(path) = candidates.iter().find(|p| p.is_absolute() == PathBuf::from(&file).is_absolute() && p.is_file()) else {
+            return Err(format!("{}: cannot find `{file}`", dir.display()));
+        };
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let edits: Vec<Edit> = unlift_deletions(&text, &ds).into_iter().map(|(s, e)| Edit { start: s, end: e, text: String::new() }).collect();
+        let _ = writeln!(report, "project\t{}\t{file}\t{} sites", dir.display(), ds.len());
+        total += ds.len();
+        written.push((path.clone(), apply_edits(&text, edits)?));
+        if dry {
+            continue;
+        }
+    }
+    if dry {
+        return Ok(total);
+    }
+    let originals: Vec<(PathBuf, String)> = written.iter().map(|(p, _)| Ok((p.clone(), std::fs::read_to_string(p).map_err(|e| e.to_string())?))).collect::<Res<_>>()?;
+    for (p, t) in &written {
+        std::fs::write(p, t).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    let after = analyze_json(salvo, dir, false)?;
+    let ok = needless_diags(&after).is_empty() && ids_without_needless(&after) == baseline && callees(salvo, dir)? == callees_before;
+    if !ok {
+        for (p, t) in &originals {
+            let _ = std::fs::write(p, t);
+        }
+        return Err(format!("{}: the project differs after the edit (needless left, other diagnostics or resolved calls changed); restored", dir.display()));
+    }
+    Ok(total)
+}
+
+type Deletions = Vec<(usize, Vec<(usize, usize)>)>;
+
+fn unlift_program(p: &Program, salvo: &Path, scratch: &Path, n: usize) -> Res<Option<(Deletions, usize)>> {
+    let dir = scratch.join(format!("unlift{n}"));
+    let write = |texts: &[String]| -> Res<()> {
+        let _ = std::fs::remove_dir_all(&dir);
+        for (f, text) in p.files.iter().zip(texts) {
+            if f.name.contains("..") {
+                return Err(format!("{}: not a file name", f.name));
+            }
+            let path = dir.join(&f.name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+    let texts: Vec<String> = p.files.iter().map(|f| f.text.clone()).collect();
+    write(&texts)?;
+    let first = analyze_json(salvo, &dir, true)?;
+    let needless = needless_diags(&first);
+    if needless.is_empty() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Ok(None);
+    }
+    let baseline = ids_without_needless(&first);
+    let callees_before = callees(salvo, &dir)?;
+    let mut new_texts = texts.clone();
+    let mut dels: Deletions = Vec::new();
+    let mut total = 0;
+    for (i, f) in p.files.iter().enumerate() {
+        let mine: Vec<&JsonDiag> = needless.iter().copied().filter(|d| d.file == f.name).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let d = unlift_deletions(&texts[i], &mine);
+        total += mine.len();
+        let edits: Vec<Edit> = d.iter().map(|&(s, e)| Edit { start: s, end: e, text: String::new() }).collect();
+        new_texts[i] = apply_edits(&texts[i], edits)?;
+        dels.push((i, d));
+    }
+    if dels.is_empty() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("{}: a needless diagnostic names no file of the program", p.label));
+    }
+    write(&new_texts)?;
+    let after = analyze_json(salvo, &dir, true)?;
+    let callees_after = callees(salvo, &dir)?;
+    let _ = std::fs::remove_dir_all(&dir);
+    if callees_after != callees_before {
+        return Err(format!("{}: the calls the checker resolved differ after the edit", p.label));
+    }
+    if !needless_diags(&after).is_empty() {
+        return Err(format!("{}: needless `::` remain after the edit", p.label));
+    }
+    if ids_without_needless(&after) != baseline {
+        return Err(format!("{}: `salvo analyze` reports other diagnostics after the edit ({:?} before, {:?} after)", p.label, baseline, ids_without_needless(&after)));
+    }
+    Ok(Some((dels, total)))
+}
+
+fn run_unlift(args: &Args) -> Res<()> {
+    let opts = opts_of(args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
+    let salvo = std::fs::canonicalize(args.flags.get("salvo").ok_or("unlift needs --salvo PATH")?).map_err(|e| e.to_string())?;
+    let scratch = args.flags.get("scratch").map(PathBuf::from).unwrap_or_else(|| opts.root.join("tmp/nu-unlift"));
+    std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
+    let scratch = std::fs::canonicalize(&scratch).map_err(|e| e.to_string())?;
+    let mut report = String::from("== unlift: the `::` that converts nothing ==\n");
+    let mut total = 0;
+    if let Some(list) = args.flags.get("projects") {
+        for d in list.split(',').filter(|s| !s.is_empty()) {
+            total += unlift_project(&salvo, &opts.root.join(d), opts.dry, &mut report)?;
+        }
+    }
+    let containers = discover(&opts.root, &opts.areas)?;
+    let programs = build_programs(&containers);
+    let results: std::sync::Mutex<Vec<(usize, Res<Option<(Deletions, usize)>>)>> = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(p) = programs.get(i) else { break };
+                if !p.files.iter().any(|f| f.sv && f.text.contains("::")) || p.pair {
+                    continue;
+                }
+                let r = unlift_program(p, &salvo, &scratch, i);
+                if !matches!(r, Ok(None)) {
+                    results.lock().unwrap().push((i, r));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r.0);
+    let mut edits: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+    let mut refused: Vec<String> = Vec::new();
+    let mut touched = 0;
+    for (i, r) in results {
+        let p = &programs[i];
+        match r {
+            Ok(Some((dels, n))) => {
+                touched += 1;
+                total += n;
+                let _ = writeln!(report, "program\t{}\t{}\t{n} sites", p.area.name(), p.label);
+                for (fi, list) in dels {
+                    let f = &p.files[fi];
+                    for (s, e) in list {
+                        let ed = f.edit(s, e, "", &containers[f.container].text).ok_or_else(|| format!("{}: a deletion crosses an escape", p.label))?;
+                        edits.entry(f.container).or_default().push(ed);
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(why) => refused.push(why),
+        }
+    }
+    let _ = writeln!(report, "programs changed: {touched}; sites: {total}; refused: {}", refused.len());
+    for r in &refused {
+        let _ = writeln!(report, "refused {r}");
+    }
+    if !opts.dry {
+        let mut changed: BTreeMap<usize, String> = BTreeMap::new();
+        for (ci, es) in edits {
+            changed.insert(ci, apply_edits(&containers[ci].text, es)?);
+        }
+        write_changed(&containers, &changed, &opts)?;
+    }
+    emit(&report, &opts.report)
+}
+
+fn run_verify_unlift(before: &Path, after: &Path, areas: &[Area]) -> Res<(String, bool)> {
+    let cb = discover(before, areas)?;
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for c in &cb {
+        let Ok(new) = std::fs::read_to_string(after.join(&c.rel)) else { continue };
+        if new == c.text {
+            continue;
+        }
+        n += 1;
+        if let Err(e) = insertions(&new, &c.text) {
+            bad.push(format!("{}: {e}", c.rel.display()));
+        }
+    }
+    let mut report = format!("verify unlift: {n} changed containers compared, {} failures\n", bad.len());
     for b in &bad {
         let _ = writeln!(report, "FAIL {b}");
     }

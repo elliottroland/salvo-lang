@@ -463,12 +463,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   are refused (`no matching overload`, `qual-retype:no-conversion`: the literal is typed `Str`). N11a made them unnecessary: a bare
   `conv("y")` is accepted, since a literal is its own subset and no lift. Whether `::` on a literal should also pick the literal arm
   is a language call (the user's); the recommendation is to leave it refused.
-- **A lift into an inferred type variable** (left by N6a1b): `h3(a, (p) -> if c { p } else { copy(p) })` over `fn h3<T>(x: T in ?s, f: …)`
-  infers `T` as the join `Player in squad | Player` from the lambda, and `a` then lifts into that union at the call (`union-lift:explicit`,
-  spelled `a ::` in `check/places/owned_answers.sv`). An inferred `T` is perhaps no lift target; the user's call.
-- **An implicit fill whose candidate would lift is no fit** (`fn_value_fits`), so the ambiguity and tie tests in
-  `check/implicits/implicits.sv` (`tie`, `g`) use subsets of one declared union (`P | Q | R` and `P | Q | S` at `P | Q`) rather than
-  `Int | Bool` at `Int`. No leftover; recorded because the old spelling now says `implicit-resolve:no-fit`.
 - **A kept union parameter assigned to an owned local** (`fn same(x: Any3) -> Int { let w: Any3 = A { n: 0 }; w = x; return 1 }`) emits
   `w = x.clone()` of the borrowed `Union3<&A, &B, &C>` on Rust: rustc refuses (E0308), Kotlin runs. Predates N6a1 (the same for one
   type); a subset widening into it is the same shape. Loud. Owner N13a1 (kept unions on Rust).
@@ -477,14 +471,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
-- **A base and its open literal union overload ambiguously** (DECISION, the user's): with `fn f(s: Str)` and `fn f(c: Code)` for
-  `type Code = "A" | Other Str`, both `f(s)` (a `Str`) and `f(c)` (a `Code`) are `fn-overload-ambiguous:call`: a `Str` fits `Code`
-  (classified) and a `Code` fits `Str` (widened), and the ranking orders a literal union against its base in neither direction (a
-  closed `"A" | "B"` against `Str` was already unranked for a `Code` argument). Options: (a) leave it ambiguous (loud, today);
-  (b) an argument's own type wins (`f(Str)` for a `Str`, `f(Code)` for a `Code`), a rule about exact matches that ranking does not
-  have; (c) rank the literal union above its base (`f(Code)` for both, which classifies a `Str` the caller may not have meant to).
-  Recommendation (b) for the `Code` argument at least, which no conversion reaches. Pinned in `check/named_unions/other.sv`
-  (`a_base_and_its_open_union_overload_ambiguously`).
 - **A named union in a Rust host position** is refused, `rs-platform-factory:named-like-type` (its factories would be named like the
   type), for any named union of several runtime arms (`type Shape = Circle | Square`, and `"a" | Other Str | Valid Str`); a literal
   union of one runtime arm crosses as its base. The open-arm-beside-a-tag program of `run/platform/boundary.sv` is Kotlin-only
@@ -595,9 +581,7 @@ is left:
   and `is Some` work. A three-level check after an inner one (`x is Int` on an `Int???` once `is Some Some None` was tested) is
   `is-union:no-arm-matches`.
 - **`None?` (an `Option<None>`)**: `x is Some` and `x is Some None` on one are `is-union:no-arm-matches`; `x is None` works.
-- **`Some None` into an `Int???`** counts as `Some (Some None)`: `Some None` is a full `None?` (two levels), lifted one more level, as
-  a payload lifts into `Some` (`Int?` into `Int??`). Consistent with the lifting rule; whether a user expects it is a question for the
-  user if it comes up.
+- **`Some None` as an operand** (left by N14d): an operator's operands are typed with no expected type, so `t == Some None` for a `t: Int???` reads `Some None` as a `None?` and is refused (`type-widen:explicit`, `None?` widened to `Int???`). Loud; `let s: Int??? = Some None` then `t == s` works. Typing an operand against the other operand's type would give it its level.
 - **Fn values over nested optionals do not check**: passing `fn lift(x: Int?) -> Int??` where `(x: Int?) -> Int??` is expected is
   `expected (Int?) -> Int??, found (Int?) -> Int??`, and a generic `fn twice<T>(f: (x: T) -> T?, x: T)` at `T = Int?` is
   `call-resolve:no-overload`. Loud; the Kotlin spelling of such a fn value is untested.

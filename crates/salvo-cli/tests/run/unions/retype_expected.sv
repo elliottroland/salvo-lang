@@ -24,14 +24,14 @@ fn show(x: Good Int | Bad Str | Timeout) -> Str {
 }
 
 fn wider(n: Int) -> Good Int | Bad Str | Timeout {
-    return read(n) ::
+    return read(n)
 }
 
 fn main() [use] -> None {
     use StdConsole
-    println(show(read(1) ::))
-    println(show(read(-2) ::))
-    let w: Good Int | Bad Str | Timeout = read(3) ::
+    println(show(read(1)))
+    println(show(read(-2)))
+    let w: Good Int | Bad Str | Timeout = read(3)
     println(show(w))
     let v = read(-4) :: Good Int | Bad Str | Timeout
     println(show(v))
@@ -58,8 +58,8 @@ fn abc() -> A | B | C { return C {} }
 
 fn main() [use] -> None {
     use StdConsole
-    println(f(ab() ::))
-    println(f(abc() ::))
+    println(f(ab()))
+    println(f(abc()))
 }
 
 type AnyABC = A | B | C

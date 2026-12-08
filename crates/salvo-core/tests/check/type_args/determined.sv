@@ -141,9 +141,9 @@ type WAB = WA | WB
 fn one<T>(first: T) [] -> List<T> => !first { return List<T>(first) }
 
 fn widened_to_the_written_type() -> None {
-    let _mixed = List<WAB>(WA { x: 1 } ::, WB {} ::, WA { x: 2 } ::)
+    let _mixed = List<WAB>(WA { x: 1 }, WB {}, WA { x: 2 })
     let _opt = List<Int?>(1, None)
-    let _one = one<WAB>(WB {} ::)
+    let _one = one<WAB>(WB {})
     //~ error[call-resolve:no-overload]
     let _wrong = List<WA>(WA { x: 1 }, WB {})
 }

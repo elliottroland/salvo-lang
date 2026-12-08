@@ -30,10 +30,10 @@ fn read(b: Bool) -> A | B {
 fn main() [use] -> None {
     use StdConsole
     let u = read(true)
-    println("${wide(u ::)} ${maybe(read(false) ::)} ${maybe(None)}")
+    println("${wide(u ::)} ${maybe(read(false))} ${maybe(None)}")
     let w: A | B | C = C {}
     println(wide(w))
-    w = read(false) ::
+    w = read(false)
     println(wide(w ::))
 }
 

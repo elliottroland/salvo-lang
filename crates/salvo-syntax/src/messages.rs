@@ -6528,13 +6528,12 @@ messages! {
         }
     );
 
-    // [union-lift]
-    /// A value that is no union passed where a union (other than `Option`) is
-    /// expected, with nothing at the call saying so.
-    union_lift_explicit = "union-lift:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
-        "a `{from}` would be lifted into `{to}` here, and a call takes a union only from a value \
-         that already has its type (or a subset of it) or that says so with `::` \
-         (`f(x ::)`, `x :: {to}` where nothing is expected, an operand)"
+    // [union-lift-needless]
+    /// A bare `::` that converts nothing the program would not do by itself.
+    union_lift_needless = "union-lift:needless" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "this `::` converts nothing: a `{from}` is taken as `{to}` here without it (a wrap into an \
+         arm and a widening are implicit; `::` is for re-wrapping the arms of one declared union \
+         as another's)"
     );
 
     // [union-join]

@@ -154,7 +154,7 @@ fn size(c: Count) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println("${size(3 ::)}")
+    println("${size(3)}")
     println("${size(Gone)}")
 }
 //= stdout

@@ -89,8 +89,8 @@ fn main() [use] {
     println(listed("l"))
     println(listed(None))
     println(listed(Nul { }))
-    println(whole(Nul { } ::))
-    println(kept(Num { n: 2 } ::))
+    println(whole(Nul { }))
+    println(kept(Num { n: 2 }))
 }
 
 type JsonOrStr = Json | Str

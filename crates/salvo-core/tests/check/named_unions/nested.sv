@@ -110,7 +110,7 @@ fn passes(k: Key, p: Plain) [] -> Int => k, !p {
 
 fn joined(j: Json, s: Str) [] -> Int => j, s {
     // A `Json` is the `Json` arm of `Key`.
-    return key(j) + key(s ::)
+    return key(j) + key(s)
 }
 
 //--- an_optional_of_it_is_an_option_of_it

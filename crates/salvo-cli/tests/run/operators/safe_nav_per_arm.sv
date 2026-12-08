@@ -97,7 +97,7 @@ fn shown(v: AnyIntStrBool?) [] -> Str {
 fn main() [use] {
     use StdConsole()
     for n in range(0, 3) {
-        println("${shown(pick(n)?.f() ::)} ${shown(pick(n)?.x_of() ::)} ${shown(pick(n)?.f()?.g() ::)}")
+        println("${shown(pick(n)?.f())} ${shown(pick(n)?.x_of())} ${shown(pick(n)?.f()?.g())}")
         println(pick(n)?.take() ?: "nothing")
         println(pick(n)?.h(pick(2 - n)?.f()) ?: "no h")
     }

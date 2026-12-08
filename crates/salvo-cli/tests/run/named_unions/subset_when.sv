@@ -64,15 +64,15 @@ fn guarded(n: Number) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(describe(3 ::))
-    println(describe(4L ::))
-    println(describe(2.5 ::))
-    println(by_arm(3 ::))
-    println(by_arm(4L ::))
-    println(by_arm(2.5 ::))
-    println(guarded(3 ::))
-    println(guarded(4L ::))
-    println(guarded(2.5 ::))
+    println(describe(3))
+    println(describe(4L))
+    println(describe(2.5))
+    println(by_arm(3))
+    println(by_arm(4L))
+    println(by_arm(2.5))
+    println(guarded(3))
+    println(guarded(4L))
+    println(guarded(2.5))
 }
 //= stdout
 //= int 3
@@ -135,9 +135,9 @@ fn describe(s: Shape) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(describe(Circle { r: 2 } ::))
-    println(describe(Square { side: 3 } ::))
-    println(describe(Tri { base: 4 } ::))
+    println(describe(Circle { r: 2 }))
+    println(describe(Square { side: 3 }))
+    println(describe(Tri { base: 4 }))
 }
 //= stdout
 //= 12

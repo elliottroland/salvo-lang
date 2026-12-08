@@ -57,15 +57,15 @@ fn after_a_for_else(x: Int | Str, xs: List<Int>) [Console] -> None => xs {
 
 fn main() [use] -> None {
     use StdConsole()
-    after_an_if("s" ::, false)
-    after_an_if(1 ::, true)
-    after_an_if("s" ::, true)
-    after_a_while("s" ::, 0)
-    after_a_while(2 ::, 3)
-    after_a_while("s" ::, 3)
-    after_a_for_else("s" ::, List(1))
-    after_a_for_else(3 ::, List<Int>())
-    after_a_for_else("s" ::, List<Int>())
+    after_an_if("s", false)
+    after_an_if(1, true)
+    after_an_if("s", true)
+    after_a_while("s", 0)
+    after_a_while(2, 3)
+    after_a_while("s", 3)
+    after_a_for_else("s", List(1))
+    after_a_for_else(3, List<Int>())
+    after_a_for_else("s", List<Int>())
 }
 
 type IntOrStr = Int | Str
@@ -124,13 +124,13 @@ fn chain(x: Int | Str | Bool) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    pick(true ::, true)
-    pick(1 ::, false)
-    pick("s" ::, true)
-    pick("s" ::, false)
-    chain("x" ::)
-    chain(false ::)
-    chain(3 ::)
+    pick(true, true)
+    pick(1, false)
+    pick("s", true)
+    pick("s", false)
+    chain("x")
+    chain(false)
+    chain(3)
 }
 
 type AnyIntStrBool = Int | Str | Bool
@@ -164,8 +164,8 @@ fn walk(x: Int | Str, n: Int) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    walk("a" ::, 3)
-    walk(7 ::, 2)
+    walk("a", 3)
+    walk(7, 2)
 }
 
 type IntOrStr = Int | Str
@@ -201,8 +201,8 @@ fn after_a_try(x: Int | Str) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    after_a_try(1 ::)
-    after_a_try("s" ::)
+    after_a_try(1)
+    after_a_try("s")
 }
 
 type IntOrStr = Int | Str
@@ -242,8 +242,8 @@ fn call(x: Int | Str, n: Int, g: (n: Int) [Throw<Str>] -> Int) [Console] -> None
 
 fn main() [use] -> None {
     use StdConsole()
-    call(1 ::, 2, checked)
-    call(1 ::, 0, checked)
+    call(1, 2, checked)
+    call(1, 0, checked)
 }
 
 type IntOrStr = Int | Str

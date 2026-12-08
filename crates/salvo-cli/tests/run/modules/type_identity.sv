@@ -142,8 +142,8 @@ fn main() [use, spawn] {
     let b: BToken = make_b()
     println(b.name)
     println(show_b(b))
-    println(describe(BToken { name: "two", f: (x) -> x } ::))
-    println(describe(Circle { r: 3 } ::))
+    println(describe(BToken { name: "two", f: (x) -> x }))
+    println(describe(Circle { r: 3 }))
     let c = spawn Counting() on pool(1)
     c.bump(Token { label: "x" })
     c.bump(copy(mine))
@@ -264,8 +264,8 @@ fn main() [use] {
     use StdConsole()
     let one: StorageClass = StorageClass.Glacier {}
     println(describe(one))
-    println(describe(StorageClass.Standard {} ::))
-    println(describe(StorageClass.Unknown { value: "DEEP" } ::))
+    println(describe(StorageClass.Standard {}))
+    println(describe(StorageClass.Unknown { value: "DEEP" }))
 }
 //= stdout
 //= glacier

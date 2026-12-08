@@ -529,7 +529,9 @@ Conventions:
     arm of the target where it is no arm of that union (`union-nominal:nested-rewrap`).
   * **Where**: implicit at a return, an annotated `let`, a struct field (a literal's, an
     assigned one) and a default, as Phase 1 made it; written `::` at a call argument
-    (without it the call does not fit: two named unions are two types, [union-nominal]).
+    where the arms of one declared union are mapped onto another's (without it the call does
+    not fit: two named unions are two types, [union-nominal]); a free union's row widening
+    is implicit at a call too [union-lift].
     Within one ceiling no rebuild is made: a subset widens in place [union-widen], and a
     redundant `::` is a no-op.
   * **By value only**, written or implicit alike: a rebuild consumes its source (the
@@ -566,8 +568,7 @@ Conventions:
   at the selected pairing (`explicit_conversion`), never a resolution
   refusal, so it never turns a call into a dispatch.
   * **Implicit**: lifting a value that is no union into an `Option` (`Int`
-    into `Int?`; into any other union a call asks for the union's type or `::`,
-    [union-lift]), a subset passed to a wider subset of its own ceiling [union-widen],
+    into `Int?`, or into any other union [union-lift]), a subset passed to a wider subset of its own ceiling [union-widen],
     a union passed to a union of its own arms (any order), a qualified group that is one arm of the target,
     and every target written for the value: an annotated
     `let`, a return, a field (typed-field assignment included), a default,
@@ -1222,9 +1223,8 @@ Conventions:
 * [union-lift-one-arm] **A tag works as an alias that wraps the value in its arm** (the
   plan's N6a2, user): a value that fits the payload of a one-arm subset is a value of it
   (`let s: Text.Plain = "something"`), at an annotated `let`, a return, a field, an
-  assignment and a call argument. A parameter naming exactly one arm picks no union silently,
-  so the call-lift rule [union-lift] does not apply to it (`show("x")` for `fn show(t:
-  Text.Plain)`). The payload is the run-time value [union-unwrap]:
+  assignment and a call argument (`show("x")` for `fn show(t: Text.Plain)`; a wrap is
+  implicit everywhere [union-lift]). The payload is the run-time value [union-unwrap]:
   no rebuild is made, and inside a type argument, a tuple or a function type the two stay
   apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
   `NonEmpty Str`); two arms are no lift (write the tag).
@@ -1235,16 +1235,16 @@ Conventions:
   subset is its payload at run time [union-unwrap], so it is wrapped as a lift is and keeps
   that path) (a set is
   positioned in its ceiling, [union-ceiling]), so it needs nothing written and no
-  conversion is made (`widens_within_ceiling`, read by `union_widening`). `::` there
-  is a legal no-op (U13), never a warning. A value of an `Option`'s payload is lifted into
+  conversion is made (`widens_within_ceiling`, read by `union_widening`). A `::` there
+  converts nothing: `union-lift:needless` [union-lift-needless] (except on a place, which it copies). A value of an `Option`'s payload is lifted into
   its `Some` [option-arms] (`Json` into `Json?`, implicitly at a call too). **What is not
   widened by itself:** a union into another union's arms (a rebuild, `::`), arms merged, and a
   **place**: a union of `Mut` or borrowed arms, or any value under `Mut`, is invariant
   (a write through the wider type could put an arm the original cannot hold), so it
   stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
   parameters (`List<Int | Long>` into `List<Number>`) is [union-variance].
-* [union-lift] **A value lifts into the most specific arm that takes it, and a call
-  says where it lifts** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
+* [union-lift] **A value lifts into the most specific arm that takes it, and only a
+  re-wrap is written** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
   where the position names its type (an annotated `let`, a returned value, a field, a
   default) a value that is no union enters the union's most specific accepting arm
   [union-arm-entry], several equally specific arms or none being the errors of that
@@ -1255,25 +1255,51 @@ Conventions:
   `type-union:ambiguous-arm`, and the tag is written. A tagged value, a union or a set is
   no bare value, and a union listing a literal keeps its open arm behind the tag
   [type-literal]. Checker: `tagged_payload_arms`, `lifts_into_tagged_arm`.
-  **At a call, a function or an operator alike, an argument that is no union passed
-  where a union other than `Option` is expected is `union-lift:explicit`** unless the
-  argument is a tagged value or already a value of that union (or of a subset of it),
-  another argument passed to the same union is (it is the indication that this union
-  is meant: `(1 :: IntOrStr) == "x"`, `both(u, 3)`), or it is a bare `::` (`f(3 ::)`,
-  `3 :: IntOrStr`). Lifting into an `Option` stays implicit everywhere (`g(3)` for
-  `x: Int?`). A handler's construction, a send's payload and a call through a fn value
-  are calls. "An `Option`" is std's `Option` [option-arms] (`Int?`, `(A | B)?`, `A | B |
-  None`), which every type with a `None` arm is. A witness argument
-  must be passed to the same parameter type and be a union value fitting it, or a bare `::`
-  (which converts to that parameter); the witness only lifts the error, never chooses an arm.
-  An implicit fill resolves the same way, so a function whose parameter would
-  lift the value its position hands it (`(IntOrStr, IntOrStr) -> Bool` at `(Int, Int) ->
-  Bool`) is no fit (`fn_value_fits`). Checker: `check_call_lifts`, `lifts_into_union`.
-  A call a std template's stamp makes (a `by auto` body) is not held to the rule: no one wrote
-  it, and there is no place to write `::`. Every program of the repository (std, `modules/`,
-  the check, run, emit and corpus data, the docs fences) writes its `::` (N6a1b); a literal arm
-  of a literal union (`"y"` for `"x" | "y" | Fst Int`) cannot be written with `::` yet (`Str`
-  has no conversion to it): bind it first (`let y: Lit1 = "y"`).
+  **Everything but a re-wrap is implicit, at a call, a function or an operator alike**
+  (user decision 2026-12, NAMED_UNIONS.md 2, thirtieth batch, replacing the fifteenth batch's
+  call rule): wrapping a value into an arm of the union a parameter takes (`f(3)` for `fn f(u:
+  IntOrStr)`, into `Int?`, into a one-arm subset), widening a subset within its ceiling
+  [union-widen], widening a free union (a Rust rebuild is a backend detail), a union inferred
+  for a type variable, classifying a `Str` into a union of literals [literal-other], and
+  converting a payload inside the type arguments of one declaration (`Result<Int, E>` into
+  `Result<Number, E>`) need nothing written. **`::` is required exactly when the arms of one
+  declared union are mapped onto the arms of a different declared union** (a re-wrap:
+  `Integral = Int | Long` passed where `Number` is wanted is `i ::`, `call-resolve:no-overload`
+  without it), when arms merge (`type-widen:explicit`), and to re-lend a place. An element
+  conversion of a container (`List<Int>` into `List<Number>`, O(n)) is outside the rule and
+  not implicit. Ambiguity stays loud: an `Int` where both `f(Number)` and `f(Integral)` exist
+  is `fn-overload-ambiguous:call` unless ranking orders them [fn-overload-exact]. An operator
+  is its call: `1 == "x"` wraps both operands into the union of an `eq` that takes it
+  (`eq(IntOrStr, IntOrStr)`), and is `no eq` where no such `eq` is in scope. A handler's
+  construction, a send's payload and a call through a fn value are calls. An implicit fill
+  takes a function over the union, which wraps the value its position hands it. Checker:
+  `tagged_payload_arms`, `lifts_into_tagged_arm`, `union_widening`.
+* [union-lift-needless] **A bare `::` that converts nothing is the warning
+  `union-lift:needless`** (user decision 2026-12, thirtieth batch): the value is already taken
+  as the expected type (a wrap into an arm, a widening of a subset or a free union, an `Option`
+  wrap), so `x ::` is `x`. A `::` on a place whose type is not copied for free is not reported:
+  there it copies where the bare place would move (`return x ::` of a kept parameter, `keep(s ::)`
+  with `s` used after), and neither is one over a `Some` application, whose level the expected
+  type gives [option-level]. The LSP offers the quick
+  fix "Remove the `::`" [lsp-quickfix]. Checker: `warn_needless_retype`,
+  `implicit_union_conversion`. The `unlift` command of the named-unions codemod removed what
+  N6a1b's sweep had written.
+* [fn-overload-exact] **An exact match wins** (user decision 2026-12, thirtieth batch, Q31):
+  a candidate that takes every argument as its own type (no classification, no widening, no
+  wrap) outranks one that converts an argument through a union, so with `type Code = "A" |
+  Other Str`, `f(s: Str)` and `f(c: Code)`, `f(s)` is `f(Str)` and `f(c)` is `f(Code)`. An
+  exact candidate is one whose every parameter is the argument's type (qualifiers aside), so
+  `Any` never is one; a generic candidate and a literal argument are left to the ordinary
+  ranking. Checker: `takes_by_conversion`, in the overload pool before [fn-overload-return].
+  Likewise a candidate that fits only by rebuilding a free union's row (`Outcome<Int, A>` at
+  `Outcome<Int, A | B>`) yields to one that fits without (`Viable::rebuilds_row`), so a call
+  that resolved before the row widening became implicit resolves the same way.
+* [option-level] **`Some x` and `None` take their level from the expected type** (user
+  decision 2026-12, thirtieth batch, Q32): a `None` under `Some` is the `None` of the payload
+  type the expected optional holds, so `let t: Int??? = Some None` is the outer `Some` around
+  the `Int??`'s `None` (`t is Some None`, Rust's `Some(None)`) and `Some (Some None)` is one
+  level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
+
 * [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
   4.5). **A join with an expected union lifts each branch into it first** (user decision,
   N6a1): at a return, an annotated `let`, a field or any position whose expected type is a
@@ -1308,8 +1334,8 @@ Conventions:
     rest; an `Option` arm gives its payload, so `Int?` and `None` join to `Int?` (never
     `Int??`) and `Double?` and `Int?` to `(Double | Int)?`, joined in the payloads' ceiling
     (`join_in_ceiling`: `(Number.Int | Double)?`). A value of the payload (or of a subset
-    the payload holds) is lifted into `Some` implicitly, at a call too ([union-lift]'s
-    exception; `Number` into `Number?` is no widening). `Some x` is `x` lifted (`let x: Int?
+    the payload holds) is lifted into `Some` implicitly, at a call too ([union-lift];
+    `Number` into `Number?` is no widening). `Some x` is `x` lifted (`let x: Int?
     = Some 3`); a `Some` over a value that may be `None` is the nested optional that holds
     it (`Some None` is an `Option<None>`, `Some v` with `v: Int?` an `Int??`).
   - **Narrowing reaches through `Some`:** `x is Int` on a `Number?` is `Number.Int`, the
@@ -1568,8 +1594,9 @@ Conventions:
   when; `union_convert::rebuild` builds it, the payload as `Rebuild::inner`, the IR `Rewrap`'s
   `inner`, which each backend spells one `match` down). `row_widening` makes the pair
   `across_ceilings` and **not** a subtype: the rebuild is implicit at a `return`, an annotated
-  `let` and a field, written `::` at a call argument (`call-resolve:no-overload` without it),
-  by value only. It consumes an owned source and is refused for a borrowed one, a place whose
+  `let` and a field, and at a call argument for a free union's row (implicit, [union-lift]);
+  two declared unions are rebuilt at a call argument with `::` (`call-resolve:no-overload`
+  without it), by value only. It consumes an owned source and is refused for a borrowed one, a place whose
   payloads are not copied for free (`union-convert:borrowed`, `deduce-default:kept-by-default-moved`),
   and behind a container (a list of one instance is no list of the other:
   `qual-retype:container`, `fn-syntax:return-mismatch`) or an optional (`Outcome<Int, A>?` is no
@@ -1628,10 +1655,9 @@ Conventions:
   the base (`Str`, `Int`, ...), each literal is self-tagged by its value, and the
   run-time value is the base value (`literal.rs` keeps the collapse). A bare
   literal fits every union that lists it with no `::`: it is the literal's own
-  subset, not a lift [union-lift], so `check_call_lifts` skips a literal
-  argument its parameter lists; two unions that list the same literal make a bare
+  subset, not a lift [union-lift]; two unions that list the same literal make a bare
   one ambiguous, as before, and `Method."GET"` picks. A literal into a base arm
-  (`"y"` for `Int | Str`) is still a lift. A body may declare functions but not
+  (`"y"` for `Int | Str`) is a lift, implicit like any other. A body may declare functions but not
   `eq`, `hash` or `cmp` (refused by `union-arm-home:foreign-arm`: the arm is the
   base type's). A literal union flattens inside another union; mixed bases make
   one arm per base. A literal union is not a free-union member. A literal subset
@@ -1651,7 +1677,7 @@ Conventions:
   `"A"` arm. `Other s` over a non-literal `s` is `s`, classified where it enters
   a union like any `Str`. A value narrowed to an unlisted literal (`if s is
   "C"`) is no written literal and enters the open arm. A non-literal `Str` enters the union with no `::` and no ceremony
-  (a let, a return, an argument: `check_call_lifts` skips it), and `is Other`
+  (a let, a return, an argument: a lift is implicit [union-lift]), and `is Other`
   is decided by value (one comparison per listed literal). `Other` is the open
   arm only beside literals of its payload's base (`literal::open_arm`); in a
   union with none (`Held Int | Other Int`) it is an ordinary tag. The open
@@ -1659,7 +1685,7 @@ Conventions:
   payload, so a bare `Other x` among several of them is no ambiguity
   (`UnionTable::lookup`). A written set that holds `Other` needs a declared
   union with the tag in scope, as every tag does [union-tag-scope]. Checker:
-  `literal_refusal`, `enters_open_arm`, `tagged_payload_arms`, the open-arm
+  `literal_refusal`, `tagged_payload_arms`, the open-arm
   cases of `is_subtype` and `unify`. Tests: check `named_unions/other.sv`,
   `literals/literals.sv`; run `named_unions/other_tag.sv` (both backends).
 * [union-model] **A named union and a free union are types beside the structural

@@ -134,10 +134,9 @@ fn f(xs: SortedMap<Key.A | B, Str>) [] -> Int {
     return count(xs)
 }
 
-//--- option_until_it_is_a_subset_widens_with_a_conversion
+//--- option_until_it_is_a_subset_widens_implicitly
 fn sum(x: Number?) [] -> Int { return 0 }
 fn f(x: (Int | Long)?) [] -> Int {
-    //~ error[type-widen:explicit]
     return sum(x)
 }
 
@@ -215,7 +214,7 @@ fn f(r: Reply<Int | Long>) [] -> None {
 fn f(xs: List<Int | Long>) [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
     let ys: Mut List<Number> = xs
-    add(ys, 2.5 ::)
+    add(ys, 2.5)
 }
 
 //--- a_mut_container_is_not_rebound_wider
@@ -223,7 +222,7 @@ fn f() [] -> None {
     let xs: Mut List<Int | Long> = Mut List()
     //~ error[var-let-infer:annotation-mismatch]
     let ys: Mut List<Number> = xs
-    add(ys, 2.5 ::)
+    add(ys, 2.5)
 }
 
 //--- a_container_of_one_arm_subsets_is_not_its_payloads

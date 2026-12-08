@@ -1317,7 +1317,7 @@ fn grow(xs: Mut List<Shape>, s: Shape) -> None => xs: Mut, !s {
 fn main() [use] -> None {
     use StdConsole()
     let xs: Mut List<Shape> = Mut List()
-    grow(xs, Circle { r: 2 } ::)
+    grow(xs, Circle { r: 2 })
     println("${size(xs)}")
 }
 "#,

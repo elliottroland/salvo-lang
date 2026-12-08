@@ -125,9 +125,8 @@ fn passes(n: Int) [] -> Result<Int, Str> {
     return Ok(v)
 }
 
-//--- a_wider_row_at_a_call_is_written
-// A `Result` passed where its row is wider is rebuilt only with `::` at the argument; the
-// refusal says so (not `over`).
+//--- a_wider_row_at_a_call_is_rebuilt_by_itself
+// A `Result` passed where its row is wider is rebuilt at the call; a `::` there converts nothing.
 struct Timeout {}
 struct Bad {}
 
@@ -135,8 +134,8 @@ fn wide(r: Result<Int, Bad | Timeout>) [] -> Int { return 1 }
 fn half(n: Int) [] -> Result<Int, Bad> { return Err(Bad {}) }
 
 fn calls() [] -> Int {
-    //~ error[call-resolve:no-overload]
     let a = wide(half(1))
+    //~ warning[union-lift:needless]
     return a + wide(half(1) ::)
 }
 

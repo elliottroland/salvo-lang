@@ -25,7 +25,7 @@ fn pass(r: Outcome<Int, Alpha | Beta | Gamma>) -> Outcome<Int, Alpha | Beta | Ga
 
 fn wide_call(n: Int) -> Outcome<Int, Alpha | Beta | Gamma> {
     let r = narrow(n)
-    return pass(r ::)
+    return pass(r)
 }
 
 fn show(r: Outcome<Int, Alpha | Beta | Gamma>) -> Str => r {

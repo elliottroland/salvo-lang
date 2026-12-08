@@ -117,7 +117,7 @@ fn head_of<T>(xs: List<T>) -> T in xs => xs {
 
 fn main() [use] -> None {
     use StdConsole()
-    let xs = List<A | B>(B { s: "abc" } ::, A { n: 4 } ::)
+    let xs = List<A | B>(B { s: "abc" }, A { n: 4 })
     let v = head_of(xs)
     when v {
         is A { println("A ${v.n}") }

@@ -110,7 +110,7 @@ fn fs_resolve(root: Str, path: Str) [] -> Str? => root, path {
 
 // The refusal, as its own function because every member needs it.
 fn fs_escaped(path: Str) [] -> Checked<FsError> => path {
-    return checked<FsError>(PathEscapes { path: copy(path) } ::)
+    return checked<FsError>(PathEscapes { path: copy(path) })
 }
 
 // Confines the filesystem bound before it to the directory [root]: every

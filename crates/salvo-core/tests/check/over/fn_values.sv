@@ -65,7 +65,7 @@ fn generic<T>(x: T) [] -> Str {
 // An operand of an `over` call, which is no position: checked in each leaf,
 // at the leaf's parameter type.
 fn hand(u: Json, g: (v: Json | Str) -> Str) [] -> Str { return g(u ::) }
-fn hand(u: Str, g: (v: Json | Str) -> Str) [] -> Str { return g(u ::) }
+fn hand(u: Str, g: (v: Json | Str) -> Str) [] -> Str { return g(u) }
 fn operand(u: Json | Str) [] -> Str {
     return hand(u, show over Json | Str) over Json | Str
 }
@@ -128,7 +128,7 @@ fn local(u: Int | Str, h: (x: Int | Str) -> Str) [] -> Str {
 // [fn-overload-rank] A shorthand counts as a lambda before its arity is
 // known: the overload that cannot take a fn value is out.
 fn g(x: Int) [] -> Str { return "int" }
-fn g(f: (v: Int | Str) -> Str) [] -> Str { return f(1 ::) }
+fn g(f: (v: Int | Str) -> Str) [] -> Str { return f(1) }
 
 fn picks() [] -> Str {
     return g(text over Int | Str)

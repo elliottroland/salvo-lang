@@ -288,13 +288,23 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   }
   ```
 
-**At a call, a lift is written.** A value that is no union and is passed where a union (other than an
-optional) is expected needs that union's type already, or a `::`: `f(3 ::)` for `fn f(u: IntOrStr)`,
-where `f(3)` is an error. One argument that already has the union's type is enough for the others at
-the same call, so an operator reads `(1 :: IntOrStr) == "x"`, and `u == 3` for a `u: IntOrStr`. An
-optional is the exception: `g(3)` for `fn g(x: Int?)` lifts as it always did, and a returned value, an
-annotated `let` and a field lift as above. A function an implicit fills (`?eq`) is held to the same
-rule, so one that would lift the value its position hands it does not fit.
+**A lift is implicit; a re-wrap is written.** A value that is no union and is passed where a union is expected
+enters the arm that takes it, at a call as at a `let`, a return or a field: `f(3)` for `fn f(u: IntOrStr)`,
+`g(3)` for `fn g(x: Int?)`, `show("x")` for `fn show(t: Text.Plain)`. A subset widens within its ceiling, a
+free union widens (the Rust backend rebuilds it), a `Str` is classified into a union of literals, and a
+payload converts inside the type arguments of one declaration (`Result<Int, E>` into `Result<Number, E>`),
+all without a mark. An operator is its call, so `1 == "x"` wraps both operands where an `eq` over `IntOrStr`
+is in scope. A function an implicit fills (`?eq`) takes a function over the union in the same way.
+
+What is written is a **re-wrap**: the arms of one declared union mapped onto the arms of a different declared
+union. With `type Integral = Int | Long` and `type Number = Int | Long | Double`, an `Integral` passed where a
+`Number` is wanted is `wide(i ::)`, and `wide(i)` is `call-resolve:no-overload`. A `::` that converts nothing
+the program would not do by itself (`take(3 ::)`) is the warning `union-lift:needless`, and the editor offers to
+remove it. It is kept on a union read from a place, where it copies and the bare place would be moved. A
+conversion that copies every element of a container (`List<Int>` into `List<Number>`) is not implicit.
+With two overloads, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
+and the candidate that takes the argument's own type wins over one that converts it (`f(Str)` for a `Str`,
+`f(Code)` for a `Code`, with `type Code = "A" | Other Str`).
 
 ### Subsets in containers and function types
 
@@ -303,7 +313,7 @@ where it may be written, decided per type parameter and never by a container's n
 
 ```salvo
 fn total(xs: List<Number>) -> Double { /* … */ }
-fn grow(xs: Mut List<Number>) { add(xs, 2.5 ::) }          // adds a Double
+fn grow(xs: Mut List<Number>) { add(xs, 2.5) }          // adds a Double
 
 fn demo(xs: List<Int | Long>, ys: Mut List<Int | Long>) {
     total(xs)      // fine: total only reads
@@ -756,8 +766,8 @@ at a call to a function generic over the row. A row is no type of a value: writi
 `Outcome<Int, ParseError | HttpError>` and `Outcome<Int, ParseError | HttpError | Timeout>` are two types: each
 free union is a type of its own (on Rust it is its own enum of its members), so a value passed from the one to the other
 is **rebuilt**, one match on the arm and one on the error, as Rust's `?` does through `From`. Where it happens is
-the rule for any conversion between two unions: it is implicit at a `return`, an annotated `let` and a field, and
-written `::` at a call argument.
+the rule for a conversion between two instances of one union: implicit at a `return`, an annotated `let`, a field
+and a call argument.
 
 ```salvo
 fn fetch(url: Str) -> Outcome<Str, HttpError | ParseError> { … }
@@ -768,7 +778,7 @@ fn load(url: Str) -> Outcome<Str, HttpError | ParseError | Timeout> {
 }
 
 fn show(url: Str) {
-    report(fetch(url) ::)           // rebuilt where it is written; `report(fetch(url))` is refused
+    report(fetch(url))             // rebuilt at the call too
 }
 ```
 
@@ -858,7 +868,8 @@ as a lift does anywhere. An arm with no home, an arm that lifts into several arm
 its tag whose payload does not convert (`Ok1 Int` into `Ok1 Long`) are errors naming the arm.
 
 The rebuild is implicit where the target type is written for the value (a `let` with a type, a
-return, a field, a default) and written `::` at a call argument (`key(p ::)`). It is **by value
+return, a field, a default) and written `::` at a call argument (`key(p ::)`), since a call is not told which
+declared union the value is meant for. It is **by value
 only**: it consumes the value it rebuilds, so a parameter is given up (`=> !p`) or copied (`copy(p)
 ::`); a union whose payloads are all scalars is copied for free and stays. A field of a value the
 function only borrows, rebuilt, is an error (`copy(b.v) ::` converts a copy), a union of `Mut` or
@@ -876,7 +887,7 @@ The bare form, `::` with nothing after it, converts to the type the position exp
 fn read() -> Good Int | Bad Str { … }
 fn report(r: Good Int | Bad Str | Timeout) -> None { … }
 
-report(read() ::)                       // widens into the parameter's union
+report(read() ::)                       // widens into the parameter's union (implicit: `::` converts nothing)
 return read() ::                        // into the declared return type
 ```
 
@@ -891,18 +902,17 @@ an error rather than a conversion (test with `is NonEmpty`). `place ::= T` is `p
 an assignment of the converted value; the bare `s ::=` converts `s` to its declared
 type, forgetting a narrowing. A list of qualifiers re-typing the place itself writes nothing.
 
-**Widening or narrowing a union into another union is written.** A union handed to a call's parameter, or assigned to a
-local, of a union with other arms **that is not a wider subset of its own ceiling** is an error unless `::` converts it: `report(read())` above, `w =
-read()` for a `w: Good Int | Bad Str | Timeout`, and adding `None` (a `Json` given to a `Json?`) too. A
-handler's construction and a send's payload are call arguments here. The same value is converted
-implicitly where its target type is written for it: a `let` with a type, a declared return, a field, a
-default, an element written (`xs[i] = u`) and a branch's join. A value that is not a union is lifted
-into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`), and a local narrowed by `is`
-passed back to its declared type needs the `::` too (`if u is A | B { wide(u ::) }`), since the value
-the program holds there is the narrower union. Merging arms counts too: a `Result<Int, Int>` given
-to an `Int | Str` merges two arms and adds one. A call through a function value is a call. Not written:
-an `over` handing each part to its function. A union declared with `Mut` arms, or of borrowed ones, is a place, and `::` on a
-subset of it **lends it again** into a wider subset of the same union, with nothing copied (see below).
+**Widening a union is implicit; narrowing and re-wrapping are written.** A union handed to a call's parameter, or
+assigned to a local, of a union with more arms (`report(read())` above, `w = read()` for a `w: Good Int | Bad Str |
+Timeout`, a `Json` given to a `Json?`) is widened by itself, as it is where its target type is written for it (a `let`
+with a type, a declared return, a field, a default, an element written (`xs[i] = u`) and a branch's join); a handler's
+construction, a send's payload and a call through a function value are calls here. A value that is not a union is
+lifted into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`). What `::` is for is a conversion
+that is not a widening: merging arms (a `Result<Int, Int>` given to an `Int | Str` merges two arms and adds one),
+mapping the arms of one declared union onto another's, and lending a place again. A local narrowed by `is` and passed
+back to its declared type is widened by itself (`if u is A | B { wide(u) }`). Not written: an `over` handing each part
+to its function. A union declared with `Mut` arms, or of borrowed ones, is a place, and `::` on a subset of it **lends
+it again** into a wider subset of the same union, with nothing copied (see below).
 
 **A place is lent again, not converted.** A subset of a union declared with `Mut` arms (or of borrowed ones), widened at a
 call, is written `::` like any other, and then `::` re-lends the place into the wider subset: every arm of the

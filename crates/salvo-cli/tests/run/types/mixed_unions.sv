@@ -129,14 +129,14 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let ms = Mut List(get(xs, 0) ?: label(0))
-    add(ms, label(3) ::)
+    add(ms, label(3))
     let u = get(xs, 5) ?: label(3)
     println(contains(ms, u))
     let v = get(xs, 0) ?: label(3)
     println(contains(ms, v))
     println(contains(ms, get(xs, 0) ?: unreachable!() ::))
-    println(contains(ms, label(3) ::))
-    println(contains(ms, label(4) ::))
+    println(contains(ms, label(3)))
+    println(contains(ms, label(4)))
 }
 //= stdout
 //= true
@@ -199,7 +199,7 @@ fn main() [use] {
     add(ms, get(xs, 1) ?: unreachable!() ::)
     let s = second(ms) ?: label(7)
     println("${s}")
-    add(ms, label(4) ::)
+    add(ms, label(4))
     let t = second(ms)
     if t is None { println("none") } else { println("${t}") }
     let one = Mut List(get(xs, 9) ?: label(1))
@@ -235,9 +235,9 @@ fn main() [use] {
     println(same(u, w))
     println(eq(u, w))
     let ms = Mut List(u)
-    add(ms, mk(5) ::)
-    println(contains(ms, mk(5) ::))
-    println(contains(ms, mk(6) ::))
+    add(ms, mk(5))
+    println(contains(ms, mk(5)))
+    println(contains(ms, mk(6)))
 }
 //= stdout
 //= true
