@@ -46,10 +46,23 @@ fn a_recursive_union_is_tabled_as_recursive() {
 /// read in place it would be the whole value.
 #[test]
 fn an_exit_narrowing_to_an_arm_of_the_union_itself_is_refused() {
-    let src = "type Expr = Num Int | Neg Expr | Pos Expr\nexport fn f(e: Expr) -> Int {\n    if e !is Neg {\n        return 0\n    }\n    return 1 + f(e)\n}\n";
+    let src = "type Expr = Num Int | Neg Expr | Pos Expr\nexport fn f(e: Expr) -> Int {\n    if e !is Neg {\n        return 0\n    }\n    return 1 + f(e :: -Neg)\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let errors = salvo_testkit::front::build_ir("kt", &program).err().unwrap_or_default();
     assert!(errors.iter().any(|e| e.contains("holds its own union")), "{errors:?}");
+}
+
+/// [union-recursive] A field narrowed to an arm that holds its own union is
+/// `union-recursive:narrow-place`, read whole and through `:: -Neg` alike; a binding is the way.
+#[test]
+fn a_narrowed_recursive_field_is_refused_and_a_binding_is_not() {
+    let refused = "type Expr = Lit Int | Neg Expr\nstruct Box { e: Expr }\nexport fn f() -> Int {\n    let b = Box { e: Neg(Lit(1)) }\n    if b.e is Neg {\n        let _w = b.e\n        let _c = b.e :: -Neg\n    }\n    return 0\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", refused)]);
+    let errors = salvo_testkit::front::build_ir("kt", &program).err().unwrap_or_default();
+    assert_eq!(errors.iter().filter(|e| e.contains("`b.e` is narrowed here to an arm that holds its own union")).count(), 2, "{errors:?}");
+    let bound = "type Expr = Lit Int | Neg Expr\nstruct Box { e: Expr }\nexport fn d(e: Expr) -> Int {\n    return when e {\n        is Lit { 0 }\n        is Neg child { 1 + d(child) }\n    }\n}\nexport fn f() -> Int {\n    let b = Box { e: Neg(Lit(1)) }\n    return when e = b.e {\n        is Neg child { d(child) }\n        is Lit { 0 }\n    }\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", bound)]);
+    assert!(salvo_testkit::front::build_ir("kt", &program).is_ok());
 }
 
 #[test]

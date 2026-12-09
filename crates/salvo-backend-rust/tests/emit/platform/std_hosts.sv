@@ -132,13 +132,13 @@ fn main() [use] -> None {
     let path = Path { value: "__DIR__/notes.txt" }
     let written = write_str(path, "alpha\nbeta\ngamma\n")
     when written {
-        is Ok { println("wrote ${written}") }
+        is Ok { println("wrote ${written :: -Ok}") }
         is Err { println("wrote: ${describe(detach(written))}") }
     }
 
     let all = read_lines(path)
     when all {
-        is Ok { println("lines: ${all}") }
+        is Ok { println("lines: ${all :: -Ok}") }
         is Err { println("lines: ${describe(detach(all))}") }
     }
 
@@ -186,7 +186,7 @@ fn main() [use] -> None {
 
     let listed = list_dir(dir)
     when listed {
-        is Ok { println("dir: ${listed}") }
+        is Ok { println("dir: ${listed :: -Ok}") }
         is Err { println("dir: ${describe(detach(listed))}") }
     }
 
@@ -217,14 +217,14 @@ fn main() [use] -> None {
             let s: InStream = raw
             let head = read_bytes(s, 3)
             when head {
-                is Ok { println("read: ${head} at ${position(s)} (${to_hex(head)})") }
+                is Ok { println("read: ${head :: -Ok} at ${position(s)} (${to_hex(head)})") }
                 is Err { println("read: ${describe(detach(head))}") }
             }
             // Bytes and text off one stream: the position is bytes either way,
             // so the text read picks up exactly where the byte read stopped.
             let text = read_all(s)
             when text {
-                is Ok { println("then: ${text}") }
+                is Ok { println("then: ${text :: -Ok}") }
                 is Err { println("then: ${describe(detach(text))}") }
             }
             let shut = close(s)
@@ -244,7 +244,7 @@ fn main() [use] -> None {
             let s: InStream = split
             let bad = read_all(s)
             when bad {
-                is Ok { println("split: ${bad}") }
+                is Ok { println("split: ${bad :: -Ok}") }
                 is Err { println("split: ${describe(detach(bad))}") }
             }
             let shut = close(s)
@@ -338,7 +338,7 @@ fn main() [use] -> None {
     // byte read, with no stream and no buffer in sight.
     let copied = copy_file(path, Path { value: "__DIR__/copy.txt" })
     when copied {
-        is Ok { println("copied ${copied}") }
+        is Ok { println("copied ${copied :: -Ok}") }
         is Err { println("copied: ${describe(detach(copied))}") }
     }
     let all_bytes = read_to_bytes(Path { value: "__DIR__/copy.txt" })

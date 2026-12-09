@@ -66,7 +66,7 @@ fn main() [use] {
     if nested is Ok {
         let back: Result<Str, Int> = nested
         if back is Ok {
-            println("inner ok: ${back}")
+            println("inner ok: ${back :: -Ok}")
         }
     }
 }

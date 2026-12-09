@@ -26,9 +26,9 @@ fn fails() [] -> Read<Int, Str> {
 
 fn describe(r: Read<Int, Str>) [] -> Str => r {
     return when r {
-        is Ok { "number ${r}" }
+        is Ok { "number ${r :: -Ok}" }
         is End { "end" }
-        is Err { "failed: ${r}" }
+        is Err { "failed: ${r :: -Err}" }
     }
 }
 
@@ -42,7 +42,7 @@ import std.stream.Read
 fn describe(r: Read<Int, Str>) [] -> Str => r {
     //~ error[when-exhaustive:missing-arms]
     return when r {
-        is Ok { "number ${r}" }
+        is Ok { "number ${r :: -Ok}" }
         is Err { "failed" }
     }
 }

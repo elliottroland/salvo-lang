@@ -164,6 +164,68 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A narrowed name keeps its arm; a call that could take it two ways is refused and says which (NAMED_UNIONS_BUILD.md package N14f, slice 3; [union-narrow-arm] [union-narrow-ambiguous] [union-narrow-reading] [union-rank-payload] [union-recursive] [tag-claims])
+
+**User decisions (NAMED_UNIONS.md 2, thirty-ninth and fortieth batches, and 45/43b).** The thirty-sixth batch's rule 3 ("a name
+narrowed to one arm is its payload") was built once (run 3, never committed) and replaced before it landed, by option (A), "more
+honest with the runtime representation": **a name narrowed to one arm keeps the arm's type** (`o: Number.Int`), read as its
+payload through the implicit unwrap where only the payload fits. **Where the value can be taken both as its union and as its
+payload** (two candidates, or one parameter two ways) **the call is ambiguous, everywhere** (interpolation and implicit fills
+included, "I don't want to prematurely add exceptions"). **The program says which**: a binding names the payload; `x :: T`
+picks a reading; `x :: U.Tag` / `U.(A | B)` / `U.*` are values of the union; `x :: -Tag` / `-U.Tag` / `-U.(A | B)` / `-U.*`
+unwrap a value known to be exactly those arms; `e :: Expr` where the payload is an `Expr` is refused. This replaces the
+twenty-fifth batch (the payload's function wins), the thirty-first (the payload wins after narrowing) and, for this case, the
+thirtieth's exact match. Q40: `_` in `x ?: …` keeps its arm; Q41: `return u` after `is Good` into `R.Bad Int` is refused,
+into `R` it needs no re-tag. std's `Result` keeps its generic `to_str<T, E>` (thirty-seventh batch (3)), so `"${r}"` after
+`is Ok` is ambiguous and written `"${r :: -Ok}"` (accepted by the user). **Forty-first batch:** an assignment or a `let` takes
+the arm with no ambiguity, a bare type variable takes the value as it is, and a re-tagging candidate is no payload reading (46a–c,
+confirmed as built); **the value a `?:` keeps is the arm, not the payload** (46d), as every narrowing to one arm (`let v = r ?:
+return 0` is a `Result<Int, Str>.Ok`, and `"${v}"` with both `to_str`s is ambiguous).
+
+**What was built.** `arm_reading` classifies how a parameter takes a one-arm value (as the union, by the arm's tag and declaring
+module, so `Read` holds `Result`'s `Ok`; as the payload; or both, when the payload is itself a value of the parameter's union in
+another place); `select_overload` and `select_fn_value` refuse a clash (`union-narrow:ambiguous`). An `over` leaf, and a
+stamp's copy for one arm of a union (`[when value]` now reads every non-`None` arm's subject through
+`UnwrapArms::Stamp`), hand the part to the arm's function as before ([union-rank-payload]); the recursion checks see through
+the stamp's unwrap. An argument re-typed as written is what its `::` says (`pinned_args`). Bindings (`is Neg child`, a `when`
+arm's) are the payload, except a row arm's. The value a `?:` keeps is the arm (built first as the payload, then changed by
+46d: 7 check annotations and one linear case's interpolation followed); a `let` annotation's open arguments are filled from it. The `::` forms are new parser kinds (`RetypeKind::Unwrap`,
+`RetypeKind::Whole`; `U.*` in a type is the union) and `Checker::retype_unwrap`; a value of several arms is
+`union-narrow:unwrap-several` (not built). Two silent-wrong-code paths closed: `coerce_repr` unwrapped a one-arm value whose
+payload is its own union when that union was wanted (`e :: Expr.*` under `is Neg` passed the child), and the IR narrowed a name
+to a tagged arm by its payload's type (`w = u` then a read of `w`, on `Int | Count Int`, read the `Int` arm: the reproduced
+miscompile of run 3, now `narrow_alias.sv#a_narrowed_value_entering_its_union_keeps_its_arm` on both backends). Kept from run 3:
+the IR keys its narrowings on the flow's arm fact (`NarrowedRead::arm`); a tag application moves a linear payload into a
+consuming call (`tagged()`, run case `linear/tagged_obligations.sv`, which leaks without it); a field read of a recursive arm
+is `union-recursive:narrow-place` everywhere (run 3 allowed it under a test of the same place, untested; the read has no
+binding to say the arm, so it is refused outright, as the docs said); the `implicit_fill_carve` message names the top level of
+the module. On Rust, an arm of a generic enum built into a generic parameter spells the enum's arguments
+(`Result::<i32, String>::Ok(a)` into `to_str<T, E>`, which rustc could not infer, E0283); only there, since a turbofish
+elsewhere fixes an argument the lent form spells differently (`Arm<String, i32>` where `&Arm<&str, i32>` is wanted).
+
+**The sweep** (measured before it, under the user's 300-site limit): std 13 (basic.sv's mixed `Number` `eq`, 8 doc examples),
+run data 137 (125 by a diagnostic-driven script, 12 by hand), check data 11 plus 4 cases rewritten for the new rule, emit and
+codegen inline sources 85, examples `files` 8 and `throw-and-release` 8, aws `s3` 1, docs 1 (Lambdas-and-Variadics) and README
+(rewritten with bindings). Programs that declared their own `qualifier Ok` / `Err` and `type Result` now meet std's `Result`
+`to_str` at every interpolation (ROADMAP 0dm's open defect) and were renamed (`Okay`, `Error`, `Outcome`). Generated code of the
+examples and goldens changed only by std's `Result.to_str` (and std line numbers in trap messages).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1016 tests (1015 before; +1 `ir_union_tests.rs`), 1013 passed in 6m32
+wall (over budget: a `salvo-core` and std rebuild, the machine loaded; `run_data` alone 161s). The three red were this slice's: a
+Rust emit expectation the generic-argument spelling changed (`Text::<&str, String>::Owned` into `add_platform_`), an inline
+`IMPL_SV` in `run_tests.rs` the sweep missed (rewritten with bindings), and `wiki/` before `salvo docs`; all three re-ran green.
+`modules/aws/check.sh` passes after rewriting the `s3_live` demo's two narrowed interpolations with bindings and regenerating
+`examples/ddb` and `examples/sqs` (std's `Result.to_str` only). The review (two rounds) added: the new `::` forms' type names are
+seen by reachability and value-name passes (`Retype::written_type`, `union_ref`); a keep list of claims (`e :: Mut`) chooses no
+reading; the `over` preference for implicits holds only for an `over` leaf's own call (`filling_over_leaf`); cases for
+`union-narrow:unwrap-no-tag`, a bare type variable (`println(r)` takes the `Str` overload), a dot-call receiver, and
+`union-recursive:narrow-place` (an IR refusal, so in `ir_union_tests.rs`).
+
+**Found and left** (ROADMAP 0dm): a group of a recursive union's arms does not resolve (`Expr.(Neg | Pos)`, left by slice 1);
+`type?()` of a recursive union's value overflows a `check_data` thread; `is Int n` after `is Count` on `Int | Count Int`
+leaves `n` unbound in the IR; a decided `is Int` on a `U.Count` narrows through Kotlin's positional union; an implicit fill
+does not see a re-typed value as written (`"${e :: Expr.Neg}"`).
+
 ### 2026-12-31 — A set of arms is written through its union, `Number.(Int | Long)` (NAMED_UNIONS_BUILD.md package N14f, slice 1; [union-subset-spelling] [union-set])
 
 Spelling (B) of the thirty-sixth and thirty-eighth batches, with no change to what a program means: `Number.(Int | Long)`
@@ -63877,6 +63939,16 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **The IR erases a tag in `ir_ty`, and spells a union's tagged arm as a qualifier of its payload** (N14f-3): `ctx.ir_ty(Count
+  Int)` is `Int`, and the storage's arm is `Qualified { quals: [Count], base: Int }`, so a narrowing that must name a tagged arm
+  finds it among the storage's arms by the tag (`narrowed_local`), not by building a `Ty::Tagged`. A narrowing to a one-arm value
+  by its payload's type alone picks the first arm of that type: on `Int | Count Int` the `Int`.
+- **`same_repr` says a one-arm subset is the same as its payload, and a recursive arm's payload is the union** (N14f-3): every
+  test of "no conversion needed" passes for `Expr.Neg` into `Expr`, which is a wrap. `coerce_repr`'s unwrap of a payload union
+  now asks that the wanted union is another one.
+- **A `type?()` assertion on a recursive union's value can overflow a test thread** (N14f-3): `check_data` runs programs on
+  threads with the 2 MiB default, where `salvo analyze` has the main thread's 8 MiB; bisect a crashing area by moving cases out.
 
 - **An interpolation's call is checked with no coercion** (N14e): `interp_call` resolves `to_str(part)` with the part "read,
   not passed", so a candidate that takes the part only by widening it into another union (`Result<Int, Int>` into

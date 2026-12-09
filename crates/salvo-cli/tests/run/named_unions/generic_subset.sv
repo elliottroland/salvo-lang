@@ -10,8 +10,8 @@ fn same<T>(x: T) -> T => !x {
 
 fn describe(n: Int | Long) -> Str => n {
     return when n {
-        is Int { "int ${n}" }
-        is Long { "long ${n}" }
+        is Int { "int ${n :: -Int}" }
+        is Long { "long ${n :: -Long}" }
     }
 }
 
@@ -33,9 +33,9 @@ fn pick<T>(x: T, y: T, first: Bool) -> T => !x, !y {
 
 fn describe(n: Int | Long | Double) -> Str => n {
     return when n {
-        is Int { "int ${n}" }
-        is Long { "long ${n}" }
-        is Double { "double ${n}" }
+        is Int { "int ${n :: -Int}" }
+        is Long { "long ${n :: -Long}" }
+        is Double { "double ${n :: -Double}" }
     }
 }
 

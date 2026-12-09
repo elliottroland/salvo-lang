@@ -3282,8 +3282,21 @@ impl<'n> Printer<'n> {
                 p.type_ref(q);
             }),
             RetypeKind::Keep(refs) => self.list(refs, " ", |p, q| p.type_ref(q)),
-            RetypeKind::To(ty) => self.ty(ty),
+            RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Stamp(ty)) => self.ty(ty),
             RetypeKind::Expected => {}
+            RetypeKind::Unwrap(UnwrapArms::Group(ty)) => {
+                self.push("-");
+                self.ty(ty);
+            }
+            RetypeKind::Unwrap(UnwrapArms::All(r)) => {
+                self.push("-");
+                self.type_ref(r);
+                self.push(".*");
+            }
+            RetypeKind::Whole(r) => {
+                self.type_ref(r);
+                self.push(".*");
+            }
         }
         let e = self.at();
         self.record(r.span, s, e, s, e);

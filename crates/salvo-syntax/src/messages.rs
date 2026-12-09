@@ -159,7 +159,8 @@ pub fn narrow_only(kind: &str) -> String {
 pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
     if nested {
         " — a union inside another type cannot be carved with `over`: declare a function for the union \
-         whole, in its body (`: ToStr<self> by auto` writes its `to_str`)"
+         whole, in its body or at the top level of its module (`: ToStr<self> by auto` in the body writes \
+         its `to_str`)"
             .to_string()
     } else {
         format!(" — a union's arms are filled one by one only where the call is carved with `over`: `{callee}(…) over *`")
@@ -5641,6 +5642,47 @@ messages! {
     union_recursive_narrow_after = "union-recursive:narrow-after" (name: &str) => format!(
         "`{name}` is narrowed here to an arm that holds its own union, by the exit before it, and that is not \
          built yet: narrow it with `is` or `when` around the use (`if {name} is … {{ … }}`)"
+    );
+    /// [union-recursive] A field (or tuple element) read narrowed to an arm whose payload is
+    /// the union itself: a place has no binding for the arm, so the read has nothing to say which.
+    union_recursive_narrow_place = "union-recursive:narrow-place" (name: &str) => format!(
+        "`{name}` is narrowed here to an arm that holds its own union, and reading a field narrowed so is \
+         not built yet: bind the arm by name (`if {name} is … x {{ … }}`, or `when` with a binding)"
+    );
+    /// [union-narrow-ambiguous] A value of one arm of a union that a call can take both as the
+    /// union and as the arm's payload.
+    union_narrow_ambiguous = "union-narrow:ambiguous" (callee: &str, arm: &str, payload: &str, tag: &str, union: &str) => format!(
+        "`{callee}` can take this `{arm}` both as a `{union}` and as its payload, a `{payload}`, and those are \
+         different calls: say which, `x :: -{tag}` (or a binding, `is {tag} x`) for the payload, or `x :: {union}.*` \
+         for the union"
+    );
+    /// [union-narrow-reading] `x :: T` where `x` is one arm whose payload is itself a `T`: the
+    /// value and its payload are both one.
+    union_narrow_retype_ambiguous = "union-narrow:retype-ambiguous" (arm: &str, target: &str, tag: &str, union: &str) => format!(
+        "this `{arm}` is a `{target}` both as it is and by its payload, so `:: {target}` could mean either: \
+         write `:: {union}.*` for the value, or `:: -{tag}` for its payload"
+    );
+    /// [union-narrow-reading] `x :: -Tag` on a value that is no set of a named union's arms.
+    union_narrow_unwrap_not_arms = "union-narrow:unwrap-not-arms" (ty: &str) => format!(
+        "`:: -…` with a tag unwraps a value of a named union's arms to its payload, and this is a `{ty}`"
+    );
+    /// [union-narrow-reading] `x :: -Tag` naming no arm of the value's union.
+    union_narrow_unwrap_no_tag = "union-narrow:unwrap-no-tag" (written: &str, union: &str) => format!(
+        "`{written}` names no arm of `{union}`, the union this value is a value of"
+    );
+    /// [union-narrow-reading] `x :: -Tag` on a value not known to be exactly those arms.
+    union_narrow_unwrap_not_exact = "union-narrow:unwrap-not-exact" (ty: &str, written: &str) => format!(
+        "this value is a `{ty}`, which is not known to be exactly `{written}`: narrow it first (`if x is …`), \
+         or name the arms it may be"
+    );
+    /// [union-narrow-reading] An unwrap over arms whose payloads differ, or an arm with none.
+    union_narrow_unwrap_payloads = "union-narrow:unwrap-payloads" (ty: &str, payloads: &str) => format!(
+        "the arms of `{ty}` do not all hold one type ({payloads}): there is no one payload to unwrap to"
+    );
+    /// [union-narrow-reading] An unwrap of a value that may be any of several arms.
+    union_narrow_unwrap_several = "union-narrow:unwrap-several" (ty: &str) => format!(
+        "unwrapping a value that may be any of several arms (`{ty}`) to their shared payload is not built yet: \
+         narrow it to one arm first, or take the payload with `when` and a binding in each arm"
     );
     /// [union-recursive] A recursive union every arm of which needs a value of the union
     /// itself: no value of it can be built.

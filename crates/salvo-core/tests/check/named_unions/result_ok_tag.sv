@@ -29,8 +29,7 @@ fn half(n: Int) [] -> Result<Int, Str> {
 fn ops(n: Int) [] -> Int {
     let r = half(n)
     if r is Ok {
-        //~ error[qual-retype:tag-not-claim]
-        let _a = r :: -Ok
+        let _a: Int = r :: -Ok
         return r
     }
     return 0

@@ -8,10 +8,10 @@
 fn show(n: Number) [use] -> None {
     use StdConsole
     when n {
-        is Int { println("int ${n}") }
-        is Long { println("long ${n}") }
-        is Double { println("double ${n}") }
-        is Float { println("float ${n}") }
+        is Int { println("int ${n :: -Int}") }
+        is Long { println("long ${n :: -Long}") }
+        is Double { println("double ${n :: -Double}") }
+        is Float { println("float ${n :: -Float}") }
     }
 }
 
@@ -71,8 +71,8 @@ fn narrow_reordered(n: Number) -> (Long | Int)? {
 fn show(x: (Int | Long)?) [use] -> None {
     use StdConsole
     when x {
-        is Int { println("int ${x}") }
-        is Long { println("long ${x}") }
+        is Int { println("int ${x :: -Int}") }
+        is Long { println("long ${x :: -Long}") }
         is None { println("none") }
     }
 }
@@ -80,8 +80,8 @@ fn show(x: (Int | Long)?) [use] -> None {
 fn show_reordered(x: (Long | Int)?) [use] -> None {
     use StdConsole
     when x {
-        is Int { println("int ${x}") }
-        is Long { println("long ${x}") }
+        is Int { println("int ${x :: -Int}") }
+        is Long { println("long ${x :: -Long}") }
         is None { println("none") }
     }
 }
@@ -148,10 +148,10 @@ fn main() [use] -> None {
 fn show(x: Long | Int | Float | Double) [use] -> None {
     use StdConsole
     when x {
-        is Long { println("long ${x}") }
-        is Int { println("int ${x}") }
+        is Long { println("long ${x :: -Long}") }
+        is Int { println("int ${x :: -Int}") }
         is Float { println("float") }
-        is Double { println("double ${x}") }
+        is Double { println("double ${x :: -Double}") }
     }
 }
 

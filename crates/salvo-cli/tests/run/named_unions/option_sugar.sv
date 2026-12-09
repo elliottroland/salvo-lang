@@ -16,7 +16,7 @@ fn describe(x: Number?) [] -> Str => x {
         return "none"
     }
     return when x {
-        is Long { "long ${x}" }
+        is Long { "long ${x :: -Long}" }
         is Double | Float { "real" }
     }
 }

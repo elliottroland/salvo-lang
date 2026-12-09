@@ -95,5 +95,5 @@ fn a_pick_that_leaves_on_the_linear_arm_leaks(flag: Bool, n: Str) -> Str
 => !n {
     //~ error[ir-linear-check:leak-at-exit]
     let e = open_rev(flag, n) ?: return "open"
-    return "${e}"
+    return "${e :: -Ok}"
 }

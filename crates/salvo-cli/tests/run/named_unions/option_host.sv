@@ -25,7 +25,7 @@ fn res(r: Result<Int?, Str>?) [] -> Str => r {
             let v: Int? = r
             "ok ${v ?: -1}"
         }
-        is Err { "err ${r}" }
+        is Err { "err ${r :: -Err}" }
     }
 }
 
@@ -77,7 +77,7 @@ fn res(r: Result<Int?, Str>?) [] -> Str => r {
             let v: Int? = r
             "ok ${v ?: -1}"
         }
-        is Err { "err ${r}" }
+        is Err { "err ${r :: -Err}" }
     }
 }
 

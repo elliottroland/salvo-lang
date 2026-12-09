@@ -61,15 +61,15 @@ type IntOrStr = Int | Str
 
 //--- when_field_subject_is_rejected
 // [when-union-subject] `when` still requires a plain variable subject.
-export qualifier Ok<T> for T
+export qualifier Okay<T> for T
 
 //~ error[deduce-default:kept-by-default-moved]
-export fn ok<T>(value: T) -> +Ok T {
+export fn ok<T>(value: T) -> +Okay T {
     return value
 }
 
 export struct Holder {
-    result: Ok Int | Str
+    result: Okay Int | Str
 }
 
 export fn main() [use] -> None {
@@ -77,7 +77,7 @@ export fn main() [use] -> None {
     let h = Holder {result: ok(1)}
     //~ error[when-union-subject:not-a-variable]
     when h.result {
-        is Ok {
+        is Okay {
             println("ok")
         }
         is Str {

@@ -10,7 +10,7 @@ import std.stream
 
 fn show(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
     return when r {
-        is Ok { "ok ${r}" }
+        is Ok { "ok ${r :: -Ok}" }
         is End { "end" }
         is Err { "err ${detach(r)}" }
     }

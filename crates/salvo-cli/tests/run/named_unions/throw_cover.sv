@@ -36,7 +36,7 @@ fn wide(n: Int, m: Int, k: Int) [Throw<C | B | A>] -> Int {
 fn show(n: Int, m: Int, k: Int) [Console] -> None {
     let r = try { wide(n, m, k) }
     when r {
-        is Ok { println("ok ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
         is A { println("A ${r.x}") }
         is B { println("B ${r.y}") }
         is C { println("C ${r.z}") }
@@ -109,7 +109,7 @@ fn guarded(n: Int, ms: Int) [Throw<Code | Timeout>] -> Int {
 fn show(n: Int, ms: Int) [Console] -> None {
     let r = try { guarded(n, ms) }
     when r {
-        is Ok { println("ok ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
         is Bad { println("Bad ${r}") }
         is Worse { println("Worse ${r}") }
         is Timeout { println("Timeout ${r.ms}") }
@@ -148,7 +148,7 @@ fn pass_one(r: Result<Int, Str>) [Throw<Str>] -> Int {
 fn show(r: Result<Int, A | B>) [Console] -> None {
     let o = try { pass(r) }
     when o {
-        is Ok { println("ok ${o}") }
+        is Ok { println("ok ${o :: -Ok}") }
         is A { println("A ${o.x}") }
         is B { println("B ${o.y}") }
         is C { println("C ${o.z}") }
@@ -163,7 +163,7 @@ fn main() [use] -> None {
     let s = try { pass_one(Err("bad")) }
     when s {
         is Ok { println("ok") }
-        is Err { println("thrown ${s}") }
+        is Err { println("thrown ${s :: -Err}") }
     }
 }
 
@@ -238,7 +238,7 @@ fn main() [use] -> None {
     let fine: Result<Int, A | B> = Ok(2)
     let p = try { caller(fine) }
     when p {
-        is Ok { println("ok ${p}") }
+        is Ok { println("ok ${p :: -Ok}") }
         is Err { println("thrown") }
     }
 }
@@ -267,7 +267,7 @@ fn pick(n: Int) [Throw<A | B>] -> Int {
 fn show(n: Int) [Console] -> None {
     let o = try { apply(pick, n) }
     when o {
-        is Ok { println("ok ${o}") }
+        is Ok { println("ok ${o :: -Ok}") }
         is A { println("A ${o.x}") }
         is B { println("B ${o.y}") }
         is C { println("C ${o.z}") }
@@ -310,7 +310,7 @@ fn caller(r: Result<Int, A>, n: Int) [Throw<A | C>] -> Int => !r {
 fn show(r: Result<Int, A>, n: Int) [Console] -> None => !r {
     let o = try { caller(r, n) }
     when o {
-        is Ok { println("ok ${o}") }
+        is Ok { println("ok ${o :: -Ok}") }
         is A { println("A ${o.x}") }
         is C { println("C ${o.z}") }
     }

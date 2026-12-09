@@ -483,7 +483,7 @@ export fn read_lines(path: Path) [Fs] -> Result<List<Str>, Checked<FsError>> => 
 // fn save(note: Str) [Fs, Console] -> None => note {
 //     let wrote = write_str(path("note.txt"), note)
 //     when wrote {
-//         is Ok { println("saved ${wrote} bytes") }
+//         is Ok { println("saved ${wrote :: -Ok} bytes") }
 //         is Err { println("not saved: ${detach(wrote)}") }
 //     }
 // }

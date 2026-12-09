@@ -818,6 +818,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `span`: the payload's own value, typed as the tagged type erases.
     fn tagged(&mut self, tag: &str, payload: &AExpr, span: Span) -> Expr {
         let mut v = self.expr(payload);
+        // [tag-claims] A tag application moves what it holds: when the
+        // checker moved the application (a linear payload handed to a
+        // consuming parameter), the payload's read is the move.
+        if self.ctx.checked.move_at(self.key(span)).consume {
+            self.consume_if_owned(&mut v);
+        }
         // [option] `Some` of a payload that may be `None`, typed as the whole nested optional
         // (`Some None` is a `None?`): the payload enters the `Some` level, which a flat reading
         // of the payload's own value would lose.
@@ -947,6 +953,18 @@ impl<'a, 'p> Lower<'a, 'p> {
         if projected {
             // A place read through a lifted view is narrowed from the view.
             if let Some(declared) = aliased.clone().or_else(|| repr.clone()) {
+                // [union-recursive] [union-narrow-arm] A place narrowed to an arm whose payload is
+                // its own union (`b.e` at `Neg Expr` in `Expr`) has no binding to say which arm:
+                // read in place it would be the whole value, so the read is refused (a binding,
+                // `is Neg x`, names the arm's payload).
+                let self_payload = !ty.is_unknown()
+                    && crate::types::same_repr(&declared, &ty)
+                    && declared.is_union_like()
+                    && self.ctx.checked.narrowed_reads.get(&key).is_some_and(|n| n.arm.is_some());
+                if self_payload {
+                    self.error(span, messages::union_recursive_narrow_place(&ast_place_text(e)));
+                    return Expr { ty, span, kind: ExprKind::Read { place, consume, moved } };
+                }
                 if !ty.is_unknown() && !crate::types::same_repr(&declared, &ty) {
                     let local = self.fresh("__narrowed");
                     let because = match (self.current_test, self.last_branch) {
@@ -4428,6 +4446,16 @@ fn consume_under_coercions(e: &mut Expr) {
         ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
+    }
+}
+
+/// A place expression as written (`b.e`, `p.0`), for a message.
+fn ast_place_text(e: &AExpr) -> String {
+    match e {
+        AExpr::Ident(id) => id.name.clone(),
+        AExpr::Field { base, field, .. } => format!("{}.{}", ast_place_text(base), field.name),
+        AExpr::TupleIndex { base, index, .. } => format!("{}.{index}", ast_place_text(base)),
+        _ => "…".to_string(),
     }
 }
 

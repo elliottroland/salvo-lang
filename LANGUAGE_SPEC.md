@@ -729,9 +729,10 @@ Conventions:
     dropped. A union re-wrapped where one of its tagged arms needs its payload
     converted (`Good (Int | Str) | Bad Int` into `Good (Int | Str | Bool) | Bad
     Int`) rebuilds the payload inside the arm [union-convert].
-  * **A tag named in a re-typing's drop or keep list** (`x :: -Good`) is
-    `qual-retype:tag-not-claim`: a tag is not a claim. A list that names a
-    tag is a written type (`x :: Good Int | Bad Int`).
+  * **A tag named in a re-typing's drop list on a value of that tag's named
+    union** (`x :: -Good`) is the unwrap [union-narrow-reading]; on any other
+    value it is `qual-retype:tag-not-claim`: a tag is not a claim. A keep list
+    that names a tag is a written type (`x :: Good Int | Bad Int`).
 * [union-unwrap] **A tag is transparent, and so is a one-arm subset** (user
   decisions 2026-12; NAMED_UNIONS.md 4.3, decision 5): where a plain payload is
   wanted, a tagged value stands for it with **every** tag dropped, and so does
@@ -742,7 +743,10 @@ Conventions:
   `Mut`**: it is a field read, an operator operand, an argument, a `for` subject,
   and it is written where it is narrowed (`x += 1`, `x++`, `x = v` on a place
   narrowed to `Number.Int`), since at run time a one-arm subset **is its arm's
-  payload** (`Ty::runtime_view`, `erase`): the narrowing of a place to one arm is
+  payload** (`Ty::runtime_view`, `erase`; until a written subset is its union at
+  run time, the plan's N14f-2). Where the value could be taken both as its union
+  and as its payload, the implicit unwrap is no reading of its own: the call is
+  [union-narrow-ambiguous]'s. The narrowing of a place to one arm is
   the IR's `Narrow` to the arm, the write goes to the storage behind it, and a
   one-arm subset entering a wider set of its ceiling is the arm entering the
   union (`WrapUnion`, the lift). An `is_bool` or `is_basic` question sees a
@@ -1130,6 +1134,76 @@ Conventions:
   (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
   A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
   structurally as before.
+* [union-narrow-arm] **A name narrowed to one arm keeps the arm** (NAMED_UNIONS.md 2,
+  thirty-ninth batch, replacing the thirty-sixth's rule 3): after `o is Int` on a `Number`, in a
+  `when` arm and past an exit, `o` is `Number.Int`, a value of `Number` known to be its `Int` arm,
+  and reads as its payload through the implicit unwrap where only the payload fits (a field, an
+  operator of the payload's type, a parameter of another type) [union-unwrap]. A narrowing to
+  two or more arms is a subset. What names the payload:
+  * **A binding**: `is Neg child`, `is Good n` in a `when` arm, is the arm's payload with its
+    claims (`binding_payload`); a payload-less arm, `Option`'s `Some` (already its payload) and a
+    row arm (`Fail ...E`, whose payload is handed on whole) keep their type.
+  * **The value a `?:` keeps is the arm** (forty-first batch, 46d, replacing the thirty-sixth
+    batch (4)), as every narrowing to one arm: `let v = r ?: return 0` is a `Result<Int, Str>.Ok`,
+    read as `Int` where only `Int` fits, and `"${v}"` with `to_str(Result)` and `to_str(Int)` both
+    in scope is ambiguous [union-narrow-ambiguous]. A `let` whose annotation leaves an argument
+    open fills it from that arm (`let v: Result.Ok Int = r ?: return 0`). A pick whose other side
+    yields a value is their join (`half(3) ?: -1` is an `Int`). `_`, the rest side, keeps its arm
+    with its tag (Q40). `?.` hands its call the narrowed name, read as its payload where the call
+    takes the payload; `try { … }` is a `Result` and narrows nothing.
+  * **Assignments and returns take the arm**: `w = u`, `let y: U = z` and `return u` after `u is
+    Count` are the `Count` value; into `R.Bad Int` after `is Good` it is refused, into `R` it needs
+    no re-tag (Q41). The IR narrows such a name through the tagged arm when another arm of the
+    storage reads as the same payload type (`Int | Count Int`), by the flow's arm fact
+    (`NarrowedRead::arm`), never by the payload's type alone.
+  * A value of one arm taken as its own union is that arm wrapped (`coerce_repr`: a one-arm
+    subset whose payload is a union unwraps into that union only when it is another union, so
+    `e :: Expr.*` under `e is Neg` is the `Neg` value, not the child).
+  * **A field or tuple element narrowed to an arm that holds its own union** (`if b.e is Neg {
+    … b.e … }`) is `union-recursive:narrow-place` [union-recursive]: a place has no binding for
+    the arm, and read in place it would be the whole value. Bind the arm by name; the `::` forms
+    do not apply to such a place (`b.e :: -Neg`, `b.e :: Expr.*` are refused too). A name narrowed
+    so past an exit is `union-recursive:narrow-after`.
+  Tests: `check/named_unions/narrow_reading.sv`, `narrowing.sv`, `read.sv`; run data
+  `named_unions/narrow_alias.sv`, `recursive_union.sv`; `ir_union_tests.rs`
+  (`a_narrowed_recursive_field_is_refused_and_a_binding_is_not`).
+* [union-narrow-ambiguous] **Where a one-arm value can be taken both as its union and as its
+  payload, the call is ambiguous** (thirty-ninth batch; Q43b: everywhere, interpolation and
+  implicit fills included). `f(o)` with `f(Number)` and `f(Int)` under `o is Int`; `eval(e)`
+  under `e is Neg` for `type Expr = Lit Int | Neg Expr` (one parameter, two readings);
+  `f(r)` with `f(Str)` and `f(Result<Str, Str>)` at `r`'s `Ok`; `"${o}"` with `to_str(Number)`
+  and `to_str(Int)` in scope: each is `union-narrow:ambiguous`, naming the two spellings.
+  `arm_reading` classifies a parameter: it takes the value **as its union** when it is a set
+  holding the arm (by the arm's tag and declaring module: `Read` holds `Result`'s `Ok`), **as
+  its payload** when only the payload fits, and **both** when it holds the arm and the payload
+  is itself a value of it in another place (the union itself, or the type of an untagged arm,
+  `Count Int` beside `Int`). An auto-tagged arm entering its own union is one value (`g(o)` with
+  only `g(Number)` is fine); a bare type variable binds the value as it is and takes no reading;
+  a set of the same union without the arm takes none (re-tagging is refused). `select_overload`
+  and `select_fn_value` refuse when the candidates left take both readings; an argument re-typed
+  as written (`e :: Expr.Neg`) is what the `::` says. **`over` leaves are no such call**: a part
+  goes to the function for its arm [union-rank-payload], and so does a stamp's copy for one arm
+  of a union (`[when value]`), which reads its subject through `UnwrapArms::Stamp`.
+  Tests: `check/named_unions/narrow_reading.sv`, `over_arm_rank.sv`,
+  `rank_union_over_option.sv`, `check/overloads/rank.sv`.
+* [union-narrow-reading] **The program says which reading** (fortieth batch, 45): a binding
+  names the payload; `x :: T` with a written type picks one (`f(o :: Int)` the payload, `f(o ::
+  Number)` the union), except that `e :: Expr` where the payload is itself an `Expr` is
+  `union-narrow:retype-ambiguous`; `x :: Expr.Neg` and `x :: Expr.(Pos | Neg)` type the value
+  as those arms (a value of the union, no unwrap); **`x :: Expr.*`** types it as the whole union
+  (`Expr.*` is a type spelling allowed wherever a type is, equal to `Expr`; the printer writes
+  it as the union's name outside a `::`); **`x :: -Neg`** unwraps a value known to be exactly
+  that arm to its payload (`RetypeKind::Drop` of a name that is a tag of the value's union and
+  no qualifier in scope; `-Expr.Neg` when the bare tag is ambiguous), and `x :: -Expr.(Neg |
+  Pos)` / `x :: -Expr.*` (`RetypeKind::Unwrap`) a value known to be exactly those arms (any arm)
+  whose payloads are one type. Refused statically: a value not known to be exactly the arms
+  (`union-narrow:unwrap-not-exact`), arms whose payloads differ or are absent
+  (`union-narrow:unwrap-payloads`), a value that is no set of a named union
+  (`union-narrow:unwrap-not-arms`), a name no arm of it has (`union-narrow:unwrap-no-tag`), and,
+  not built yet, a value of several arms (`union-narrow:unwrap-several`). The parser reads
+  `:: -U.(…)`, `:: -U.*` and `:: U.*` (`parse_retype`). Tests:
+  `check/named_unions/narrow_reading.sv`; run data `named_unions/narrow_alias.sv`,
+  `types/union_text.sv#result_prints`.
 * [union-claim] **`Mut` never applies to a union; a union whose payloads are written
   through declares `Mut` on those arms** (the plan's N5c3; NAMED_UNIONS.md 2, seventeenth
   batch). A named union is a type of its own and a fixed one: `Mut Shape`, `Mut
@@ -6360,7 +6434,8 @@ Conventions:
     `:` of a pair [col-pairs], so `g(x :: -Good)` is one argument and `f(a: b
     :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
     after an `over` clause is `call-over:trailing` [call-over]. A tag in the
-    list is no claim to drop or keep: `x :: -Good` is
+    list is no claim to drop or keep: on a value of its named union `x ::
+    -Good` unwraps the arm [union-narrow-reading], and anywhere else it is
     `qual-retype:tag-not-claim` [union-tag-type].
   * **As a statement, `place ::= L` is the assignment `place = place :: L`**
     (user decision 2026-12), as `x *= 2` is `x = x * 2`: the statement is
@@ -7191,14 +7266,14 @@ Conventions:
     `Json`, does not make `Num | Str` outrank `Json?`), and never a union
     against an `Option` (`types::arm_beats_option`, checked before the sets
     compare). Tests: `check/named_unions/rank_union_over_option.sv`.
-  * [union-rank-payload] **A narrowed one-arm subset takes its payload's function over its
-    union's** (user decision, N9b): after `back is Ok` on a `Result<Str, E>`, `eq(back, back)`
-    fits `eq(Str, Str)` and `eq(Result<T, E>, Result<T, E>)`, and the payload's wins, as a
-    typed `let text: Str = back` would pick it; an implicit position (`expect_eq`'s `?eq`) the
-    same. Applied before the ranking (`select_overload`, `arm_passed_as_payload` /
-    `arm_passed_as_union`): a candidate that takes such an argument as the whole union (or a
-    wider subset) yields to one that takes it as the payload. Tests:
-    `check/named_unions/rank_union_over_option.sv#a_narrowed_ok_between_the_union_and_its_payload`.
+  * [union-rank-payload] **An `over` leaf hands its part to the function for that arm**: in
+    `f(v) over *`, the copy for `Verdict.Good` takes `f(Verdict.Good)` over `f(Int)` over
+    `f(Verdict)` (the arm's own, then the payload's, then the union's, which is the call being
+    carved up), and an implicit filled inside the expansion takes the payload's over the
+    union's (`over_part_as_union` / `over_part_as_payload`, `Checker::over_depth`). Outside an
+    `over` the two readings are ambiguous [union-narrow-ambiguous] (thirty-ninth batch,
+    replacing N9b's "the payload's function wins"). Tests:
+    `check/named_unions/over_arm_rank.sv`.
   * A candidate wins only by being at least as specific in *every* slot and
     strictly more specific in one. A sum of per-slot scores was the previous
     rule and is deliberately gone: it let one argument's gain pay for

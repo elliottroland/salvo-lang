@@ -953,9 +953,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         if at_root && self.current_test.is_none() && !logical.is_unknown() && same_repr(&self.ctx.ir_ty(declared), &logical) {
             // An arm whose payload is the union itself, reached past an exit (`if e !is Neg {
             // return 0 }`): nothing at the read says which arm, and read in place it is the
-            // whole value.
+            // whole value. The flow's arm fact says so.
+            let arm = self.ctx.checked.narrowed_reads.get(&self.key(span)).and_then(|n| n.arm.as_ref());
             let raw = self.ctx.checked.ty_of(self.file_idx, span).map(|t| t.strip_quals().clone());
-            if raw.is_some_and(|t| t.is_one_arm_subset() || matches!(t, Ty::Tagged { .. })) && declared.is_union_like() {
+            if (arm.is_some() || raw.is_some_and(|t| t.is_one_arm_subset() || matches!(t, Ty::Tagged { .. }))) && declared.is_union_like() {
                 self.error(span, messages::union_recursive_narrow_after(name));
                 return bound.local.clone();
             }
@@ -982,6 +983,30 @@ impl<'a, 'p> Lower<'a, 'p> {
         // backend reads one level of a union at a time.
         let mut from = Place { root: bound.local.clone(), steps: Vec::new() };
         let mut from_ty = bound.ty.clone();
+        // [union-narrow-arm] A narrowing to one tagged arm (`w` after `w = u`, `u` of `Count Int` in
+        // `Int | Count Int`) goes through the arm itself: its payload's type alone can name another
+        // arm.
+        let tagged = self.ctx.checked.narrowed_reads.get(&self.key(span)).and_then(|n| n.arm.as_ref()).and_then(|arm| match arm.strip_quals() {
+            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => arms.iter().next().map(|i| ceiling.arm_ty(i)).filter(|a| matches!(a, Ty::Tagged { .. })),
+            t @ Ty::Tagged { .. } => Some(t.clone()),
+            _ => None,
+        });
+        // The arm as the storage's type holds it, found by its tag; only where the payload's type
+        // is not enough to name it (another arm reads as the same type).
+        let held: Vec<Ty> = bound.ty.strip_quals().value_arms().into_iter().cloned().collect();
+        let tagged = tagged.and_then(|a| match a {
+            // The IR spells a tag as a qualifier of its payload [tag-ir].
+            Ty::Tagged { tag, .. } => held.iter().find(|h| matches!(h.strip_quals(), Ty::Tagged { tag: t, .. } if *t == tag) || h.quals().first().is_some_and(|q| q.name == tag)).cloned(),
+            _ => None,
+        });
+        let needed = |arm: &Ty| held.iter().any(|a| a != arm && same_repr(a, &logical));
+        if let Some(arm) = tagged.filter(|a| *a != logical && needed(a)) {
+            let held = self.fresh("__arm");
+            let id = self.id();
+            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: arm.clone(), from, from_ty, because });
+            from = Place { root: held, steps: Vec::new() };
+            from_ty = arm;
+        }
         for step in nested_arm_path(&bound.ty, &logical) {
             let held = self.fresh("__reach");
             let id = self.id();

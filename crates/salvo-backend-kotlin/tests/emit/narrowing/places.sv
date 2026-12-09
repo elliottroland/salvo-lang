@@ -17,7 +17,7 @@ fn main() [use] -> None {
         println("ok ${r}")
     }
     if h.result is Ok {
-        println("plain ${h.result}")
+        println("plain ${h.result :: -Ok}")
     }
     let h2 = Holder {result: Err("bad")}
     if h2.result is Err e {
@@ -70,7 +70,7 @@ fn main() [use] -> None {
     let h = Holder {result: Ok(3)}
     if h.result is Ok {
         //~ emits: : Int = ((h.result as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-        println("ok ${h.result}")
+        println("ok ${h.result :: -Ok}")
     }
 }
 

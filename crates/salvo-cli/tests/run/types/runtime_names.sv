@@ -105,8 +105,8 @@ fn main() [use] -> None {
     println("tally ${describe(add(4))}")
     let r = try { halve(3) }
     when r {
-        is Ok { println("halved ${r}") }
-        is Err { println("thrown ${r}") }
+        is Ok { println("halved ${r :: -Ok}") }
+        is Err { println("thrown ${r :: -Err}") }
     }
 }
 

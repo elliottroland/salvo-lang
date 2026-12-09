@@ -128,11 +128,11 @@ fn check_age(person: Person) -> Result<Int, Str> {
 fn describe(person: Person) [Console] {
     let result = check_age(person)
     when result {
-        is Ok {
-            println("${person.name} is ${result}")     // result: Result.Ok Int here
+        is Ok age {
+            println("${person.name} is ${age}")        // age: the Int the Ok holds
         }
-        is Err {
-            println("Error: ${result}")                // result: Result.Err Str here
+        is Err message {
+            println("Error: ${message}")               // message: the Str the Err holds
         }
     }
 }

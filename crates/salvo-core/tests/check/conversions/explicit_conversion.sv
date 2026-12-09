@@ -222,8 +222,7 @@ fn compared(u: Result<Int, Int>, w: Result<Int, Int>, ?eq: (a: Int, b: Int) -> B
 fn shown<T>(u: Result<Int, Int>, ?to_str: (n: Int) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _s = to_str(u)
-    // `Number`'s `to_str` takes a union whole, so `::` names it, and the arms cannot enter it.
-    //~ error[union-arm-entry:no-arm]
+    // `Result`'s own `to_str` takes it whole, so a bare `::` converts nothing.
     return to_str(u ::)
 }
 

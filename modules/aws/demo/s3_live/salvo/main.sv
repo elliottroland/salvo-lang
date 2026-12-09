@@ -100,8 +100,8 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
         pipe(body, target, r)
     }
     when copied {
-        is Ok {
-            println("piped ${copied} bytes into ${path}")
+        is Ok n {
+            println("piped ${n} bytes into ${path}")
         }
         is Err {
             println("pipe: ${detach(copied)}")
@@ -136,8 +136,8 @@ fn main() [use] {
     download("salvo-demo", "greeting.txt", path("out/download.txt"))
     let back = read_to_str(path("out/download.txt"))
     when back {
-        is Ok {
-            print("out/download.txt says:\n${back}")
+        is Ok text {
+            print("out/download.txt says:\n${text}")
         }
         is Err {
             println("read back: ${detach(back)}")

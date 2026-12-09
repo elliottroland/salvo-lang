@@ -58,15 +58,15 @@ fn describe(n: Int) [Console] -> None {
             let inner: Result<Int, Str> = nested
             when inner {
                 is Ok {
-                    println("value ${inner}")
+                    println("value ${inner :: -Ok}")
                 }
                 is Err {
-                    println("error ${inner}")
+                    println("error ${inner :: -Err}")
                 }
             }
         }
         is Err {
-            println("thrown ${nested}")
+            println("thrown ${nested :: -Err}")
         }
     }
 }
@@ -82,7 +82,7 @@ fn main() [use] -> None {
     }
     when mixed {
         is Ok {
-            println("mixed ok ${mixed}")
+            println("mixed ok ${mixed :: -Ok}")
         }
         is Bad {
             println("message text ${mixed.why}")

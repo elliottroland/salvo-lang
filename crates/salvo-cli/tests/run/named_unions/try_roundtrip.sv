@@ -30,7 +30,7 @@ fn again(n: Int, m: Int) [Throw<A | B>] -> Int {
 fn show(n: Int, m: Int) [Console] -> None {
     let r = try { again(n, m) }
     when r {
-        is Ok { println("ok ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
         is A { println("A ${r.x}") }
         is B { println("B ${r.y}") }
     }
@@ -62,8 +62,8 @@ fn twice(r: Result<Int, Str>) [] -> Result<Int, Str> => !r {
 
 fn show(r: Result<Int, Str>) [Console] -> None {
     when r {
-        is Ok { println("ok ${r}") }
-        is Err { println("err ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
+        is Err { println("err ${r :: -Err}") }
     }
 }
 
@@ -115,7 +115,7 @@ fn one(r: Result<Str, Int>) [Throw<Str>] -> Int => !r {
 fn show(r: Result<AB, C>) [Console] -> None => !r {
     let o = try { pick(r) }
     when o {
-        is Ok { println("ok ${o}") }
+        is Ok { println("ok ${o :: -Ok}") }
         is AB {
             let ab: AB = o
             when ab {
@@ -134,8 +134,8 @@ fn main() [use] -> None {
     show(Err(C { z: 3 }))
     let s = try { one(Ok("hi")) }
     when s {
-        is Ok { println("ok ${s}") }
-        is Err { println("thrown ${s}") }
+        is Ok { println("ok ${s :: -Ok}") }
+        is Err { println("thrown ${s :: -Err}") }
     }
 }
 type AB = A | B
@@ -169,14 +169,14 @@ fn g(n: Int) [Throw<V>] -> Int {
 fn show(n: Int) [Console] -> None {
     let r = try { f(n) }
     when r {
-        is Ok { println("ok ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
         is Good { println("Good ${r}") }
         is Bad { println("Bad ${r}") }
         is Timeout { println("Timeout ${r.ms}") }
     }
     let s = try { g(n) }
     when s {
-        is Ok { println("ok ${s}") }
+        is Ok { println("ok ${s :: -Ok}") }
         is Err {
             let v: V = s
             when v {

@@ -46,10 +46,10 @@ fn describe(result: Result<Int, Str>) -> Str {
     //~ !emits: IllegalStateException("salvo: unreachable arm")
     let msg = when result {
         is Ok {
-            "age ${result}"
+            "age ${result :: -Ok}"
         }
         is Err {
-            "error: ${result}"
+            "error: ${result :: -Err}"
         }
     }
     return msg
@@ -115,23 +115,23 @@ export fn main() [use] -> None {
 // [type-union] Constructor arguments, tuple elements and lambda tail returns
 // receive expected types, so union wrapping is recorded and emitted.
 // (`NESTED_COERCION_DEMO` in codegen_tests.rs.)
-qualifier Ok<T> for T
-qualifier Err<T> for T
+qualifier Okay<T> for T
+qualifier Error<T> for T
 
-type Result = Ok Int | Err Str
+type Outcome = Okay Int | Error Str
 
-fn tag_ok<T>(value: T) -> +Ok T
+fn tag_ok<T>(value: T) -> +Okay T
 => !value {
     return value
 }
 
-fn tag_err<T>(value: T) -> +Err T
+fn tag_err<T>(value: T) -> +Error T
 => !value {
     return value
 }
 
-fn describe(r: Result) -> Str {
-    if r is Ok {
+fn describe(r: Outcome) -> Str {
+    if r is Okay {
         return "ok ${r}"
     }
     return "err ${r}"
@@ -143,20 +143,20 @@ fn main() [use] -> None {
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
     //~ emits: salvo.Union2.U2<Int, String>(salvo.main.tagErr("a"))
-    let second: Result = tag_err("a")
-    // [col-no-literal] `List<Result>(…)` is a call to the constructor, with the
+    let second: Outcome = tag_err("a")
+    // [col-no-literal] `List<Outcome>(…)` is a call to the constructor, with the
     // coercion wrapper on the argument; the second arm is wrapped at its
     // own binding.
     //~ emits: salvo.std.core.list.List__T_TArray_(salvo.Union2.U1<Int, String>(salvo.main.tagOk(1)), mutableListOf<salvo.Union2<Int, String>>(second))
-    let arr: List<Result> = List<Result>(tag_ok(1), second)
+    let arr: List<Outcome> = List<Outcome>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
     //~ emits: kotlin.Pair("t", salvo.Union2.U1<Int, String>(salvo.main.tagOk(2)))
-    let tup: (Str, Result) = ("t", tag_ok(2))
+    let tup: (Str, Outcome) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
-    let make: (flag: Bool) -> Result = (flag: Bool) -> {
+    let make: (flag: Bool) -> Outcome = (flag: Bool) -> {
         //~ emits: salvo.Union2.U1<Int, String>(salvo.main.tagOk(3))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }

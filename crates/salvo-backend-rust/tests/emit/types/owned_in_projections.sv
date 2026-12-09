@@ -40,9 +40,9 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a")
     let views: Mut List<Text(xs)> = Mut List()
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::Owned(crate::label(1i32)));
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::<&str, String>::Owned(crate::label(1i32)));
     add(views, Owned label(1))
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::View({
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::<&str, String>::View({
     add(views, View(get(xs, 0) ?: unreachable!()))
     for v in views {
         if v is Owned { println(v) }

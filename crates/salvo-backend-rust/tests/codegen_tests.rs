@@ -125,10 +125,10 @@ fn parse_age(input: Int) -> Result<Int, Str> {
 fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
         is Ok {
-            "age ${result}"
+            "age ${result :: -Ok}"
         }
         is Err {
-            "error: ${result}"
+            "error: ${result :: -Err}"
         }
     }
     return msg
@@ -242,7 +242,7 @@ fn main() [use] {
     if nested is Ok {
         let back: Result<Str, Int> = nested
         if back is Ok {
-            println("inner ok: ${back}")
+            println("inner ok: ${back :: -Ok}")
         }
     }
 }
@@ -410,10 +410,10 @@ fn main() [use] -> None {
     }
     when verdict {
         is Ok {
-            println("ok: ${verdict}")
+            println("ok: ${verdict :: -Ok}")
         }
         is Err {
-            println("err: ${verdict}")
+            println("err: ${verdict :: -Err}")
         }
     }
 }

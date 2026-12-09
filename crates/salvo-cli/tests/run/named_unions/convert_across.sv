@@ -255,8 +255,8 @@ type A2 = Snd Str | Fst Str
 
 fn name(s: A2) -> Str {
     return when s {
-        is Fst { "fst ${s}" }
-        is Snd { "snd ${s}" }
+        is Fst { "fst ${s :: -Fst}" }
+        is Snd { "snd ${s :: -Snd}" }
     }
 }
 

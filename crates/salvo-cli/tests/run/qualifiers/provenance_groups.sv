@@ -23,8 +23,8 @@ fn show(s: Good (Result<Int, Str>) | Bad Str) -> Str {
         is Good {
             let inner: Result<Int, Str> = s
             when inner {
-                is Ok { return "ok ok ${inner}" }
-                is Err { return "ok err ${inner}" }
+                is Ok { return "ok ok ${inner :: -Ok}" }
+                is Err { return "ok err ${inner :: -Err}" }
             }
         }
         is Bad { return "err ${s}" }

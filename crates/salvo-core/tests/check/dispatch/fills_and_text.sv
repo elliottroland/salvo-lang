@@ -42,8 +42,8 @@ fn prints(u: Int | Str, xs: List<Str | Int>) [Console] -> None {
 type IntOrStr = Int | Str
 
 //--- a_union_with_only_one_arms_text_is_refused_by_name
-// `Result<Int, Int>` has no `to_str` of its own and `to_str(Int)` takes each
-// arm: a plain call and an interpolation are refused, and `over` runs per arm.
+// `Result<Int, Int>` takes std's generic `to_str` for `Result`, which prints the arm's
+// payload: a plain call and an interpolation take it, and `over` runs per arm.
 fn read(n: Int) [] -> Result<Int, Int> {
     if n > 0 {
         return Ok(n)
@@ -53,10 +53,8 @@ fn read(n: Int) [] -> Result<Int, Int> {
 
 fn arms_of_one_text() [Console] -> None {
     let r = read(5)
-    //~ error[implicit-resolve:no-fit]
     println(r)
     println(r) over *
-    //~ error[interp-to-str:no-text]
     println("${r}")
     println("${to_str(r) over *}")
 }

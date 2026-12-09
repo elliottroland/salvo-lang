@@ -73,9 +73,9 @@ fn reads() [] -> Int {
 }
 
 //--- err_is_no_qualifier
-// `Err` is only a tag: a set with a third arm beside it is held by no union, a claim
-// operation naming it has no claim to drop, and written alone it is a tag over its payload,
-// as any union's tag is.
+// `Err` is only a tag: a set with a third arm beside it is held by no union, `:: -Err` unwraps
+// a value known to be that arm to its payload (no claim is dropped), and written alone it is a
+// tag over its payload, as any union's tag is.
 struct Eof {}
 
 //~ error[union-set:none]
@@ -85,8 +85,7 @@ fn legacy(n: Int) [] -> Ok Int | Eof | Err Str {
 
 fn claims(r: Result<Int, Str>) [] -> Int => !r {
     if r is Err {
-        //~ error[qual-retype:tag-not-claim]
-        let _a = r :: -Err
+        let _a: Str = r :: -Err
         return 0
     }
     return r

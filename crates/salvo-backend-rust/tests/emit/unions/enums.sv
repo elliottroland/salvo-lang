@@ -31,10 +31,10 @@ fn describe(result: Result<Int, Str>) -> Str {
     //~ emits: match &result { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() }
     let msg = when result {
         is Ok {
-            "age ${result}"
+            "age ${result :: -Ok}"
         }
         is Err {
-            "error: ${result}"
+            "error: ${result :: -Err}"
         }
     }
     return msg
@@ -75,23 +75,23 @@ fn main() [use] -> None {
 // receive expected types, so union wrapping is recorded and emitted.
 // Also covers: a fn-type `let` annotation is dropped in Rust
 // (`impl Trait` is invalid on bindings [fn-contract]).
-qualifier Ok<T> for T
-qualifier Err<T> for T
+qualifier Okay<T> for T
+qualifier Error<T> for T
 
-type Result = Ok Int | Err Str
+type Outcome = Okay Int | Error Str
 
-fn tag_ok<T>(value: T) -> +Ok T
+fn tag_ok<T>(value: T) -> +Okay T
 => !value {
     return value
 }
 
-fn tag_err<T>(value: T) -> +Err T
+fn tag_err<T>(value: T) -> +Error T
 => !value {
     return value
 }
 
-fn describe(r: Result) -> Str {
-    if r is Ok {
+fn describe(r: Outcome) -> Str {
+    if r is Okay {
         return "ok ${r}"
     }
     return "err ${r}"
@@ -103,19 +103,19 @@ fn main() [use] -> None {
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
     //~ emits: crate::unions::Union2::U2(crate::tag_err::<String>(String::from("a")))
-    let second: Result = tag_err("a")
+    let second: Outcome = tag_err("a")
     //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(1i32))
-    let arr: List<Result> = List<Result>(tag_ok(1), second)
+    let arr: List<Outcome> = List<Outcome>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
     //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(2i32))
-    let tup: (Str, Result) = ("t", tag_ok(2))
+    let tup: (Str, Outcome) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
     // The fn-type let annotation is dropped.
     //~ emits: let mut make = 
-    let make: (flag: Bool) -> Result = (flag: Bool) -> {
+    let make: (flag: Bool) -> Outcome = (flag: Bool) -> {
         //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(3i32))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }
@@ -139,7 +139,7 @@ fn main() [use] -> None {
         println("ok ${r}")
     }
     if h.result is Ok {
-        println("plain ${h.result}")
+        println("plain ${h.result :: -Ok}")
     }
     let h2 = Holder {result: Err("bad")}
     if h2.result is Err e {

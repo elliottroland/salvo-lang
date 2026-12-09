@@ -16,10 +16,10 @@ fn main() [use] {
     let result = parse_age(36)
     when result {
         is Ok {
-            println("age ${result}")
+            println("age ${result :: -Ok}")
         }
         is Err {
-            println("error: ${result}")
+            println("error: ${result :: -Err}")
         }
         is None {
             println("none")

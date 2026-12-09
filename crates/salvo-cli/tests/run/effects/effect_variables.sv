@@ -151,7 +151,7 @@ fn guarded<[E]>(f: () [E, Throw<Str>] -> None) [E] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Err { return "caught ${r}" }
+        is Err { return "caught ${r :: -Err}" }
     }
 }
 

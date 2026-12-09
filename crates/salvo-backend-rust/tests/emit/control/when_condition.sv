@@ -61,12 +61,12 @@ fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
         is Ok {
             when {
-                o > 0 { println("positive ok ${o}") }
-                else { println("nonpositive ok ${o}") }
+                o > 0 { println("positive ok ${o :: -Ok}") }
+                else { println("nonpositive ok ${o :: -Ok}") }
             }
         }
         is Err {
-            println("err ${o}")
+            println("err ${o :: -Err}")
         }
     }
 }

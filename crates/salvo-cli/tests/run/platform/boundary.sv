@@ -103,8 +103,8 @@ platform handler HostCounter(start: Int) for Counter
 
 fn describe(r: Result<Int, Str>) [] -> Str => r {
     when r {
-        is Ok { return "ok ${r}" }
-        is Err { return "err ${r}" }
+        is Ok { return "ok ${r :: -Ok}" }
+        is Err { return "err ${r :: -Err}" }
     }
 }
 

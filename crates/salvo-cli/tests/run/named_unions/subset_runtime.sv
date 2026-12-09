@@ -101,9 +101,9 @@ type Number = Int | Long | Double : ToStr<self> by auto
 
 fn describe(n: Number) -> Str {
     return when n {
-        is Int { "int ${n}" }
-        is Long { "long ${n}" }
-        is Double { "double ${n}" }
+        is Int { "int ${n :: -Int}" }
+        is Long { "long ${n :: -Long}" }
+        is Double { "double ${n :: -Double}" }
     }
 }
 

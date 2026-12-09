@@ -1182,8 +1182,8 @@ fn doubled(text: Str) -> Result<Int, Str> {
 
 fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
     when r {
-        is Ok { println("${label} ok ${r}") }
-        is Err { println("${label} err ${r}") }
+        is Ok { println("${label} ok ${r :: -Ok}") }
+        is Err { println("${label} err ${r :: -Err}") }
     }
 }
 
@@ -1193,7 +1193,7 @@ fn guarded(text: Str) [Console] -> None {
     let r = parse(text)
     let n: Result.Ok Int = r ?: return
     let same: Result.Ok Int = r
-    println("guarded ${n} ${same}")
+    println("guarded ${n :: -Ok} ${same :: -Ok}")
 }
 
 fn main() [use] {

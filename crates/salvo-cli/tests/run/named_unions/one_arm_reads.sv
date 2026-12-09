@@ -44,8 +44,8 @@ type Score = Good Int | Bad Int
 
 fn eq(a: Score, b: Score) -> Bool {
     return when a {
-        is Good { b is Good && b == a }
-        is Bad { b is Bad && b == a }
+        is Good { b is Good && (b :: -Good) == (a :: -Good) }
+        is Bad { b is Bad && (b :: -Bad) == (a :: -Bad) }
     }
 }
 

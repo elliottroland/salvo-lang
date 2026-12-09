@@ -4859,6 +4859,11 @@ impl<'s> Parser<'s> {
         {
             return self.parse_subset_group(first_ref);
         }
+        // [union-narrow-reading] `Expr.*`: every arm of the union, the union itself.
+        if self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::Star) {
+            self.bump();
+            self.bump();
+        }
         let mut refs = vec![first_ref];
         loop {
             let established = if self.at(&TokenKind::Plus)
@@ -7230,6 +7235,28 @@ impl<'s> Parser<'s> {
             }
             let r = self.parse_type_ref()?;
             end = r.span;
+            // [union-narrow-reading] `x :: -Expr.(Neg | Pos)` and `x :: -Expr.*` unwrap a value of
+            // those arms (any arm) to their payload; `x :: Expr.*` takes it as the whole union.
+            let star = self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::Star);
+            let group = self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::LParen);
+            if (star || (group && sign == Some(false))) && keep.is_empty() && drop.is_empty() {
+                let arms = if star {
+                    self.bump();
+                    end = self.bump().span;
+                    UnwrapArms::All(r)
+                } else {
+                    let ty = self.parse_subset_group(r)?;
+                    end = ty.span();
+                    UnwrapArms::Group(ty)
+                };
+                let span = start.to(end);
+                let kind = match (sign, arms) {
+                    (Some(false), arms) => RetypeKind::Unwrap(arms),
+                    (_, UnwrapArms::All(r)) => RetypeKind::Whole(r),
+                    (_, UnwrapArms::Group(_) | UnwrapArms::Stamp(_)) => unreachable!("a group without `-` is a written type"),
+                };
+                return Some(Retype { kind, span });
+            }
             if sign == Some(false) {
                 drop.push(r);
             } else {
@@ -7246,6 +7273,7 @@ impl<'s> Parser<'s> {
         // a `?` that starts `?:`, `?.`, `?>` or `??` is the operator's.
         let reads_on = self.same_line()
             && (matches!(self.kind(), TokenKind::Pipe | TokenKind::LParen | TokenKind::KwIn)
+                || self.at(&TokenKind::Dot) && matches!(self.peek_at(1).kind, TokenKind::LParen)
                 || self.at(&TokenKind::Question) && !matches!(self.peek_at(1).kind, TokenKind::Colon | TokenKind::Dot | TokenKind::Gt | TokenKind::Question));
         if drop.is_empty() && reads_on {
             self.rollback(snap);

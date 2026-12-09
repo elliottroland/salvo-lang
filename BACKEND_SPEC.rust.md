@@ -3262,6 +3262,12 @@ the blanket rule:
   }
   crate::lent::lent_by_clone!([] Shape);
   ```
+  * **An arm built into a generic parameter spells the arguments.**
+    `Result::Ok(a)` handed to `to_str<T, E>` leaves rustc nothing to infer
+    `E` from (E0283), so there it is `Result::<i32, String>::Ok(a)`. Only
+    there: elsewhere the parameter's type infers them, and a written
+    argument could disagree with a lent form (`Arm<String, i32>` where
+    `&Arm<&str, i32>` is wanted).
   * **Per declaration, the same in every program.** A declaration is an enum
     unless it is `Option` (Rust's own), has a literal arm,
     or has tags that do not name distinct variants. A root-generic union

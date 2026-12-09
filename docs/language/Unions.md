@@ -149,12 +149,55 @@ though at run time it is the `Str` itself. It could have been given the type `St
 - Putting the value back is unambiguous. `return r` re-enters the arm it came out of, even for a `Result<Int, Int>`, whose
   two arms hold the same type and are told apart only by their tags. Had `r` become an `Int`, `return r` could mean either
   arm, and the program would have to say which.
-- Widening back costs nothing: `r` still passes where the `Result`, or any subset holding its arm, is wanted, and `?: return _`
-  on it needs no further tag.
+- Widening back costs nothing: `r` still passes where the `Result`, or any subset holding its arm, is wanted (`let w: Result<Str,
+  Str> = r`, `return r`), and `?: return _` on it needs no further tag. Putting it into another arm (`return r` into a `Result.Err
+  Str` result) is refused.
 - An overload can still choose by arm: `fn show(r: Result.Ok Int)` and `fn show(r: Result.Err Int)` are two functions, and
   the narrowed value picks the first.
-- Nothing else changes for the reader of the code. The value passes, is called and printed as its payload (`r + 1`,
-  `r.name`, `println(r)`), so the type carries the arm without getting in the way of the payload.
+- Nothing else changes for the reader of the code where only the payload fits. The value passes and is called as its
+  payload (`r + 1`, `r.name`, `size(r)`), so the type carries the arm without getting in the way of the payload.
+
+A **binding** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
+are the payloads, without the tag. The value a `?:` keeps is not a binding: like any narrowing to one arm it is the arm, so
+`let v = r ?: return 0` is a `Result<Int, Str>.Ok`, read as the `Int` it holds where only an `Int` fits (`v + 1`); the `_` it
+leaves is the other arm, tag and all.
+
+#### Choosing a reading
+
+Where a value of one arm could be taken **both as its union and as its payload**, the program says which. With `f(Number)` and
+`f(Int)` in scope, `f(o)` after `o is Int` is refused as ambiguous, and so is an interpolation `"${o}"` when both `Number` and
+`Int` have a `to_str`, and `eval(e)` after `e is Neg` for `type Expr = Lit Int | Neg Expr`, where the one parameter could take
+the `Neg` value or the child. The spellings:
+
+```salvo
+type Expr = Lit Int | Neg Expr | Pos Expr
+
+fn eval(e: Expr) -> Int => e {
+    if e is Neg {
+        return 0 - eval(e :: -Neg)      // the child: `-Neg` unwraps the arm to its payload
+    }
+    return when e {
+        is Lit n { n }                  // a binding is the payload
+        is Pos child { 1000 + eval(child) }
+    }
+}
+
+fn kept(e: Expr) -> Int => e {
+    if e is Neg {
+        return eval(e :: Expr.*)        // the `Neg` value itself, taken as the whole union
+    }
+    return 0
+}
+```
+
+`x :: -Tag` (or `-Expr.Neg`, naming the union when the tag alone is ambiguous) unwraps a value known to be exactly that arm;
+`x :: -Expr.*` unwraps a value of any one arm. `x :: Expr.*` is the whole union, `x :: Expr.Neg` and `x :: Expr.(Neg | Pos)`
+values of those arms, none of them unwrapped. A written type picks a reading too where it can: `f(o :: Int)` is the payload and
+`f(o :: Number)` the union, but `e :: Expr` for an `e` narrowed to `Neg` is refused, since both the value and its payload are an
+`Expr`. In Rust terms, `x :: -Neg` is the `if let Expr::Neg(child) = x` you would write by hand, and `x :: Expr.*` keeps the enum
+value; Kotlin's smart cast picks one reading silently, which is what Salvo declines to do. An `over` is no such call: each part
+goes to the function for its arm. Unwrapping a value that may be any of several arms, `x :: -Expr.(Neg | Pos)` on one known to be
+`Neg` or `Pos`, is not built yet.
 
 A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
 matches the payload's arms, the subset being that union by value.
@@ -609,6 +652,11 @@ On Rust an arm that holds the union holds it boxed, which costs an allocation pe
 nothing. A recursive union with a row parameter, roots or `?` arms that build no ceiling cannot be used yet
 (`union-decl:not-yet`).
 
+A field or a tuple element narrowed to an arm that holds its own union (`if b.e is Neg { depth(b.e) }`) is
+refused: read in place it would be the whole value, and there is no name to say the arm. The `::` forms do not
+help there either (`b.e :: -Neg` and `b.e :: Expr.*` are refused too); bind the arm instead, `when b.e { is Neg
+child { depth(child) } … }`.
+
 ### The `?` arms
 
 The `?` operators (`?:`, `?.`, `?>`) remove the arms their union marks `?`, wherever they stand, not the last arm.
@@ -619,7 +667,7 @@ type Either<T, E> = Good T | ?Bad E
 type Two = A Int | ?B Str | ?C Bool
 
 fn first(e: Either<Int, Str>) -> Int {
-    return e ?: 0           // an Int: the kept `Good Int` is read as its payload, as `Int?` is
+    return e ?: 0           // an Int: the kept `Good` arm joined with the `0`, as for `Int?`
 }
 
 fn only_a(t: Two) -> Int {

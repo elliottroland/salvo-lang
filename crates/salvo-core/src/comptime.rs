@@ -5797,7 +5797,12 @@ impl<'w> Expander<'w> {
                     // [union-derive] A tagged arm's own function is its payload's: the subject
                     // is the arm's one-arm subset here, which the ceiling's functions would
                     // also take, so it is passed as the payload.
-                    if let (Some(k), Some(payload)) = (&narrow_key, self.world.own_function_payload(arm, &self.generics())) {
+                    // [union-narrow-arm] Any arm with a value: a value of one arm is taken both ways by
+                    // the site's functions for the union and for the arm, so the copy says which.
+                    // A protocol's message is no value of a union of its own (an arm is its send's struct).
+                    let message = self.world.message_arms(&subject_ty).is_some();
+                    let own = self.world.own_function_payload(arm, &self.generics()).or_else(|| (!is_none_type(arm) && !message).then(|| arm.clone()));
+                    if let (Some(k), Some(payload)) = (&narrow_key, own) {
                         let mut wrap = UnwrapSubject { key: k.clone(), payload: self.splice(payload), skip: false };
                         visit_mut::walk_block(&mut wrap, &mut body);
                     }
@@ -6653,11 +6658,16 @@ impl MutVisitor for UnwrapSubject {
         let subject = std::mem::replace(expr, Expr::Placeholder { span });
         *expr = Expr::Retype {
             subject: Box::new(subject),
-            retype: Retype { kind: RetypeKind::To(self.payload.clone()), span },
+            retype: Retype { kind: RetypeKind::Unwrap(salvo_syntax::ast::UnwrapArms::Stamp(self.payload.clone())), span },
             span,
         };
         self.skip = true;
     }
+}
+
+/// Whether an arm, as written, is `None`.
+fn is_none_type(t: &Type) -> bool {
+    matches!(t, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == "None")
 }
 
 fn subject_key(e: &Expr) -> Option<String> {

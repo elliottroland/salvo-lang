@@ -516,10 +516,10 @@ type AOrB = A | B
 /// takes whole is refused, in an interpolation too, and the refusal names the
 /// carved form (`println(…) over *`); a union nested in the position's type
 /// cannot be carved, and the refusal names the union's own function, declared
-/// in its body. `Ok Int | Err Int` with only `to_str(Int)` is the second.
+/// in its body. `Left Int | Right Int` with only `to_str(Int)` is the second.
 #[test]
 fn a_refused_fill_over_a_union_names_the_carved_form() {
-    let src = "fn read(n: Int) [] -> Result<Int, Int> {\n    if n > 0 {\n        return Ok(n)\n    }\n    return Err(n)\n}\n\n\
+    let src = "type Pair = Left Int | Right Int\n\nfn read(n: Int) [] -> Pair {\n    if n > 0 {\n        return Left(n)\n    }\n    return Right(n)\n}\n\n\
                fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n
 type IntOrStr = Int | Str
 ";

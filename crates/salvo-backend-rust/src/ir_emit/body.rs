@@ -58,6 +58,10 @@ pub(crate) struct FreeLambda {
 /// Per-fn state.
 #[derive(Default)]
 pub(crate) struct FnState {
+    /// [rs-union-enum] Set while an argument built as a named generic enum
+    /// is rendered for a parameter whose type is generic: the arm's path
+    /// spells the enum's type arguments (`arm_path_raw` takes it).
+    pub spell_enum_args: bool,
     /// The fn whose body this is ([rs-fn-field]'s call cycles).
     pub fn_id: Option<salvo_core::ir::DeclId>,
     /// [rs-lent] How each parameter of the closure `closure_params_at` last
@@ -3558,6 +3562,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::HandlerCall { instance, member, args } => self.handler_call(instance, member, args, indent),
             ExprKind::Construct { fields } => self.construct(e, fields, indent),
             ExprKind::MakeUnion { arm, value, .. } => {
+                let spell = std::mem::take(&mut self.f.spell_enum_args);
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let at = arms.get(*arm).cloned().unwrap_or(Ty::Unknown);
                 // [rs-proj-named] A value held by a read-only projection arm
@@ -3580,6 +3585,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {
+                    self.f.spell_enum_args = spell;
                     self.arm_built(&e.ty, arms.len(), *arm, &v)
                 } else {
                     v
@@ -5979,6 +5985,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn arg(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
+        let mut built = a;
+        while let ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::BorrowAs { value, .. } = &built.kind {
+            built = value;
+        }
+        let spell = salvo_core::types::mentions_var(&p.ty) && matches!(built.kind, ExprKind::MakeUnion { .. });
+        let saved = std::mem::replace(&mut self.f.spell_enum_args, spell);
+        let out = self.arg_rendered(a, p, fn_pos, indent);
+        self.f.spell_enum_args = saved;
+        out
+    }
+
+    fn arg_rendered(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
         // [rs-pick-handle] A container a nested locator answered, its path
         // already bound: lent as that path.
         {

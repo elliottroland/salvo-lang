@@ -150,7 +150,6 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let _text = "${u}"
     let _shown = label(u) over *
     let r = read(5)
-    //~ error[interp-to-str:no-text]
     let _fit = "${r}"
     let _carved = "${to_str(r) over *}"
     let xs: List<Str | Int> = List(pick(true), pick(false))

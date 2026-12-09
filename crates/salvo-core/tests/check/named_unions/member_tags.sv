@@ -16,7 +16,7 @@ fn which(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
         return 1
     }
     if r is InvalidValue v {
-        //~ type[ParseError.InvalidValue Str]
+        //~ type[Str]
         type?(v)
         return size(v)
     }

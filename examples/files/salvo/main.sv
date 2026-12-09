@@ -69,7 +69,7 @@ fn workflow() [Fs, Console] -> None {
     let wrote = write_str(path("notes.txt"), "alpha\nbeta\ngamma\n")
     when wrote {
         is Ok {
-            println("wrote ${wrote} bytes")
+            println("wrote ${wrote :: -Ok} bytes")
         }
         is Err {
             println("write failed: ${kind_name(detach(wrote))}")
@@ -183,7 +183,7 @@ fn workflow() [Fs, Console] -> None {
             let head = read_bytes(s, 3)
             when head {
                 is Ok {
-                    println("first three: ${head} = ${to_hex(head)}")
+                    println("first three: ${head :: -Ok} = ${to_hex(head)}")
                 }
                 is Err {
                     println("byte read failed: ${kind_name(detach(head))}")
@@ -194,7 +194,7 @@ fn workflow() [Fs, Console] -> None {
             let tail = read_all(s)
             when tail {
                 is Ok {
-                    println("the rest, as text: ${tail}")
+                    println("the rest, as text: ${tail :: -Ok}")
                 }
                 is Err {
                     println("decode failed: ${kind_name(detach(tail))}")
@@ -220,7 +220,7 @@ fn workflow() [Fs, Console] -> None {
             let broken = read_all(s)
             when broken {
                 is Ok {
-                    println("unexpected: ${broken} decoded")
+                    println("unexpected: ${broken :: -Ok} decoded")
                 }
                 is Err {
                     println("mid-character: ${kind_name(detach(broken))}")
@@ -340,7 +340,7 @@ fn workflow() [Fs, Console] -> None {
     let copied = copy_file(path("notes.txt"), path("notes-copy.txt"))
     when copied {
         is Ok {
-            println("copied ${copied} bytes")
+            println("copied ${copied :: -Ok} bytes")
         }
         is Err {
             println("copy failed: ${kind_name(detach(copied))}")
@@ -363,7 +363,7 @@ fn workflow() [Fs, Console] -> None {
     let missing = read_to_str(path("nope.txt"))
     when missing {
         is Ok {
-            println("unexpected: ${missing}")
+            println("unexpected: ${missing :: -Ok}")
         }
         is Err {
             failures.add(detach(missing))
@@ -372,7 +372,7 @@ fn workflow() [Fs, Console] -> None {
     let not_a_dir = list_dir(path("notes.txt"))
     when not_a_dir {
         is Ok {
-            println("unexpected: ${not_a_dir}")
+            println("unexpected: ${not_a_dir :: -Ok}")
         }
         is Err {
             failures.add(detach(not_a_dir))
@@ -401,7 +401,7 @@ fn sandbox_edges() [Fs, Console] -> None {
     let inside = write_str(path("sub/../probe.txt"), "inside\n")
     when inside {
         is Ok {
-            println("through `..`: wrote ${inside} bytes")
+            println("through `..`: wrote ${inside :: -Ok} bytes")
         }
         is Err {
             println("through `..`: ${kind_name(detach(inside))}")

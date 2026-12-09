@@ -215,3 +215,30 @@ fn main() [use] {
 //= 2.5
 //= [1, 2, 0.5]
 //= false
+
+//--- result_prints
+// std's `Result` declares a generic `to_str`: a result prints its arm's payload, and a list of
+// results each one's. A name narrowed to `Ok` is still a `Result`, read as its payload where
+// only the payload fits (`a + 1`); its text is the payload's either way, written `a :: -Ok`.
+fn half(n: Int) [] -> Result<Int, Str> {
+    if n % 2 != 0 {
+        return Err "odd ${n}"
+    }
+    return Ok(n / 2)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a = half(4)
+    let b = half(3)
+    println("${a} ${b}")
+    let rs: List<Result<Int, Str>> = List(half(8), half(5))
+    println("${rs}")
+    if a is Ok {
+        println("${a + 1} ${a :: -Ok} ${a :: Result<Int, Str>.*}")
+    }
+}
+//= stdout
+//= 2 odd 3
+//= [4, odd 5]
+//= 3 2 2

@@ -24,7 +24,7 @@
 //     println("${exists(path("logs"))}")                 // true: a file is in it
 //     let names = list_dir(path("logs"))
 //     when names {
-//         is Ok { println("${names}") }                  // [today.txt]
+//         is Ok { println("${names :: -Ok}") }                  // [today.txt]
 //         is Err { ignore(names) }
 //     }
 // }

@@ -190,8 +190,8 @@ fn after_a_try(x: Int | Str) [Console] -> None {
         v + 1
     }
     when r {
-        is Ok { println("ok ${r}") }
-        is Err { println("thrown ${r}") }
+        is Ok { println("ok ${r :: -Ok}") }
+        is Err { println("thrown ${r :: -Err}") }
     }
     when v {
         is Int { println("int ${v}") }

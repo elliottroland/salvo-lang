@@ -45,7 +45,7 @@ fn main() [use] -> None {
     if h.result is Ok {
         // The narrowed wrapper-union field read uses the arm accessor.
         //~ emits: let mut __narrowed__4_ = match &h.result { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        println("ok ${h.result}")
+        println("ok ${h.result :: -Ok}")
     }
 }
 

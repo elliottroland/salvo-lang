@@ -25,7 +25,7 @@ fn a_result(r: Result<Int, A | B>, s: Result<Int, A | B>) [] -> Bool => r, s {
     let _t = to_str(r)
     //~ error[implicit-recursive:incomplete]
     let _g = same(r, s)
-    //~ error[interp-to-str:no-text]
+    //~ error[union-derive:free-union]
     let _i = "${r}"
     let _j = "${to_str(r) over *}"
     //~ error[union-derive:free-union]

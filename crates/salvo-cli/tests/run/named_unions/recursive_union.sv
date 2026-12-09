@@ -1,6 +1,7 @@
 // [union-recursive] A named union that holds itself: built, matched and recursed over on both
-// backends. A name narrowed to an arm is its payload where the payload fits, also after a
-// narrowing inside it, so `eval(e)` recurses on the child.
+// backends. A name narrowed to an arm keeps the arm, and `eval(e)` could take it as the `Expr`
+// it is or as the `Expr` it holds, so the recursion on the child says so: `eval(e :: -Neg)`.
+// After a narrowing inside the payload (`Wrap Expr?` past `None`) the name is the child.
 
 //--- an_expression_tree
 type Expr = Num Int | Add (Expr, Expr) | Neg Expr | Wrap Expr?
@@ -9,7 +10,7 @@ fn eval(e: Expr) -> Int => e {
     return when e {
         is Num { e }
         is Add { eval(e.0) + eval(e.1) }
-        is Neg { 0 - eval(e) }
+        is Neg { 0 - eval(e :: -Neg) }
         is Wrap {
             if e is None {
                 0
@@ -22,7 +23,7 @@ fn eval(e: Expr) -> Int => e {
 
 fn depth(e: Expr) -> Int => e {
     if e is Neg {
-        return 1 + depth(e)
+        return 1 + depth(e :: -Neg)
     }
     if e is Add {
         let l = depth(e.0)

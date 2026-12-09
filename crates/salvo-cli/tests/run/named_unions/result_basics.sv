@@ -18,8 +18,8 @@ fn quarter(n: Int) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r}" }
-        is Err { "err ${r}" }
+        is Ok { "ok ${r :: -Ok}" }
+        is Err { "err ${r :: -Err}" }
     }
 }
 
@@ -70,8 +70,8 @@ fn sign(n: Int?) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r}" }
-        is Err { "err ${r}" }
+        is Ok { "ok ${r :: -Ok}" }
+        is Err { "err ${r :: -Err}" }
     }
 }
 
@@ -105,8 +105,8 @@ fn half(n: Int) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r}" }
-        is Err { "err ${r}" }
+        is Ok { "ok ${r :: -Ok}" }
+        is Err { "err ${r :: -Err}" }
     }
 }
 

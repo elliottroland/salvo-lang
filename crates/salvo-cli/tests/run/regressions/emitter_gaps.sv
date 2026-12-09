@@ -159,7 +159,7 @@ fn main() [use, spawn] {
     println("4: ${twice((n: Int) -> n + 1, 1)}")
     let r = try { may(2) }
     when r {
-        is Ok { println("6: ${r}") }
+        is Ok { println("6: ${r :: -Ok}") }
         is Err { println("6: thrown") }
     }
     println("9: ${same(3L, 3L)} ${same(None, 3L)}")

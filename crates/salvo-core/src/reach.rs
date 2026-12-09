@@ -495,10 +495,10 @@ fn fn_names<'p>(f: &'p FnDecl, used: &mut HashSet<&'p str>) {
 
 /// [qual-retype] The names a re-typing's list or written type uses.
 fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'p str>) {
-    if let salvo_syntax::ast::RetypeKind::To(ty) = &retype.kind {
+    if let Some(ty) = retype.written_type() {
         type_names(ty, used);
     }
-    for q in retype.refs() {
+    for q in retype.refs().iter().chain(retype.union_ref()) {
         type_ref_names(q, used);
     }
 }

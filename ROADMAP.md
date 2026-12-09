@@ -484,13 +484,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   in std, `to_str(u)` for `u: Good Int | Bad Int` is `type-widen:explicit` naming `Number` (and its `::` remedy cannot work:
   two arms into one), where `type-union:no-whole` naming `over` would help; `println(r)` for `r: Result<Int, Int>` says "the
   `to_str` in scope is `(Number) -> Str`" (`implicit-resolve:no-fit`). Diagnostics only; nothing is accepted.
-- **std's `Result` has no `to_str`** (left by N14e, a question for the user): it has a row, so `: ToStr<self> by auto` is
-  `union-derive:row-clause`, and `"${r}"` is now written `"${to_str(r) over *}"`. A generic `to_str<T, E>(r: Result<T, E>, ?to_str:
-  (T) -> Str, ?to_str: (E) -> Str)` beside its `eq` was tried and dropped: it ties with `to_str(Int)` at every one-arm subset
-  (`Ok Int`, a narrowed `r`), so `"${n}"` after `is Ok` became ambiguous; [union-rank-payload] does not reach a generic.
-- **A one-arm subset's text ties with its payload's** (left by N14e): with `to_str(Int)`, `to_str(IntOrStr)` and
-  `to_str(Sh)` in scope (`type Sh = Sq Int | Ci Int | Gone : …`), `"${Sh.Sq 2}"` is `fn-overload-ambiguous:call`; the tag
-  application is `Sq Int`, which all three take.
 - **`salvo fmt` moves a comment written between a union's arms** after the declaration (left by N14e): `type AV = ( // a\n S
   Str // b\n | N Str )` prints the arms bare with the two comments below it, so a doc comment on an arm does not survive a
   format and a file holding one is not its own print (`print_tests`). The aws generator writes the arms' descriptions in the
@@ -578,6 +571,47 @@ Owner: unassigned (Rust backend).
   Owner: the package that builds the Rust call-boundary conversion.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
+
+### 0dm — Left by N14f-3, a narrowed name keeps its arm (2026-12-31)
+
+All are loud (a refusal, a stack overflow or a toolchain error), none silently wrong.
+
+- **Open defect: the Kotlin emitter overflows its stack on a field narrowed to a recursive arm and bound by `is`.**
+  Repro (`salvo run --backend kotlin`; Rust prints 1004):
+  `type Expr = Num Int | Neg Expr | Pos Expr`, `struct Box1 { e: Expr }`, `fn field(b: Box1) -> Int => b { if b.e is Neg n { return 1 + eval(n) } return 0 }`
+  with `eval` a `when` over the arms with bindings. Cause not found; `narrow_alias.sv#a_recursive_arm_of_a_field_is_bound_by_name`
+  runs on Rust only for it. Reading `b.e` itself under the test (`b.e :: -Neg`, `b.e :: Expr.*`) is `union-recursive:narrow-place`,
+  by design until a place can name the arm.
+- **Open defect: a user `qualifier Ok<T> for T` breaks std.** The program is that one declaration plus a `main`: `salvo analyze` reports
+  `union-decl:not-yet` for std's `Result` ("declared with `?` arms the type cannot hold") and 914 errors in std. Std's `Result` arms
+  resolve `Ok` through the user's qualifier of the same name. A user name must not shadow std's inside std ([std-is-fixed-point]).
+  Since std's `Result` has a `to_str`, a program that declares its own `qualifier Ok`, `qualifier Err` and `type Result` meets it at
+  every interpolation; the run and emit cases that did were renamed (`Okay`, `Error`, `Outcome`).
+- **A bare tag as a return type does not wrap a bare value.** `type Verdict = Good Int | Bad Str`, `fn mk(n: Int) [] -> Good Int { return n }`
+  is `expected return type `Good Int`, found `Int``, though a bare value enters the one tagged arm of a union-typed result
+  [union-lift]. Loud; write `return Good(n)`.
+- **A `Copy` payload returned from a kept parameter after narrowing counts as a move.** `fn pass(v: Verdict) [] -> Int { if v is Good { return v } return 0 }`
+  is "`v` is kept by default, but the body moves it": `v` is read as its `Int` there, and returning an `Int` copies. The checker's
+  move record at the narrowed read does not look at the payload's `Copy`. Loud; write `=> !v` or `return copy(v)`.
+- **Unwrapping a value of several arms that share a payload is not built** (`x :: -V.(A | B)` on a `V.(A Int | B Int)`,
+  `x :: -V.*` on a whole union whose arms all hold an `Int`): `union-narrow:unwrap-several`. It needs a conversion step that reads
+  each arm's payload (a `match` on Rust, a `when` on Kotlin); one arm is free today, since a one-arm subset is its payload at run time.
+- **A group of a recursive union's arms does not resolve** (left by N14f-1): `fn k(x: Expr.(Lit | Neg))` for
+  `type Expr = Lit Int | Neg Expr | Pos Expr` is `union-set:none`; `V.(A | B)` on a union that does not hold itself works, and so
+  does `Expr.Neg` alone. Found writing `x :: -Expr.(Neg | Pos)`; the check data uses a non-recursive union for the group forms.
+- **`type?()` of a value of a recursive union overflows a test thread's stack.** In `check_data` (whose threads have Rust's 2 MiB
+  default), `type Expr = Lit Int | Neg Expr | Pos Expr` with `if e is Neg { let a = e :: Expr.Neg; type?(a) }` aborts the binary;
+  `salvo analyze` on the same program prints the type. The annotation's comparison or printing recurses through the union; the
+  check data avoids `type?` on `Expr` for it.
+- **An `is Int n` arm after `is Count` on `Int | Count Int` leaves `n` unbound in the IR** (`main.sv: unresolved identifier n` at
+  emission, both backends). `is Int` matches a `Count Int` arm too (a tag is transparent to a type test [union-tag-test]), so the
+  test's arms and the binding's arm disagree. `is Int { … }` without a binding works.
+- **A decided `is Int` on a value narrowed to `U.Count` narrows through Kotlin's positional union.** `type U = Int | Count Int`,
+  `if u is Count { w = u; if w is Int { println("${w + 1}") } }`: Rust prints 6; kotlinc refuses `val w: Union2<Int, Int> = w`
+  (the IR narrows `w` to the whole `Int | Count Int` first, which the Kotlin emitter spells positionally).
+- **An implicit filled for a re-typed value still sees two readings**: `"${e :: Expr.Neg}"` with `to_str(Expr)` and the
+  payload's `to_str` in scope is `fn-overload-ambiguous:implicit`, where the same value passed to a call is taken as written
+  [union-narrow-reading]. A call knows its arguments' expressions; an implicit fill knows only the wanted type.
 
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 

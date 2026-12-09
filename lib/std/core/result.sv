@@ -23,8 +23,8 @@
 //     use StdConsole()
 //     let r = parse_port("8080")
 //     when r {
-//         is Ok { println("port ${r}") }                // port 8080
-//         is Err { println("bad port: ${r}") }
+//         is Ok { println("port ${r :: -Ok}") }                // port 8080
+//         is Err { println("bad port: ${r :: -Err}") }
 //     }
 // }
 // ```
@@ -125,6 +125,26 @@ export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (
         a is Ok && b is Ok { eq(a, b) }
         a is Err && b is Err { eq(a, b) }
         else { false }
+    }
+}
+
+// The text of a result: its success's text, or its error's, without the tag.
+//
+// A union's derived text prints the arm it holds the same way. A result whose
+// error row holds several types has no `to_str`; print it per arm with `over`
+// (`"${to_str(r) over *}"`).
+//
+// ```
+// fn shown(r: Result<Int, Str>) [] -> Str => r {
+//     return "${r}"                                // "3" for Ok(3), "odd" for Err "odd"
+// }
+// ```
+//
+// @param to_str  found at the call site: the text of a success, then of an error
+export fn to_str<T, E>(r: Result<T, E>, ?to_str: (x: T) -> Str, ?to_str: (x: E) -> Str) [] -> Str => r {
+    return when r {
+        is Ok { to_str(r :: -Ok) }
+        is Err { to_str(r :: -Err) }
     }
 }
 

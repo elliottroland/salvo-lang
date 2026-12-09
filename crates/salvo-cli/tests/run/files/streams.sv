@@ -60,7 +60,7 @@ import std.stream.host
 
 fn describe(r: Result<Long, Checked<StreamError>>) [] -> Str => !r {
     when r {
-        is Ok { return "piped ${r} bytes" }
+        is Ok { return "piped ${r :: -Ok} bytes" }
         is Err { return "failed: ${detach(r)}" }
     }
 }
@@ -89,7 +89,7 @@ fn run() [Fs, Console] {
     println(copy_in(body, path("piped.txt")))
     let back = read_lines(path("piped.txt"))
     when back {
-        is Ok { println("lines: ${back}") }
+        is Ok { println("lines: ${back :: -Ok}") }
         is Err { println("read: ${detach(back)}") }
     }
     // A file is a body too: PutObject-from-a-file's shape.

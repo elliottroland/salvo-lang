@@ -1369,7 +1369,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn arm_path_raw(&mut self, u: &Ty, n: usize, arm: usize) -> String {
         if let Some((key, _, _)) = self.s.enums.of_ty(u) {
             if let Some(tag) = self.s.enums.tags(key).and_then(|t| t.get(arm)) {
-                return format!("{}::{}", self.type_path(key), rs_ident(tag));
+                let (key, tag) = (key.to_string(), tag.clone());
+                let path = self.type_path(&key);
+                // [rs-union-enum] A generic enum handed to a generic
+                // parameter (`Result::Ok(a)` into `to_str<T, E>`) has nothing
+                // to infer its other arguments from: they are spelled.
+                if std::mem::take(&mut self.f.spell_enum_args) {
+                    let full = self.ty(u);
+                    if let Some(args) = full.strip_prefix(&path).filter(|a| a.starts_with('<')) {
+                        return format!("{path}::{args}::{}", rs_ident(&tag));
+                    }
+                }
+                return format!("{path}::{}", rs_ident(&tag));
             }
         }
         self.positional_arm(u, n, arm)

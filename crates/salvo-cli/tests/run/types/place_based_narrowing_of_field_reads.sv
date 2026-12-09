@@ -35,7 +35,7 @@ fn main() [use] -> None {
     }
     let h = Holder {result: Ok(3)}
     if h.result is Ok {
-        println("ok ${h.result}")
+        println("ok ${h.result :: -Ok}")
     }
 }
 //= stdout

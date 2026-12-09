@@ -51,9 +51,10 @@ fn pick_json(j: Json?) [] -> None {
     type?(_f)
 }
 
-// `_` in a `?:` right side is the last arm.
+// `_` in a `?:` right side is the last arm, tag and all; the kept side is the payload, so
+// the two join where the annotation says.
 fn placeholder(r: Result<Int, Str>) [] -> None {
-    let _h = r ?: _
+    let _h: Result<Int, Str> = r ?: _
     //~ type[Result<Int, Str>]
     type?(_h)
 }

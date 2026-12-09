@@ -29,7 +29,7 @@ fn attempt(path: Str) [Console] -> None
             close(r)
         }
         is Err {
-            println("error: ${r}")
+            println("error: ${r :: -Err}")
         }
     }
 }

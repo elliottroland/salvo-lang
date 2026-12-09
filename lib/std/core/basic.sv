@@ -77,11 +77,11 @@ export type Number = Int | Long | Double | Float {
             return eq_diag
         }
         when {
-            a is Int && b is Double { return a.to_double() == b }
-            a is Long && b is Double { return a.to_double() == b }
-            a is Int && b is Float { return a.to_float() == b }
-            a is Long && b is Float { return a.to_float() == b }
-            a is Int && b is Long { return a == b }
+            a is Int && b is Double { return a.to_double() == (b :: -Double) }
+            a is Long && b is Double { return a.to_double() == (b :: -Double) }
+            a is Int && b is Float { return a.to_float() == (b :: -Float) }
+            a is Long && b is Float { return a.to_float() == (b :: -Float) }
+            a is Int && b is Long { return (a :: -Int) == (b :: -Long) }
             else { return eq(b, a) }
         }
     }

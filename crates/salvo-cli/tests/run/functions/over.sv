@@ -300,7 +300,7 @@ fn close_or(l: Result.Ok Lines) [use] -> None => !l {
 }
 fn close_or(e: Result.Err Str) [use] -> None {
     use StdConsole()
-    println("kept ${e}")
+    println("kept ${e :: -Err}")
 }
 
 fn settle(r: Result<Lines, Str>) [] -> None => !r {

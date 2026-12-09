@@ -97,7 +97,7 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
         }
         when inner {
             is Ok {
-                println("within limit ${inner}")
+                println("within limit ${inner :: -Ok}")
             }
             is Err {
                 println("over limit ${inner.n}")
@@ -111,10 +111,10 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
 fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
         is Ok {
-            println("ok ${outcome}")
+            println("ok ${outcome :: -Ok}")
         }
         is Err {
-            println("thrown: ${outcome}")
+            println("thrown: ${outcome :: -Err}")
         }
     }
 }
@@ -135,7 +135,7 @@ fn main() [use] -> None {
     }
     when mixed {
         is Ok {
-            println("mixed ok ${mixed}")
+            println("mixed ok ${mixed :: -Ok}")
         }
         is Err {
             println("mixed thrown")
@@ -146,10 +146,10 @@ fn main() [use] -> None {
     }
     when counted {
         is Ok {
-            println("counted ${counted}")
+            println("counted ${counted :: -Ok}")
         }
         is Err {
-            println("counted thrown: ${counted}")
+            println("counted thrown: ${counted :: -Err}")
         }
     }
     println("done")

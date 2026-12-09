@@ -1259,8 +1259,8 @@ fn main() [use] {
     let h = H { result: try { wrapped(7) } }
     if h.result is Ok {
         let inner: Result<Int, Str> = h.result
-        if inner is Ok { println("ok ${inner}") } else { println("not ok") }
-        if inner is Err { println("err ${inner}") } else { println("not err") }
+        if inner is Ok { println("ok ${inner :: -Ok}") } else { println("not ok") }
+        if inner is Err { println("err ${inner :: -Err}") } else { println("not err") }
     }
 }
 //= stdout

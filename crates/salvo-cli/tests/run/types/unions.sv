@@ -16,10 +16,10 @@ fn parse_age(input: Int) -> Result<Int, Str> {
 fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
         is Ok {
-            "age ${result}"
+            "age ${result :: -Ok}"
         }
         is Err {
-            "error: ${result}"
+            "error: ${result :: -Err}"
         }
     }
     return msg

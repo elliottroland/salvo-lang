@@ -19,11 +19,11 @@ fn show(r: Result<Result<Int, Str>, Str>) -> Str {
     when r {
         is Ok {
             return when r {
-                is Ok { "value ${r}" }
-                is Err { "inner error ${r}" }
+                is Ok { "value ${r :: -Ok}" }
+                is Err { "inner error ${r :: -Err}" }
             }
         }
-        is Err { return "outer error ${r}" }
+        is Err { return "outer error ${r :: -Err}" }
     }
 }
 
@@ -46,7 +46,7 @@ type AB = A | B
 
 fn show(r: Result<Int, AB | C>) -> Str {
     return when r {
-        is Ok { "ok ${r}" }
+        is Ok { "ok ${r :: -Ok}" }
         is A { "a ${r.n}" }
         is B { "b ${r.n}" }
         is C { "c ${r.n}" }

@@ -21,8 +21,8 @@
 //         parse("") * 2
 //     }
 //     when outcome {
-//         is Ok { println("doubled: ${outcome}") }
-//         is Err { println("could not parse: ${outcome}") }   // printed
+//         is Ok { println("doubled: ${outcome :: -Ok}") }
+//         is Err { println("could not parse: ${outcome :: -Err}") }   // printed
 //     }
 // }
 // ```
