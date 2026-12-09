@@ -50,14 +50,14 @@ fn main() [use] -> None {
 //= int 3
 //= double 2.5
 
-//--- a_partial_set_in_a_parameter_is_generic_over_its_open_arguments
+//--- a_one_arm_subset_in_a_parameter_is_generic_over_the_arguments_the_function_declares
 type Either<A, B> = Left A | Right B
 
-fn spend(l: Either.Left Int) -> Str => l {
+fn spend<B>(l: Either<Int, B>.Left) -> Str => l {
     return "left ${l}"
 }
 
-fn spend(r: Either.Right Int) -> Str => r {
+fn spend<A>(r: Either<A, Int>.Right) -> Str => r {
     return "right ${r}"
 }
 
@@ -165,3 +165,41 @@ fn main() [use] -> None {
 //= int 5
 //= str x
 //= bad
+
+//--- a_subset_written_with_its_unions_arguments
+// [union-subset-arguments] `Tri<Int, Str, Bool>.(X | Y)` names the union's arguments before the arms,
+// `Tri<Int, Str, C>.(X | Y)` declares the third as a generic of the function.
+type Tri<A, B, C> = X A | Y B | Z C
+
+fn two(t: Tri<Int, Str, Bool>.(X | Y)) -> Str => t {
+    return when t {
+        is X { "x ${t}" }
+        is Y { "y ${t}" }
+    }
+}
+
+fn declared<C>(t: Tri<Int, Str, C>.(X | Y)) -> Int => t {
+    return when t {
+        is X { 1 }
+        is Y { 2 }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Tri<Int, Str, Bool> = X 3
+    let b: Tri<Int, Str, Bool> = Y "two"
+    if a is X {
+        println(two(a))
+        println(declared(a))
+    }
+    if b is Y {
+        println(two(b))
+        println(declared(b))
+    }
+}
+//= stdout
+//= x 3
+//= 1
+//= y two
+//= 2

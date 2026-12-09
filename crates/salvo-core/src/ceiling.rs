@@ -366,7 +366,9 @@ fn mentions(ty: &Type, name: &str) -> bool {
     struct Find<'a>(&'a str, bool);
     impl salvo_syntax::visit::Visitor for Find<'_> {
         fn visit_type_ref(&mut self, r: &TypeRef) {
-            if r.name.name == self.0 || last_segment(&r.name.name) == last_segment(self.0) {
+            // [union-subset-spelling] `Tree<T>.Node` names the union `Tree`.
+            let name = if r.union_head { r.name.name.rsplit_once('.').map_or(r.name.name.as_str(), |(u, _)| u) } else { r.name.name.as_str() };
+            if name == self.0 || last_segment(name) == last_segment(self.0) {
                 self.1 = true;
             }
         }

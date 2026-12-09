@@ -1687,6 +1687,7 @@ impl TypeLit {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             },
@@ -1998,6 +1999,9 @@ pub struct TypeRef {
     /// named, the right is the name it gets here. Only meaningful with
     /// `binder`.
     pub alias: Option<Ident>,
+    /// [union-subset-spelling] `Result<Int, Str>.Ok`, `Text(xs).Plain`: `args` and `value_args`
+    /// belong to the union named by every segment of `name` but the last, which is the tag.
+    pub union_head: bool,
     pub span: Span,
 }
 
@@ -2034,9 +2038,11 @@ impl fmt::Display for TypeRef {
                 _ => write!(f, "in {}", crate::roots::in_roots_text(&names)),
             };
         }
-        {
-            write!(f, "{}", self.name.name)?;
-        }
+        let (union_part, tag_part) = match self.name.name.rsplit_once('.') {
+            Some((u, t)) if self.union_head => (u, Some(t)),
+            _ => (self.name.name.as_str(), None),
+        };
+        write!(f, "{union_part}")?;
         if let Some(alias) = &self.alias {
             write!(f, ": {}", alias.name)?;
         }
@@ -2050,6 +2056,9 @@ impl fmt::Display for TypeRef {
         if !self.value_args.is_empty() {
             let args: Vec<String> = self.value_args.iter().map(|a| a.to_string()).collect();
             write!(f, "({})", args.join(", "))?;
+        }
+        if let Some(tag) = tag_part {
+            write!(f, ".{tag}")?;
         }
         Ok(())
     }

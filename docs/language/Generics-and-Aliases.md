@@ -273,11 +273,12 @@ two must be the same subset: `grow(xs, 2.5)` with `xs: Mut List<Int | Long>` is
 refused, since a `Double` does not fit it. A written type argument
 (`same<Int | Long>(n)`) names the subset.
 
-A partial tagged set in a **parameter** (`Either.Left Lines`) names one arm of
-`Either<A, B>` and says nothing of `B`: the function is generic over `B`, and
-each call infers it from its argument. Two overloads, `spend(l: Either.Left
-Lines)` and `spend(l: Either.Right Lines)`, are distinct, and a call picks one
-by the tag of its argument. A function that takes the arm itself outranks one
+A one-arm subset in a **parameter** names every argument of its union, written or
+declared: `fn spend<B>(l: Either<Lines, B>.Left)` takes the `Left` arm of any
+`Either<Lines, B>`, and each call infers `B` from its argument. Two overloads,
+`spend<B>(l: Either<Lines, B>.Left)` and `spend<A>(l: Either<A, Lines>.Right)`, are
+distinct, and a call picks one by the tag of its argument. Leaving the argument open
+(`Either.Left Lines`) is an error ([Writing a subset](Unions.md#writing-a-subset)). A function that takes the arm itself outranks one
 that takes its payload: `f(x: Verdict.Good)` is chosen over `f(x: Int)` for a
 `Verdict.Good`, including inside an `over` branch ([Unions](Unions.md)).
 

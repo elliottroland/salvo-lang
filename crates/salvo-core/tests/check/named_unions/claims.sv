@@ -237,9 +237,11 @@ fn make(s: NonEmpty Str) [] -> Text.Full NonEmpty Str => !s {
 //~ error[union-set:arm-claims]
 fn other_payload(t: Text.Full Str) [] -> Int { return 1 }
 
-// A generic union's arguments stay open as in any partial set: a parameter leaves them to
-// its callers.
+// A generic union's arguments are written or declared, as in any subset.
+//~ error[union-subset:open-argument]
 fn open(t: Verdict.Good) [] -> Int { return 1 }
+
+fn declared<T, E>(t: Verdict<T, E>.Good) [] -> Int { return 1 }
 
 // A tag with no union to qualify it is still a tag over no payload.
 //~ error[union-tag-apply:payload-missing]

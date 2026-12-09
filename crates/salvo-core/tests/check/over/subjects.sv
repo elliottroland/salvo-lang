@@ -176,10 +176,10 @@ type IntOrStr = Int | Str
 // the trap `else` (which cannot run) owes nothing.
 linear struct Lines { name: Str }
 
-fn close_or(l: Result.Ok Lines) -> None => !l {}
-fn close_or(e: Result.Err Str) -> None {}
-fn spend(l: Result.Ok Lines) -> None => !l {}
-fn spend(l: Result.Err Lines) -> None => !l {}
+fn close_or<E>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
+fn close_or<T canbe linear>(e: Result<T, Str>.Err Str) -> None {}
+fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
+fn spend<T canbe linear>(l: Result<T, Lines>.Err Lines) -> None => !l {}
 
 fn settle(r: Result<Lines, Str>) -> None => !r {
     close_or(r) over Ok Lines | Err Str
@@ -243,9 +243,9 @@ struct Eof {}
 
 provenance qualifier Valid<T> for T
 
-fn pairing(a: Result.Ok Int, b: Valid Int) [] -> Int { return 1 }
-fn pairing(a: Result.Ok Int, b: Eof) [] -> Int { return 2 }
-fn pairing(a: Result.Err Str, b: Valid Int | Eof) [] -> Int { return 3 }
+fn pairing<E>(a: Result<Int, E>.Ok, b: Valid Int) [] -> Int { return 1 }
+fn pairing<E>(a: Result<Int, E>.Ok, b: Eof) [] -> Int { return 2 }
+fn pairing<T>(a: Result<T, Str>.Err, b: Valid Int | Eof) [] -> Int { return 3 }
 
 fn pairs(r: Result<Int, Str>, l: Valid Int | Eof) [] -> Int {
     return pairing(r, l) over (Ok Int, Valid Int) | (Ok Int, Eof) | (Err Str, *)

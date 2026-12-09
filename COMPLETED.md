@@ -164,6 +164,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A subset names every argument of its union (NAMED_UNIONS_BUILD.md package N14f, slice 2a; [union-subset-spelling] [union-subset-arguments])
+
+Slice 2a of N14f, the part of the one-representation change that moves no generated code. **Spelling:** the union's type
+arguments and roots go on its name before the arms: `Result<Int, Str>.(Ok | Err)`, `Result<Int, Str>.Ok`, `Result<Int, Str>.Ok
+Int`, `Text(xs).Plain`, `R<Int, Str, Bool>.*` (the whole union; the printer writes the union). The parser keeps them on each
+arm's tag reference (`TypeRef::union_head`: `args` and `value_args` are those of the union the dotted name names without its
+last segment) and the printer writes them back; `Checker::head_subset` lowers the union as written (its whole ceiling, so
+arity, rows and roots are the union's own checks) and holds the arms the tags name (`union-subset:no-tag`,
+`union-subset:payload` for a written payload that is not the declared one, `union-subset:not-a-union`). **Rule 2:** where a
+subset of a generic union is written outside a `let` annotation (a parameter, result, field, alias), every argument is written
+before the arms, fixed by the written payloads, or a generic the function declares; one left open is
+`union-subset:open-argument`, naming the full spelling (`Result<Int, E>.Ok`). A `let` still infers it from the initializer
+(`fill_set_holes`) and keeps `union-set:cannot-infer` when nothing gives it. **Removed:** the hole type variables a parameter's
+partial set used to carry (`hole_var`, `in_param_type`, the `PARAM_TYPE_NODES` table, `has_unbound_hole`, the hole cases of
+`unify` and `subst_vars_in`); a generic the function declares takes their place, and `unify` binds a variable that is an
+argument of the parameter's ceiling from the argument's ceiling (`Tri<Int, Str, C>.(X | Y)` against a `Tri<Int, Str, Bool>`
+binds `C`), since the arms the subset holds need not mention it, and a candidate whose such generic no argument binds does not fit
+(`has_unbound_ceiling_var`, the refusal the hole variables gave: `spend(l)` with a `Lines` against `Either<Lines, B>.Left` is
+`call-resolve:no-overload`); an argument ceiling's `Never` or unknown argument binds the generic to it. The arms of one set name one
+union with the same arguments (`Result<Int, Str>.Ok | Result<Bool, Str>.Err` is `union-set:mixed-qualifiers`); claims written before
+a tag are compared with the declared arm's (`union-set:arm-claims`); a group of literals takes no arguments
+(`union-set:group-literal-head`); the union of a head is read where its tag is written (a stamp's copy in the template's scope). The
+deduction pass's rooted-union test and the ceiling's recursion test read the union part of such a name. Reviewer: three rounds
+BLOCKED (claims dropped, an unbound generic accepted, mixed heads), all fixed before the commit. **A consequence to know:** a declared generic bound to a linear
+type needs `canbe linear` (`fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines)` for a `Result<Lines, Lines>`), though the
+`Ok` arm does not hold the `E`; the hole variables escaped that check. **Sweep:** far smaller than the plan's 289-site bound
+(that counted closed subsets, which stay valid): 19 check-data cases (34 sites, 7 files), 3 run programs (4 sites) and no std, example,
+module or docs site; `named_unions/one_arm_param.sv` was rewritten around declared generics, with the refusals; new
+`named_unions/subset_arguments.sv`, `salvo-syntax/tests/union_subset_head.rs`, a run case in `generic_subset.sv`. The parser
+snapshots changed only by the new `union_head: false` field. Generated Rust and Kotlin output is byte-identical (no emit or run
+golden changed).
+
 ### 2026-12-31 — A narrowed name keeps its arm; a call that could take it two ways is refused and says which (NAMED_UNIONS_BUILD.md package N14f, slice 3; [union-narrow-arm] [union-narrow-ambiguous] [union-narrow-reading] [union-rank-payload] [union-recursive] [tag-claims])
 
 **User decisions (NAMED_UNIONS.md 2, thirty-ninth and fortieth batches, and 45/43b).** The thirty-sixth batch's rule 3 ("a name

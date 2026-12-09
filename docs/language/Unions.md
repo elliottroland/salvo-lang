@@ -480,17 +480,17 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
   arms, an arm with a payload written as in the declaration (`Result.(Ok Int | Err Str)`), a literal arm as itself
   (`Method.("GET" | "POST")`), and a `Mut` claim before the tag (`Shapes.(Mut Circle | Mut Square)`). A single arm needs no
   parentheses, `Result.Ok Int` is `Result.(Ok Int)`. `x is Number.(Int | Long)` tests the same set. Qualifying only some
-  arms (`Number.Int | Long`) is an error (`union-set:partly-qualified`): write the group.
+  arms (`Number.Int | Long`) is an error (`union-set:partly-qualified`): write the group. A generic union's arguments and
+  a rooted union's roots go on the union's name, before the arms ([Writing a subset](#writing-a-subset)).
 - **A lone type names no ceiling.** `Int` is an `Int`; only a set (or a tag) finds a union.
 - **A set of tagged arms finds its union by the tags**, and a generic union's arguments are inferred from the
   payloads: `Left Int | Right Str` is a subset of `Either<Int, Str>`. When the payloads fix an argument two ways, or leave
   one open, the set is `union-set:cannot-infer` and asks for the type written in full (`Either<Int, B>`).
 - **A partial tagged set leaves the arguments its payloads do not fix to a `let`'s initializer**, as Rust's `Result<i32, _>` does:
   in `let t: X Int | Y Str = v` over `type Tri<A, B, C> = X A | Y B | Z C`, the `C` comes from the type of `v` when `v` is a set of
-  `Tri`. Where nothing can fix it (a return type, a field, an alias, an initializer that does not say) it is an error
-  naming the full type with what was found (`Tri<Int, Str, C>`). **In a function's parameter a partial set of one arm is generic over what its
-  payload leaves open**: `fn spend(l: Either.Left Lines)` takes the `Left` arm of any `Either<Lines, B>`, and each call infers `B` from
-  its argument ([Generics](Generics-and-Aliases.md#a-generic-binds-the-subset)); a partial set of several arms in a parameter is still the error. A lone qualified tag, `Either.Left Int`, names its union the same
+  `Tri`. Where nothing can fix it in a `let` (an initializer that does not say) it is `union-set:cannot-infer`, naming the full
+  type with what was found (`Tri<Int, Str, C>`). Anywhere else (a parameter, a result, a field, an alias) an open argument is
+  `union-subset:open-argument` ([Writing a subset](#writing-a-subset)). A lone qualified tag, `Either.Left Int`, names its union the same
   way, and is the one-arm subset of it ([Narrowing a named union to a subset](#narrowing-a-named-union-to-a-subset)); so is
   an arm named through its union, `Number.Int`.
 
@@ -513,6 +513,37 @@ union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms ar
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
 `Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a set removes the arms
 its union marks `?` (see [The `?` arms](#the--arms)); a set of a union that marks none has no pick (`arm-marked:none`).
+
+### Writing a subset
+
+A subset of a generic union names **every type argument and root** of the union where it is written. They are
+written on the union's name, before the arms; fixed by the payloads written after the tags; or generics the
+declaration declares. Three spellings of the same one-arm subset:
+
+```salvo
+type Tri<A, B, C> = X A | Y B | Z C
+
+fn written(t: Tri<Int, Str, Bool>.X) -> Int { return 1 }          // arguments before the arm
+fn fixed(t: Tri.(X Int | Y Str | Z Bool)) -> Int { return 2 }     // arguments from the payloads
+fn declared<C>(t: Tri<Int, Str, C>.(X | Y)) -> Int { return 3 }   // `C` is the function's generic
+```
+
+- **The spellings.** `Result<Int, Str>.(Ok | Err)` is the subset of two arms, `Result<Int, Str>.Ok` the subset of
+  one (`Result<Int, Str>.Ok Int` repeats the payload, which must be the declared one: `union-subset:payload`), and
+  `Result<Int, Str>.*` is the whole union, as `Result<Int, Str>`. A tag the union does not declare is
+  `union-subset:no-tag`, a union written with the wrong number of arguments is the ordinary arity error, and a name
+  that is no named union is `union-subset:not-a-union`. A union over a root names it as the union's own type does:
+  `Text(xs).Plain`.
+- **A generic the declaration declares** may be a type (`fn f<C>(x: Tri<Int, Str, C>.(X | Y))`) or a row
+  (`fn f<...E>(x: Result<Int, ...E>.Ok)`); each call infers it from its argument.
+- **An open argument is an error** in a parameter, a result, a field or a type alias (`union-subset:open-argument`):
+  `fn f(x: Result.Ok Int)` leaves `E` open, and the message names the spelling to write (`Result<Int, E>.Ok`, with
+  `E` written or declared). Where the arguments are the caller's to give, declare a generic. A declared generic that
+  only the union's arguments mention (`B` in `Either<Lines, B>.Left`) is bound from the argument's own type, and a call
+  whose argument gives it nothing to bind is refused. It is checked as any generic is: bound to a linear type
+  it needs `canbe linear` (`fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines)` for a `Result<Lines, Lines>`).
+- **A `let` infers what its initializer says.** `let v: Result.Ok Int = r ?: return 0` takes `E` from `r`; written
+  with nothing to take it from (`let v: Result.Ok Int = Ok(1)`) it is `union-set:cannot-infer`.
 
 ### A named union inside another
 

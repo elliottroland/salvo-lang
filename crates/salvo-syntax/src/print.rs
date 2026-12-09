@@ -2858,8 +2858,20 @@ impl<'n> Printer<'n> {
                 }
             }
             Type::Union { arms, qualifier: Some(union), .. } => {
-                // [union-subset-spelling] `Number.(Int | Long)`.
+                // [union-subset-spelling] `Number.(Int | Long)`, `Result<Int, Str>.(Ok | Err)`.
                 self.ident(union);
+                if let Some(head) = arms.iter().find_map(group_head) {
+                    if !head.args.is_empty() {
+                        self.push("<");
+                        self.list(&head.args, ", ", |p, a| p.ty(a));
+                        self.push(">");
+                    }
+                    if !head.value_args.is_empty() {
+                        self.push("(");
+                        self.list(&head.value_args, ", ", |p, a| p.ty(a));
+                        self.push(")");
+                    }
+                }
                 self.push(".(");
                 let outer = self.strip_union.replace(union.name.clone());
                 self.group += 1;
@@ -3028,13 +3040,25 @@ impl<'n> Printer<'n> {
             self.ty(&r.args[0]);
             self.push("]");
         } else {
+            let mut skip_head = false;
+            let mut tail: Option<String> = None;
             match type_splice_text(&r.name.name) {
                 // [comptime-inline] `[field.type]`, a ref named `field.type`.
                 Some(splice) => self.ident_as(&r.name, &splice),
                 // [proj-type] A position is written `proj`.
                 None if r.name.name == crate::positions::POSITION => self.ident_as(&r.name, "proj"),
                 None => match self.stripped(&r.name.name) {
-                    Some(bare) => self.ident_as(&r.name, &bare),
+                    Some(bare) => {
+                        // The group's head wrote the union's arguments and roots.
+                        self.ident_as(&r.name, &bare);
+                        skip_head = r.union_head;
+                    }
+                    // [union-subset-spelling] `Result<Int, Str>.Ok`: the arguments sit after the union.
+                    None if r.union_head && r.name.name.contains('.') => {
+                        let (union, tag) = r.name.name.rsplit_once('.').unwrap_or((&r.name.name, ""));
+                        self.ident_as(&r.name, union);
+                        tail = Some(tag.to_string());
+                    }
                     None => self.ident(&r.name),
                 },
             }
@@ -3051,17 +3075,21 @@ impl<'n> Printer<'n> {
                 self.list(&r.from, " | ", |p, id| p.ident(id));
                 self.push(")");
             }
-            if !r.args.is_empty() {
+            if !r.args.is_empty() && !skip_head {
                 // [fmt-comments] A comment among the type arguments breaks
                 // them one per line.
                 let spans: Vec<Span> = r.args.iter().map(Type::span).collect();
                 let close = self.anchored(r.span).then(|| self.close_after(spans.iter().map(|s| s.end).max().unwrap_or(r.name.span.end), '>')).flatten();
                 self.bracketed(&r.args, Type::span, "<", ">", false, Some(r.name.span.end), close, r.span, |p, a| p.ty(a));
             }
-            if !r.value_args.is_empty() {
+            if !r.value_args.is_empty() && !skip_head {
                 self.push("(");
                 self.list(&r.value_args, ", ", |p, a| p.ty(a));
                 self.push(")");
+            }
+            if let Some(tag) = tail {
+                self.push(".");
+                self.push(&tag);
             }
         }
         let e = self.at();
@@ -4968,3 +4996,13 @@ fn item_name(item: &Item) -> Option<&str> {
 }
 
 const MESSAGE_TYPE: &str = crate::known::MESSAGE_TYPE;
+
+/// [union-subset-spelling] The tag reference of a group's arm that carries the union's arguments
+/// and roots.
+fn group_head(arm: &Type) -> Option<&TypeRef> {
+    match arm {
+        Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).find(|r| r.union_head),
+        Type::Marked { inner, .. } => group_head(inner),
+        _ => None,
+    }
+}

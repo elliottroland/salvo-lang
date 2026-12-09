@@ -222,6 +222,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             value_args: roots,
             name: pass_name.clone(),
@@ -234,6 +235,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
                         at: None,
                         binder: false,
                         established: false,
+                        union_head: false,
                         alias: None,
                         name: g.clone(),
                         args: vec![],
@@ -419,6 +421,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 value_args: Vec::new(),
                 name: Ident {
@@ -653,6 +656,7 @@ fn type_ref(name: &str, span: Span) -> TypeRef {
         at: None,
         binder: false,
         established: false,
+        union_head: false,
         value_args: Vec::new(),
         name: Ident {
             name: name.to_string(),

@@ -2398,7 +2398,7 @@ fn mk_ident(name: &str, span: salvo_syntax::Span) -> Ident {
 }
 
 fn mk_type_ref(name: &str, args: Vec<Type>, span: salvo_syntax::Span) -> TypeRef {
-    TypeRef { name: mk_ident(name, span), args, value_args: Vec::new(), from: Vec::new(), at: None, binder: false, established: false, alias: None, span }
+    TypeRef { name: mk_ident(name, span), args, value_args: Vec::new(), from: Vec::new(), at: None, binder: false, established: false, union_head: false, alias: None, span }
 }
 
 /// What an arm is when it carries the tag `tag` as its first qualifier.

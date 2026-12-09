@@ -3251,6 +3251,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             value_args: Vec::new(),
                             name: Ident {
                                 name: MAILBOX_TYPE.to_string(),
@@ -3534,6 +3535,7 @@ impl<'s> Parser<'s> {
                         at: None,
                         binder: false,
                         established: false,
+                        union_head: false,
                         alias: None,
                         span: start,
                     },
@@ -4348,6 +4350,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span: head.to(end),
             });
@@ -4562,6 +4565,7 @@ impl<'s> Parser<'s> {
                         at: None,
                         binder: false,
                         established: false,
+                        union_head: false,
                         alias: None,
                         span: g.span,
                     },
@@ -4576,6 +4580,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             };
@@ -4632,6 +4637,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span: start.to(end),
         };
@@ -4666,6 +4672,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span: start.to(span),
             };
@@ -4712,6 +4719,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span: start.to(end),
         };
@@ -4749,6 +4757,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span,
         })
@@ -4783,6 +4792,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span,
                 },
@@ -4854,10 +4864,22 @@ impl<'s> Parser<'s> {
         if self.at(&TokenKind::Dot)
             && self.same_line()
             && matches!(self.peek_at(1).kind, TokenKind::LParen)
-            && first_ref.args.is_empty()
-            && first_ref.value_args.is_empty()
         {
             return self.parse_subset_group(first_ref);
+        }
+        // [union-subset-spelling] `Result<Int, Str>.Ok`, `Text(xs).Plain`: a tag of a union that
+        // is given its arguments or roots; they stay on the reference, marked as the union's.
+        if (!first_ref.args.is_empty() || !first_ref.value_args.is_empty())
+            && first_ref.from.is_empty()
+            && self.at(&TokenKind::Dot)
+            && self.same_line()
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+        {
+            self.bump();
+            let tag = self.ident()?;
+            first_ref.name = Ident { name: format!("{}.{}", first_ref.name.name, tag.name), span: first_ref.name.span };
+            first_ref.span = first_ref.span.to(tag.span);
+            first_ref.union_head = true;
         }
         // [union-narrow-reading] `Expr.*`: every arm of the union, the union itself.
         if self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::Star) {
@@ -4909,6 +4931,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span,
                 },
@@ -4993,10 +5016,15 @@ impl<'s> Parser<'s> {
         let end = self.expect(&TokenKind::RParen)?.span;
         let span = union.span.to(end);
         let qualifier = union.name.clone();
+        let head = (!union.args.is_empty() || !union.value_args.is_empty()).then(|| (union.args.clone(), union.value_args.clone()));
         let mut qualified = Vec::new();
         for arm in arms {
             let arm_span = arm.span();
-            match qualify_group_arm(arm, &qualifier) {
+            if head.is_some() && matches!(arm, Type::Literal { .. }) {
+                self.error(messages::union_set_group_literal_head(&qualifier.name), arm_span);
+                return None;
+            }
+            match qualify_group_arm(arm, &qualifier, head.as_ref()) {
                 Some(q) => qualified.push(q),
                 None => {
                     self.error(messages::union_set_group_arm(&qualifier.name), arm_span);
@@ -5274,6 +5302,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             });
@@ -5421,6 +5450,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: true,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5452,6 +5482,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5496,6 +5527,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5538,6 +5570,7 @@ impl<'s> Parser<'s> {
                                 at: None,
                                 binder: false,
                                 established: false,
+                                union_head: false,
                                 span,
                             },
                         });
@@ -5582,6 +5615,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5636,6 +5670,7 @@ impl<'s> Parser<'s> {
             at,
             binder: false,
             established: false,
+            union_head: false,
             span,
         })
     }
@@ -6623,7 +6658,7 @@ impl<'s> Parser<'s> {
                 let ty = Type::Named {
                     qualifiers: Vec::new(),
                     base: TypeRef {
-                        alias: None, at: None, binder: false, established: false,
+                        alias: None, at: None, binder: false, established: false, union_head: false,
                         value_args: Vec::new(), from: Vec::new(),
                         name: Ident { name: kind.word().to_string(), span: sp },
                         args: Vec::new(), span: sp,
@@ -6789,6 +6824,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span: at,
                 };
@@ -10789,15 +10825,28 @@ fn fill_terminal_lambda(stmt: &mut Stmt, body: Block) {
 /// [union-subset-spelling] An arm written inside `Union.( … )`, as the arm of that union written
 /// out in full: the tag (or, for an arm without one, the type's name) and a literal take the
 /// union's name in front. `None` for an arm that cannot be qualified.
-fn qualify_group_arm(arm: Type, union: &Ident) -> Option<Type> {
+fn qualify_group_arm(arm: Type, union: &Ident, head: Option<&(Vec<Type>, Vec<Type>)>) -> Option<Type> {
+    let give = |tag: &mut TypeRef| {
+        if let Some((args, roots)) = head {
+            tag.args = args.clone();
+            tag.value_args = roots.clone();
+            tag.union_head = true;
+        }
+    };
     let prefixed = |id: &Ident| Ident { name: format!("{}.{}", union.name, id.name), span: id.span };
     match arm {
         Type::Named { mut qualifiers, mut base } => {
             // The tag is the first qualifier that is no built-in claim (`Mut A` is the arm `A`).
             let claim = |q: &TypeRef| matches!(q.name.name.as_str(), "Mut" | "once" | "linear" | "proj" | "ref");
             match qualifiers.iter_mut().find(|q| !claim(q)) {
-                Some(tag) => tag.name = prefixed(&tag.name),
-                None => base.name = prefixed(&base.name),
+                Some(tag) => {
+                    tag.name = prefixed(&tag.name);
+                    give(tag);
+                }
+                None => {
+                    base.name = prefixed(&base.name);
+                    give(&mut base);
+                }
             }
             Some(Type::Named { qualifiers, base })
         }

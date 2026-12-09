@@ -596,6 +596,14 @@ All are loud (a refusal, a stack overflow or a toolchain error), none silently w
 - **Unwrapping a value of several arms that share a payload is not built** (`x :: -V.(A | B)` on a `V.(A Int | B Int)`,
   `x :: -V.*` on a whole union whose arms all hold an `Int`): `union-narrow:unwrap-several`. It needs a conversion step that reads
   each arm's payload (a `match` on Rust, a `when` on Kotlin); one arm is free today, since a one-arm subset is its payload at run time.
+- **Open defect (found by N14f-2a): a template's bare tag is unknown when the stamping site declares a union of the same name.**
+  `deriv.sv`: `export type Either<A, B> = Left A | Right B`, a comptime fn stamped by `deriv` writing `let e: Either<Int, Str> = Left 1`;
+  `main.sv` declares its own `type Either<A, B> = Other A | Another B` and stamps it on a struct: `name-resolve:unknown-type-or-qualifier`
+  for `Left`. Loud; writing the tag through its union (`Either.Left 1`) works. Tag lookup in a stamp is not read in the template's scope
+  ([comptime-hygiene]).
+- **A narrowed `Result<Int>` (an empty row) is a bare tag, not a subset.** `if r is Ok { takes(r) }` with `fn takes<E>(x: Result<Int,
+  E>.Ok)` is `call-resolve:no-overload`, since the narrowed `r` is `Ok Int` with no ceiling to bind `E` from; the hole variables
+  N14f-2a removed refused it too. A `let o: Result<Int> = Ok(1)` passes (`Result.Ok Int`, `E` bound to `Never`).
 - **A group of a recursive union's arms does not resolve** (left by N14f-1): `fn k(x: Expr.(Lit | Neg))` for
   `type Expr = Lit Int | Neg Expr | Pos Expr` is `union-set:none`; `V.(A | B)` on a union that does not hold itself works, and so
   does `Expr.Neg` alone. Found writing `x :: -Expr.(Neg | Pos)`; the check data uses a non-recursive union for the group forms.

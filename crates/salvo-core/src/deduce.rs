@@ -1666,7 +1666,9 @@ fn names_rooted_union(ty: &Type, aliases: &HashMap<&str, &salvo_syntax::ast::Typ
     struct Find<'a, 'b>(&'a HashMap<&'b str, &'b salvo_syntax::ast::TypeDecl>, bool);
     impl salvo_syntax::visit::Visitor for Find<'_, '_> {
         fn visit_type_ref(&mut self, r: &salvo_syntax::ast::TypeRef) {
-            if !r.value_args.is_empty() && self.0.values().any(|t| t.name.name == r.name.name && t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_)))) {
+            // [union-subset-spelling] `Text(xs).Plain` names the union `Text`.
+            let union = if r.union_head { r.name.name.rsplit_once('.').map_or(r.name.name.as_str(), |(u, _)| u) } else { r.name.name.as_str() };
+            if !r.value_args.is_empty() && self.0.values().any(|t| t.name.name == union && t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_)))) {
                 self.1 = true;
             }
         }

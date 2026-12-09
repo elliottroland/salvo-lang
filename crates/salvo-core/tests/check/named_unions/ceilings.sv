@@ -137,20 +137,19 @@ fn one_argument_inferred_twice_over(p: First Int | Second Int) -> Int {
 //--- arguments_the_payloads_do_not_fix_are_errors_where_nothing_can_infer_them
 type Tri<A, B, C> = X A | Y B | Z C
 
-// A parameter leaves the arguments of a set of one arm to its callers (`one_arm_param.sv`); a set of
-// several arms is a runtime union that mentions them, which has no hole to carry yet.
-//~ error[union-set:cannot-infer]
+// Where a subset is written, every argument of its union is written or declared (`subset_arguments.sv`).
+//~ error[union-subset:open-argument]
 fn a_parameter(t: X Int | Y Str) -> Int {
     return 1
 }
 
-//~ error[union-set:cannot-infer]
+//~ error[union-subset:open-argument]
 fn a_return() -> X Int | Y Str {
     return X 3
 }
 
 struct Holder {
-    //~ error[union-set:cannot-infer]
+    //~ error[union-subset:open-argument]
     t: X Int | Y Str
 }
 
@@ -162,22 +161,22 @@ fn a_let_with_nothing_to_infer_from() -> None {
 //--- a_lone_qualified_tag_of_a_generic_union_is_a_partial_set
 type Either<A, B> = Left A | Right B
 
-// A parameter leaves the other argument to its callers (`one_arm_param.sv`).
+//~ error[union-subset:open-argument]
 fn a_parameter(e: Either.Left Int) -> Int {
     return 1
 }
 
-//~ error[union-set:cannot-infer]
+//~ error[union-subset:open-argument]
 fn a_return() -> Either.Left Int {
     return Either.Left 3
 }
 
 struct Holder {
-    //~ error[union-set:cannot-infer]
+    //~ error[union-subset:open-argument]
     e: Either.Left Int
 }
 
-//~ error[union-set:cannot-infer]
+//~ error[union-subset:open-argument]
 type Alias = Either.Left Int
 
 // In a `let` the other argument is the initializer's to give: a subset of the same union (a

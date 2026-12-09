@@ -1044,8 +1044,27 @@ Conventions:
   compatibility: `Number.Int | Long`, one arm qualified for the whole set
   (`union-set:partly-qualified`; a plain parse error is impossible, since the parser cannot tell a tag
   qualified by its union from a namespaced type); an arm of the group that is no tag or literal is
-  `union-set:group-arm`. Type arguments and roots on the union (`Result<Int, Str>.(Ok | Err)`) arrive with
-  the one representation for written subsets.
+  `union-set:group-arm`. The union's type arguments and roots go before the arms
+  (`Result<Int, Str>.(Ok | Err)`, `Result<Int, Str>.Ok`, `Text(xs).Plain`, `R<Int, Str, Bool>.*`):
+  the parser keeps them on each arm's tag reference (`TypeRef::union_head`, the arguments and roots of
+  the union named by the dotted name without its last segment), the printer writes them back after the
+  union's name, and `Checker::head_subset` lowers the union as written (its whole ceiling), then holds the arms
+  the tags name; a tag the union does not declare is `union-subset:no-tag`, a payload written after a tag that
+  is not the declared one `union-subset:payload`, a name that is no named union `union-subset:not-a-union`;
+  claims written before a tag are the declared arm's (`union-set:arm-claims`); arms written with heads that
+  name other unions or other arguments (`Result<Int, Str>.Ok | Result<Bool, Str>.Err`) are
+  `union-set:mixed-qualifiers`; a group of literals takes no arguments (`union-set:group-literal-head`, a parse
+  error). The union is read in the scope of the file that wrote the tag (a stamp's copy, in the template's).
+* [union-subset-arguments] **A subset names every argument and root of its union**
+  (the named-union plan's N14f-2a; NAMED_UNIONS.md, thirty-sixth batch, rule 2, and the thirty-eighth, Q39):
+  where a subset of a generic union is written in a parameter, a result, a field, an alias or any type but a
+  `let`'s annotation, each type argument and root (a row included, `Result<Int, ...E>.Ok`) of the union is written
+  before the arms, fixed by the payloads written after the tags, or a generic the declaration declares
+  (`fn f<C>(x: R<Int, Str, C>.(Ok | Err))`). One left open is `union-subset:open-argument`, whose message names the
+  full spelling (`Result<Int, E>.Ok`). A `let` infers the arguments its payloads leave open from its initializer
+  (`fill_set_holes`, a subset of the same union), and is `union-set:cannot-infer` when nothing gives them. A parameter
+  no longer carries hole type variables: the generic is declared, and a call infers it as it infers any other.
+  Tests: `check/named_unions/subset_arguments.sv`, `one_arm_param.sv`.
 * [union-set] **A written set is a subset of the declared union that holds it**
   (the named-union plan's N4a2; NAMED_UNIONS.md 4.2, U6, R6): `check.rs`'s
   `written_subset`, called where `lower_type_subst` lowers a written union,
@@ -1082,9 +1101,10 @@ Conventions:
   (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
   not fix every argument leaves the others open only in a `let`'s annotation
   (R6), where the initializer's type, a subset of the same union, supplies them
-  (`fill_set_holes`); anywhere else, or with nothing to supply them, it is
+  (`fill_set_holes`); with nothing to supply them it is
   `union-set:cannot-infer`, asking for the full type with the arguments found
-  (`Either<Int, B>`). An explicit type argument for a generic written as an arm of a
+  (`Either<Int, B>`); anywhere else it is `union-subset:open-argument`
+  [union-subset-arguments]. An explicit type argument for a generic written as an arm of a
   union parameter (`pair<A | B, C>` for `x: T | S`) is the structural union, unresolved
   and unreported, until the plan's N6c binds subsets in generics. A one-arm set (a lone
   qualified tag, or an arm named through its union, `Number.Int`) is a one-arm subset
@@ -1102,7 +1122,7 @@ Conventions:
   decision 5): `Number.Int`, `Result.Ok Int` and `Verdict.Good Int` are the
   subset of one arm of the named union, **written** (a lone arm named through its
   union, `Checker::qualified_arm`; a lone tag qualified with its generic union,
-  with R6's holes in a `let`) **or reached by narrowing**. It prints with its
+  with R6's holes in a `let`, or with the union's arguments written before the tag, [union-subset-arguments]) **or reached by narrowing**. It prints with its
   ceiling (`Number.Int`), is no union (`is_union_like` is false: one arm leaves
   nothing to test), reads as its payload [union-unwrap] and is that payload at
   run time. An arm written inside a written set (`Round.(Circle | Square)`) is the
@@ -1243,8 +1263,8 @@ Conventions:
   **A qualified arm is the arm as its union declares it:** `U.Tag` names `U`'s arm with
   its payload and claims, and a lone tag qualified with its union and no payload
   (`Text.Full`) is that arm in a type (`Full NonEmpty Str`; `Checker::declared_tag_arm`);
-  for a generic union its arguments stay open as a partial set's do (`Result.Ok`, [union-set]
-  R6). A lone qualified tag inside a written set is that set's arm, no one-arm subset of
+  for a generic union its arguments stay open as a partial set's do in a `let` (`Result.Ok`, [union-set]
+  R6) and are written or declared elsewhere [union-subset-arguments]. A lone qualified tag inside a written set is that set's arm, no one-arm subset of
   its own (`set_arm`, as for `Number.Int`).
 * [union-nominal] **A named union is a type of its own, and one arm of
   another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
@@ -1760,9 +1780,10 @@ Conventions:
   `union-set:none`. A `try` is a `Result` [throw-try]. `Result<T>` (an empty row)
   is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row
   carries no written bound, and a `Result` is linear when a payload is. `Result.Ok Int` is the
-  one-arm subset (R6): its other argument inferred from what it annotates, and refused
-  (`union-set:cannot-infer`) where nothing says it (a return type, a field, an alias).
-  Overloads tell `Result.Ok Lines` and `Result.Err Lines` apart by tag. A branch of an `if` or
+  one-arm subset (R6): its other argument inferred from what a `let` annotates, refused
+  (`union-set:cannot-infer`) where nothing says it, and written or declared everywhere else
+  (`union-subset:open-argument`, [union-subset-arguments]: `Result<Int, E>.Ok`).
+  Overloads tell `Result<Lines, E>.Ok Lines` and `Result<T, Lines>.Err Lines` apart by tag. A branch of an `if` or
   `when` whose value applies a tag (`Ok n`, `Err "x"`) is checked against the branch's
   expected type (`tail_lambda`), and a join of tag applications finds a union with a row only
   through the expected type (`join_in_ceiling`). Host factories of a tagged arm are named by

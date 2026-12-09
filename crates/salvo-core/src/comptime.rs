@@ -2329,6 +2329,7 @@ impl<'a> World<'a> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             },
@@ -4323,7 +4324,7 @@ impl<'w> Expander<'w> {
                     ty: f.ty.as_ref().map(|t| subst_generics(t, &map)).unwrap_or_else(|| Type::Named {
                         qualifiers: Vec::new(),
                         base: salvo_syntax::ast::TypeRef {
-                            alias: None, at: None, binder: false, established: false,
+                            alias: None, at: None, binder: false, established: false, union_head: false,
                             value_args: Vec::new(), from: Vec::new(),
                             name: Ident { name: "Int".to_string(), span: f.span },
                             args: Vec::new(), span: f.span,

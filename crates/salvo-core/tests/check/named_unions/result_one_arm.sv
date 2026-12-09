@@ -21,8 +21,8 @@ fn unwrapped(n: Int) [] -> Int {
 // both arms hold a `Lines`.
 linear struct Lines { name: Str }
 
-fn spend(l: Result.Ok Lines) [] -> Int => !l { return 1 }
-fn spend(l: Result.Err Lines) [] -> Int => !l { return 2 }
+fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) [] -> Int => !l { return 1 }
+fn spend<T canbe linear>(l: Result<T, Lines>.Err Lines) [] -> Int => !l { return 2 }
 
 fn pick(r: Result<Lines, Lines>) [] -> Int => !r {
     if r is Ok {
@@ -32,15 +32,15 @@ fn pick(r: Result<Lines, Lines>) [] -> Int => !r {
 }
 
 //--- nothing_to_infer_from
-//~ error[union-set:cannot-infer]
+//~ error[union-subset:open-argument]
 fn no_full() [] -> Result.Ok Int {
     return Ok(1)
 }
 
 struct Holder {
-    //~ error[union-set:cannot-infer]
+    //~ error[union-subset:open-argument]
     held: Result.Ok Int
 }
 
-//~ error[union-set:cannot-infer]
+//~ error[union-subset:open-argument]
 type Half = Result.Ok Int

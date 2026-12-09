@@ -5797,6 +5797,29 @@ messages! {
     union_set_group_arm = "union-set:group-arm" (union: &str) => format!(
         "an arm of `{union}.( … )` is a tag of `{union}`, written with its payload if it has one (`Ok Int`), or a literal (`\"GET\"`)"
     );
+    /// [union-subset-spelling] A subset written with its union's arguments or roots whose head
+    /// names no union that holds arms.
+    union_subset_not_a_union = "union-subset:not-a-union" (name: &str) => format!(
+        "`{name}` is not a named union, so `{name}<…>.Tag` names no subset of it"
+    );
+    /// [union-subset-spelling] A tag the written union does not declare.
+    union_subset_no_tag = "union-subset:no-tag" (union: &str, tag: &str) => format!(
+        "`{union}` declares no arm `{tag}`"
+    );
+    /// [union-subset-spelling] A payload written after a tag that is not the one the union declares.
+    union_subset_payload = "union-subset:payload" (set: &str, declared: &str) => format!(
+        "the payload written in `{set}` is not the declared one: the arm is `{declared}`"
+    );
+    /// [union-subset-arguments] A subset of a union with an argument it leaves open, in a parameter,
+    /// a result, a field or any type that is no `let`'s annotation.
+    union_subset_open_argument = "union-subset:open-argument" (set: &str, param: &str, spelling: &str) => format!(
+        "`{set}` leaves the type argument `{param}` of its union open: write every argument of the union before the arms \
+         (`{spelling}`), or declare it as a generic of the function"
+    );
+    /// [union-subset-spelling] A group of literals written with arguments on the union.
+    union_set_group_literal_head = "union-set:group-literal-head" (union: &str) => format!(
+        "a literal arm of `{union}.( … )` takes no arguments: a union of literals is not generic, so write `{union}.(…)` without them"
+    );
     /// [union-set] A set qualifying only some of its arms.
     union_set_partly_qualified = "union-set:partly-qualified" (set: &str, union: &str, example: &str) => format!(
         "`{set}` qualifies some of its arms with `{union}` and not the others: write the set through its union (`{example}`)"
