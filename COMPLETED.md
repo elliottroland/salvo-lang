@@ -164,6 +164,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A set of arms is written through its union, `Number.(Int | Long)` (NAMED_UNIONS_BUILD.md package N14f, slice 1; [union-subset-spelling] [union-set])
+
+Spelling (B) of the thirty-sixth and thirty-eighth batches, with no change to what a program means: `Number.(Int | Long)`
+parses to the arms written out in full (`Number.Int | Number.Long`) with the union kept on the `Type::Union` node
+(`qualifier`) so the printer, hover and messages write the group back; one arm needs no parentheses (`Result.Ok Int` is
+`Result.(Ok Int)`); `x is Number.(Int | Long)` is the tests `Number.Int | Number.Long`. `Number.Int | Long` (one arm
+qualified for the whole set) is retired as `union-set:partly-qualified`, a checker error naming the replacement (the
+parser cannot tell a tag qualified by its union from a namespaced type, so a plain parse error was not possible).
+A claim before the tag (`Mut A`) stays in front of it. Arguments on the union (`Result<Int, Str>.(Ok | Err)`) wait for the
+one-representation slice. The `Ty` display of a proper subset of several arms is one unbracketed unit, so
+`(Number.Int | Long)?` prints `Number.(Int | Long)?`. Swept by a new codemod command, `nu_codemod qualified-set`
+(driven by the new diagnostic; 60 sites in 35 programs plus 24 `//~ type[...]` annotations, 2 sites in std, 2 doc prose
+passages); one case of `subsets.sv` (`Big | Shape.Circle`, a union part written with the other union's name) has no spelling in
+the group and was dropped. Generated Rust and Kotlin output is byte-identical (no emit or run golden changed).
+
 ### 2026-12-31 — Nothing is derived for a union's text; a union named like a namespace is refused (NAMED_UNIONS_BUILD.md package N14e, slices B rework and F, and C's extension; [interp-to-str] [interp-union] [union-refusal] [union-derive] [union-decl-namespace-name] [kt-union-namespaced] [union-join])
 
 - **User decisions.** Thirty-second batch (5), with the user confirming that `by auto` written in a union's body counts as

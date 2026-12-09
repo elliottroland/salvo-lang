@@ -258,6 +258,7 @@ Module {
                             },
                         ],
                         span: 4311..4327,
+                        qualifier: None,
                     },
                 ),
                 obligations: [],

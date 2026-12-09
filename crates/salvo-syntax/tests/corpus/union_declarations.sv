@@ -31,7 +31,7 @@ fn quiet() [Throw<>] -> Result<Int> {
     return Ok 1
 }
 
-fn pick(n: Number.Int | Long, m: Method."GET" | "POST") -> Method {
+fn pick(n: Number.(Int | Long), m: Method."GET" | "POST") -> Method {
     return Method."GET"
 }
 

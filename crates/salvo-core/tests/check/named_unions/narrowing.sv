@@ -11,7 +11,7 @@ fn one(n: Number) -> Int {
         type?(n)
         return n + 1
     }
-    //~ type[Number.Long | Double]
+    //~ type[Number.(Long | Double)]
     type?(n)
     return 0
 }
@@ -21,7 +21,7 @@ type Number = Int | Long | Double
 
 fn several(n: Number) -> None {
     if n is Int | Long {
-        //~ type[Number.Int | Long]
+        //~ type[Number.(Int | Long)]
         type?(n)
     } else {
         //~ type[Number.Double]
@@ -32,7 +32,7 @@ fn several(n: Number) -> None {
         type?(n)
     }
     if n is Number.Int | Double {
-        //~ type[Number.Int | Double]
+        //~ type[Number.(Int | Double)]
         type?(n)
     }
 }
@@ -59,7 +59,7 @@ fn guard(n: Number) -> Int {
     if n is Double {
         return 0
     }
-    //~ type[Number.Int | Long]
+    //~ type[Number.(Int | Long)]
     type?(n)
     return 1
 }
@@ -77,7 +77,7 @@ fn join(n: Number, c: Bool) -> None {
             return
         }
     }
-    //~ type[Number.Int | Long]
+    //~ type[Number.(Int | Long)]
     type?(n)
 }
 
@@ -166,7 +166,7 @@ fn the_arms_narrow_too(n: Number) -> Int {
             1
         }
         is Long | Double {
-            //~ type[Number.Long | Double]
+            //~ type[Number.(Long | Double)]
             type?(n)
             2
         }
@@ -274,7 +274,7 @@ fn tags(v: Verdict) -> Int {
 
 fn tag_sets(v: Verdict) -> None {
     if v is Good | Bad {
-        //~ type[Verdict.Good Int | Bad Str]
+        //~ type[Verdict.(Good Int | Bad Str)]
         type?(v)
     }
 }

@@ -56,14 +56,14 @@ type Middle = A Int | ?B Str | C Bool
 
 fn first(x: First) [] -> Int {
     let _kept = x ?: return 0
-    //~ type[First.B Str | C Bool]
+    //~ type[First.(B Str | C Bool)]
     type?(x)
     return 1
 }
 
 fn middle(x: Middle) [] -> Int {
     let _kept = x ?: return 0
-    //~ type[Middle.A Int | C Bool]
+    //~ type[Middle.(A Int | C Bool)]
     type?(x)
     return 1
 }
@@ -89,7 +89,7 @@ fn f(x: Two) [] -> Int {
 
 fn g(x: Two) [] -> Int {
     let _r = x ?: {
-        //~ type[Two.B Str | C Bool]
+        //~ type[Two.(B Str | C Bool)]
         type?(_)
         return 2
     }

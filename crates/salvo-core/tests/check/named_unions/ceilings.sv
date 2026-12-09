@@ -61,11 +61,11 @@ struct Tri {
 type Round = Circle | Square | Tri
 type Flat = Circle | Square
 
-fn round_one(s: Round.Circle | Square) -> Int {
+fn round_one(s: Round.(Circle | Square)) -> Int {
     return 1
 }
 
-fn flat_one(s: Flat.Circle | Square) -> Int {
+fn flat_one(s: Flat.(Circle | Square)) -> Int {
     return 2
 }
 

@@ -11,14 +11,14 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 
-fn show(v: AnyABC.A | B) -> Int {
+fn show(v: AnyABC.(A | B)) -> Int {
     return when v {
         is A { size(v.xs) }
         is B { 1 }
     }
 }
 
-fn grow(v: MAbc.A | B) -> None {
+fn grow(v: MAbc.(A | B)) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }
@@ -90,7 +90,7 @@ fn show3(v: A | B | C) -> Int {
 }
 
 // From a kept parameter: its references moved.
-fn pass(v: AnyABC.A | B) -> Int {
+fn pass(v: AnyABC.(A | B)) -> Int {
     //~ emits: return crate::show3(v);
     return show3(v ::)
 }
@@ -99,7 +99,7 @@ fn main() [use] {
     use StdConsole()
     // From an owned local: borrowed where it stands.
     //~ emits: crate::show3(&w)
-    let w: AnyABC.A | B = B { s: "w" }
+    let w: AnyABC.(A | B) = B { s: "w" }
     println("${show3(w ::)}")
 }
 

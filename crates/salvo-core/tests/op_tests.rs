@@ -173,7 +173,7 @@ type AnyABC = A | B | C
     let messages = out.error_messages();
     assert_eq!(messages.len(), 3, "{messages:#?}");
     assert!(messages[0].ends_with("narrow the union first (`is` / `when`)") && messages[0].contains("no `plus` for `+`"), "{messages:#?}");
-    assert!(messages[1].ends_with("narrow the union first (`is` / `when`)") && messages[1].starts_with("`AnyABC.A | B` has no field `x`"), "{messages:#?}");
+    assert!(messages[1].ends_with("narrow the union first (`is` / `when`)") && messages[1].starts_with("`AnyABC.(A | B)` has no field `x`"), "{messages:#?}");
     for m in &messages[2..] {
         assert!(m.contains("narrow first (`is` / `when`)"), "{m}");
         assert!(!m.contains("`over") && !m.contains("`::`") && !m.contains("with `::`"), "a link never names over or `::`: {m}");

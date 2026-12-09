@@ -201,7 +201,7 @@ type AnyIntStrBool = Int | Str | Bool
 //--- a_union_type_breaks_inside_parentheses
 // A union written across lines is in parentheses, in every type position.
 struct Holder {
-    held: (Shape.Int
+    held: Shape.(Int
         | Str),
     other: (
         Bool
@@ -230,7 +230,7 @@ type Body = (Int
 }
 
 effect Store {
-    fn get(key: (Shape.Str
+    fn get(key: Shape.(Str
         | Int)) -> (Int
         | None)
     => key
@@ -238,24 +238,24 @@ effect Store {
 
 fn takes(v: (Int
     | Str
-    | Bool), xs: List<(Shape.Int
-    | Str)>) [] -> (Shape.Int
+    | Bool), xs: List<Shape.(Int
+    | Str)>) [] -> Shape.(Int
     | Str) {
     let _shape: Shape = 1
-    let _kept: (Shape.Int
+    let _kept: Shape.(Int
         | Str) = 1
-    let _listed: List<(
-        Body.Int
+    let _listed: List<Body.(
+        Int
         | Bool
     )> = List()
-    let tested = v is (Shape.Int
+    let tested = v is Shape.(Int
         | Str)
-    let _untested = v !is (
-        Body.Int
+    let _untested = v !is Body.(
+        Int
         | Bool
     )
     when v {
-        is (Shape.Int
+        is Shape.(Int
             | Str) {
             return 0
         }
@@ -279,7 +279,8 @@ type Trailing = Int |
     Str
 
 //~ error[expr-wrap:union-type-line]
-fn f(v: Led.Int | Str) [] -> Led.Int |
+//~ error[union-set:none]
+fn f(v: Led.(Int | Str)) [] -> Trailing |
     Str {
     return 1
 }

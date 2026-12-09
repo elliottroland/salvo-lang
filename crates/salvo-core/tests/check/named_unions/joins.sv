@@ -103,13 +103,13 @@ fn pick(c: Bool, n: Int?) -> Int {
 // `Option` reuses it, and two optionals join their payloads.
 fn pick(c: Bool, d: Bool, n: Int?, x: Double?) -> Int {
     let _a = if c { 1 } else { if d { 1L } else { None } }
-    //~ type[(Number.Int | Long)?]
+    //~ type[Number.(Int | Long)?]
     type?(_a)
     let _b = if c { n } else { None }
     //~ type[Int?]
     type?(_b)
     let _e = if c { x } else { n }
-    //~ type[(Number.Int | Double)?]
+    //~ type[Number.(Int | Double)?]
     type?(_e)
     return n ?: 0
 }

@@ -77,7 +77,7 @@ export fn eq(a: Json, b: Json) [] -> Bool => a, b { return true }
 export fn hash(j: Json) [] -> Long => j { return 0L }
 // A set written with an arm qualified by its union is that union's: this
 // file's.
-export fn to_str(a: Plain.Json | Str) [] -> Str => a { return "p" }
+export fn to_str(a: Plain.(Json | Str)) [] -> Str => a { return "p" }
 // Each named union of the same arms is a type of its own, at home here: a
 // clause on one, or a written fn on another, is this file's.
 export type Key = Json | Str : Eq<self> by auto
@@ -136,7 +136,7 @@ fn eq(a: None, b: None) [] -> Bool => a, b { return true }
 fn to_str(x: Str | Int) [] -> Str => x { return "u" }
 type StrOrInt = Str | Int
 fn eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
-fn cmp(a: StrOrInt.Str | Int, b: StrOrInt.Str | Int) [] -> Int => a, b { return 0 }
+fn cmp(a: StrOrInt.(Str | Int), b: StrOrInt.(Str | Int)) [] -> Int => a, b { return 0 }
 // `Result<T, S>` is `std.core.result`'s, not this file's.
 //~ error[union-arm-home:foreign-arm]
 fn eq<T, S>(a: Result<T, S>, b: Result<T, S>) [] -> Bool => a, b { return true }

@@ -1334,6 +1334,7 @@ Module {
                             },
                         ],
                         span: 3679..3706,
+                        qualifier: None,
                     },
                 ),
                 obligations: [],

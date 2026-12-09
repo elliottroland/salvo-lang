@@ -207,7 +207,7 @@ pub fn walk_type<V: MutVisitor>(v: &mut V, t: &mut Type) {
             }
             walk_type(v, base);
         }
-        Type::Union { arms, span } => {
+        Type::Union { arms, span, .. } => {
             v.visit_span(span);
             for a in arms {
                 walk_type(v, a);

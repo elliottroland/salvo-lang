@@ -42,12 +42,12 @@ fn f(x: Number?) [] -> Int => x {
         type?(x)
         return x + 1
     }
-    //~ type[(Number.Long | Double | Float)?]
+    //~ type[Number.(Long | Double | Float)?]
     type?(x)
     if x is None {
         return 0
     }
-    //~ type[Number.Long | Double | Float]
+    //~ type[Number.(Long | Double | Float)]
     type?(x)
     return 2
 }
@@ -91,7 +91,7 @@ fn f(x: Number?) [] -> Int => x {
             1
         }
         is Long | Double {
-            //~ type[Number.Long | Double]
+            //~ type[Number.(Long | Double)]
             type?(x)
             2
         }
@@ -114,13 +114,13 @@ fn f(c: Bool, d: Bool, a: Int?, x: Double?) [] -> Int => a, x {
     //~ type[Int?]
     type?(_j)
     let _n = if c { 1 } else { if d { 1L } else { None } }
-    //~ type[(Number.Int | Long)?]
+    //~ type[Number.(Int | Long)?]
     type?(_n)
     let _k = if c { a } else { None }
     //~ type[Int?]
     type?(_k)
     let _m = if c { x } else { a }
-    //~ type[(Number.Int | Double)?]
+    //~ type[Number.(Int | Double)?]
     type?(_m)
     return 0
 }

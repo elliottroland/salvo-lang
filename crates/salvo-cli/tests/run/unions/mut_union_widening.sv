@@ -16,11 +16,11 @@ fn grow3(v: MAbc) -> None {
     }
 }
 
-fn through_a_call(v: MAbc.A | B) -> None {
+fn through_a_call(v: MAbc.(A | B)) -> None {
     grow3(v ::)
 }
 
-fn through_a_written_type(v: MAbc.A | B) -> None {
+fn through_a_written_type(v: MAbc.(A | B)) -> None {
     grow3(v :: MAbc)
 }
 
@@ -32,7 +32,7 @@ fn from_a_narrowing(u: MAbc) -> None {
 
 fn main() [use] {
     use StdConsole()
-    let m: MAbc.A | B = Mut A { xs: Mut List(1) }
+    let m: MAbc.(A | B) = Mut A { xs: Mut List(1) }
     through_a_call(m)
     through_a_written_type(m)
     if m is A {
@@ -43,7 +43,7 @@ fn main() [use] {
     if u is A {
         println("from a narrowing: ${size(u.xs)}")
     }
-    let b: MAbc.A | B = Mut B { name: "b" }
+    let b: MAbc.(A | B) = Mut B { name: "b" }
     through_a_call(b)
     if b is B {
         println("untouched: ${b.name}")

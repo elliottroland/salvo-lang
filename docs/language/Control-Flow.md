@@ -186,7 +186,7 @@ let value = when result {
         result
     }
     is Failed | Refused {
-        // `result` is of type `Outcome.Failed Str | Refused Bool`
+        // `result` is of type `Outcome.(Failed Str | Refused Bool)`
         println("Error: ${result}")
         return
     }

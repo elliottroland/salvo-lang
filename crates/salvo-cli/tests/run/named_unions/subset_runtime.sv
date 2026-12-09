@@ -70,7 +70,7 @@ struct C canbe Mut { n: Int }
 type AnyABC = A | B | C
 type MAbc = Mut A | Mut B | Mut C
 
-fn grow(v: MAbc.A | B) -> None {
+fn grow(v: MAbc.(A | B)) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }

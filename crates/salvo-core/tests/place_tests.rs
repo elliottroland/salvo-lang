@@ -221,11 +221,11 @@ type AnyIntStrBool = Int | Str | Bool
     assert_eq!(
         shown,
         [
-            "type of `a`: AnyIntStrBool.Int | Bool",
-            "type of `b`: AnyIntStrBool.Str | Bool",
-            "type of `d`: AnyIntStrBool.Int | Bool",
-            "type of `e`: AnyIntStrBool.Int | Bool",
-            "type of `g`: AnyIntStrBool.Int | Bool",
+            "type of `a`: AnyIntStrBool.(Int | Bool)",
+            "type of `b`: AnyIntStrBool.(Str | Bool)",
+            "type of `d`: AnyIntStrBool.(Int | Bool)",
+            "type of `e`: AnyIntStrBool.(Int | Bool)",
+            "type of `g`: AnyIntStrBool.(Int | Bool)",
         ],
         "{shown:#?}"
     );

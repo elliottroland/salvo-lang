@@ -1479,6 +1479,7 @@ Module {
                             },
                         ],
                         span: 1004..1019,
+                        qualifier: None,
                     },
                 ),
                 obligations: [

@@ -248,7 +248,7 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
     f(v)
 }
 
-fn poke(x: MAbc.A | B) -> None {
+fn poke(x: MAbc.(A | B)) -> None {
     when x {
         is A { add(x.xs, 9) }
         is B { x.name = "${x.name}!" }

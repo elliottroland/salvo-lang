@@ -407,7 +407,7 @@ works on both, which is what `run/tags/payload.sv` uses.
   `Option<Key3>`): a `Key3` passed through it loses which arm it was; reading it back as a `Key3` is refused as ambiguous
   (`union-arm-entry:several`), so no wrong value, but the information is gone.
 - **A written set the lookup gives a named union is read per arm by the operator placement** unless an arm names the union
-  (`StrOrInt.Str | Int`): `fn to_str(x: Str | Int)` beside `type StrOrInt = Str | Int` is refused although `x` is a `StrOrInt`
+  (`StrOrInt.(Str | Int)`): `fn to_str(x: Str | Int)` beside `type StrOrInt = Str | Int` is refused although `x` is a `StrOrInt`
   (a false refusal; `unique_shape.rs` runs before the checker's lookup).
 
 ### 0cr — Left by N5c1, `Mut` on a union value (2026-12-06)

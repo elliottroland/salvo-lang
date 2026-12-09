@@ -15457,7 +15457,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [throw-row] An effect's row argument as written. A set whose member is no struct or
     /// named union (`Throw<Str | Int>`) asks for a named union instead of a free union.
     fn validate_effect_row_arg(&mut self, arg: &ast::Type) {
-        if let ast::Type::Union { arms, span } = arg {
+        if let ast::Type::Union { arms, span, .. } = arg {
             if !arms.iter().any(|a| self.written_arm_qualified(a) || matches!(a, ast::Type::Spread { .. })) && arms.len() >= 2 {
                 let (mark, refused) = (self.out.errors.len(), self.refusals.len());
                 let mut bad: Option<String> = None;
@@ -29661,6 +29661,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             && self.out.decls.file_of(span).is_none_or(|f| f == self.file_idx)
             && !self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:")));
         let set_text = self.set_without_none.clone().unwrap_or_else(|| salvo_syntax::print::type_text(ty));
+        if let Some(union) = unions.partly_qualified(scope, &crate::ceiling::Writer { module }, &refs) {
+            if own {
+                let arms: Vec<String> = written
+                    .iter()
+                    .map(|a| {
+                        let text = salvo_syntax::print::type_text(a);
+                        text.strip_prefix(&format!("{union}.")).map(str::to_string).unwrap_or(text)
+                    })
+                    .collect();
+                self.error(span, messages::union_set_partly_qualified(&set_text, &union, &format!("{union}.({})", arms.join(" | "))));
+            }
+            return None;
+        }
         let mut found = match held {
             crate::ceiling::Held::Mixed(names) => {
                 if own {
@@ -31988,7 +32001,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn validate_row_arg(&mut self, arg: &ast::Type) {
         match arg {
             ast::Type::Spread { inner, .. } => self.validate_type(inner),
-            ast::Type::Union { arms, span } if !arms.iter().any(|a| self.written_arm_qualified(a)) => {
+            ast::Type::Union { arms, span, .. } if !arms.iter().any(|a| self.written_arm_qualified(a)) => {
                 for a in arms {
                     self.validate_row_arg(a);
                 }

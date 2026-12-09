@@ -134,7 +134,7 @@ fn two(t: Two) -> Str {
     return "a ${n}"
 }
 
-fn mark(m: Two.TB Long | TC Bool) -> Str {
+fn mark(m: Two.(TB Long | TC Bool)) -> Str {
     return when m {
         is TB { "b ${m}" }
         is TC { "c ${m}" }

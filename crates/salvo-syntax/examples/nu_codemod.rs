@@ -2619,7 +2619,7 @@ impl MutVisitor for Rewriter<'_> {
         if self.inside(s) || s.expn != 0 {
             return;
         }
-        if let Type::Union { arms, span } = ty {
+        if let Type::Union { arms, span, .. } = ty {
             let arms = arms.clone();
             if let Some((text, new)) = self.union_rewrite(&arms, *span) {
                 self.replace_type(ty, text, new);
@@ -3343,6 +3343,7 @@ fn run() -> Res<()> {
             emit(&report, &opts.report)
         }
         "lift" => run_lift(&args),
+        "qualified-set" => run_qset(&args),
         "unlift" => run_unlift(&args),
         "verify" if args.flags.get("kind").is_some_and(|k| k == "unlift") => {
             let opts = opts_of(&args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
@@ -3438,6 +3439,7 @@ struct JsonDiag {
     start: usize,
     end: usize,
     id: String,
+    message: String,
 }
 
 fn json_field<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
@@ -3472,6 +3474,7 @@ fn parse_json_diags(text: &str) -> Vec<JsonDiag> {
                 start: json_field(l, "start")?.parse().ok()?,
                 end: json_field(l, "end")?.parse().ok()?,
                 id: json_field(l, "id").unwrap_or("").to_string(),
+                message: json_field(l, "message").unwrap_or("").replace("\\\"", "\"").replace("\\\\", "\\"),
             })
         })
         .collect()
@@ -4516,4 +4519,162 @@ mod tests {
         let (c, _) = salvo_syntax::parse_module("fn f(a: Int | Bool) -> None {}\n");
         assert_ne!(shape(&a), shape(&c));
     }
+}
+
+
+// ===================================================================================
+// qualified-set: `Number.Int | Long` written `Number.(Int | Long)` (N14f-1). The checker's
+// `union-set:partly-qualified` names each set and its replacement; the edit replaces the span.
+// ===================================================================================
+
+/// The `(start, end, replacement)` of each partly qualified set the diagnostics of `ds` report in `file`.
+fn qset_sites(ds: &[JsonDiag], file: &str, text: &str) -> Vec<(usize, usize, String)> {
+    let mut out: Vec<(usize, usize, String)> = Vec::new();
+    for d in ds.iter().filter(|d| d.id == "union-set:partly-qualified" && d.file == file) {
+        if d.end > text.len() || d.start >= d.end || !text.is_char_boundary(d.start) || !text.is_char_boundary(d.end) {
+            continue;
+        }
+        let Some(rest) = d.message.strip_prefix('`') else { continue };
+        let Some(set_end) = rest.find("` qualifies some") else { continue };
+        let set_text = &rest[..set_end];
+        let Some(at) = d.message.rfind("(`") else { continue };
+        let Some(close) = d.message[at + 2..].rfind("`)") else { continue };
+        let example = &d.message[at + 2..at + 2 + close];
+        let old = &text[d.start..d.end];
+        let bare = set_text.trim_start_matches('(').trim_end_matches(')');
+        let tail = match old.strip_prefix(set_text) {
+            Some(t) => t,
+            None => match old.strip_prefix(bare) {
+                Some(t) => t,
+                None => continue,
+            },
+        };
+        if !out.iter().any(|(s, e, _)| *s == d.start && *e == d.end) {
+            out.push((d.start, d.end, format!("{example}{tail}")));
+        }
+    }
+    out
+}
+
+type QsetFound = Vec<(usize, Vec<(usize, usize, String)>)>;
+
+fn qset_program(p: &Program, salvo: &Path, scratch: &Path, n: usize) -> Res<Option<(QsetFound, usize)>> {
+    let dir = scratch.join(format!("qset{n}"));
+    let write = |texts: &[String]| -> Res<()> {
+        let _ = std::fs::remove_dir_all(&dir);
+        for (f, text) in p.files.iter().zip(texts) {
+            if f.name.contains("..") {
+                return Err(format!("{}: not a file name", f.name));
+            }
+            let path = dir.join(&f.name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+    let texts: Vec<String> = p.files.iter().map(|f| f.text.clone()).collect();
+    write(&texts)?;
+    let ds = analyze_json(salvo, &dir, true)?;
+    let mut found = Vec::new();
+    let mut total = 0;
+    for (i, f) in p.files.iter().enumerate() {
+        let sites = qset_sites(&ds, &f.name, &texts[i]);
+        if !sites.is_empty() {
+            total += sites.len();
+            found.push((i, sites));
+        }
+    }
+    let flagged = ds.iter().filter(|d| d.id == "union-set:partly-qualified").count();
+    if total == 0 {
+        let _ = std::fs::remove_dir_all(&dir);
+        if flagged > 0 {
+            return Err(format!("{}: {flagged} partly qualified sets, none rewritable", p.label));
+        }
+        return Ok(None);
+    }
+    let mut after: Vec<String> = texts.clone();
+    for (i, sites) in &found {
+        let es: Vec<Edit> = sites.iter().map(|(s, e, t)| Edit { start: *s, end: *e, text: t.clone() }).collect();
+        after[*i] = apply_edits(&texts[*i], es)?;
+    }
+    write(&after)?;
+    let ds2 = analyze_json(salvo, &dir, true)?;
+    let _ = std::fs::remove_dir_all(&dir);
+    let ids = |ds: &[JsonDiag]| {
+        let mut v: Vec<String> = ds.iter().filter(|d| d.id != "union-set:partly-qualified").map(|d| d.id.clone()).collect();
+        v.sort();
+        v
+    };
+    if ds2.iter().any(|d| d.id == "union-set:partly-qualified") {
+        return Err(format!("{}: partly qualified sets remain after the edit", p.label));
+    }
+    let _ = ids;
+    Ok(Some((found, total)))
+}
+
+fn run_qset(args: &Args) -> Res<()> {
+    let opts = opts_of(args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo, Area::Examples, Area::Modules])?;
+    let salvo = std::fs::canonicalize(args.flags.get("salvo").ok_or("qualified-set needs --salvo PATH")?).map_err(|e| e.to_string())?;
+    let scratch = args.flags.get("scratch").map(PathBuf::from).unwrap_or_else(|| opts.root.join("tmp/nu-qset"));
+    std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
+    let scratch = std::fs::canonicalize(&scratch).map_err(|e| e.to_string())?;
+    let mut report = String::from("== qualified-set: `Number.Int | Long` written `Number.(Int | Long)` ==\n");
+    let containers = discover(&opts.root, &opts.areas)?;
+    let programs = build_programs(&containers);
+    let results: std::sync::Mutex<Vec<(usize, Res<Option<(QsetFound, usize)>>)>> = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(p) = programs.get(i) else { break };
+                if !p.files.iter().any(|f| f.sv) || p.pair {
+                    continue;
+                }
+                let r = qset_program(p, &salvo, &scratch, i);
+                if !matches!(r, Ok(None)) {
+                    results.lock().unwrap().push((i, r));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r.0);
+    let mut edits: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+    let mut refused: Vec<String> = Vec::new();
+    let (mut touched, mut total) = (0, 0);
+    for (i, r) in results {
+        let p = &programs[i];
+        match r {
+            Ok(Some((files, n))) => {
+                touched += 1;
+                total += n;
+                let _ = writeln!(report, "program\t{}\t{}\t{n} sites", p.area.name(), p.label);
+                for (fi, sites) in files {
+                    let f = &p.files[fi];
+                    for (s, e, t) in sites {
+                        let ed = f.edit(s, e, &t, &containers[f.container].text).ok_or_else(|| format!("{}: an edit crosses an escape", p.label))?;
+                        edits.entry(f.container).or_default().push(ed);
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(why) => refused.push(why),
+        }
+    }
+    let _ = writeln!(report, "programs changed: {touched}; sites: {total}; refused: {}", refused.len());
+    for r in &refused {
+        let _ = writeln!(report, "refused {r}");
+    }
+    if !opts.dry {
+        let mut changed: BTreeMap<usize, String> = BTreeMap::new();
+        for (ci, es) in edits {
+            changed.insert(ci, apply_edits(&containers[ci].text, es)?);
+        }
+        write_changed(&containers, &changed, &opts)?;
+    }
+    emit(&report, &opts.report)
 }

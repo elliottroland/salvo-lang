@@ -26,11 +26,11 @@ fn which(s: Circle | Square) -> Int {
     return 1
 }
 
-fn qualified(s: Flat.Circle | Square) -> Int {
+fn qualified(s: Flat.(Circle | Square)) -> Int {
     return 2
 }
 
-fn the_other_union(s: Round.Circle | Square) -> Int {
+fn the_other_union(s: Round.(Circle | Square)) -> Int {
     return 3
 }
 

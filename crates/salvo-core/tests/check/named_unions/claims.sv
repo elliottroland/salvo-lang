@@ -15,7 +15,7 @@ type Shapes = Mut Circle | Mut Square
 fn whole(s: Mut Shape) [] -> None {}
 
 //~ error[union-claim:mut-on-union]
-fn some(s: Mut (Shape.Circle | Square)) [] -> None {}
+fn some(s: Mut (Shape.(Circle | Square))) [] -> None {}
 
 //~ error[union-claim:mut-on-union]
 fn declared(s: Mut Shapes) [] -> None {}
@@ -44,7 +44,7 @@ fn grow(s: Shapes) [] -> None {
     }
 }
 
-fn round(s: Shapes.Circle | Square) [] -> None {
+fn round(s: Shapes.(Circle | Square)) [] -> None {
     if s is Circle {
         s.r = 0
     }
@@ -54,7 +54,7 @@ fn both(s: Shapes) [] -> None {
     //~ type[Shapes]
     type?(s)
     if s is Circle | Square {
-        //~ type[Shapes.Circle | Square]
+        //~ type[Shapes.(Circle | Square)]
         type?(s)
         round(s)
     }
@@ -163,7 +163,7 @@ type MAbc = Mut A | Mut B | Mut C
 
 fn whole(v: MAbc) [] -> None {}
 
-fn bound(v: MAbc.A | B) [] -> None {
+fn bound(v: MAbc.(A | B)) [] -> None {
     whole(v ::)
 }
 
@@ -175,7 +175,7 @@ struct B canbe Mut { m: Int }
 type AB = A | B
 type MAB = Mut A | Mut B
 
-fn through_mab(x: MAB.A | B) [] -> None {
+fn through_mab(x: MAB.(A | B)) [] -> None {
     //~ type[MAB]
     type?(x)
     if x is A {
@@ -183,7 +183,7 @@ fn through_mab(x: MAB.A | B) [] -> None {
     }
 }
 
-fn plain(x: AB.A | B) [] -> None {
+fn plain(x: AB.(A | B)) [] -> None {
     //~ type[AB]
     type?(x)
     if x is A {
@@ -194,7 +194,7 @@ fn plain(x: AB.A | B) [] -> None {
 
 type Text = Full NonEmpty Str | Plain Str
 
-fn declared_claims(x: Text.Plain Str | Full NonEmpty Str, y: Text.Plain Str | Text.Full NonEmpty Str) [] -> None {
+fn declared_claims(x: Text.(Plain Str | Full NonEmpty Str), y: Text.Plain Str | Text.Full NonEmpty Str) [] -> None {
     //~ type[Text]
     type?(x)
     //~ type[Text]
@@ -203,14 +203,14 @@ fn declared_claims(x: Text.Plain Str | Full NonEmpty Str, y: Text.Plain Str | Te
 
 // An arm written with a tag and a payload is the declared one: no claim left off.
 //~ error[union-set:arm-claims]
-fn leaves_off_non_empty(x: Text.Plain Str | Full Str) [] -> None {}
+fn leaves_off_non_empty(x: Text.(Plain Str | Full Str)) [] -> None {}
 
 // A claim it does not make cannot be put on one.
 //~ error[union-set:arm-claims]
-fn adds_mut(x: AB.A | Mut B) [] -> None {}
+fn adds_mut(x: AB.(A | Mut B)) [] -> None {}
 
 //~ error[union-set:arm-claims]
-fn adds_mut_to_both(x: Mut AB.A | Mut B) [] -> None {}
+fn adds_mut_to_both(x: AB.(Mut A | Mut B)) [] -> None {}
 
 //~ error[name-resolve:unknown-type]
 fn not_a_spelling(x: MAB.Mut A | B) [] -> None {}
@@ -379,7 +379,7 @@ fn holds(b: Box<Shape>) [] -> None {
 type Cell<X> = Full Mut X | Empty
 
 //~ error[union-set:arm-claims]
-fn leaves_off(c: Cell.Full List<Int> | Empty) [] -> None {}
+fn leaves_off(c: Cell.(Full List<Int> | Empty)) [] -> None {}
 
 //--- the_rule_is_decided_by_type_not_by_what_the_callee_does
 // A callee that only reads is refused the same value twice when its parameters

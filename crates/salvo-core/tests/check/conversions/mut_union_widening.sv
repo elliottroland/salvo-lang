@@ -12,9 +12,9 @@ struct C canbe Mut { b: Bool }
 type MAbc = Mut A | Mut B | Mut C
 
 fn grow3(v: MAbc) [] -> None {}
-fn grow_opt(v: MAbc.A | B) [] -> None {}
+fn grow_opt(v: MAbc.(A | B)) [] -> None {}
 
-fn lends(v: MAbc.A | B) [] -> None {
+fn lends(v: MAbc.(A | B)) [] -> None {
     //~ error[type-widen:explicit]
     grow3(v)
     grow3(v ::)
@@ -39,7 +39,7 @@ type AB = A | B
 
 fn takes_a_or_b(v: AB) [] -> None {}
 
-fn conversions(v: MAbc.A | B) [] -> None {
+fn conversions(v: MAbc.(A | B)) [] -> None {
     // Dropping `Mut` would copy the place.
     //~ error[qual-retype:place-union]
     takes_a_or_b(v ::)

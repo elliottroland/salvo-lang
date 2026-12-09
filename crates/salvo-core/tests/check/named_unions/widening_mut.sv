@@ -25,7 +25,7 @@ type MAnyABC = Mut A | Mut B | Mut C
 
 fn grow(v: MAnyABC) [] -> None {}
 
-fn lends(v: MAnyABC.A | B) [] -> None {
+fn lends(v: MAnyABC.(A | B)) [] -> None {
     //~ error[type-widen:explicit]
     grow(v)
     grow(v ::)

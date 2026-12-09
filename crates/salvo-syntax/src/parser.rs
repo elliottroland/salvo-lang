@@ -4202,7 +4202,7 @@ impl<'s> Parser<'s> {
             arms.push(arm);
         }
         let span = arms.first().unwrap().span().to(arms.last().unwrap().span());
-        Some(Type::Union { arms, span })
+        Some(Type::Union { arms, span, qualifier: None })
     }
 
     /// [literal-qualified] An uppercase name, a dot and a literal, the dot
@@ -4682,7 +4682,7 @@ impl<'s> Parser<'s> {
                 None
             }
             1 => arms.pop(),
-            _ => Some(Type::Union { arms, span: start.to(end) }),
+            _ => Some(Type::Union { arms, span: start.to(end), qualifier: None }),
         }
     }
 
@@ -4849,6 +4849,16 @@ impl<'s> Parser<'s> {
         }
         let mut first_ref = self.parse_type_ref()?;
         first_ref.established = established_first;
+        // [union-subset-spelling] `Number.(Int | Long)`: a set of arms of one union, written
+        // through its name.
+        if self.at(&TokenKind::Dot)
+            && self.same_line()
+            && matches!(self.peek_at(1).kind, TokenKind::LParen)
+            && first_ref.args.is_empty()
+            && first_ref.value_args.is_empty()
+        {
+            return self.parse_subset_group(first_ref);
+        }
         let mut refs = vec![first_ref];
         loop {
             let established = if self.at(&TokenKind::Plus)
@@ -4953,6 +4963,46 @@ impl<'s> Parser<'s> {
             qualifiers: refs,
             base,
         })
+    }
+
+    /// [union-subset-spelling] The group of `Union.( Tag | Tag Payload | "lit" )`, after the
+    /// union's name. Each arm is read as the arm of a union with the qualifier written
+    /// in front (`Union.Tag`), so everything after the parser sees the qualified arms; a
+    /// single arm is that arm alone (`Result.(Ok Int)` is `Result.Ok Int`).
+    fn parse_subset_group(&mut self, union: TypeRef) -> Option<Type> {
+        self.bump(); // .
+        self.expect(&TokenKind::LParen)?;
+        self.group_depth += 1;
+        let mut arms = Vec::new();
+        loop {
+            let Some(arm) = self.parse_union_arm() else {
+                self.group_depth -= 1;
+                return None;
+            };
+            arms.push(arm);
+            if self.eat(&TokenKind::Pipe).is_none() {
+                break;
+            }
+        }
+        self.group_depth -= 1;
+        let end = self.expect(&TokenKind::RParen)?.span;
+        let span = union.span.to(end);
+        let qualifier = union.name.clone();
+        let mut qualified = Vec::new();
+        for arm in arms {
+            let arm_span = arm.span();
+            match qualify_group_arm(arm, &qualifier) {
+                Some(q) => qualified.push(q),
+                None => {
+                    self.error(messages::union_set_group_arm(&qualifier.name), arm_span);
+                    return None;
+                }
+            }
+        }
+        if qualified.len() == 1 {
+            return qualified.pop();
+        }
+        Some(Type::Union { arms: qualified, span, qualifier: Some(qualifier) })
     }
 
     /// [type-array] `Array<T>`, the compiler-known array type: the element
@@ -5491,7 +5541,7 @@ impl<'s> Parser<'s> {
                         }
                     }
                     let span = arms[0].span().to(arms[arms.len() - 1].span());
-                    value_args.push(Type::Union { arms, span });
+                    value_args.push(Type::Union { arms, span, qualifier: None });
                     if self.eat(&TokenKind::Comma).is_none() {
                         break;
                     }
@@ -7730,6 +7780,38 @@ impl<'s> Parser<'s> {
     /// if any, with the first test's binding and their span.
     fn parse_is_tests(&mut self, across: bool) -> Option<(Vec<Vec<TypeRef>>, Option<Ident>, Span)> {
         let at = self.peek().span;
+        // [union-subset-spelling] `x is Number.(Int | Long)`: one test per arm, each led by the union.
+        if matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+            && matches!(self.peek_at(1).kind, TokenKind::Dot)
+            && matches!(self.peek_at(2).kind, TokenKind::LParen)
+            && !self.peek_at(1).newline_before
+            && !self.peek_at(2).newline_before
+        {
+            let union = self.ident()?;
+            self.bump(); // .
+            self.bump(); // (
+            self.group_depth += 1;
+            let mut checks: Vec<Vec<TypeRef>> = Vec::new();
+            loop {
+                let Some((mut refs, binding)) = self.parse_is_check_from(true) else {
+                    self.group_depth -= 1;
+                    return None;
+                };
+                if let Some(b) = binding {
+                    self.error(messages::is_union_binding(), b.span);
+                }
+                if let Some(first) = refs.first_mut() {
+                    first.name = Ident { name: format!("{}.{}", union.name, first.name.name), span: first.name.span };
+                }
+                checks.push(refs);
+                if self.eat(&TokenKind::Pipe).is_none() {
+                    break;
+                }
+            }
+            self.group_depth -= 1;
+            let close = self.expect(&TokenKind::RParen)?.span;
+            return Some((checks, None, union.span.to(close)));
+        }
         let (check, binding) = self.parse_is_check_from(across)?;
         let start = check.first().map(|r| r.span).unwrap_or(at);
         let mut end = binding.as_ref().map(|b| b.span).or(check.last().map(|r| r.span)).unwrap_or(at);
@@ -10675,3 +10757,23 @@ fn fill_terminal_lambda(stmt: &mut Stmt, body: Block) {
     visit_mut::walk_stmt(&mut fill, stmt);
 }
 
+
+/// [union-subset-spelling] An arm written inside `Union.( … )`, as the arm of that union written
+/// out in full: the tag (or, for an arm without one, the type's name) and a literal take the
+/// union's name in front. `None` for an arm that cannot be qualified.
+fn qualify_group_arm(arm: Type, union: &Ident) -> Option<Type> {
+    let prefixed = |id: &Ident| Ident { name: format!("{}.{}", union.name, id.name), span: id.span };
+    match arm {
+        Type::Named { mut qualifiers, mut base } => {
+            // The tag is the first qualifier that is no built-in claim (`Mut A` is the arm `A`).
+            let claim = |q: &TypeRef| matches!(q.name.name.as_str(), "Mut" | "once" | "linear" | "proj" | "ref");
+            match qualifiers.iter_mut().find(|q| !claim(q)) {
+                Some(tag) => tag.name = prefixed(&tag.name),
+                None => base.name = prefixed(&base.name),
+            }
+            Some(Type::Named { qualifiers, base })
+        }
+        Type::Literal { value, span } => Some(Type::QualifiedLiteral { qualifier: union.clone(), value, span }),
+        _ => None,
+    }
+}

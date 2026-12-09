@@ -47,7 +47,7 @@ Rect` declares a **named union**, a type of its own whose arms are `Circle` and 
 inline, `Circle | Rect`, is then a **subset** of a declared union that holds those arms: the declaration
 is its **ceiling**, and the set runs as that union at run time, so a value of the subset passes where the
 whole union is wanted. When no declared union holds a written set the compiler says so and asks for a
-declaration; when two do, you say which by qualifying one arm (`Shape.Circle | Rect`)
+declaration; when two do, you say which by writing the set through its union (`Shape.(Circle | Rect)`)
 ([Named unions and written sets](#named-unions-and-written-sets)).
 
 The sections below are, in order: testing arms; which unions fit where; named unions and written sets;
@@ -106,7 +106,7 @@ not. A variable or a field chain is unrestricted, because reading one twice cost
 ### Testing several arms at once
 
 `is` with several types tests several arms of a union in one go: on a `Number = Int | Long | Double`, `x is Int |
-Long` narrows `x` to `Number.Int | Long`. It means the tests joined with `||`, which narrows the same way, so it
+Long` narrows `x` to `Number.(Int | Long)`. It means the tests joined with `||`, which narrows the same way, so it
 is written over a variable or a field (bind a call's result first), and it binds nothing.
 
 A `when` arm's head takes the same form, `is Int | Str { … }`, and `None` may be one of the types it
@@ -116,7 +116,7 @@ subject inside it is a `Str?`.
 ### Narrowing a named union to a subset
 
 A test on a value of a named union narrows it to a **subset of the union** (its *ceiling*): `x is Int` on a
-`Number` makes `x` a `Number.Int`, and the `else` side holds the rest, `Number.Long | Double`. Nothing is
+`Number` makes `x` a `Number.Int`, and the `else` side holds the rest, `Number.(Long | Double)`. Nothing is
 converted: the value is the same one, and the type says which arms it can still hold.
 
 ```salvo
@@ -127,7 +127,7 @@ fn f(n: Number) -> Int {
         return n + 1             // `n` is a `Number.Int`, which reads as its payload, an `Int`
     }
     if n is Long | Double {
-        return 0                 // `n` is a `Number.Long | Double`
+        return 0                 // `n` is a `Number.(Long | Double)`
     }
     return 2                     // dead: the two tests took every arm
 }
@@ -263,11 +263,11 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   among its arms is one: `A | B | None` is `(A | B)?`, whose set `A | B` names its union like any other.
   A value of the payload lifts into `Some` (`let n: Number? = 1` is `Some (Number.Int 1)`), at a call
   too, and `Some` is written only where lifting cannot decide. A join with `None` is the `Option` of the
-  join of the rest, so `1`, `1L` and `None` join to `(Number.Int | Long)?`; an optional already among
+  join of the rest, so `1`, `1L` and `None` join to `Number.(Int | Long)?`; an optional already among
   the branches gives its own `None` (`if c { a } else { None }` with `a: Int?` is `Int?`), and two
-  optionals join their payloads (`Double?` and `Int?` to `(Number.Int | Double)?`). A check reaches
+  optionals join their payloads (`Double?` and `Int?` to `Number.(Int | Double)?`). A check reaches
   through `Some`: `x is Int` on an `x: Number?` makes `x` a `Number.Int`, the other side a
-  `(Number.Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
+  `Number.(Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
   never spread into it: `Json?`'s `None` is not `Json.Null`.
 - **Optionals nest.** `Int??` is `Option<Option<Int>>`, with the values `None`, `Some None` and `Some
   (Some 3)`, and a `T?` at an optional `T` is one, so generic code over `T?` never mixes up "absent" and
@@ -429,10 +429,15 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
 ```
 
 - **No union holds the set** (`union-set:none`): declare one (`type Name = A | B`) and write its name or its arms.
-- **Several unions hold it** (`union-set:ambiguous`): qualify one arm with the union it comes from,
-  `Number.Int | Long`. This is what makes an import able to break code that named one union: a second union with the
+- **Several unions hold it** (`union-set:ambiguous`): write the set through the union it comes from,
+  `Number.(Int | Long)`. This is what makes an import able to break code that named one union: a second union with the
   same arms in scope needs the qualification.
 - **Arms qualified with different unions** (`union-set:mixed-qualifiers`) is an error: a set is a subset of one union.
+- **A set is written through its union, in one group.** `Number.(Int | Long)` is the subset of `Number` holding those
+  arms, an arm with a payload written as in the declaration (`Result.(Ok Int | Err Str)`), a literal arm as itself
+  (`Method.("GET" | "POST")`), and a `Mut` claim before the tag (`Shapes.(Mut Circle | Mut Square)`). A single arm needs no
+  parentheses, `Result.Ok Int` is `Result.(Ok Int)`. `x is Number.(Int | Long)` tests the same set. Qualifying only some
+  arms (`Number.Int | Long`) is an error (`union-set:partly-qualified`): write the group.
 - **A lone type names no ceiling.** `Int` is an `Int`; only a set (or a tag) finds a union.
 - **A set of tagged arms finds its union by the tags**, and a generic union's arguments are inferred from the
   payloads: `Left Int | Right Str` is a subset of `Either<Int, Str>`. When the payloads fix an argument two ways, or leave
@@ -618,7 +623,7 @@ fn first(e: Either<Int, Str>) -> Int {
 }
 
 fn only_a(t: Two) -> Int {
-    let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is `Two.B Str | C Bool`
+    let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is `Two.(B Str | C Bool)`
     return n                // `t` and `n` are the `A` arm below
 }
 ```
@@ -933,7 +938,7 @@ fn grow3(v: MAbc) -> None {
     }
 }
 
-fn pass(v: MAbc.A | B) -> None {
+fn pass(v: MAbc.(A | B)) -> None {
     grow3(v ::)             // lent again into the whole union; without `::` it is an error
 }
 ```
@@ -1488,7 +1493,7 @@ no other union of `Str` and `Int`. A union written out (and a named union with a
 type-variable arm, which is still read as its arms) is declared nowhere as a whole, so the rule there is
 per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`, `neg`, `to_str`,
 `iter`, `next`) may be declared on such a union in a file only if every arm is defined in that file**;
-qualifying one arm with a named union (`StrOrInt.Str | Int`) makes the set that union's. An arm is defined in a file when its
+writing the set through a named union (`StrOrInt.(Str | Int)`) makes the set that union's. An arm is defined in a file when its
 base type is declared there, or when its base is built from type variables and its qualifier is
 declared there (`Ok T` and `Ok List<T>` are `Ok`'s, so `std.core.result`'s). A bare type variable arm is
 defined nowhere, and neither is an arm carrying qualifiers from several files.
@@ -1665,7 +1670,7 @@ fn grow(s: Shapes) -> None {
     }
 }
 
-fn round(s: Shapes.Circle | Square) -> None {
+fn round(s: Shapes.(Circle | Square)) -> None {
     grow(s ::)              // lent again into the whole union
     if s is Circle {
         s.r = 0
@@ -1703,8 +1708,8 @@ Str`; `Text.Full Str` is `union-set:arm-claims`), and for a generic union the pa
 union, an arm written by its type alone takes the declared claims. With `type AB = A | B` and `type MAB = Mut A |
 Mut B` both in scope:
 
-- `MAB.A | B` is `MAB`'s arms, `Mut A` and `Mut B`;
-- `AB.A | Mut B` puts a claim on `B` that `AB` does not declare: `union-set:arm-claims`;
+- `MAB.(A | B)` is `MAB`'s arms, `Mut A` and `Mut B`;
+- `AB.(A | Mut B)` puts a claim on `B` that `AB` does not declare: `union-set:arm-claims`;
 - `Mut A | Mut B` is `MAB`, and `A | B` is `AB`: neither stands for the other;
 - `MAB.Mut A` is not a spelling: the qualifier names a tag, and `Mut` is none.
 

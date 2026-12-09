@@ -13,7 +13,7 @@ struct C canbe Mut {
 }
 type MAnyABC = Mut A | Mut B | Mut C
 
-fn grow(v: MAnyABC.A | B) -> None {
+fn grow(v: MAnyABC.(A | B)) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }

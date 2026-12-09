@@ -345,7 +345,7 @@ pub fn runtime_size(union: &Ty) -> usize {
 pub fn collapse_ast_with<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a ast::Type>) -> ast::Type {
     fn expand<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a ast::Type>, depth: usize) -> ast::Type {
         match ty {
-            ast::Type::Union { arms, span } if depth < 16 => {
+            ast::Type::Union { arms, span, .. } if depth < 16 => {
                 let mut out = Vec::new();
                 for arm in arms {
                     let arm = match arm {
@@ -375,7 +375,7 @@ pub fn collapse_ast_with<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a 
                         other => out.push(other),
                     }
                 }
-                ast::Type::Union { arms: out, span: *span }
+                ast::Type::Union { arms: out, span: *span, qualifier: None }
             }
             ast::Type::Nullable { inner, span } => {
                 ast::Type::Nullable { inner: Box::new(expand(inner, alias, depth + 1)), span: *span }
@@ -435,7 +435,7 @@ pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
         return value.base_type(span);
     }
     match ty {
-        ast::Type::Union { arms, span } => {
+        ast::Type::Union { arms, span, .. } => {
             let lits: Vec<&TypeLit> = arms.iter().filter_map(|a| lit_of(a).map(|(v, _)| v)).collect();
             let joiners = |b: &str| arms.iter().filter(|a| plain(a) == Some(b)).count();
             let mut out: Vec<ast::Type> = Vec::new();
@@ -466,7 +466,7 @@ pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
             if out.len() == 1 {
                 out.pop().unwrap()
             } else {
-                ast::Type::Union { arms: out, span: *span }
+                ast::Type::Union { arms: out, span: *span, qualifier: None }
             }
         }
         ast::Type::Nullable { inner, span } => ast::Type::Nullable { inner: Box::new(collapse_ast(inner)), span: *span },

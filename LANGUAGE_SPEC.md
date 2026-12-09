@@ -516,7 +516,7 @@ Conventions:
   lifts into, the most specific [union-arm-entry] (an arm whose type takes it first; a
   tagged arm by its payload only where none does, as `let t: T = 3` picks) (`union_convert::rebuild`, the one
   definition; `Checker::rebuild_arms` reports). Only the arms the source's type holds
-  count: a value narrowed to `Wide.Ok1 | Bad` maps those two. An arm that is itself a
+  count: a value narrowed to `Wide.(Ok1 | Bad)` maps those two. An arm that is itself a
   named union maps as one arm (it enters the target's arm of that union, or is rebuilt
   as any arm of its tag is; it is never spread). Two arms of one tag over different
   payloads convert their payloads by the same rule, recursively (`Err2 PE` into `Err2
@@ -1025,20 +1025,38 @@ Conventions:
   without a tag, a root or a projection, a literal or a bare type-variable arm (a `Mut` at
   an arm's top and a claim at a tagged arm's top stay in the payload, [union-claim]); one with a row
   or a recursive payload stays `union-decl:not-yet`.
+* [union-subset-spelling] **A set of arms of one union is written through its union**
+  (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
+  `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the
+  parentheses is a tag of the union, written with its payload when it has one (`Result.(Ok Int | Err Str)`,
+  `Verdict.(Good Int | Bad Str)`), or a literal (`Method.("GET" | "POST")`); a claim before the tag
+  stays in front of it (`MAB.(Mut A | Mut B)`; only the built-in claims `Mut`, `once`, `linear`, `proj`, `ref` are told from a tag by the parser, so
+  a group does not spell another claim before an untagged arm). The printer drops the union's name from an arm's head only, never from its payload. **One arm needs no parentheses**: `Result.Ok Int` is
+  `Result.(Ok Int)`, and `Number.Int` is `Number.(Int)`. The parser reads the group as the arms written out
+  in full (`Number.Int | Number.Long`, `Parser::parse_subset_group`, `qualify_group_arm`), so
+  everything after it sees qualified arms, and a printer, hover or message writes the group back
+  (`print.rs`, `Ty`'s `Display`: a proper subset of several arms is one unbracketed unit, `Number.(Int | Long)?`).
+  `x is Number.(Int | Long)` is the tests `Number.Int | Number.Long`. **Retired** with no
+  compatibility: `Number.Int | Long`, one arm qualified for the whole set
+  (`union-set:partly-qualified`; a plain parse error is impossible, since the parser cannot tell a tag
+  qualified by its union from a namespaced type); an arm of the group that is no tag or literal is
+  `union-set:group-arm`. Type arguments and roots on the union (`Result<Int, Str>.(Ok | Err)`) arrive with
+  the one representation for written subsets.
 * [union-set] **A written set is a subset of the declared union that holds it**
   (the named-union plan's N4a2; NAMED_UNIONS.md 4.2, U6, R6): `check.rs`'s
   `written_subset`, called where `lower_type_subst` lowers a written union,
   resolves the set through `ceiling::UnionTable::locate` (arms match by tag or
-  by type, claims erased; qualifying one arm limits the lookup to that union) and
+  by type, claims erased; a set written through its union, `Number.(Int | Long)`, limits the lookup to that union) and
   builds `Ty::subset` of the held arms, the ceiling's arguments inferred from the
   written payloads (`union_model::bind_params`). A tag written through its union with no
   payload is the arm the union declares, as an arm of a set too (`Shape.Circle |
   Shape.Square` over `Square Int` holds `Circle` and `Square Int`; it once lowered to an
   unknown arm without a diagnostic). **One** union holds the set: its
   subset, a whole ceiling when every arm is written. **None** is
-  `union-set:none`; **several** is `union-set:ambiguous` (qualify one arm,
-  `Number.Int | Long`); arms qualified with different unions is
-  `union-set:mixed-qualifiers`. **A written set of two or more arms is refused for
+  `union-set:none`; **several** is `union-set:ambiguous` (write the set through its
+  union, `Number.(Int | Long)`); arms qualified with different unions is
+  `union-set:mixed-qualifiers`; **qualifying some arms and not others** (`Number.Int | Long`, one arm
+  qualified for the whole set) is `union-set:partly-qualified`, which names the replacement. **A written set of two or more arms is refused for
   what a declaration would be** (the plan's N5b; Q12, decision 4): an arm that is a
   bare type variable (`T | Str`, `T | S`) is `union-set:untagged-variable`, and two
   arms of one type told apart only by a claim (`NonEmpty Str | Str`, `P Str | Q Str`)
@@ -1083,7 +1101,7 @@ Conventions:
   with R6's holes in a `let`) **or reached by narrowing**. It prints with its
   ceiling (`Number.Int`), is no union (`is_union_like` is false: one arm leaves
   nothing to test), reads as its payload [union-unwrap] and is that payload at
-  run time. An arm written inside a written set (`Round.Circle | Square`) is the
+  run time. An arm written inside a written set (`Round.(Circle | Square)`) is the
   set's arm, no subset of its own (`Checker::set_arm`). `Number.Int` and `Int`
   fit each other; `Number.Int` fits `Number` and any subset holding the arm (a
   lift), and a payload that is another arm's (`Double` for a `Number.Int`) is no
@@ -1123,7 +1141,7 @@ Conventions:
   included**: a written `Mut A | Mut B` is the union declaring `Mut A | Mut B`
   and no other, `A | B` is the union declaring `A | B`, and neither stands for the
   other (with only one of them in scope the other spelling is `union-set:none`). A set
-  named through its union (`MAB.A | B`) takes the declared claims on an arm written by its
+  named through its union (`MAB.(A | B)`) takes the declared claims on an arm written by its
   type alone, and an arm written with a tag and a payload, or with claims of its own,
   must be the declared one: a claim added or left off is `union-set:arm-claims`
   (`Text.Full Str` over `type Text = Full NonEmpty Str | Plain Str`). `MAB.Mut A` is no
@@ -1357,7 +1375,7 @@ Conventions:
   `Three.Num`, while `Sign.Pos 1` and `Sign.Neg 1` join to `Sign`; a one-arm union's application
   is the union itself (`Count.Num 1` beside `Other.Num 1`: `Count`, `Other`). Subsets of one ceiling merge into one subset as before
   (`Ty::union_of`). A join with `None` is `Option` of the join of the rest [option-arms]
-  (`1`, `1L` and `None` are `(Number.Int | Long)?`). Kept as the structural union they
+  (`1`, `1L` and `None` are `Number.(Int | Long)?`). Kept as the structural union they
   are: a type written for the value that holds every arm and has no ceiling, a `Mut`, a
   claim, a literal or a type variable among the branch types, one tag over two payloads
   (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
@@ -1372,13 +1390,13 @@ Conventions:
   - **Built:** a union of arms with `None` (`Ty::union_of`, so every join) is `Option` of the
     rest; an `Option` arm gives its payload, so `Int?` and `None` join to `Int?` (never
     `Int??`) and `Double?` and `Int?` to `(Double | Int)?`, joined in the payloads' ceiling
-    (`join_in_ceiling`: `(Number.Int | Double)?`). A value of the payload (or of a subset
+    (`join_in_ceiling`: `Number.(Int | Double)?`). A value of the payload (or of a subset
     the payload holds) is lifted into `Some` implicitly, at a call too ([union-lift];
     `Number` into `Number?` is no widening). `Some x` is `x` lifted (`let x: Int?
     = Some 3`); a `Some` over a value that may be `None` is the nested optional that holds
     it (`Some None` is an `Option<None>`, `Some v` with `v: Int?` an `Int??`).
   - **Narrowing reaches through `Some`:** `x is Int` on a `Number?` is `Number.Int`, the
-    other side `(Number.Long | Double)?`; `x is None` and `x !is None` give `None` and the
+    other side `Number.(Long | Double)?`; `x is None` and `x !is None` give `None` and the
     payload (`Number`); `is Some` tests the value arms. A side holding the payload's arms is
     the payload's part (`split_option`, `option_side`); the test itself is the flat
     optional's. `Option` counts as one level of reach-through: on a `Key?`, `is Json`
@@ -1663,7 +1681,7 @@ Conventions:
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
   the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads; where
   another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
-  decision 1: write `Result<T, E>` or `Result.Ok T | Err E`), and `Ok T |
+  decision 1: write `Result<T, E>` or `Result.(Ok T | Err E)`), and `Ok T |
   Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | Eof | Err E`) is
   `union-set:none`. A `try` is a `Result` [throw-try]. `Result<T>` (an empty row)
   is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row
@@ -10086,7 +10104,7 @@ Conventions:
     reversing the 2026-11-29 rule that it was not): it is a type of its own,
     so `type StrOrInt = Str | Int : Eq<self> by auto`, or an `eq` in its body,
     is `StrOrInt`'s and no other union's. A written set is read arm by arm
-    unless an arm names its union (`StrOrInt.Str | Int`); one the lookup gives
+    unless an arm names its union (`StrOrInt.(Str | Int)`); one the lookup gives
     the union without such a qualifier is still refused here, which only
     errs towards refusing.
   * **A stamp is a declaration too**: a `by` clause on a named union stamps

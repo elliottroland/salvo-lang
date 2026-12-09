@@ -26,23 +26,23 @@ fn bump(v: Abc) -> None {
     }
 }
 
-fn pass_up(v: Abc.B | C) [Console] -> None {
+fn pass_up(v: Abc.(B | C)) [Console] -> None {
     bump(v ::)
     println(describe(v ::))
 }
 
-fn spelled(v: Abc.B | C) [Console] -> None {
+fn spelled(v: Abc.(B | C)) [Console] -> None {
     pass_up(v)
 }
 
 fn main() [use] {
     use StdConsole()
-    let b: Abc.B | C = Mut B { name: "bee" }
+    let b: Abc.(B | C) = Mut B { name: "bee" }
     spelled(b)
     if b is B {
         println("caller sees ${b.name}")
     }
-    let c: Abc.B | C = Mut C { n: 1 }
+    let c: Abc.(B | C) = Mut C { n: 1 }
     pass_up(c)
     if c is C {
         println("caller sees ${c.n}")
@@ -55,7 +55,7 @@ fn main() [use] {
     }
 }
 
-fn size_of(v: Abc.A | B) -> Int {
+fn size_of(v: Abc.(A | B)) -> Int {
     return when v {
         is A { size(v.xs) }
         is B { 0 }

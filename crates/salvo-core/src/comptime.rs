@@ -4646,6 +4646,7 @@ impl<'w> Expander<'w> {
             Type::Union { span, .. } | Type::Nullable { span, .. } => Type::Union {
                 arms: self.world.arms_of(ty),
                 span: *span,
+                qualifier: None,
             },
             other => other.clone(),
         }
@@ -4679,7 +4680,7 @@ impl<'w> Expander<'w> {
             if rest.len() + 1 != arms.len() || rest.is_empty() {
                 return false;
             }
-            let rest = if rest.len() == 1 { rest.into_iter().next().unwrap() } else { Type::Union { arms: rest, span: *span } };
+            let rest = if rest.len() == 1 { rest.into_iter().next().unwrap() } else { Type::Union { arms: rest, span: *span, qualifier: None } };
             return self.match_pattern(inner, &rest, binders, out);
         }
         let p = self.peel(pattern, 0);
@@ -6795,7 +6796,8 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             base: Box::new(subst_generics(base, map)),
             span: *span,
         },
-        Type::Union { arms, span } => Type::Union {
+        Type::Union { arms, span, qualifier } => Type::Union {
+            qualifier: qualifier.clone(),
             arms: arms.iter().map(|a| subst_generics(a, map)).collect(),
             span: *span,
         },

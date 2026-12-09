@@ -119,7 +119,7 @@ fn a_one_arm_subset_is_its_payload() {
 #[test]
 fn display_names_the_ceiling_and_qualifies_the_first_arm_of_a_proper_subset() {
     assert_eq!(number(&[0, 1, 2]).to_string(), "Number");
-    assert_eq!(number(&[0, 1]).to_string(), "Number.Int | Long");
+    assert_eq!(number(&[0, 1]).to_string(), "Number.(Int | Long)");
     assert_eq!(result_of(int(), Ty::named("Str"), &[0, 1]).to_string(), "Result<Int, Str>");
     assert_eq!(Ty::free_of(vec![Ty::named("Timeout"), Ty::named("Refused")]).to_string(), "Refused | Timeout");
 }
@@ -170,7 +170,7 @@ fn a_union_joins_a_subset_as_the_arms_it_holds() {
     let u = Ty::union_of(vec![number(&[0, 1]), Ty::none()]);
     assert_eq!(u, Ty::optional(number(&[0, 1])));
     assert_eq!(u.union_view(), &Ty::Union(vec![int(), long(), Ty::none()]));
-    assert_eq!(u.to_string(), "(Number.Int | Long)?");
+    assert_eq!(u.to_string(), "Number.(Int | Long)?");
     // An `Option` among the arms gives its payload: no `Option` of an `Option`.
     assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::none()]), Ty::optional(int()));
     assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::optional(long())]), Ty::optional(Ty::Union(vec![int(), long()])));

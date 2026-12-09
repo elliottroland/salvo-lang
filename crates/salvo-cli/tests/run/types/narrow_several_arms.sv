@@ -15,7 +15,7 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 
-fn grow(v: MAbc.A | B) -> None {
+fn grow(v: MAbc.(A | B)) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }
@@ -120,7 +120,7 @@ fn show(v: AB) -> Int {
     }
 }
 
-fn show_sub(v: AnyABC.A | B) -> Int {
+fn show_sub(v: AnyABC.(A | B)) -> Int {
     return when v {
         is A { size(v.xs) }
         is B { 1 }
@@ -173,7 +173,7 @@ fn strs(u: Str | A | Int) -> Str {
     return "an Int"
 }
 
-fn ia(v: AnyIntAB.Int | A) -> Int {
+fn ia(v: AnyIntAB.(Int | A)) -> Int {
     return when v {
         is Int { v }
         is A { 20 }
@@ -260,7 +260,7 @@ fn take(v: ABC) -> Str {
     }
 }
 
-fn pass(v: ABC.A | B) -> Str {
+fn pass(v: ABC.(A | B)) -> Str {
     return take(v)
 }
 
@@ -272,20 +272,20 @@ fn grow3(v: MAbc) -> None {
     }
 }
 
-fn pass_mut(v: MAbc.A | B) -> None {
+fn pass_mut(v: MAbc.(A | B)) -> None {
     grow3(v ::)
 }
 
 fn main() [use] {
     use StdConsole()
     println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })}")
-    let w: ABC.A | B = B { s: "w" }
+    let w: ABC.(A | B) = B { s: "w" }
     println("local: ${take(w)}")
     let u: ABC = A { xs: Mut List(1, 2) }
     if u is A | B {
         println("narrowed: ${take(u ::)}")
     }
-    let m: MAbc.A | B = Mut A { xs: Mut List(1) }
+    let m: MAbc.(A | B) = Mut A { xs: Mut List(1) }
     pass_mut(m)
     if m is A {
         println("written: ${size(m.xs)}")

@@ -59,9 +59,9 @@ type Key = A | B | C {
     fn cmp(x: Key, y: Key) -> Int { return 0 }
 }
 fn count(xs: Set<Key>) [] -> Int { return 0 }
-fn f(xs: Set<Key.A | B>) [] -> Int { return count(xs) }
+fn f(xs: Set<Key.(A | B)>) [] -> Int { return count(xs) }
 fn sorted_count(xs: SortedSet<Key>) [] -> Int { return 0 }
-fn g(xs: SortedSet<Key.A | B>) [] -> Int { return sorted_count(xs) }
+fn g(xs: SortedSet<Key.(A | B)>) [] -> Int { return sorted_count(xs) }
 
 //--- set_with_an_identity_of_its_own
 struct A { n: Int }
@@ -73,7 +73,7 @@ type Key = A | B | C {
 }
 fn other_hash(x: Key) -> Long { return 2 }
 fn count(xs: Set<Key>) [] -> Int { return 0 }
-fn f(xs: Set<Key.A | B>(other_hash)) [] -> Int {
+fn f(xs: Set<Key.(A | B)>(other_hash)) [] -> Int {
     //~ error[call-resolve:no-overload]
     return count(xs)
 }
@@ -87,7 +87,7 @@ type Key = A | B | C {
     fn hash(x: Key) -> Long { return 1 }
 }
 fn grow(xs: Mut Set<Key>) [] -> None {}
-fn f(xs: Mut Set<Key.A | B>) [] -> None {
+fn f(xs: Mut Set<Key.(A | B)>) [] -> None {
     //~ error[call-resolve:no-overload]
     grow(xs)
 }
@@ -112,7 +112,7 @@ type Key = A | B | C {
     fn hash(x: Key) -> Long { return 1 }
 }
 fn count(xs: Map<Key, Str>) [] -> Int { return 0 }
-fn f(xs: Map<Key.A | B, Str>) [] -> Int {
+fn f(xs: Map<Key.(A | B), Str>) [] -> Int {
     //~ error[call-resolve:no-overload]
     return count(xs)
 }
@@ -129,7 +129,7 @@ type Key = A | B | C {
     fn cmp(x: Key, y: Key) -> Int { return 0 }
 }
 fn count(xs: SortedMap<Key, Str>) [] -> Int { return 0 }
-fn f(xs: SortedMap<Key.A | B, Str>) [] -> Int {
+fn f(xs: SortedMap<Key.(A | B), Str>) [] -> Int {
     //~ error[call-resolve:no-overload]
     return count(xs)
 }

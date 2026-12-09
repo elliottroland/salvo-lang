@@ -1756,8 +1756,10 @@ pub enum Type {
         base: Box<Type>,
         span: Span,
     },
-    /// `A | B | C`
-    Union { arms: Vec<Type>, span: Span },
+    /// `A | B | C`. `qualifier` is the union named by the written group `Number.(Int | Long)`
+    /// [union-subset-spelling]: the arms then carry it (`Number.Int`, `Number.Long`), and it
+    /// only decides how the set is printed.
+    Union { arms: Vec<Type>, span: Span, qualifier: Option<Ident> },
     /// [union-decl] `?Err E`, `?None`: an arm of a type declaration's union
     /// marked with a leading `?`, the arms the `?` operators remove. Legal only
     /// as an arm of a declaration's union (`union-decl:marked-outside`).

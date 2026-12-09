@@ -873,6 +873,19 @@ impl<'p> UnionTable<'p> {
         })
     }
 
+    /// [union-set] The union a written set qualifies some of its arms with and not the others
+    /// (`Number.Int | Long`): qualifying one arm for the whole set is retired, the set is
+    /// written through its union, `Number.(Int | Long)`.
+    pub fn partly_qualified(&self, scope: &ModuleScope<'p>, writer: &Writer<'_>, arms: &[&Type]) -> Option<String> {
+        let visible = self.visible(scope, writer);
+        let written: Vec<WrittenArm> = arms.iter().map(|a| self.written_arm(a, scope, &visible)).filter(|w| !w.none).collect();
+        let qualified = written.iter().filter(|w| w.qualifier.is_some()).count();
+        if written.len() >= 2 && qualified > 0 && qualified < written.len() {
+            return written.iter().find_map(|w| w.qualifier.clone());
+        }
+        None
+    }
+
     /// The unions that hold the written set `arms`, each with the declared
     /// arm every written arm (`None` excluded) is, in written order
     /// [union-ceiling].

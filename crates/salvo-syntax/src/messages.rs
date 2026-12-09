@@ -5751,6 +5751,14 @@ messages! {
     union_set_arm_claims = "union-set:arm-claims" (set: &str, verb: &str, claim: &str, declared: &str, union: &str) => format!(
         "`{set}` {verb} `{claim}` on an arm that `{union}` declares as `{declared}`: a set's arms are the declared arms, claims included (write the arm as declared)"
     );
+    /// [union-set] A group `Union.( … )` holds an arm that is no tag or literal.
+    union_set_group_arm = "union-set:group-arm" (union: &str) => format!(
+        "an arm of `{union}.( … )` is a tag of `{union}`, written with its payload if it has one (`Ok Int`), or a literal (`\"GET\"`)"
+    );
+    /// [union-set] A set qualifying only some of its arms.
+    union_set_partly_qualified = "union-set:partly-qualified" (set: &str, union: &str, example: &str) => format!(
+        "`{set}` qualifies some of its arms with `{union}` and not the others: write the set through its union (`{example}`)"
+    );
     /// [union-set] A set whose arms are qualified with different unions.
     union_set_mixed_qualifiers = "union-set:mixed-qualifiers" (set: &str, unions: &str) => format!(
         "the arms of `{set}` are qualified with different unions ({unions}): a set is a subset of one union"

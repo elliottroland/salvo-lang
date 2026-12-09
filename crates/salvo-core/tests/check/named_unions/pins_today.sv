@@ -35,7 +35,7 @@ fn ambiguous(x: A | B | None) [] -> Int => x {
     return 0
 }
 
-fn written(x: Work.A | B | None) [] -> Int => x {
+fn written(x: Work.(A | B) | None) [] -> Int => x {
     //~ type[Work?]
     type?(x)
     return 0

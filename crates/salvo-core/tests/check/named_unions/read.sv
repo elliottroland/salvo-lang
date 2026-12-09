@@ -63,4 +63,4 @@ import std.stream
 //~ error[union-set:ambiguous]
 fn bare(x: Ok Int | Err Str) [] -> Int { return 1 }
 fn spelled(x: Result<Int, Str>) [] -> Int { return 1 }
-fn qualified(x: Result.Ok Int | Err Str) [] -> Int { return 1 }
+fn qualified(x: Result.(Ok Int | Err Str)) [] -> Int { return 1 }

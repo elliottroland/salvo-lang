@@ -99,7 +99,7 @@ fn whole_is_refused(n: Number) -> Str {
 type Verdict = Good Int | Bad Str | Unsure Bool
 
 fn names(v: Good Int | Bad Str) -> Str {
-    //~ type[Verdict.Good Int | Bad Str]
+    //~ type[Verdict.(Good Int | Bad Str)]
     type?(v)
     return when v {
         is Good n { "good ${n}" }
@@ -119,13 +119,13 @@ struct Circle { r: Int }
 type Shape = Circle | Square Int | Dot
 
 fn pair(s: Shape.Circle | Shape.Square) [] -> Int => s {
-    //~ type[Shape.Circle | Square Int]
+    //~ type[Shape.(Circle | Square Int)]
     type?(s)
     return 1
 }
 
 fn with_unit(s: Shape.Square | Shape.Dot) [] -> Int => s {
-    //~ type[Shape.Square Int | Dot]
+    //~ type[Shape.(Square Int | Dot)]
     type?(s)
     return 1
 }
@@ -141,14 +141,11 @@ fn from_a_part(s: Shape.Circle | Shape.Square) [] -> Shape => !s {
 
 //--- a_set_beside_the_union_that_holds_its_part_is_no_union
 // [union-set] `Big` holds `Shape`, so `Shape.Circle` is already inside it: no union has these
-// arms, whatever way the part is written.
+// arms.
 struct Circle { r: Int }
 struct Square { s: Int }
 type Shape = Circle | Square
 type Big = Shape | Words Str
-
-//~ error[union-set:none]
-fn qualified(x: Big | Shape.Circle) [] -> Int => x { return 1 }
 
 //~ error[union-set:none]
 fn bare(x: Big | Circle) [] -> Int => x { return 1 }

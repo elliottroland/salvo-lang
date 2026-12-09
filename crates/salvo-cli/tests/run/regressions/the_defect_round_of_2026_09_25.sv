@@ -2133,7 +2133,7 @@ struct P { x: Int }
 fn to_str(p: P) -> Str { return "P(${p.x})" }
 type Either = Int | Str | P : ToStr<self> by auto
 
-fn widen(x: AnyIntStrBool.Int | Str) -> Int | Str | Bool
+fn widen(x: AnyIntStrBool.(Int | Str)) -> Int | Str | Bool
 => !x { return x }
 fn either(n: Int) -> Either {
     if n == 0 { return 5 }
@@ -2143,7 +2143,7 @@ fn either(n: Int) -> Either {
 
 fn main() [use] {
     use StdConsole()
-    let x: AnyIntStrBool.Int | Str = 3
+    let x: AnyIntStrBool.(Int | Str) = 3
     let y = widen(x)
     println("${y}")
     println("${widen("hi")}")

@@ -379,6 +379,12 @@ struct Printer<'n> {
     /// [syntax-lowered] Inside an expression a dump has marked with the sugar
     /// it came from: its parts are not marked again.
     quiet_origin: bool,
+    /// [union-subset-spelling] The union of the group `Union.( … )` being printed: its arms drop
+    /// the qualifier the parser wrote in front of them.
+    strip_union: Option<String>,
+    /// The head of the group's arm being printed is still to come: only it loses the union's name,
+    /// the payload and type arguments after it keep theirs.
+    strip_head: bool,
     /// [expr-terminal-scope] The terminal body the statement being printed
     /// holds, printed after it.
     pending_rest: Option<Block>,
@@ -502,6 +508,8 @@ impl<'n> Printer<'n> {
             inline: false,
             reading,
             quiet_origin: false,
+            strip_union: None,
+            strip_head: false,
             pending_rest: None,
             lowered: false,
             trivia: None,
@@ -1468,6 +1476,17 @@ impl<'n> Printer<'n> {
     }
 
     /// An identifier printed as `text` (its surface spelling).
+    /// The name without the union of the group being printed in front of it.
+    fn stripped(&mut self, name: &str) -> Option<String> {
+        if !self.strip_head {
+            return None;
+        }
+        let union = self.strip_union.as_deref()?;
+        let bare = name.strip_prefix(union)?.strip_prefix('.')?.to_string();
+        self.strip_head = false;
+        Some(bare)
+    }
+
     fn ident_as(&mut self, id: &Ident, text: &str) {
         let s = self.at();
         self.push(text);
@@ -2838,6 +2857,24 @@ impl<'n> Printer<'n> {
                     self.push(")");
                 }
             }
+            Type::Union { arms, qualifier: Some(union), .. } => {
+                // [union-subset-spelling] `Number.(Int | Long)`.
+                self.ident(union);
+                self.push(".(");
+                let outer = self.strip_union.replace(union.name.clone());
+                self.group += 1;
+                let gaps = union_gaps(arms);
+                self.frozen += 1;
+                self.bar_list(arms, t.span(), &gaps, self.group > 1, |p, _, a| {
+                    p.strip_head = true;
+                    p.ty(a);
+                    p.strip_head = false;
+                });
+                self.frozen -= 1;
+                self.group -= 1;
+                self.strip_union = outer;
+                self.push(")");
+            }
             Type::Union { arms, .. } => {
                 if let Some(effects) = message_effects(arms) {
                     self.push("message[");
@@ -2891,8 +2928,12 @@ impl<'n> Printer<'n> {
             }
             Type::Literal { value, .. } => self.push(&value.to_string()),
             Type::QualifiedLiteral { qualifier, value, .. } => {
-                self.ident(qualifier);
-                self.push(".");
+                if self.strip_head && self.strip_union.as_deref() == Some(qualifier.name.as_str()) {
+                    self.strip_head = false;
+                } else {
+                    self.ident(qualifier);
+                    self.push(".");
+                }
                 self.push(&value.to_string());
             }
             Type::Tuple { elems, span } => {
@@ -2992,7 +3033,10 @@ impl<'n> Printer<'n> {
                 Some(splice) => self.ident_as(&r.name, &splice),
                 // [proj-type] A position is written `proj`.
                 None if r.name.name == crate::positions::POSITION => self.ident_as(&r.name, "proj"),
-                None => self.ident(&r.name),
+                None => match self.stripped(&r.name.name) {
+                    Some(bare) => self.ident_as(&r.name, &bare),
+                    None => self.ident(&r.name),
+                },
             }
             if let Some(alias) = &r.alias {
                 self.push(": ");

@@ -4337,6 +4337,12 @@ pub fn with_keys_shown<R>(f: impl FnOnce() -> R) -> R {
     out
 }
 
+/// [union-subset-spelling] Whether a union type prints as one unbracketed unit: a named union, or a set
+/// of several arms written through it (`Number.(Int | Long)`).
+fn prints_as_atom(t: &Ty) -> bool {
+    matches!(t, Ty::Subset { ceiling, arms, .. } if (arms.len() == ceiling.info.arms.len() || arms.len() >= 2) && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)))
+}
+
 impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // [union-model] A named union reads as its name and arguments, a
@@ -4345,7 +4351,7 @@ impl fmt::Display for Ty {
         // [option-arms] `Option<T>` reads as `T?`, bracketed where `T` is a union, a fn type or
         // a projection: `(Int | Long)?`, `(Str in xs)?`.
         if let (Ty::Subset { .. }, Some(payload)) = (self, self.option_payload()) {
-            let named = matches!(payload, Ty::Subset { ceiling, arms, .. } if payload.is_option() || (arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM))));
+            let named = payload.is_option() || prints_as_atom(payload);
             // [tag-optional-payload] A tag application too: `Good Int?` is the tag over `Int?`.
             let tagged = matches!(payload.strip_quals(), Ty::Tagged { .. }) && !payload.strip_quals().is_unit_tag();
             let bracket = (payload.is_union_like() && !named) || tagged || matches!(payload, Ty::Fn { .. }) || (payload.is_proj() && !LINKS_HIDDEN.with(|s| s.get()));
@@ -4360,16 +4366,20 @@ impl fmt::Display for Ty {
             if arms.len() == ceiling.info.arms.len() {
                 return write!(f, "{name}");
             }
-            if arms.len() >= 1 {
+            // [union-subset-spelling] `Number.(Int | Long)`, one arm as `Number.Int`.
+            if arms.len() == 1 {
+                let i = arms.iter().next().unwrap();
+                return write!(f, "{}.{}", crate::typekey::plain(&ceiling.key), ceiling.arm_ty(i));
+            }
+            if arms.len() >= 2 {
+                write!(f, "{}.(", crate::typekey::plain(&ceiling.key))?;
                 for (n, i) in arms.iter().enumerate() {
-                    if n == 0 {
-                        write!(f, "{}.", crate::typekey::plain(&ceiling.key))?;
-                    } else {
+                    if n > 0 {
                         write!(f, " | ")?;
                     }
                     write!(f, "{}", ceiling.arm_ty(i))?;
                 }
-                return Ok(());
+                return write!(f, ")");
             }
         }
         match self.union_view() {
@@ -4494,7 +4504,7 @@ impl fmt::Display for Ty {
                 for q in quals.iter().filter(|q| !is_proj_name(&q.name)) {
                     write!(f, "{q} ")?;
                 }
-                if (**base).is_union_like() && !matches!(&**base, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM))) {
+                if (**base).is_union_like() && !prints_as_atom(base) {
                     write!(f, "({base})")
                 } else {
                     write!(f, "{base}")
@@ -4509,7 +4519,7 @@ impl fmt::Display for Ty {
                     return write!(f, "{tag}");
                 }
                 // A named union reads as its name, which needs no brackets.
-                let named = !payload.is_option() && matches!(&**payload, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)));
+                let named = !payload.is_option() && prints_as_atom(payload);
                 let bracket = !named && match (**payload).union_view() {
                     Ty::Tagged { .. } | Ty::Union(_) => true,
                     Ty::Qualified { base, .. } => (**base).is_union_like(),
