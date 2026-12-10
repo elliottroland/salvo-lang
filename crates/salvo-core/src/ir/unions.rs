@@ -174,6 +174,17 @@ pub fn quiet<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// [free-union] A free union's member that is a whole union of one arm (`type Code = Num Int`), as
+/// the instance of its declaration over its erased payload: `Ty::Inst { key, args, view: payload }`.
+fn one_arm_member(m: &Ty) -> Option<Ty> {
+    let Ty::Subset { ceiling, arms, .. } = m.strip_quals() else { return None };
+    if ceiling.info.arms.len() != 1 || arms.len() != 1 || ceiling.info.arms.iter().any(|a| a.transparent) {
+        return None;
+    }
+    let args = ceiling.args.iter().map(super::build::erased::erase).collect();
+    Some(Ty::inst(ceiling.key.clone(), args, super::build::erased::erase(m)))
+}
+
 /// [ir-union-instance] The IR type for `ty`, a `Ty::Subset` or `Ty::Free`,
 /// whose positional union is `view`: the instance with that view when `view`
 /// is a union of arms, the view itself otherwise (an `Option`, a one-arm
@@ -212,8 +223,11 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
             let args = quiet(|| ceiling.args.iter().map(super::build::erased::erase).collect());
             Ty::inst(ceiling.key.clone(), args, view)
         }
+        // [free-union] A member that is a union of one arm is its payload at run time, so its
+        // erasure names no declaration; its argument here keeps which union it is, for a
+        // backend whose value is the member's own object.
         Ty::Free { members, .. } => {
-            let members = quiet(|| members.iter().map(super::build::erased::erase).collect());
+            let members = quiet(|| members.iter().map(|m| one_arm_member(m).unwrap_or_else(|| super::build::erased::erase(m))).collect());
             Ty::inst("", members, view)
         }
         _ => view,

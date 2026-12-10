@@ -138,6 +138,10 @@ salvo_syntax::messages! {
     kt_free_union_open = "kt-free-union:open" (what: &str) => format!(
         "{what} reads a member of a row this generic code does not know, which Kotlin could only test as `Any`"
     );
+    /// A free union with a member that has no class of its own, or two members of one class.
+    kt_free_union_member = "kt-free-union:member" (ty: &dyn std::fmt::Display) => format!(
+        "the kotlin backend holds a free union as its member's own object, and a member of `{ty}` has no class `is` can tell from another member's"
+    );
     /// A free union in a platform signature.
     kt_free_union_host = "kt-free-union:host" (what: &dyn std::fmt::Display) => format!(
         "the kotlin backend cannot pass a free union across the host boundary ({what}): the host would receive an `Any`, and the member set would be unchecked; declare a named union for the host"

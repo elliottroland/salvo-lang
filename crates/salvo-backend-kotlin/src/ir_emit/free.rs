@@ -1,10 +1,11 @@
-//! [kt-free-union] A free union whose members are all classes is no class of
-//! its own on Kotlin: its value is its member's own object, typed `Any`, and an
-//! arm test is `is Member`. Members are named types a backend can tell apart at
-//! run time, so the test proves which member a value is. A free union with a
-//! member that has no class of its own in the IR (a one-arm named union, which
-//! the IR types as its payload, `Int`) stays the positional `salvo.UnionN`:
-//! `is` could not tell two such members from each other, nor from a payload.
+//! [kt-free-union] A free union is no class of its own on Kotlin: its value is
+//! its member's own object, typed `Any`, and an arm test is `is Member`. Members
+//! are named types a backend can tell apart at run time, so the test proves which
+//! member a value is. A member that is a union of one arm is its payload at run
+//! time, so it is boxed in a class of its declaration (`__Member_Count_`), which
+//! the IR names in the free instance's arguments. A member with no class is
+//! refused, `kt-free-union:member`: a free union is never the positional
+//! `salvo.UnionN`.
 
 use salvo_core::types::Ty;
 
@@ -55,6 +56,12 @@ fn member_vars(t: &Ty) -> Vec<String> {
     }
 }
 
+/// Whether the instance argument `m` is the view arm `a`: equal, or a one-arm member whose payload
+/// is the arm (which `erase` tags with the member's key where two members clash).
+fn same_member(m: &Ty, a: &Ty) -> bool {
+    m == a || matches!(m, Ty::Inst { key, view, .. } if !key.is_empty() && view.union_arms().is_none() && view.strip_quals() == a.strip_quals())
+}
+
 /// One member of a free union, as Kotlin tests and holds it.
 #[derive(Clone)]
 pub(super) struct FreeArm {
@@ -62,6 +69,9 @@ pub(super) struct FreeArm {
     pub star: String,
     /// The member is a row's type variable: Kotlin knows it only as an `E` that may be null.
     pub open: bool,
+    /// The member is a one-arm named union, which the IR types as its payload: the class that
+    /// boxes the payload, so `is` tells it from another member of the same payload type.
+    pub boxed: Option<String>,
 }
 
 /// A free union type as the IR names it (`Ty::Inst` with no declaration key).
@@ -100,11 +110,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let nullable = t.has_none_arm();
         let arms: Vec<Ty> = t.value_arms().into_iter().cloned().collect();
+        // The instance's arguments are its members, in the view's order: a member that is a union of
+        // one arm is its payload in the view, and its argument names its declaration.
+        // Paired only where every argument is its arm (an `Inst`'s equality is its view's), so a box
+        // never lands on another member's arm.
+        let members: &[Ty] = match t {
+            Ty::Inst { args, .. } if args.len() == arms.len() && args.iter().zip(&arms).all(|(m, a)| same_member(m, a)) => args,
+            _ => &[],
+        };
         let mut out = Vec::new();
-        for a in &arms {
-            out.push(self.free_member(a)?);
+        for (i, a) in arms.iter().enumerate() {
+            let one_arm = match members.get(i).map(Ty::strip_quals) {
+                Some(Ty::Inst { key, view, .. }) if !key.is_empty() && view.union_arms().is_none() => Some(key.clone()),
+                _ => None,
+            };
+            match one_arm {
+                // [kt-free-union] A union of one arm is its payload and has no class: as a
+                // member it is the box of its declaration, so `is` tells it from any other.
+                Some(key) => {
+                    let cls = self.member_box(&key);
+                    out.push(FreeArm { star: cls.clone(), open: false, boxed: Some(cls) });
+                }
+                None => out.push(self.free_member(a)?),
+            }
         }
-        // Two arms `is` cannot tell apart (the checker refuses such a set, `free-union:erasure`) keep the wrapper.
+        // Two arms `is` cannot tell apart (the checker refuses such a set, `free-union:erasure`) are refused, `kt-free-union:member`.
         let mut stars: Vec<&str> = out.iter().filter(|a| !a.open).map(|a| a.star.as_str()).collect();
         stars.sort_unstable();
         if stars.windows(2).any(|w| w[0] == w[1]) {
@@ -138,7 +168,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn free_member(&mut self, a: &Ty) -> Option<FreeArm> {
         let a = a.strip_quals();
         match a {
-            Ty::Inst { key, .. } if !key.is_empty() => self.sealed(a).map(|n| FreeArm { star: n.star_ty(), open: false }),
+            Ty::Inst { key, .. } if !key.is_empty() => self.sealed(a).map(|n| FreeArm { star: n.star_ty(), open: false, boxed: None }),
             Ty::Named { name, args, .. } if self.s.symbols.structs.contains_key(name.as_str()) => {
                 let erased = self.s.erased.is_erased(salvo_core::typekey::plain(name));
                 let n = if erased { 0 } else { args.iter().filter(|x| !matches!(x, Ty::FnName(_))).count() };
@@ -148,10 +178,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let path = self.ty(&bare);
                 let star = if n == 0 { path } else { format!("{path}<{}>", vec!["*"; n].join(", ")) };
-                Some(FreeArm { star, open: false })
+                Some(FreeArm { star, open: false, boxed: None })
             }
             // The members of a row a generic body grows are known per call: each is an object.
-            Ty::Var(_) | Ty::RootedVar { .. } => Some(FreeArm { star: "Any".to_string(), open: true }),
+            Ty::Var(_) | Ty::RootedVar { .. } => Some(FreeArm { star: "Any".to_string(), open: true, boxed: None }),
             _ => None,
         }
     }
@@ -312,7 +342,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// is its own object; `salvo.member` for a row's type variable, which Kotlin has as `E`.
     pub(super) fn free_ctor(&mut self, ty: &Ty, arm: usize) -> Option<String> {
         let f = self.free(ty)?;
-        let open = f.arms.get(arm)?.open;
+        let a = f.arms.get(arm)?;
+        if let Some(cls) = &a.boxed {
+            return Some(cls.clone());
+        }
+        let open = a.open;
         if open {
             self.s.free_files.entry("unions/Member.kt".to_string()).or_insert_with(|| include_str!("../../runtime/member.kt").to_string());
         }
@@ -330,8 +364,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The suffix that reads arm `arm`'s payload off the value, already tested as `arm_star`:
     /// a free union's member is the payload itself.
-    pub(super) fn arm_value(&mut self, ty: &Ty, _arm: usize) -> &'static str {
-        if self.free(ty).is_some() { "" } else { ".value" }
+    pub(super) fn arm_value(&mut self, ty: &Ty, arm: usize) -> &'static str {
+        match self.free(ty) {
+            Some(f) if f.arms.get(arm).is_some_and(|a| a.boxed.is_some()) => ".value",
+            Some(_) => "",
+            None => ".value",
+        }
+    }
+
+    /// The class boxing the payload of the one-arm union `key`, declared in its module and shipped with the program.
+    fn member_box(&mut self, key: &str) -> String {
+        let plain = salvo_core::typekey::plain(key).replace('.', "_");
+        let pkg = match self.s.symbols.key_modules.get(key) {
+            Some(m) => crate::emit::kotlin_package(m),
+            None => "salvo".to_string(),
+        };
+        let cls = format!("__Member_{plain}_");
+        // Named by the class's qualified name, which no two declarations share.
+        self.s.free_files.entry(format!("unions/{pkg}.{cls}.kt")).or_insert_with(|| {
+            format!("// Generated by the Salvo compiler: `{plain}` as a member of a free union [kt-free-union].\npackage {pkg}\n\ndata class {cls}(val value: Any?)\n")
+        });
+        format!("{pkg}.{cls}")
     }
 
     /// [kt-wire] The codec of a free union: the member's qualified name, then the member.
@@ -349,7 +402,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.s.free_files.entry("unions/FreeCodec.kt".to_string()).or_insert_with(|| include_str!("../../runtime/freecodec.kt").to_string());
         let mut parts = Vec::new();
         for (a, m) in arms.iter().zip(&f.arms) {
-            let c = self.codec(a);
+            let mut c = self.codec(a);
+            if let Some(cls) = &m.boxed {
+                self.s.free_files.entry("unions/BoxCodec.kt".to_string()).or_insert_with(|| include_str!("../../runtime/boxcodec.kt").to_string());
+                c = format!("salvo.BoxCodec({c}, {{ {cls}(it) }}, {{ (it as {cls}).value }})");
+            }
             parts.push(format!("salvo.FreeArm({:?}, {{ it is {} }}, {c})", self.wire_name(a), m.star));
         }
         let allowed = allow.map(|a| format!(", setOf({})", a.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", "))).unwrap_or_default();

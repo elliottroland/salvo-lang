@@ -588,6 +588,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [kt-free-union] A free union is its member's own object.
                 None => match self.free(t) {
                     Some(f) => qualify_kt_if(self.qualify, if f.nullable { "Any?" } else { "Any" }),
+                    // [kt-free-union] [backend-never-wrong] A free union whose members `is` cannot tell
+                    // apart has no spelling: the positional wrapper would answer by position, not member.
+                    None if free::is_free(t) => {
+                        let msg = messages::kt_free_union_member(t);
+                        self.error(msg);
+                        "Any".to_string()
+                    }
                     None => self.ty(view),
                 },
             },
@@ -1908,6 +1915,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let from = salvo_core::types::spread_union_quals(&value.ty);
                 let to = salvo_core::types::spread_union_quals(&e.ty);
                 if from.value_arms().len() >= 2 && !from.has_none_arm() && to.value_arms().len() == 1 && !to.has_none_arm() {
+                    // [kt-free-union] A boxed member is no value of another arm's type.
+                    if self.free(&value.ty).is_some_and(|f| f.arms.iter().any(|a| a.boxed.is_some())) {
+                        self.error(messages::kt_ir_unsupported_node(&"a free union with a one-arm member lent as one arm"));
+                        return v;
+                    }
                     let at = self.ty(&e.ty);
                     let u = self.union_star(&value.ty);
                     let sfx = self.arm_value(&value.ty, 0);

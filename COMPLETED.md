@@ -168,6 +168,69 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A one-arm member of a free union is a boxed object on Kotlin (NAMED_UNIONS_BUILD.md package N17b-2; [kt-free-union] [ir-union-instance] [kt-union-wrappers])
+
+No language decision: NAMED_UNIONS.md 6.3 says a free union on Kotlin is its member's own object; N14c had
+left the free unions with a one-arm member positional, since the IR typed such a member as its payload.
+
+**Inventory** (every place the Kotlin emitter spells `salvo.UnionN`, traced over the whole suite): the
+type (`ty`), the arm constructor (`union_arm`), the arm and union tests (`arm_star`, `union_star`), the
+codec (`actors.rs` `codec`), the platform factories and boundary checks (`boundary.rs`), and the
+`unions/UnionN{,Codec}.kt` files (`emit.rs` `generate_unions_file`). The only named or free unions among
+their inputs were the free unions with a one-arm member (`Count | Other | Timeout`, `Alpha | Beta | Uno |
+Dos | Plain`, `Code | Tm`, `Gone`'s): nine programs. A namespaced named union reaches the positional path
+only in a program the emitter already refuses (`kt-union-namespaced`).
+
+What was built:
+- **Core keeps the member's declaration.** `ir::unions::instance` writes a free union's arguments with
+  each member that is a whole union of one arm as `Ty::Inst { key, args, view: payload }`
+  (`one_arm_member`); the view is unchanged, and an `Inst`'s equality, hashing and printing are its
+  view's, so no IR dump and no Rust tree moves. (`erase` drops such a member's tag unless two members
+  clash, so the view alone could not say which declaration a bare `Int` arm is.)
+- **Kotlin boxes it.** `free()` reads the arguments beside the view: a one-arm member is
+  `__Member_<Name>_(val value: Any?)`, a data class in its declaration's package
+  (`unions/<package>.__Member_<Name>_.kt`, shipped when used), built where the member enters the union, tested
+  `is`, read with `.value` (`arm_value`). `salvo.BoxCodec` (`unions/BoxCodec.kt`, shipped when used) wraps
+  the payload's codec, so the bytes are the positional codec's.
+- **No fallback.** A free union with a member that has no class, or two members of one class, is refused,
+  `kt-free-union:member`, instead of becoming `UnionN` (defensive: the checker's `free-union:member` and
+  `free-union:erasure` refuse both first; no program reaches it). An argument is paired with its view arm
+  only when it is that arm (`same_member`: equal, or a one-arm member whose payload is the arm), so a box
+  never lands on another member's arm; a `Held` read of one arm off a free union with a box is refused
+  (`kt-ir:unsupported-node`; mixed sets are anonymous, so nothing reaches it).
+- **Rows.** A growing row bound to a free union with a one-arm member (`Count | Timeout`) is generated now
+  (the body holds the box the caller tests); bound to the one-arm union alone (`Outcome<Int, Count>`, whose
+  arm holds the bare payload) it is still `kt-free-union:row`.
+
+**What stays positional on Kotlin** (all N17b-3's: core still writes them as `Ty::Union` with no key):
+a structural union outside a row argument (`v: A | B`, `Int | Str`, a join's or a `when` value's type); a
+tagged or claimed set (`Ok Int | Err Str`, `Good Int | Bad Str | Timeout`, `Fst Int | Snd Int | Str`); a
+mixed or lent set (`Str in xs | Str`, `Mut A | B`, `View Str | Owned Str`); an actor's message set
+(`Inventory.Restock | Inventory.Report`); a named union core erases with no key: one with a `None` arm
+(`type Source = Manual | Imported | None` is `(Manual | Imported)?` in the IR) or one with a literal arm
+beside others (`type Wider = "a" | Other Str | Valid Str` is `String | Valid String`); and the host ABI over
+those (`factory_object`'s sets, `boundary_check`'s `Union` checks, the platform tree's
+`Union2<String, String>`). A pure literal union is its base. std emits no positional union on Kotlin.
+
+**Found** (ROADMAP 0dh, all present before this package). Two one-arm members over one payload type share a
+wire name and a throw tag (`Count | Other`, both `Num Int`, are both `Int`): `Other` decodes as `Count` on
+both backends, and a thrown `Other` is caught as `Count` on Rust (Kotlin traps); silently wrong, and a fix
+changes bytes on both backends. A one-arm member whose payload is a union (`type Wrap = W IS`) is refused
+on Kotlin and E0308 on Rust. `encode` of a `for` element is E0277 on Rust.
+
+**Gates.** `compare-generated.py a74d9ed5e`: 1086 programs, 9 differing, every one a Kotlin tree of a free
+union with a one-arm member (`run/named_unions/{free_union_runtime#2, free_widen#2, propagate#2,
+one_arm_members#0..5}`; `one_arm_members#3` was `kt-free-union:row` before); no Rust tree, no IR dump and
+no example differs; rerun after the review over `--only named_unions,examples`: 230 programs, 10 differing, the same nine and the new
+throw case, all Kotlin. New tests: run data
+`named_unions/one_arm_members.sv` +4 (a grown row bound to a one-arm member, widening between two free
+unions that both hold one, the wire bytes pinned to the positional codec's hex, a thrown one-arm member
+caught as itself); emit data `unions/free.sv` `a_member_that_is_a_one_arm_union_is_its_box` (replaces
+the positional case), two row-check cases rebound to the one-arm union alone. Warm nextest 1041/1041 (5m52 under load, after a
+`salvo-core` rebuild); `modules/aws/check.sh` green; `salvo analyze` in `lib/` clean; `salvo docs --check` current; the
+checked-in host project current. Reviewer: round 1 blocked (a `Held` read off a box, the argument/arm pairing, the
+throw path untested, the box's file name), round 2 approved.
+
 ### 2026-12-31 — A free union is a Rust enum of its member set (NAMED_UNIONS_BUILD.md package N17b-1; [rs-free-enum] [free-union] [free-widen])
 
 N17b was split by the orchestrator: N17b-1 (this, Rust), N17b-2 (Kotlin's remaining

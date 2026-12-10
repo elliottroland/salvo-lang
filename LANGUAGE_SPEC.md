@@ -21101,7 +21101,11 @@ replaced the working document TESTING.md).
   T4). `erase` lowers a named union or a subset of one to `Ty::Inst`: the
   ceiling's key and erased type arguments, and the positional union it
   erased to (`view`); a free union is an `Inst` with an empty key whose
-  arguments are its members. A subset shares its ceiling's instance, so
+  arguments are its members, erased, except that a member that is a union of
+  one arm (`type Count = Num Int`, its payload at run time and in the view) is
+  the `Inst` of its declaration over that payload, so a backend that holds a
+  member as its own object knows which declaration it is (`one_arm_member`,
+  [kt-free-union]). A subset shares its ceiling's instance, so
   `f(n: Number)` and `g(n: Int | Long | Double | Float)` take one type. An
   `Option` and a one-arm subset (which is its payload) stay what they were,
   except that the optional of a named union (`Shape?`, or the slot of a loop's

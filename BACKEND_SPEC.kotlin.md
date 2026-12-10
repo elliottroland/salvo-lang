@@ -600,13 +600,22 @@ Conventions:
   * **Members are disjoint classes**: a struct is a final data class with no supertype, and a
     named union is a sealed interface of its own nested arm classes (`Small`'s `Small.Circle`
     is no `Shape.Circle`), so no member's class is a subtype of another's. Two members of one
-    generic struct (`Box<Int> | Box<Str>`) share a starred class and keep the wrapper.
-  * **A free union with a member that is no class in the IR stays positional**: a one-arm
-    named union (`type Count = Num Int`) is its payload there (`Int`), which `is` cannot tell
-    from another such member or from a payload, and its declaration is not in the IR. The
-    union is the `salvo.UnionN` of [kt-union-wrappers] as before (the mixed rewraps go
-    arm by arm), and a call that binds a row a generic function grows to such a member is
-    refused, `kt-free-union:row`. A function grows a row when its signature does, or when its
+    class (`Box<Int> | Box<Str>`, which the checker refuses, `free-union:erasure`) or a member
+    with no class are refused, `kt-free-union:member`: a free union never falls back to the
+    positional wrapper.
+  * **A member that is a union of one arm is the box of its declaration** (`type Count = Num
+    Int`): such a union is its payload at run time (`Int`), so as a member of a free union it is
+    wrapped in `__Member_Count_(value)`, a data class in its declaration's package
+    (`unions/<package>.__Member_<Name>_.kt`, shipped when used), built where the member enters the
+    union, tested `is __Member_Count_`, and read back with `.value`. Two such members over one
+    payload type (`Count | Other`, both `Num Int`) are two classes. The IR keeps the member's
+    declaration in the free instance's arguments (`Ty::Inst { key: "", args }`, each one-arm
+    member an `Inst` of its key over its payload), which the view, its erased payload, does not.
+    The wire is unchanged: `salvo.BoxCodec` (`unions/BoxCodec.kt`) writes the payload's bytes.
+  * **A growing row** (below) holds its members as objects, so a call that binds a row a generic
+    function grows to a member that is not one (a one-arm union bound alone, `Outcome<Int,
+    Count>`, whose arm holds the bare payload) is refused, `kt-free-union:row`; bound with another
+    member (`Count | Timeout`) it is a free union and its box. A function grows a row when its signature does, or when its
     body hands the row to a call that grows it (`fn f<...E>(r: Outcome<Int, ...E>) { g(r) }`,
     to a fixed point); an effect member grows what its signature or any handler's member of that
     name grows (the handler's type variables matched to the effect's by position). The check runs
@@ -630,8 +639,11 @@ Conventions:
   * **Hosts** [kt-host-abi]: a free union in a program's own platform signature is refused,
     `kt-free-union:host` (the host would receive an `Any` and the member set would be
     unchecked).
-* [kt-union-wrappers] Unions that are not named (anonymous unions, free unions with a member
-  that is no class [kt-free-union], literal unions with more than one base) emit as generated sealed hierarchies,
+* [kt-union-wrappers] Unions that are neither named nor free (the anonymous unions core's `erase`
+  still writes as `Ty::Union`: a structural `A | B` outside a row argument, a tagged or claimed
+  set such as `Ok Int | Err Str`, a mixed or lent set `Str in xs | Str`, an actor's message set,
+  a named union core erases with no key: one with a `None` arm, which is its flat optional, or
+  with a literal arm beside others) emit as generated sealed hierarchies,
   **one file per arity** (`unions/UnionN.kt`, its codec in
   `unions/UnionNCodec.kt`; user decision 2026-10-05, so an arity has one place
   whoever compiles it [kt-std-library]): `sealed interface UnionN<out T1..TN> { val value: Any? }`

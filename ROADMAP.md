@@ -711,16 +711,29 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 
 - **Rust free unions that stay positional** (N17b-1 leftovers; each is loud, none wrong): a free set that holds a type
   variable (`Union2<E, Timeout>` in a row-generic fn), or a member that is a one-arm named union (its erased
-  view arm is its payload, so the view is not the members and `Enums::fits` refuses), is the positional
+  view arm is its payload, so the view is not the members and `Enums::fits` refuses; since N17b-2 the free instance's
+  arguments name the member's declaration, `ir::unions::one_arm_member`), is the positional
   `UnionN`; the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
   the lent forms. N17b-3 gives them an erased form or an enum.
 
-- **A free union with a member that is a one-arm named union stays the positional `salvo.UnionN` on Kotlin** (`type Count = Num Int` in
-  `Outcome<Int, Count | Plain>`): the IR types such a member as its payload (`Int`, or `Count Int` under its declaration's key where two
-  erase alike), so Kotlin cannot test it with `is`. Correct as it is (every program runs, positional arms tell the members apart); a call
-  that binds a row a generic function grows to such a member is refused on Kotlin, `kt-free-union:row`. Left: keep the member's
-  declaration key in `IrFreeUnion` and the arms of a keyless `Ty::Inst`, then Kotlin boxes the member in its own arm class. Owner of the
-  Kotlin side: before N17b. (One-arm unions are nominal since 2026-12-31: `Count` and `Other`, both `Num Int`, are two members.)
+- **Open defect, silently wrong (found by N17b-2, present before it): two one-arm members over one payload type share a
+  wire name and a throw tag.** `type Count = Num Int`, `type Other = Num Int`:
+  - wire, both backends: `struct Row { r: Outcome<Int, Count | Other> }`, `decode<Row>(encode(Row { r: Fail(other()) }))`
+    reads back as `Count`; both arms are written as `Int` (the view arm's `wire_name`), where [union-wire] says the
+    member's qualified name (`Count§main`).
+  - throw: `fn wide(n: Int) [Throw<Count | Other | Timeout>]` with `throw(other(9))`, caught by `try` and a `when` over
+    `is Count`/`is Other`: Rust prints `count 9`; Kotlin fails `unhandled union arm` (loud). The signal tag is the thrown
+    value's erased type (`Int`), so the catch cannot tell the members apart; a narrower row thrown through a wider one
+    (`Throw<Count | Timeout>` into `Throw<Count | Other | Timeout>`) traps on both (`unreachable union arm`).
+  Fixing either changes the bytes or tags of every one-arm member on both backends; the IR's free instance carries the
+  member's key since N17b-2 (`ir::unions::one_arm_member`), the thrown value's type does not. Owner: unassigned (core wire
+  names and throw tags).
+- **Open defect, loud on both backends (found by N17b-2, present before it): a one-arm member whose payload is a union.**
+  `type IS = Int | Str`, `type Wrap = W IS`, `Outcome<Int, Wrap | Timeout>`: Kotlin `kt-ir:unrenderable-type` (`Int | Str`),
+  rustc E0308. Kotlin boxes only a one-arm member whose payload is not a union. Owner: unassigned.
+- **Open defect, loud (found by N17b-2): `encode` of a `for` loop's element on Rust.** `for row in rows { encode(row) }` over a
+  `List<Row>` passes `&row` where `salvo_encode` takes `&T` with `T: __Wire_`, so rustc reports E0277 (`&Row: __Wire_` is not
+  satisfied); Kotlin runs it. Owner: unassigned (Rust backend).
 - **A join of two one-arm unions of one tag and payload is their tag** (`if c { count(1) } else { other(1) }` is `Num Int`): a join
   spells named unions out (T3), so the two declarations meet as one tagged type. Loud downstream (the value lifts into neither `Count |
   Other` member, `union-arm-entry:several`), but a nominal join would name both; it belongs with the named join of T3.

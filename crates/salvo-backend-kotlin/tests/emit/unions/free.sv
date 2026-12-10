@@ -65,7 +65,8 @@ fn main() [use] -> None {
 }
 
 //--- a_growing_row_may_not_be_bound_to_a_member_without_a_class
-// A one-arm named union is its payload in the IR, which `is` cannot tell from another.
+// A one-arm named union is its payload when it is the whole row, so a body that holds the grown row's
+// members as objects would find no box (bound with another member, as `Count | Timeout`, it is one).
 struct Timeout { ms: Int }
 type Count = Num Int
 type Outcome<T, ...E> = Done T | ?Fail ...E
@@ -81,24 +82,43 @@ fn main() [use] -> None {
     let _t = timed(a)
 }
 
-//--- a_member_that_is_a_one_arm_union_keeps_the_positional_wrapper
+//--- a_member_that_is_a_one_arm_union_is_its_box
+// [kt-free-union] A union of one arm is its payload, so as a member it is the box of its declaration:
+// two such members over one payload type are two classes, and `is` tells them apart.
 type Count = Num Int
+type Other = Num Int
 struct Plain { n: Int }
 type Outcome<T, ...E> = Done T | ?Fail ...E
 
-fn kind(r: Outcome<Int, Count | Plain>) [] -> Int => r {
-    //~ emits: fun kind(r: Outcome<Int, salvo.Union2<Int, Plain>>): Int
-    if r is Plain {
+fn count() [] -> Count {
+    return Count.Num 4
+}
+
+fn kind(r: Outcome<Int, Count | Other | Plain>) [] -> Int => r {
+    //~ emits: fun kind(r: Outcome<Int, Any>): Int
+    //~ emits: is salvo.main.__Member_Count_)
+    //~ emits: is salvo.main.__Member_Other_)
+    //~ emits: as salvo.main.__Member_Count_).value as Int)
+    //~ !emits: salvo.Union
+    if r is Count {
         return 1
+    }
+    if r is Other {
+        return 2
+    }
+    if r is Plain {
+        return 3
     }
     return 0
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let a: Outcome<Int, Count | Plain> = Done 1
+    //~ emits: Outcome.Fail<Int, Any>(salvo.main.__Member_Count_(salvo.main.count()))
+    let a: Outcome<Int, Count | Other | Plain> = Fail(count())
     println("${kind(a)}")
 }
+//~ emits(unions/salvo.main.__Member_Count_.kt): data class __Member_Count_(val value: Any?)
 
 //--- a_free_union_in_a_platform_signature_is_refused
 struct ParseError { at: Int }
@@ -151,7 +171,7 @@ fn f<...E>(r: Outcome<Int, ...E>, late: Bool) [] -> Str => !r {
 
 fn main() [use] -> None {
     use StdConsole()
-    let d: Outcome<Int, Count | Timeout> = Fail(Timeout { ms: 1 })
+    let d: Outcome<Int, Count> = Fail(Num 3)
     //~ refused[kt-free-union:row]
     println(f(d, false))
 }
@@ -243,7 +263,7 @@ handler Probing() for Probe {
 fn main() [use] -> None {
     use StdConsole()
     use Probing()
-    let a: Outcome<Int, Count | Timeout> = Fail(Timeout { ms: 1 })
+    let a: Outcome<Int, Count> = Fail(Num 3)
     //~ refused[kt-free-union:row]
     println("${probe(a)}")
 }
