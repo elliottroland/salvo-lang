@@ -1178,11 +1178,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         out.push_str(&format!("impl {target} {{\n"));
         let mut seen: Vec<String> = Vec::new();
         for set in sets {
-            self.s.union_sizes.insert(set.arity);
             // [rs-union-enum] A signature's union that is an enum (named in
             // the signature's IR types, of the set's arms) is built and
             // returned as that enum.
             let sig_enum = if enum_key.is_none() { self.factory_enum(set, sig) } else { None };
+            // Only a factory that builds the positional enum asks for its generated file.
+            if enum_key.is_none() && sig_enum.is_none() {
+                self.s.union_sizes.insert(set.arity);
+            }
             let ret = match (&sig_enum, ret.is_empty()) {
                 (Some(t), true) => self.ty(t),
                 (None, true) => self.ty(&set.union),

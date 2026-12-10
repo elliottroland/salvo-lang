@@ -168,6 +168,15 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — The platform tree and the host files hold no positional union for a named one (NAMED_UNIONS_BUILD.md package N15b, second commit; [kt-host-abi] [platform-abi])
+
+**Checked, nothing to rewrite:** `lib/platform/**` is current for both backends (`the_checked_in_host_project_is_current`, `platform_tests.rs`, `salvo analyze` in `lib/` all green); no
+hand-written host file (`lib/platform/std/**/*.{kt,rs}` without `.sv.`, `modules/aws` glue and its `rsToSdk`/`rsFromSdk`) names a `UnionN`; `bash modules/aws/check.sh` passes unchanged.
+The positional files left in `lib/platform` are legacy only: `salvo/unions.sv.rs` and `salvo/unions/Union2{,Codec}.sv.kt`, used by std's `Emitted | Finished` iterator
+protocol (`list`, `deque`, `string`, `map`, `index`, `bytes`, `set`, `runtime/routing`), which N16a/N16b retire and N17b deletes. **Fell out:** `lib/platform/salvo/unions.sv.rs` still carried an unused `Union7` (300 lines, with its wire, lent and accessor impls): the Rust platform-factory
+writer asked for a positional enum of each factory set's arity even where the signature's own named union (`FsError`) is what the factory builds. It now asks only when the
+positional enum is built (`decls.rs`, the factory loop); the file is regenerated and holds `Union2` alone, and the generated trees that carried the same unused enums are regenerated (`examples/files/rust` loses `union7.rs`; `modules/aws`'s host project and its four examples lose `union3.rs`/`union7.rs`). **Built:** the `[kt-host-abi]` table row says so.
+
 ### 2026-12-31 — A fn named as a value is typed after the other arguments (NAMED_UNIONS_BUILD.md package N15b, first commit; [call-generic-progressive] [call-type-args] [backend-never-wrong])
 
 **Defect closed (silently wrong code):** `apply2(decode, w, encode(e))` for `apply2<T>(f: (b: Bytes) -> T?, w: T, b: Bytes) -> T?` typed `decode` against

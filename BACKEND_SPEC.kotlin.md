@@ -1368,7 +1368,7 @@ nothing but the monitor.
   | `T?` | `T?` [kt-union-nullable]; a nested optional is refused in a program's own host signature, and a generic host's `T?` at a `T` that may be `None` [kt-option-box] |
   | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
   | a free union whose members are classes | `Any` (`Any?` with a `None` arm): the member's own object, tested `is Member` [kt-free-union] |
-  | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
+  | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm; a host file never names one for a named union (its sealed interface above), and the generated `lib/platform` tree holds only `salvo/unions/Union2{,Codec}.sv.kt` (the legacy `Emitted \| Finished`) |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |
   | `Checked<T>` | `salvo.std.core.checked.Checked(value)` |
   | `Reply<T>` parameter | `salvo.SalvoReply`; `.hosted()` answers the host reply whose `send(v)` may run on any thread, exactly once [platform-reply] |
