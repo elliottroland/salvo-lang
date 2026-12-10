@@ -572,28 +572,35 @@ Owner: unassigned (Rust backend).
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
-### 0dn — Left by N14f-2b, the checker records every arm reading (2026-12-31)
+### 0dn — Left by N14f-2b and 2c-i, the IR carries every arm reading (2026-12-31)
 
-What N14f-2c (one representation for a one-arm value) needs to know; none of it is wrong today, since a one-arm value is still
-its payload at run time and the arm readings convert nothing.
+What the rest of N14f-2c (one representation for a one-arm value) needs to know; none of it is wrong today, since a one-arm value
+is still its payload at run time and the arm nodes convert nothing.
 
 - **A narrowed name is the arm and its reads record the unwrap; a binding is the payload.** `if o is Int { f(o) }` records
-  `UnwrapArm` at `o` in `f(o)`, so the narrowing statement (`narrowed_local`, `ir/build/body.rs`; `expr_subject`, `exprs.rs`) must
-  bind the arm, the tagged value, under one representation; a binding (`is Neg child`) is the payload, taken out by its `Stmt::Narrow`
-  with no conversion at its reads. Binding the payload in both would unwrap twice.
-- **The builder builds no arm node.** `apply_convert` passes over `UnwrapArm`/`WrapArm`, since 34 builder and IR sites read
-  `ExprKind::Read` directly (a consuming read, a leak) and a node over the read changed them; 2c makes them real nodes and those
-  sites look through them (or the node moves under them). Both emitters already lower each as its value.
-- **The dump places a node at the innermost expression of the recorded span** (`ir::show_arm_readings`), which is the value read
-  except where a step that recorded no node shares its span; and a place read (`o.x`), a call of a fn-valued local and a step
-  (`o++`) show none, since they lower their subject as a place.
+  `UnwrapArm` at `o` in `f(o)`, so the narrowing statement (`narrowed_local`, `ir/build/body.rs`) must bind the arm, the tagged
+  value, under one representation (2c-ii); a binding (`is Neg child`) is the payload, taken out by its `Stmt::Narrow` with no
+  conversion at its reads. Binding the payload in both would unwrap twice.
+- **The nodes are built and looked through (2c-i).** Every site that decides something about a read (`Expr::through_arm`, or the
+  wrapper-peeling loops that now list both nodes) sees the read under an arm node; a walker that visits every node does not, since
+  it reaches the read itself. 2c-iii, which makes the nodes do something, must revisit each `through_arm` site: where it looks
+  through, the decision is about the payload's read, which is right for a move or a leak and has to be checked for a borrow of a
+  tagged value. The nodes keep the type of the value under them until then. **Both emitters are blind to the nodes**: every
+  emitter fn taking an `&Expr` starts with `let e = e.through_arm();` (Rust and Kotlin `ir_emit/`); 2c-iii
+  removes them where the node must be rendered, and the decisions that then see a node (lent calls, `force_pos` keys,
+  `bound_anchors`, a `DropMut` over a call) need the payload-aware rule.
+- **Not built over a module `use`'s instance**: `build/decls.rs`'s face rename matches the instance read by value; an effect
+  instance is never one arm, so no unwrap is recorded there.
+- **A place read (`o.x`), a call of a fn-valued local and a step (`o++`)** lower their subject as a place, so no node is built there;
+  2c-iii needs a place step that reads the payload of an arm (or the narrowed name bound as the payload's place).
 - **A step's write-back** is a `WrapArm` at the step's `Key::STEP_BACK`; where the place reads narrowed, the `step_writes` entry
-  then wraps the arm into the storage (`WrapUnion`), which with one representation is the value itself.
-- **Not checked by the builder**: an element of a variadic tail, an interpolation through the fn's own implicit `to_str`, and slots
-  with no written parameter type (a return, a `let`, a field), which only the checker's `note_arm_slot` records.
-- **Not recorded: a fn value whose result is one arm, where the fn type wants the payload.** `type IS = Int | Str`, `type Wide =
-  Wrapped IS | Empty`, `fn g() -> Wide.Wrapped`, `let k: () -> IS = g`: `fn_value_ret_convert` finds only an `UnwrapArm` and builds
-  no adapter (one would change the IR today). 2c needs the adapter there.
+  then wraps the arm into the storage (`WrapUnion`), which with one representation is the value itself (2c-ii builds the node).
+- **Not checked by the builder**: an interpolation through the fn's own implicit `to_str`, a return and a struct literal's field;
+  only the checker's `note_arm_slot` records those.
+- **Open defect: a payload union is not wrapped where a tag constructs its arm.** `type IS = Int | Str`, `type Wide = Wrapped IS |
+  Empty`, `fn g() -> Wide.Wrapped { return Wrapped(3) }`: Rust fails in rustc (`expected IS, found i32` at `return 3i32`), Kotlin
+  with "a value of type `Int | Str` reached kotlin code generation". Loud, not silently wrong; binding the payload first
+  (`let v: IS = 3`, `return Wrapped(v)`) works. Found building 2c-i; present before it.
 
 ### 0dm — Left by N14f-3, a narrowed name keeps its arm (2026-12-31)
 

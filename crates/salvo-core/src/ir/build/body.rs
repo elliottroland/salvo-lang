@@ -210,7 +210,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             _ => {}
         }
-        if let ExprKind::Read { place, consume, .. } = &mut e.kind {
+        if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
             if place.steps.is_empty() {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
@@ -224,7 +224,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// the checker proved every ancestor owned, so the whole of a local or
     /// a field path out of one is moved.
     pub(crate) fn consume_bound(&self, e: &mut Expr) {
-        if let ExprKind::Read { place, consume, .. } = &mut e.kind {
+        if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
             if place.steps.iter().all(|s| matches!(s, Step::Field(_))) {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
@@ -664,6 +664,10 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn let_stmt(&mut self, pattern: &Pattern, written: Option<&ast::Type>, value: &AExpr, span: Span) -> Vec<Stmt> {
+        // [union-arm-reading] The value meets the type the binding writes.
+        if let Some(w) = written {
+            self.require_arm_slot(value, w, "a `let`");
+        }
         let v = self.expr(value);
         // The binding's type is the written one when there is one: `let x:
         // Int? = None` holds an `Int?`, whatever the initializer's type.
@@ -693,7 +697,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_bind(id, name);
                 // [deduce-field] a binding the checker keeps as its place.
                 if self.ctx.virtual_bind(self.key(span)) {
-                    if let ExprKind::Read { place, .. } = &v.kind {
+                    if let ExprKind::Read { place, .. } = &v.through_arm().kind {
                         return vec![Stmt::Alias { id, local, ty, place: place.clone() }];
                     }
                 }

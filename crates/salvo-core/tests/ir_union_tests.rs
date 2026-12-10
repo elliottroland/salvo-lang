@@ -199,6 +199,7 @@ fn wants(n: Number.Int) -> Int { return 1 }
 fn keyed(k: Key) -> Int { return 0 }
 fn maybe(n: Int?) -> Int { return 0 }
 fn inc(n: Int) -> Int { return n + 1 }
+fn sum(...xs: Array<Int>) -> Int => xs { return size(xs) }
 fn show(n: Number) -> Str {
     if n is Int {
         return "${n :: -Int}"
@@ -257,6 +258,8 @@ export fn main() -> Int {
         total += takes(n)
         total += n + 1
         total += keyed(n) + maybe(n)
+        let m: Int = n
+        total += m + sum(1, n)
     }
     let s: Shape = Dot(P { x: 1 })
     if s is Dot {
@@ -355,6 +358,27 @@ fn an_unwrap_shows_in_the_dump_at_an_own_implicit_and_a_payload_test() {
     assert!(text.contains("(unwrap_arm(read w~") && text.contains(" is arm 0)"), "{text}");
 }
 
+/// [union-arm-reading] A `let` of the payload's type and a variadic tail's element read the payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_a_let_and_a_variadic_element() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("let m: Int = unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("call sum@main(array[Array<Int>](1, unwrap_arm(read n~"), "{text}");
+}
+
+/// [union-arm-reading] A fn value answering one arm, given where a fn type answers the payload,
+/// is adapted: the adapter reads the answer as its payload.
+#[test]
+fn a_fn_value_answering_one_arm_is_adapted() {
+    let src = "type IS = Int | Str\n\
+type Wide = Wrapped IS | Empty\n\
+fn g() -> Wide.Wrapped {\n    let v: IS = 3\n    return Wrapped(v)\n}\n\
+export fn main() -> Int {\n    let k: () -> IS = g\n    let r = k()\n    if r is Int {\n        return r\n    }\n    return 0\n}\n";
+    let text = dump(src);
+    assert!(text.contains("let k: () -> Int | Str = lambda() -> Int | Str {"), "{text}");
+    assert!(text.contains("value unwrap_arm(call g@main())"), "{text}");
+}
+
 /// [union-arm-reading] A payload entering a parameter of one arm is wrapped.
 #[test]
 fn a_wrap_shows_in_the_dump() {
@@ -362,9 +386,9 @@ fn a_wrap_shows_in_the_dump() {
     assert!(text.contains("call wants@main(wrap_arm(3))"), "{text}");
 }
 
-/// [union-arm-reading] The backends' IR carries no arm reading: they convert nothing yet.
+/// [union-arm-reading] The backends' IR carries the arm readings the dump shows.
 #[test]
-fn the_backends_ir_has_no_arm_reading() {
+fn the_backends_ir_carries_the_arm_readings() {
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", ARM_READINGS)]);
     let mut ir = salvo_testkit::front::build_ir("kt", &program).expect("builds");
     let mut found = 0;
@@ -373,7 +397,7 @@ fn the_backends_ir_has_no_arm_reading() {
             found += 1;
         }
     });
-    assert_eq!(found, 0);
+    assert!(found > 0);
 }
 
 /// [union-arm-reading] A reader the checker recorded no unwrap for is a builder error, and so
@@ -415,6 +439,7 @@ fn a_reader_without_its_unwrap_is_a_builder_error() {
         "a spread",
         "a `when` over the payload",
         "a test of the payload",
+        "a `let`",
     ] {
         assert!(errors.iter().any(|e| e.contains(&format!("internal error: {what} reads a value typed"))), "{what}: {errors:?}");
     }

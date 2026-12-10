@@ -491,7 +491,7 @@ pub(crate) fn block_uses(body: &salvo_core::ir::Block, local: &str) -> bool {
             _ => {}
         },
         &mut |x| {
-            if let ExprKind::Read { place, .. } = &x.kind {
+            if let ExprKind::Read { place, .. } = &x.through_arm().kind {
                 if place.root.0 == local {
                     hit.set(true);
                 }
@@ -503,6 +503,7 @@ pub(crate) fn block_uses(body: &salvo_core::ir::Block, local: &str) -> bool {
 
 /// Whether `e` mentions the local whose Rust name is `root`.
 fn expr_mentions(e: &Expr, root: &str) -> bool {
+    let e = e.through_arm();
     let mut hit = false;
     super::body::walk_expr(e, &mut |_| {}, &mut |x| match &x.kind {
         ExprKind::Read { place, .. } if super::body::rs_local(&place.root.0) == root => hit = true,
@@ -519,6 +520,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// answers one of those positions, which `locator` binds as a handle
     /// into their root.
     pub(crate) fn answers_free_position(&self, e: &Expr) -> bool {
+        let e = e.through_arm();
         let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind else { return false };
         if self.s.ast_fn(id).is_none_or(|af| af.intrinsic) {
             return false;
@@ -846,6 +848,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// walk held so, steps positions into their root; one over a list of
     /// its own elements, or a local walk held as a borrow, lends them.
     fn fill_walk(&self, a: &Expr) -> Option<FillWalk> {
+        let a = a.through_arm();
         let x = super::body::peel_wrappers(a);
         if let Some((_, list, _)) = self.walk_maker_call(x) {
             if let Some(l) = self.pos_list_arg(list) {
@@ -853,7 +856,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return Some(if super::body::is_pos_list(&list.ty) { FillWalk::Unknown } else { FillWalk::Borrows });
         }
-        let ExprKind::Read { place, .. } = &x.kind else { return None };
+        let ExprKind::Read { place, .. } = &x.through_arm().kind else { return None };
         if !place.steps.is_empty() {
             return None;
         }
@@ -928,7 +931,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return Err((v, CbRefusal::Shape("a fn value over it is consumed, written or variadic")));
             }
             let x = super::body::peel_wrappers(&args[i]);
-            let kind = match &x.kind {
+            let kind = match &x.through_arm().kind {
                 ExprKind::Lambda { .. } => CbKind::Lambda,
                 ExprKind::FnValue(_) => CbKind::Wrap,
                 ExprKind::Read { place, .. } if place.steps.is_empty() => CbKind::Wrap,
@@ -1021,7 +1024,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let x = super::body::peel_wrappers(&args[j]);
                 // A local fn value's captures are not seen here: it may
                 // hold a borrow of the root.
-                if matches!(&x.kind, ExprKind::FnValue(salvo_core::ir::FnRef::Local(_))) || matches!(&x.kind, ExprKind::Read { .. }) {
+                if matches!(&x.through_arm().kind, ExprKind::FnValue(salvo_core::ir::FnRef::Local(_))) || matches!(&x.through_arm().kind, ExprKind::Read { .. }) {
                     inner_reach = true;
                 }
                 if let ExprKind::Lambda { captures, .. } = &x.kind {
@@ -1057,7 +1060,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let mode = f.params.get(j).map(|p| p.mode).unwrap_or(PassMode::Lent);
                 let x = super::body::peel_wrappers(x);
-                let (reaches, takes) = match &x.kind {
+                let (reaches, takes) = match &x.through_arm().kind {
                     ExprKind::Read { place, .. } => {
                         let at = super::body::rs_local(&place.root.0) == root;
                         let through = self.handle_root(&place.root.0).as_deref() == Some(root.as_str());
@@ -1072,7 +1075,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // A scalar read through the root (`first.hp`), lent: its
                 // value is all the callee sees, so a copy taken first
                 // borrows nothing the closures need.
-                let scalar_read = matches!(&x.kind, ExprKind::Read { .. }) && mode == PassMode::Lent && super::is_copy_ty(&x.ty) && !self.borrows_root(&x.ty, &root);
+                let scalar_read = matches!(&x.through_arm().kind, ExprKind::Read { .. }) && mode == PassMode::Lent && super::is_copy_ty(&x.ty) && !self.borrows_root(&x.ty, &root);
                 if writes && reaches && !takes && scalar_read {
                     if !plan.copied.contains(&j) {
                         plan.copied.push(j);
@@ -1099,7 +1102,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let rooted = |e: &Expr, set: &HashSet<String>| {
             let hit = std::cell::Cell::new(false);
             super::body::walk_expr(e, &mut |_| {}, &mut |x| {
-                if let ExprKind::Read { place, .. } = &x.kind {
+                if let ExprKind::Read { place, .. } = &x.through_arm().kind {
                     if set.contains(&place.root.0) {
                         hit.set(true);
                     }
@@ -1251,7 +1254,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // A fn value bound by a `let` of this fn may hold a
                     // borrow of the root for as long as it lives (its
                     // captures are not seen here); a parameter's cannot.
-                    let local_fn = match &x.kind {
+                    let local_fn = match &x.through_arm().kind {
                         ExprKind::FnValue(salvo_core::ir::FnRef::Local(l)) => Some(&l.0),
                         ExprKind::Read { place, .. } if place.steps.is_empty() && matches!(x.ty.strip_quals(), Ty::Fn { .. }) => Some(&place.root.0),
                         _ => None,

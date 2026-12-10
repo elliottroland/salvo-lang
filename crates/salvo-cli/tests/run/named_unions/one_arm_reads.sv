@@ -63,3 +63,25 @@ fn main() [use] -> None {
 }
 //= stdout
 //= true false false
+
+//--- a_fn_value_answering_one_arm_is_adapted_to_its_payload
+// [union-arm-reading] `g` answers one arm of `Wide`; the fn type answers its payload.
+type IS = Int | Str
+type Wide = Wrapped IS | Empty
+
+fn g() -> Wide.Wrapped {
+    let v: IS = 3
+    return Wrapped(v)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let k: () -> IS = g
+    let r = k()
+    when r {
+        is Int n { println("int ${n}") }
+        is Str s { println("str ${s}") }
+    }
+}
+//= stdout
+//= int 3

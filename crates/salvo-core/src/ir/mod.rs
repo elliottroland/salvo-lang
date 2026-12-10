@@ -111,9 +111,6 @@ pub fn dump_program_over(
     // matches no dumped line (e.g. a whole-fn `GainParams`) still appears,
     // appended after its module.
     let throws = check::throws_map(&ir);
-    // [union-arm-reading] The dump shows the arm readings the backends' IR leaves out (they
-    // convert nothing yet); the checks below read each declaration without them, as a build does.
-    show_arm_readings(&mut ir, program, &checked);
     let file_content = |file_name: &str| -> Option<&str> { program.files.iter().find(|f| f.name == file_name).map(|f| f.content.as_str()) };
     // [node-origin] A copied node's location is where it lands (`origin::landing`):
     // the file and the span there.
@@ -141,9 +138,6 @@ pub fn dump_program_over(
         let content = file_content(&m.file_name);
         let mut inline: Vec<(Span, String)> = Vec::new();
         for decl in &m.decls {
-            let mut bare = (*decl).clone();
-            walk::strip_arm_nodes(&mut bare);
-            let decl = &bare;
             for d in check::check_one(decl, &throws) {
                 inline.push((d.span, format!("{}: {}", locate(m, d.span), d.message)));
             }
@@ -179,36 +173,3 @@ pub fn dump_program_over(
     Ok((text, errors))
 }
 
-/// [union-arm-reading] Wraps the expressions the checker recorded an arm reading at in the nodes
-/// that say it (`UnwrapArm`, `WrapArm`), for the dump: the innermost expression at the
-/// recorded span, the value read. The builder builds none (`apply_convert`).
-pub fn show_arm_readings(ir: &mut nodes::Program, program: &crate::Program, checked: &crate::check::Checked) {
-    use crate::check::ConvertStep;
-    for m in &mut ir.modules {
-        let Some(file) = program.files.iter().position(|f| f.name == m.file_name) else { continue };
-        let mut done: std::collections::HashSet<crate::check::Key> = std::collections::HashSet::new();
-        for d in &mut m.decls {
-            walk::decl_exprs_mut(d, &mut |e| {
-                let Some(key) = checked.try_key_at(file, e.span) else { return };
-                let Some(c) = checked.converts.get(&key) else { return };
-                if done.contains(&key) {
-                    return;
-                }
-                let (unwrap, wrap) = (c.steps.iter().any(|s| matches!(s, ConvertStep::UnwrapArm { .. })), c.steps.iter().any(|s| matches!(s, ConvertStep::WrapArm { .. })));
-                if !unwrap && !wrap {
-                    return;
-                }
-                done.insert(key);
-                let span = e.span;
-                let mut inner = std::mem::replace(e, nodes::Expr { ty: crate::types::Ty::Unknown, span, kind: nodes::ExprKind::Unit });
-                if unwrap {
-                    inner = nodes::Expr { ty: inner.ty.clone(), span, kind: nodes::ExprKind::UnwrapArm { value: Box::new(inner) } };
-                }
-                if wrap {
-                    inner = nodes::Expr { ty: inner.ty.clone(), span, kind: nodes::ExprKind::WrapArm { value: Box::new(inner) } };
-                }
-                *e = inner;
-            });
-        }
-    }
-}

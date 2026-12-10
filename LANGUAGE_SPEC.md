@@ -1251,14 +1251,18 @@ Conventions:
     `x :: -U.(…)` / `x :: -U.*` at the subject; and a step (`o++`): the operand read, and its
     write-back wrapped into the arm at `Key::STEP_BACK`, wherever the place is stored.
   * **The IR**: `ExprKind::UnwrapArm` / `ExprKind::WrapArm`, printed by the dump as
-    `unwrap_arm(…)` / `wrap_arm(…)`. While a one-arm value is its payload at run time they convert
-    nothing, so the builder builds neither (`apply_convert` passes over both steps; its own
-    decisions, a consuming read among them, read the value under the conversion), the backends'
-    IR has none, and both emitters lower one as its value. `salvo dump --phase generate-ir` shows
-    them: after the build, `ir::show_arm_readings` wraps the innermost expression at each recorded
-    span, and the dump's leak and use-after-move checks read each declaration without them
-    (`walk::strip_arm_nodes`). A read of a place (`o.x`), a call of a fn-valued local and a step
-    lower their subject as a place, so no node shows there; the record is still checked.
+    `unwrap_arm(…)` / `wrap_arm(…)`. The builder builds both from `Checked.converts`
+    (`apply_convert`), into the IR the backends read; an unwrap sits on the value it reads, under
+    the conversions recorded with it (`drop_mut(unwrap_arm(…))`), and a spread's unwrap is built
+    once, under the spread. The stored read of a `when` or `is` subject carries its unwrap too
+    (`expr_subject`). While a one-arm value is its payload at run time the nodes convert nothing:
+    each keeps the type of the value under it, and every decision about a read (a consuming read,
+    a borrow, a leak, a place, a lent or kept argument) looks through them (`Expr::through_arm`), or
+    peels them with the wrappers it already peels. A walker of the core's that visits every node
+    does not look through, since it reaches the read under a node itself. Each emitter fn that
+    takes an expression starts from the expression under its arm nodes (`let e =
+    e.through_arm();`), so an emitter decides exactly as it did before the nodes existed. A read of a place (`o.x`), a call of a fn-valued local and a step lower their subject as
+    a place, so no node is built there; the record is still checked.
   * **The builder checks the record** (`require_unwrap`, `require_arm_slot`,
     `require_interp_unwrap`): a one-arm value reaching a field read, a tuple element read, an
     index, a `for`, a spread (into a struct or a variadic tail), a destructuring, a condition, an operand of a primitive operator
@@ -1267,21 +1271,24 @@ Conventions:
     interpolation that reads it, with no unwrap recorded, is the internal error
     `union-arm-reading:unrecorded-read`; a payload into a parameter of one arm or a step's
     write-back with no wrap, `union-arm-reading:unrecorded-wrap`. The argument check reads the
-    parameter's type from `Checked.written_types`, not from the coercion it checks. Not checked:
-    an element of a variadic tail (its parameter is the tail's), an interpolation through the fn's
-    own implicit `to_str` (its local's type is erased), and slots the builder lowers without a
-    written parameter type (a return, a `let`, a field); the checker records those through
+    parameter's type from `Checked.written_types`, not from the coercion it checks; an element of
+    a variadic tail meets the element of the array its parameter writes, and a `let` the type it
+    writes. Not checked: an interpolation through the fn's own implicit `to_str`
+    (its local's type is erased), a return (the builder lowers a `return` without the result type
+    of the fn or lambda it leaves) and a struct literal's field (its type is written in the struct's
+    declaration, which the builder does not look up there); the checker records those through
     `note_arm_slot`.
-  * **Not recorded**: a fn value whose result is one arm, passed where a fn type wants the
-    payload (`let k: () -> IS = g` for `g() -> Wide.Wrapped` with `Wrapped IS`): the result's
-    unwrap would need an adapter, which this slice does not build.
+  * **A fn value whose result is one arm**, passed where a fn type wants the payload (`let k: () ->
+    IS = g` for `g() -> Wide.Wrapped` with `Wrapped IS`), is adapted (`fn_value_ret_convert`): the
+    adapter lambda reads the fn's answer through its unwrap.
   * **A narrowed name is the arm; a binding is the payload.** A read of a name narrowed to one
     arm (`o` after `o is Int`) records the unwrap where the payload is read, as above. A binding
     (`is Neg child`, a `when` arm's binding) is the payload itself: the IR's `Stmt::Narrow` binds
     it, and no conversion is recorded at its reads.
   Tests: `ir_union_tests.rs` (`an_unwrap_shows_in_the_dump_at_*`, `an_unwrap_shows_in_the_dump_into_an_optional_and_another_union`,
-  `a_wrap_shows_in_the_dump`, `the_backends_ir_has_no_arm_reading`,
-  `a_reader_without_its_unwrap_is_a_builder_error`).
+  `a_wrap_shows_in_the_dump`, `the_backends_ir_carries_the_arm_readings`,
+  `a_fn_value_answering_one_arm_is_adapted`, `a_reader_without_its_unwrap_is_a_builder_error`);
+  `run/named_unions/one_arm_reads.sv#a_fn_value_answering_one_arm_is_adapted_to_its_payload`, `run/named_unions/arm_nodes.sv`.
 * [union-claim] **`Mut` never applies to a union; a union whose payloads are written
   through declares `Mut` on those arms** (the plan's N5c3; NAMED_UNIONS.md 2, seventeenth
   batch). A named union is a type of its own and a fixed one: `Mut Shape`, `Mut

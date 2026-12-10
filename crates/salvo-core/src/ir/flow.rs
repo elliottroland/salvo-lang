@@ -1802,7 +1802,7 @@ impl<'f> Walker<'f> {
 
     /// The storage of the whole local `e` reads, if it is such a read.
     fn subject_of(&self, e: &Expr) -> Option<String> {
-        match &e.kind {
+        match &e.through_arm().kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() => Some(self.storage(&place.root.0).to_string()),
             _ => None,
         }

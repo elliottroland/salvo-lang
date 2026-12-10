@@ -388,7 +388,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
     if !has_ref(&e.ty) {
         return;
     }
-    let c: Option<Ty> = match &e.kind {
+    let c: Option<Ty> = match &e.through_arm().kind {
         ExprKind::Read { place, .. } if place.steps.is_empty() => env.get(&place.root.0).and_then(ref_container).cloned(),
         // A callee outside the built modules (a partial dump) lends from its
         // first non-scalar argument, the locator convention.

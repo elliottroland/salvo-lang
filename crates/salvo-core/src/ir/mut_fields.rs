@@ -167,7 +167,7 @@ fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
         e
     }
     fn root_of(e: &Expr) -> Option<String> {
-        match &peel(e).kind {
+        match &peel(e).through_arm().kind {
             ExprKind::Read { place, .. } => Some(place.root.0.clone()),
             _ => None,
         }

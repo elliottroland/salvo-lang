@@ -460,6 +460,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// actor around it, send `Init` first [handler-init], join the group,
     /// answer one addr per face [effect-handler-multi].
     pub(super) fn spawn(&mut self, e: &Expr, handler: &Expr, pool: Option<&Expr>, join: Option<&Expr>, indent: usize) -> String {
+        let e = e.through_arm();
+        let handler = handler.through_arm();
         let Ty::Named { name, .. } = handler.ty.strip_quals() else {
             self.error(messages::kt_actor_spawn_non_handler());
             return "kotlin.TODO()".to_string();
@@ -583,6 +585,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(super) fn send(&mut self, addr: &Expr, member: &salvo_core::ir::MemberRef, args: &[Expr], indent: usize) -> String {
+        let addr = addr.through_arm();
         let a = self.expr(addr, indent);
         let iface = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
             Decl::Interface(i) if i.id == member.interface => Some(i),

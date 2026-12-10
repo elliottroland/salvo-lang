@@ -164,6 +164,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — The IR carries every arm reading, and every decision looks through it (NAMED_UNIONS_BUILD.md package N14f, slice 2c-i; [union-arm-reading])
+
+The first of 2c's three slices (the orchestrator's split: real nodes now, the narrowing statement next, the representation
+last), with no generated code moved. **Built:** the builder builds `UnwrapArm` / `WrapArm` from `Checked.converts` into the
+backends' IR (`apply_convert` no longer passes over them), so the dump-only path is gone (`ir::show_arm_readings`,
+`walk::strip_arm_nodes`) and the dump's leak and use-after-move checks read the IR a build reads. One look-through,
+`Expr::through_arm` / `through_arm_mut` (`ir/nodes.rs`), at every site that decides something about a read: in core the
+consume and move marks (`consume_if_owned`, `consume_bound`, `lower_forwards`, the `for` subject's by-value walk), virtual
+bindings, the pack adapter's target, a dispatched fill's place, an effect capture, a test's place, the IR check's `for`, switch
+and positive-test keys, flow's `subject_of`, `mut_fields`' root, obligations' borrow test and its block recursion (a branch can
+sit under an unwrap), safe-nav and the ref containers; in the emitters every fn taking an expression starts from the
+expression under its nodes (`let e = e.through_arm();`, for each expression parameter), and the wrapper-peeling loops list both nodes. A node keeps the
+type of the value under it while it is identity. The unwrap is built innermost (`apply_convert` applies it first), so
+`drop_mut(unwrap_arm(read x))` leaves every `DropMut` reader as it was; a spread's unwrap, recorded at the spread and at its
+operand, is built once; the stored read of a `when` or `is` subject carries its unwrap (`expr_subject`). The fn-value adapter
+of ROADMAP 0dn is built: `fn_value_ret_convert` keeps an arm-only conversion, so `let k: () -> IS = g` for `g() -> Wide.Wrapped`
+is a lambda reading `unwrap_arm(call g())`. The builder check now covers a `let`'s written type and a variadic tail's element (the
+element of the array its parameter writes); a return and a struct literal's field stay checker-only (the builder lowers them
+without the written type at hand). **What fell out:** a walker that visits every node must not look through (obligations'
+`collect_consumes` released each read twice when it did), so core's walkers are unchanged. The first full run was green while
+two run cases' Rust had changed (`&x.clone()` for `&*x`, an unwrap outside a `DropMut`), so the suite alone does not prove
+byte-identity; the gate became a script that compiles all 1032 run-data cases with the parent commit's compiler and this one on
+both backends and compares the trees: one case differs, the new adapter's. The reviewer's first round found the emitters'
+dispatchers (`expr` / `expr_kind` on Kotlin, `value` / `value_of` on Rust) handing the node to code that wanted the call under it
+(a generic call's casts, a lent result, `slot_reps`, a `force_pos` key), which the entry-point look-through settles; the second,
+`peel_wrappers_mut` stopping at a node `peel_wrappers` goes through and a `Rewrap`'s child matched as a read; the third, an
+argument matched as a call or a branch, after which every such match in the Rust emitter outside a core walker's callback looks
+through (33 sites); the fourth approved. Found and
+recorded, not fixed (it predates the slice): `return Wrapped(3)` with `Wrapped IS` does not wrap `3` into `IS` (ROADMAP 0dn).
+**Dumps:** every IR snapshot, and the IR of std and of each example, byte-identical to the parent commit's. Tests:
+`ir_union_tests.rs` (an unwrap at a `let` and a variadic element, the adapter, the backends' IR carries the nodes, the builder error
+at a `let`); `run/named_unions/arm_nodes.sv` (an unwrap over a generic call, a narrowed text lent and moved, a narrowed list walked,
+a payload into a one-arm parameter) and `one_arm_reads.sv#a_fn_value_answering_one_arm_is_adapted_to_its_payload`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1035 tests (1033 before; +2 in `ir_union_tests.rs`), 1035 passed in 4m35
+on the final tree (5m47 and 4m41 on earlier ones; load averages 67–155 on 10 cores; `.rcgu.o` debris 3141). The byte-identity
+script: about 11 minutes on 8 threads, run four times.
+`modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean and `salvo docs --check` up to date.
+
 ### 2026-12-31 — The checker records every reading of a one-arm value as its payload (NAMED_UNIONS_BUILD.md package N14f, slice 2b; [union-arm-reading])
 
 Slice 2b of N14f: the record that slice 2c's one representation needs, with no generated code moved. **Built:** two conversion

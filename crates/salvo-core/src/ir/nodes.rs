@@ -742,6 +742,31 @@ pub struct Expr {
     pub kind: ExprKind,
 }
 
+impl Expr {
+    /// [union-arm-reading] The expression under its arm readings (`UnwrapArm`, `WrapArm`): what a
+    /// decision about a read (a move, a borrow, a leak, a place) looks at while a one-arm subset
+    /// is its payload at run time.
+    pub fn through_arm(&self) -> &Expr {
+        let mut e = self;
+        while let ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &e.kind {
+            e = value;
+        }
+        e
+    }
+
+    /// [union-arm-reading] `through_arm`, for a site that rewrites the read it finds.
+    pub fn through_arm_mut(&mut self) -> &mut Expr {
+        let mut e = self;
+        while matches!(e.kind, ExprKind::UnwrapArm { .. } | ExprKind::WrapArm { .. }) {
+            e = match &mut e.kind {
+                ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } => value,
+                _ => unreachable!("matched above"),
+            };
+        }
+        e
+    }
+}
+
 #[derive(Clone)]
 pub enum ExprKind {
     Int(i64),

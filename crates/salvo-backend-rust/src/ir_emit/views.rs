@@ -459,6 +459,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the same view included) is the same root and either is written
     /// through.
     fn view_root_arg(&mut self, a: &Expr, mutable: bool, seen: &mut Vec<(Handle, bool)>, indent: usize, pre: &mut Vec<String>) -> Vec<String> {
+        let a = a.through_arm();
         let before = self.s.errors.len();
         let Some(roots) = self.view_root_of(a, indent, pre) else {
             if self.s.errors.len() == before {
@@ -500,6 +501,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// it is a handle one index step below it: what an element taken beside
     /// a list of positions passes (`contains(hurt, p)`).
     pub fn position_in(&mut self, arg: &Expr, root: &Handle, indent: usize, pre: &mut Vec<String>) -> Option<String> {
+        let arg = arg.through_arm();
         let h = self.anchor_handle(arg, indent, pre)?;
         let h = self.norm_handle(h);
         match self.strip_prefix(&h, root)?.as_slice() {
@@ -555,7 +557,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// answering a view is lent at its result's roots, or a literal's
     /// fields' roots. `None` (reported) for any other.
     pub fn view_root_of(&mut self, e: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Vec<Handle>> {
-        match &e.kind {
+        let e = e.through_arm();
+        match &e.through_arm().kind {
             ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } => self.view_root_of(value, indent, pre),
             // A list of views: every element looks into the same roots.
             ExprKind::List(es) | ExprKind::Array(es) => self.common_view_root(es, indent, pre),
@@ -764,6 +767,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// given the parameter of type `pty`: a view of a view looks into the
     /// argument view's one root; any other argument is the root itself.
     fn slot_arg_root(&mut self, pty: &Ty, a: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
+        let a = a.through_arm();
         if self.s.view_in(pty).is_some() || self.s.view_in(&a.ty).is_some() {
             return self.one_view_root(a, indent, pre).and_then(|v| v.into_iter().next());
         }
@@ -774,6 +778,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// view over several is refused (which of them it looks into is not
     /// known).
     fn one_view_root(&mut self, a: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Vec<Handle>> {
+        let a = a.through_arm();
         let roots = self.view_root_of(a, indent, pre)?;
         if roots.len() != 1 {
             self.error(messages::rs_view_unsupported("a view of a view over several roots"));
@@ -801,6 +806,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (`add(ws, v)`, `ws[i] = v`) must look into the root the binding
     /// resolves against; refused otherwise.
     pub fn check_view_store(&mut self, container: &str, value: &Expr, indent: usize) {
+        let value = value.through_arm();
         let Some(bound) = self.f.views.get(container).map(|v| v.roots.clone()) else { return };
         let mut pre = Vec::new();
         let Some(rs) = self.view_root_of(value, indent, &mut pre) else { return };
@@ -846,6 +852,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// its position there: the handle's path, less the field's own shape at
     /// its end (a run of the root, or nothing for the whole root).
     pub fn view_field_pos(&mut self, v: &Expr, pt: &PathTy, indent: usize, pre: &mut Vec<String>) -> Option<(Handle, String)> {
+        let v = v.through_arm();
         let h = match bare(v).and_then(|r| self.handle_of(&r.0)) {
             Some(super::paths::HandleBinding::Total(h)) => Some(h),
             _ => self.anchor_handle(v, indent, pre),
@@ -990,7 +997,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for a in args {
             let ExprKind::Lambda { body, .. } = &super::body::peel_wrappers(a).kind else { continue };
             super::body::walk_block(body, &mut |_| {}, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.kind {
+                if let ExprKind::Read { place, .. } = &e.through_arm().kind {
                     reached.push(place.root.0.clone());
                 }
             });
@@ -1262,13 +1269,13 @@ pub(crate) fn compute_view_writes(s: &Shared) -> std::collections::HashSet<(salv
                 super::body::walk_block(f.body.as_ref().unwrap(), &mut |_| {}, &mut |e| {
                     // A fn value may write through any view it is given:
                     // its root comes alongside `&mut`.
-                    if let ExprKind::Call { target: FnRef::Local(_), args, .. } = &e.kind {
+                    if let ExprKind::Call { target: FnRef::Local(_), args, .. } = &e.through_arm().kind {
                         if args.iter().any(|a| s.view_in(&a.ty).is_some() && reaches(a, names)) {
                             writes = true;
                         }
                         return;
                     }
-                    let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return };
+                    let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.through_arm().kind else { return };
                     let Some(callee) = s.fn_decl(id) else { return };
                     for (j, a) in args.iter().enumerate() {
                         if !reaches(a, names) {
@@ -1298,6 +1305,7 @@ pub(crate) fn compute_view_writes(s: &Shared) -> std::collections::HashSet<(salv
 /// `let __pick = get(ws, i)` and its narrowing): the views whose roots must
 /// agree. A path whose value never answers (`unreachable!()`) adds none.
 fn view_leaves(e: &Expr, env: &mut HashMap<String, Expr>, out: &mut Vec<Expr>) {
+    let e = e.through_arm();
     use salvo_core::ir::{Block, Stmt};
     fn block(b: &Block, env: &mut HashMap<String, Expr>, out: &mut Vec<Expr>) {
         for s in &b.stmts {
@@ -1320,7 +1328,7 @@ fn view_leaves(e: &Expr, env: &mut HashMap<String, Expr>, out: &mut Vec<Expr>) {
     if matches!(e.ty, Ty::Never) {
         return;
     }
-    match &e.kind {
+    match &e.through_arm().kind {
         ExprKind::Branch { arms, otherwise, .. } => {
             for (_, b) in arms {
                 block(b, &mut env.clone(), out);
@@ -1347,6 +1355,7 @@ fn view_leaves(e: &Expr, env: &mut HashMap<String, Expr>, out: &mut Vec<Expr>) {
 /// holding one. Over-approximate: a root counted as written is only lent
 /// `&mut` where `&` would do.
 fn reaches(e: &Expr, names: &std::collections::HashSet<String>) -> bool {
+    let e = e.through_arm();
     match &super::body::peel_wrappers(e).kind {
         ExprKind::Read { place, .. } => names.contains(&place.root.0),
         ExprKind::Call { args, .. } | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Tuple(args) => args.iter().any(|a| reaches(a, names)),
@@ -1422,6 +1431,7 @@ pub(crate) fn ret_slot_params(s: &Shared, f: &FnDecl, name: &str) -> Option<Vec<
 /// [rs-view] The field path below `param` a read of it by fields alone
 /// names (`o.inner`), past a view parameter's writable field (its root).
 fn param_field_steps(s: &Shared, e: &Expr, param: &Param) -> Option<Vec<String>> {
+    let e = e.through_arm();
     let ExprKind::Read { place, .. } = &super::body::peel_wrappers(e).kind else { return None };
     if place.root != param.local {
         return None;
@@ -1448,6 +1458,7 @@ fn param_field_steps(s: &Shared, e: &Expr, param: &Param) -> Option<Vec<String>>
 /// argument is such a read (the callee's own path, `steps`, after it).
 /// `None` for anything else.
 fn ret_slot_steps(s: &Shared, steps: &HashMap<salvo_core::ir::DeclId, Vec<Vec<String>>>, e: &Expr, name: &str, k: usize, param: &Param) -> Option<Vec<String>> {
+    let e = e.through_arm();
     let e = super::body::peel_wrappers(e);
     if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
         let callee = s.fn_decl(id)?;

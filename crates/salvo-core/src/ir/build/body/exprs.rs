@@ -25,7 +25,7 @@ fn step_one(ty: &Ty, span: Span) -> Expr {
 /// root inside the lowered expression `moved`, so the flow pass sees the
 /// root consumed there. A place read already carries the flag (`read`).
 fn mark_root_move(e: &AExpr, built: &mut Expr) {
-    if matches!(built.kind, ExprKind::Read { moved: true, .. }) {
+    if matches!(built.through_arm().kind, ExprKind::Read { moved: true, .. }) {
         return;
     }
     let mut at = e;
@@ -122,7 +122,16 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))) {
                     self.consume_if_owned(&mut raw);
                 }
-                apply_convert(c, raw, e.span())
+                // [union-arm-reading] A spread's operand reads its payload itself (the spread
+                // and its slot record the same reading): it is applied once, under the spread.
+                let under = matches!(e, AExpr::Spread { operand, .. } if self.ctx.checked.converts.get(&self.key(operand.span())).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. }))));
+                if under {
+                    let mut c = c.clone();
+                    c.steps.retain(|s| !matches!(s, crate::check::ConvertStep::UnwrapArm { .. }));
+                    apply_convert(&c, raw, e.span())
+                } else {
+                    apply_convert(c, raw, e.span())
+                }
             }
             None => raw,
         };
@@ -182,7 +191,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut captures: Vec<Capture> = Vec::new();
         let mut outer: Vec<Stmt> = Vec::new();
         let value_ty = value.ty.clone();
-        let target = match &value.kind {
+        let target = match &value.through_arm().kind {
             ExprKind::FnValue(r @ FnRef::Decl(_)) => r.clone(),
             ExprKind::FnValue(FnRef::Local(l)) => {
                 captures.push(Capture { local: l.clone(), consumed: false, mutable: false });
@@ -900,15 +909,26 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [union-arm-reading] An argument `a` for a parameter written `written`: a value of one arm
     /// into a parameter that takes the payload is read as the payload, and a payload into a
     /// parameter of one arm is wrapped; the parameter's type is the checker's, as written.
-    fn require_arm_slot(&mut self, a: &AExpr, written: &ast::Type) {
+    pub(crate) fn require_arm_slot(&mut self, a: &AExpr, written: &ast::Type, what: &str) {
+        self.require_arm_slot_in(a, written, false, what);
+    }
+
+    /// `require_arm_slot`, where the slot is the element of the array `written` names when
+    /// `element` (a variadic tail's).
+    fn require_arm_slot_in(&mut self, a: &AExpr, written: &ast::Type, element: bool, what: &str) {
         let Some(param) = self.ctx.checked.written_types.get(&crate::check::written_type_key(written)) else { return };
+        let param = match (element, param.strip_quals()) {
+            (false, _) => param,
+            (true, Ty::Array(elem)) => elem.as_ref(),
+            (true, _) => return,
+        };
         let Some(arg) = self.ctx.checked.expr_ty.get(&self.key(a.span())) else { return };
         if crate::check::arm_value(arg) && !crate::check::slot_takes_arm(arg, param) {
             let ty = arg.strip_quals().to_string();
-            self.require_arm_step(a.span(), "an argument", &ty, false);
+            self.require_arm_step(a.span(), what, &ty, false);
         } else if crate::check::arm_value(param) && !crate::check::arm_slot_holds(arg, param) {
             let ty = param.strip_quals().to_string();
-            self.require_arm_step(a.span(), "an argument", &ty, true);
+            self.require_arm_step(a.span(), what, &ty, true);
         }
     }
 
@@ -1217,7 +1237,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // A place is switched on where it is; anything else once, bound.
         let mut prelude = Vec::new();
-        let place = match &value.kind {
+        let place = match &value.through_arm().kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() => place.clone(),
             _ => {
                 let local = self.fresh("__arms");
@@ -1841,7 +1861,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             _ => (Vec::new(), Ty::Unknown, None),
         };
         let instance = self.effect_instance(instance, at);
-        let captures: Vec<Capture> = match &instance.kind {
+        let captures: Vec<Capture> = match &instance.through_arm().kind {
             ExprKind::Read { place, .. } => vec![Capture { local: place.root.clone(), consumed: false, mutable: false }],
             _ => Vec::new(),
         };
@@ -2189,8 +2209,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             // recorded (only an operator's operands are ever promoted).
             let mut x = self.expr(a);
             let param = if is_tail { fixed.get(variadic_at.unwrap()) } else { fixed.get(i) };
-            if let (Some(p), false) = (param, is_tail) {
-                self.require_arm_slot(a, &p.ty);
+            // [union-arm-reading] A variadic tail's element meets the element type of the array the
+            // parameter writes.
+            if let Some(p) = param.filter(|_| !matches!(a, AExpr::Spread { .. })) {
+                self.require_arm_slot_in(a, &p.ty, is_tail, "an argument");
             }
             if let Some(p) = param {
                 let mode = mode_of(p);
@@ -2666,7 +2688,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
         let id = self.id();
         let arm_ty = self.narrowed_ty_of_test(&s.ty, &test);
-        let mut place = match (&s.kind, test.inner) {
+        let mut place = match (&s.through_arm().kind, test.inner) {
             (ExprKind::Read { place, .. }, true) if place.steps.is_empty() => Some(place.clone()),
             _ => self.stored_place_of(subject),
         };
@@ -2829,7 +2851,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Some(t) => self.ctx.ir_ty(t),
                     None => b.ty.clone(),
                 };
-                return Expr { ty, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                let read = Expr { ty, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                return self.arm_reading(span, read);
             }
         }
         // A projection, read as stored too (its declared type), unless an
@@ -2840,11 +2863,24 @@ impl<'a, 'p> Lower<'a, 'p> {
                     return alias;
                 }
                 if let Some(declared) = self.ctx.checked.flow_stored(self.key(span)).map(|t| self.ctx.ir_ty(t)) {
-                    return Expr { ty: declared, span, kind: ExprKind::Read { place, consume: false, moved: false } };
+                    let read = Expr { ty: declared, span, kind: ExprKind::Read { place, consume: false, moved: false } };
+                    return self.arm_reading(span, read);
                 }
             }
         }
         self.expr(subject)
+    }
+
+    /// [union-arm-reading] `value`, read at `span` as stored, with the arm reading the checker
+    /// recorded there (its other conversions are the stored read's to skip).
+    fn arm_reading(&self, span: Span, value: Expr) -> Expr {
+        match self.ctx.checked.converts.get(&self.key(span)) {
+            Some(c) if c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. })) => {
+                let only = crate::check::Convert { steps: c.steps.iter().filter(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. })).cloned().collect() };
+                apply_convert(&only, value, span)
+            }
+            _ => value,
+        }
     }
 
     /// `place` with its longest prefix an enclosing safe call bound replaced
@@ -3777,7 +3813,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // loop iterate by value: the subject is consumed, each element owned.
         if driver.is_none() && self.ctx.mode(self.key(iterable.span())) {
             self.consume_if_owned(&mut subject);
-            if matches!(subject.kind, ExprKind::Read { consume: true, .. }) {
+            if matches!(subject.through_arm().kind, ExprKind::Read { consume: true, .. }) {
                 elem_ty = elem_ty.remove_quals(&crate::types::proj_names());
             }
         }
@@ -3789,7 +3825,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.fate.loop_spans.insert(loop_id.0, span);
         // [fate-poison] A loop that walks by value owns what it walks: its
         // pass is a view of nothing.
-        let by_value = driver.is_none() && matches!(subject.kind, ExprKind::Read { consume: true, .. });
+        let by_value = driver.is_none() && matches!(subject.through_arm().kind, ExprKind::Read { consume: true, .. });
         let pass_links = if by_value { Vec::new() } else { self.ctx.pass_links(self.key(iterable.span())) };
         if !pass_links.is_empty() {
             self.fate.pass_links.insert(loop_id.0, pass_links);
@@ -3822,7 +3858,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 };
                 // [iter-drive-in-place] A named pass is driven where it
                 // lives: the place itself, with no local of the loop's.
-                let in_place = match &minted.kind {
+                let in_place = match &minted.through_arm().kind {
                     ExprKind::Read { place, .. } if place.steps.is_empty() && !step_call => Some(place.root.clone()),
                     _ => None,
                 };

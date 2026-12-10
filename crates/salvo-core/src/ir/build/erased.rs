@@ -367,11 +367,15 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
 /// [ir-coerce] The conversion the checker recorded at an expression,
 /// applied as IR nodes around it, step by step.
 ///
-/// [union-arm-reading] An arm reading (`UnwrapArm`, `WrapArm`) builds no node: while a one-arm
-/// value is its payload at run time it converts nothing, and the builder's own decisions read the
-/// value under it. The dump shows them (`ir::show_arm_readings`).
+/// [union-arm-reading] An arm reading builds its node (`UnwrapArm`, `WrapArm`); while a one-arm
+/// value is its payload at run time the node converts nothing, and every decision about a read
+/// looks through it (`Expr::through_arm`). The unwrap sits on the value it reads, under the
+/// conversions around it (a dropped `Mut` reads the payload's), so a reader of those finds them
+/// where they were.
 pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {
-    c.steps.iter().filter(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. })).fold(value, |value, step| apply_step(step, value, span))
+    let unwrap = |s: &&ConvertStep| matches!(s, ConvertStep::UnwrapArm { .. });
+    let value = c.steps.iter().filter(unwrap).fold(value, |value, step| apply_step(step, value, span));
+    c.steps.iter().filter(|s| !unwrap(s)).fold(value, |value, step| apply_step(step, value, span))
 }
 
 fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
@@ -391,8 +395,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         }
         ConvertStep::NoneUnit => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
         // [union-arm-reading] An arm read as its payload, and a payload entering an arm's slot.
-        ConvertStep::UnwrapArm { from } => Expr { ty: erase(from.union_view().untag()), span, kind: ExprKind::UnwrapArm { value: Box::new(value) } },
-        ConvertStep::WrapArm { to } => Expr { ty: erase(to), span, kind: ExprKind::WrapArm { value: Box::new(value) } },
+        // While a one-arm subset is its payload at run time, the node keeps the type of the value it reads.
+        ConvertStep::UnwrapArm { .. } => Expr { ty: value.ty.clone(), span, kind: ExprKind::UnwrapArm { value: Box::new(value) } },
+        ConvertStep::WrapArm { .. } => Expr { ty: value.ty.clone(), span, kind: ExprKind::WrapArm { value: Box::new(value) } },
         // [proj-opt-slot] [ir-coerce] The pairing is the checker's, over its
         // own types (where a tag the erased ones drop still tells two arms
         // apart); the erased arms are what each side is read as.

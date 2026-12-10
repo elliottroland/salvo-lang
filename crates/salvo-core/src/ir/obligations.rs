@@ -223,7 +223,7 @@ impl Annotator<'_, '_> {
     }
 
     fn recurse_expr(&self, e: &mut Expr) {
-        match &mut e.kind {
+        match &mut e.through_arm_mut().kind {
             ExprKind::Branch { arms, otherwise, .. } => {
                 for (cond, body) in arms.iter_mut() {
                     self.recurse_expr(cond);
@@ -263,7 +263,7 @@ impl Annotator<'_, '_> {
     /// owes nothing. A consuming read (`!read`, a move out) owns; a call or
     /// construction produces an owned value.
     fn value_is_borrow(&self, value: &Expr) -> bool {
-        match &value.kind {
+        match &value.through_arm().kind {
             ExprKind::Read { place, consume: false, .. } => value.ty.is_proj() || self.borrowed.contains(&place.root.0),
             _ => false,
         }

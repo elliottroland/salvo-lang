@@ -230,7 +230,7 @@ fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnos
                         if o.kind == ObligationKind::Gain && o.refs.iter().any(|r| r.place.root == *local && r.place.steps.is_empty()));
                     if moves_out && matches!(iterable.ty.strip_quals(), Ty::Array(_)) {
                         out.push(IrDiagnostic::flow_rule(iterable.span, messages::ir_linear_check_array_for(&iterable.ty)));
-                        if let ExprKind::Read { place, .. } = &iterable.kind {
+                        if let ExprKind::Read { place, .. } = &iterable.through_arm().kind {
                             owed.remove(&place_key(place));
                         }
                     }
@@ -387,14 +387,14 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             // the set on entry. A narrowed binding an arm drops is still caught.
             let before = owed.clone();
             let mut base = owed.clone();
-            if let ExprKind::Read { place, .. } = &subject.kind {
+            if let ExprKind::Read { place, .. } = &subject.through_arm().kind {
                 base.remove(&place_key(place));
             }
             // An arm that never narrows the subject (its body does not read
             // it) still holds the subject's arms its test admits: the subject
             // stays owed there, less the arms the test rules out — an `else`
             // rules out what the arms before it took.
-            let subject_key = match &subject.kind {
+            let subject_key = match &subject.through_arm().kind {
                 ExprKind::Read { place, .. } => Some(place_key(place)),
                 _ => None,
             };
@@ -772,7 +772,7 @@ fn negative_arm_test(cond: &Expr) -> Option<(Key, Vec<usize>)> {
 /// subject's place key and the runtime arms it tests.
 fn positive_arm_test(cond: &Expr) -> Option<(Key, Vec<usize>)> {
     let ExprKind::Test { subject, test, .. } = &cond.kind else { return None };
-    let ExprKind::Read { place, .. } = &subject.kind else { return None };
+    let ExprKind::Read { place, .. } = &subject.through_arm().kind else { return None };
     Some((place_key(place), tested_arms(test)?))
 }
 

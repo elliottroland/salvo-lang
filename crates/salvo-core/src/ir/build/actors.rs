@@ -544,7 +544,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
                     let (to, mut m) = (it.next().unwrap(), it.next().unwrap());
                     // `send` moves its message: in the generic body its
                     // type owed nothing yet, so the read was not a move.
-                    if let ExprKind::Read { consume, .. } = &mut m.kind {
+                    if let ExprKind::Read { consume, .. } = &mut m.through_arm_mut().kind {
                         *consume = true;
                     }
                     let mut fresh = |base: &str| {

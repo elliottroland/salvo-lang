@@ -64,7 +64,7 @@ pub(crate) fn plain_kept_params(decls: &HashMap<DeclId, &Decl>) -> HashSet<(Decl
             let bundled_field = |l: &str| fields.get(l).and_then(|root| types.get(root.as_str())).is_some_and(|t| matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty()));
             let mut hits: Vec<usize> = Vec::new();
             super::body::walk_block(body, &mut |_| {}, &mut |e| {
-                let ExprKind::Call { target, args, .. } = &e.kind else { return };
+                let ExprKind::Call { target, args, .. } = &e.through_arm().kind else { return };
                 for (j, a) in args.iter().enumerate() {
                     let Some(&i) = bare(super::body::peel_wrappers(a)).and_then(|r| kept.get(r.0.as_str())) else { continue };
                     let held = match target {
@@ -631,8 +631,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// value of the type it lends (`show(pick(k, l, c))`): the lent form as
     /// it is, which is what a kept parameter of that type takes.
     pub(crate) fn lent_call_arg(&mut self, a: &Expr, slot: &Ty, indent: usize) -> Option<String> {
+        let a = a.through_arm();
         let mut inner = a;
-        while let ExprKind::DropMut { value } = &inner.kind {
+        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
             inner = value;
         }
         let inst = self.lent_call_inst(inner)?;
@@ -657,6 +658,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// ([`Self::lent_result`]) binds `T` to (a projection a slot bound
     /// included): the call answers `Ref<'_, that>`.
     pub(crate) fn lent_call_inst(&self, e: &Expr) -> Option<Ty> {
+        let e = e.through_arm();
         self.lent_call_inst_in(e, &self.f.own_slots)
     }
 
@@ -664,6 +666,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// call the IR gives no type arguments (a fn value's forwarding call)
     /// binds them from its arguments, as `call_inner` does.
     fn lent_call_inst_in(&self, e: &Expr, own_slots: &[String]) -> Option<Ty> {
+        let e = e.through_arm();
         let ExprKind::Call { target: FnRef::Decl(id), type_args, root_bindings, args, .. } = &e.kind else { return None };
         let f = self.s.fn_decl(id)?;
         let (v, _) = self.lent_result(f)?;
@@ -719,10 +722,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             for (i, s) in b.stmts.iter().enumerate() {
                 let Stmt::Let { local, value, .. } = s else { continue };
                 let mut call = value;
-                while let ExprKind::DropMut { value } = &call.kind {
+                while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &call.kind {
                     call = value;
                 }
-                let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &call.kind else { continue };
+                let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &call.through_arm().kind else { continue };
                 let Some(f) = self.s.fn_decl(id) else { continue };
                 let Some((_, sources)) = self.lent_result(f) else { continue };
                 let roots: Vec<String> = sources
@@ -835,7 +838,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // Peeled as `lent_rebound_value` peels it.
         let var_of = |me: &Self, e: &Expr, lent: &HashMap<String, String>| -> Option<String> {
             let mut e = e;
-            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &e.kind {
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &e.kind {
                 e = value;
             }
             match &e.kind {
@@ -872,8 +875,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// lifetime, or a call answering one (whose lifetime is inferred).
     /// Answers the code and the lent form the local holds.
     pub(crate) fn lent_rebound_value(&mut self, value: &Expr, indent: usize) -> Option<(String, Ty)> {
+        let value = value.through_arm();
         let mut inner = value;
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &inner.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
             inner = value;
         }
         if let Some(lt) = self.lent_storage(inner).filter(|t| !is_mut(t)) {
@@ -903,8 +907,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// local the emitter stores lent (a kept type-variable parameter, a
     /// binding of one, a closure parameter arriving lent).
     pub(crate) fn lent_storage(&self, e: &Expr) -> Option<Ty> {
+        let e = e.through_arm();
         let mut inner = e;
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &inner.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
             inner = value;
         }
         let r = bare(inner)?;
@@ -927,6 +932,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// parameter of that type takes (`&A`, `&str`, the scalar, a union of
     /// borrows), another variable of the caller takes its lent form.
     pub(crate) fn lent_arg(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
+        let a = a.through_arm();
         let decl = Self::unlent(&p.ty);
         let mutable = is_mut(&decl);
         let inst = super::decls::subst_ty(&decl, &self.f.call_subst);
@@ -946,6 +952,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn lent_arg_at(&mut self, a: &Expr, p: &Param, inst: &Ty, mode: PassMode, fn_pos: FnPos, indent: usize) -> String {
+        let a = a.through_arm();
         let inst = inst.clone();
         // A variable bound to a read-only borrow (`T = Str in _`): its lent
         // form is the borrow itself, `&str` for a string (a literal is one).
@@ -988,11 +995,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// reborrowed, since `Mut<'a, T>` is not `Copy`), lent from the value or
     /// the borrow it is otherwise.
     pub(crate) fn lend_to_var(&mut self, a: &Expr, t: &Ty, indent: usize) -> String {
+        let a = a.through_arm();
         let mutable = is_mut(t);
         let var = self.ty(t.strip_quals());
         if self.lent_storage(a).is_some() {
             let mut inner = a;
-            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &inner.kind {
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
                 inner = value;
             }
             let x = self.raw(inner, indent);
@@ -1089,6 +1097,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `Option<Union2<&A, &B>>`): lent as the flat union first, then each
     /// lent arm moved into its group. `None` where `slot` is not nested.
     pub(crate) fn lend_nested(&mut self, a: &Expr, slot: &Ty, indent: usize) -> Option<String> {
+        let a = a.through_arm();
         let Ty::Union(arms) = slot else { return None };
         let opt = slot.has_none_arm();
         let arms: Vec<&Ty> = arms.iter().filter(|x| !x.is_none_ty()).collect();

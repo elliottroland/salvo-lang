@@ -355,7 +355,7 @@ impl<'p> Shared<'p> {
                             },
                             &mut |e| {
                                 collect_handles(&e.ty, &mut from_exprs);
-                                if let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind {
+                                if let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.through_arm().kind {
                                     loc_calls.push((id.clone(), args.iter().map(|a| a.ty.clone()).collect(), e.ty.clone()));
                                 }
                             },
@@ -871,8 +871,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The handle a container argument is: a place (through a handle local
     /// or not), or a nested locator, its path bound in `pre`.
     pub fn anchor_handle(&mut self, a: &salvo_core::ir::Expr, indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
+        let a = a.through_arm();
         use salvo_core::ir::{ExprKind, Place, Step};
-        match &a.kind {
+        match &a.through_arm().kind {
             ExprKind::DropMut { value } => self.anchor_handle(value, indent, pre),
             ExprKind::Read { place, .. } => {
                 let mut extra: Vec<SStep> = Vec::new();
@@ -909,11 +910,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if arms.len() == 1
                     && matches!(arms[0].0.kind, ExprKind::Bool(true))
                     && matches!(arms[0].1.stmts.as_slice(), [salvo_core::ir::Stmt::Let { .. }])
-                    && matches!(arms[0].1.value.as_deref().map(|v| &v.kind), Some(ExprKind::Read { place, .. }) if matches!(&arms[0].1.stmts[0], salvo_core::ir::Stmt::Let { local, .. } if *local == place.root)) =>
+                    && matches!(arms[0].1.value.as_deref().map(|v| &v.through_arm().kind), Some(ExprKind::Read { place, .. }) if matches!(&arms[0].1.stmts[0], salvo_core::ir::Stmt::Let { local, .. } if *local == place.root)) =>
             {
                 let b = &arms[0].1;
                 let salvo_core::ir::Stmt::Let { value, .. } = &b.stmts[0] else { return None };
-                let Some(ExprKind::Read { place, .. }) = b.value.as_deref().map(|v| &v.kind) else { return None };
+                let Some(ExprKind::Read { place, .. }) = b.value.as_deref().map(|v| &v.through_arm().kind) else { return None };
                 let h = self.anchor_handle(value, indent, pre)?;
                 let mut steps = h.steps.clone();
                 for st in &place.steps {
@@ -944,8 +945,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// again, the nested locator's arguments' effects (`get(get(ts, idx())
     /// ?: …)`) would run twice. The binding lives for this one render.
     fn with_bound_anchor<R>(&mut self, a: &salvo_core::ir::Expr, prefix: &Handle, bound: bool, render: impl FnOnce(&mut Self) -> R) -> R {
+        let a = a.through_arm();
         let mut inner = a;
-        while let salvo_core::ir::ExprKind::DropMut { value } = &inner.kind {
+        while let salvo_core::ir::ExprKind::DropMut { value } | salvo_core::ir::ExprKind::UnwrapArm { value } | salvo_core::ir::ExprKind::WrapArm { value } = &inner.kind {
             inner = value;
         }
         let key = inner as *const salvo_core::ir::Expr as usize;
@@ -965,6 +967,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (a path fn), a reader used as a handle (its locator), a lending
     /// member or callback, or `x!` of one.
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
+        let e = e.through_arm();
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
         // [rs-place] Taken here, so no call among the arguments reads it;
         // handed to this call's own `loc_call`, or on to the call a pick or
@@ -1252,11 +1255,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// permission: what a test over two writable ones takes, so both may
     /// be borrowed at once.
     pub fn borrow_shared(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> String {
+        let e = e.through_arm();
         use salvo_core::ir::ExprKind;
         if let ExprKind::DropMut { value } = &e.kind {
             return self.borrow_shared(value, indent);
         }
-        if let ExprKind::Read { place, .. } = &e.kind {
+        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
             if place.steps.is_empty() {
                 if let Some(HandleBinding::Total(h)) = self.handle_of(&place.root.0) {
                     let p = self.render_path(&h.root, &h.steps, false);

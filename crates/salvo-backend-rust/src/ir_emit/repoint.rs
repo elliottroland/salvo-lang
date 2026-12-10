@@ -283,6 +283,7 @@ impl Var<'_> {
 
     /// Any mention of the local in `e` (a write in a block inside it counts).
     fn reads(&self, e: &Expr) -> bool {
+        let e = e.through_arm();
         let found = Cell::new(false);
         walk_expr(e, &mut |x| {
             if self.stmt_names(x) {
@@ -306,7 +307,8 @@ impl Var<'_> {
     }
 
     fn expr_names(&self, e: &Expr) -> bool {
-        match &e.kind {
+        let e = e.through_arm();
+        match &e.through_arm().kind {
             ExprKind::Read { place, .. } => place.root.0 == self.name,
             ExprKind::Call { target: FnRef::Local(l), .. } => l.0 == self.name,
             ExprKind::Lambda { captures, .. } => captures.iter().any(|c| c.local.0 == self.name),

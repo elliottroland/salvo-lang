@@ -12164,8 +12164,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(c) = saved {
             self.out.converts.insert(key, c);
         }
-        // [union-arm-reading] An arm reading alone makes no adapter: it converts nothing yet.
-        found.filter(|c| !failed && c.steps.iter().any(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. }))).map(|c| (own, c))
+        // [union-arm-reading] An arm reading alone makes an adapter too: the fn's answer is read
+        // as its payload (identity while a one-arm subset is its payload at run time).
+        found.filter(|c| !failed && !c.steps.is_empty()).map(|c| (own, c))
     }
 
     /// [fn-value-select] Which of `pool` (the visible overloads of `name`,

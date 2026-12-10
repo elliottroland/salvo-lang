@@ -47,18 +47,6 @@ pub fn decl_exprs_mut(d: &mut Decl, f: &mut impl FnMut(&mut Expr)) {
     }
 }
 
-/// [union-arm-reading] Removes the arm readings (`UnwrapArm`, `WrapArm`) from a declaration:
-/// while a one-arm subset is its payload at run time they convert nothing, and the passes after
-/// the builder and the backends read the value under them as they did before the nodes existed.
-pub fn strip_arm_nodes(d: &mut Decl) {
-    decl_exprs_mut(d, &mut |e| {
-        while let ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &mut e.kind {
-            let inner = std::mem::replace(value.as_mut(), Expr { ty: Ty::Unknown, span: e.span, kind: ExprKind::Unit });
-            *e = inner;
-        }
-    });
-}
-
 /// Every expression of a fn's body, nested ones included.
 pub fn fn_exprs_mut(fd: &mut FnDecl, f: &mut impl FnMut(&mut Expr)) {
     fn_decl(fd, f);

@@ -119,7 +119,7 @@ pub fn match_safe_nav(e: &Expr) -> Option<SafeNav<'_>> {
 
 /// The local a bare `Read` of a whole place names, if `e` is exactly that.
 fn bare_local(e: &Expr) -> Option<&Local> {
-    match &e.kind {
+    match &e.through_arm().kind {
         ExprKind::Read { place, .. } if place.steps.is_empty() => Some(&place.root),
         _ => None,
     }

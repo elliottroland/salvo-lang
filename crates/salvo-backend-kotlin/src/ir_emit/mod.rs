@@ -338,6 +338,7 @@ struct ModuleEmitter<'a, 'p> {
 
 /// An `if`/`when` producing a value: its arms' values join into its type.
 fn is_value_join(e: &Expr) -> bool {
+    let e = e.through_arm();
     match &e.kind {
         ExprKind::Branch { .. } | ExprKind::Switch { .. } => true,
         ExprKind::Present { value } => is_value_join(value),
@@ -715,6 +716,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-class] The sealed union a value-producing `if`/`when`/block
     /// `e` must answer: its own type, or the `let`'s it is bound to.
     fn value_target(&mut self, e: &Expr) -> Option<Ty> {
+        let e = e.through_arm();
         let expect = self.expect.take();
         if self.sealed(&e.ty).is_some() {
             return Some(e.ty.clone());
@@ -725,7 +727,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-class] The type `e`'s Kotlin value has: a local read whole is
     /// what the local was declared as, whatever the read's IR type says.
     fn src_ty(&self, e: &Expr) -> Ty {
-        if let ExprKind::Read { place, .. } = &e.kind {
+        let e = e.through_arm();
+        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
             if place.steps.is_empty() {
                 if let Some(t) = self.local_tys.get(&place.root).map(sealed::flat_optional) {
                     if t.value_arms().len() == e.ty.value_arms().len() && t.has_none_arm() == e.ty.has_none_arm() {
@@ -1477,7 +1480,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Stmt::Let { local, ty, value, .. } => {
                 if let ExprKind::Handle { instance } = &value.kind {
-                    if let ExprKind::Read { place, .. } = &instance.kind {
+                    if let ExprKind::Read { place, .. } = &instance.through_arm().kind {
                         if place.steps.is_empty() && !self.handle_locks.contains_key(&place.root) {
                             let lock = format!("__lock_{}_", kt_local(&place.root));
                             self.out.push_str(&format!("{pad}val {lock} = java.util.concurrent.locks.ReentrantLock()\n"));
@@ -1705,6 +1708,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn expr(&mut self, e: &Expr, indent: usize) -> String {
+        // [union-arm-reading] An arm reading is its value here (a one-arm value is its payload).
+        let e = e.through_arm();
         let code = self.expr_kind(e, indent);
         // [kt-option-box] A generic call answering a nested optional: Kotlin types it as the
         // callee's `T?` at the inferred `T` and would cast a box to that `T`; seen as `Any?`
@@ -1738,6 +1743,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn expr_kind(&mut self, e: &Expr, indent: usize) -> String {
+        let e = e.through_arm();
         let pad = "    ".repeat(indent);
         match &e.kind {
             ExprKind::Int(v) => v.to_string(),
@@ -2101,7 +2107,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let inst = self.expr(instance, indent);
                 let face = self.ty(&e.ty);
                 let mon = self.monitor_for(&face);
-                let root = match &instance.kind {
+                let root = match &instance.through_arm().kind {
                     ExprKind::Read { place, .. } if place.steps.is_empty() => Some(place.root.clone()),
                     _ => None,
                 };
@@ -2177,6 +2183,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// thrown message in the `Err` arm; a union message is told apart by
     /// the signal's tag.
     fn try_expr(&mut self, e: &Expr, body: &Block, indent: usize) -> String {
+        let e = e.through_arm();
         self.s.needs_throw = true;
         let pad = "    ".repeat(indent);
         let inner = "    ".repeat(indent + 1);
@@ -2337,6 +2344,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let e = e.through_arm();
         // [kt-host-abi] [kt-option-box] A program's generic host fn answers its `T?` raw, which is
         // right at every `T` but one that may itself be `None`: such a call is refused.
         if let FnRef::Decl(id) = target {
@@ -2380,6 +2388,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let e = e.through_arm();
         match target {
             FnRef::Local(l) => {
                 let a = self.exprs(args, indent);
@@ -2549,9 +2558,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// wrong one must stop here on both backends, not write one object
     /// twice). The arguments are evaluated in order first.
     fn apart_call(&mut self, e: &Expr, id: &DeclId, args: &[Expr], name: &str, a: Vec<String>) -> String {
+        let e = e.through_arm();
         let projected = |x: &Expr| -> bool {
             let mut x = x;
-            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &x.kind {
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &x.kind {
                 x = value;
             }
             !salvo_core::types::is_copy_scalar(&x.ty) && (x.ty.is_proj() || salvo_core::ir::build::refs::has_ref(&x.ty))
@@ -2584,6 +2594,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let e = e.through_arm();
         let name = f.name.name.as_str();
         let recv = f.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
         // [op-pow] Two `pow` overloads share a `Double` base: the key is
@@ -2813,6 +2824,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The argument of a `to_str` call on a scalar (whose Kotlin text is
     /// `toString()`'s), for an interpolation part.
     fn scalar_to_str_arg<'e>(&self, e: &'e Expr) -> Option<&'e Expr> {
+        let e = e.through_arm();
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
         let file_idx = self.s.decl_index.loc(*id).map(|l| l.file)?;
@@ -3263,6 +3275,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn branch(&mut self, e: &Expr, arms: &[(Expr, Block)], otherwise: Option<&Block>, indent: usize) -> String {
+        let e = e.through_arm();
         let pad = "    ".repeat(indent);
         let target = self.value_target(e);
         let value = !e.ty.is_none_ty() && arms.iter().any(|(_, b)| b.value.is_some());
@@ -3333,6 +3346,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// branch. The `None`/absent arm needs nothing: a Kotlin `?.` is already
     /// the whole short-circuit.
     fn safe_nav_chain(&mut self, e: &Expr, indent: usize) -> Option<String> {
+        let e = e.through_arm();
         let nav = salvo_core::ir::safe_nav::match_safe_nav(e)?;
         // [kt-option-box] A receiver or a result that may hold a box is no native chain.
         if boxes(&nav.receiver.ty) || boxes(&e.ty) {
@@ -3349,6 +3363,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn switch(&mut self, e: &Expr, subject: &Expr, arms: &[salvo_core::ir::SwitchArm], indent: usize) -> String {
+        let e = e.through_arm();
+        let subject = subject.through_arm();
         let pad = "    ".repeat(indent);
         let target = self.value_target(e);
         let value = !e.ty.is_none_ty() && arms.iter().any(|a| a.body.value.is_some());
@@ -3558,7 +3574,8 @@ fn signal_tag(t: &Ty) -> String {
 /// `nav` (`Read(nav.field)`), the field name and its type. `None` for a call
 /// link or any read that is not exactly `nav.field`.
 fn field_link<'a>(value: &'a Expr, nav: &Local) -> Option<(&'a str, &'a Ty)> {
-    match &value.kind {
+    let value = value.through_arm();
+    match &value.through_arm().kind {
         ExprKind::Read { place, .. } if place.root == *nav && place.steps.len() == 1 => {
             match &place.steps[0] {
                 Step::Field(f) => Some((f.as_str(), &value.ty)),
@@ -3571,6 +3588,7 @@ fn field_link<'a>(value: &'a Expr, nav: &Local) -> Option<(&'a str, &'a Ty)> {
 
 /// The node id of a `Switch`/`Branch` expression.
 fn e_id(e: &Expr) -> u32 {
+    let e = e.through_arm();
     match &e.kind {
         ExprKind::Switch { id, .. } | ExprKind::Branch { id, .. } | ExprKind::Test { id, .. } => id.0,
         _ => 0,
@@ -3598,6 +3616,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
         }
     }
     fn expr(e: &Expr, out: &mut HashSet<Local>) {
+        let e = e.through_arm();
         match &e.kind {
             ExprKind::Branch { arms, otherwise, .. } => {
                 for (c, b) in arms {
