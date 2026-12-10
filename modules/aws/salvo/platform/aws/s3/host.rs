@@ -9,7 +9,6 @@
 use crate::aws::*;
 use crate::aws_s3::*;
 use crate::aws_s3_host::*;
-use crate::unions::*;
 use crate::std_core_checked::Checked;
 use aws_sdk_s3::error::ProvideErrorMetadata;
 

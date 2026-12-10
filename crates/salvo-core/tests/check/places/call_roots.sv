@@ -194,7 +194,7 @@ fn main(league: Mut List<Mut Team>, squad: List<Player>) -> None {
     type?(_p)
     let it = iter(squad)
     let _a = next(it)
-    //~ type[Emitted (Player in squad) | Finished]
+    //~ type[(Player in squad)?]
     type?(_a)
     // A struct's roots are checked exactly.
     //~ error[type-assert:mismatch]
@@ -467,9 +467,9 @@ fn walk(b: Box, x: Bool) -> Int {
     let other = iter(if x { b.all } else { b.items ?: b.all })
     let third = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
     let n = 0
-    while next(it) is Emitted m { n = n + m }
-    while next(other) is Emitted m { n = n + m }
-    while next(third) is Emitted m { n = n + m }
+    while next(it) is Some m { n = n + m }
+    while next(other) is Some m { n = n + m }
+    while next(third) is Some m { n = n + m }
     return n
 }
 

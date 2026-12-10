@@ -222,7 +222,11 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         if !host {
             mark_generic_held(rt, false, &elem_roots);
         }
-        let fill = lower_result(rt, generics, host, diags);
+        // [iter-hands-out] A result in the roots of a view it advances (`next(p: Mut
+        // ListIter<T>(?l)) -> (T in ?l)?`) is the element a walk hands out, a place
+        // by what the walk is called with, not a locator's position.
+        let walk_step = hands_out_view_roots(rt, &f.params);
+        let fill = if walk_step { None } else { lower_result(rt, generics, host, diags) };
         if f.derived_return.is_none() {
             f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
         }
@@ -244,6 +248,32 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         let mut v = Locals { generics, elem_roots: &elem_roots };
         visit_mut::walk_block(&mut v, body);
     }
+}
+
+/// [iter-hands-out] Whether a result's projected arm lies only in a view a parameter
+/// declared `Mut` advances: in root slots its type writes (`p: Mut ListIter<T>(?l)`
+/// answering `(T in ?l)?`), or in the view parameter itself (`(T in p)?`). Such a result
+/// is the element a walk hands out (`check::hands_out_places` reads the same shape). Only an
+/// optional result is a step; a bare `-> T in ?l` stays a locator.
+fn hands_out_view_roots(rt: &mut Type, params: &[crate::ast::Param]) -> bool {
+    if !matches!(rt, Type::Nullable { .. } | Type::Union { .. }) {
+        return false;
+    }
+    let Some(arm) = position_arm(rt) else { return false };
+    let Some((quals, _)) = top_quals(arm) else { return false };
+    let Some(q) = quals.iter().find(|q| q.name.name == "proj") else { return false };
+    !q.from.is_empty()
+        && params.iter().any(|p| {
+            let mutable = matches!(&p.ty, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "Mut"));
+            let view = match &p.ty {
+                Type::Named { base, .. } => base.value_args.iter().any(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)),
+                _ => false,
+            };
+            let in_view = |r: &crate::ast::Ident| {
+                if crate::roots::is_slot(r) { crate::roots::names_slot(&p.ty, &r.name) } else { crate::roots::root_head(&r.name) == p.name.name }
+            };
+            mutable && view && q.from.iter().all(in_view)
+        })
 }
 
 /// A parameter's own projection: anchored (`… in c` naming another

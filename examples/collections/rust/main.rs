@@ -1,6 +1,4 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
 #[path = "strings.rs"]
@@ -23,8 +21,6 @@ pub mod std_core_compare;
 pub mod std_core_console;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/map.rs"]
@@ -50,7 +46,6 @@ pub mod platform_std_core_sorted;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
-use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_map::Map;
 use crate::std_core_map::MapEntriesIter;
@@ -221,9 +216,9 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. distinct {} of {}", crate::std_core_list::to_str::<i32>(&unique, &mut |__a0_: i32| format!("{}", __a0_)), crate::count_unique(&unique)));
     let mut __pass__8_: crate::std_core_set::SetIter<String> = crate::std_core_set::iter::<String>(&vowels);
     loop {
-        let mut __step__9_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_core_set::next(&mut __pass__8_);
-        if matches!(__step__9_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__10_ = match __step__9_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__9_: Option<String> = crate::std_core_set::next(&mut __pass__8_);
+        if __step__9_.is_some() {
+            let mut __emitted__10_ = __step__9_.unwrap();
             let mut v: String = __emitted__10_;
             __handle__2_.print(&v);
         } else {
@@ -233,9 +228,9 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &String::from(""));
     let mut __pass__11_: crate::std_core_map::MapEntriesIter<'_, String, i32> = crate::std_core_map::iter(&ages);
     loop {
-        let mut __step__12_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, i32>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__11_);
-        if matches!(__step__12_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__13_ = match __step__12_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__12_: Option<crate::std_core_map::MapEntry<'_, String, i32>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__11_);
+        if __step__12_.is_some() {
+            let mut __emitted__13_ = __step__12_.unwrap();
             let mut __elem__14_: crate::std_core_map::MapEntry<'_, String, i32> = __emitted__13_;
             let mut name: &str = __elem__14_.key;
             let mut age: i32 = *__elem__14_.value;

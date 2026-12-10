@@ -541,8 +541,8 @@ and binds tighter than a union's `|`:
   `Player in (starting | bench)`, and `View Str in strings | Owned Str` is
   the union of `View (Str in strings)` and `Owned Str`;
 - an optional projection is bracketed, `(T in list)?`, and so is one that
-  is a qualified value's arm, `Emitted (T in e) | Finished`; a `?` right
-  after a root is an error, since it would read as applying to the root;
+  is a qualified value's arm, `Good (T in e) | Bad Str`; a `?` right after
+  a root is an error, since it would read as applying to the root;
 - a projection of a projection reads innermost first, its links joined by
   `&`: `Player in squad & list` is a player in `squad`, held in `list`
   ([Chains](#chains-a-projection-of-a-projection));
@@ -1515,7 +1515,7 @@ number is the value itself on both backends.
 
 `T in r` may appear wherever a type does: the whole result
 (`-> Player in xs`), a nullable (`-> (T in list)?`), a union arm
-(`-> Emitted (T in ?l) | Finished`), a tuple element, a type argument
+(`-> Good (T in ?l) | Bad Str`), a tuple element, a type argument
 and a struct field. Diagnostics and hover show a projection's type with
 its roots (`Mut Player in squad`, `Mut List<Str in names>`).
 
@@ -2319,10 +2319,10 @@ An iterator struct that walks data views its source and declares
 source, not into the iterator:
 
 ```salvo
-fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
-    let elem = get(p.items, p.at) ?: return finished()   // T in l
+fn next<T>(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut {
+    let elem = get(p.items, p.at) ?: return None   // T in l
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 ```
 
@@ -2899,7 +2899,7 @@ roots:
 
 ```salvo
 fns Next<It, T, [E]> {
-    fn next(it: Mut It) [E] -> Emitted T | Finished
+    fn next(it: Mut It) [E] -> T?
 }
 ```
 
@@ -2944,7 +2944,7 @@ root:
 ```salvo
 struct Filtering<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     keep: (x: T in e) [E] -> Bool
 }
 fn filtering<It canbe linear, T, [E]>(it: It(?i), keep: (x: T in ?e) [E] -> Bool, ?Next<It, T in ?e, [E]>)
@@ -3178,7 +3178,7 @@ comparison is of the values, not of the wrappers.
 
 **Rust** has borrows, and a read-only projection with one root is a
 borrow: a `Str in xs` is a `&str` (an optional or union one
-`Option<&T>`, `Union2<&T, Finished>`), a `List<Str in xs>` is a
+`Option<&T>`, a union's arm `&T`), a `List<Str in xs>` is a
 `Vec<&str>`, a read-only parameter is `&T`, and a read-only view struct
 outside generic code carries a lifetime (`Enumerated<'s, T>`) that a lent
 parameter ties where elision cannot. An iterator is the exception, below.
@@ -3229,7 +3229,7 @@ positions in the root they are handed:
 
 ```rust
 pub fn each_mut<It, T, E, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_),
-    next: &mut dyn FnMut(&E, &mut It, &__R0_) -> Union2<T, Finished>, __r0_: &mut __R0_)
+    next: &mut dyn FnMut(&E, &mut It, &__R0_) -> Option<T>, __r0_: &mut __R0_)
 
 // each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }), abridged: the walk is held apart from squad,
 // and each step is made over the root it is handed, answering a position

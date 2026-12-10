@@ -108,21 +108,21 @@ struct Box { items: List<Int>?, all: List<Int> }
 
 fn walk(b: Box) [Console] -> None {
     let it = iter(b.items ?: b.all)
-    while next(it) is Emitted m {
+    while next(it) is Some m {
         println("pick ${m}")
     }
 }
 
 fn walk_if(b: Box, first: Bool) [Console] -> None {
     let it = iter(if first { b.all } else { b.items ?: b.all })
-    while next(it) is Emitted m {
+    while next(it) is Some m {
         println("if ${m}")
     }
 }
 
 fn walk_when(b: Box) [Console] -> None {
     let it = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
-    while next(it) is Emitted m {
+    while next(it) is Some m {
         println("when ${m}")
     }
 }

@@ -1049,7 +1049,7 @@ mod tests {
         let finished = Ty::named("Finished");
         let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it)], ret: Box::new(Ty::Union(vec![e, finished.clone()])), contract: None, effects: Vec::new() };
         let param = |n: &str, ty: Ty| Param { local: salvo_core::ir::nodes::Local(n.into()), ty, mode: PassMode::Lent, variadic: false, check: None, span: salvo_syntax::Span::default() };
-        let is_step = |t: &Ty| matches!(t, Ty::Fn { ret, .. } if matches!(ret.as_ref(), Ty::Union(a) if a.iter().any(|x| matches!(x, Ty::Named { name, .. } if name == "Finished"))));
+        let is_step = |t: &Ty| super::super::bundle::is_step(t);
         // `two<I, J, T, U>(a: I(?i), b: J(?j), ?Next<I, T in ?e>, ?Next<J, U in ?g>)`.
         let ps = vec![
             param("a", rooted("I", "i")),

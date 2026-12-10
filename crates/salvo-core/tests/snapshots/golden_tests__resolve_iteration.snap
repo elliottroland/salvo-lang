@@ -8,7 +8,7 @@ expression: text
 // There is no iterator type and no iteration protocol built into the
 // compiler. An **iterator struct** is an ordinary struct that declares
 // `: Next<self, T>` and has a `next`; `for` is sugar for calling that `next`
-// until it answers `Finished`. Everything below is that one rule, seen from
+// until it answers `None`. Everything below is that one rule, seen from
 // seven angles.
 
 // ===== 1. a container, driven natively =====
@@ -56,25 +56,25 @@ fn countdown(from: Int) -> Mut Countdown@main {
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown@main) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Countdown@main) -> Int? => p: Mut {
     if p#{54:9}.at <= 0 {
-        return finished()
+        return None
     }
     let now = copy(p#{54:9}.at)
     p#{54:9}.at = p#{54:9}.at - 1
-    return emitted(now#{58:9})
+    return now#{58:9}
 }
 
 // A second step over the same struct, under another name. Only `next` is the
 // canonical one `for p in …` drives; this one is driven by naming the call:
 // `for n in skip(p)`.
-fn skip(p: Mut Countdown@main) -> Emitted Int | Finished => p: Mut {
+fn skip(p: Mut Countdown@main) -> Int? => p: Mut {
     if p#{66:9}.at <= 1 {
-        return finished()
+        return None
     }
     let now = copy(p#{66:9}.at)
     p#{66:9}.at = p#{66:9}.at - 2
-    return emitted(now#{70:9})
+    return now#{70:9}
 }
 
 // An iterator is a value, so it can be driven in stages: this loop leaves the
@@ -115,13 +115,13 @@ fn halving(start: Int) [] -> Mut Halving@main {
 }
 
 // The step of `iter fn halving`, generated from its body [iter-fn].
-fn next(__p_: Mut Halving@main) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Halving@main) -> Int? => __p_: Mut {
     if __p_#{113:9}.at <= 0 {
-        return finished()
+        return None
     }
     let now = copy(__p_#{113:9}.at)
     __p_#{113:9}.at = __p_#{113:9}.at / 2
-    return emitted(now#{117:9})
+    return now#{117:9}
 }
 
 // The struct is an ordinary type, so a fn handing one out names it.
@@ -153,13 +153,13 @@ fn iter(bag: Bag@main) [] -> Mut BagIter@main(bag#{146:9}) => bag {
 }
 
 // The step of `iter fn iter`, generated from its body [iter-fn].
-fn next(__p_: Mut BagIter@main(?bag#{???})) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut BagIter@main(?bag#{???})) -> Int? => __p_: Mut {
     let e = get(__p_#{151:9}.bag.items, __p_#{151:9}.at)
     if e#{152:9} is None {
-        return finished()
+        return None
     }
     __p_#{151:9}.at = __p_#{151:9}.at + 1
-    return emitted(copy(e#{152:9}))
+    return copy(e#{152:9})
 }
 
 // The iterator struct of `iter fn fibs`, generated from it [iter-fn].
@@ -182,17 +182,17 @@ fn fibs(count: Int) [] -> Mut Fibs@main {
 }
 
 // The step of `iter fn fibs`, generated from its body [iter-fn].
-fn next(__p_: Mut Fibs@main) [Console] -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Fibs@main) [Console] -> Int? => __p_: Mut {
     if __p_#{180:9}.made >= __p_#{180:9}.count {
         println("3. finished")
-        return finished()
+        return None
     }
     let now = copy(__p_#{180:9}.a)
     let sum = __p_#{180:9}.a + __p_#{180:9}.b
     __p_#{180:9}.a = copy(__p_#{180:9}.b)
     __p_#{180:9}.b = copy(sum#{186:9})
     __p_#{180:9}.made = __p_#{180:9}.made + 1
-    return emitted(now#{185:9})
+    return now#{185:9}
 }
 
 // The iterator struct of `iter fn naturals`, generated from it [iter-fn].
@@ -211,10 +211,10 @@ fn naturals(from: Int) [] -> Mut Naturals@main {
 }
 
 // The step of `iter fn naturals`, generated from its body [iter-fn].
-fn next(__p_: Mut Naturals@main) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Naturals@main) -> Int? => __p_: Mut {
     let now = copy(__p_#{209:9}.at)
     __p_#{209:9}.at = __p_#{209:9}.at + 1
-    return emitted(now#{210:9})
+    return now#{210:9}
 }
 
 // ===== 4. combinators of your own =====

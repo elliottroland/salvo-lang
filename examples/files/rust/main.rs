@@ -1,6 +1,4 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
 #[path = "strings.rs"]
@@ -33,8 +31,6 @@ pub mod std_core_console;
 pub mod std_core_deque;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/map.rs"]
@@ -96,7 +92,6 @@ use crate::std_stream::Chunks;
 use crate::std_core_console::Console;
 use crate::std_fs_host::DefaultFs;
 use crate::std_stream_host::DefaultStreams;
-use crate::std_core_iterator::Finished;
 use crate::std_fs::Fs;
 use crate::std_fs::FsError;
 use crate::std_stream_host::HostRawStreams;
@@ -185,9 +180,9 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
         let mut opened__5_ = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut p: crate::std_stream::Lines = crate::std_stream::lines(opened__5_);
         loop {
-            let mut __step__7_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_stream::next__Lines_(streams_, &mut p);
-            if matches!(__step__7_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__8_ = match __step__7_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut __step__7_: Option<String> = crate::std_stream::next__Lines_(streams_, &mut p);
+            if __step__7_.is_some() {
+                let mut __emitted__8_ = __step__7_.unwrap();
                 let mut line: String = __emitted__8_;
                 crate::std_core_console::println__Str_(console_, &format!("line: {}", line));
             } else {
@@ -412,14 +407,14 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
         let mut p: crate::std_core_result::Result<crate::std_stream::Chunks, crate::std_core_checked::Checked<crate::std_fs::FsError>> = crate::std_core_result::Result::Ok(ch__42_);
         let mut seen: i32 = 0i32;
         loop {
-            let mut __step__44_: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_iterator::Finished> = crate::std_stream::next__Chunks_(streams_, if matches!(p, crate::std_core_result::Result::Ok(_)) {
+            let mut __step__44_: Option<crate::std_core_bytes::Bytes> = crate::std_stream::next__Chunks_(streams_, if matches!(p, crate::std_core_result::Result::Ok(_)) {
                 let mut __arm1 = match &mut p { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
                 &mut *__arm1
             } else {
                 panic!("salvo: unhandled union arm at ");
             });
-            if matches!(__step__44_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__45_ = match __step__44_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            if __step__44_.is_some() {
+                let mut __emitted__45_ = __step__44_.unwrap();
                 let mut chunk: crate::std_core_bytes::Bytes = __emitted__45_;
                 seen = i32::wrapping_add(seen, crate::std_core_bytes::size_platform_(&chunk));
             } else {

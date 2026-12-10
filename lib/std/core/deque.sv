@@ -350,13 +350,13 @@ export struct DequeIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 // Walks a deque back to front, borrowing it.
@@ -384,11 +384,11 @@ export struct DequeReversedIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the front element has been emitted.
-export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at - 1
-    return emitted(elem)
+    return elem
 }

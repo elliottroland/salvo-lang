@@ -198,14 +198,13 @@ fun<T> slice__MutList_(list: salvo.platform.std.core.list.MutList<T>): MutableLi
     return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:781:12")
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: Int? = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
                 if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
@@ -219,14 +218,13 @@ fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     return null
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: Int? = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
                 if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
@@ -240,14 +238,13 @@ fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     return null
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: Int? = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
@@ -261,14 +258,13 @@ fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     return null
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: Int? = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
@@ -419,14 +415,14 @@ data class ListIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListIter_(p: ListIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next__ListIter_(p: ListIter<T>): T? {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 
 fun<T> reversed(list: List<T>): ListReversedIter<T> {
@@ -439,14 +435,14 @@ data class ListReversedIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListReversedIter_(p: ListReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next__ListReversedIter_(p: ListReversedIter<T>): T? {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at - 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 
 data class Enumerated<T>(
@@ -469,15 +465,15 @@ data class ListEnumerateIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> {
+fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Enumerated<T>? {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return salvo.Union2.U2<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem__1_)))
+    return Enumerated<T>(index = index, elem = elem__1_)
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
@@ -531,17 +527,16 @@ fun<T> binarySearch(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? {
     return null
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
     if ((salvo.std.core.list.sizePlatform_(a) != salvo.std.core.list.sizePlatform_(b))) {
         return false
     }
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: Enumerated<T>? = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Enumerated<T> = ((__step__2_ as salvo.Union2.U1<*, *>).value as Enumerated<T>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Enumerated<T> = __step__2_!!
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
@@ -558,14 +553,13 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
     return true
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: Enumerated<T>? = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Enumerated<T> = ((__step__2_ as salvo.Union2.U1<*, *>).value as Enumerated<T>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Enumerated<T> = __step__2_!!
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {

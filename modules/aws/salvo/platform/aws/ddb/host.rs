@@ -9,7 +9,6 @@
 use crate::aws::*;
 use crate::aws_ddb::*;
 use crate::aws_ddb_host::*;
-use crate::unions::*;
 use crate::std_core_checked::Checked;
 use aws_sdk_dynamodb::error::ProvideErrorMetadata;
 

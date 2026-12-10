@@ -37,8 +37,6 @@ pub mod std_core_console;
 pub mod std_core_deque;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/map.rs"]
@@ -98,7 +96,6 @@ use crate::aws_ddb::DeleteItemInput;
 use crate::aws_ddb::DeleteItemOutput;
 use crate::aws_ddb::DeleteTableInput;
 use crate::aws_ddb::DeleteTableOutput;
-use crate::std_core_iterator::Finished;
 use crate::aws_ddb::GetItemInput;
 use crate::aws_ddb::GetItemOutput;
 use crate::aws_ddb::KeySchemaElement;
@@ -176,9 +173,9 @@ pub fn show_item(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribu
     let mut names: Vec<String> = vec![];
     let mut __pass__1_: crate::std_core_map::MapKeyIter<String> = crate::std_core_map::keys::<String, crate::aws_ddb::AttributeValue>(item);
     loop {
-        let mut __step__2_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<String> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut k: String = __emitted__3_;
             crate::std_core_list::add_platform_::<String>(&mut names, (k).to_string());
         } else {
@@ -203,9 +200,9 @@ pub fn rebuild(item: &crate::std_core_map::Map<String, crate::aws_ddb::Attribute
     let mut out: crate::std_core_map::Map<String, crate::aws_ddb::AttributeValue> = crate::std_core_map::Mut_Map_platform_::<String, crate::aws_ddb::AttributeValue>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, String, crate::aws_ddb::AttributeValue> = crate::std_core_map::iter(item);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, crate::aws_ddb::AttributeValue>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, String, crate::aws_ddb::AttributeValue>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::aws_ddb::AttributeValue> = __emitted__3_;
             let mut key: &str = __elem__4_.key;
             let mut value: &crate::aws_ddb::AttributeValue = __elem__4_.value;

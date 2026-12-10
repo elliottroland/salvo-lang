@@ -8,15 +8,15 @@ struct Countdown {
     from: Int
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter2 {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 struct Bag {
@@ -144,16 +144,16 @@ struct Box<T> {
     items: List<T>
 }
 
-iter fn iter<T>(b: Box<T>) -> Emitted (T in b) | Finished {
+iter fn iter<T>(b: Box<T>) -> (T in b) {
     state BoxIter {
         at: Int = 0
     }
     let e = get(b.items, at)
     if e is None {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(e)
+    return e
 }
 
 fn main() [use] {
@@ -207,53 +207,53 @@ struct Countdown {
     from: Int
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 struct Fibs {
     count: Int
 }
 
-iter fn iter(f: Fibs) -> Emitted Int | Finished {
+iter fn iter(f: Fibs) -> Int {
     state FibsIter {
         a: Int = 0,
         b: Int = 1,
         made: Int = 0
     }
     if made >= f.count {
-        return finished()
+        return None
     }
     let now = copy(a)
     let sum = a + b
     a = copy(b)
     b = copy(sum)
     made = made + 1
-    return emitted(now)
+    return now
 }
 
 struct Noisy {
     limit: Int
 }
 
-iter fn iter(n: Noisy) [Console] -> Emitted Int | Finished {
+iter fn iter(n: Noisy) [Console] -> Int {
     state NoisyIter {
         at: Int = 0
     }
     if at >= n.limit {
         println("  done")
-        return finished()
+        return None
     }
     println("  turn ${at}")
     at = at + 1
-    return emitted(copy(at))
+    return copy(at)
 }
 
 struct Row {
@@ -265,15 +265,15 @@ fn describe(r: Row) -> Str => r {
     return "${r.label}!"
 }
 
-iter fn iter(r: Row) -> Emitted Str | Finished {
+iter fn iter(r: Row) -> Str {
     state RowIter {
         left: Int = r.times
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(describe(r))
+    return describe(r)
 }
 
 fn main() [use] {
@@ -290,8 +290,8 @@ fn main() [use] {
     let p = iter(c)
     let first = next(p)
     when first {
-        is Emitted { println("first ${first}") }
-        is Finished { println("empty") }
+        is Some { println("first ${first}") }
+        is None { println("empty") }
     }
     for n in p {
         println("rest ${n}")

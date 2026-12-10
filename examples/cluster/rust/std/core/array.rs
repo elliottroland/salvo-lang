@@ -1,7 +1,4 @@
-use crate::std_core_iterator::Finished;
 use crate::std_core_string::Mut_Str;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 
 
 pub fn iter<T: crate::lent::Own>(array: &[T]) -> crate::std_core_array::ArrayIter<'_, T> {
@@ -15,14 +12,14 @@ pub struct ArrayIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] ArrayIter<'s_, T>);
 
-pub fn next<'a_, T: crate::lent::Own>(p: &mut crate::std_core_array::ArrayIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next<'a_, T: crate::lent::Own>(p: &mut crate::std_core_array::ArrayIter<'a_, T>) -> Option<&'a_ T> {
     let mut elem: Option<&T> = p.items.get((p.at) as i64 as usize);
     if elem.is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
+    return Some(elem__1_);
 }
 
 pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut items: crate::lent::SalvoArray<T>, each: &mut dyn FnMut(&E, T)) {

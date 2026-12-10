@@ -53,16 +53,15 @@ fun<K, V, E> drain(e_: E, map: salvo.platform.std.core.map.Map<K, V>, each: (E, 
 
 fun<K, V> intoValuesPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<V> = salvo.platform.std.core.map.intoValues(map)
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr(map: salvo.platform.std.core.map.Map<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, hash: (K) -> Long, eq: (K, K) -> Boolean): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(map)
     while (true) {
-        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: MapEntry<K, V>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: MapEntry<K, V> = __step__2_!!
                 val __elem__4_: MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -90,10 +89,10 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
     }
     val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(a)
     while (true) {
-        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: MapEntry<K, V>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: MapEntry<K, V> = __step__2_!!
                 val __elem__4_: MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -114,15 +113,14 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
     return true
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> hash(value: salvo.platform.std.core.map.Map<K, V>, hash: (V) -> Long, hash__1: (K) -> Long, eq: (K, K) -> Boolean): Long {
     var h: Long = 0L
     val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(value)
     while (true) {
-        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: MapEntry<K, V>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: MapEntry<K, V> = __step__2_!!
                 val entry: MapEntry<K, V> = __emitted__3_
                 h = (h + salvo.std.core.compare.mixHash(hash__1(entry.key), hash(entry.value)))
             }
@@ -154,14 +152,14 @@ class __Codec_MapKeyIter_<K>(private val __c_K_: salvo.WireCodec<K>) : salvo.Wir
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<K> next__MapKeyIter_(p: MapKeyIter<K>): salvo.Union2<K, salvo.std.core.iterator.Finished> {
+fun<K> next__MapKeyIter_(p: MapKeyIter<K>): K? {
     val key: K? = (salvo.someAt(p.items, p.at) as K?)
     if ((key == null)) {
-        return salvo.Union2.U2<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val key__1_: K = (salvo.unsome((key as Any?)!!) as K)
-    return salvo.Union2.U1<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(key__1_))
+    return (salvo.some(key__1_) as K?)
 }
 
 fun<K, V> slotCountPlatform_(map: salvo.platform.std.core.map.Map<K, V>): Int = salvo.platform.std.core.map.slotCount(map)
@@ -185,7 +183,7 @@ data class MapEntriesIter<K, V>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> {
+fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): MapEntry<K, V>? {
     while (true) {
         if (!((p.at < salvo.std.core.map.slotCountPlatform_(p.map)))) {
             break
@@ -196,10 +194,10 @@ fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): salvo.Union2<MapEntry<
         if (!((key == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
             val key__1_: K = (salvo.unsome((key as Any?)!!) as K)
-            return salvo.Union2.U1<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(MapEntry<K, V>(key = key__1_, value = value)))
+            return MapEntry<K, V>(key = key__1_, value = value)
         }
     }
-    return salvo.Union2.U2<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    return null
 }
 
 fun<K, V> values(map: salvo.platform.std.core.map.Map<K, V>): MapValuesIter<K, V> {
@@ -211,7 +209,8 @@ data class MapValuesIter<K, V>(
     var at: Int,
 )
 
-fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): salvo.Union2<V, salvo.std.core.iterator.Finished> {
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): V? {
     while (true) {
         if (!((p.at < salvo.std.core.map.slotCountPlatform_(p.map)))) {
             break
@@ -220,9 +219,9 @@ fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): salvo.Union2<V, salvo.st
         p.at = (p.at + 1)
         if (!((salvo.std.core.map.keyAtPlatform_(p.map, here) == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
-            return salvo.Union2.U1<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
+            return (salvo.some(value) as V?)
         }
     }
-    return salvo.Union2.U2<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    return null
 }
 

@@ -494,15 +494,15 @@ export platform fn bag_of(a: Int, b: Int) [] -> Bag
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn bag_at(b: Bag, i: Int) [] -> Int => b
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(bag_at(b, at - 1))
+    return bag_at(b, at - 1)
 }
 "#;
     const MAIN_SV: &str = r#"import host

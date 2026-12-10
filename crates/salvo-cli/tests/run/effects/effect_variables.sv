@@ -589,13 +589,13 @@ struct Ticks : Next<self, Int, [Console]> canbe Mut {
     n: Int
 }
 
-fn next(t: Mut Ticks) [Console] -> Emitted Int | Finished => t: Mut {
+fn next(t: Mut Ticks) [Console] -> Int? => t: Mut {
     if t.at >= t.n {
-        return finished()
+        return None
     }
     t.at = t.at + 1
     println("tick ${t.at}")
-    return emitted(t.at)
+    return t.at
 }
 
 fn ticks(n: Int) -> Mut Ticks {

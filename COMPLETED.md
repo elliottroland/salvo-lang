@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Iterators step with `T?` (NAMED_UNIONS_BUILD.md package N16a; [iter-option] [iter-hands-out])
+
+**Built.** A `next` answers an optional: the element, or `None` at the end. The checker's `emitted_arm_ty` reads a bare `Option`'s payload
+(`step_option_payload`, `step_is_option`; a flat `T | None` only when `T` cannot itself be `None`), so a `List<Int?>`'s `next` answers `Int??` and
+only the outer `None` ends a loop; `PassDriver.option`; the IR's step local is `Option<elem>`. `iter fn f(..) -> T` declares the element and
+desugars to `next -> T?`. New diagnostic `iter-step-call:advances-nothing`: a `T?` step call must advance a `Mut` argument or perform an
+effect. `positions.rs` `hands_out_view_roots`: an optional result in the roots of a `Mut` view parameter is the element a walk hands out,
+not a locator's position (a bare `-> T in ?l` stays a locator). The printer brackets a nullable over a claim. Rust: `bundle::is_step` /
+`step_elem` and `rooted.rs` read an optional step (a step is a one-`Mut`-generic-parameter fn answering an optional, or the legacy shape);
+Kotlin: a lambda answering a boxed nested optional is cast to its slot's spelling with `boxAs`. Every std iterator answers `T?`;
+`lib/platform`'s `Union2` and `iterator.sv.*` files are gone; examples regenerated (`examples/iteration` rewritten, std's combinators no
+longer take a legacy `next`); `modules/aws` no longer writes `use crate::unions::*;`.
+
+**Transitional (N16b removes).** A legacy `next` (`Emitted T | Finished`) still satisfies `Next`/`Iter` obligations, converted to `T?` for
+matching only; it does not fill a `?Next` implicit (no adapter).
+
+**Tests.** Check data `named_unions/iterators.sv`; run data `named_unions/iter_option.sv` (a mid-list `None` keeps looping, both backends).
+The Kotlin `Union2.kt` file assertions moved to the case that builds a positional union (`union_coercion_in_array_tuple_lambda`);
+`lent_tests.rs`'s program builds its own `Union2` (std no longer supplies one). Sweep: the codemod on 36 files plus hand edits.
+
+Questions left with the user and four pre-existing defects found are in ROADMAP §0dq.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1041 tests.
+
 ### 2026-12-31 — The platform tree and the host files hold no positional union for a named one (NAMED_UNIONS_BUILD.md package N15b, second commit; [kt-host-abi] [platform-abi])
 
 **Checked, nothing to rewrite:** `lib/platform/**` is current for both backends (`the_checked_in_host_project_is_current`, `platform_tests.rs`, `salvo analyze` in `lib/` all green); no

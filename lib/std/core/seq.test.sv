@@ -10,10 +10,10 @@ struct NaturalsIter : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(p: Mut NaturalsIter) [] -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut NaturalsIter) [] -> Int? => p: Mut {
     let v = p.at.copy()
     p.at = p.at + 1
-    return emitted(v)
+    return v
 }
 
 fn ints(xs: List<Int>) [] -> Str => xs {

@@ -514,6 +514,9 @@ pub struct PassDriver {
     /// `Finished | Emitted T` is as valid as the usual order. Unused when
     /// `origin` is set: a hidden machine reports absence directly.
     pub emitted_arm: usize,
+    /// [iter-option] The step answers `T?`: the loop ends at `None`, and the
+    /// element is the `Some` payload (arm 0 of `Option`).
+    pub option: bool,
     /// Number of non-`None` arms, i.e. the union wrapper size. Unused when
     /// `origin` is set.
     pub arms: usize,
@@ -8199,6 +8202,28 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 });
                                 let f = Ty::Fn { params, ret: Box::new(ret), contract: contract.clone(), effects: effects.clone() };
                                 if candidate.quals().is_empty() { f } else { f.qualify(candidate.quals().to_vec()) }
+                            }
+                            _ => candidate,
+                        };
+                        // [iter-option] The legacy `Emitted T | Finished` answer
+                        // fills a `T?` member until the old protocol goes.
+                        // [iter-option] A `next` answering `(T in ?l)?` over a type
+                        // parameter is a locator: its element is a position, which
+                        // fills the obligation's plain borrow `T in l`.
+                        let candidate = match candidate.strip_quals() {
+                            Ty::Fn { params, ret, contract, effects } if member.name.name == "next" => {
+                                let ret = if step_is_option(ret) {
+                                    Some(demote_positions(ret))
+                                } else {
+                                    emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| Ty::optional(elem))
+                                };
+                                match ret {
+                                    Some(ret) => {
+                                        let f = Ty::Fn { params: params.clone(), ret: Box::new(ret), contract: contract.clone(), effects: effects.clone() };
+                                        if candidate.quals().is_empty() { f } else { f.qualify(candidate.quals().to_vec()) }
+                                    }
+                                    None => candidate,
+                                }
                             }
                             _ => candidate,
                         };
@@ -40108,6 +40133,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let contract = self.effective_contract(Some(key), decl);
                 let fixed: Vec<&ast::Param> =
                     decl.params.iter().filter(|p| !p.implicit).collect();
+                // [iter-step-call] [iter-option] A step answering `T?` advances
+                // something each turn: a `Mut` argument, or the effects it performs.
+                // Otherwise every turn would answer the same (`for x in get(xs, 0)`).
+                let advances = fixed.iter().any(|p| crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut"))
+                    || !self.decl_effects_taken(key, decl).is_empty();
+                if step_is_option(iter_ty) && !advances {
+                    self.error(span, messages::iter_step_call_advances_nothing(&callee_name));
+                }
                 for (i, p) in fixed.iter().enumerate() {
                     let kept = contract
                         .as_ref()
@@ -40126,7 +40159,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.for_drivers.insert(
             self.key(span),
-            PassDriver { emitted_arm, arms, in_place: false, mint: None, step_call: true },
+            PassDriver { emitted_arm, arms, in_place: false, mint: None, step_call: true, option: step_option_payload(iter_ty.strip_quals()).is_some() },
         );
         Some(elem)
     }
@@ -40549,7 +40582,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.for_drivers.insert(
             self.key(span),
-            PassDriver { emitted_arm, arms, in_place, mint: minted, step_call: false },
+            PassDriver { emitted_arm, arms, in_place, mint: minted, step_call: false, option: step_option_payload(ret.strip_quals()).is_some() },
         );
         elem
     }
@@ -55867,6 +55900,25 @@ fn emitted_element(arm: &Ty) -> Option<Ty> {
     }
 }
 
+fn step_is_option(ret: &Ty) -> bool {
+    step_option_payload(ret.strip_quals()).is_some()
+}
+
+/// [iter-option] The payload of a step result that is a bare `Option` (`T?`).
+fn step_option_payload(ret: &Ty) -> Option<&Ty> {
+    if ret.is_bare_option() {
+        return ret.option_payload();
+    }
+    // The flat `T | None` a substitution may leave of a `T?`. A payload that may itself be
+    // `None` is not read off a flat union: its `None` and the end would be one value.
+    match ret.union_view() {
+        Ty::Union(arms) if arms.len() == 2 && arms.iter().filter(|a| a.is_none_ty()).count() == 1 => {
+            arms.iter().find(|a| !a.is_none_ty()).filter(|a| !a.may_be_none())
+        }
+        _ => None,
+    }
+}
+
 /// [iter-protocol] The element type carried by a `next` return type — the
 /// `Emitted T` arm of `Emitted T | Finished` — or `None` when the type is not
 /// that shape, in which case the function is some other `next` and not a
@@ -55876,6 +55928,11 @@ fn emitted_element(arm: &Ty) -> Option<Ty> {
 /// the shape is the protocol, so anything else is deliberately not accepted
 /// rather than half-understood.
 fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
+    // [iter-option] A step answering `T?`: the element is the `Some` payload, so
+    // an element that is itself optional (`Int??`) ends only at the outer `None`.
+    if let Some(payload) = step_option_payload(ret) {
+        return Some((payload.clone(), 0, 2));
+    }
     let Ty::Union(arms) = ret.union_view() else { return None };
     if arms.len() != 2 {
         return None;

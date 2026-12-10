@@ -92,7 +92,7 @@ fn narrowed_next_result() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = next(it)
-    if a is Emitted {
+    if a is Some {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
         let _hp = a.hp
@@ -103,7 +103,7 @@ fn written_next_result() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = next(it)
-    if a !is Finished {
+    if a !is None {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
         a.hp = 5

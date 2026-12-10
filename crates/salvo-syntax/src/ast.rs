@@ -2131,6 +2131,7 @@ impl fmt::Display for Type {
             }
             Type::Array { elem, .. } => write!(f, "Array<{elem}>"),
             Type::Nullable { inner, .. } if crate::print::split_in(inner).is_some() => write!(f, "({inner})?"),
+            Type::Nullable { inner, .. } if matches!(&**inner, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.established)) => write!(f, "({inner})?"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
             Type::Marked { inner, .. } if matches!(**inner, Type::Union { .. }) => write!(f, "?({inner})"),

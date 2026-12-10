@@ -108,7 +108,7 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("6. distinct ", call to_str@std.core.list<Int>(read unique, fn to_str(Int)@std.core.basic), " of ", call to_str(Int)@std.core.basic(call count_unique@main(read unique))))
   bind#50 let __pass~8: Mut SetIter<Str> = call iter@std.core.set<Str>(read vowels)
   loop#49 {
-    bind#51 let __step~9: Str | Finished = call next@std.core.set(read __pass~8)
+    bind#51 let __step~9: Str? = call next@std.core.set(read __pass~8)
     switch#52 read __step~9 {
       arm#0 (arm 0) {
         narrow#53[switch#52.arm#0] __emitted~10: Str = __step~9
@@ -123,7 +123,7 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, "")
   bind#56 let __pass~11: Mut MapEntriesIter<Str, Int>(ages) = call iter@std.core.map(read ages)
   loop#55 {
-    bind#57 let __step~12: MapEntry<Str, Int>(ages) | Finished = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~11)
+    bind#57 let __step~12: MapEntry<Str, Int>(ages)? = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~11)
     switch#58 read __step~12 {
       arm#0 (arm 0) {
         narrow#59[switch#58.arm#0] __emitted~13: MapEntry<Str, Int>(ages) = __step~12
@@ -177,6 +177,10 @@ fn eq(Note, Note)@main(lent a: Note@main, lent b: Note@main) -> Bool {
 
 union Option<Int>
   0 Some Int
+  1 ?None ()
+
+union Option<MapEntry<Str, Int>(ages)>
+  0 Some MapEntry<Str, Int>(ages)
   1 ?None ()
 
 union Option<Str in labels> [positional-only]

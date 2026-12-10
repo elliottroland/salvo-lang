@@ -1,7 +1,4 @@
-use crate::std_core_iterator::Finished;
 use crate::std_core_list::add_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 use crate::std_core_list::remove_back;
 
 
@@ -52,14 +49,14 @@ pub struct StrIter<'s_> {
 }
 crate::lent::lent_by_clone!(['s_] StrIter<'s_>);
 
-pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> crate::unions::Union2<char, crate::std_core_iterator::Finished> {
+pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> Option<char> {
     let mut chr: Option<char> = crate::std_core_string::char_at_platform_(p.text, p.at);
     if chr.is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut chr__1_ = chr.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<char>(chr__1_));
+    return Some(chr__1_);
 }
 
 pub fn split_platform_(str: &str, sep: &str) -> Vec<String> {

@@ -235,13 +235,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 }
 
 /// [rs-root-bundle] Whether a fn type is an iterator's step: it answers
-/// `Emitted T | Finished`.
+/// `Emitted T | Finished`, or advances its one `Mut` generic-view parameter and answers an
+/// optional (`(s: Mut It(i)) -> (T in e)?`) [iter-option].
 pub fn is_step(t: &Ty) -> bool {
-    let Ty::Fn { ret, .. } = t.strip_quals() else { return false };
+    let Ty::Fn { params, ret, .. } = t.strip_quals() else { return false };
     match ret.strip_quals() {
-        Ty::Union(arms) => arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
-        _ => false,
+        Ty::Union(arms) if arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")) => true,
+        _ => matches!(params.as_slice(), [p] if p.quals().iter().any(|q| q.name == "Mut") && matches!(p.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. })) && super::option_payload(ret).is_some(),
+    }
+}
+
+/// [iter-option] Whether a step's result is a step's shape: `Emitted T | Finished`, or an
+/// optional.
+pub fn is_step_result(ret: &Ty) -> bool {
+    step_elem(ret).is_some()
+}
+
+/// [iter-option] The element a step's result carries: the `Emitted` arm of `Emitted T |
+/// Finished` (its element), or an optional's payload.
+pub fn step_elem(ret: &Ty) -> Option<Ty> {
+    match ret.strip_quals() {
+        Ty::Union(arms) if arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")) => {
+            arms.iter().find(|a| !matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")).map(|a| match a.strip_quals() {
+                Ty::Named { name, args, .. } if name == "Emitted" => args.first().cloned().unwrap_or_else(|| a.clone()),
+                x => x.clone(),
+            })
+        }
+        _ => super::option_payload(ret).cloned(),
     }
 }
 

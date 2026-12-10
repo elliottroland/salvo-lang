@@ -23,17 +23,16 @@ struct Flat {
     rows: List<List<Int>>
 }
 
-fn show(step: Emitted Int | Finished) [Console] {
+fn show(step: Int?) [Console] {
     when step {
-        is Emitted {
-            step ::= -Emitted
+        is Some {
             println("got ${step}")
         }
-        is Finished { println("end") }
+        is None { println("end") }
     }
 }
 
-iter fn iter(f: Flat) -> Emitted Int | Finished {
+iter fn iter(f: Flat) -> Int {
     state FlatIter { at: Int = 0, inner: Mut ListIter<Int>? = None }
     while true {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
@@ -42,21 +41,20 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
         if inner is Mut ListIter<Int> {
             let step = next(inner)
             when step {
-                is Emitted {
-                    step ::= -Emitted
-                    return emitted(step)
+                is Some {
+                    return step
                 }
-                is Finished { inner = None }
+                is None { inner = None }
             }
         }
         let row = get(f.rows, at)
         if row is None {
-            return finished()
+            return None
         }
         at = at + 1
         inner = iter(row)
     }
-    return finished()
+    return None
 }
 
 fn main() [use] {

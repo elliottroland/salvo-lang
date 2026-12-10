@@ -191,13 +191,13 @@ export struct StrIter(s) : Next<self, Char> canbe Mut {
 
 // Answers the character at the iterator's position and moves past it, or
 // answers the end once every character has been emitted.
-export fn next(p: Mut StrIter(?s)) [] -> Emitted Char | Finished => p: Mut {
+export fn next(p: Mut StrIter(?s)) [] -> Char? => p: Mut {
     let chr = char_at(p.text, p.at)
     if chr is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(chr)
+    return chr
 }
 
 // Splits [str] around every occurrence of [sep], and answers the parts in

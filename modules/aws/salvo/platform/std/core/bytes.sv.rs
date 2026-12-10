@@ -2,10 +2,6 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 2fa9a23252a514ed
-use crate::std_core_iterator::Finished;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
-
 
 /// [platform-type] The host's `Bytes`.
 pub use crate::platform_std_core_bytes::Bytes;
@@ -95,12 +91,12 @@ pub struct BytesIter<'s_> {
 }
 crate::lent::lent_by_clone!(['s_] BytesIter<'s_>);
 
-pub fn next(p: &mut crate::std_core_bytes::BytesIter<'_>) -> crate::unions::Union2<u8, crate::std_core_iterator::Finished> {
+pub fn next(p: &mut crate::std_core_bytes::BytesIter<'_>) -> Option<u8> {
     let mut b: Option<u8> = crate::std_core_bytes::get_platform_(p.data, p.at);
     if b.is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut b__1_ = b.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<u8>(b__1_));
+    return Some(b__1_);
 }

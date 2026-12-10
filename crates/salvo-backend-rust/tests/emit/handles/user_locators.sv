@@ -70,7 +70,7 @@ fn find(t: Table, key: Str) -> (Mut Counter in t)? {
     let bucket = get(t.buckets, 0) ?: unreachable!()
     //~ emits: let mut __pass__2_: crate::std_core_array::ArrayIter<'_, crate::main::Entry> = crate::main::iter(&t.buckets.items[__h1__]);
     //~|     loop {
-    //~|         let mut __step__3_: crate::unions::Union2<&crate::main::Entry, crate::std_core_iterator::Finished> = crate::std_core_array::next(&mut __pass__2_);
+    //~|         let mut __step__3_: Option<&crate::main::Entry> = crate::std_core_array::next(&mut __pass__2_);
     //~ emits: let __li2__ = crate::seq::index_in(&t.buckets.items[__h1__].items, __emitted__4_);
     //~ !emits: for __li
     for e in bucket {
@@ -156,13 +156,13 @@ struct Skip<T>(l) : Next<self, T in l> canbe Mut {
     at: Int
 }
 
-fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut Skip<T>(?l)) -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 2
-    return emitted(elem)
+    return elem
 }
 
 fn iter<T>(b: Bag<T>) -> Mut Skip<T>(b) => b {

@@ -2,7 +2,6 @@ use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_stream::End;
 use crate::std_fs::FileInfo;
-use crate::std_core_iterator::Finished;
 use crate::std_fs::FsError;
 use crate::std_stream::InStream;
 use crate::std_stream::InvalidUtf8;
@@ -197,9 +196,9 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         let mut prefix: String = format!("{}/", path_text);
         let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, String, crate::std_core_bytes::Bytes> = crate::std_core_map::iter(&self.files);
         loop {
-            let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
-            if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+            if __step__2_.is_some() {
+                let mut __emitted__3_ = __step__2_.unwrap();
                 let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes> = __emitted__3_;
                 let mut key: &str = __elem__4_.key;
                 if crate::std_core_string::starts_with_platform_(key, &prefix) {
@@ -369,9 +368,9 @@ pub fn fs_has_children(files: &crate::std_core_map::Map<String, crate::std_core_
     let mut prefix: String = format!("{}/", path);
     let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, String, crate::std_core_bytes::Bytes> = crate::std_core_map::iter(files);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes> = __emitted__3_;
             let mut key: &str = __elem__4_.key;
             if crate::std_core_string::starts_with_platform_(key, &prefix) {

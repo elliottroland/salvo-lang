@@ -54,15 +54,14 @@ fun show(v: salvo.aws.ddb.AttributeValue): String {
     }
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun showItem(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>): String {
     val names: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     val __pass__1_: salvo.std.core.map.MapKeyIter<String> = salvo.std.core.map.keys(item)
     while (true) {
-        val __step__2_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: String? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: String = ((__step__2_ as salvo.Union2.U1<*, *>).value as String)
+            (__step__2_ != null) -> {
+                val __emitted__3_: String = __step__2_!!
                 val k: String = __emitted__3_
                 salvo.std.core.list.addPlatform_(names, k)
             }
@@ -85,15 +84,14 @@ fun showItem(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.Attribu
     return "{${salvo.std.core.string.joinPlatform_(joined, ", ")}}"
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun rebuild(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>): salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> {
     val out: salvo.platform.std.core.map.MutMap<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     val __pass__1_: salvo.std.core.map.MapEntriesIter<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.iter(item)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue> = __emitted__3_
                 val key: String = __elem__4_.key
                 val value: salvo.aws.ddb.AttributeValue = __elem__4_.value

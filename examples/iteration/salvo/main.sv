@@ -3,7 +3,7 @@
 // There is no iterator type and no iteration protocol built into the
 // compiler. An **iterator struct** is an ordinary struct that declares
 // `: Next<self, T>` and has a `next`; `for` is sugar for calling that `next`
-// until it answers `Finished`. Everything below is that one rule, seen from
+// until it answers `None`. Everything below is that one rule, seen from
 // seven angles.
 
 // ===== 1. a container, driven natively =====
@@ -51,25 +51,25 @@ fn countdown(from: Int) -> Mut Countdown {
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Countdown) -> Int? => p: Mut {
     if p.at <= 0 {
-        return finished()
+        return None
     }
     let now = copy(p.at)
     p.at = p.at - 1
-    return emitted(now)
+    return now
 }
 
 // A second step over the same struct, under another name. Only `next` is the
 // canonical one `for p in …` drives; this one is driven by naming the call:
 // `for n in skip(p)`.
-fn skip(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
+fn skip(p: Mut Countdown) -> Int? => p: Mut {
     if p.at <= 1 {
-        return finished()
+        return None
     }
     let now = copy(p.at)
     p.at = p.at - 2
-    return emitted(now)
+    return now
 }
 
 // An iterator is a value, so it can be driven in stages: this loop leaves the
@@ -94,18 +94,18 @@ fn take(p: Mut Countdown, count: Int) [Console] -> None => p: Mut {
 // holds the parameters beside the state.
 //
 // Nothing suspends, so there is no state machine: the body *is* the `next`.
-iter fn halving(start: Int) -> Emitted Int | Finished {
+iter fn halving(start: Int) -> Int {
     state Halving {
         // Evaluated once, when the iterator is minted, and readable and
         // writable for the rest of its life. The parameters are read-only.
         at: Int = start
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     let now = copy(at)
     at = at / 2
-    return emitted(now)
+    return now
 }
 
 // The struct is an ordinary type, so a fn handing one out names it.
@@ -123,23 +123,23 @@ struct Bag : Iter<self, BagIter, Int> {
     items: List<Int>
 }
 
-iter fn iter(bag: Bag) -> Emitted Int | Finished {
+iter fn iter(bag: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     let e = get(bag.items, at)
     if e is None {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(e))
+    return copy(e)
 }
 
 // ===== 3. an effectful iterator, and an unbounded one =====
 //
 // A `next` is an ordinary function, so effects are ordinary effects: declare
 // them and the `for` that drives supplies the handler, once per turn.
-iter fn fibs(count: Int) [Console] -> Emitted Int | Finished {
+iter fn fibs(count: Int) [Console] -> Int {
     state Fibs {
         a: Int = 0
         b: Int = 1
@@ -147,25 +147,25 @@ iter fn fibs(count: Int) [Console] -> Emitted Int | Finished {
     }
     if made >= count {
         println("3. finished")
-        return finished()
+        return None
     }
     let now = copy(a)
     let sum = a + b
     a = copy(b)
     b = copy(sum)
     made = made + 1
-    return emitted(now)
+    return now
 }
 
 // Nothing runs until a consumer pulls, so an unbounded iterator is an ordinary
 // thing to write: the `break` below is what ends it.
-iter fn naturals(from: Int) -> Emitted Int | Finished {
+iter fn naturals(from: Int) -> Int {
     state Naturals {
         at: Int = from
     }
     let now = copy(at)
     at = at + 1
-    return emitted(now)
+    return now
 }
 
 // ===== 4. combinators of your own =====

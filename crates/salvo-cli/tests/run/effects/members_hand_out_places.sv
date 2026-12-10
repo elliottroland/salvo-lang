@@ -15,26 +15,26 @@
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
 }
 
-fn own_step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+fn own_step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
 => p: Mut { return next(p) }
 
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None {
     let it = iter(squad)
     let a = own_step(it)
-    when a { is Emitted { a.hp = 10 } is Finished {} }
+    when a { is Some { a.hp = 10 } is None {} }
     let b = step(it)
-    when b { is Emitted { b.hp = 20 } is Finished {} }
+    when b { is Some { b.hp = 20 } is None {} }
 }
 
 fn main() [use] {
@@ -54,12 +54,12 @@ fn main() [use] {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
@@ -72,7 +72,7 @@ fn main() [use] {
     let it = iter(squad)
     let _ = step@Stepper(it)
     let b = step@Stepper(it)
-    if b is Emitted { b.hp = 7 }
+    if b is Some { b.hp = 7 }
     for p in squad { println("${p.hp}") }
 }
 //= stdout
@@ -85,12 +85,12 @@ fn main() [use] {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
@@ -103,9 +103,9 @@ fn main() [use] {
     let it = iter(squad)
     let a = step(it)
     let b = step(it)
-    if a is Emitted { println(a.hp) }
-    if b is Emitted { println(b.hp) }
-    println(step(it) is Finished)
+    if a is Some { println(a.hp) }
+    if b is Some { println(b.hp) }
+    println(step(it) is None)
 }
 //= stdout
 //= 4

@@ -3,7 +3,7 @@
 One program, seven ways of walking a sequence — because in Salvo they are all
 the same rule. An **iterator struct** is an ordinary struct that declares
 `: Next<self, T>` and has a `next`; `for` is sugar for calling that `next`
-until it answers `Finished`. There is no iterator type, no `Iterable` interface
+until it answers `None`. There is no iterator type, no `Iterable` interface
 and no protocol built into the compiler.
 
 Run it:

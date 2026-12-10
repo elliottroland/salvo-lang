@@ -2041,7 +2041,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.ret_is_unit = saved_unit;
                 self.ret_ty = saved_ret;
                 self.in_unsettled_call = unsettled_ok;
-                format!("fun({ps}){r} {{\n{b}{pad}}}")
+                let lambda = format!("fun({ps}){r} {{\n{b}{pad}}}");
+                // [kt-option-box] A lambda answering a nested optional is spelled `-> Any?`; the
+                // slot it fills is typed at a type variable (`(It) -> T?` at `T = Int?`, which
+                // Kotlin spells `-> Int?`), so it is cast to that spelling: erased, the box passes.
+                match option_payload(ret) {
+                    Some(payload) if boxes(ret) && !var_payload(ret) => {
+                        let pts: Vec<String> = params.iter().map(|p| self.ty(&p.ty)).collect();
+                        let inner = self.ty(payload);
+                        let slot = if inner.ends_with('?') { inner } else { format!("{inner}?") };
+                        format!("salvo.boxAs<({}) -> {slot}>({lambda})", pts.join(", "))
+                    }
+                    _ => lambda,
+                }
             }
             ExprKind::FnValue(r) => match r {
                 FnRef::Decl(id) => {

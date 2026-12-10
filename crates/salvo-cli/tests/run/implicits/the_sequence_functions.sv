@@ -24,16 +24,16 @@ fn naturals(from: Int) -> Naturals {
     return Naturals {from: from}
 }
 
-iter fn iter(n: Naturals) -> Emitted Int | Finished {
+iter fn iter(n: Naturals) -> Int {
     state NaturalsIter2 {
         at = n.from
     }
     if at >= n.from + 4 {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] {

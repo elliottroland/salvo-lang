@@ -54,21 +54,19 @@ export fn hi() -> Str {
 }
 
 //--- a_module_at_a_runtime_files_path_without_case_is_refused
-// Module `unions.union2` would be emitted as `unions/union2.kt`, which is the
-// runtime's `unions/Union2.kt` on a file system that ignores case.
+// Module `tuples.tuple4` would be emitted as `tuples/tuple4.kt`, which is the
+// runtime's `tuples/Tuple4.kt` on a file system that ignores case.
 //~ refused[backend-derived-names:runtime-file]
-import unions.union2
+import tuples.tuple4
 
 fn main() [use] {
     use StdConsole()
-    println(pick(true)) over *
+    println(pick(true))
 }
-// FILE: unions/union2.sv
-export fn pick(b: Bool) -> Int | Str {
+// FILE: tuples/tuple4.sv
+export fn pick(b: Bool) -> Int {
     if b {
         return 1
     }
-    return "one"
+    return 2
 }
-
-type IntOrStr = Int | Str

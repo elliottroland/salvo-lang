@@ -103,7 +103,6 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val content__1_: salvo.platform.std.core.bytes.Bytes = content!!
         return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = (salvo.std.core.bytes.sizePlatform_(content__1_)).toLong(), isDir = false))
     }
-    @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun listDir(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         if (salvo.std.core.map.containsKeyPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
@@ -116,10 +115,10 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val prefix: String = "${pathText}/"
         val __pass__1_: salvo.std.core.map.MapEntriesIter<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.iter(files)
         while (true) {
-            val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+            val __step__2_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
             when {
-                (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                    val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>)
+                (__step__2_ != null) -> {
+                    val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = __step__2_!!
                     val __elem__4_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = __emitted__3_
                     val key: String = __elem__4_.key
                     if (salvo.std.core.string.startsWithPlatform_(key, prefix)) {
@@ -293,15 +292,14 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
     }
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun fsHasChildren(files: salvo.platform.std.core.map.Map<String, salvo.platform.std.core.bytes.Bytes>, path: String): Boolean {
     val prefix: String = "${path}/"
     val __pass__1_: salvo.std.core.map.MapEntriesIter<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.iter(files)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<String, salvo.platform.std.core.bytes.Bytes> = __emitted__3_
                 val key: String = __elem__4_.key
                 if (salvo.std.core.string.startsWithPlatform_(key, prefix)) {

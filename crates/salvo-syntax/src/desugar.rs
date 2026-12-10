@@ -138,18 +138,16 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         }
     }
 
-    // The element type comes from the declared result, which must be the
-    // obligation's own shape.
-    let elem = element_type(f.return_type.as_ref()).or_else(|| {
-        error(
-            messages::iter_fn_return_type(),
-            f.return_type
-                .as_ref()
-                .map(|t| t.span())
-                .unwrap_or(span),
-        );
-        None
-    })?;
+    // [iter-option] The declared result is the element type, and the generated
+    // `next` answers its optional (`-> Int` gives `next -> Int?`, `-> Int?`
+    // gives `Int??`). The legacy shape `Emitted T | Finished` still means what
+    // it says, until the old protocol is removed.
+    let legacy = element_type(f.return_type.as_ref());
+    let Some(declared) = f.return_type.clone() else {
+        error(messages::iter_fn_return_type(), span);
+        return None;
+    };
+    let elem = legacy.clone().unwrap_or_else(|| declared.clone());
 
     // Names the body may not rebind: the parameters and the state fields all
     // become fields of the iterator struct, and a shadowing local would
@@ -544,6 +542,10 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // field to the value the caller holds. [qual-depend] A dependent claim
     // about a parameter likewise becomes one about the struct's field.
     let next_return = f.return_type.clone().map(|mut t| {
+        if legacy.is_none() {
+            let sp = t.span();
+            t = Type::Nullable { inner: Box::new(t), span: sp };
+        }
         for p in &f.params {
             rename_proj_source(&mut t, &p.name.name, PASS);
             if let Some(hidden) = held.get(&p.name.name) {

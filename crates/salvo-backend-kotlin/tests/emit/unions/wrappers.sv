@@ -6,20 +6,10 @@
 // The M3 demo (`UNIONS_DEMO` in codegen_tests.rs): Result-style unions with
 // qualifiers, `when` exhaustiveness, precise `is NoStr` checks, and flow
 // narrowing.
-// One file per arity [kt-union-wrappers] for the unions that are not named.
-//~ emits(unions/Union2.kt): sealed interface Union2
 // [kt-union-class] A named union is its own sealed interface, an arm a nested class by its tag.
 //~ emits: sealed interface Precise {
 //~|     val value: Any?
 //~|     data class Yes(override val value: kotlin.String) : Precise
-// [kt-union-wrappers] The arms nest in the interface: `Union2.U1`, as
-// Rust's `Union2::U1` (user decision 2026-10-01, ABI D5).
-//~ emits(unions/Union2.kt): sealed interface Union2<out T1, out T2> {
-//~|     val value: Any?
-//~|     data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
-//~|
-//~ !emits(unions/Union2.kt): U2_1
-//~ !emits(unions/Union2Codec.kt): U2_1
 type Precise = Yes Str | NoStr Str | NoBool Bool
 
 fn parse_age(input: Int) -> Result<Int, Str> {
@@ -112,6 +102,16 @@ export fn main() [use] -> None {
 }
 
 //--- union_coercion_in_array_tuple_lambda
+// One file per arity [kt-union-wrappers] for the unions that are not named.
+//~ emits(unions/Union2.kt): sealed interface Union2
+// [kt-union-wrappers] The arms nest in the interface: `Union2.U1`, as
+// Rust's `Union2::U1` (user decision 2026-10-01, ABI D5).
+//~ emits(unions/Union2.kt): sealed interface Union2<out T1, out T2> {
+//~|     val value: Any?
+//~|     data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
+//~|
+//~ !emits(unions/Union2.kt): U2_1
+//~ !emits(unions/Union2Codec.kt): U2_1
 // [type-union] Constructor arguments, tuple elements and lambda tail returns
 // receive expected types, so union wrapping is recorded and emitted.
 // (`NESTED_COERCION_DEMO` in codegen_tests.rs.)

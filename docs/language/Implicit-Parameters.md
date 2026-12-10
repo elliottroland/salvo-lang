@@ -180,7 +180,7 @@ stream:
 
 ```salvo
 fns Next<It, T, [E]> {
-    fn next(it: Mut It) [E] -> Emitted T | Finished => it: Mut
+    fn next(it: Mut It) [E] -> T? => it: Mut
 }
 
 fn map<It, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f { ... }

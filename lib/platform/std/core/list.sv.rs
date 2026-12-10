@@ -3,13 +3,10 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
 use crate::std_core_checked::Checked;
-use crate::std_core_iterator::Finished;
 use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_index::IndicesIter;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_checked::checked;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 use crate::std_core_checked::ignore;
 use crate::std_core_index::indices;
 use crate::std_core_index::next;
@@ -225,9 +222,9 @@ pub fn slice__MutList_<T: crate::lent::Own>(list: &Vec<T>) -> (usize, usize) {
 pub fn find_first<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, pick: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool) -> Option<i32> {
     let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_index::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if pick(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }))) {
                 return Some(i);
@@ -242,9 +239,9 @@ pub fn find_first<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_:
 pub fn find_last<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, pick: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool) -> Option<i32> {
     let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_index::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if pick(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }))) {
                 return Some(i);
@@ -259,9 +256,9 @@ pub fn find_last<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: 
 pub fn index_of<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: crate::lent::Ref<'_, T>, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> Option<i32> {
     let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_index::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if eq(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] })), elem) {
                 return Some(i);
@@ -276,9 +273,9 @@ pub fn index_of<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: crate::
 pub fn last_index_of<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: crate::lent::Ref<'_, T>, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> Option<i32> {
     let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_index::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if eq(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] })), elem) {
                 return Some(i);
@@ -404,14 +401,14 @@ pub struct ListIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] ListIter<'s_, T>);
 
-pub fn next__ListIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__ListIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListIter<'a_, T>) -> Option<&'a_ T> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let __h2__ = __h1__.expect("salvo: value is absent");
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
+    return Some(&p.items[__h2__]);
 }
 
 pub fn reversed<T: crate::lent::Own>(list: &Vec<T>) -> crate::std_core_list::ListReversedIter<'_, T> {
@@ -425,14 +422,14 @@ pub struct ListReversedIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] ListReversedIter<'s_, T>);
 
-pub fn next__ListReversedIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__ListReversedIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListReversedIter<'a_, T>) -> Option<&'a_ T> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_sub(p.at, 1i32);
     let __h2__ = __h1__.expect("salvo: value is absent");
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
+    return Some(&p.items[__h2__]);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -458,15 +455,15 @@ pub struct ListEnumerateIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] ListEnumerateIter<'s_, T>);
 
-pub fn next__ListEnumerateIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListEnumerateIter<'a_, T>) -> crate::unions::Union2<crate::std_core_list::Enumerated<'a_, T>, crate::std_core_iterator::Finished> {
+pub fn next__ListEnumerateIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_list::ListEnumerateIter<'a_, T>) -> Option<crate::std_core_list::Enumerated<'a_, T>> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut index: i32 = p.at;
     p.at = i32::wrapping_add(p.at, p.step);
     let __h2__ = __h1__.expect("salvo: value is absent");
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_list::Enumerated<'_, T>>(crate::std_core_list::Enumerated { index: index, elem: &p.items[__h2__] }));
+    return Some(crate::std_core_list::Enumerated { index: index, elem: &p.items[__h2__] });
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
@@ -532,9 +529,9 @@ pub fn eq<'i_, T: crate::lent::Own + 'i_>(a: &Vec<T>, b: &Vec<T>, eq: &'i_ mut d
     };
     let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_list::Enumerated<'_, T>> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
             if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
@@ -552,9 +549,9 @@ pub fn eq<'i_, T: crate::lent::Own + 'i_>(a: &Vec<T>, b: &Vec<T>, eq: &'i_ mut d
 pub fn cmp<'i_, T: crate::lent::Own + 'i_>(a: &Vec<T>, b: &Vec<T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> i32 {
     let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_list::Enumerated<'_, T>> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
             if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {

@@ -11,7 +11,7 @@ fn main() -> None {
     let it = iter(xs)
     let a = next(it)
     let _b = next(it)
-    if a is Emitted { let _h = a.hp }
+    if a is Some { let _h = a.hp }
 }
 
 //--- a_change_to_the_source_poisons_what_was_handed_out
@@ -23,7 +23,7 @@ fn main() -> None {
     let a = next(it)
     add(xs, Mut P { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if a is Emitted { let _h = a.hp }
+    if a is Some { let _h = a.hp }
 }
 
 //--- a_write_through_a_walked_element_drops_sorted
@@ -236,7 +236,7 @@ fn main() -> None {
     let held = get(xs, 1) ?: unreachable!("two elements")
     let it = iter(xs)
     let a = next(it)
-    if a is Emitted {
+    if a is Some {
         a.hp = 5
         heal(a)
     }
@@ -251,7 +251,7 @@ fn not_over_a_list_of_borrows() -> None {
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let it = iter(picked)
     let a = next(it)
-    if a is Emitted {
+    if a is Some {
         //~ error[proj-handle:no-place-write]
         a.hp = 100
     }
@@ -261,7 +261,7 @@ fn not_over_read_only_elements() -> None {
     let xs = List(P { hp: 1 })
     let it = iter(xs)
     let a = next(it)
-    if a is Emitted {
+    if a is Some {
         //~ error[proj-readonly:field-write]
         a.hp = 100
     }
@@ -271,7 +271,7 @@ fn not_through_an_adaptors_next() -> None {
     let xs = Mut List(Mut P { hp: 1 })
     let f = filtering(iter(xs), (q) -> q.hp > 0)
     let a = next(f)
-    if a is Emitted {
+    if a is Some {
         //~ error[proj-handle:no-place-write]
         a.hp = 100
     }
@@ -282,7 +282,7 @@ fn not_when_chosen_by_an_if() -> None {
     let it = iter(xs)
     let it2 = iter(xs)
     let a = if size(xs) > 0 { next(it) } else { next(it2) }
-    if a is Emitted {
+    if a is Some {
         //~ error[proj-handle:no-place-write]
         a.hp = 3
     }
@@ -322,7 +322,7 @@ fn a_lambda_beside_no_walk_has_no_places() -> None {
     let xs = Mut List(Mut P { hp: 1 })
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let a = next(iter(picked))
-    if a is Emitted {
+    if a is Some {
         // [fate-held] `with_mut` hands `xs` to both its arguments, and its
         // callback writes it.
         //~ error[proj-handle:no-place-write]
@@ -338,8 +338,8 @@ fn a_callback_reading_the_walked_list_is_refused() -> None {
 }
 
 //--- an_adaptors_owned_elements_are_the_loops_own
-// [iter-yield-proj] [proj-root-slot] `mapping`'s `next` writes `Emitted
-// (U in ?u)`: the slot is `U`'s own, so whether an element borrows is the
+// [iter-yield-proj] [proj-root-slot] `mapping`'s `next` writes `(U in
+// ?u)?`: the slot is `U`'s own, so whether an element borrows is the
 // binding of `U`. A lambda answering an owned `Mut P` makes owned elements,
 // which the loop may write and the source does not see.
 struct P canbe Mut { hp: Int }
@@ -396,16 +396,16 @@ fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
     return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
-fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let _ = next(p)
     return next(p)
 }
@@ -421,8 +421,8 @@ fn over_a_walk_of_ones_own() -> None {
     let w = walk(xs)
     let a = step(w)
     let _b = step(w)
-    if a is Emitted {
-        //~ type[Emitted (Mut P in xs)]
+    if a is Some {
+        //~ type[Mut P in xs]
         type?(a)
         a.hp = 5
     }
@@ -432,14 +432,14 @@ fn over_a_walk_of_ones_own() -> None {
     let c = step(walk(ys))
     add(ys, Mut P { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if c is Emitted { let _h = c.hp }
+    if c is Some { let _h = c.hp }
 }
 
 fn over_a_lists_walk() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = skip_one(it)
-    if a is Emitted { a.hp = 7 }
+    if a is Some { a.hp = 7 }
     let _t = total(iter(xs), next = skip_one)
 }
 
@@ -449,9 +449,11 @@ fn main() -> None {
 }
 
 //--- a_next_rooted_in_no_views_roots_hands_out_no_places
-// [iter-hands-out] A fn called `next` hands out places only by its
+// [iter-hands-out] [proj-handle] A fn called `next` hands out places only by its
 // signature: this one's result lies in the holder itself, which owns its
-// list, not in roots its type names, so what it answers is read only.
+// list, not in roots its type names, so it is a locator like any other
+// (`-> (T in h)?` over a type parameter), and a write through what it
+// answers is a write into the holder.
 struct P canbe Mut { hp: Int }
 
 struct Holder<T> canbe Mut {
@@ -459,20 +461,19 @@ struct Holder<T> canbe Mut {
     at: Int
 }
 
-fn next<T>(h: Mut Holder<T>) [] -> Emitted (T in h) | Finished => h: Mut {
+fn next<T>(h: Mut Holder<T>) [] -> (T in h)? => h: Mut {
     let elem = get(h.items, h.at)
     if elem is None {
-        return finished()
+        return None
     }
     h.at = h.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() -> None {
     let h = Mut Holder<Mut P> { items: Mut List(Mut P { hp: 1 }), at: 0 }
     let a = next(h)
-    if a is Emitted {
-        //~ error[proj-handle:no-place-write]
+    if a is Some {
         a.hp = 7
     }
 }
@@ -484,23 +485,23 @@ fn main() -> None {
 // list, called directly as in a `for`.
 struct P canbe Mut { hp: Int }
 
-iter fn walk<T>(xs: List<T>) -> Emitted (T in xs) | Finished {
+iter fn walk<T>(xs: List<T>) -> (T in xs) {
     state WalkIter {
         at: Int = 0
     }
     let e = get(xs, at)
     if e is None {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(e)
+    return e
 }
 
 fn main() -> None {
     let squad = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = walk(squad)
     let a = next(it)
-    if a is Emitted { a.hp = 50 }
+    if a is Some { a.hp = 50 }
     for p in walk(squad) { p.hp = p.hp + 1 }
 }
 
@@ -676,26 +677,22 @@ fn main() -> None {
 
 //--- a_step_result_prints_its_projection_bracketed
 // [proj-type] A qualified value's projection prints bracketed, as it parses
-// back: `Emitted (Mut Player in squad)`, `Emitted (Str in names) | Finished`.
+// back: `(Str in names)?`, and the element a test narrows to unbracketed.
 struct Player canbe Mut { hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 })
     let e = next(iter(squad))
-    if e is Emitted {
-        //~ type[Emitted (Mut Player in squad)]
+    if e is Some {
+        //~ type[Mut Player in squad]
         type?(e)
-        type!(e: Emitted (Mut Player in squad))
+        type!(e: Mut Player in squad)
     }
     let names = List("a")
-    let n = next(iter(names))
-    //~ type[Emitted (Str in names) | Finished]
-    type?(n)
-    type!(n: Emitted (Str in names) | Finished)
-    let _o: (Emitted (Str in names))? = if n is Emitted { n } else { None }
-    //~ type[(Emitted (Str in names))?]
-    type?(_o)
-    type!(_o: (Emitted (Str in names))?)
+    let _n = next(iter(names))
+    //~ type[(Str in names)?]
+    type?(_n)
+    type!(_n: (Str in names)?)
 }
 
 //--- an_effect_members_step_hands_out_places
@@ -707,12 +704,12 @@ fn main() -> None {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
@@ -721,16 +718,16 @@ handler NextStepper for Stepper {
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
     let it = iter(squad)
     let a = step(it)
-    if a is Emitted {
-        //~ type[Emitted (Mut Player in squad)]
+    if a is Some {
+        //~ type[Mut Player in squad]
         type?(a)
         a.hp = 10
     }
     let b = step@Stepper(it)
-    if b is Emitted { b.hp = 20 }
+    if b is Some { b.hp = 20 }
     add(squad, Mut Player { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if a is Emitted { a.hp = 30 }
+    if a is Some { a.hp = 30 }
 }
 
 //--- an_effect_members_step_over_read_only_elements_answers_no_place
@@ -739,15 +736,15 @@ fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
 struct Player canbe Mut { hp: Int }
 
 effect Peeker {
-    fn peek(p: Mut ListIter<Player>(?l)) -> Emitted (Player in ?l) | Finished
+    fn peek(p: Mut ListIter<Player>(?l)) -> (Player in ?l)?
     => p: Mut
 }
 
 fn look(team: List<Player>) [Peeker] -> Int => team {
     let it = iter(team)
     let c = peek(it)
-    if c is Emitted {
-        //~ type[Emitted (Player in team)]
+    if c is Some {
+        //~ type[Player in team]
         type?(c)
         return c.hp
     }
@@ -761,16 +758,16 @@ fn look(team: List<Player>) [Peeker] -> Int => team {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler FreshStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         let x = Mut Player { hp: 1 }
         //~ error[proj-readonly-return:not-derived]
-        return emitted(x)
+        return x
     }
 }
 
@@ -804,7 +801,7 @@ fn heal(squad: Mut List<Mut Player>) [Finder] -> None => squad: Mut {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
@@ -813,7 +810,7 @@ platform handler HostStepper() for Stepper
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
     let it = iter(squad)
     let b = step(it)
-    if b is Emitted {
+    if b is Some {
         //~ error[proj-handle:no-place-write]
         b.hp = 20
     }

@@ -138,14 +138,14 @@ data class DequeIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__DequeIter_(p: DequeIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next__DequeIter_(p: DequeIter<T>): T? {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 
 fun<T> reversed(d: kotlin.collections.ArrayDeque<T>): DequeReversedIter<T> {
@@ -158,13 +158,13 @@ data class DequeReversedIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): T? {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at - 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 

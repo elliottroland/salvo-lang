@@ -10,15 +10,15 @@ struct Player canbe Mut { hp: Int }
 
 struct Countdown : Iter<self, CountdownIter, Int> { from: Int }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {

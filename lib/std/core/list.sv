@@ -1001,15 +1001,15 @@ export struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut ListIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 // Walks a list back to front, borrowing it.
@@ -1042,14 +1042,14 @@ export struct ListReversedIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at - 1
-    return emitted(elem)
+    return elem
 }
 
 // `indices` and `rev_indices`, whose indices carry `Idx`, are
@@ -1119,15 +1119,15 @@ export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Emitted Enumerated<T>(?l) | Finished => p: Mut {
+export fn next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     // Copied, not linked: the emitted index must survive `get`'s step below.
     let index = p.at.copy()
     p.at = p.at + p.step
-    return emitted(Enumerated<T> { index: index, elem: elem })
+    return Enumerated<T> { index: index, elem: elem }
 }
 
 // The text form of a list, `[1, 2, 3]`: what `"${xs}"` prints.

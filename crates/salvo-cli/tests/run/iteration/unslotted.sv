@@ -19,13 +19,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() [use] {
@@ -37,7 +37,7 @@ fn main() [use] {
         for p in uiter(hurt) { p.hp = p.hp + 10 }
         let w = uiter(hurt)
         let a = next(w)
-        if a is Emitted { a.hp = 50 }
+        if a is Some { a.hp = 50 }
     }
     for p in squad { println("${p.name} ${p.hp}") }
     println("-- iter O")
@@ -45,7 +45,7 @@ fn main() [use] {
         for p in uiter(squad) { p.hp = p.hp + 10 }
         let w = uiter(squad)
         let a = next(w)
-        if a is Emitted { a.hp = 50 }
+        if a is Some { a.hp = 50 }
     }
     for p in squad { println("${p.name} ${p.hp}") }
 }
@@ -73,13 +73,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 struct URev<T>(l) : Next<self, T in l> canbe Mut {
@@ -91,13 +91,13 @@ fn ureversed<T>(list: List<T>) [] -> Mut URev<T>(list) => list {
     return Mut URev<T> { items: list, at: size(list) - 1 }
 }
 
-fn next<T>(p: Mut URev<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut URev<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at - 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() [use] {
@@ -146,13 +146,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 struct UEnum<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
@@ -164,14 +164,14 @@ fn uenumerate<T>(list: List<T>) [] -> Mut UEnum<T>(list) => list {
     return Mut UEnum<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UEnum<T>(?l)) [] -> Emitted Enumerated<T>(?l) | Finished => p: Mut {
+fn next<T>(p: Mut UEnum<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     let index = p.at.copy()
     p.at = p.at + 1
-    return emitted(Enumerated<T> { index: index, elem: elem })
+    return (Enumerated<T> { index: index, elem: elem })
 }
 
 fn main() [use] {
@@ -220,13 +220,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It, T, [E]>) -> Mut List<T> => it: Mut, keep {
@@ -314,13 +314,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn umap<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f {
@@ -500,13 +500,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn ureduce<It canbe linear, T, A, [E]>(it: Mut It, init: A, f: (A, T) [E] -> A, ?Next<It, T, [E]>) -> A => it: Mut, init, f {
@@ -587,13 +587,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn ueach<It canbe linear, T, [E]>(it: Mut It, f: (x: Mut T) [E] -> None, ?Next<It, Mut T, [E]>) [E] -> None => it: Mut, f {
@@ -655,13 +655,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn uto_list<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Mut List<T> => it: Mut {
@@ -747,13 +747,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn usort_by<T>(list: List<T>, cmp: (T, T) -> Int) -> Mut List<T in list> => list, cmp {
@@ -863,13 +863,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn ucontains<T>(list: List<T>, elem: T, ?Eq<T>) -> Bool => list, elem {
@@ -938,13 +938,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn ufirst<T>(list: List<T>) -> (T in list)? => list {
@@ -1010,13 +1010,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn uremove_first<T canbe linear>(list: Mut List<T>) -> T? => list: Mut {
@@ -1054,13 +1054,13 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn umap<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f {

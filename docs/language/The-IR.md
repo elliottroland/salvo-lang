@@ -527,7 +527,7 @@ case, `foreach`.
   ```text
   bind#4 let __pass~3: Mut Halving@main = call halving@main(8)
   loop#3 {
-    bind#5 let __step~4: Int | Finished = call next@main(read __pass~3)
+    bind#5 let __step~4: Int? = call next@main(read __pass~3)
     switch#6 read __step~4 {
       arm#0 (arm 0) {
         narrow#7[switch#6.arm#0] __emitted~5: Int = __step~4

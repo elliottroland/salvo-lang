@@ -6,7 +6,6 @@ use crate::std_runtime::Body;
 use crate::std_core_bytes::Bytes;
 use crate::std_runtime::Dyn;
 use crate::std_runtime::Exported;
-use crate::std_core_iterator::Finished;
 use crate::std_core_list::List;
 use crate::std_core_map::Map;
 use crate::std_core_map::MapKeyIter;
@@ -1259,9 +1258,9 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         let mut gone: Vec<i32> = vec![];
         let mut __pass__1_: crate::std_core_map::MapKeyIter<i32> = crate::std_core_map::keys::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote);
         loop {
-            let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-            if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+            let mut __step__2_: Option<i32> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+            if __step__2_.is_some() {
+                let mut __emitted__3_ = __step__2_.unwrap();
                 let mut idx: i32 = __emitted__3_;
                 let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(&self.remote, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&self.remote[__l1__]), None => None } };
                 if r.is_some() {

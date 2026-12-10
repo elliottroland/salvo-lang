@@ -107,14 +107,14 @@ fn poison_after_mutation() -> Int {
 // passes whole into a kept owned union parameter: the parameter reads it, arm
 // by arm (user decision 2026-10-10; refused from 2026-09-12 until then). A
 // parameter that consumes its argument still refuses it.
-fn show(step: Emitted Str | Finished) [Console] -> None {
+fn show(step: Str?) [Console] -> None {
     when step {
-        is Emitted { println(step) }
-        is Finished { println("done") }
+        is Some { println(step) }
+        is None { println("done") }
     }
 }
 
-fn keep(step: Emitted Str | Finished) [] -> None => !step {
+fn keep(step: Str?) [] -> None => !step {
 }
 
 fn main() [use] {
@@ -144,15 +144,15 @@ struct Chars {
     n: Int
 }
 
-iter fn iter(c: Chars) -> Emitted Str | Finished {
+iter fn iter(c: Chars) -> Str {
     state CharsIter {
         at: Int = 0
     }
     if at >= c.n {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted("x")
+    return "x"
 }
 
 fn keep_all<It, T>(it: Mut It, ?Next<It, T>) -> Mut List<T> => it: Mut {

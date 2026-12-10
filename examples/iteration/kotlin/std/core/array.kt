@@ -10,14 +10,14 @@ data class ArrayIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next(p: ArrayIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next(p: ArrayIter<T>): T? {
     val elem: T? = (salvo.someAt(p.items, p.at) as T?)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 
 fun<T, E> drain(e_: E, items: MutableList<T>, each: (E, T) -> Unit) {

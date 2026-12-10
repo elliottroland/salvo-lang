@@ -12,13 +12,13 @@ fn open_handle(from: Int) -> Mut Handle {
     return Mut Handle { at: from }
 }
 
-fn next(h: Mut Handle) -> Emitted Int | Finished => h: Mut {
+fn next(h: Mut Handle) -> Int? => h: Mut {
     if h.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(h.at)
     h.at = h.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(h: Handle) -> None => !h {}
@@ -58,13 +58,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
@@ -105,15 +105,15 @@ fn rolls(count: Int) -> Rolls {
     return Rolls {count: count}
 }
 
-iter fn iter(r: Rolls) [Random<Int>] -> Emitted Int | Finished {
+iter fn iter(r: Rolls) [Random<Int>] -> Int {
     state RollsIter {
         made: Int = 0
     }
     if made >= r.count {
-        return finished()
+        return None
     }
     made = made + 1
-    return emitted(next_random())
+    return next_random()
 }
 
 fn main() [use] {

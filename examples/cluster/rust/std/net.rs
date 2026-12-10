@@ -1,6 +1,5 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_time::Duration;
-use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_map::Map;
 use crate::std_core_map::MapKeyIter;
@@ -1008,9 +1007,9 @@ pub fn introduce(node: &crate::std_net::NodeId, peers: &Vec<crate::std_net::Node
 pub fn leave_group(known: &crate::std_core_map::Map<crate::std_net::NodeId, crate::std_net::Node>) {
     let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(known);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_net::NodeId, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut id: crate::std_net::NodeId = __emitted__3_;
             let mut leaving: crate::std_net::Handshake = crate::std_net::Handshake::Leaving(crate::std_net::Leaving {});
             crate::std_net::send_control(&(id).clone(), &String::from(""), crate::wire::salvo_encode(&leaving));
@@ -1093,9 +1092,9 @@ impl crate::std_net::__Stateful_NodeGroup_ for StaticNodeGroup {
     fn subscribe(&mut self, w: usize) {
         let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
         loop {
-            let mut __step__2_: crate::unions::Union2<crate::std_net::NodeId, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-            if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+            if __step__2_.is_some() {
+                let mut __emitted__3_ = __step__2_.unwrap();
                 let mut id: crate::std_net::NodeId = __emitted__3_;
                 let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {
@@ -1171,9 +1170,9 @@ pub fn known_nodes(known: &crate::std_core_map::Map<crate::std_net::NodeId, crat
     let mut all_known: Vec<crate::std_net::Node> = vec![];
     let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(known);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_net::NodeId, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut id: crate::std_net::NodeId = __emitted__3_;
             let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&known[__l1__]), None => None } };
             if !(n.is_none()) {
@@ -1232,9 +1231,9 @@ impl GossipNodeGroup {
             let mut others: Vec<crate::std_net::NodeEndpoint> = vec![];
             let mut __pass__2_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
             loop {
-                let mut __step__3_: crate::unions::Union2<crate::std_net::NodeId, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__2_);
-                if matches!(__step__3_, crate::unions::Union2::U1(_)) {
-                    let mut __emitted__4_ = match __step__3_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+                let mut __step__3_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__2_);
+                if __step__3_.is_some() {
+                    let mut __emitted__4_ = __step__3_.unwrap();
                     let mut id: crate::std_net::NodeId = __emitted__4_;
                     let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                     if !(n.is_none()) {
@@ -1282,9 +1281,9 @@ impl crate::std_net::__Stateful_NodeGroup_ for GossipNodeGroup {
     fn subscribe(&mut self, w: usize) {
         let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
         loop {
-            let mut __step__2_: crate::unions::Union2<crate::std_net::NodeId, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
-            if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-                let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+            if __step__2_.is_some() {
+                let mut __emitted__3_ = __step__2_.unwrap();
                 let mut id: crate::std_net::NodeId = __emitted__3_;
                 let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {

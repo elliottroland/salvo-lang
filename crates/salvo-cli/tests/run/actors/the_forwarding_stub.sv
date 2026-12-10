@@ -51,13 +51,13 @@ struct Stepped(r) : Next<self, Str in r> canbe Mut {
     step: Int
 }
 
-fn next(p: Mut Stepped(?r)) [] -> Emitted (Str in p) | Finished => p: Mut {
+fn next(p: Mut Stepped(?r)) [] -> (Str in p)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + p.step
-    return emitted(elem)
+    return elem
 }
 
 fn iter(list: List<Str>, step: Int) [] -> Mut Stepped(list) => list, step {

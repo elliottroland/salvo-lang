@@ -984,7 +984,7 @@ final class Generator {
         out.append(header(""));
         out.append("\n#![allow(unused_imports, dead_code, deprecated)]\n");
         out.append("\nuse crate::aws::*;\nuse ").append(rsSalvoModule()).append("::*;\nuse ")
-                .append(rsSalvoModule()).append("_host::*;\nuse crate::unions::*;\nuse crate::std_core_checked::Checked;\n");
+                .append(rsSalvoModule()).append("_host::*;\nuse crate::std_core_checked::Checked;\n");
         out.append("use ").append(crate).append("::error::ProvideErrorMetadata;\n\n");
 
         out.append("// `threadsafe platform handler Host").append(effect).append("`: the SDK client is cheap to\n")

@@ -20,7 +20,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn shout(g: &Greeting) -> String {
     if g.loud { format!("{}!", g.text.to_uppercase()) } else { g.text.clone() }
@@ -504,15 +503,15 @@ export platform fn bag_of(a: Int, b: Int) [] -> Bag
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn bag_at(b: Bag, i: Int) [] -> Int => b
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(bag_at(b, at - 1))
+    return bag_at(b, at - 1)
 }
 // FILE: main.sv
 import host
@@ -600,26 +599,26 @@ export platform fn sack_of(a: Int) [] -> Sack
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn sack_size(s: Sack) [] -> Int => s
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(at)
+    return at
 }
 
-export iter fn iter(s: Sack) -> Emitted Int | Finished {
+export iter fn iter(s: Sack) -> Int {
     state SackIter {
         at: Int = 0
     }
     if at >= sack_size(s) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(at)
+    return at
 }
 // FILE: main.sv
 import host
@@ -1324,7 +1323,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn region(n: i32) -> String {
     if n == 1 { "us".to_string() } else { "mars".to_string() }

@@ -752,13 +752,13 @@ block (by `return`, `break`, `continue`, or a call that never comes back),
 what follows is on the else-path, so it reads with the remaining arms.
 
 ```salvo
-fn next(p: Mut ListIter<T>(?l)) -> Emitted T | Finished => p: Mut {
+fn next(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut {
     let element = get(p.items, p.at)
     if element is None {
-        return finished()       // the only way out for the empty case
+        return None             // the only way out for the empty case
     }
     p.at = p.at + 1
-    return emitted(element)     // `element` is `T` here, not `T?`
+    return element              // `element` is `T in l` here, not `(T in l)?`
 }
 ```
 

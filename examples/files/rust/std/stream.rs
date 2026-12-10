@@ -1,11 +1,8 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
-use crate::std_core_iterator::Finished;
 use crate::std_core_bytes::add_platform_;
 use crate::std_core_checked::checked;
 use crate::std_core_bytes::clear_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 use crate::std_core_bytes::get_platform_;
 use crate::std_core_checked::ignore;
 use crate::std_core_bytes::mut_bytes;
@@ -426,13 +423,13 @@ pub fn lines(mut s: crate::std_stream::InStream) -> crate::std_stream::Lines {
     return crate::std_stream::Lines { s: s };
 }
 
-pub fn next__Lines_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Lines) -> crate::unions::Union2<String, crate::std_core_iterator::Finished> {
+pub fn next__Lines_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Lines) -> Option<String> {
     let mut line: Option<String> = streams_.read_line(&p.s);
     return if line.is_some() {
         let mut line__1_ = line.unwrap();
-        return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<String>(line__1_));
+        return Some(line__1_);
     } else if line.is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     } else {
         panic!("salvo: unhandled union arm at std.stream:449:5");
     };
@@ -453,19 +450,19 @@ pub fn chunks(mut s: crate::std_stream::InStream, mut size: i32) -> crate::std_s
     return crate::std_stream::Chunks { s: s, size: size };
 }
 
-pub fn next__Chunks_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Chunks) -> crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_iterator::Finished> {
+pub fn next__Chunks_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Chunks) -> Option<crate::std_core_bytes::Bytes> {
     let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(&p.s, p.size);
     if matches!(got, crate::std_core_result::Result::Err(_)) {
         let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_checked::ignore::<crate::std_stream::StreamError>(got__1_);
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut got__2_ = match got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
     let mut data: crate::std_core_bytes::Bytes = got__2_;
     if (crate::std_core_bytes::size_platform_(&data) == 0i32) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_bytes::Bytes>(data));
+    return Some(data);
 }
 
 pub fn close__Chunks_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Chunks) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {

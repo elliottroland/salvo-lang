@@ -308,6 +308,11 @@ Conventions:
     `None` is cast back to the IR's result type. A boxing value placed into a
     generic struct's field or a sealed arm (typed `T?` at `T = Int?`, so `Int?`
     to Kotlin) goes through `salvo.boxAs`, which nothing casts on the way in.
+    A lambda answering such an optional (spelled `-> Any?`) is cast with
+    `salvo.boxAs<(P…) -> X?>(…)` to the slot's spelling, since the fn-typed
+    slot it fills (`(It) -> T?` at `T = Int?`) is `(It) -> Int?` to Kotlin:
+    the adapter filling a `?Next` over a `List<Int?>`'s walk is one
+    [iter-option].
   * A native `?.` chain is not used where a receiver or the result boxes.
   * std's hand-written hosts that answer a generic `T?` build it with
     `salvo.some` (list, deque, map, sorted, and runtime's `Slot`, which stores
@@ -448,9 +453,9 @@ Conventions:
   primary-constructor parameter. Nothing is lost — with no fields there is
   no state for `equals`/`copy` to compare or clone, so nothing the modifier
   would have added is observable, and such a struct is a tag anyway (`is
-  Finished` is a type test either way). Fixed 2026-09-07, when std's
-  iterator protocol [iter-protocol] introduced the first one; before that,
-  an empty struct emitted Kotlin that kotlinc rejected.
+  Marker` is a type test either way). Fixed 2026-09-07, when std's
+  iterator protocol [iter-protocol] introduced the first one (`Finished`);
+  before that, an empty struct emitted Kotlin that kotlinc rejected.
 * [kt-float-eq] (Deleted 2026-10-06, §0j step 8.) A struct with a
   floating-point field used to **override** the data class's `equals` so that
   `NaN` and signed zeros agreed with Rust's IEEE derive. Equality on a struct
@@ -1147,7 +1152,7 @@ nothing but the monitor.
     are separate parameters by the time the emitter sees them.
   * A member's **union** result renders as the wrapper encoding like any other
     union [union-repr]: `fns Next`'s `next` is
-    `(It) -> Union2<T, Finished>`. The `Ty`-to-Kotlin renderer used for
+    `(It) -> T?`. The `Ty`-to-Kotlin renderer used for
     implicit positions had no union case and fell back to printing the *Salvo*
     type text into the source (invalid Kotlin, fixed 2026-09-09) — no member
     returned a union before `Next`'s [backend-never-wrong].
@@ -1162,7 +1167,7 @@ nothing but the monitor.
 * [kt-iter-pass] Iteration is **passes all the way down** [iter-protocol]:
   no `Sequence`, no `iterator { … }` builder, no runtime support class. A pass is
   a data class, `next` is a function, and a `for` over one is
-  `while (true) { val step = next(p); if (step !is Union2.U1<…>) break; … }` — the
+  `while (true) { val step = next(p); if (step == null) break; … }` — the
   guard-and-cast shape Kotlin needs because it has no pattern-matching loop
   condition.
   * [iter-fn] An `iter fn` is desugared before emission into that same shape, so
@@ -1368,7 +1373,7 @@ nothing but the monitor.
   | `T?` | `T?` [kt-union-nullable]; a nested optional is refused in a program's own host signature, and a generic host's `T?` at a `T` that may be `None` [kt-option-box] |
   | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
   | a free union whose members are classes | `Any` (`Any?` with a `None` arm): the member's own object, tested `is Member` [kt-free-union] |
-  | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm; a host file never names one for a named union (its sealed interface above), and the generated `lib/platform` tree holds only `salvo/unions/Union2{,Codec}.sv.kt` (the legacy `Emitted \| Finished`) |
+  | any other union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm; a host file never names one for a named union (its sealed interface above), and the generated `lib/platform` tree holds no positional union file |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |
   | `Checked<T>` | `salvo.std.core.checked.Checked(value)` |
   | `Reply<T>` parameter | `salvo.SalvoReply`; `.hosted()` answers the host reply whose `send(v)` may run on any thread, exactly once [platform-reply] |

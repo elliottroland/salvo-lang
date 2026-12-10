@@ -16,7 +16,7 @@ struct Point { x: Int, y: Long }
 struct Tag { name: Str }
 //~ emits(main.rs): impl crate::wire::__Wire_ for Pin {
 // The union codec.
-//~ emits(unions/union2.rs): impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ for Union2<T1, T2>
+//~ emits(main.rs): impl crate::wire::__Wire_ for CircleOrSquare {
 struct Pin { at: Point, label: Str?, tags: List<Tag>, kind: Circle | Square | None, raw: Bytes, ok: Bool }
 struct Circle { r: Double }
 struct Square { side: Float }

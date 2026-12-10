@@ -337,7 +337,7 @@ count) and, for three of them, a return type:
 | `neg` | 1 | anything | unary `-` |
 | `to_str` | 1 | anything | interpolation |
 | `iter` | 1 | anything | `for` |
-| `next` | 1 | `Emitted T \| Finished` | `for` |
+| `next` | 1 | `T?` | `for` |
 
 So a type of your own gets `+` by declaring `plus` in its own file, and `**`
 by declaring `pow` there; the arithmetic operators are calls exactly as the

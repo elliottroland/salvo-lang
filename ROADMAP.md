@@ -316,6 +316,17 @@ list to be complete.
   it was so under the globs too). Worth a check that a resolved Salvo fn the
   program calls is always emitted.
 
+### 0dq — Left by N16a, iterators step with `T?` (2026-12-31)
+
+- **Open with the user:** a `next` rooted in a parameter that owns its data is a locator; `here(..) -> (T in ?l)?` is a step on Rust; `iter-step-call:advances-nothing` accepts any effectful call (`for l in readln()` loops until `None`).
+
+- **Transitional (N16b removes):** a legacy `next` (`Emitted | Finished`) still satisfies `Next`/`Iter` obligations (converted to `T?`);
+  a legacy `next` does not fill `?Next` (no adapter).
+- **Defect (pre-existing):** Rust: a nested `when` over `(Str | Int)?` gives E0308.
+- **Defect (pre-existing):** `to_list(mapping(iter_fn(..), f))` reports "view of a temporary".
+- **Defect (pre-existing):** mapping to a computed `Str` yields `List<Str in _>`.
+- **Defect (pre-existing):** `let o: (Str in names)? = if n is Some { n } else { None }` reports `proj-local:root-mismatch`.
+
 ### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md packages 6a-i and 6a-ii, 2026-12-05)
 
 Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMPLETED.md,
@@ -343,8 +354,8 @@ Transitional refusals still in place, and the plan package that removes each:
   `hash` for a tag (`to_set(hurt)` over `List<Good (Mut P in xs)>`, packages 7 and 8), `-> Good (Mut X
   in c)` written with a group (`positions::lower` marks a position on the flat form only, 6c).
 - **Defect (pre-existing, silent):** `for e in xs` with `xs: List<Good Int>` gives `e` the type
-  `Unknown`, so `let n: Str = e` in the body is accepted: `emitted_arm_ty` reads the `Emitted`
-  provenance qualifier of `next`'s result, and `Emitted` applied to a tag lands inside the tag.
+  `Unknown`, so `let n: Str = e` in the body is accepted: `emitted_arm_ty` reads the element
+  of `next`'s `T?` result (N16a), and a tag over the element lands inside the tag.
   Package 9 (the iterator family on tags) fixes it; a for over a list of tags is not checked before.
 - Unary `-g` for `g: Good Int` (`op-unique-shape:outside-home`) and `"a" + g` for `g: Good Str`
   (`call-resolve:no-overload`) are refused although `Good x + 1` is accepted [union-unwrap]: the

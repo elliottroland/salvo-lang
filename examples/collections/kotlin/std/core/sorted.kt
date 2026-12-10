@@ -80,16 +80,15 @@ fun<K, V> keyAtPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, at
 
 fun<K, V> valueAtPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, at: Int): V = salvo.platform.std.core.sorted.valueAt(map, at)
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr__SortedMap_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, cmp: (K, K) -> Int): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     val __pass__1_: SortedMapEntriesIter<K, V> = salvo.std.core.sorted.iter__SortedMap_(map)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.sorted.next(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<K, V>? = salvo.std.core.sorted.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -129,10 +128,10 @@ fun<K, V> eq__SortedMap_SortedMap_(a: salvo.platform.std.core.sorted.SortedMap<K
     }
     val __pass__1_: SortedMapEntriesIter<K, V> = salvo.std.core.sorted.iter__SortedMap_(a)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.sorted.next(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<K, V>? = salvo.std.core.sorted.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -162,13 +161,13 @@ data class SortedMapEntriesIter<K, V>(
     var at: Int,
 )
 
-fun<K, V> next(p: SortedMapEntriesIter<K, V>): salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> {
+fun<K, V> next(p: SortedMapEntriesIter<K, V>): salvo.std.core.map.MapEntry<K, V>? {
     if ((p.at >= salvo.std.core.sorted.mapSizePlatform_(p.map))) {
-        return salvo.Union2.U2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val here: Int = p.at
     p.at = (p.at + 1)
-    return salvo.Union2.U1<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(salvo.std.core.map.MapEntry<K, V>(key = salvo.std.core.sorted.keyAtPlatform_(p.map, here), value = salvo.std.core.sorted.valueAtPlatform_(p.map, here))))
+    return salvo.std.core.map.MapEntry<K, V>(key = salvo.std.core.sorted.keyAtPlatform_(p.map, here), value = salvo.std.core.sorted.valueAtPlatform_(p.map, here))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")

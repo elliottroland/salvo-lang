@@ -429,9 +429,9 @@ Conventions:
 
   ```rust
   loop {
-      let mut __step_7: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::next__Halving(&mut __pass_6);
-      if matches!(__step_7, crate::unions::Union2::U1(_)) {
-          let mut __emitted_8 = match &__step_7 { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
+      let mut __step_7: Option<i32> = crate::next__Halving(&mut __pass_6);
+      if __step_7.is_some() {
+          let mut __emitted_8 = __step_7.unwrap();
           let mut n: i32 = __emitted_8;
           …
       } else {
@@ -829,7 +829,7 @@ The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 are the one place Salvo's source states a borrow, and this backend has
 **one rendering rule**: `X in _` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
-(`Union2<&str, Finished>`), a type argument (`Vec<&str>`), a struct
+(`Option<&str>`, `Union2<&str, String>`), a type argument (`Vec<&str>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
 `&'s X` / `&'a X`. Everything below is the machinery that names the
 lifetimes and adapts call sites; nothing here clones. Two exceptions to
@@ -996,7 +996,7 @@ the blanket rule:
     is `Str in _`, [proj-type]). A shared reference is `Copy`, so the call
     copies the outer one out, as it copies a Copy element:
     `get_platform(&vs, 0i32).copied()`, `(*first::<&str>(&vs))`, and a
-    `next` arm by arm (`Union2::U1(__v_) => Union2::U1(*__v_)`). The call's
+    `next`'s optional (`next__ListIter_(&mut p).copied()`). The call's
     instantiation is its type arguments, or, where the IR states none (a
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
     what its arguments' types bind the variables to, as rustc infers them
@@ -1013,7 +1013,7 @@ the blanket rule:
   generic slot (`Idx`'s `c: C`) from binding to the `&mut` itself
   ([col-idx]).
 * [proj-readonly-return] A wholesale projection returns `&T`, `Option<&T>` or
-  `Union2<&T, Finished>`. One reference parameter: lifetime elision. More:
+  a union with a `&T` arm. One reference parameter: lifetime elision. More:
   `'a` is named on **every** source parameter and the return
   (`pub fn longest<'a>(a: &'a String, b: &'a String) -> &'a String`), and
   only there — a lent parameter the result does not borrow keeps an elided
@@ -1103,7 +1103,8 @@ the blanket rule:
   entry's parameter or one the result borrows keeps the lifetime those
   give it; a claim (`i: Idx(xs) Int`) ties nothing.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
-  the shared enum with a reference arm (`Union2<&'s T, Finished>`). At a
+  the shared enum with a reference arm (`Union2<&'s T, String>`); an
+  optional one is `Option<&'s T>`. At a
   call filling `?Next<It, T>` from a borrowing `next`, the element generic
   is **retagged** to `&T` in the turbofish
   (`crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter>(…)`)
@@ -1113,8 +1114,8 @@ the blanket rule:
   (`let f = *f;` at the top of a lambda); resolved implicit adapters clone a
   retagged position out where the callee owns it, and `copy` at a retagged
   position is the identity. A concrete Copy element (`?Next<It, Int>`) is
-  copied out by a match adapter instead:
-  `&mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })`.
+  copied out by an adapter instead:
+  `&mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| crate::std_core_list::next__ListIter_(&mut *__a0_).copied()`.
   A value of a `proj`-arm union flowing into a position written as the
   owned union is adapted arm by arm the same way for Copy payloads, and is
   a codegen error otherwise (a hidden clone this backend refuses).
@@ -1757,18 +1758,19 @@ the blanket rule:
   outside (`ModuleEmitter::positioned_walks`, `positioned_let`,
   `ir_emit/rooted.rs`):
   * **Its step is read off the IR, not a name** [iter-hands-out]: a walk's
-    step is a fn shaped `Emitted T | Finished` whose
+    step is a fn answering an optional `T?` (or the legacy `Emitted T |
+    Finished`, `bundle::is_step_result`) whose
     `FnDecl::hands_out_places` is its one written parameter, of a type
     generic in what it walks (`ListIter<T>`, `Filtering<It, T>`), past an
     effect pack that does not mention what it walks
     (`rooted::steps_positions`), so it steps a walk of positions as it
     steps one of elements: std's `next`s, and a step of the
     program's own over a list's walk (`skip_one(p: Mut
-    ListIter<T in ?root>(?l)) -> Emitted (T in ?root & ?l) |
-    Finished`), called as it is (`crate::skip_one(&mut it)`). A step at one
-    element type (`ListIter<Mut Player>`), or a fn handing out places that
-    is no step (`-> (T in ?l)?`), is not handed positions: its walk
-    keeps the borrow. A place answered by any fn handing out places
+    ListIter<T in ?root>(?l)) -> (T in ?root & ?l)?`, or `here`, which
+    answers the element at the position without advancing it), called as
+    it is (`crate::skip_one(&mut it)`) [iter-option]. A step at one element
+    type (`ListIter<Mut Player>`) is not handed positions: its walk keeps
+    the borrow. A place answered by any fn handing out places
     whose walk is not held as positions is read through the walk's borrow
     (`iter_places`), a write through it refused, whatever the fn is called.
     **An effect member's step** (`Member::hands_out_places`, D4,
@@ -1929,7 +1931,7 @@ the blanket rule:
   `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
   chain `T in ?root & ?l`, a struct's root over its type arguments
   `ListIter<T in ?root>(?l)`, a step over a rooted variable `It(?i)`
-  answering `Emitted (T in ?e) | Finished`) are one group. A group takes a
+  answering `(T in ?e)?`) are one group. A group takes a
   parameter `__r{k}_: &__R{k}_` (`&mut` when a fn type of the signature
   writes through it) only when values under it reach the body held: as a
   list's elements whose callbacks can be rebound ([rs-canbe-proj], one
@@ -2036,7 +2038,7 @@ the blanket rule:
   declaring no roots that keeps a step over its type parameters takes none,
   and a call keeping a fn value over a type variable bound to the caller's
   places through it is `rs-generic-proj:shape`.* A Salvo fn with a body that takes an iterator's
-  step over a type parameter written with a slot (a `?Next<It, T in ?e>` or any callback answering `Emitted T | Finished`), or takes or
+  step over a type parameter written with a slot (a `?Next<It, T in ?e>` or any callback answering a step's `T?`), or takes or
   answers a struct handing its roots (std's adaptors `Mapping`, `Filtering`,
   `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
   takes a type parameter and a value parameter for the bundle, both last:

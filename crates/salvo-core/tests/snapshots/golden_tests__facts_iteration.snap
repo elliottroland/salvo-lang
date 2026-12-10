@@ -51,15 +51,15 @@ countdown(Int) -> Mut Countdown@main
   49:5    `return Mut Countdown { at:…`  Never
   49:12   `Mut Countdown { at: from }`   Mut Countdown
   49:32   `from`                         Int
-next(Mut Countdown) -> Emitted Int | Finished@main
+next(Mut Countdown) -> Int?@main
   54:9    `p`                            Mut Countdown
   55:5    `if p.at <= 0 {…`              None
   55:8    `p.at <= 0`                    Bool  -> std.core.basic::cmp(Int, Int)
   55:8    `p.at`                         Int
   55:8    `p`                            Mut Countdown
   55:16   `0`                            Int
-  56:9    `return finished()`            Never
-  56:16   `finished()`                   Finished #{as Emitted Int | Finished}  -> std.core.iterator::finished
+  56:9    `return None`                  Never
+  56:16   `None`                         None
   58:9    `now`                          Int
   58:15   `copy(p.at)`                   Int  -> std.core.basic::copy
   58:20   `p.at`                         Int
@@ -70,18 +70,17 @@ next(Mut Countdown) -> Emitted Int | Finished@main
   59:12   `p.at`                         Int
   59:12   `p`                            Mut Countdown
   59:19   `1`                            Int
-  60:5    `return emitted(now)`          Never
-  60:12   `emitted(now)`                 Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  60:20   `now`                          Int
-skip(Mut Countdown) -> Emitted Int | Finished@main
+  60:5    `return now`                   Never
+  60:12   `now`                          Int #{as Int?}
+skip(Mut Countdown) -> Int?@main
   66:9    `p`                            Mut Countdown
   67:5    `if p.at <= 1 {…`              None
   67:8    `p.at <= 1`                    Bool  -> std.core.basic::cmp(Int, Int)
   67:8    `p.at`                         Int
   67:8    `p`                            Mut Countdown
   67:16   `1`                            Int
-  68:9    `return finished()`            Never
-  68:16   `finished()`                   Finished #{as Emitted Int | Finished}  -> std.core.iterator::finished
+  68:9    `return None`                  Never
+  68:16   `None`                         None
   70:9    `now`                          Int
   70:15   `copy(p.at)`                   Int  -> std.core.basic::copy
   70:20   `p.at`                         Int
@@ -92,9 +91,8 @@ skip(Mut Countdown) -> Emitted Int | Finished@main
   71:12   `p.at`                         Int
   71:12   `p`                            Mut Countdown
   71:19   `2`                            Int
-  72:5    `return emitted(now)`          Never
-  72:12   `emitted(now)`                 Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  72:20   `now`                          Int
+  72:5    `return now`                   Never
+  72:12   `now`                          Int #{as Int?}
 take(Mut Countdown, Int) -> None@main
   77:9    `p`                            Mut Countdown
   77:27   `count`                        Int
@@ -120,15 +118,15 @@ halving(Int) -> Mut Halving@main
   97:6    `fn halving(start: Int) -> …`  Int
   97:17   `start`                        Int
   101:19  `start`                        Int
-next(Mut Halving) -> Emitted Int | Finished@main
+next(Mut Halving) -> Int?@main
   97:6    `fn halving(start: Int) -> …`  Mut Halving
   97:9    `halving`                      Mut Halving
   103:5   `if at <= 0 {…`                None
   103:8   `at <= 0`                      Bool  -> std.core.basic::cmp(Int, Int)
   103:8   `at`                           Int
   103:14  `0`                            Int
-  104:9   `return finished()`            Never
-  104:16  `finished()`                   Finished #{as Emitted Int | Finished}  -> std.core.iterator::finished
+  104:9   `return None`                  Never
+  104:16  `None`                         None
   106:9   `now`                          Int
   106:15  `copy(at)`                     Int  -> std.core.basic::copy
   106:20  `at`                           Int
@@ -136,21 +134,20 @@ next(Mut Halving) -> Emitted Int | Finished@main
   107:10  `at / 2`                       Int  -> std.core.basic::divide(Int, Int)
   107:10  `at`                           Int
   107:15  `2`                            Int
-  108:5   `return emitted(now)`          Never
-  108:12  `emitted(now)`                 Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  108:20  `now`                          Int
+  108:5   `return now`                   Never
+  108:12  `now`                          Int #{as Int?}
 halving_from_ten() -> Mut Halving@main
   113:5   `return halving(10)`           Never
   113:12  `halving(10)`                  Mut Halving  -> main::halving
   113:20  `10`                           Int
 iter(Bag) -> Mut BagIter@main
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Never
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter(bag)
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Bag
+  126:6   `fn iter(bag: Bag) -> Int {…`  Never
+  126:6   `fn iter(bag: Bag) -> Int {…`  Mut BagIter(bag)
+  126:6   `fn iter(bag: Bag) -> Int {…`  Bag
   126:14  `bag`                          Bag
   128:19  `0`                            Int
-next(Mut BagIter) -> Emitted Int | Finished@main
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter
+next(Mut BagIter) -> Int?@main
+  126:6   `fn iter(bag: Bag) -> Int {…`  Mut BagIter
   126:9   `iter`                         Mut BagIter
   130:9   `e`                            Int?
   130:13  `get(bag.items, at)`           Int?  -> std.core.list::get(List<T>, Int)  [view of arg 0]
@@ -160,16 +157,15 @@ next(Mut BagIter) -> Emitted Int | Finished@main
   131:5   `if e is None {…`              None
   131:8   `e is None`                    Bool  [test None]
   131:8   `e`                            Int?
-  132:9   `return finished()`            Never
-  132:16  `finished()`                   Finished #{as Emitted Int | Finished}  -> std.core.iterator::finished
+  132:9   `return None`                  Never
+  132:16  `None`                         None
   134:5   `at`                           Int
   134:10  `at + 1`                       Int  -> std.core.basic::plus(Int, Int)
   134:10  `at`                           Int
   134:15  `1`                            Int
-  135:5   `return emitted(copy(e))`      Never
-  135:12  `emitted(copy(e))`             Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  135:20  `copy(e)`                      Int  -> std.core.basic::copy
-  135:25  `e`                            Int  [narrowed from Int?]
+  135:5   `return copy(e)`               Never
+  135:12  `copy(e)`                      Int #{as Int?}  -> std.core.basic::copy
+  135:17  `e`                            Int  [narrowed from Int?]
 fibs(Int) -> Mut Fibs@main
   142:6   `fn fibs(count: Int) [Conso…`  Never
   142:6   `fn fibs(count: Int) [Conso…`  Mut Fibs
@@ -178,7 +174,7 @@ fibs(Int) -> Mut Fibs@main
   144:18  `0`                            Int
   145:18  `1`                            Int
   146:21  `0`                            Int
-next(Mut Fibs) -> Emitted Int | Finished@main
+next(Mut Fibs) -> Int?@main
   142:6   `fn fibs(count: Int) [Conso…`  Mut Fibs
   142:9   `fibs`                         Mut Fibs
   148:5   `if made >= count {…`          None
@@ -187,8 +183,8 @@ next(Mut Fibs) -> Emitted Int | Finished@main
   148:16  `count`                        Int
   149:9   `println("3. finished")`       None  -> std.core.console::println(Str)  [passes Console (param)]
   149:17  `"3. finished"`                Str
-  150:9   `return finished()`            Never
-  150:16  `finished()`                   Finished #{as Emitted Int | Finished}  -> std.core.iterator::finished
+  150:9   `return None`                  Never
+  150:16  `None`                         None
   152:9   `now`                          Int
   152:15  `copy(a)`                      Int  -> std.core.basic::copy
   152:20  `a`                            Int
@@ -206,16 +202,15 @@ next(Mut Fibs) -> Emitted Int | Finished@main
   156:12  `made + 1`                     Int  -> std.core.basic::plus(Int, Int)
   156:12  `made`                         Int
   156:19  `1`                            Int
-  157:5   `return emitted(now)`          Never
-  157:12  `emitted(now)`                 Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  157:20  `now`                          Int
+  157:5   `return now`                   Never
+  157:12  `now`                          Int #{as Int?}
 naturals(Int) -> Mut Naturals@main
   162:6   `fn naturals(from: Int) -> …`  Never
   162:6   `fn naturals(from: Int) -> …`  Mut Naturals
   162:6   `fn naturals(from: Int) -> …`  Int
   162:18  `from`                         Int
   164:19  `from`                         Int
-next(Mut Naturals) -> Emitted Int | Finished@main
+next(Mut Naturals) -> Int?@main
   162:6   `fn naturals(from: Int) -> …`  Mut Naturals
   162:9   `naturals`                     Mut Naturals
   166:9   `now`                          Int
@@ -225,9 +220,8 @@ next(Mut Naturals) -> Emitted Int | Finished@main
   167:10  `at + 1`                       Int  -> std.core.basic::plus(Int, Int)
   167:10  `at`                           Int
   167:15  `1`                            Int
-  168:5   `return emitted(now)`          Never
-  168:12  `emitted(now)`                 Emitted Int #{as Emitted Int | Finished}  -> std.core.iterator::emitted
-  168:20  `now`                          Int
+  168:5   `return now`                   Never
+  168:12  `now`                          Int #{as Int?}
 sum_of(Mut #0) -> Int@main
   177:15  `it`                           Mut It
   178:9   `total`                        Int
@@ -286,7 +280,7 @@ main() -> None@main
   216:23  `6`                            Int
   217:5   `for n in skip(q) {…`          None
   217:9   `n`                            Int
-  217:14  `skip(q)`                      Emitted Int | Finished  -> main::skip
+  217:14  `skip(q)`                      Int?  -> main::skip
   217:19  `q`                            Mut Countdown
   218:9   `println("2. skip ${n}")`      None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   218:17  `"2. skip ${n}"`               Str

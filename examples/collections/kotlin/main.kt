@@ -32,7 +32,6 @@ fun countUnique(xs: List<Int>): Int {
     return salvo.std.core.list.sizePlatform_(xs)
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
@@ -120,10 +119,10 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "6. distinct ${salvo.std.core.list.toStr(unique, { __a0_ -> (__a0_).toString() })} of ${salvo.main.countUnique(unique)}")
     val __pass__8_: salvo.std.core.set.SetIter<String> = salvo.std.core.set.iter(vowels)
     while (true) {
-        val __step__9_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.core.set.next(__pass__8_)
+        val __step__9_: String? = salvo.std.core.set.next(__pass__8_)
         when {
-            (__step__9_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__10_: String = ((__step__9_ as salvo.Union2.U1<*, *>).value as String)
+            (__step__9_ != null) -> {
+                val __emitted__10_: String = __step__9_!!
                 val v: String = __emitted__10_
                 __handle__2_.print(v)
             }
@@ -135,10 +134,10 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "")
     val __pass__11_: salvo.std.core.map.MapEntriesIter<String, Int> = salvo.std.core.map.iter(ages)
     while (true) {
-        val __step__12_: salvo.Union2<salvo.std.core.map.MapEntry<String, Int>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__11_)
+        val __step__12_: salvo.std.core.map.MapEntry<String, Int>? = salvo.std.core.map.next__MapEntriesIter_(__pass__11_)
         when {
-            (__step__12_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__13_: salvo.std.core.map.MapEntry<String, Int> = ((__step__12_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, Int>)
+            (__step__12_ != null) -> {
+                val __emitted__13_: salvo.std.core.map.MapEntry<String, Int> = __step__12_!!
                 val __elem__14_: salvo.std.core.map.MapEntry<String, Int> = __emitted__13_
                 val name: String = __elem__14_.key
                 val age: Int = __elem__14_.value

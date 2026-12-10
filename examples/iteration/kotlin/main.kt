@@ -34,32 +34,31 @@ fun countdown(from: Int): Countdown {
     return Countdown(at = from)
 }
 
-fun next__Countdown_(p: Countdown): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun next__Countdown_(p: Countdown): Int? {
     if ((p.at <= 0)) {
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val now: Int = p.at
     p.at = (p.at - 1)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(now))
+    return now
 }
 
-fun skip(p: Countdown): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun skip(p: Countdown): Int? {
     if ((p.at <= 1)) {
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val now: Int = p.at
     p.at = (p.at - 2)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(now))
+    return now
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun take(console_: salvo.std.core.console.Console, p: Countdown, count: Int) {
     var seen: Int = 0
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown_(p)
+        val __step__2_: Int? = salvo.main.next__Countdown_(p)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val n: Int = __emitted__3_
                 salvo.std.core.console.println__Str_(console_, "2. got ${n}")
                 seen = (seen + 1)
@@ -91,13 +90,13 @@ fun halving(start: Int): Halving {
     return Halving(start = start, at = start)
 }
 
-fun next__Halving_(__p_: Halving): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun next__Halving_(__p_: Halving): Int? {
     if ((__p_.at <= 0)) {
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val now: Int = __p_.at
     __p_.at = (__p_.at / 2)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(now))
+    return now
 }
 
 fun halvingFromTen(): Halving {
@@ -124,14 +123,14 @@ fun iter(bag: Bag): BagIter {
     return BagIter(bag = bag, at = 0)
 }
 
-fun next__BagIter_(__p_: BagIter): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun next__BagIter_(__p_: BagIter): Int? {
     val e: Int? = salvo.std.core.list.getPlatform_(__p_.bag.items, __p_.at)
     if ((e == null)) {
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     __p_.at = (__p_.at + 1)
     val e__1_: Int = e!!
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(e__1_))
+    return e__1_
 }
 
 data class Fibs(
@@ -155,17 +154,17 @@ fun fibs(count: Int): Fibs {
     return Fibs(count = count, a = 0, b = 1, made = 0)
 }
 
-fun next__Fibs_(console_: salvo.std.core.console.Console, __p_: Fibs): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun next__Fibs_(console_: salvo.std.core.console.Console, __p_: Fibs): Int? {
     if ((__p_.made >= __p_.count)) {
         salvo.std.core.console.println__Str_(console_, "3. finished")
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val now: Int = __p_.a
     val sum: Int = (__p_.a + __p_.b)
     __p_.a = __p_.b
     __p_.b = sum
     __p_.made = (__p_.made + 1)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(now))
+    return now
 }
 
 data class Naturals(
@@ -185,20 +184,19 @@ fun naturals(from: Int): Naturals {
     return Naturals(from = from, at = from)
 }
 
-fun next__Naturals_(__p_: Naturals): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun next__Naturals_(__p_: Naturals): Int? {
     val now: Int = __p_.at
     __p_.at = (__p_.at + 1)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(now))
+    return now
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It> sumOf(it: It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Finished>): Int {
+fun<It> sumOf(it: It, next: (It) -> Int?): Int {
     var total: Int = 0
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = next(it)
+        val __step__2_: Int? = next(it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val n: Int = __emitted__3_
                 total = (total + n)
             }
@@ -210,15 +208,14 @@ fun<It> sumOf(it: It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Fi
     return total
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<C, It> total(c: C, iter: (C) -> It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Finished>): Int {
+fun<C, It> total(c: C, iter: (C) -> It, next: (It) -> Int?): Int {
     var total: Int = 0
     val __pass__1_: It = iter(c)
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = next(__pass__1_)
+        val __step__2_: Int? = next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val n: Int = __emitted__3_
                 total = (total + n)
             }
@@ -230,13 +227,12 @@ fun<C, It> total(c: C, iter: (C) -> It, next: (It) -> salvo.Union2<Int, salvo.st
     return total
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It> first(it: It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Finished>): Int {
+fun<It> first(it: It, next: (It) -> Int?): Int {
     while (true) {
-        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = next(it)
+        val __step__2_: Int? = next(it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__2_ != null) -> {
+                val __emitted__3_: Int = __step__2_!!
                 val n: Int = __emitted__3_
                 return n
             }
@@ -248,7 +244,6 @@ fun<It> first(it: It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Fi
     return (-1)
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
@@ -259,10 +254,10 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "2. rest sums to ${salvo.main.sumOf(p, ::next__Countdown_)}")
     val q: Countdown = salvo.main.countdown(6)
     while (true) {
-        val __step__4_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.skip(q)
+        val __step__4_: Int? = salvo.main.skip(q)
         when {
-            (__step__4_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__5_: Int = ((__step__4_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__4_ != null) -> {
+                val __emitted__5_: Int = __step__4_!!
                 val n: Int = __emitted__5_
                 salvo.std.core.console.println__Str_(__handle__2_, "2. skip ${n}")
             }
@@ -273,10 +268,10 @@ fun main() {
     }
     val __pass__6_: Halving = salvo.main.halving(20)
     while (true) {
-        val __step__7_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Halving_(__pass__6_)
+        val __step__7_: Int? = salvo.main.next__Halving_(__pass__6_)
         when {
-            (__step__7_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__8_: Int = ((__step__7_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__7_ != null) -> {
+                val __emitted__8_: Int = __step__7_!!
                 val n: Int = __emitted__8_
                 salvo.std.core.console.println__Str_(__handle__2_, "2b. halving ${n}")
             }
@@ -291,10 +286,10 @@ fun main() {
     val bag: Bag = Bag(items = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8)))
     val __pass__9_: BagIter = salvo.main.iter(bag)
     while (true) {
-        val __step__10_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__BagIter_(__pass__9_)
+        val __step__10_: Int? = salvo.main.next__BagIter_(__pass__9_)
         when {
-            (__step__10_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__11_: Int = ((__step__10_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__10_ != null) -> {
+                val __emitted__11_: Int = __step__10_!!
                 val n: Int = __emitted__11_
                 salvo.std.core.console.println__Str_(__handle__2_, "2c. bag ${n}")
             }
@@ -306,10 +301,10 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "2c. total of a bag ${salvo.main.total(bag, ::iter, ::next__BagIter_)}, of a list ${salvo.main.total(xs, { __a0_ -> salvo.std.core.list.iter(__a0_) }, { __a0_ -> salvo.std.core.list.next__ListIter_(__a0_) })}")
     val __pass__12_: Fibs = salvo.main.fibs(6)
     while (true) {
-        val __step__13_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Fibs_(__handle__2_, __pass__12_)
+        val __step__13_: Int? = salvo.main.next__Fibs_(__handle__2_, __pass__12_)
         when {
-            (__step__13_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__14_: Int = ((__step__13_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__13_ != null) -> {
+                val __emitted__14_: Int = __step__13_!!
                 val n: Int = __emitted__14_
                 salvo.std.core.console.println__Str_(__handle__2_, "3. fib ${n}")
             }
@@ -320,10 +315,10 @@ fun main() {
     }
     val __pass__15_: Naturals = salvo.main.naturals(10)
     while (true) {
-        val __step__16_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Naturals_(__pass__15_)
+        val __step__16_: Int? = salvo.main.next__Naturals_(__pass__15_)
         when {
-            (__step__16_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__17_: Int = ((__step__16_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__16_ != null) -> {
+                val __emitted__17_: Int = __step__16_!!
                 val n: Int = __emitted__17_
                 if ((n > 12)) {
                     break
@@ -348,24 +343,24 @@ fun main() {
     val words: List<String> = salvo.std.core.list.List__T_TArray_("ann", mutableListOf<String>("bo", "carol"))
     val lengths: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.map__It_Fn_(Unit, salvo.std.core.list.iter(words), fun(__leff0_: Unit, w: String): Int {
         return salvo.std.core.string.sizePlatform_(w)
-    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<String>): salvo.Union2<String, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<String>): String? {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "5. lengths: ${salvo.std.core.seq.reduce__It_A_Fn_(Unit, salvo.std.core.list.iter(lengths), 0, fun(__leff0_: Unit, acc: Int, n: Int): Int {
         return (acc + n)
-    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Int>): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Int>): Int? {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })}")
     val word: String = "iteration"
     val vowels: salvo.platform.std.core.list.MutList<Char> = salvo.std.core.seq.filter__It_Fn_(Unit, salvo.std.core.string.iter(word), fun(__leff0_: Unit, c: Char): Boolean {
         return ((c == 'i') || (c == 'o'))
-    }, fun(__fx0_: Unit, __a0_: salvo.std.core.string.StrIter): salvo.Union2<Char, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: salvo.std.core.string.StrIter): Char? {
         return salvo.std.core.string.next(__a0_)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "5. vowels: ${salvo.std.core.list.sizePlatform_(vowels)}")
     salvo.std.core.console.println__Str_(__handle__2_, "5. halving total ${salvo.std.core.seq.reduce__It_A_Fn_(Unit, salvo.main.halving(20), 0, fun(__leff0_: Unit, acc: Int, n: Int): Int {
         return (acc + n)
-    }, fun(__fx0_: Unit, __a0_: Halving): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: Halving): Int? {
         return salvo.main.next__Halving_(__a0_)
     })}")
     val collected: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.mapTo(mutableListOf<Int>(), salvo.main.countdown(3), fun(n: Int): Int {
@@ -375,10 +370,10 @@ fun main() {
     val evens: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
     val __pass__18_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_Int_Int_(0, 10, 2)
     while (true) {
-        val __step__19_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__18_)
+        val __step__19_: Int? = salvo.std.core.range.next(__pass__18_)
         when {
-            (__step__19_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__20_: Int = ((__step__19_ as salvo.Union2.U1<*, *>).value as Int)
+            (__step__19_ != null) -> {
+                val __emitted__20_: Int = __step__19_!!
                 val i: Int = __emitted__20_
                 salvo.std.core.string.appendPlatform_(evens, "${i} ")
             }

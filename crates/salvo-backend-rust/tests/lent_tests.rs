@@ -19,7 +19,7 @@ struct Box2<T> { value: T }
 linear struct Lin { id: Int }
 
 // `AOrB` and `BOrC` are enums; the driver lends a positional `Union2` of its
-// own (the runtime's lent forms are the same for every union).
+// own (the runtime's lent forms are the same for every union), the one `pick` builds.
 fn keep(xs: Mut List<AOrB>, v: AOrB) -> None => xs: Mut, !v {
     add(xs, v)
 }
@@ -49,10 +49,29 @@ fn drop_lin(l: Lin) -> Int => !l {
     return l.id
 }
 
+// A union of qualifier arms is positional: `pick` builds a `Union2`, so the
+// program carries the enum the driver lends.
+qualifier Okay<T> for T
+qualifier Error<T> for T
+type Picked = Okay Int | Error Str
+
+fn ok_of(value: Int) -> +Okay Int => !value {
+    return value
+}
+
+fn pick() -> Picked {
+    let p: Picked = ok_of(1)
+    return p
+}
+
 fn main() [use] {
     use StdConsole()
     let bx = Box2 { value: A { xs: List(1, 2) } }
     println("${show(bx.value)} ${first_name(None)} ${drop_lin(Lin { id: 3 })}")
+    let p = pick()
+    if p is Okay {
+        println("picked")
+    }
 }
 
 type AOrB = A | B

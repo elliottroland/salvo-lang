@@ -135,13 +135,13 @@ export struct IndicesIter<T>(l) : Next<self, Idx(self.list) Int> canbe Mut {
 
 // Advances: the next index, proven in range, or the end.
 // @compilerrules [col-idx, deduce-reapply]
-export fn next<T>(p: Mut IndicesIter<T>(?l)) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
+export fn next<T>(p: Mut IndicesIter<T>(?l)) [] -> (+Idx(p.list) Int)? => p: Mut {
     if p.at < 0 || p.at >= size(p.list) {
-        return finished()
+        return None
     }
     let index = p.at.copy()
     p.at = p.at + p.step
-    return emitted(index)
+    return index
 }
 
 // Every index of a list, back to front, from `size(list) - 1` down to `0`,

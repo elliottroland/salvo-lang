@@ -443,13 +443,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 struct Doubling : Next<self, Int> canbe Mut {
@@ -457,15 +457,15 @@ struct Doubling : Next<self, Int> canbe Mut {
     f: (Int) -> Int
 }
 
-fn next(d: Mut Doubling) -> Emitted Int | Finished => d: Mut {
+fn next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
-        is Emitted {
+        is Some {
             let g = d.f
-            return emitted(g(step))
+            return g(step)
         }
-        is Finished {
-            return finished()
+        is None {
+            return None
         }
     }
 }
@@ -577,14 +577,14 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str && r is Int {
         z.at = z.at + 1
-        return emitted((copy(l), r))
+        return (copy(l), r)
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -595,13 +595,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {
@@ -843,37 +843,35 @@ struct Flat {
     rows: List<List<Int>>
 }
 
-fn show(step: Emitted Int | Finished) [Console] {
+fn show(step: Int?) [Console] {
     when step {
-        is Emitted {
-            step ::= -Emitted
+        is Some {
             println("got ${step}")
         }
-        is Finished { println("end") }
+        is None { println("end") }
     }
 }
 
-iter fn iter(f: Flat) -> Emitted Int | Finished {
+iter fn iter(f: Flat) -> Int {
     state FlatIter { at: Int = 0, inner: Mut ListIter<Int>? = None }
     while true {
         if inner is Mut ListIter<Int> {
             let step = next(inner)
             when step {
-                is Emitted {
-                    step ::= -Emitted
-                    return emitted(step)
+                is Some {
+                    return step
                 }
-                is Finished { inner = None }
+                is None { inner = None }
             }
         }
         let row = get(f.rows, at)
         if row is None {
-            return finished()
+            return None
         }
         at = at + 1
         inner = iter(row)
     }
-    return finished()
+    return None
 }
 
 fn main() [use] {
@@ -1030,13 +1028,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
@@ -1045,10 +1043,10 @@ fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U>
     while going {
         let step = next(it)
         when step {
-            is Emitted {
+            is Some {
                 add(out, mapper(step))
             }
-            is Finished {
+            is None {
                 going = false
             }
         }
@@ -1235,27 +1233,22 @@ fn main() [use] {
 
 //--- a_group_over_plain_arms
 
-fn step(n: Int) -> Emitted (Str | Int) | Finished {
+fn step(n: Int) -> (Str | Int)? {
     if n == 1 {
-        return emitted("one")
+        return "one"
     }
     if n == 2 {
-        return emitted(2)
+        return 2
     }
-    return finished()
+    return None
 }
 
 fn show(n: Int) [Console] {
     let r = step(n)
     when r {
-        is Emitted {
-            r ::= -Emitted
-            when r {
-                is Str { println("str ${r}") }
-                is Int { println("int ${r}") }
-            }
-        }
-        is Finished { println("finished") }
+        is Str { println("str ${r}") }
+        is Int { println("int ${r}") }
+        is None { println("finished") }
     }
 }
 
@@ -1278,13 +1271,13 @@ linear struct Ticks : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(l: Mut Ticks) -> Emitted Int | Finished => l: Mut {
+fn next(l: Mut Ticks) -> Int? => l: Mut {
     if l.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(l.at)
     l.at = l.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(l: Ticks) [Console] -> None => !l {

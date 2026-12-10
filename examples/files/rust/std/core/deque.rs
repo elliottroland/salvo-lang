@@ -1,9 +1,6 @@
-use crate::std_core_iterator::Finished;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_list::add_platform_;
 use crate::std_core_string::append_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 
 
 /// [platform-type] The host's `Deque`.
@@ -169,14 +166,14 @@ pub struct DequeIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] DequeIter<'s_, T>);
 
-pub fn next__DequeIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__DequeIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> Option<&'a_ T> {
     let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let __h2__ = __h1__.expect("salvo: value is absent");
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
+    return Some(&p.items[__h2__]);
 }
 
 pub fn reversed<T: crate::lent::Own>(d: &std::collections::VecDeque<T>) -> crate::std_core_deque::DequeReversedIter<'_, T> {
@@ -190,12 +187,12 @@ pub struct DequeReversedIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] DequeReversedIter<'s_, T>);
 
-pub fn next__DequeReversedIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__DequeReversedIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> Option<&'a_ T> {
     let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_sub(p.at, 1i32);
     let __h2__ = __h1__.expect("salvo: value is absent");
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
+    return Some(&p.items[__h2__]);
 }

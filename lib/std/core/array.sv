@@ -120,15 +120,15 @@ export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Advances the iterator: the element at its position, or the end of the
 // array.
-export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // The backends keep their native loop for a `for` over an array; this
     // shape is what combinators see [iter-for-native].
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 // Consumes an array and hands each element to [each], in order. This is how

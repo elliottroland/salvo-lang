@@ -12,9 +12,9 @@ fn main() [use] {
     let a = next(it)
     let b = next(it)
     let c = next(it)
-    if a is Emitted { println(a.name) }
-    if b is Emitted { println(b.name) }
-    println(c is Finished)
+    if a is Some { println(a.name) }
+    if b is Some { println(b.name) }
+    println(c is None)
 }
 //= stdout
 //= ada
@@ -138,9 +138,9 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let it = iter(squad)
     let a = next(it)
-    if a is Emitted { a.hp = 50 }
+    if a is Some { a.hp = 50 }
     let b = next(it)
-    if b is Emitted { b.hp = b.hp + 1 }
+    if b is Some { b.hp = b.hp + 1 }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -165,7 +165,7 @@ fn main() [use] {
     for p in iter(hurt) { p.hp = p.hp + 2 }
     let it = iter(hurt)
     let a = next(it)
-    if a is Emitted { heal(a) }
+    if a is Some { heal(a) }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -249,7 +249,7 @@ fn main() [use] {
 // source, as `next` does; on Rust a walk it steps is held as positions.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let _ = next(p)
     return next(p)
 }
@@ -259,9 +259,9 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 2 })
     let it = iter(squad)
     let a = skip_one(it)
-    if a is Emitted { a.hp = 50 }
+    if a is Some { a.hp = 50 }
     let b = skip_one(it)
-    println(b is Finished)
+    println(b is None)
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -286,13 +286,13 @@ fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
     return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() [use] {
@@ -300,13 +300,13 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let w = walk(squad)
     let a = step(w)
-    if a is Emitted { a.hp = 50 }
+    if a is Some { a.hp = 50 }
     let b = step(w)
-    if b is Emitted { b.hp = b.hp + 1 }
+    if b is Some { b.hp = b.hp + 1 }
     let hurt = filter(squad, (q) -> q.hp < 10)
     let v = walk(hurt)
     let c = step(v)
-    if c is Emitted { c.hp = c.hp + 100 }
+    if c is Some { c.hp = c.hp + 100 }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -328,7 +328,7 @@ fn main() [use] {
     for p in reversed(hurt) { println(p.name) }
     let it = reversed(hurt)
     let a = next(it)
-    if a is Emitted { a.hp = a.hp * 2 }
+    if a is Some { a.hp = a.hp * 2 }
     for e in enumerate(hurt) { println("${e.index} ${e.elem.name} ${e.elem.hp}") }
     for e in enumerate_rev(hurt) {
         let f = e
@@ -386,7 +386,7 @@ fn both<It, T, [E]>(it: Mut It(?i), f: (x: Mut T) [E] -> None, g: (x: T) [E] -> 
     }
 }
 
-fn step<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn step<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     return next(p)
 }
 

@@ -286,10 +286,10 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
     val p: salvo.std.stream.Lines = salvo.std.stream.lines(opened__2_)
     val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     while (true) {
-        val __step__4_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.stream.next__Lines_(streams_, p)
+        val __step__4_: String? = salvo.std.stream.next__Lines_(streams_, p)
         when {
-            (__step__4_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__5_: String = ((__step__4_ as salvo.Union2.U1<*, *>).value as String)
+            (__step__4_ != null) -> {
+                val __emitted__5_: String = __step__4_!!
                 val line: String = __emitted__5_
                 salvo.std.core.list.addPlatform_(out, line)
             }

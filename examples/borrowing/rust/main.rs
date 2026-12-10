@@ -1,6 +1,4 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
 #[path = "strings.rs"]
@@ -43,7 +41,6 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_ref::Disjoint_qualifies_;
-use crate::std_core_iterator::Finished;
 use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_list::ListIter;
 use crate::std_core_list::List__T_TArray_;
@@ -249,7 +246,7 @@ pub fn main() {
     let mut __tmp2__ = ();
     let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         return (f.hp > 10i32);
-    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
+    }, &mut |mut __fx0_, mut __a0_| -> Option<&crate::Fighter> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
     });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));

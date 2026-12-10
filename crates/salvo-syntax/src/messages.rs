@@ -1888,10 +1888,10 @@ messages! {
          `{param}` — the generated iterator struct holds the position, and each call \
          mints a fresh one"
     );
-    /// An `iter fn` whose result is not `Emitted T | Finished`.
+    /// An `iter fn` with no result type.
     iter_fn_return_type = "iter-fn:return-type" () =>
-        "an `iter fn` returns `Emitted T | Finished`: it reports either an element or the \
-         end of the sequence";
+        "an `iter fn` declares the type of the elements it yields (`-> Int`): its body \
+         answers an element, or `None` at the end of the sequence";
     /// An `iter fn` state field named like a parameter.
     iter_fn_state_shadows_param = "iter-fn:state-shadows-param" (field: &str) => format!(
         "`{field}` is a parameter's name: a `state` field may not shadow it"
@@ -4667,12 +4667,12 @@ messages! {
     iter_protocol_no_next = "iter-protocol:no-next" (subject: &dyn std::fmt::Display, call: &dyn std::fmt::Display, it: &dyn std::fmt::Display, state: &dyn std::fmt::Display) => format!(
         "`{subject}` is not iterable: `for` over it is `{call}`, and `iter({subject})` is \
          a `{it}`, which no `next` in scope takes — declare `next(it: Mut {state}) -> \
-         Emitted T | Finished` beside it"
+         T?` beside it"
     );
-    /// A `next` that does not return `Emitted T | Finished`.
+    /// A `next` that does not return an optional.
     iter_protocol_next_return = "iter-protocol:next-return" (subject: &dyn std::fmt::Display, call: &dyn std::fmt::Display, ret: &dyn std::fmt::Display) => format!(
-        "`for` over `{subject}` is `{call}`, which must return `Emitted T | Finished`, \
-         and the `next` it resolves to returns `{ret}`"
+        "`for` over `{subject}` is `{call}`, which must return an optional `T?` (the element, \
+         or `None` at the end), and the `next` it resolves to returns `{ret}`"
     );
     /// A `next` that does not take its state as `Mut`.
     iter_protocol_next_not_mut = "iter-protocol:next-not-mut" (state: &dyn std::fmt::Display) => format!(
@@ -4700,6 +4700,13 @@ messages! {
         "a step call in a `for` header is re-invoked every turn, so each argument has to \
          be a place (a variable or a field path) or a literal: bind this expression with \
          `let` first";
+    /// [iter-option] A step call answering an optional that advances nothing.
+    iter_step_call_advances_nothing = "iter-step-call:advances-nothing" (callee_name: &dyn std::fmt::Display) => format!(
+        "`{callee_name}` takes nothing as `Mut` and performs no effect, so re-invoking it each \
+         turn would answer the same value every time: a step called from a `for` header advances \
+         a `Mut` argument (`for x in next(p)`); to read an optional once, bind it and test it \
+         (`if x is T`)"
+    );
     /// A step call in a `for` header that consumes an argument.
     iter_step_call_consumes_argument = "iter-step-call:consumes-argument" (callee_name: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
         "`{callee_name}` consumes its parameter `{param}`, so it cannot be re-invoked on \
@@ -4711,7 +4718,7 @@ messages! {
     /// A `proj` obligation whose member returns an owned element.
     iter_yield_proj_owned_element = "iter-yield-proj:owned-element" (name: &dyn std::fmt::Display, obligation: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "`{name}` declares `: {obligation}<self, T in …>`, but its `{member}` returns an \
-         owned element: write `Emitted (T in p) | Finished`, or name an owned element \
+         owned element: write `(T in p)?`, or name an owned element \
          in the obligation (`<self, T>`)"
     );
     /// A member returning a borrow its obligation does not declare.

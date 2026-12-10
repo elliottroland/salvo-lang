@@ -10,13 +10,13 @@ fn open_handle(from: Int) -> Mut Handle {
     return Mut Handle { at: from }
 }
 
-fn next(h: Mut Handle) [] -> Emitted Int | Finished => h: Mut {
+fn next(h: Mut Handle) [] -> Int? => h: Mut {
     if h.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(h.at)
     h.at = h.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(h: Handle) [] -> None => !h {}
@@ -77,13 +77,13 @@ struct Counter : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Counter) [] -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Counter) [] -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn a_generic_fn_value_instantiates_from_the_position() -> Int {

@@ -117,7 +117,7 @@ fn no_spread<It>(it: Mut It) [] -> Int => it: Mut {
 // The spread's position has to take its state as `Mut`, for the same reason
 // a declared `next` does: advancing a pass mutates its position
 // [iter-protocol].
-fn not_mut<It, T>(it: Mut It, ?next: (It) -> Emitted T | Finished) [] -> Int => it: Mut {
+fn not_mut<It, T>(it: Mut It, ?next: (It) -> T?) [] -> Int => it: Mut {
     let sum = 0
     //~ error[iter-protocol:next-not-mut]
     for _n in it {
@@ -145,13 +145,13 @@ fn mine<T>(items: List<T>) [] -> Mut ListIter<T>(items) => items {
     return Mut ListIter<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut ListIter<T>(?r)) [] -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut ListIter<T>(?r)) [] -> (T in p)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() [] -> None {

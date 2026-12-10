@@ -16,16 +16,16 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str && r is Int {
         z.at = z.at + 1
         // `get` hands back borrows [copy-opt-in]: building a tuple *stores*
         // the element, so the copy is written where it happens.
-        return emitted((copy(l), r))
+        return (copy(l), r)
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -36,13 +36,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {
@@ -52,10 +52,10 @@ fn countdown(from: Int) -> Countdown {
 fn main() [use] {
     use StdConsole()
     //~ emits: : Countdown = salvo.main.countdown(3)
-    //~ emits: : salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown_(
-    // [ir-loop] The pass is driven by one `while (true)` testing the step's
-    // arm; `Finished` breaks.
-    //~ emits: (__step__4_ is salvo.Union2.U1<*, *>) ->
+    //~ emits: : Int? = salvo.main.next__Countdown_(
+    // [ir-loop] The pass is driven by one `while (true)` testing whether the
+    // step answered an element; `None` breaks [iter-option].
+    //~ emits: (__step__4_ != null) ->
     //~ emits: else -> {
     //~|                 break
     for n in countdown(3) {
@@ -72,23 +72,25 @@ fn main() [use] {
 //--- a_fieldless_struct_is_a_plain_class
 // [kt-struct-empty] A fieldless struct is a plain class, not a data class:
 // Kotlin requires a data class to have at least one primary-constructor
-// parameter. `Finished` is the first such struct (std's iterator protocol).
-//~ emits(std/core/iterator.kt): class Finished
-//~ !emits(std/core/iterator.kt): data class Finished
+// parameter.
+//~ emits: class Marker
+//~ !emits: data class Marker
+struct Marker {}
+
 struct Zip : Next<self, (Str, Int)> canbe Mut {
     left: List<Str>,
     right: List<Int>,
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str && r is Int {
         z.at = z.at + 1
-        return emitted((copy(l), r))
+        return (copy(l), r)
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -99,13 +101,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {
@@ -114,6 +116,7 @@ fn countdown(from: Int) -> Countdown {
 
 fn main() [use] {
     use StdConsole()
+    let _m = Marker {}
     for n in countdown(3) {
         println("n ${n}")
     }
@@ -125,22 +128,13 @@ fn main() [use] {
     println("done")
 }
 
-//--- a_flattened_qualifier_wraps_the_inner_union_first
-// [qual-group] The nested wrap, read off the generated source rather than
-// only from the program's output: `emitted(Err(...))` lands in the group arm
-// `Emitted (Ok Str | Err Str)`, whose inner union is a wrapper of its own, so
-// the value takes *two* wraps — inner arm first, and the arm index comes
-// from the qualifier left over after the group's own is removed.
+//--- a_fallible_pass_answers_a_result_element
 // [iter-protocol] [throw] A **fallible** pass (`FALLIBLE_PASS_DEMO` in
 // codegen_tests.rs): the producer yields a result and the *consumer* throws.
 // This is the answer to "does the protocol need `Throw` support" — it does
-// not, so `Emitted T | Finished` stays exactly two arms and a `yield` fn
-// never has to declare an effect it cannot perform while suspended. Also the
-// regression test for the element being a union under a qualifier
-// [qual-group]: `emitted(Err(...))` is a qualifier applied to an
-// already-qualified value, so the arm it lands in is a qualified union
-// *group* and the value needs two wraps — inner union first. That needed an
-// intermediate annotated `let` until 2026-09-10.
+// not, so `next` answers `T?` and a `yield` fn never has to declare an effect
+// it cannot perform while suspended. The element is a union itself, answered
+// as the optional's payload, as it is [iter-option].
 import std.throw
 
 struct Reader : Next<self, Result<Str, Str>> canbe Mut {
@@ -148,21 +142,21 @@ struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     at: Int
 }
 
-fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
+fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
     let line = get(r.lines, r.at)
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
-            //~ emits: salvo.Union2.U1<salvo.std.core.result.Result<String, String>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(bad))
-            return emitted(bad)
+            //~ emits: return bad
+            return bad
         }
         // The element is a borrow [copy-opt-in]; wrapping it in a result
         // stores it, so the copy is explicit.
         let good: Result<Str, Str> = Ok(copy(line))
-        return emitted(good)
+        return good
     }
-    return finished()
+    return None
 }
 
 fn reader(lines: List<Str>) -> Reader => !lines {
@@ -211,13 +205,13 @@ linear struct Ticks : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(l: Mut Ticks) -> Emitted Int | Finished => l: Mut {
+fn next(l: Mut Ticks) -> Int? => l: Mut {
     if l.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(l.at)
     l.at = l.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(l: Ticks) [Console] -> None => !l {
@@ -264,16 +258,16 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
-//~ emits: next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>
+//~ emits: next: (It) -> T?
 //~ !emits: Emitted T | Finished
 fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
@@ -281,10 +275,10 @@ fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U>
     while going {
         let step = next(it)
         when step {
-            is Emitted {
+            is Some {
                 add(out, mapper(step))
             }
-            is Finished {
+            is None {
                 going = false
             }
         }
@@ -327,7 +321,7 @@ fn main() [use] -> None {
     let xs = List(1, 2, 3, 4)
     let doubled = map(xs, double)
     println("eager ${doubled.size()}")
-    //~ emits(std/core/seq.kt): next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>
+    //~ emits(std/core/seq.kt): next: (It) -> T?
     let generic = map(iter(copy(xs)), double)
     println("generic ${generic.size()}")
     let snapshot = copy(xs)

@@ -619,14 +619,13 @@ fun introduce(node: NodeId, peers: List<NodeEndpoint>) {
     salvo.std.net.sendControl(node, "", salvo.salvoEncode(intro, salvo.unions.salvo_std_net_HandshakeCodec()))
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun leaveGroup(known: salvo.platform.std.core.map.Map<NodeId, Node>) {
     val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
     while (true) {
-        val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+            (__step__2_ != null) -> {
+                val __emitted__3_: NodeId = __step__2_!!
                 val id: NodeId = __emitted__3_
                 val leaving: Handshake = Handshake.Leaving(Leaving())
                 salvo.std.net.sendControl(id, "", salvo.salvoEncode(leaving, salvo.unions.salvo_std_net_HandshakeCodec()))
@@ -657,14 +656,13 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     override fun members(out: salvo.SalvoReply) {
         salvo.SalvoSched.replyWire(out, salvo.std.net.knownNodes(known), salvo.ListCodec(__Codec_Node_))
     }
-    @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun subscribe(w: Int) {
         val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
         while (true) {
-            val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
             when {
-                (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                    val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                (__step__2_ != null) -> {
+                    val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
                     val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
@@ -761,15 +759,14 @@ class __Actor_StaticNodeGroup_(private val handler: StaticNodeGroup) : salvo.Sal
     }
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun knownNodes(known: salvo.platform.std.core.map.Map<NodeId, Node>): List<Node> {
     val allKnown: salvo.platform.std.core.list.MutList<Node> = mutableListOf<Node>()
     val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
     while (true) {
-        val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+            (__step__2_ != null) -> {
+                val __emitted__3_: NodeId = __step__2_!!
                 val id: NodeId = __emitted__3_
                 val n: Node? = salvo.std.core.map.getPlatform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
                 if (!((n == null))) {
@@ -803,14 +800,13 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     override fun members(out: salvo.SalvoReply) {
         salvo.SalvoSched.replyWire(out, salvo.std.net.knownNodes(known), salvo.ListCodec(__Codec_Node_))
     }
-    @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun subscribe(w: Int) {
         val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
         while (true) {
-            val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
             when {
-                (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                    val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                (__step__2_ != null) -> {
+                    val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
                     val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
@@ -840,10 +836,10 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                 val others: salvo.platform.std.core.list.MutList<NodeEndpoint> = mutableListOf<NodeEndpoint>()
                 val __pass__2_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
                 while (true) {
-                    val __step__3_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__2_)
+                    val __step__3_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__2_)
                     when {
-                        (__step__3_ is salvo.Union2.U1<*, *>) -> {
-                            val __emitted__4_: NodeId = ((__step__3_ as salvo.Union2.U1<*, *>).value as NodeId)
+                        (__step__3_ != null) -> {
+                            val __emitted__4_: NodeId = __step__3_!!
                             val id: NodeId = __emitted__4_
                             val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                             if (!((n == null))) {

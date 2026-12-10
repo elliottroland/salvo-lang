@@ -295,6 +295,13 @@ impl Detach {
 /// its type) with the emitted element mapped by `map` (the bound name
 /// `__e_`); `None` when the step answers another shape.
 pub(crate) fn map_emitted(ret: &Ty, code: &str, map: &str) -> Option<String> {
+    // [iter-option] An optional step answers `Some(element)` or the end.
+    if let Some(payload) = super::option_payload(ret) {
+        if !payload.is_proj() {
+            return None;
+        }
+        return Some(format!("match {code} {{ Some(__e_) => Some({map}), None => None }}"));
+    }
     let Ty::Union(arms) = ret.strip_quals() else { return None };
     let fin = arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished"))?;
     if arms.len() != 2 || !arms[1 - fin].is_proj() {
@@ -314,7 +321,7 @@ pub(crate) fn steps_positions(g: &FnDecl) -> bool {
     let e = g.effect_params;
     // A step's shape, `Emitted T | Finished`: what a walk's steps are
     // tested and narrowed as.
-    let stepped = matches!(g.ret.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")));
+    let stepped = super::bundle::is_step_result(&g.ret);
     if g.hands_out_places != Some(e) || g.params.len() != e + 1 || !stepped {
         return false;
     }
@@ -858,12 +865,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if !super::bundle::is_step(&t) {
                 return None;
             }
-            let Ty::Union(arms) = ret.strip_quals() else { return None };
-            arms.iter().find(|a| !matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")).and_then(|a| match a.strip_quals() {
-                Ty::Named { name, args, .. } if name == "Emitted" => args.first().cloned(),
-                x @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Some(x.clone()),
-                x => Some(x.clone()),
-            })
+            super::bundle::step_elem(ret)
         });
         let passes_through = match (&source_elem, g.ret.strip_quals()) {
             (Some(e), Ty::Named { args, .. }) => args.get(1).is_some_and(|x| x.strip_quals() == e.strip_quals() && vars.iter().any(|v| super::rooted::is_bare_var(x, v))),

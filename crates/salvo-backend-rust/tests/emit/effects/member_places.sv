@@ -6,12 +6,12 @@
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
@@ -24,7 +24,7 @@ fn main() [use] {
     let it = iter(squad)
     let b = step(it)
     //~ refused[rs-iter-place:unsupported]
-    if b is Emitted { b.hp = 20 }
+    if b is Some { b.hp = 20 }
 }
 
 //--- a_read_through_a_members_step_is_a_shared_borrow
@@ -32,12 +32,12 @@ fn main() [use] {
 struct Player canbe Mut { hp: Int }
 
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 handler NextStepper for Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut {
         return next(p)
     }
@@ -48,7 +48,7 @@ fn main() [use] {
     use NextStepper()
     let squad = Mut List<Mut Player>(Mut Player { hp: 1 })
     let it = iter(squad)
-    //~ emits: let mut b: crate::unions::Union2<&crate::Player, crate::std_core_iterator::Finished> = 
+    //~ emits: let mut b: Option<&crate::Player> = 
     let b = step(it)
-    if b is Emitted { println(b.hp) }
+    if b is Some { println(b.hp) }
 }

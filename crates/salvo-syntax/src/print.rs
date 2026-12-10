@@ -2965,9 +2965,12 @@ impl<'n> Printer<'n> {
             }
             Type::Nullable { inner: elem, .. } => {
                 // [ast-print] A prefix qualifier binds tighter than `?`
-                // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread and
-                // a type ending in a fn type's return need them.
-                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem) || split_in(elem).is_some());
+                // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread, a
+                // type ending in a fn type's return and a claim the result
+                // establishes (`+Idx(xs) Int?` establishes it of the optional)
+                // need them.
+                let established = matches!(&**elem, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.established));
+                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem) || split_in(elem).is_some() || established);
                 if paren {
                     self.push("(");
                 }

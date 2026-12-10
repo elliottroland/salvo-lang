@@ -49,16 +49,16 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {
@@ -483,16 +483,16 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter2 {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn failed(why: Str) -> Result<Int, Str> {
@@ -1497,16 +1497,16 @@ fn naturals(from: Int) -> Naturals {
     return Naturals {from: from}
 }
 
-iter fn iter(n: Naturals) -> Emitted Int | Finished {
+iter fn iter(n: Naturals) -> Int {
     state NaturalsIter2 {
         at = n.from
     }
     if at >= n.from + 4 {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] {

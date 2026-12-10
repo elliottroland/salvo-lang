@@ -2,11 +2,8 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
-use crate::std_core_iterator::Finished;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_string::append_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 
 
 /// [platform-type] The host's `Set`.
@@ -132,12 +129,12 @@ impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for SetIter
     }
 }
 
-pub fn next<T: crate::lent::Own>(p: &mut crate::std_core_set::SetIter<T>) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
+pub fn next<T: crate::lent::Own>(p: &mut crate::std_core_set::SetIter<T>) -> Option<T> {
     let mut elem: Option<T> = p.items.get((p.at) as i64 as usize).cloned();
     if elem.is_none() {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(elem__1_));
+    return Some(elem__1_);
 }

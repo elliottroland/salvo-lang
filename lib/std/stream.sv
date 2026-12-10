@@ -444,14 +444,14 @@ export fn lines(s: InStream) [] -> Mut Lines => !s {
 //
 // Declares `[Streams]`, since reading is an effect, so a `for` loop over a
 // [Lines], or [map] or [filter] over one, performs it too.
-export fn next(p: Mut Lines) [Streams] -> Emitted Str | Finished => p: Mut {
+export fn next(p: Mut Lines) [Streams] -> Str? => p: Mut {
     let line = read_line(p.s)
     when line {
         is Str {
-            return emitted(line)
+            return line
         }
         is None {
-            return finished()
+            return None
         }
     }
 }
@@ -508,7 +508,7 @@ export fn chunks(s: InStream, size: Int) [] -> Mut Chunks => !s {
 // Each chunk is a fresh buffer. To read without allocating one per step,
 // use `read_to` into a buffer of your own, as [copy_stream] does.
 // @compilerrules [fs-read-to]
-export fn next(p: Mut Chunks) [Streams] -> Emitted Bytes | Finished => p: Mut {
+export fn next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
     // A fresh buffer, deliberately: an iterator that handed back its own
     // buffer would have the next step overwrite what the caller is still
     // holding.
@@ -517,13 +517,13 @@ export fn next(p: Mut Chunks) [Streams] -> Emitted Bytes | Finished => p: Mut {
         // The provider recorded the failure, and `close` reports it — so
         // iteration ends here rather than losing the reason [fs-errors-at-close].
         ignore(got)
-        return finished()
+        return None
     }
     let data: Bytes = got
     if size(data) == 0 {
-        return finished()
+        return None
     }
-    return emitted(data)
+    return data
 }
 
 // Closes the stream a [Chunks] iterator reads, reporting a failure

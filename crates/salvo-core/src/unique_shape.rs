@@ -50,7 +50,7 @@ enum Ret {
     Any,
     /// std's scalar of this name.
     Scalar(&'static str),
-    /// `Emitted T | Finished`, for any `T`.
+    /// `T?` or the legacy `Emitted T | Finished`, for any `T` [iter-option].
     Next,
 }
 
@@ -106,8 +106,11 @@ fn shape_of(f: &FnDecl, written_ret_is: &dyn Fn(&Type, &str) -> bool) -> Option<
     fits.then_some(*name)
 }
 
-/// `Emitted T | Finished`, in either order, `T` anything.
+/// `T?`, or the legacy `Emitted T | Finished` in either order, `T` anything.
 fn is_next_return(t: &Type) -> bool {
+    if matches!(t, Type::Nullable { .. }) {
+        return true;
+    }
     let Type::Union { arms, .. } = t else { return false };
     if arms.len() != 2 {
         return false;

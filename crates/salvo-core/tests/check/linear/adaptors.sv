@@ -10,13 +10,13 @@ fn ticks(from: Int) [] -> Mut Ticks {
     return Mut Ticks { at: from }
 }
 
-fn next(l: Mut Ticks) [] -> Emitted Int | Finished => l: Mut {
+fn next(l: Mut Ticks) [] -> Int? => l: Mut {
     if l.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(l.at)
     l.at = l.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(l: Ticks) [] -> None => !l {

@@ -8303,8 +8303,9 @@ Conventions:
   [linear-generics] — it does not.
 * [iter-protocol] The pull iteration protocol is declared in std
   (`lib/std/core/iterator.sv`), not built into the compiler: an **iterator
-  struct** is a value some `next` accepts, and `next` reports
-  `Emitted T | Finished` (user decision 2026-09-07; the names were
+  struct** is a value some `next` accepts, and `next` answers `T?`, the
+  element or `None` at the end [iter-option] (until N16a it reported
+  `Emitted T | Finished`, user decision 2026-09-07; the names were
   `Next`/`Stopped` in the design; "pass" was the term until 2026-09-27, when
   the user renamed it — a value of an iterator struct is **an iterator**). This
   is the manual half of the iterator story — `zip`, `merge`, anything reading
@@ -8317,18 +8318,20 @@ Conventions:
     `None | None` would have one. `Finished` is a fieldless struct — it has
     nothing to qualify, and `None` would say "absent" where the claim is
     "the sequence ended".
-  * `fns Next<It, T> { fn next(it: Mut It) -> Emitted T | => it: Mut
-    Finished }` [group-obligation] [group-self]: a type of your own becomes
+  * `fns Next<It, T, [E]> { fn next(it: Mut It) [E] -> T? => it: Mut }`
+    [group-obligation] [group-self]: a type of your own becomes
     drivable by supplying the `next` [iter-for]; declaring `: Next<self, T>`
     (the group was `Yield` until 2026-10-27, the operator record O1) checks it
     at the struct, where a misspelled member is caught (roadmap R2, user
     decisions 2026-09-08; this replaced `fns Iterator<St, T>` and the `once`
     requirement). The state is `Mut` because advancing an iterator mutates its
     position.
-  * Only the exact `Emitted T | Finished` shape is a driver; a `next` of
-    any other shape is an ordinary function.
+  * Only an optional result (`T?`), or the legacy `Emitted T | Finished`, is
+    a driver; a `next` of any other shape is an ordinary function
+    [iter-option].
   * **`for` reads no declaration** (R10 D10, B3.3d): `for x in it` is the call
-    `next(it)` [iter-for], and the element type is that call's `Emitted` arm.
+    `next(it)` [iter-for], and the element type is that call's optional's
+    payload [iter-option].
     Until then the `: Next<self, T>` clause was the one fact that made a value
     an iterator (roadmap R2): a matching `next` without it was not one, and
     the loop drove the first `next` in scope order whose state unified (B1
@@ -9250,6 +9253,39 @@ Conventions:
     the argument.
   * **Parsing**: speculative like the rest of the lambda; `(xs)[0]` is
     still a subscript, since `->` never follows one.
+* [iter-option] **A `next` answers `T?`** (NAMED_UNIONS.md Q27, U2, built in
+  N16a): the element, or `None` at the end. `for` binds the `Some` payload and
+  stops at the outer `None` only, so an iterator over optionals answers a
+  nested optional (`List<Int?>`'s `next` answers `Int??`) and an element that
+  is `None` (`Some None`) is bound, not the end; both backends hold the levels
+  apart [option] [kt-option-box]. `emitted_arm_ty` reads the shape (a bare
+  `Option`, or the flat `T | None` a substitution leaves of one) into
+  `PassDriver { option: true, .. }`, and the IR's step local is the element's
+  optional. An `iter fn` declares the element type (`iter fn countdown(from:
+  Int) -> Int`), and the generated `next` answers its optional (`Int?`; `->
+  Int?` yields optionals, `next` answering `Int??`).
+  * **The legacy protocol coexists until N16b**: `for` still drives a `next`
+    answering `Emitted T | Finished`, an `iter fn` may still declare that
+    shape (its `next` keeps it), and a struct's `: Next<self, T>` is
+    satisfied by such a `next` (matched as if it answered `T?`). A legacy
+    `next` fills no `?Next` member slot (`implicit-resolve:no-fit`): its
+    result is a different runtime value, so std's combinators take only
+    `T?` steps.
+  * **A step's result in its view's roots is no locator** [iter-hands-out]
+    [proj-handle]: `next(p: Mut ListIter<T>(?l)) -> (T in ?l)?` answers the
+    elements the walk hands out, as `Emitted (T in ?l) | Finished` did;
+    `salvo_syntax::positions` leaves such a result a plain projection
+    (`hands_out_view_roots`, the shape `check::hands_out_places` reads) and
+    a `Next` obligation matches a position against the group's borrow.
+    A result in a parameter that owns its data (`next(h: Mut Holder<T>) ->
+    (T in h)?`) is a locator's position, as `get`'s is.
+  * The Rust backend reads a step of either shape (`bundle::is_step`,
+    `step_elem`, `rooted::steps_positions`, `map_emitted`): an optional step
+    re-armed over positions is `match s { Some(e) => Some(…), None => None
+    }`. A fn of the step's shape is a step whatever it is called, so `here(p:
+    Mut ListIter<T in ?root>(?l)) -> (T in ?root & ?l)?` steps a walk of
+    positions.
+
 * [iter-fn] An **`iter fn`** is a hand-written `next` whose **iterator struct
   is generated** (user decisions 2026-09-09, redesigned 2026-09-26/27, the
   struct named 2026-10-20): the declaration is the **minter** — any name, any
@@ -9259,13 +9295,13 @@ Conventions:
   Iter<self, It, T>` obligation asks for [iter-group].
 
   ```
-  iter fn countdown(from: Int) -> Emitted Int | Finished {
+  iter fn countdown(from: Int) -> Int {
       state Countdown {
           at: Int = from
       }
-      if at <= 0 { return finished() }
+      if at <= 0 { return None }
       at = at - 1
-      return emitted(at + 1)
+      return at + 1
   }
 
   for n in countdown(3) { … }      // 3, 2, 1
@@ -9451,7 +9487,8 @@ Conventions:
     enclosing parameter of its type.
 * [iter-step-call] **`for` over a step call** (user decision 2026-09-26): `for
   i in next(p)`, `for i in skip(z)` — a subject that is a *call* whose result
-  is `Emitted T | Finished` is re-invoked each turn until `Finished`, which is
+  is an optional `T?` (or the legacy `Emitted T | Finished`) is re-invoked
+  each turn until it answers the end, which is
   what lets a **non-canonical** step (a second one over the same struct, one
   under any other name) be driven at all. The general form of `for`: the
   canonical drive is `for i in next(p)` with `next` resolved by the
@@ -9463,11 +9500,17 @@ Conventions:
     called twice on it (the general form of "`next` takes `Mut It`"). Both are
     errors at the loop.
   * A *value* of that shape that is not a call (`let r = next(p); for i in r`)
-    is an error: a union is not iterable, and only a call can be re-invoked.
+    is an error: an optional is not iterable, and only a call can be
+    re-invoked.
+  * [iter-option] A step call answering `T?` must **advance something**: a
+    written parameter declared `Mut`, or an effect the callee performs.
+    Otherwise every turn would answer the same value, `for x in get(xs, 0)`
+    looping for ever or not at all, and the loop is refused,
+    `iter-step-call:advances-nothing`.
   * Recorded as `PassDriver { step_call: true, .. }` keyed by the subject's
     span, with nothing at `Key::FOR_NEXT` (the call node is the call); both emitters render the call as written inside the loop header
-    (Rust `while let Union2::U1(i) = skip(&mut z) {`; Kotlin re-invokes into
-    the step local), so argument modes follow the ordinary call rules
+    (Rust `loop { let __step = skip(&mut z); if __step.is_some() { … } }`;
+    Kotlin re-invokes into the step local), so argument modes follow the ordinary call rules
     [rs-borrows].
 
 * [effect-decl] `effect E<G> { fn member(...) -> T }` declares an effect:
@@ -17825,8 +17868,8 @@ between endpoints and delivers what arrives into the scheduler.
   intrinsic fn never does, nor does a projection into a list parameter
   (`slice(list: Mut List<T>) -> Mut Array<…> in list`). A
   fn called `next` whose result lies elsewhere (`next(h: Mut Holder<T>) ->
-  Emitted (T in h) | Finished`, into a holder that owns its list, no
-  view) hands out none. The fact holds of every fn kind's declaration,
+  (T in h)?`, into a holder that owns its list, no view) hands out none:
+  since N16a it is a locator, its result a position in `h` [iter-option]. The fact holds of every fn kind's declaration,
   and **an effect member is called as a fn of its signature is** (user
   decision 2026-11-26, D4: "we should treat members like functions"): a
   member call whose member declaration has the fact answers places exactly

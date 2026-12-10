@@ -2472,11 +2472,34 @@ struct Rewriter<'a> {
     edits: Vec<Edit>,
     counts: BTreeMap<&'static str, usize>,
     notes: Vec<(&'static str, usize, String)>,
+    /// `iter`: where an `iter fn`'s result type starts. It declares the element type (U2), so
+    /// `Emitted T | Finished` there becomes `T`, not `T?`.
+    elem_rets: HashSet<u32>,
+}
+
+/// Where each `iter fn`'s written result type starts.
+fn iter_fn_rets(items: &[Item], out: &mut HashSet<u32>) {
+    for it in items {
+        match it {
+            Item::Fn(f) if f.is_iter => {
+                if let Some(t) = &f.return_type {
+                    out.insert(t.span().start);
+                }
+            }
+            Item::Namespace(n) => iter_fn_rets(&n.items, out),
+            _ => {}
+        }
+    }
 }
 
 impl<'a> Rewriter<'a> {
     fn new(kind: RKind, text: &'a str, own_names: &'a HashSet<String>, apply: bool) -> Self {
-        Rewriter { kind, text, own_names, apply, retag_ok: true, suppress: None, edits: Vec::new(), counts: BTreeMap::new(), notes: Vec::new() }
+        Rewriter { kind, text, own_names, apply, retag_ok: true, suppress: None, edits: Vec::new(), counts: BTreeMap::new(), notes: Vec::new(), elem_rets: HashSet::new() }
+    }
+
+    fn for_module(mut self, m: &Module) -> Self {
+        iter_fn_rets(&m.items, &mut self.elem_rets);
+        self
     }
 
     /// `retag_ok`: for `throw`, whether every `Thrown` union of the program moves (`throw_gate`).
@@ -2581,9 +2604,12 @@ impl<'a> Rewriter<'a> {
             self.note("iter-optional-element", span.start, &shown);
             return None;
         }
+        *self.counts.entry("iter-type").or_default() += 1;
+        if self.elem_rets.contains(&span.start) {
+            return Some((tt, t));
+        }
         let wrap = !(tt.starts_with('(') || matches!(&t, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.from.is_empty()));
         let text = if wrap { format!("({tt})?") } else { format!("{tt}?") };
-        *self.counts.entry("iter-type").or_default() += 1;
         Some((text, Type::Nullable { inner: Box::new(t), span }))
     }
 
@@ -2794,7 +2820,7 @@ fn rewrite_program(kind: RKind, p: &Program, states: &[FileState], uni: &Univers
     let mut leftovers: Vec<(Area, String, String)> = Vec::new();
     for (fi, (f, s)) in p.files.iter().zip(states).enumerate() {
         let FileState::Ok(module) = s else { continue };
-        let mut rw = Rewriter::with_gate(kind, &f.text, &cx.own.names, false, gate);
+        let mut rw = Rewriter::with_gate(kind, &f.text, &cx.own.names, false, gate).for_module(module);
         let mut m = (**module).clone();
         node_id::walk_module(&mut rw, &mut m);
         let label = file_label(p, f);
@@ -3096,7 +3122,7 @@ fn verify_file(cmd: Cmd, cx: &ProgCtx, retag_ok: bool, fb: &PFile, before: &File
     match cmd {
         Cmd::Declare => verify_declared(mb, ma, false, expected_new),
         Cmd::Rewrite(kind) => {
-            let mut rw = Rewriter::with_gate(kind, &fb.text, &cx.own.names, true, retag_ok);
+            let mut rw = Rewriter::with_gate(kind, &fb.text, &cx.own.names, true, retag_ok).for_module(mb);
             let mut expected = mb.clone();
             node_id::walk_module(&mut rw, &mut expected);
             let (want, got) = (shape(&expected), shape(ma));

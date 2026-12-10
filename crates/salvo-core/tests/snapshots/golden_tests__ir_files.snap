@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -83,7 +82,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       bind#12 let p: Mut Lines = call lines@std.stream(!read opened~5)
       obligation gain [p.fields{s}]
       loop#13 {
-        bind#14 let __step~7: Str | Finished = call next(Mut Lines)@std.stream(read streams_, read p)
+        bind#14 let __step~7: Str? = call next(Mut Lines)@std.stream(read streams_, read p)
         switch#15 read __step~7 {
           arm#0 (arm 0) {
             narrow#16[switch#15.arm#0] __emitted~8: Str = __step~7
@@ -494,7 +493,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation gain [p.arms{0}]
       bind#129 let seen: Int = 0
       loop#130 {
-        bind#131 let __step~44: Bytes | Finished = call next(Mut Chunks)@std.stream(read streams_, unwrap_arm(read p))
+        bind#131 let __step~44: Bytes? = call next(Mut Chunks)@std.stream(read streams_, unwrap_arm(read p))
         switch#132 read __step~44 {
           arm#0 (arm 0) {
             narrow#133[switch#132.arm#0] __emitted~45: Bytes = __step~44
@@ -750,6 +749,10 @@ union FsError [positional-only]
   4 PathEscapes PathEscapes
   5 IoError IoError
   6 Streaming Streaming
+
+union Option<Bytes>
+  0 Some Bytes
+  1 ?None ()
 
 union Option<Str>
   0 Some Str

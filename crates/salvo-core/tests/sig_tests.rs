@@ -192,7 +192,7 @@ fn a_struct_root_slot_named_twice_keeps_its_links() {
     let ir = ir();
     let next = fn_named(&ir, "std.core.sorted", "next", "Mut SortedMapEntriesIter<");
     assert_eq!(next.params[next.effect_params].ty.to_string(), "Mut SortedMapEntriesIter<K, V>(?m)");
-    assert_eq!(next.ret.to_string(), "MapEntry<K, V>(?m) | Finished");
+    assert_eq!(next.ret.to_string(), "MapEntry<K, V>(?m)?");
 }
 
 /// [implicit-param] An effect member counts its trailing implicits, as a

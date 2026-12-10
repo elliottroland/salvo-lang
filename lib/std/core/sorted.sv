@@ -431,14 +431,14 @@ export struct SortedMapEntriesIter<K !canbe Mut, V>(m) : Next<self, MapEntry<K, 
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-iter]
-export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Emitted MapEntry<K, V>(?m) | Finished
+export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> MapEntry<K, V>(?m)?
 => p: Mut {
     if p.at >= map_size(p.map) {
-        return finished()
+        return None
     }
     let here = p.at.copy()
     p.at = p.at + 1
-    return emitted(MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) })
+    return MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) }
 }
 
 // The plain, optional-answering forms, taken out of the shared name *inside

@@ -76,13 +76,13 @@ class __Codec_SetIter_<T>(private val __c_T_: salvo.WireCodec<T>) : salvo.WireCo
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next(p: SetIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<T> next(p: SetIter<T>): T? {
     val elem: T? = (salvo.someAt(p.items, p.at) as T?)
     if ((elem == null)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return (salvo.some(elem__1_) as T?)
 }
 

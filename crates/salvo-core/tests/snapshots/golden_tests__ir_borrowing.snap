@@ -140,7 +140,7 @@ fn main@main() -> None {
   bind#17 let pass: Mut ListIter<Fighter@main>(roster) = call iter@std.core.list<Fighter@main>(read roster)
   bind#18 let standing: Mut List<Fighter@main in roster> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<ListIter<Fighter@main>(roster), Fighter@main in roster, ()>(tuple(), read pass, lambda(lent __leff0_: (), lent f: Fighter@main) -> Bool {
     return (read f.hp > 10)
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Fighter@main>(roster)) -> Fighter@main in roster | Finished {
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Fighter@main>(roster)) -> (Fighter@main in roster)? {
     value call next(Mut ListIter<T>(?l))@std.core.list(read __a0_)
   })
   call println(Str)@std.core.console(read __handle~2, concat("1. ", call to_str(Int)@std.core.basic(call size@std.core.list<Fighter@main in roster>(drop_mut(read standing))), " of ", call to_str(Int)@std.core.basic(call size@std.core.list<Fighter@main>(read roster)), " still standing"))

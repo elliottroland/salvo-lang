@@ -66,10 +66,10 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val opened__5_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
             val p: salvo.std.stream.Lines = salvo.std.stream.lines(opened__5_)
             while (true) {
-                val __step__7_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.stream.next__Lines_(streams_, p)
+                val __step__7_: String? = salvo.std.stream.next__Lines_(streams_, p)
                 when {
-                    (__step__7_ is salvo.Union2.U1<*, *>) -> {
-                        val __emitted__8_: String = ((__step__7_ as salvo.Union2.U1<*, *>).value as String)
+                    (__step__7_ != null) -> {
+                        val __emitted__8_: String = __step__7_!!
                         val line: String = __emitted__8_
                         salvo.std.core.console.println__Str_(console_, "line: ${line}")
                     }
@@ -352,10 +352,10 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val p: salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(ch__42_)
             var seen: Int = 0
             while (true) {
-                val __step__44_: salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished> = salvo.std.stream.next__Chunks_(streams_, ((p as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.Chunks))
+                val __step__44_: salvo.platform.std.core.bytes.Bytes? = salvo.std.stream.next__Chunks_(streams_, ((p as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.Chunks))
                 when {
-                    (__step__44_ is salvo.Union2.U1<*, *>) -> {
-                        val __emitted__45_: salvo.platform.std.core.bytes.Bytes = ((__step__44_ as salvo.Union2.U1<*, *>).value as salvo.platform.std.core.bytes.Bytes)
+                    (__step__44_ != null) -> {
+                        val __emitted__45_: salvo.platform.std.core.bytes.Bytes = __step__44_!!
                         val chunk: salvo.platform.std.core.bytes.Bytes = __emitted__45_
                         seen = (seen + salvo.std.core.bytes.sizePlatform_(chunk))
                     }

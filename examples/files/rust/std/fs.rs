@@ -1,7 +1,6 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_stream::Chunks;
-use crate::std_core_iterator::Finished;
 use crate::std_stream::InStream;
 use crate::std_stream::Lines;
 use crate::std_stream::OutStream;
@@ -493,9 +492,9 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
     let mut p: crate::std_stream::Lines = crate::std_stream::lines(opened__2_);
     let mut out: Vec<String> = vec![];
     loop {
-        let mut __step__4_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_stream::next__Lines_(streams_, &mut p);
-        if matches!(__step__4_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__5_ = match __step__4_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__4_: Option<String> = crate::std_stream::next__Lines_(streams_, &mut p);
+        if __step__4_.is_some() {
+            let mut __emitted__5_ = __step__4_.unwrap();
             let mut line: String = __emitted__5_;
             crate::std_core_list::add_platform_::<String>(&mut out, line);
         } else {

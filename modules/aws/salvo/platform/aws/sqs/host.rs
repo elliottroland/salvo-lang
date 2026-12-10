@@ -9,7 +9,6 @@
 use crate::aws::*;
 use crate::aws_sqs::*;
 use crate::aws_sqs_host::*;
-use crate::unions::*;
 use crate::std_core_checked::Checked;
 use aws_sdk_sqs::error::ProvideErrorMetadata;
 

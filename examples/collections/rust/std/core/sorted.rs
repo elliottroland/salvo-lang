@@ -1,11 +1,8 @@
-use crate::std_core_iterator::Finished;
 use crate::std_core_map::MapEntry;
 use crate::std_core_map::MapKeyIter;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_set::SetIter;
 use crate::std_core_string::append_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 
 
 /// [platform-type] The host's `SortedSet`.
@@ -155,9 +152,9 @@ pub fn to_str__SortedMap_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 
     let mut i: i32 = 0i32;
     let mut __pass__1_: crate::std_core_sorted::SortedMapEntriesIter<'_, K, V> = crate::std_core_sorted::iter__SortedMap_(map);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, K, V>, crate::std_core_iterator::Finished> = crate::std_core_sorted::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_sorted::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
             let mut key: &K = __elem__4_.key;
             let mut value: &V = __elem__4_.value;
@@ -194,9 +191,9 @@ pub fn eq__SortedMap_SortedMap_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::
     };
     let mut __pass__1_: crate::std_core_sorted::SortedMapEntriesIter<'_, K, V> = crate::std_core_sorted::iter__SortedMap_(a);
     loop {
-        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, K, V>, crate::std_core_iterator::Finished> = crate::std_core_sorted::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_sorted::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
             let mut key: &K = __elem__4_.key;
             let mut value: &V = __elem__4_.value;
@@ -226,13 +223,13 @@ pub struct SortedMapEntriesIter<'s_, K, V> {
 }
 crate::lent::lent_by_clone!(['s_, K, V] SortedMapEntriesIter<'s_, K, V>);
 
-pub fn next<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_sorted::SortedMapEntriesIter<'a_, K, V>) -> crate::unions::Union2<crate::std_core_map::MapEntry<'a_, K, V>, crate::std_core_iterator::Finished> {
+pub fn next<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_sorted::SortedMapEntriesIter<'a_, K, V>) -> Option<crate::std_core_map::MapEntry<'a_, K, V>> {
     if (p.at >= crate::std_core_sorted::map_size_platform_::<K, V>(p.map)) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut here: i32 = p.at;
     p.at = i32::wrapping_add(p.at, 1i32);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: { let __l1__ = crate::std_core_sorted::key_at_platform_(p.map, here); &(*p.map.slot_key(__l1__)) }, value: { let __l2__ = crate::std_core_sorted::value_at_platform_(p.map, here); &p.map[__l2__] } }));
+    return Some(crate::std_core_map::MapEntry { key: { let __l1__ = crate::std_core_sorted::key_at_platform_(p.map, here); &(*p.map.slot_key(__l1__)) }, value: { let __l2__ = crate::std_core_sorted::value_at_platform_(p.map, here); &p.map[__l2__] } });
 }
 
 pub fn min<T: crate::lent::Own>(set: &crate::std_core_sorted::SortedSet<T>) -> T {

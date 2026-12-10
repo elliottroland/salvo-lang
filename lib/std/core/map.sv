@@ -464,13 +464,13 @@ export struct MapKeyIter<K> : Next<self, K> canbe Mut {
 
 // Answers the key at the iterator's position and moves past it, or the end
 // once every key has been emitted.
-export fn next<K>(p: Mut MapKeyIter<K>) [] -> Emitted K | Finished => p: Mut {
+export fn next<K>(p: Mut MapKeyIter<K>) [] -> K? => p: Mut {
     let key = snapshot_at(p.items, p.at)
     if key is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(key)
+    return key
 }
 
 // The slots of a map, live or removed, in insertion order:
@@ -534,7 +534,7 @@ export struct MapEntriesIter<K !canbe Mut, V>(l) : Next<self, MapEntry<K, V>(l)>
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> Emitted MapEntry<K, V>(?l) | Finished
+export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> MapEntry<K, V>(?l)?
 => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
@@ -543,10 +543,10 @@ export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> Emitted M
         let key = key_at(p.map, here)
         if !(key is None) {
             let value = value_at(p.map, here)
-            return emitted(MapEntry<K, V> { key: key, value: value })
+            return MapEntry<K, V> { key: key, value: value }
         }
     }
-    return finished()
+    return None
 }
 
 // Walks a map's values in insertion order, each borrowed from the map.
@@ -576,15 +576,15 @@ export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, V in l> canbe Mut {
 // Answers the next value and moves past it, or the end once every value has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> Emitted (V in ?l) | Finished => p: Mut {
+export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> (V in ?l)? => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()
         p.at = p.at + 1
         if !(key_at(p.map, here) is None) {
             let value = value_at(p.map, here)
-            return emitted(value)
+            return value
         }
     }
-    return finished()
+    return None
 }

@@ -4060,7 +4060,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 };
                 let step = self.fresh("__step");
-                let step_ty = Ty::Union(vec![elem_ty.clone(), Ty::named(salvo_syntax::known::FINISHED_STRUCT)]);
+                let step_ty = if d.option { self.ctx.ir_ty(&Ty::optional(elem_ty.clone())) } else { Ty::Union(vec![elem_ty.clone(), Ty::named(salvo_syntax::known::FINISHED_STRUCT)]) };
                 let sid = self.id();
                 let step_value = if step_call {
                     self.expr(iterable)

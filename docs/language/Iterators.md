@@ -14,13 +14,12 @@ The whole protocol is declared in
 [std.core.iterator](../../lib/std/core/iterator.sv):
 
 ```salvo
-provenance qualifier Emitted<T> for T
-struct Finished {}
-
 fns Next<It, T, [E]> {
-    fn next(it: Mut It) [E] -> Emitted T | Finished => it: Mut
+    fn next(it: Mut It) [E] -> T? => it: Mut
 }
 ```
+
+A `next` answers its element, or `None` at the end.
 
 An iterator of your own is a struct and a `next` over it:
 
@@ -29,12 +28,12 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) [] -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) [] -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     c.at = c.at - 1
-    return emitted(c.at + 1)
+    return c.at + 1
 }
 
 fn main() [use] -> None {
@@ -46,7 +45,7 @@ fn main() [use] -> None {
 }
 ```
 
-**`for` is sugar for calling a step until `Finished`.** There is one
+**`for` is sugar for calling a step until it answers `None`.** There is one
 protocol and one lowering: `for x in e` is the call `next(e)` when some
 `next` takes `e` (`e` is an **iterator**), and `next(iter(e))` otherwise
 (`e` is a **source**, from which `iter` mints one). A `for` over *data*, such
@@ -69,17 +68,23 @@ Only a *temporary* subject (`for x in iter(xs)`) is consumed by the loop.
 The rest of this page goes from the protocol's details to the ways of
 writing an iterator: by hand, with an `iter fn`, and as a source.
 
-## The protocol: `Next`, `Emitted` and `Finished`
+## The protocol: `Next` and `T?`
 
 `E` is what advancing performs, usually nothing: an obligation or a spread
 that leaves it out means `[]`.
 
-`Emitted` is a qualifier so the element keeps its own type, which is also
-what keeps the end of a sequence of optionals distinguishable: `Emitted None
-| Finished` has two arms where `None | None` would have one. `Finished` is a
-fieldless struct because it has nothing to qualify. A `next` builds its
-answers with [`emitted(v)`](../../lib/std/core/iterator.sv#fn-emitted) and
-[`finished()`](../../lib/std/core/iterator.sv#fn-finished).
+A `next` answers `T?`: the element, or `None` when the sequence has ended.
+The loop binds the element, the payload of the optional, and stops at the
+first `None`. A sequence whose elements are themselves optional answers a
+nested optional, `T??` (for a `List<Int?>`, `next` answers `Int??`): an
+element that is `None` is `Some None`, which is not the end, so the loop
+goes on past it and binds `None` to the element
+([Optionals](Unions.md)).
+
+The older form of the protocol, a `next` answering `Emitted T | Finished`
+built with `emitted(v)` and `finished()`, is still driven by `for`, and
+still accepted by an `iter fn`, until it is removed. A `next` of that form
+does not fill a `?Next` spread, so std's combinators do not take it.
 
 ## Writing an iterator struct by hand
 
@@ -94,7 +99,7 @@ struct Zip<A, B> : Next<self, (A, B)> canbe Mut {
     at: Int
 }
 
-fn next<A, B>(z: Mut Zip<A, B>) -> Emitted (A, B) | Finished => z: Mut { ... }
+fn next<A, B>(z: Mut Zip<A, B>) -> (A, B)? => z: Mut { ... }
 ```
 
 The `: Next<self, (A, B)>` clause is optional. It promises the `next`,
@@ -112,7 +117,7 @@ effect argument. std's stream lines
 ```salvo
 linear struct Lines : Next<self, Str, [Streams]> canbe Mut { ... }
 
-fn next(p: Mut Lines) [Streams] -> Emitted Str | Finished => p: Mut { ... }
+fn next(p: Mut Lines) [Streams] -> Str? => p: Mut { ... }
 ```
 
 A `next` performing more than its clause names is an error at the struct.
@@ -136,8 +141,8 @@ Everything that changes what a call means changes what the loop calls:
 - a `next` given another name with `rename fn` is no longer a `next`, for
   the loop as for a call.
 
-A `next` counts only with its result shape, `Emitted T | Finished`: a
-`next` returning anything else is an ordinary function. When nothing takes
+A `next` counts only with its result shape, an optional `T?`: a `next`
+returning anything else is an ordinary function. When nothing takes
 the value, the loop says so in those terms:
 
 ```text
@@ -177,17 +182,19 @@ Only `next` is canonical: it is the one `for p in …` drives. A struct may
 have other steps, and a `for` drives one by **naming the call**:
 
 ```salvo
-fn skip(z: Mut Zip<A, B>) -> Emitted (A, B) | Finished => z: Mut { ... }
+fn skip(z: Mut Zip<A, B>) -> (A, B)? => z: Mut { ... }
 
 for pair in skip(z) { ... }     // re-invokes `skip(z)` each turn
 ```
 
-A `for` over a call whose result is `Emitted T | Finished` re-invokes the
-call itself until `Finished`. Its arguments are evaluated on every turn, so
-each has to be a place (a variable, a field path) or a literal (bind
+A `for` over a call whose result is an optional `T?` re-invokes the call
+itself until it answers `None`. Its arguments are evaluated on every turn,
+so each has to be a place (a variable, a field path) or a literal (bind
 anything else with `let` first), and the step must **keep** every argument,
-since a consumed one could not be handed over twice. A step's *result* held
-in a variable is a union, not a loop.
+since a consumed one could not be handed over twice. It must also advance
+something, a `Mut` argument or the effects it performs: a call that does
+neither would answer the same value every turn (`for x in get(xs, 0)` is an
+error). A step's *result* held in a variable is an optional, not a loop.
 
 ## Letting the compiler write the struct: `iter fn`
 
@@ -196,15 +203,15 @@ minter's parameters and a position. An **`iter fn`** is the same
 hand-written `next` with the boilerplate removed:
 
 ```salvo
-iter fn countdown(from: Int) -> Emitted Int | Finished {
+iter fn countdown(from: Int) -> Int {
     state Countdown {
         at: Int = from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return at + 1
 }
 
 for n in countdown(3) { ... }   // 3, 2, 1
@@ -212,7 +219,9 @@ let p = countdown(3)            // a `Mut Countdown`: hold it and drive it yours
 ```
 
 The declaration is the **minter**: its name and parameters are the function
-a caller writes, and its body is the step. What the compiler writes from it
+a caller writes, and its body is the step. Its result type is the type of
+the elements it yields (`-> Int`); the generated `next` answers its
+optional (`Int?`), so the body returns an element or `None`. What the compiler writes from it
 is the iterator struct (every parameter plus the `state` fields) and the
 `next` over it. Both are ordinary declarations, which is why everything that
 works on a hand-written iterator works here.
@@ -254,9 +263,10 @@ works on a hand-written iterator works here.
 What an `iter fn` may be:
 
 - It may have any name and any number of parameters (named types; no
-  variadics, no implicits yet), and must return `Emitted T | Finished`, or
-  `Emitted (T in xs) | Finished` when it emits borrowed elements of its
-  parameter `xs`.
+  variadics, no implicits yet), and declares the element type it yields:
+  `T`, or `T in xs` when it yields borrowed elements of its parameter `xs`.
+  An iterator of optionals declares `-> Int?`, and its `next` answers
+  `Int??`.
 - An `iter fn` whose `state` would hold a linear value is refused: the
   struct would have to be linear and have a discharger, and the compiler
   writes neither. Write that iterator struct by hand.
@@ -271,14 +281,14 @@ states the pair and checks it at the type:
 ```salvo
 fns Iter<C, It, T, [E]> => iter with next {
     fn iter(collection: C) -> Mut It
-    fn next(iterator: Mut It) [E] -> Emitted T | Finished => iterator: Mut
+    fn next(iterator: Mut It) [E] -> T? => iterator: Mut
 }
 
 struct Bag : Iter<self, BagIter, Int> {
     items: List<Int>
 }
 
-iter fn iter(bag: Bag) -> Emitted Int | Finished {
+iter fn iter(bag: Bag) -> Int {
     state BagIter { at: Int = 0 }
     ...
 }
@@ -352,7 +362,7 @@ struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
     at: Int
 }
 
-fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut
+fn next<T>(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut
 ```
 
 So advancing an iterator poisons nothing it has handed out, and over a list
@@ -367,17 +377,20 @@ What a step answers outside a loop is a place too, and the signature is
 what says so, not the name `next`: a function that advances (`Mut`) a view
 and answers something in the roots that view's type names hands out
 places, whatever it is called. A function called `next` whose result lies
-anywhere else hands out none.
+anywhere else is no walk's step: answering a projection into a parameter
+that owns its data (`next(h: Mut Holder<T>) -> (T in h)?`) makes it a
+locator, as `get` is, so what it answers is a place in that parameter
+([Projections](Projections.md)).
 
 ```salvo
-fn skip_one<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut {
     let _ = next(p)
     return next(p)
 }
 
 let it = iter(squad)
 let a = skip_one(it)
-if a is Emitted { a.hp = 50 }           // writes squad's second player
+if a is Some { a.hp = 50 }              // writes squad's second player
 ```
 
 An effect member is called as a function of its signature is, so a member
@@ -390,12 +403,12 @@ such a step hands out is read only.
 
 ```salvo
 effect Stepper {
-    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
     => p: Mut
 }
 
 let b = step(it)
-if b is Emitted { b.hp = 20 }           // writes squad's element, through the handler
+if b is Some { b.hp = 20 }              // writes squad's element, through the handler
 ```
 
 On Rust, a member's step is called through its handler, which steps a walk

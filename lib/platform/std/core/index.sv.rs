@@ -2,9 +2,6 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 47a4fac1cebbe20b
-use crate::std_core_iterator::Finished;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 use crate::std_core_list::size_platform_;
 
 
@@ -24,13 +21,13 @@ pub struct IndicesIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] IndicesIter<'s_, T>);
 
-pub fn next<T: crate::lent::Own>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
+pub fn next<T: crate::lent::Own>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> Option<i32> {
     if ((p.at < 0i32) || (p.at >= crate::std_core_list::size_platform_::<T>(p.list))) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut index: i32 = p.at;
     p.at = i32::wrapping_add(p.at, p.step);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(index));
+    return Some(index);
 }
 
 pub fn rev_indices<T: crate::lent::Own>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {

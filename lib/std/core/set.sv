@@ -301,11 +301,11 @@ export struct SetIter<T> : Next<self, T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut SetIter<T>) [] -> Emitted T | Finished => p: Mut {
+export fn next<T>(p: Mut SetIter<T>) [] -> T? => p: Mut {
     let elem = snapshot_at(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }

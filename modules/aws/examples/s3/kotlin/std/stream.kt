@@ -263,15 +263,15 @@ fun lines(s: InStream): Lines {
     return Lines(s = s)
 }
 
-fun next__Lines_(streams_: Streams, p: Lines): salvo.Union2<String, salvo.std.core.iterator.Finished> {
+fun next__Lines_(streams_: Streams, p: Lines): String? {
     val line: String? = streams_.readLine(p.s)
     return when {
         (line != null) -> {
             val line__1_: String = line!!
-            return salvo.Union2.U1<String, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(line__1_))
+            return line__1_
         }
         (line == null) -> {
-            return salvo.Union2.U2<String, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+            return null
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:449:5"))
@@ -293,19 +293,19 @@ fun chunks(s: InStream, size: Int): Chunks {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun next__Chunks_(streams_: Streams, p: Chunks): salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished> {
+fun next__Chunks_(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.Bytes? {
     val got: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(p.s, p.size)
     if ((got is salvo.std.core.result.Result.Err<*, *>)) {
         val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
         salvo.std.core.checked.ignore(got__1_)
-        return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val got__2_: salvo.platform.std.core.bytes.Bytes = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
     val data: salvo.platform.std.core.bytes.Bytes = got__2_
     if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
-        return salvo.Union2.U2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
-    return salvo.Union2.U1<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(data))
+    return data
 }
 
 fun close__Chunks_(streams_: Streams, p: Chunks): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
