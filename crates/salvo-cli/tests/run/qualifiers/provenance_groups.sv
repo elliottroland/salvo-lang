@@ -1,4 +1,4 @@
-// Provenance arms whose payload is itself a union [qual-group] [qual-arm-infer].
+// Provenance arms whose payload is itself a union [qual-group].
 
 //--- a_provenance_arm_holding_a_union
 // `good(r)` of a `Result<Int, Str>` is the payload of the outer `Good` arm,

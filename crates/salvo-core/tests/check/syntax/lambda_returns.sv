@@ -7,7 +7,7 @@ struct Point {
     x: Int
 }
 
-struct Finished {}
+struct Done {}
 
 fn apply(f: (n: Int) -> Int, v: Int) -> Int {
     return f(v)
@@ -24,7 +24,7 @@ fn main() [use] -> None {
     // literal is still the literal's.
     let _p = (n: Int) -> Point { x: n }
     // A fieldless struct literal is the body when parenthesized.
-    let _done = () -> (Finished {})
+    let _done = () -> (Done {})
     // No `return` value, no annotation: `None`.
     let say = (s: Str) -> { println(s) }
     say("hi")

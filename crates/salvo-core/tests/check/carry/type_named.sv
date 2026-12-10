@@ -47,23 +47,6 @@ fn Bad<T canbe linear>(value: T) [] -> +Good T => !value {
     return value
 }
 
-// [qual-arm-infer] A bare value that is the payload of exactly one
-// provenance-tagged arm is wrapped into it: `return n` for a
-// `Good Int | Bad Str` return is implicitly `Good(n)`. (std's `Ok Int | Err
-// Str` is `Result<Int, Str>`, whose tagged arms take only a tagged value.)
-fn classify(n: Int) -> Good Int | Bad Str {
-    if n < 0 {
-        return "neg"
-    }
-    return n
-}
-
-// Ambiguous: two provenance arms accept an `Int`, so the bare value is
-// refused and the explicit constructor is required. That case stays a Rust
-// test, `carry_tests.rs`: over the real std it is refused as `type-union:no-arm`
-// ("no arm … accepts a value of type `Int`", when two do) beside the return
-// mismatch.
-
 // [deduce-conditional] A `-> list is NonEmpty` fn returns Bool; its body
 // must prove the claim on the `true` path. Over std's own `NonEmpty`.
 fn non_empty<T>(list: List<T>) -> list is NonEmpty => list {

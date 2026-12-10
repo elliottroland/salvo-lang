@@ -4060,7 +4060,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 };
                 let step = self.fresh("__step");
-                let step_ty = if d.option { self.ctx.ir_ty(&Ty::optional(elem_ty.clone())) } else { Ty::Union(vec![elem_ty.clone(), Ty::named(salvo_syntax::known::FINISHED_STRUCT)]) };
+                let step_ty = self.ctx.ir_ty(&Ty::optional(elem_ty.clone()));
                 let sid = self.id();
                 let step_value = if step_call {
                     self.expr(iterable)
@@ -4072,14 +4072,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 stmts.push(Stmt::Let { id: sid, local: step.clone(), ty: step_ty.clone(), value: step_value });
                 // [iter-option] The element is every arm of the step but its `None`: an element
                 // that is a union (`Result<Str, Str>?`) is held as its arms beside the `None`.
-                let element_test = if d.option {
-                    let runtime = step_ty.runtime_view();
-                    match runtime.arms().iter().filter(|a| !a.is_none_ty()).count() {
-                        0 | 1 => ArmTest::Arm(0),
-                        n => ArmTest::Arms((0..n).collect()),
-                    }
-                } else {
-                    ArmTest::Arm(d.emitted_arm)
+                let element_test = match step_ty.runtime_view().arms().iter().filter(|a| !a.is_none_ty()).count() {
+                    0 | 1 => ArmTest::Arm(0),
+                    n => ArmTest::Arms((0..n).collect()),
                 };
                 let swid = self.id();
                 let nar = self.fresh("__emitted");

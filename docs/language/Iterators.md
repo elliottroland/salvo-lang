@@ -81,11 +81,6 @@ element that is `None` is `Some None`, which is not the end, so the loop
 goes on past it and binds `None` to the element
 ([Optionals](Unions.md)).
 
-The older form of the protocol, a `next` answering `Emitted T | Finished`
-built with `emitted(v)` and `finished()`, is still driven by `for`, and
-still accepted by an `iter fn`, until it is removed. A `next` of that form
-does not fill a `?Next` spread, so std's combinators do not take it.
-
 ## Writing an iterator struct by hand
 
 Declaring a `next` is what makes iteration writable: `zip`, `merge`,

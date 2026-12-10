@@ -68,40 +68,6 @@
 // and the lazy `mapping` and `taking`, are in [std.core.seq].
 // @compilerrules [iter-protocol, iter-fn, mod-used-only]
 
-// The element arm of the older `next` result, `Emitted T | Finished`: the
-// element itself, tagged so that it cannot be confused with the end. Made by
-// [emitted].
-//
-// A `for` still drives a `next` answering `Emitted T | Finished`, and an
-// `iter fn` may still declare it, but such a `next` fills no `?Next`: std's
-// iterators and combinators answer and take `T?`. At run time the tag is
-// erased.
-// @compilerrules [qual-constructive, qual-erasure]
-// @compilerknown
-export provenance qualifier Emitted<T> for T
-
-// The end arm of the older `next` result: the sequence has no more
-// elements. Made by [finished].
-//
-// It is a struct with no fields, rather than `None`, because `None` says
-// "absent" where this says "the sequence ended".
-// @compilerknown
-export struct Finished {}
-
-// Tags a value as the element an older-form `next` answers.
-//
-// The value is moved into the result. It may be linear (a value that must be
-// used exactly once): its obligation travels with it.
-// @compilerrules [qual-ctor-fn, linear-generics]
-export fn emitted<T canbe linear>(value: T) [] -> +Emitted T => !value {
-    return value
-}
-
-// The end of a sequence, as an older-form `next` answers it.
-export fn finished() [] -> Finished {
-    return Finished {}
-}
-
 // What an iterator is: a type `It` with a `next` that advances it and
 // answers an element of type `T`, or `None` at the end.
 //

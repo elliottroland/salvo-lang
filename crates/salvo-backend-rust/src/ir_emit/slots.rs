@@ -95,7 +95,7 @@ impl Slotted {
 
     /// [rs-slot-root] The type variables of `f` a struct's handed root
     /// written in its signature sits right over (`T` in `next(t: Mut
-    /// Filtering<It, T>(?i, ?e)) -> Emitted (T in ?e)`).
+    /// Filtering<It, T>(?i, ?e)) -> (T in ?e)?`).
     pub fn handed_vars(&self, f: &FnDecl) -> Vec<String> {
         let Some(slots) = self.handed.get(&f.id) else { return Vec::new() };
         self.over.get(&f.id).map(|v| v.iter().filter(|(s, _)| slots.contains(s)).filter_map(|(_, i)| f.type_params.get(*i).map(|t| t.name.clone())).collect()).unwrap_or_default()
@@ -189,7 +189,7 @@ pub fn read_slots(ir: &mut Program, key: &dyn Fn(&StructDecl) -> String) -> Slot
 
 /// Reads one fn's slots: its own slots go from its types, and a result
 /// projecting only into a struct's handed roots (`next(t: Mut
-/// Filtering<It, T>(?i, ?e)) -> Emitted (T in ?e)`) borrows no
+/// Filtering<It, T>(?i, ?e)) -> (T in ?e)?`) borrows no
 /// parameter: what it answers is in the caller's root, which the struct
 /// does not hold.
 fn read_fn_slots(slotted: &Slotted, fd: &mut FnDecl, handed: &HashMap<String, Handed>) {
@@ -372,7 +372,7 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
 
 /// [rs-slot-root] The slots a signature writes as a struct's handed root
 /// (`Filtering<It, T>(?i, ?e)`, `handed` from [`handed_roots`]) that sit
-/// right over a type variable elsewhere in it (`Emitted (T in ?e)`),
+/// right over a type variable elsewhere in it (`(T in ?e)?`),
 /// each with its variable: such a slot is the variable's own, as a fn's
 /// `T in ?r` is, so the variable stands for what it binds.
 fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<(String, String)> {
@@ -451,7 +451,7 @@ fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<
 /// [rs-slot-root] A group of a signature's root slots: slots lying within
 /// one another (a chain `T in ?b & ?a`, a struct's root over its
 /// type arguments `S<T in ?b>(?a)`, a step over a rooted variable
-/// `It(?i)` answering `Emitted (T in ?e) | Finished`) are one group, and
+/// `It(?i)` answering `(T in ?e)?`) are one group, and
 /// `vars` are the type variables a slot of the group sits over.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotGroup {
@@ -870,7 +870,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
             if rooted.contains(&tp.name) {
                 continue;
             }
-            // A consumed parameter at the slot (`emitted(value: T in ?root)
+            // A consumed parameter at the slot (`keep(value: T in ?root)
             // => !value`) hands the value on as it is.
             let lent = sig.params.iter().skip(sig.effect_params).all(|p| p.mode != PassMode::Moved || !top_slot_at(&p.ty, slot, &tp.name));
             let tys = sig.params.iter().skip(sig.effect_params).map(|p| &p.ty).chain(std::iter::once(sig.ret));
@@ -1046,8 +1046,8 @@ mod tests {
         let proj = |links: Vec<Ty>, t: Ty| t.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links, effect: false }]);
         let var = |v: &str| Ty::Var(v.into());
         let rooted = |v: &str, s: &str| Ty::RootedVar { name: v.into(), slot: s.into() };
-        let finished = Ty::named("Finished");
-        let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it)], ret: Box::new(Ty::Union(vec![e, finished.clone()])), contract: None, effects: Vec::new() };
+        let optional = |e: Ty| Ty::Union(vec![e, Ty::none()]);
+        let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it).qualify(vec![Qual::plain("Mut", Vec::new())])], ret: Box::new(optional(e)), contract: None, effects: Vec::new() };
         let param = |n: &str, ty: Ty| Param { local: salvo_core::ir::nodes::Local(n.into()), ty, mode: PassMode::Lent, variadic: false, check: None, span: salvo_syntax::Span::default() };
         let is_step = |t: &Ty| super::super::bundle::is_step(t);
         // `two<I, J, T, U>(a: I(?i), b: J(?j), ?Next<I, T in ?e>, ?Next<J, U in ?g>)`.
@@ -1069,7 +1069,7 @@ mod tests {
         // A chain, `T in ?root & ?l`, and a struct root over its
         // arguments, `ListIter<T in ?root>(?l)`.
         let iter = Ty::Named { name: "ListIter".into(), roots: vec![slot("l")], args: vec![proj(vec![slot("root")], var("T"))] };
-        let ret = Ty::Union(vec![proj(vec![slot("l"), slot("root")], var("T")), finished.clone()]);
+        let ret = optional(proj(vec![slot("l"), slot("root")], var("T")));
         let ps = vec![param("p", iter)];
         let sig = Sig { params: &ps, effect_params: 0, implicit_params: 0, ret: &ret };
         let gs = super::slot_groups(sig, &["T".to_string()], &is_step);

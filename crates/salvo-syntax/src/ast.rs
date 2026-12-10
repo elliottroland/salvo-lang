@@ -1354,7 +1354,7 @@ pub struct FnDecl {
     /// D1). Always bodiless; a bodiless top-level fn without it is an error,
     /// so every interop point is one searchable word.
     pub platform: bool,
-    /// [iter-fn] `iter fn range(start: Int, end: Int) -> Emitted T | Finished`:
+    /// [iter-fn] `iter fn range(start: Int, end: Int) -> T`:
     /// a hand-written `next` whose **iterator struct is generated**. The
     /// declaration is the *minter* — its own name and parameters — the
     /// struct's own fields are declared in the `state { … }` block below and

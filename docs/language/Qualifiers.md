@@ -790,8 +790,8 @@ both:
 
 * **Authority**: `Authenticated Request`, an environment id. The value came
   through a checkpoint, and holding the tag *is* the proof.
-* **Protocol role**: `Emitted` is a provenance qualifier, and so are a
-  program's own `Good` and `Bad` above. `good(x)` is where a `Good` comes
+* **Protocol role**: a program's own `Good` and `Bad` above are provenance
+  qualifiers. `good(x)` is where a `Good` comes
   from, and nothing in an `Int`'s bits could ever say which arm it is. (std's
   [`Result`](../../lib/std/core/result.sv#type-result) tells its arms apart
   by tags instead, `Ok` and `Err`, which no qualifier answers to.) That

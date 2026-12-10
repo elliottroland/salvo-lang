@@ -5,13 +5,13 @@
 //! is generated**.
 //!
 //! ```text
-//! iter fn range(start: Int, end: Int, step: Int) -> Emitted Int | Finished {
+//! iter fn range(start: Int, end: Int, step: Int) -> Int {
 //!     state Range {
 //!         i: Int = start
 //!     }
-//!     if step <= 0 || i >= end { return finished() }
+//!     if step <= 0 || i >= end { return None }
 //!     i += step
-//!     return emitted(i - step)
+//!     return i - step
 //! }
 //! ```
 //!
@@ -27,10 +27,10 @@
 //!     return Mut Range { start: start, end: end, step: step, i: start }
 //! }
 //!
-//! fn next(__p_: Mut Range) [] -> Emitted Int | Finished => __p_: Mut {
-//!     if __p_.step <= 0 || __p_.i >= __p_.end { return finished() }
+//! fn next(__p_: Mut Range) [] -> Int? => __p_: Mut {
+//!     if __p_.step <= 0 || __p_.i >= __p_.end { return None }
 //!     __p_.i += __p_.step
-//!     return emitted(__p_.i - __p_.step)
+//!     return __p_.i - __p_.step
 //! }
 //! ```
 //!
@@ -140,14 +140,12 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
 
     // [iter-option] The declared result is the element type, and the generated
     // `next` answers its optional (`-> Int` gives `next -> Int?`, `-> Int?`
-    // gives `Int??`). The legacy shape `Emitted T | Finished` still means what
-    // it says, until the old protocol is removed.
-    let legacy = element_type(f.return_type.as_ref());
+    // gives `Int??`).
     let Some(declared) = f.return_type.clone() else {
         error(messages::iter_fn_return_type(), span);
         return None;
     };
-    let elem = legacy.clone().unwrap_or_else(|| declared.clone());
+    let elem = declared.clone();
 
     // Names the body may not rebind: the parameters and the state fields all
     // become fields of the iterator struct, and a shadowing local would
@@ -355,7 +353,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         });
     }
     // [qual-depend] A dependent claim in the element names a parameter
-    // (`Emitted (+Idx(list) Int)`): in the obligation the place is the struct's
+    // (`+Idx(list) Int`): in the obligation the place is the struct's
     // own field (`Idx(self.list)`), and in the generated `next` it is reached
     // through the parameter (`Idx(__p_.list)`). A parameter the struct does not
     // hold cannot be claimed about, so a claim on one is held whole.
@@ -536,16 +534,14 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     };
     rewrite.block(&mut next_body);
     // [iter-yield-proj] An `iter fn` emitting borrowed elements names the
-    // *parameter* as their source (`Emitted (T in list)`); in the
+    // *parameter* as their source (`T in list`); in the
     // generated `next` the value is reached through the iterator, so the
     // source is the struct parameter — the borrow chains through its `proj`
     // field to the value the caller holds. [qual-depend] A dependent claim
     // about a parameter likewise becomes one about the struct's field.
     let next_return = f.return_type.clone().map(|mut t| {
-        if legacy.is_none() {
-            let sp = t.span();
-            t = Type::Nullable { inner: Box::new(t), span: sp };
-        }
+        let sp = t.span();
+        t = Type::Nullable { inner: Box::new(t), span: sp };
         for p in &f.params {
             rename_proj_source(&mut t, &p.name.name, PASS);
             if let Some(hidden) = held.get(&p.name.name) {
@@ -829,42 +825,6 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         constructs: None,
         body: Some(test.body.clone()),
         span: test.span,
-    }
-}
-
-/// The `T` of a declared `Emitted T | Finished`, in either arm order.
-fn element_type(ty: Option<&Type>) -> Option<Type> {
-    let Some(Type::Union { arms, .. }) = ty else {
-        return None;
-    };
-    if arms.len() != 2 {
-        return None;
-    }
-    let mut emitted = None;
-    let mut finished = false;
-    for arm in arms {
-        match arm {
-            Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == known::FINISHED_STRUCT => {
-                finished = true;
-            }
-            Type::Named { qualifiers, base } if qualifiers.len() == 1 && qualifiers[0].name.name == known::EMITTED_QUALIFIER => {
-                emitted = Some(Type::Named {
-                    qualifiers: vec![],
-                    base: base.clone(),
-                });
-            }
-            Type::QualifiedGroup {
-                qualifiers, base, ..
-            } if qualifiers.len() == 1 && qualifiers[0].name.name == known::EMITTED_QUALIFIER => {
-                emitted = Some((**base).clone());
-            }
-            _ => return None,
-        }
-    }
-    if finished {
-        emitted
-    } else {
-        None
     }
 }
 

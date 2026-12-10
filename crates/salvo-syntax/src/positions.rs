@@ -12,7 +12,7 @@
 //!   result is a position, and its body must answer a place;
 //! * any other projection in a result is a borrow (a concrete read-only
 //!   `X in c`, or one wrapped in another arm such as an iterator's
-//!   `Emitted (T in p) | Finished`);
+//!   `(T in p)?`);
 //! * a parameter `a: … in c` naming another parameter is a position
 //!   anchored in `c` [proj-anchor], and `p: Mut X in _` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
@@ -441,8 +441,8 @@ fn position_arm(rt: &mut Type) -> Option<&mut Type> {
         return Some(rt);
     }
     match rt {
-        // A qualified value's projection, bracketed (`Emitted (Mut X in
-        // c)`): the same type as `Emitted Mut X in c`, so the same arm.
+        // A qualified value's projection, bracketed (`Q (Mut X in c)`):
+        // the same type as `Q Mut X in c`, so the same arm.
         Type::QualifiedGroup { base, .. } if is_proj_top(base) => Some(base),
         Type::Nullable { inner, .. } if is_proj_top(inner) => Some(inner),
         Type::Union { arms, .. } if arms.iter().filter(|a| !is_none(a)).count() == 1 && arms.iter().any(is_none) => {

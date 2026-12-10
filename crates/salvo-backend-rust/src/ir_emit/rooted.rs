@@ -291,35 +291,26 @@ impl Detach {
     }
 }
 
-/// [rs-iter-place] Re-arms a step's answer (`Emitted X | Finished`, `ret`
-/// its type) with the emitted element mapped by `map` (the bound name
-/// `__e_`); `None` when the step answers another shape.
+/// [rs-iter-place] Re-arms a step's answer (`(X in p)?`, `ret` its type) with the
+/// element mapped by `map` (the bound name `__e_`); `None` when the step answers another
+/// shape [iter-option].
 pub(crate) fn map_emitted(ret: &Ty, code: &str, map: &str) -> Option<String> {
-    // [iter-option] An optional step answers `Some(element)` or the end.
-    if let Some(payload) = super::option_payload(ret) {
-        if !payload.is_proj() {
-            return None;
-        }
-        return Some(format!("match {code} {{ Some(__e_) => Some({map}), None => None }}"));
-    }
-    let Ty::Union(arms) = ret.strip_quals() else { return None };
-    let fin = arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished"))?;
-    if arms.len() != 2 || !arms[1 - fin].is_proj() {
+    let payload = super::option_payload(ret)?;
+    if !payload.is_proj() {
         return None;
     }
-    let (e, f) = (2 - fin, fin + 1);
-    Some(format!("match {code} {{ crate::unions::Union2::U{e}(__e_) => crate::unions::Union2::U{e}({map}), crate::unions::Union2::U{f}(__f_) => crate::unions::Union2::U{f}(__f_) }}"))
+    Some(format!("match {code} {{ Some(__e_) => Some({map}), None => None }}"))
 }
 
 /// [rs-iter-place] [iter-hands-out] Whether `g` can step a walk held as
-/// positions: a step (`Emitted T | Finished`) handing out places through
+/// positions: a step (`-> T?`) handing out places through
 /// its one written parameter (past its effect pack, which does not mention
 /// what it walks), of a type generic in what it walks
 /// (`ListIter<T>`, `Filtering<It, T>`), so it steps a walk of positions as
 /// it steps one of elements, whatever it is called.
 pub(crate) fn steps_positions(g: &FnDecl) -> bool {
     let e = g.effect_params;
-    // A step's shape, `Emitted T | Finished`: what a walk's steps are
+    // A step's shape, `T?`: what a walk's steps are
     // tested and narrowed as.
     let stepped = super::bundle::is_step_result(&g.ret);
     if g.hands_out_places != Some(e) || g.params.len() != e + 1 || !stepped {
@@ -974,7 +965,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut answers: Vec<usize> = Vec::new();
         let mut writes = false;
         let mut why: Option<&'static str> = None;
-        // The element: what the fill's step answers besides `Finished`.
+        // The element: what the fill's step answers besides `None`.
         let mut t_var: Option<String> = None;
         for p in ps.iter().skip(f.effect_params) {
             let t = self.s.unalias(&p.ty);

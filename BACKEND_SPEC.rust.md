@@ -1758,8 +1758,7 @@ the blanket rule:
   outside (`ModuleEmitter::positioned_walks`, `positioned_let`,
   `ir_emit/rooted.rs`):
   * **Its step is read off the IR, not a name** [iter-hands-out]: a walk's
-    step is a fn answering an optional `T?` (or the legacy `Emitted T |
-    Finished`, `bundle::is_step_result`) whose
+    step is a fn answering an optional `T?` (`bundle::is_step_result`) whose
     `FnDecl::hands_out_places` is its one written parameter, of a type
     generic in what it walks (`ListIter<T>`, `Filtering<It, T>`), past an
     effect pack that does not mention what it walks

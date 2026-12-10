@@ -93,7 +93,7 @@ lent, as it does through a function's `Mut` parameter.
 A type before a brace is the return type unless the brace opens a struct
 literal, so `(n: Int) -> Point { x: n }` still answers a `Point` built from
 `n`; a fieldless struct literal is written in parentheses, `() ->
-(Finished {})`.
+(Done {})`.
 
 ### Effects and deductions on a lambda
 

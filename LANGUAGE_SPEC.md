@@ -508,8 +508,6 @@ Conventions:
     `union-arm-entry:split`: the value does not say which it is. (The open arm
     `Other Str` joins its literals in every union that lists them, so it is
     never split.)
-  * [qual-arm-infer] is unchanged: it applies only where no arm accepts the
-    value by subtyping.
 * [union-convert] **`::` rebuilds a value of one named union as another** (the plan's N6b;
   NAMED_UNIONS.md 4.4, Q5, U8): each arm of the source enters the arm of the target with
   the same tag, or, for an auto-tagged arm with no arm of its tag, the one arm its value
@@ -846,8 +844,7 @@ Conventions:
   inside it is kept only where every path keeps it (`join_types_on_paths`;
   a branch that assigns a tagged variable compares bases under the tags,
   `same_base_under_tags`). A projection arm's slot and generic bindings are
-  [union-root]'s. `emitted_arm_ty` still reads the untagged `Emitted` arm
-  (the plan's N16b).
+  [union-root]'s.
 * [union-tag-payload] **A tag's payload keeps everything it has**: a tag is erased at run
   time, so a `Mut` below the payload's top (`Good List<Mut P>`, `Good (Int, Mut P)`, `Bad
   (Good Mut List<Int>)`), a `proj`, `once`, an effect, a linear value and a claim about a
@@ -2283,8 +2280,8 @@ Conventions:
     explicit parameters where the value drops its implicits; a root naming
     a dropped implicit is unsaid); a slot one of its parameters' types
     names is, elsewhere in the value's type, that parameter's roots
-    (`slots_unsaid`: `next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l)`
-    is `(Mut ListIter<T>) -> Emitted (T in #0)`, WP-F-late's FL5), and at
+    (`slots_unsaid`: `next(p: Mut ListIter<T>(?l)) -> (T in ?l)?`
+    is `(Mut ListIter<T>) -> (T in #0)?`, WP-F-late's FL5), and at
     a fit the result is read off the signature with its slots bound by the
     position's parameters (`slotted_ret`: over `Mut Filtering<…>(xs,
     squad)`, `in ?e` is `in squad`); a `#i` whose expected parameter
@@ -2979,7 +2976,7 @@ Conventions:
   render the target's unit value there.
   * The shape that needs it is a generic argument the call inferred as
     `None`: `Ok(None)` building an `Ok None | Err E` (phase 4's
-    `close`/`flush`/`delete` all return one), `emitted(None)` for a
+    `close`/`flush`/`delete` all return one), a `Some(None)` for a
     sequence of optionals. Found 2026-09-14 — before the rule both
     backends emitted an optional into a unit-typed union arm, which
     neither target compiles.
@@ -3298,8 +3295,7 @@ Conventions:
   the store is a move, and `copy` would charge every step), while a `proj`
   **field** is the declared lend the pair needs [proj-field]. One pass
   struct serves both directions, stepped `+1` or `-1`.
-  * The iterator's `next` (`-> Emitted Enumerated<T>(?l) |
-    Finished`, P2a) names the pair's root by the slot its parameter binds
+  * The iterator's `next` (`-> Enumerated<T>(?l)?`, P2a) names the pair's root by the slot its parameter binds
     (`p: Mut ListEnumerateIter<T>(?l)`); the checker reads the
     slot as the struct's root and, as before, the result follows the
     default for a read-only result and borrows from `next`'s one
@@ -4075,7 +4071,7 @@ Conventions:
   * **Every binding position takes it**: a `let`, a tuple or struct pattern
     slot (`let (_, y)`, `let { a: _ }`), a tuple assignment's place
     [assign-tuple], a `for` binder (`for _ in range(0, 3)` repeats three
-    times; the element is still produced, since `Finished` ends the loop), a
+    times; the element is still produced, since only the end, `None`, ends the loop), a
     parameter of a fn, lambda, handler constructor, handler member, effect
     member or `iter fn`, an `is` binding (`x is Int _`, as a named binding
     behaves), a `when` arm binding and the `when _ = subject` binder, a
@@ -4847,10 +4843,11 @@ Conventions:
     tried *before* the generic any-arm union rule; `maybe_coerce`
     mirrors that order.
   * **A value may be built straight into a group arm** (fixed 2026-09-10):
-    `emitted(Ok("x"))` where `Emitted (Ok Str | Err Str)` is expected.
+    `valid(ok("x"))` where `Valid (Ok Str | Err Str)` is expected (`Valid` a
+    provenance qualifier).
     Qualifier lists are flat (`Ty::Qualified`'s base is never itself
     `Qualified`), so applying a qualifier to an already-qualified value
-    *appends* — `Qualified { quals: [Emitted, Ok], base: Str }`, which is
+    *appends* — `Qualified { quals: [Valid, Ok], base: Str }`, which is
     shape-identical to "two qualifiers on a `Str`". Where the expected arm
     is `Q (A | B)`, the value is read the other way round: `Q` comes off
     the value's list and the remainder must fit exactly one arm of the
@@ -4861,7 +4858,7 @@ Conventions:
     inner physical wrapper of its own, so a value entering it is wrapped
     into the inner union's arm before the outer one — two `WrapUnion`
     steps of one conversion, the inner first [ir-coerce].
-    This holds whether or not a qualifier is left over: `Emitted (Str |
+    This holds whether or not a qualifier is left over: `Valid (Str |
     Int)` needs it too, and before 2026-09-10 that case type-checked and
     emitted a single wrap, which both target compilers rejected.
   * **The one shape flatness cannot express** is the *same* qualifier
@@ -4962,13 +4959,12 @@ Conventions:
   * **An iterator mints claims per element** (step 5): its Next clause's
     element may carry a dependent claim whose slot names the iterator's own
     borrowed field (`: Next<self, Idx(self.items) Int>`), its `next`
-    returns the established form (`-> Emitted (+Idx(p.items) Int) |
-    Finished` — the clause and the `next` name one slot from two vantage
+    returns the established form (`-> (+Idx(p.items) Int)?` — the clause and the `next` name one slot from two vantage
     points, matched by the field), and a `for` binds the claim to the
     **source's** roots — what `rev_indices(xs)` emits is an `Idx` of `xs`.
     Sound because the source cannot be mutated while the iterator lives
-    [proj-infer]. The element keeps every qualifier of the `Emitted` arm
-    beside the protocol tag itself.
+    [proj-infer]. The element keeps every qualifier its `next`'s optional
+    carries.
   * **An annotation's place names a local in scope** (2026-11-05, found
     generating property tests' draws; agent's call, to confirm): `let i:
     Idx(xs) Int = …` claims about *this* `xs`, its slot rooted to the
@@ -5238,8 +5234,8 @@ Conventions:
   **provenance** claim — about what the value *passed through*, which is
   content-independent. Two families use the one kind (user decision
   2026-09-23): **authority** (`Authenticated`, `EnvironmentId` — the value
-  came through a checkpoint) and **protocol role** — std's `Emitted`
-  is provenance (`emitted(x)` is where an `Emitted`
+  came through a checkpoint) and **protocol role** — a tag saying
+  what part a value plays (`valid(x)` is where a `Valid`
   comes from), which is what lets a tag survive mutation of the payload
   and stack with any content claim without `with`. The discriminator is
   content-dependence, not mint-onlyness: `Sorted` and `Heap` are mint-only
@@ -5364,20 +5360,12 @@ Conventions:
   NonEmpty<T> for T`), in the file that declares the subject type
   [qual-refn-type] (user decision 2026-10-30): a claim that belongs to no one
   subject is vouched for by the author of the type it is about.
-* [qual-arm-infer] **Provenance-arm inference** (user decision 2026-10-12): at a
-  position whose expected type is a wrapper union, a bare value that no arm
-  accepts by subtyping is wrapped into the one *provenance-tagged* arm whose
-  payload it fits — `return name.size()` for `-> Ok Int | Err Str` is
-  implicitly `Ok(name.size())`. The qualifier is erased [qual-erasure], so
-  wrapping the value into that arm *is* the mint; no constructor call is
-  emitted. Fires only when **exactly one** provenance-tagged arm (an arm
-  carrying exactly one provenance qualifier) accepts the value; zero or more
-  than one, or any non-provenance arm also accepting it, leaves the value
-  unwrapped — then the explicit constructor (`good(x)`) is required and *works*
-  (it is not an error to write it). Applies at every union-expected position
-  (a `return`, an argument to a union parameter, an annotated `let`), the same
-  rule everywhere. **Not** for a union with a literal arm [type-literal]; its
-  open arm `Other` is a tag [literal-other].
+* [union-lift] A bare value is never wrapped into a provenance-tagged arm: a value for
+  `-> Good Int | Bad Str` is built with the constructor (`good(n)`). The lift of
+  a bare value into a union's tagged arm is [union-lift]'s, over named unions'
+  tags; a tag whose payload takes the value beside a provenance arm that takes it
+  too is `type-union:ambiguous-arm`. (Provenance-arm inference was removed with
+  the old iterator protocol, its last user.)
 * [qual-result-tags] std ships the result tags in `std.core.result`: `Ok` and
   `Err` are the tags of `Result`, and no qualifier answers to either (N9d
   removed `Err`'s, N10b `Ok`'s with its constructor). A file may still
@@ -6432,9 +6420,9 @@ Conventions:
     does not narrow is not narrowed below [flow-or-not].
   ```
   if e is None {
-      return finished()
+      return 0
   }
-  return emitted(e)        // `e` is the element type here
+  return e + 1             // `e` is the element type here
   ```
   * "Leaves the block" is `return`, `break`, `continue`, or a diverging
     call ([type-any-never]) — the same predicate [fn-must-return] uses,
@@ -7116,7 +7104,7 @@ Conventions:
   `Ctr` is `next(Ctr)`: ambiguous call to `next`: …"). A fn-typed local or an
   ordinary parameter named `next` does not take it, as for an operator (P14).
   * **"A `next` takes `e`"** is asked of every candidate by shape — one explicit
-    parameter `e` unifies with, and `next`'s result shape `Emitted T | Finished`
+    parameter `e` unifies with, and `next`'s result shape `T?`
     (D-3 [op-unique-shape]): a `next` of another shape is an ordinary fn and does
     not make its argument an iterator. The call that follows ranks, fills and
     reports.
@@ -7137,7 +7125,7 @@ Conventions:
   * **The calls' facts.** Neither call has a node of its own, so their call
     facts (`calls`, `implicit_args`, `effects_passed`) are keyed `Key::FOR_NEXT`
     and `Key::FOR_ITER` of the subject's node [node-id]; `Checked::for_drivers`
-    keeps what the loop needs beyond them (the `Emitted` arm, whether the
+    keeps what the loop needs beyond them (whether the
     iterator is driven in place, the type `iter` mints, a step call). What a
     call does to its argument places is not applied there: driving has its own
     rules for the subject [iter-drive-in-place] [proj-type] [iter-for-elem-write].
@@ -8305,19 +8293,15 @@ Conventions:
   (`lib/std/core/iterator.sv`), not built into the compiler: an **iterator
   struct** is a value some `next` accepts, and `next` answers `T?`, the
   element or `None` at the end [iter-option] (until N16a it reported
-  `Emitted T | Finished`, user decision 2026-09-07; the names were
+  `Emitted T | Finished`, user decision 2026-09-07; N16b removed that form; the names were
   `Next`/`Stopped` in the design; "pass" was the term until 2026-09-27, when
   the user renamed it — a value of an iterator struct is **an iterator**). This
   is the manual half of the iterator story — `zip`, `merge`, anything reading
   two sources at once — which a step function expresses directly; `iter fn`
   is the sugar [iter-fn] and `Iter` the source side [iter-group].
-  * `Emitted` is a *provenance qualifier* (`provenance qualifier Emitted<T>
-    for T` [qual-subject]) so the element
-    keeps its own type, which is also what keeps the end of a sequence of
-    optionals distinguishable: `Emitted None | Finished` has two arms where
-    `None | None` would have one. `Finished` is a fieldless struct — it has
-    nothing to qualify, and `None` would say "absent" where the claim is
-    "the sequence ended".
+  * The end of a sequence of optionals stays distinguishable because the
+    result nests: a `next` over `Int?` answers `Int??`, whose outer `None`
+    is the end and `Some None` an element [option].
   * `fns Next<It, T, [E]> { fn next(it: Mut It) [E] -> T? => it: Mut }`
     [group-obligation] [group-self]: a type of your own becomes
     drivable by supplying the `next` [iter-for]; declaring `: Next<self, T>`
@@ -8326,8 +8310,7 @@ Conventions:
     decisions 2026-09-08; this replaced `fns Iterator<St, T>` and the `once`
     requirement). The state is `Mut` because advancing an iterator mutates its
     position.
-  * Only an optional result (`T?`), or the legacy `Emitted T | Finished`, is
-    a driver; a `next` of any other shape is an ordinary function
+  * Only an optional result (`T?`) is a driver; a `next` of any other shape is an ordinary function
     [iter-option].
   * **`for` reads no declaration** (R10 D10, B3.3d): `for x in it` is the call
     `next(it)` [iter-for], and the element type is that call's optional's
@@ -8359,17 +8342,11 @@ Conventions:
   * **Lowering** (both backends, phase I2c): the subject is moved into a
     local — driving consumes an iterator, so nothing else is looking at
     it — and each turn calls `next` on a mutable place.
-    * Rust: `while let Union2::U1(mut n) = next(&mut __loop1_pass_) {`. A
-      `while let` re-evaluates its condition per turn, so `Finished` needs
-      no arm of its own.
-    * Kotlin: `while (true)` plus `if (step !is Union2.U1<…>) { break }`, since
-      Kotlin has no pattern-matching loop condition. The arm is spelled with
-      its *real* type arguments when `next` is non-generic, which keeps the
-      element read free of an unchecked cast (star projection leaves `value`
-      at `Any?`); a generic `next` has type arguments the loop cannot see —
-      no call node — and falls back to stars plus a cast, and the emitted
-      function carries `@Suppress("UNCHECKED_CAST")` so generated code stays
-      warning-free [kt-suppress-cast].
+    * Rust: `loop { let s = next(&mut pass); if s.is_some() { let n =
+      s.unwrap(); … } else { break; } }`.
+    * Kotlin: `while (true)` plus `when { (s != null) -> { val n = s!!; … }
+      else -> { break } }`, since Kotlin has no pattern-matching loop
+      condition.
   * An **effectful** `next` (std's `Lines`, `[Streams]`) takes its effects as
     its call does: the instances are passed on every turn [fn-effects]. (It
     was a codegen error until phase I4 threaded them; the call's effect check
@@ -8902,7 +8879,7 @@ Conventions:
   Resolution feeds back into the substitution *between* the arguments, so a
   variable that appears only in an implicit's type is still inferred:
   `map<It, T, U>(it: Mut It, f: (T) -> U, ?Next<It, T>)` binds `It` from its
-  subject, then resolves `next` at `(Mut ListIter<Int>) -> Emitted T | Finished`
+  subject, then resolves `next` at `(Mut ListIter<Int>) -> T?`
   and reads `T = Int` off the `next` that fits.
   * A designated group teaches even more directly: a `?Next<It, T>` spread
     reads `T` off `It`'s own `: Next<self, T>` clause, reaching through the
@@ -9207,7 +9184,7 @@ Conventions:
   * **Parsing** (option (a)): after `->`, a type followed on its line by a
     `{` that does not open a struct literal, or by `...`, is the return
     type; anything else is the body. So `(n) -> Point { x: n }` returns a
-    struct literal, and a fieldless one is written `() -> (Finished {})`.
+    struct literal, and a fieldless one is written `() -> (Done {})`.
   * **A parameter's type** comes from its annotation or the expected fn
     type (an argument position, an annotated `let`, a declared return, and
     a value branch's or block's tail under one: `let f: (x: Int) -> Int = if
@@ -9258,28 +9235,25 @@ Conventions:
   stops at the outer `None` only, so an iterator over optionals answers a
   nested optional (`List<Int?>`'s `next` answers `Int??`) and an element that
   is `None` (`Some None`) is bound, not the end; both backends hold the levels
-  apart [option] [kt-option-box]. `emitted_arm_ty` reads the shape (a bare
-  `Option`, or the flat `T | None` a substitution leaves of one) into
-  `PassDriver { option: true, .. }`, and the IR's step local is the element's
-  optional. An `iter fn` declares the element type (`iter fn countdown(from:
+  apart [option] [kt-option-box]. `step_element` reads the shape (a bare
+  `Option`, or the flat `T | None` a substitution leaves of one), and the IR's
+  step local is the element's optional; the loop's element test takes every
+  arm of the step but its `None`, so an element that is a union
+  (`Result<Str, Str>?`) is bound whole. An `iter fn` declares the element type (`iter fn countdown(from:
   Int) -> Int`), and the generated `next` answers its optional (`Int?`; `->
   Int?` yields optionals, `next` answering `Int??`).
-  * **The legacy protocol coexists until N16b**: `for` still drives a `next`
-    answering `Emitted T | Finished`, an `iter fn` may still declare that
-    shape (its `next` keeps it), and a struct's `: Next<self, T>` is
-    satisfied by such a `next` (matched as if it answered `T?`). A legacy
-    `next` fills no `?Next` member slot (`implicit-resolve:no-fit`): its
-    result is a different runtime value, so std's combinators take only
-    `T?` steps.
+  * The legacy protocol (`Emitted T | Finished`, `emitted(v)`, `finished()`)
+    is gone (N16b): `Emitted` and `Finished` are no std names, and a `next`
+    answering any other shape is no driver.
   * **A step's result in its view's roots is no locator** [iter-hands-out]
     [proj-handle]: `next(p: Mut ListIter<T>(?l)) -> (T in ?l)?` answers the
-    elements the walk hands out, as `Emitted (T in ?l) | Finished` did;
+    elements the walk hands out;
     `salvo_syntax::positions` leaves such a result a plain projection
     (`hands_out_view_roots`, the shape `check::hands_out_places` reads) and
     a `Next` obligation matches a position against the group's borrow.
     A result in a parameter that owns its data (`next(h: Mut Holder<T>) ->
     (T in h)?`) is a locator's position, as `get`'s is.
-  * The Rust backend reads a step of either shape (`bundle::is_step`,
+  * The Rust backend reads a step's optional (`bundle::is_step`,
     `step_elem`, `rooted::steps_positions`, `map_emitted`): an optional step
     re-armed over positions is `match s { Some(e) => Some(…), None => None
     }`. A fn of the step's shape is a step whatever it is called, so `here(p:
@@ -9317,7 +9291,7 @@ Conventions:
     name and parameters returning `Mut Name(xs, ys)` whose body is the struct
     literal (it lends every kept non-Copy parameter [proj-infer], and its
     result's roots are its lends, as a written signature's are), and the author's body
-    as `fn next(__p_: Mut Name(?xs, ?ys)) -> Emitted T | Finished => __p_: Mut` with the
+    as `fn next(__p_: Mut Name(?xs, ?ys)) -> T? => __p_: Mut` with the
     parameters and the state fields written out as field reads (an `in xs`
     in the written return is redirected to `__p_` [iter-yield-proj]; a dependent
     claim `Idx(xs)` becomes `Idx(__p_.xs)` in the `next` and `Idx(self.xs)` in
@@ -9361,7 +9335,7 @@ Conventions:
     variadic or implicit parameter (no field to hold it; a stage over a
     *generic* source is recorded in ROADMAP.md), a `Mut` parameter (advancing
     never writes through it), a structural parameter type (array, tuple,
-    union), a result other than `Emitted T | Finished` (the element type is
+    union), a result other than `T?` (the element type is
     read out of it), a `state` field without an initializer, and the bare-name
     clashes [name-bare]. A `state` field of linear type is
     [linear-composite]'s ordinary refusal at the struct: **no discharger is
@@ -9401,7 +9375,7 @@ Conventions:
   (`ir::build::decls::fields`).
 * [iter-group] **`fns Iter<C, It, T>` is what a source is** (user decisions
   2026-09-26, `It` written 2026-10-20): `fn iter(collection: C) -> Mut It` and
-  `fn next(iterator: Mut It) -> Emitted T | Finished => iterator: Mut`, tied
+  `fn next(iterator: Mut It) -> T? => iterator: Mut`, tied
   `iter with next` [implicit-with] — a caller may override the minter, never
   the step alone, since the step belongs to whatever the minter answers.
   `Next` and `Iter` are one protocol stated from two sides: the second member
@@ -9411,14 +9385,13 @@ Conventions:
     BagIter { … }` is that struct (the compiler writes both members) or by a fn
     `iter` over `self` returning `Mut BagIter` beside a `next` over it — the
     ordinary member match. `Iter`'s `next` is over the iterator, not `self`, so
-    its element is matched modulo `proj` (a walking iterator's `Emitted (T in p)` fills `Emitted T`) and its borrowness is the iterator's own `: Next`'s
+    its element is matched modulo `proj` (a walking iterator's `(T in p)?` fills `T?`) and its borrowness is the iterator's own `: Next`'s
     to state [iter-yield-proj]. `It` is not inferred from the `iter` that fulfils it
     (user decision 2026-10-20, R3). A struct declaring both `: Iter` and `:
     Next` is refused: `for x in s` would have two answers (drive `s`, or mint
     from it).
   * **The spread writes it too**: `fn total<C, It>(c: C, ?Iter<C, It, Int>)`
-    brings in `iter: (C) -> Mut It` and `next: (Mut It) -> Emitted T |
-    Finished` — the 2026-09-10 container-shaped combinator. `iter`'s return is
+    brings in `iter: (C) -> Mut It` and `next: (Mut It) -> T?` — the 2026-09-10 container-shaped combinator. `iter`'s return is
     a group parameter no member parameter mentions, so it lends every kept
     parameter, as a fn type with an opaque return does [proj-infer-fn-type].
     Inside the body, `for x in c` over the generic source mints with the `iter`
@@ -9487,7 +9460,7 @@ Conventions:
     enclosing parameter of its type.
 * [iter-step-call] **`for` over a step call** (user decision 2026-09-26): `for
   i in next(p)`, `for i in skip(z)` — a subject that is a *call* whose result
-  is an optional `T?` (or the legacy `Emitted T | Finished`) is re-invoked
+  is an optional `T?` is re-invoked
   each turn until it answers the end, which is
   what lets a **non-canonical** step (a second one over the same struct, one
   under any other name) be driven at all. The general form of `for`: the
@@ -10305,7 +10278,7 @@ Conventions:
     not counted) and, for three, a return type: `eq` (2, `Bool`), `cmp` (2,
     `Int`), `plus`, `minus`, `times`, `divide`, `rem`, `pow` (2, any), `neg`
     (1, any; `rem` and `neg` since 2026-10-30), `to_str` (1,
-    any), `iter` (1, any), `next` (1, `Emitted T | Finished` for any `T`).
+    any), `iter` (1, any), `next` (1, `T?` for any `T`).
     Anything else is an ordinary fn, allowed anywhere: `fn iter(list:
     List<Str>, step: Int)` and an effect member `fn next(step: Int) -> Int`
     are not shapes. `hash`, `default` and `from_str` are not in the class yet
@@ -15677,21 +15650,20 @@ between endpoints and delivers what arrives into the scheduler.
     multiplicity is protocol-only on the JVM.
 * [proj-type] **`proj` is part of the type** (option A, user decision
   2026-09-12; until then it was erased in lowering and carried only on
-  fate links). `Str in _`, `Mut List<Str in _>`, `Emitted (Str in _) |
-  Finished` are the checker's types: they print in diagnostics and hover,
-  and a generic binds through them (`Emitted T` against
-  `Emitted (Str in _)` gives `T = Str in _`).
+  fate links). `Str in _`, `Mut List<Str in _>`, `(Str in _)?` are the checker's types: they print in diagnostics and hover,
+  and a generic binds through them (`T?` against
+  `(Str in _)?` gives `T = Str in _`).
   * **Written `T in root`** (user, 2026-11-24; WP-IN): a projection is a
     postfix **modifier** after its type, which binds after the type's
     qualifiers and `?`s and before a union's `|`: `x: T in ?root`,
     `List<Mut Player in squad>`, `Int? in s` (a place in `s` holding an
     `Int?`). An unbracketed `in` takes **exactly one root**; several are
     bracketed, `Player in (starting | bench)`, so `View Str in strings |
-    Owned Str` is `View (Str in strings) | Owned Str`. A qualified value brackets it (`Emitted (T in
-    e) | Finished`; `Emitted T in e` parses to the same type, both
+    Owned Str` is `View (Str in strings) | Owned Str`. A qualified value brackets it (`Q (T in
+    e)`; `Q T in e` parses to the same type, both
     qualifiers on `T`). A type prints bracketed (user, 2026-11-26): `Mut`
     inside, as part of what the projection is, every other qualifier before
-    the bracket (`Emitted (Mut Player in squad)`), so what prints parses
+    the bracket (`Q (Mut Player in squad)`), so what prints parses
     back to it (`type!` holds of it, a narrowed step result's and a
     read-only step union's alike; a step union's `Mut` arm is the one
     exception, ROADMAP §0ce). An optional projection is
@@ -16170,7 +16142,7 @@ between endpoints and delivers what arrives into the scheduler.
     no-lifetimes invariant. std's `first`, `get` and `next` are clone-free.
 * [proj-anywhere] `in (a | b)` is a qualifier writable wherever a
   type is (user decisions 2026-09-11): the whole result, a union arm
-  (`Emitted (T in p) | Finished`), a nullable, a tuple element, a
+  (`(T in p)?`), a nullable, a tuple element, a
   type argument (`List<T in _>`) and a struct field. Where it sits decides
   what it means:
   * On the value itself (result, arm, tuple element): a **wholesale**
@@ -16789,8 +16761,8 @@ between endpoints and delivers what arrives into the scheduler.
     the roots its result names in a slot are unsaid there; the read-back
     of an implicit (`learn_from_implicits_once`) instead binds the fn's
     slots against the position's argument types and substitutes them in
-    its result (`slotted_fit`): `next(p: Mut ListIter<T>(?l)) -> Emitted
-    (T in ?l) | Finished` over `Mut ListIter<Mut Player>(squad)` binds
+    its result (`slotted_fit`): `next(p: Mut ListIter<T>(?l)) ->
+    (T in ?l)?` over `Mut ListIter<Mut Player>(squad)` binds
     `T := Mut Player in squad`, so `cw(iter(squad), (q) -> …)` types
     `q` as `Player in squad`. A result root naming a fn type's own
     parameter (`Ty::RootParam`) read back is in the roots that argument's
@@ -17172,18 +17144,17 @@ between endpoints and delivers what arrives into the scheduler.
   declared roots and `It` one of its type parameters, holds a value whose
   own roots are `i` (`qual-depend:no-value-args` when `i` is no declared
   root); a fn-typed field's parameter or result may project a declared
-  root (`keep: (x: T in e) -> Bool`, `step: (s: Mut It(i)) -> Emitted
-  (T in e) | Finished`). std's adaptors are written so, the iterator's
+  root (`keep: (x: T in e) -> Bool`, `step: (s: Mut It(i)) ->
+  (T in e)?`). std's adaptors are written so, the iterator's
   own roots apart from its elements': `struct Filtering<It canbe linear,
   T, [E]>(i, e) : Next<self, T in e, [E]>`, `filtering(it: It(?i),
   keep: (x: T in ?e), ?Next<It, T in ?e>) -> Mut Filtering<It, T,
-  [E]>(?i, ?e)`, `next(t: Mut Filtering<It, T, [E]>(?i, ?e)) -> Emitted
-  (T in ?e) | Finished`. `Mapping` puts its result in a root of its
+  [E]>(?i, ?e)`, `next(t: Mut Filtering<It, T, [E]>(?i, ?e)) ->
+  (T in ?e)?`. `Mapping` puts its result in a root of its
   own (WP-S5, the user's S2.A (b), 2026-11-24): `struct Mapping<It, T, U,
   [E]>(i, e, u) : Next<self, U in u, [E]>` with `f: (x: T in e) [E]
   -> U in u`, `mapping(…) -> Mut Mapping<It, T, U, [E]>(?i, ?e, ?u)`,
-  `next(m: Mut Mapping<…>(?i, ?e, ?u)) -> Emitted (U in ?u) |
-  Finished`, so the identity mapping hands out the source's places per
+  `next(m: Mut Mapping<…>(?i, ?e, ?u)) -> (U in ?u)?`, so the identity mapping hands out the source's places per
   step as `filtering` does (`for p in mapping(iter(squad), (q) -> q) {
   p.hp = 2 }` writes `squad`), and a mapping answering a scalar or an
   owned value binds `?u := None`, its elements the loop's own. So
@@ -17199,7 +17170,7 @@ between endpoints and delivers what arrives into the scheduler.
     unbound slot is taken for `None` (`resolve_named_call`, `group_slots`);
   * a value whose type puts it in root slots the result names only
     (`T in ?e`, what a fn field over a handed root answered, at `->
-    Emitted (T in ?e)`) is answered as derived
+    (T in ?e)?`) is answered as derived
     (`check_derived_return_value`, `in_slots_only`); one in another
     parameter's slot is not (`proj-readonly-return:not-derived`);
   * a field's type read in a body names its struct's roots, never the
@@ -17254,7 +17225,7 @@ between endpoints and delivers what arrives into the scheduler.
     only those link, still flowing through a temporary in the named
     position to its roots. A struct that declares roots names them at the
     use [proj-root-slot], by a parameter or by a root slot a parameter
-    binds (`-> Emitted Enumerated<T>(?l) | Finished`); a slot
+    binds (`-> Enumerated<T>(?l)?`); a slot
     no parameter's type names is `proj-root-slot:unbound`. So is a struct's
     root slot written in a *fn type's* result (`?iter: (c: List<T>) -> Mut
     ListIter<T>(?l)`) that neither the fn type's parameters nor the
@@ -17304,7 +17275,7 @@ between endpoints and delivers what arrives into the scheduler.
   other value being `proj-type:root-mismatch` (WP-S entry gate;
   `lower_base_ref_inner`, `holds_only_result_slots`, `literal_roots`). A root slot may stand at a root's position of a
   struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
-  `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
+  `-> Enumerated<T>(?l)?` (beside fn slots a binder is one of
   those), or where the use writes more binders than its fn slots take
   (`Lookup<K, V>(?m, ?hash, ?eq)` beside `?Hashed<K>`). An `iter fn`'s
   generated pass struct is rooted too, at the parameters it borrows
@@ -17352,8 +17323,7 @@ between endpoints and delivers what arrives into the scheduler.
     a projection and a struct's root (`ListIter<T>(?l)` beside `T in ?l`, std's `next`) is one slot, and a type variable's slot (`It(?i)`) is no
     binder. A struct root slot no projection names is a slot where the
     signature writes it on two struct types (std's `next(p: Mut
-    SortedMapEntriesIter<K, V>(?m)) -> Emitted MapEntry<K, V>(?m) |
-    Finished`: the entry is rooted where the iterator is), and lowered so
+    SortedMapEntriesIter<K, V>(?m)) -> MapEntry<K, V>(?m)?`: the entry is rooted where the iterator is), and lowered so
     (`binder_written_twice`, WP-J3); written once (`next(p: Mut
     StrIter(?s))`), it binds nothing the signature names again. A binder
     a parameter writes once at the root of a struct declaring roots, outside
@@ -17797,7 +17767,7 @@ between endpoints and delivers what arrives into the scheduler.
   2026-11-18: `struct ListIter<T>(l) : Next<self, T in l> { items:
   List<T> in l, at: Int }`), and its `next` answers a projection into
   that root, not into the iterator: `fn next<T>(p: Mut
-  ListIter<T>(?l)) -> Emitted (T in ?l) | Finished`. A struct's root bound to a slot at a parameter (`(?l)`) is
+  ListIter<T>(?l)) -> (T in ?l)?`. A struct's root bound to a slot at a parameter (`(?l)`) is
   a slot of the signature, and an `in ?l` over it is rooted wherever the
   argument at that parameter is ([proj-root-slot]). **Elements live in the source**: a projection
   answered by a call advancing (`Mut`) a view that owns nothing it could
@@ -17835,7 +17805,7 @@ between endpoints and delivers what arrives into the scheduler.
   (`views_only_its_roots`), whose result's projection arm carries `Mut`
   answers it as a position (`answers_places_in_roots`; not over a list of
   borrows, which holds no places [proj-type-arg]), so `let a = next(it); if
-  a is Emitted { a.hp = 5 }` writes into the source, and so does a step of
+  a is Player { a.hp = 5 }` writes into the source, and so does a step of
   any other name with the same shape. **A callback handed the places writes them**
   (P4, 2026-11-21): a lambda at a `(x: Mut T)` callback position, its
   parameter's type a writable projection (not lent read-only
@@ -17846,9 +17816,9 @@ between endpoints and delivers what arrives into the scheduler.
   roots). An `iter fn`'s generated struct
   borrows its parameters in its roots (`list: List<T> in list`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
-  (`Emitted (T in list)`), which the desugar redirects to the struct
-  parameter. A `next` whose element is a view struct (`Emitted
-  Enumerated<T>(?l)`, `Emitted MapEntry<K, V>(?l)`) names its root by the slot its parameter binds, and borrows
+  (`T in list`), which the desugar redirects to the struct
+  parameter. A `next` whose element is a view struct (`Enumerated<T>(?l)?`,
+  `MapEntry<K, V>(?l)?`) names its root by the slot its parameter binds, and borrows
   from its one kept parameter by the default [proj-infer]. Rust: the element
   generic is retagged to `&T` at call sites whose filled `next` borrows
   [rs-proj-arm]; a place it hands out is read-only there (BACKEND_SPEC.rust.md).
@@ -17859,12 +17829,12 @@ between endpoints and delivers what arrives into the scheduler.
   arm's outermost `in …`, or a struct arm's written roots): a slot the
   parameter's type names, or the parameter itself when its type is a view
   by its signature, a struct or type variable written with root slots.
-  `next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished`,
+  `next(p: Mut ListIter<T>(?l)) -> (T in ?l)?`,
   `step(p: Mut Walk<T>(?l)) -> …` the same, `next(p: Mut
-  ListEnumerateIter<T>(?l)) -> Emitted Enumerated<T>(?l) | Finished`, an adaptor's `next(t: Mut
-  Filtering<It, T, [E]>(?i, ?e)) -> Emitted (T in ?e) | Finished`
+  ListEnumerateIter<T>(?l)) -> Enumerated<T>(?l)?`, an adaptor's `next(t: Mut
+  Filtering<It, T, [E]>(?i, ?e)) -> (T in ?e)?`
   (the struct's declared root `e`, handed), and an `iter fn`'s generated step, `next(__p_: Mut
-  Pass<T>(?xs)) -> Emitted (T in __p_) | Finished`. A platform or
+  Pass<T>(?xs)) -> (T in __p_)?`. A platform or
   intrinsic fn never does, nor does a projection into a list parameter
   (`slice(list: Mut List<T>) -> Mut Array<…> in list`). A
   fn called `next` whose result lies elsewhere (`next(h: Mut Holder<T>) ->
@@ -17874,7 +17844,7 @@ between endpoints and delivers what arrives into the scheduler.
   decision 2026-11-26, D4: "we should treat members like functions"): a
   member call whose member declaration has the fact answers places exactly
   as a fn call does (`let b = step(it)` over `effect Stepper { fn step(p:
-  Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+  Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
   => p: Mut }` is a place in `squad`, written through), named by its
   effect too (`step@Stepper(it)`) [effect-member-call]. A handler's
   member body is checked against the declaration as a fn body is: it must
@@ -22317,7 +22287,7 @@ replaced the working document TESTING.md).
   time, and hands it back while both are as they were (an edit of `lib/`
   read 74 files, 25–40ms on a loaded machine).
 * [lsp-hover-iter-fn] An `iter fn`'s minter and generated `next` both hover as
-  the `iter fn` written (`iter fn upto(n: Int) -> Emitted Int | Finished`),
+  the `iter fn` written (`iter fn upto(n: Int) -> Int`),
   with its docs and without the `next` overload set.
 * [lsp-effect-fix] A "no handler for effect `E` in scope" diagnostic offers a
   quick-fix adding `E` to the enclosing top-level fn's effect list (a new

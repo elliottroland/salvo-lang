@@ -220,8 +220,8 @@ represent them differently:
 Two more rules keep union arms apart once qualifiers are gone:
 
 * **A qualifier stays on an arm when erasing it would merge two arms.**
-  `Err Str | Other Str` keeps both tags. `Emitted Int | Finished` becomes
-  `Int | Finished`, because nothing clashes.
+  `Err Str | Other Str` keeps both tags. `Good Int | Str` becomes
+  `Int | Str`, because nothing clashes.
 * **Literal types become their base type.** `"a" | "b"` is a `Str`.
 
 A union's arms are numbered in order, skipping the `None` arm.

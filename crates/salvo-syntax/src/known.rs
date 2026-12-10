@@ -59,10 +59,6 @@ pub const FAILURE_STRUCT: &str = "Failure";
 
 // ===== std.core.iterator =====
 
-/// [iter-protocol] The arm a `next` answers with an element in.
-pub const EMITTED_QUALIFIER: &str = "Emitted";
-/// [iter-protocol] The arm a `next` answers at the end.
-pub const FINISHED_STRUCT: &str = "Finished";
 /// [iter-protocol] The group a `for` drives (`next`).
 pub const NEXT_GROUP: &str = "Next";
 /// [iter-mint] The group a `for` mints an iterator through (`iter`).
@@ -201,8 +197,6 @@ pub const ALL: &[Known] = &[
     ty("std.throw", THROW_EFFECT),
     ty("std.core.option", OPTION_TYPE),
     ty("std.test", FAILURE_STRUCT),
-    ty("std.core.iterator", EMITTED_QUALIFIER),
-    ty("std.core.iterator", FINISHED_STRUCT),
     ty("std.core.iterator", NEXT_GROUP),
     ty("std.core.iterator", ITER_GROUP),
     ty("std.core.compare", ORDERED_GROUP),

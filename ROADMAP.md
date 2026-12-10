@@ -320,9 +320,10 @@ list to be complete.
 
 - **Open with the user:** a `next` rooted in a parameter that owns its data is a locator; `here(..) -> (T in ?l)?` is a step on Rust; `iter-step-call:advances-nothing` accepts any effectful call (`for l in readln()` loops until `None`).
 
-- **Transitional (N16b removes):** a legacy `next` (`Emitted | Finished`) still satisfies `Next`/`Iter` obligations (converted to `T?`);
-  a legacy `next` does not fill `?Next` (no adapter).
-- **Defect (pre-existing):** Rust: a nested `when` over `(Str | Int)?` gives E0308.
+- **Defect (pre-existing):** Rust: a nested `when` over `(Str | Int)?` gives E0308. The same holds of a
+  `Result<Str, Str>?`: `when s { is None {..} is Ok | Err { when s { is Ok {..} is Err {..} } } }` emits the inner
+  switch's arm tests as `Some(Result::Ok(_))` over the already-narrowed `Result` (E0308); Kotlin runs it. The `if s is None
+  {..} else {..}` form works on both.
 - **Defect (pre-existing):** `to_list(mapping(iter_fn(..), f))` reports "view of a temporary".
 - **Defect (pre-existing):** mapping to a computed `Str` yields `List<Str in _>`.
 - **Defect (pre-existing):** `let o: (Str in names)? = if n is Some { n } else { None }` reports `proj-local:root-mismatch`.
@@ -822,16 +823,16 @@ fn peek(f: Firsts) -> Str {
     return f.s                       // an `Int`
 }
 
-iter fn firsts(n: Int) -> Emitted Str | Finished {
+iter fn firsts(n: Int) -> Str {
     state Firsts { s = counts(n).at }
-    return finished()
+    return None
 }
 
-iter fn counts(n: Int) -> Emitted Int | Finished {
+iter fn counts(n: Int) -> Int {
     state Counts { at = 0 }
-    if at >= n { return finished() }
+    if at >= n { return None }
     at = at + 1
-    return emitted(at)
+    return at
 }
 ```
 
@@ -1350,7 +1351,7 @@ qualifier's own file declares it. An incompatible pair:
 - **has no common type** (section 3), so std's structural functions keep `Ok 1` and `Err 1` apart.
 
 Nothing else: tags never steer dispatch or conversions. std declares `Ok`, `Err` and `Errs` mutually
-incompatible (`std.core.result`); `Emitted` needs nothing (`Finished` is a struct); `Thrown`,
+incompatible (`std.core.result`); `Thrown`,
 `Authenticated`, `EnvironmentId`, `Ordered`, `ShardKeyOrdered` and `Dedicated` stay compatible. This
 amends `[qual-subject]`'s "Composes without `with`" bullet for declared pairs.
 
@@ -1472,7 +1473,7 @@ A type variable several parameters mention **bare** (`eq<T>(a: T, b: T)`) binds,
    (`add(list, narrowed)` binds `T` from `list` and converts `narrowed`);
 2. otherwise to the **first argument's type, in parameter order, that every other bare argument
    converts into** at a call (no collapse; D2, D3; parameter order, so a named argument does not change
-   it). "Converts" includes `[qual-arm-infer]`'s wrapping. If none does, it binds by promotion (section
+   it). "Converts" includes [union-lift]'s lift into a tagged arm. If none does, it binds by promotion (section
    5); otherwise the candidate does not fit.
 
 Then the binding is substituted into the union positions, and a spread takes the arms the fixed arms do
@@ -1746,7 +1747,7 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   `?Next` implicits cannot be told apart in a body today.
 - **A lambda passed as an iterator's step does not fix the element type**
   (found by U7, 2026-11-26): `fn chaining<I, J, T, [E]>(a: I(?i), b: J(?j),
-  sa: (s: Mut I(?i)) [E] -> Emitted (T in ?e) | Finished, sb: …)` called
+  sa: (s: Mut I(?i)) [E] -> (T in ?e)?, sb: …)` called
   `chaining(iter(squad), iter(team), (s) -> next(s), (s) -> next(s))`
   leaves `T` unknown (`Emitted ?`), and both backends fail (kotlinc's
   return type mismatch, Rust's "a value of type `?` reached rust code
@@ -1906,8 +1907,8 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   way: the value's fn type carries the declaration's contract (a kept
   `Mut` parameter), the annotation's none. Owner: whoever makes a written
   fn type's contract the default one.
-- **`type!` of an iterator's step result** (WP-C4 left): `type!(e: Emitted
-  (Mut Player in squad) | Finished)` over `next(iter(squad))` fails ("their
+- **`type!` of an iterator's step result** (WP-C4 left): `type!(e: (Mut
+  Player in squad)?)` over `next(iter(squad))` fails ("their
   claims are about other values"): the value's arm is a position, the
   annotation's union arm a borrow (positions.rs marks only a result's or
   an optional's arm). And `type!` judging `Mut Mapping<Mut ListIter<Mut
@@ -2029,7 +2030,7 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   walk<It, T>(it: Mut It(?i), f: (x: T) -> None, ?Next<It, T in ?e>) =>
   it: Mut, f` in an effect, called `walk(iter(squad), (p) -> { … })`, is
   refused by the checker, "no `next` fits `?next: (Mut
-  ListIter<Player>(squad)) -> Emitted ? | Finished`": the member's
+  ListIter<Player>(squad)) -> ??`": the member's
   implicit does not bind `T`.) Repro:
   `crates/salvo-cli/tests/run/effects/members_hand_out_places.sv`'s
   Kotlin-only programs.
@@ -2974,7 +2975,7 @@ P4b's agent's calls (explicit-roots run), to confirm:
   position and owned-element `Proj` impls are never asked to coexist.
 - **The bundle is `&mut` when a callback writes through a type parameter
   of the fn** (`(x: Mut T)`, or `(d: Mut D)` of a sink: conservative), else
-  `&`; a step `(s: Mut It) -> Emitted T | Finished` only reads it.
+  `&`; a step `(s: Mut It) -> T?` only reads it.
 - **The bundle is the root itself, not a tuple of borrows**: an adaptor
   stores callbacks typed over the bundle, so a tuple `(&'a Vec<P>,)` would
   put `'a` into the adaptor's type and keep the root borrowed for the
@@ -4447,7 +4448,7 @@ touched and found these:
 - **A concrete `: Iter<self, ListIter<Int>, Int>` finds no `next`.** `struct
   Bag : Iter<self, ListIter<Int>, Int>` with `fn iter(bag: Bag) -> Mut
   ListIter<Int>` is refused ("no visible `next` matches `fn next(Mut
-  ListIter<Int>) -> Emitted Int | Finished`"), while the generic `Bag<T> :
+  ListIter<Int>) -> Int?`"), while the generic `Bag<T> :
   Iter<self, ListIter<T>, T>` is accepted: the concrete clause is not matched
   against std's generic `next<T>` (nor modulo `proj`).
 - **`?:` and a loop's value over overlapping arms.** A loop's inferred value
@@ -6111,7 +6112,7 @@ The iterator redesign (COMPLETED.md, 2026-09-27) settled §16's *spelling*: a
 stage is an `iter fn`. Over a **concrete** source it works today —
 
 ```
-iter fn evens(xs: List<Int>) -> Emitted Int | Finished {
+iter fn evens(xs: List<Int>) -> Int {
     state Evens { inner: Mut ListIter<Int> = iter(xs) }
     …
 }

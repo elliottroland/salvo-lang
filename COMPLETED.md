@@ -168,6 +168,33 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — The old iterator protocol and provenance-arm inference are removed (NAMED_UNIONS_BUILD.md package N16b; [iter-option] [iter-protocol] [union-lift])
+
+**Built.** The rest of the repository's iterators answer `T?`, in three slices committed green with the old protocol still alive
+(check data; run data; emit, print, corpus and inline Rust tests), by `nu_codemod rewrite iter` (95 type sites, 69 `emitted(`, 85
+`finished(`; no refusals) and hand edits (the `is Emitted`/`is Finished` tests, the error cases the codemod could not parse, the hand-made std
+preludes of `iter_fn_tests`, `fn_effect_tests`, `member_tests` and `place_tests`, comments, README, TOUR). Then removed: std's `Emitted`
+qualifier, `Finished` struct, `emitted` and `finished`; `known::EMITTED_QUALIFIER`/`FINISHED_STRUCT`; the `iter fn` desugar's legacy result
+shape; `unique_shape`'s legacy `next` shape; the checker's `emitted_element` and `emitted_arm_ty` (now `step_element`, an optional's payload),
+`PassDriver`'s `emitted_arm`, `arms` and `option` fields, and N16a's legacy-`next` obligation match; the IR's `Elem | Finished` step type;
+the Rust backend's legacy arms in `bundle::is_step`/`step_elem` and `rooted::map_emitted`; and provenance-arm inference
+(`infer_provenance_arm`, `provenance_arms`, `provenance_payload`, rule `[qual-arm-infer]`), whose last user was the old protocol. A bare value
+is no longer wrapped into a provenance-tagged arm (`return n` for `-> Good Int | Bad Str` is refused; `good(n)` builds it). Where a declared tag's payload takes a bare value beside a provenance arm that takes it too (`-> Good Int | Picked`, `Picked = Lost Int | Str`), the lift into the tag is refused as `type-union:ambiguous-arm` instead of choosing the tag (before, inference chose `Good`; choosing the tag silently would have changed the program) — agent's call, to confirm. `core_qualifier`
+was already gone. Examples regenerated (their `std/core/iterator.{rs,kt}` files are gone).
+
+**Fell out.** A `for` over a step answering an optional union (`next -> Result<Str, Str>?`) tested only the step's arm 0 of the flat view (the
+`Ok` arm): rustc refused it (E0308) and Kotlin threw a `ClassCastException`. The IR's element test is now every arm of the step but its
+`None` (`ArmTest::Arms`); run case `named_unions/iter_option.sv#an_iterator_over_a_union_binds_the_whole_union`.
+
+**Tests.** Check case `named_unions/iterators.sv#legacy_protocol`, `#a_legacy_next_does_not_fill_an_option_step`, run case
+`#the_legacy_protocol_still_drives_a_for`, `carry_tests::provenance_arm_is_inferred_from_a_bare_value` and `carry/type_named.sv`'s `classify`
+deleted with what they tested; new check data `qualifiers/provenance_arms.sv` (the refusal, and the ambiguity beside a tag).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1040 tests (1041 before; `carry_tests`' inference test deleted, the new cases are
+data), all passed in 5m41 (load averages 80–240 during the run; the slice runs took 4m19, 5m18 and 4m23). `bash modules/aws/check.sh`
+passes; `salvo analyze` in `lib/` reports nothing. No `.sv` source in the repository (tests, std, examples, modules) names `Emitted`,
+`Finished`, `emitted(` or `finished(` any more (a grep stands in for the N0a listing hook, whose protocol `USE` rows these were).
+
 ### 2026-12-31 — Iterators step with `T?` (NAMED_UNIONS_BUILD.md package N16a; [iter-option] [iter-hands-out])
 
 **Built.** A `next` answers an optional: the element, or `None` at the end. The checker's `emitted_arm_ty` reads a bare `Option`'s payload

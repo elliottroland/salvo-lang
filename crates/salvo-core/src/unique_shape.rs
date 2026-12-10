@@ -36,7 +36,6 @@
 use std::collections::HashSet;
 
 use salvo_syntax::ast::{FnDecl, Item, Type, TypeDecl};
-use salvo_syntax::known;
 use salvo_syntax::messages;
 
 use crate::diag::FileDiagnostic;
@@ -50,7 +49,7 @@ enum Ret {
     Any,
     /// std's scalar of this name.
     Scalar(&'static str),
-    /// `T?` or the legacy `Emitted T | Finished`, for any `T` [iter-option].
+    /// `T?`, for any `T` [iter-option].
     Next,
 }
 
@@ -106,25 +105,9 @@ fn shape_of(f: &FnDecl, written_ret_is: &dyn Fn(&Type, &str) -> bool) -> Option<
     fits.then_some(*name)
 }
 
-/// `T?`, or the legacy `Emitted T | Finished` in either order, `T` anything.
+/// `T?`, `T` anything.
 fn is_next_return(t: &Type) -> bool {
-    if matches!(t, Type::Nullable { .. }) {
-        return true;
-    }
-    let Type::Union { arms, .. } = t else { return false };
-    if arms.len() != 2 {
-        return false;
-    }
-    let emitted = |a: &Type| match a {
-        Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => {
-            qualifiers.iter().any(|q| q.name.name == known::EMITTED_QUALIFIER)
-        }
-        _ => false,
-    };
-    let finished = |a: &Type| {
-        matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == known::FINISHED_STRUCT)
-    };
-    (emitted(&arms[0]) && finished(&arms[1])) || (emitted(&arms[1]) && finished(&arms[0]))
+    matches!(t, Type::Nullable { .. })
 }
 
 /// Where a shape on a type may be declared.

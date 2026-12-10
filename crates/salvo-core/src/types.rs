@@ -2424,7 +2424,7 @@ impl Ty {
 /// directly over a type variable, `T in ?r`, each with its variable: the
 /// innermost link over the variable, every root of it a slot, and none of
 /// them a struct's root (`DequeIter<T>(?l)` is no slot of `T`'s even where
-/// `Emitted (T in ?l)` writes it over `T`). In order of first
+/// `(T in ?l)?` writes it over `T`). In order of first
 /// occurrence.
 pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut impl FnMut(&Ty)) {
@@ -3293,7 +3293,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             }
             // `Q (A | B)` against a value whose qualifier list *flattened*
             // [qual-group]: applying `Q` to an already-qualified value
-            // (`emitted(ok("x"))`) appends to one flat list, so
+            // (`valid(ok("x"))`) appends to one flat list, so
             // `Q (A | B)` and `Q A` are indistinguishable by shape.
             // Split the group's own qualifiers off the value's list and let
             // the remainder try the union — which is what the value really
@@ -3303,8 +3303,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                     .iter()
                     .all(|q| q.name == "once" || q.effect || qual_present(qa, q))
                 // [proj-type] A never-drop qualifier the value carries
-                // (`proj`, `Linear`) must be expected too: `Emitted (proj
-                // Str)` is not an `Emitted Str` — the borrow is inside.
+                // (`proj`, `Linear`) must be expected too: `Good (proj
+                // Str)` is not a `Good Str` — the borrow is inside.
                 // `proj` on a Copy scalar is free [copy-scalar-free].
                 && qa
                     .iter()
@@ -3709,9 +3709,9 @@ fn qual_present(have: &[Qual], want: &Qual) -> bool {
 ///
 /// `Ty::Qualified` holds a flat, sorted qualifier list and its base is never
 /// itself `Qualified`, so applying a qualifier to an already-qualified value
-/// appends: `emitted(ok("x"))` is `Qualified { quals: [Emitted, Ok], base:
+/// appends: `valid(ok("x"))` is `Qualified { quals: [Valid, Ok], base:
 /// Str }`, which is shape-identical to "two qualifiers on a `Str`" and not
-/// `Emitted` applied to `Ok Str`. When the *expected* type is a qualified
+/// `Valid` applied to `Ok Str`. When the *expected* type is a qualified
 /// union group `Q (A | B)`, this reads the value the other way round: take
 /// the group's qualifiers off the value's list and ask whether what is left
 /// fits one arm of the union. Exactly one arm must fit — an ambiguity is not
@@ -3759,8 +3759,8 @@ fn nested_group_remainder(qa: &[Qual], qb: &[Qual], ba: &Ty, bb: &Ty) -> Option<
 
 /// [qual-group] The inner union and arm index a value must be wrapped into
 /// before it is wrapped into a qualified group arm `Q (A | B)`, when the
-/// value's qualifier list flattened (`emitted(ok("x"))` for an expected
-/// `Emitted (Ok Str | Err Str)`). `None` when no inner wrap is needed —
+/// value's qualifier list flattened (`valid(ok("x"))` for an expected
+/// `Valid (Ok Str | Err Str)`). `None` when no inner wrap is needed —
 /// including when the value is already typed as the inner union or as the
 /// group itself.
 pub fn nested_group_arm(value: &Ty, group: &Ty) -> Option<(Ty, usize)> {
@@ -4491,7 +4491,7 @@ impl fmt::Display for Ty {
             // | b)`), one with none `_`.
             Ty::Qualified { quals, base } if !LINKS_HIDDEN.with(|s| s.get()) && quals.iter().any(|q| is_proj_name(&q.name)) => {
                 // A qualified value's projection is bracketed, as it is
-                // written: `Emitted (Mut Player in squad)`. `Mut` says what
+                // written: `Good (Mut Player in squad)`. `Mut` says what
                 // the projection is, so it stays inside; every other
                 // qualifier is about the value, and reads before the bracket.
                 let outer: Vec<&Qual> = quals.iter().filter(|q| !is_proj_name(&q.name) && q.name != "Mut").collect();
@@ -5509,19 +5509,19 @@ mod tests {
     }
 
     /// [proj-type] A qualified value's projection prints bracketed, as it
-    /// is written and parses back: `Emitted (Mut Player in squad)`, `Mut`
+    /// is written and parses back: `Good (Mut Player in squad)`, `Mut`
     /// inside the bracket, every other qualifier before it.
     #[test]
     fn a_qualified_projection_prints_bracketed() {
         let mut_player = Ty::named("Player").qualify(vec![Qual::plain("Mut", Vec::new())]);
         let placed = proj_over(mut_player, "proj", &["squad"]);
         assert_eq!(placed.to_string(), "Mut Player in squad");
-        let emitted = placed.clone().qualify(vec![Qual::plain("Emitted", Vec::new())]);
-        assert_eq!(emitted.to_string(), "Emitted (Mut Player in squad)");
-        let step = Ty::union_of(vec![emitted, Ty::named("Finished")]);
-        assert_eq!(step.to_string(), "Emitted (Mut Player in squad) | Finished");
-        let plain = proj_over(Ty::named("Str"), "proj", &["e"]).qualify(vec![Qual::plain("Emitted", Vec::new())]);
-        assert_eq!(plain.to_string(), "Emitted (Str in e)");
+        let emitted = placed.clone().qualify(vec![Qual::plain("Good", Vec::new())]);
+        assert_eq!(emitted.to_string(), "Good (Mut Player in squad)");
+        let step = Ty::union_of(vec![emitted, Ty::named("Done")]);
+        assert_eq!(step.to_string(), "Good (Mut Player in squad) | Done");
+        let plain = proj_over(Ty::named("Str"), "proj", &["e"]).qualify(vec![Qual::plain("Good", Vec::new())]);
+        assert_eq!(plain.to_string(), "Good (Str in e)");
     }
 
     /// [proj-type] The roots of a type are every root reference in it, once.

@@ -1255,8 +1255,8 @@ impl<'s> Parser<'s> {
             {
                 self.parse_namespace().map(Item::Namespace)
             }
-            // [iter-fn] `iter fn range(start: Int, end: Int) -> Emitted T |
-            // Finished` — a hand-written `next` whose iterator struct is
+            // [iter-fn] `iter fn range(start: Int, end: Int) -> T` — a
+            // hand-written `next` whose iterator struct is
             // generated; the declaration is the minter.
             //
             // A **contextual** keyword, and it has to be: `iter` is also the name

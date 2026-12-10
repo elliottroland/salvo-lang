@@ -4770,7 +4770,7 @@ fn iter_fn_minter<'a>(module: &'a salvo_syntax::ast::Module, decl: &FnDecl) -> O
     iter_fn_halves(module, decl).map(|(minter, _)| minter)
 }
 
-/// [lsp-hover-iter-fn] `iter fn name(params) [effects] -> Emitted T | Finished`
+/// [lsp-hover-iter-fn] `iter fn name(params) [effects] -> T`
 /// for the minter or the `next` an `iter fn` became, from the two of them.
 pub(crate) fn iter_fn_signature(module: &salvo_syntax::ast::Module, decl: &FnDecl) -> Option<String> {
     let (minter, next) = iter_fn_halves(module, decl)?;

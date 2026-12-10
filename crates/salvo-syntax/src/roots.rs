@@ -224,7 +224,7 @@ fn type_vars(f: &FnDecl) -> BTreeSet<String> {
 
 /// [proj-root-slot] The slots `f`'s parameters bind to a struct's root
 /// (`ListIter<T>(?l)`, with their `?`): no type variable's own slot, even
-/// where one is written over a variable (`Emitted (T in ?l)`).
+/// where one is written over a variable (`(T in ?l)?`).
 fn struct_root_slots(f: &FnDecl, vars: &BTreeSet<String>) -> BTreeSet<String> {
     let mut struct_slots: BTreeSet<String> = BTreeSet::new();
     struct StructRoots<'a>(&'a BTreeSet<String>, &'a mut BTreeSet<String>);

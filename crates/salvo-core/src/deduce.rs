@@ -1083,7 +1083,7 @@ impl<'p> Walk<'_, 'p> {
                     root(base)
                 }
                 e if e.presence_unwrapped().is_some() => root(e.presence_unwrapped().unwrap()),
-                // A constructor around the borrow (`emitted(e)`): its argument.
+                // A constructor around the borrow (`good(e)`): its argument.
                 Expr::Call { args, .. } if args.len() == 1 => root(&args[0]),
                 _ => None,
             }

@@ -502,24 +502,12 @@ fn merge_union_tests(mut a: UnionTest, b: UnionTest) -> Option<UnionTest> {
 }
 
 /// [iter-protocol] [iter-for] What a `for` over an **iterator** needs from the
-/// checker beyond the calls it names: which arm of `next`'s result carries an
-/// element, and how the loop holds the iterator. The calls themselves — the
+/// checker beyond the calls it names: how the loop holds the iterator. The calls themselves — the
 /// `next` that advances it and, for a source, the `iter` that mints it — are
 /// ordinary call facts (`calls`, `implicit_args`, …) at `Key::FOR_NEXT` and `Key::FOR_ITER` of the subject's
 /// node.
 #[derive(Clone, Debug)]
 pub struct PassDriver {
-    /// Index of the `Emitted` arm among the result's non-`None` arms
-    /// [type-union-arm-identity] — positional over the *declared* type, so
-    /// `Finished | Emitted T` is as valid as the usual order. Unused when
-    /// `origin` is set: a hidden machine reports absence directly.
-    pub emitted_arm: usize,
-    /// [iter-option] The step answers `T?`: the loop ends at `None`, and the
-    /// element is the `Some` payload (arm 0 of `Option`).
-    pub option: bool,
-    /// Number of non-`None` arms, i.e. the union wrapper size. Unused when
-    /// `origin` is set.
-    pub arms: usize,
     /// [iter-drive-in-place] The subject is a **place the enclosing fn keeps**
     /// — a `Mut` parameter its deduction list hands back, or a projection of one
     /// — so the loop advances the pass *where it lives* instead of taking it
@@ -540,8 +528,8 @@ pub struct PassDriver {
     /// no driver at all [iter-for-native].
     pub mint: Option<Ty>,
     /// [iter-step-call] The subject is a **step call** — `for i in next(p)`,
-    /// `for i in step(a, b)` — whose result is `Emitted T | Finished`: the
-    /// loop re-invokes the call itself each turn until `Finished`, with its
+    /// `for i in step(a, b)` — whose result is `T?`: the
+    /// loop re-invokes the call itself each turn until `None`, with its
     /// arguments (all places or literals, checked) evaluated as written. The
     /// call node carries the callee; nothing is recorded at `Key::FOR_NEXT`.
     pub step_call: bool,
@@ -644,7 +632,7 @@ impl CoerceSite {
 pub enum ConvertStep {
     /// Wrap a plain value into arm `arm` (index into non-`None` arms) of
     /// the `target` union. A value whose qualifier list flattened
-    /// (`emitted(ok("x"))` for an `Emitted (Ok Str | Err Str)` arm
+    /// (`valid(ok("x"))` for an `Valid (Ok Str | Err Str)` arm
     /// [qual-group]) is physically the bare inner value, so its conversion
     /// is two wraps: into the inner union, then into the outer.
     WrapUnion { target: Ty, arm: usize },
@@ -674,7 +662,7 @@ pub enum ConvertStep {
     /// differently, so the choice cannot be made from the expression alone.
     /// It is made here, where the slot is known: a generic argument slot the
     /// call inferred as `None` (`ok(None)` for an `Ok None | Err E` result,
-    /// `emitted(None)` for a sequence of optionals) is the shape that needs
+    /// `Some(None)` for a sequence of optionals) is the shape that needs
     /// it, and emitting the optional there is target code that does not
     /// compile.
     NoneUnit,
@@ -2090,7 +2078,7 @@ pub struct ImplicitParam {
     pub span: Span,
     /// [proj-anywhere] Which union arms of the member's *written* return
     /// type carry `proj` — a borrow the lowered `Ty` no longer shows. `Next`'s
-    /// `next` has `[0]`: `Emitted (T in it) | Finished`. A backend
+    /// `next` has `[0]`: `(T in it)?`. A backend
     /// that distinguishes borrows from values (Rust) renders those arms as
     /// references. Empty for a non-union return or a plain implicit.
     pub borrowed_arms: Vec<usize>,
@@ -3350,7 +3338,7 @@ fn binder_at_struct_root(f: &FnDecl, resolution: &Resolution) -> bool {
             }
         }
     }
-    // A result naming the parameter (`-> Emitted (Str in p)`, `->
+    // A result naming the parameter (`-> (Str in p)?`, `->
     // Pair<T>(r, ys)`) reads its fields through the parameter, as before.
     let named = |p: &ast::Param| f.return_type.as_ref().is_some_and(|t| salvo_syntax::roots::names_root(t, &p.name.name));
     f.params.iter().filter(|p| !named(p)).any(|p| {
@@ -5275,8 +5263,8 @@ struct Checker<'p, 'r> {
     /// (`T in (a | b)`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
     /// [proj-anywhere] When the return type is a union, the *qualifier
-    /// names* of the arms that carry `proj` (`Emitted` for
-    /// `Emitted (T in p) | Finished`). A returned value whose
+    /// names* of the arms that carry `proj` (`Good` for
+    /// `Good (T in p) | Str`). A returned value whose
     /// constructor builds one of these arms must be derived from the
     /// source; a value into any other arm is an ordinary move. Empty when
     /// the whole return type is the borrow (the pre-2b shape).
@@ -8205,25 +8193,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                             _ => candidate,
                         };
-                        // [iter-option] The legacy `Emitted T | Finished` answer
-                        // fills a `T?` member until the old protocol goes.
                         // [iter-option] A `next` answering `(T in ?l)?` over a type
                         // parameter is a locator: its element is a position, which
                         // fills the obligation's plain borrow `T in l`.
                         let candidate = match candidate.strip_quals() {
-                            Ty::Fn { params, ret, contract, effects } if member.name.name == "next" => {
-                                let ret = if step_is_option(ret) {
-                                    Some(demote_positions(ret))
-                                } else {
-                                    emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| Ty::optional(elem))
-                                };
-                                match ret {
-                                    Some(ret) => {
-                                        let f = Ty::Fn { params: params.clone(), ret: Box::new(ret), contract: contract.clone(), effects: effects.clone() };
-                                        if candidate.quals().is_empty() { f } else { f.qualify(candidate.quals().to_vec()) }
-                                    }
-                                    None => candidate,
-                                }
+                            Ty::Fn { params, ret, contract, effects } if member.name.name == "next" && step_is_option(ret) => {
+                                let f = Ty::Fn { params: params.clone(), ret: Box::new(demote_positions(ret)), contract: contract.clone(), effects: effects.clone() };
+                                if candidate.quals().is_empty() { f } else { f.qualify(candidate.quals().to_vec()) }
                             }
                             _ => candidate,
                         };
@@ -8232,7 +8208,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [iter-yield-proj] A member not over `self` (`Iter`'s
                         // `next`) reads its element's borrowness off the
                         // iterator struct's own `: Next`, so a walking
-                        // iterator's `Emitted (T in p)` fills `Emitted T`.
+                        // iterator's `(T in p)?` fills `T?`.
                         let (expected_m, candidate) = if over_self {
                             (expected.clone(), candidate)
                         } else {
@@ -9798,8 +9774,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// slot: [fn-type-roots] a slot a parameter's type names is, everywhere
     /// else in the type, that parameter's roots by index (`#i`: what the
     /// slot binds at a call is in what that argument's type names, so
-    /// `next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l)` is `(Mut
-    /// ListIter<T>) -> Emitted (T in #0)`); in the parameter itself it is
+    /// `next(p: Mut ListIter<T>(?l)) -> (T in ?l)?` is `(Mut
+    /// ListIter<T>) -> (T in #0)?`); in the parameter itself it is
     /// taken out (`types::unslot`), which leaves it an open position, and so
     /// is a type variable's own slot with its projection. Answers the
     /// result; `params` are rewritten in place.
@@ -13662,11 +13638,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// its callee's **implicit parameters** determine (user design 2026-09-06,
     /// built with S-Seq).
     ///
-    /// `fns Next<It, T> { fn next(it: Mut It) -> [it: Mut] Emitted T |
-    /// Finished }` is how Salvo says "anything iterable": `map<It, T, U>(it:
+    /// `fns Next<It, T> { fn next(it: Mut It) -> [it: Mut] T? }` is how Salvo says "anything iterable": `map<It, T, U>(it:
     /// Mut It, f: (T) -> U, ?Next<It, T>)` binds `It` from its first
     /// argument, and `T` is determined by *which `next` fills the implicit* —
-    /// resolving it at `(Mut ListIter<Int>) -> Emitted T | Finished` finds
+    /// resolving it at `(Mut ListIter<Int>) -> T?` finds
     /// std's `next(Mut ListIter<T'>)` and reads `T = Int` back off it.
     /// Without this step the lambda would be
     /// typed against an unbound `T`, and `U` would be undeterminable
@@ -20204,8 +20179,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         false
     }
 
-    /// [proj-anywhere] The qualifier a constructor call builds (`emitted(x)`
-    /// → `Emitted`), when `value` is a call to a `-> T as Q` fn.
+    /// [proj-anywhere] The qualifier a constructor call builds (`good(x)`
+    /// → `Good`), when `value` is a call to a `-> T as Q` fn.
     fn constructed_qualifier(&self, value: &Expr) -> Option<String> {
         let Expr::Call { span, .. } = value else {
             return None;
@@ -20253,7 +20228,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .find(|r| !r.from.is_empty() && !own_slots.contains(&r.span))
                     // [proj-root-slot] A projection over slots the call
                     // bound `None` answers an owned value (`mapping`'s
-                    // `Emitted (U in ?u)` at a lambda answering a
+                    // `(U in ?u)?` at a lambda answering a
                     // scalar): it borrows nothing.
                     .filter(|r| !r.from.iter().all(|f| salvo_syntax::roots::is_slot(f) && subst.get(&slot_key(&f.name[salvo_syntax::roots::SLOT_PREFIX.len()..])).is_some_and(|e| matches!(slot_entry_parts(e), (None, rs) if rs.is_empty()))))
                     .map(|r| {
@@ -20722,7 +20697,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-struct-rooted-field] Whether every value arm of `ty` is a
     /// projection whose outermost link names root slots only, each one the
     /// result's own outermost links name (`T in ?e` answered at `->
-    /// Emitted (T in ?e)`; one in another parameter's `?f` is not).
+    /// (T in ?e)?`; one in another parameter's `?f` is not).
     fn in_slots_only(ty: &Ty, result: &Ty) -> bool {
         fn arms(t: &Ty) -> Vec<&Ty> {
             match t.strip_quals().union_view() {
@@ -29900,7 +29875,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let set_text = salvo_syntax::print::type_text(ty);
         // [union-root] An arm told apart by a projection (`Str in xs | Str`) needs a tag, and
         // the union that holds it is generic over the root.
-        // A provenance arm (`Emitted (T in ?l) | Finished`) is the package of its own.
+        // A provenance arm (`(T in ?l)?`) is the package of its own.
         let provenance = lowered.iter().any(|a| matches!(a, Ty::Qualified { quals, .. } if quals.iter().any(|q| self.is_provenance_qual(&q.name))));
         if let Some(arm) = lowered.iter().filter(|_| !provenance).find(|a| matches!(a, Ty::Qualified { quals, .. } if quals.iter().any(|q| crate::types::is_proj_name(&q.name)))) {
             self.error(span, messages::union_set_projection_arm(&set_text, &arm.to_string()));
@@ -32920,20 +32895,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             .is_some_and(|d| d.subject == QualSubject::Provenance)
     }
 
-    /// [qual-arm-infer] Provenance-arm inference (user decision 2026-10-12): at a
-    /// position whose expected type is a wrapper union, a bare value that
-    /// matches no arm by subtyping may still be the payload of exactly one
-    /// *provenance-tagged* arm — `return name.size()` for `-> Ok Int | Err
-    /// Str` is implicitly `Ok(name.size())`. Returns the index (into the
-    /// union's value arms) of the one provenance arm whose inner type (the
-    /// arm with its provenance qualifier stripped) accepts `value`, or `None`
-    /// when zero or more than one qualify, or any non-provenance arm also
-    /// accepts the value (then the plain value should have matched and this
-    /// does not fire). The qualifier is erased [qual-erasure], so wrapping the
-    /// bare value into that arm *is* the mint — no ctor call need be emitted.
-    /// [qual-arm-infer] What a provenance-tagged arm holds: the arm with its
-    /// provenance qualifiers stripped (`Ok (A | B)` → `A | B`), or `None` for
-    /// an arm that is not one.
+    /// [union-lift] What a provenance-tagged arm holds: the arm with its provenance
+    /// qualifiers stripped (`Good (A | B)` is `A | B`), or `None` for an arm that is not one.
     fn provenance_payload(&self, arm: &Ty) -> Option<Ty> {
         let Ty::Qualified { quals, base } = arm else { return None };
         if !quals.iter().any(|q| self.is_provenance_qual(&q.name)) {
@@ -32987,71 +32950,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !expected.is_union_like() {
             return false;
         }
+        if self.out.errors.iter().any(|d| d.span == span && d.id == Some("type-union:ambiguous-arm")) {
+            return true;
+        }
         match self.tagged_payload_arms(value, &expected.value_arms()).len() {
             0 => false,
             1 => self.out.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. }))),
             _ => self.out.errors.iter().any(|d| d.span == span && d.id == Some("type-union:ambiguous-arm")),
         }
-    }
-
-    fn infer_provenance_arm(&self, value: &Ty, arms: &[&Ty]) -> Option<usize> {
-        match self.provenance_arms(value, arms)[..] {
-            [i] => Some(i),
-            _ => None,
-        }
-    }
-
-    /// [qual-arm-infer] Every provenance-tagged arm whose payload accepts
-    /// `value`: one is the arm inferred, several are an ambiguity the
-    /// explicit constructor resolves.
-    fn provenance_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
-        // If any arm accepts the value outright, this is not an inference case.
-        if arms.iter().any(|arm| is_subtype(value, arm)) {
-            return Vec::new();
-        }
-        // [qual-arm-infer] A union with a literal arm is never inferred into: a
-        // plain value must be narrowed to a listed literal or name its arm
-        // [type-literal].
-        if arms.iter().any(|arm| crate::literal::mentions_lit(arm)) {
-            return Vec::new();
-        }
-        let mut found: Vec<usize> = Vec::new();
-        for (i, arm) in arms.iter().enumerate() {
-            // A provenance-tagged arm: a qualified type one of whose
-            // qualifiers is a provenance qualifier with exactly one
-            // constructor in scope.
-            let Ty::Qualified { quals, base } = arm else {
-                continue;
-            };
-            let prov: Vec<&Qual> = quals
-                .iter()
-                .filter(|q| self.is_provenance_qual(&q.name))
-                .collect();
-            // Exactly one provenance qualifier on the arm, and the value fits
-            // the arm's inner payload (the arm with every provenance qual
-            // stripped). Other (non-provenance) qualifiers must still be met
-            // by the inner subtype check.
-            if prov.len() != 1 {
-                continue;
-            }
-            let inner = {
-                let keep: Vec<Qual> = quals
-                    .iter()
-                    .filter(|q| !self.is_provenance_qual(&q.name))
-                    .cloned()
-                    .collect();
-                if keep.is_empty() {
-                    (**base).clone()
-                } else {
-                    (**base).clone().qualify(keep)
-                }
-            };
-            if !is_subtype(value, &inner) {
-                continue;
-            }
-            found.push(i);
-        }
-        found
     }
 
     ///
@@ -38766,14 +38672,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // for a writable projection is refused at the
                             // signature (`proj-root:several`), once.
                             && !(writes_through_several_roots(&expected) && crate::types::is_subtype_but_links(&vty, &expected))
-                            // [qual-arm-infer] A bare value that is the payload of
-                            // exactly one provenance-tagged arm is accepted:
-                            // `check_expr` above already recorded the
-                            // WrapUnion against the expected union.
-                            && !(expected.is_wrapper_union()
-                                && self
-                                    .infer_provenance_arm(&vty, &expected.value_arms())
-                                    .is_some())
                             // [union-lift] A bare value the one tagged arm takes is lifted into it.
                             && !self.lifts_into_tagged_arm(v.span(), &vty, &expected)
                         {
@@ -38796,7 +38694,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // [proj-anywhere] A union return: only a value
                             // built for a `proj` arm is a borrow. The arm is
                             // read off the constructor the value goes
-                            // through (`emitted(x)` builds `Emitted`).
+                            // through (`good(x)` builds `Good`).
                             Some(from) => self
                                 .constructed_qualifier(v)
                                 .filter(|q| self.own_proj_arms.contains(q))
@@ -38805,7 +38703,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if let Some(from) = into_proj_arm {
                             // [proj-anywhere] Only a *union* return goes
                             // through a tag constructor whose operand is the
-                            // borrowed value (`emitted(x)`); the arm test
+                            // borrowed value (`good(x)`); the arm test
                             // above is what established that. A plain
                             // `T in p` return is checked as
                             // written — unwrapping any one-argument call
@@ -39339,7 +39237,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // then each element shares fate with the pass's source, and
                 // driving the pass is a read of that source, not a move.
                 // [proj-root-slot] A `next` whose result projects over a slot
-                // the pass bound `None` (`mapping`'s `Emitted (U in ?u)` at
+                // the pass bound `None` (`mapping`'s `(U in ?u)?` at
                 // a lambda answering an owned value) hands its element over.
                 let next_borrows = recorded.as_ref().is_some_and(|d| {
                     if d.step_call {
@@ -39379,7 +39277,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.fate_move(iterable, "iterate", iterable.span());
                     }
                     // [iter-yield-proj] An element whose type is a
-                    // projection (an adaptor's `Emitted T` at a projection
+                    // projection (an adaptor's `T?` at a projection
                     // `T`) lives in the pass's roots as a borrowing `next`'s
                     // does: it is not the loop's to own.
                     // [proj-root-slot] A body's own slot over the element
@@ -39420,7 +39318,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         view_links.into_iter().map(|l| FateLink { held: true, ..l }).collect()
                     } else {
                         // A pass **hands the element over**: `next` returns
-                        // `Emitted T` by value, so the binding is an owned
+                        // `T?` by value, so the binding is an owned
                         // value and not a projection of the pass — which is
                         // what lets a combinator move each element into its
                         // output.
@@ -40083,9 +39981,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [iter-step-call] A `for` over a **step call**: `for i in next(p)`,
-    /// `for i in step(a, b)` — a call whose result is `Emitted T | Finished`
+    /// `for i in step(a, b)` — a call whose result is `T?`
     /// (user decision 2026-09-26). The call *is* the loop's condition, re-invoked
-    /// each turn until `Finished`, which is what lets a non-canonical step (a
+    /// each turn until `None`, which is what lets a non-canonical step (a
     /// second `next` over the same struct, a step under any other name) be
     /// driven at all. Its arguments are evaluated as written on every turn, so
     /// each must be a **place or a literal** — the same value each time — and
@@ -40097,7 +39995,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `None` when the subject is not of the step shape at all, so the ordinary
     /// resolution runs.
     fn step_call_elem_ty(&mut self, iter_ty: &Ty, iterable: &'p Expr) -> Option<Ty> {
-        let (elem, emitted_arm, arms) = emitted_arm_ty(iter_ty.strip_quals())?;
+        let elem = step_element(iter_ty.strip_quals())?;
         let span = iterable.span();
         let Expr::Call {
             callee,
@@ -40159,7 +40057,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.for_drivers.insert(
             self.key(span),
-            PassDriver { emitted_arm, arms, in_place: false, mint: None, step_call: true, option: step_option_payload(iter_ty.strip_quals()).is_some() },
+            PassDriver { in_place: false, mint: None, step_call: true },
         );
         Some(elem)
     }
@@ -40190,11 +40088,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// available effects' members (R10 D3) and the visible fns, renamed ones
     /// under their new name only [fn-rename]. By shape, as an [implicit-fit]
     /// probe is: the call that follows ranks, fills and reports. A `next` is
-    /// one only with `next`'s result shape, `Emitted T | Finished` (D-3): a
+    /// one only with `next`'s result shape, `T?` (D-3): a
     /// `next` of any other shape is an ordinary fn [op-unique-shape].
     fn for_fits(&mut self, name: &str, ty: &Ty) -> bool {
         let arg = crate::literal::widen(ty).strip_quals().clone();
-        let shaped = |ret: &Ty| name != "next" || ret.is_unknown() || emitted_arm_ty(ret.strip_quals()).is_some();
+        let shaped = |ret: &Ty| name != "next" || ret.is_unknown() || step_element(ret.strip_quals()).is_some();
         if self.own_implicits.iter().any(|p| Self::own_for_fit(p, name, ty) == ArgFit::Whole) {
             return true;
         }
@@ -40252,14 +40150,14 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [iter-for] [implicit-resolve-body] Whether the enclosing fn's own
     /// implicit `p` takes the `for`'s call `name(ty)`: named so, one
-    /// parameter the value fits, and for `next` the `Emitted T | Finished`
+    /// parameter the value fits, and for `next` the `T?`
     /// result.
     fn own_for_fit(p: &ImplicitParam, name: &str, ty: &Ty) -> ArgFit {
         if p.name != name {
             return ArgFit::No;
         }
         match p.ty.strip_quals() {
-            Ty::Fn { params, ret, .. } if params.len() == 1 && (name != "next" || emitted_arm_ty(ret.strip_quals()).is_some()) => {
+            Ty::Fn { params, ret, .. } if params.len() == 1 && (name != "next" || step_element(ret.strip_quals()).is_some()) => {
                 Self::arg_fit_fn_value(ty, &params[0])
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ArgFit::No,
@@ -40435,8 +40333,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.forget_for_call(next_key);
                 return match &subject {
                     Ty::Array(elem) => (**elem).clone(),
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| elem).unwrap_or(Ty::Unknown),
-                    _ => emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| elem).unwrap_or(Ty::Unknown),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => step_element(ret.strip_quals()).unwrap_or(Ty::Unknown),
+                    _ => step_element(ret.strip_quals()).unwrap_or(Ty::Unknown),
                 };
             }
             return self.for_drive(&it, ret, next_key, Some(it.clone()), iterable, &call, &subject);
@@ -40473,7 +40371,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 )
             }
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
-                ": declare `next(it: Mut {subject}) -> Emitted T | Finished` beside it to make it an \
+                ": declare `next(it: Mut {subject}) -> T?` beside it to make it an \
                  iterator, or an `iter` to make it a source, or loop over a step call (`for x in \
                  step(p)`)"
             ),
@@ -40536,7 +40434,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let pt = self.lower_type(&p.ty);
             let ret = e.decl.return_type.as_ref().map(|t| self.lower_type(t)).unwrap_or_else(Ty::none);
             self.generics = saved;
-            if matches!(pt.strip_quals(), Ty::Named { name, .. } if *name == key) && emitted_arm_ty(ret.strip_quals()).is_some() {
+            if matches!(pt.strip_quals(), Ty::Named { name, .. } if *name == key) && step_element(ret.strip_quals()).is_some() {
                 found = true;
                 break;
             }
@@ -40547,7 +40445,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [iter-protocol] Drives `pass` with the `next` resolved at `next_key`,
-    /// which answered `ret`: the element is its `Emitted` arm, the state must
+    /// which answered `ret`: the element is its optional's payload, the state must
     /// be `Mut`, a named iterator is driven where it lives
     /// [iter-drive-in-place], and a linear one the loop would consume is
     /// refused [linear-group]. `minted` is the iterator's type when `iter`
@@ -40558,7 +40456,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ret.is_unknown() || matches!(ret, Ty::Never) {
             return Ty::Unknown;
         }
-        let Some((elem, emitted_arm, arms)) = emitted_arm_ty(ret.strip_quals()) else {
+        let Some(elem) = step_element(ret.strip_quals()) else {
             self.error(span, messages::iter_protocol_next_return(&subject, &call, &ret));
             return Ty::Unknown;
         };
@@ -40582,7 +40480,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.for_drivers.insert(
             self.key(span),
-            PassDriver { emitted_arm, arms, in_place, mint: minted, step_call: false, option: step_option_payload(ret.strip_quals()).is_some() },
+            PassDriver { in_place, mint: minted, step_call: false },
         );
         elem
     }
@@ -41249,7 +41147,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
         }
-        // [tag-unit] `Finished { }`: a tag is no struct, and a payload-less
+        // [tag-unit] `Done { }`: a tag is no struct, and a payload-less
         // one is the value written as its name.
         if let Some(ast::Type::Named { base, .. }) = ty {
             if let Some(tag) = self.names_tag(base) {
@@ -44837,7 +44735,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the sole value of the `None` type — and the targets spell them
     /// differently, so the choice belongs wherever the *slot* is known. A
     /// generic argument the call inferred as `None` is the shape that needs
-    /// it: `ok(None)` building an `Ok None | Err E`, `emitted(None)` for a
+    /// it: `ok(None)` building an `Ok None | Err E`, `Some(None)` for a
     /// sequence of optionals. Emitting the optional there is target code
     /// that does not compile, which is how the hole was found (phase 4's
     /// `close(s) -> Ok None | Err FsError`).
@@ -45411,7 +45309,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             match matches.len() {
                 1 => {
                     // [qual-group] A value whose qualifier list flattened
-                    // (`emitted(ok("x"))` for an `Emitted (Ok Str | Err Str)`
+                    // (`valid(ok("x"))` for an `Valid (Ok Str | Err Str)`
                     // arm) is physically the bare inner value: wrap it into
                     // the inner union first.
                     // [union-tag-type] A tagged value enters the arm of its own
@@ -45448,32 +45346,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.out.converts.insert(self.key(span), Convert { steps });
                 }
                 0 => {
-                    // [qual-arm-infer] Before refusing, try provenance-arm
-                    // inference: a bare value may be the payload of exactly
-                    // one provenance-tagged arm (`return name.size()` for
-                    // `-> Ok Int | Err Str` is implicitly `Ok(…)`). The
-                    // qualifier is erased, so wrapping the value into that arm
-                    // *is* the mint — a plain `WrapUnion`, no ctor call.
-                    if let Some(i) = self.infer_provenance_arm(&effective, &arms) {
-                        // [qual-group] An arm whose payload is itself a union
-                        // (`Ok (Ok Int | Err Str)`, reached by `ok(ok(1))`,
-                        // whose flat qualifier list is just `Ok Int`) holds
-                        // the value wrapped into that union first.
-                        let payload = self.provenance_payload(arms[i]);
-                        let mut steps = Vec::new();
-                        if let Some(u) = payload.as_ref().filter(|u| u.is_wrapper_union()) {
-                            let fits: Vec<usize> =
-                                u.value_arms().iter().enumerate().filter(|(_, a)| is_subtype(&effective, a)).map(|(j, _)| j).collect();
-                            let [j] = fits[..] else {
-                                self.error(span, messages::type_union_no_arm(&expected, &logical, true));
-                                return;
-                            };
-                            steps.push(ConvertStep::WrapUnion { target: u.clone(), arm: ceiling_arm(u, j) });
-                        }
-                        steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) });
-                        self.out.converts.insert(self.key(span), Convert { steps });
-                        return;
-                    }
                     // [qual-group] One shape reads confusingly here: an
                     // expected arm `Q (A | B)` whose inner arms are
                     // themselves qualified, reached by a value carrying
@@ -45505,6 +45377,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // Two such arms are the ambiguity the tag resolves.
                     // A tagged value's tag was dropped above [union-unwrap]: it is no bare value.
                     let tagged = if matches!(logical.strip_quals(), Ty::Tagged { .. }) { Vec::new() } else { self.tagged_payload_arms(&effective, &arms) };
+                    // [union-lift] A provenance-tagged arm whose payload takes the value too
+                    // (`Good Int` beside `Bad Int`) makes the lift ambiguous: a bare value is
+                    // never wrapped into a provenance arm, and choosing the tagged arm over it
+                    // would be a guess. `good(n)` or `Bad(n)` says which.
+                    if !tagged.is_empty() && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| is_subtype(&effective, &p))) {
+                        self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
+                        return;
+                    }
                     match tagged[..] {
                         [] => {}
                         [i] => {
@@ -45518,13 +45398,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
                             return;
                         }
-                    }
-                    // [qual-arm-infer] Two provenance arms would take the
-                    // value (`return n` for `-> Ok Int | Err Int`): the
-                    // mistake is the ambiguity, not a missing arm.
-                    if self.provenance_arms(&effective, &arms).len() > 1 {
-                        self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
-                        return;
                     }
                     self.error(span, messages::type_union_no_arm(&expected, &logical, deduplicated))
                 }
@@ -47121,8 +46994,8 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // [proj-type] `T in _` is satisfied by an owned value too
             // (`X <: X in _`), so it need not be on the argument either.
             // The residual the base unifies against keeps the argument's
-            // never-drop qualifiers the pattern did not match (`Emitted T`
-            // against `Emitted (Str in _)` binds `T = Str in _`), and
+            // never-drop qualifiers the pattern did not match (`T?`
+            // against `(Str in _)?` binds `T = Str in _`), and
             // drops the droppable ones as before.
             let residual = {
                 let mut names: HashSet<String> = pq.iter().map(|q| q.name.clone()).collect();
@@ -55878,28 +55751,6 @@ fn numeric_expectation(expected: &Ty) -> Option<&'static str> {
 /// `if` needs an `else`, `when` needs every branch to exit (exhaustiveness
 /// over union arms is enforced separately [when-exhaustive]).
 
-/// [iter-protocol] The element an `Emitted` arm carries: the arm without the
-/// protocol qualifier. The qualifier sits on the element's type, and inside
-/// it when the element is a tagged value (`Emitted (Bad Str)` is the tag
-/// over `Emitted Str`, [union-tag-claims]), where the tag stays on the
-/// element.
-fn emitted_element(arm: &Ty) -> Option<Ty> {
-    match arm {
-        Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == known::EMITTED_QUALIFIER) => {
-            // [qual-depend] The element keeps every claim the arm
-            // carries beside the protocol tag: `Emitted (+Idx(…) Int)`
-            // emits an `Idx(…) Int`, which is how a pass mints a
-            // dependent claim per element. Flat lists [qual-group] make
-            // "Emitted applied to a claimed Int" and "two qualifiers on
-            // an Int" one shape, so this is a filter, not an unwrap.
-            let rest: Vec<Qual> = quals.iter().filter(|q| q.name != known::EMITTED_QUALIFIER).cloned().collect();
-            Some(if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } })
-        }
-        Ty::Tagged { tag, payload } => emitted_element(payload).map(|p| Ty::tagged(tag.clone(), p)),
-        _ => None,
-    }
-}
-
 fn step_is_option(ret: &Ty) -> bool {
     step_option_payload(ret.strip_quals()).is_some()
 }
@@ -55919,50 +55770,12 @@ fn step_option_payload(ret: &Ty) -> Option<&Ty> {
     }
 }
 
-/// [iter-protocol] The element type carried by a `next` return type — the
-/// `Emitted T` arm of `Emitted T | Finished` — or `None` when the type is not
-/// that shape, in which case the function is some other `next` and not a
-/// driver.
-///
-/// Exactly two arms, one tagged `Emitted` and one the fieldless `Finished`:
-/// the shape is the protocol, so anything else is deliberately not accepted
-/// rather than half-understood.
-fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
-    // [iter-option] A step answering `T?`: the element is the `Some` payload, so
-    // an element that is itself optional (`Int??`) ends only at the outer `None`.
-    if let Some(payload) = step_option_payload(ret) {
-        return Some((payload.clone(), 0, 2));
-    }
-    let Ty::Union(arms) = ret.union_view() else { return None };
-    if arms.len() != 2 {
-        return None;
-    }
-    let value_arms = ret.value_arms();
-    let mut found = None;
-    let mut finished = false;
-    for (i, arm) in value_arms.iter().enumerate() {
-        match arm {
-            Ty::Qualified { .. } | Ty::Tagged { .. } if emitted_element(arm).is_some() => {
-                found = emitted_element(arm).map(|elem| (elem, i));
-            }
-            Ty::Named { name, args, .. } if name == known::FINISHED_STRUCT && args.is_empty() => {
-                finished = true;
-            }
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
-            _ => return None,
-        }
-    }
-    let (elem, arm) = found?;
-    if !finished {
-        return None;
-    }
-    // [union-model] The positions are the runtime union's: a subset's arms sit
-    // where its ceiling's do.
-    let held = value_arms[arm];
-    let runtime = ret.runtime_view();
-    let runtime_arms: Vec<&Ty> = runtime.arms().iter().filter(|a| !a.is_none_ty()).collect();
-    let arm = runtime_arms.iter().position(|a| *a == held)?;
-    Some((elem, arm, runtime_arms.len()))
+/// [iter-option] The element a `next` answers: the `Some` payload of its `T?`
+/// result, so an element that is itself optional (`Int??`) ends only at the
+/// outer `None`. `None` when the result is no optional: that function is some
+/// other `next`, not a driver.
+fn step_element(ret: &Ty) -> Option<Ty> {
+    step_option_payload(ret).cloned()
 }
 
 /// [proj-anywhere] [proj-handle] The span of the first `proj`/`ref`
@@ -56664,7 +56477,7 @@ fn proj_arm_qualifiers(ty: &ast::Type, own_slots: &[Span]) -> Vec<String> {
 
 /// [proj-root-slot] Whether `f`'s result projects only over slots its first
 /// parameter writes as struct roots (`next(m: Mut Mapping<…>(?i, ?e, ?u))
-/// -> Emitted (U in ?u) | Finished`) that `pass` holds as `None` beside
+/// -> (U in ?u)?`) that `pass` holds as `None` beside
 /// roots holding places (`Mapping<…>(squad, squad, None)`): an element it
 /// answers is owned.
 fn answers_over_none_roots(f: &FnDecl, pass: &Ty) -> bool {
@@ -56698,7 +56511,7 @@ fn answers_over_none_roots(f: &FnDecl, pass: &Ty) -> bool {
 
 /// [iter-yield-proj] [proj-root-slot] Whether `f`'s written result has an
 /// arm that is a projection the fn answers. A type variable's own slot
-/// (`Emitted (U in ?u)`) is not one: whether that arm borrows is the
+/// (`(U in ?u)?`) is not one: whether that arm borrows is the
 /// binding of `U`, which the element's checked type carries.
 fn fn_ret_emits_borrow(f: &FnDecl) -> bool {
     f.return_type
@@ -57767,9 +57580,8 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
 /// (`ListIter<T>(?l)`, `Filtering<It(?i), T in ?root>`), or the
 /// parameter itself when it is a view by its signature
 /// ([`written_with_slots`]). An arm's roots are its outermost `in …`'s, or a struct arm's
-/// written roots (`next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) |
-/// Finished`, `-> Emitted Enumerated<T>(?l) | Finished`, an `iter fn`'s
-/// step `-> Emitted (T in __p_) | Finished`). A platform or intrinsic fn
+/// written roots (`next(p: Mut ListIter<T>(?l)) -> (T in ?l)?`, `-> Enumerated<T>(?l)?`, an `iter fn`'s
+/// step `-> (T in __p_)?`). A platform or intrinsic fn
 /// answers host values, never places. Whether a call of it answers a place
 /// depends on what it is called with: the view an argument of a type that
 /// views only its roots, the arm `Mut` there.
@@ -57803,7 +57615,7 @@ fn written_with_slots(t: &ast::Type) -> bool {
 /// in: its outermost projection's, or a struct's written roots (a slot with
 /// its `?`, `Enumerated<T>(?l)`; a name as written); empty for an arm in
 /// none. A root that is neither is kept as one no parameter names.
-/// Qualifiers other than a projection (`Emitted`) are looked through.
+/// Qualifiers other than a projection (`Good`) are looked through.
 fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
     let proj_roots = |qs: &[ast::TypeRef]| -> Option<Vec<String>> {
         qs.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name)).map(|q| q.from.iter().map(|r| root_head(r).to_string()).collect())

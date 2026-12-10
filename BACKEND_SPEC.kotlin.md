@@ -454,7 +454,8 @@ Conventions:
   no state for `equals`/`copy` to compare or clone, so nothing the modifier
   would have added is observable, and such a struct is a tag anyway (`is
   Marker` is a type test either way). Fixed 2026-09-07, when std's
-  iterator protocol [iter-protocol] introduced the first one (`Finished`);
+  iterator protocol [iter-protocol] introduced the first one (`Finished`,
+  since removed);
   before that, an empty struct emitted Kotlin that kotlinc rejected.
 * [kt-float-eq] (Deleted 2026-10-06, §0j step 8.) A struct with a
   floating-point field used to **override** the data class's `equals` so that
