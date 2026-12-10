@@ -1383,8 +1383,8 @@ pub fn parse_named<T: crate::lent::Own>(args: &Vec<String>, mut prefix: Option<S
         for mut e in r__4_.iter() {
             let mut one: crate::std_args::ArgError = (e).clone();
             if matches!(one, crate::std_args::ArgError::HelpRequested(_)) {
-                let mut one__5_ = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
-                let mut help: crate::std_args::ArgError = crate::std_args::ArgError::HelpRequested(one__5_.clone());
+                let mut one__5_ = match one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
+                let mut help: crate::std_args::ArgError = crate::std_args::ArgError::HelpRequested(one__5_);
                 return crate::std_core_result::Result::Err(crate::std_core_list::List__T_TArray_::<crate::std_args::ArgError>(help, crate::lent::SalvoArray(vec![])));
             };
         }

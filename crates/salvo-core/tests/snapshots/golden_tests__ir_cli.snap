@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 29
 expression: text
 ---
 module main
@@ -108,11 +109,11 @@ fn show@main(lent console_: Console; lent line: List<Str>) -> None {
       } else {
         value ""
       }
-      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(unwrap_arm(read r~1)), read loud))
+      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r~1), read loud))
     }
     arm#1 (arm 1) {
       narrow#6[switch#2.arm#1] r~2: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
-      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r) in unwrap_arm(read r~2) {
+      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r) in read r~2 {
         bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
         branch#9 cond#0 check#10 (read one is arm 10) {
           narrow#11[check#10] one~3: HelpRequested = one

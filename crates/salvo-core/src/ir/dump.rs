@@ -600,12 +600,12 @@ impl<'a> Dumper<'a> {
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::UnwrapArm { value } => {
+            ExprKind::UnwrapArm { value, .. } => {
                 self.out.push_str("unwrap_arm(");
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::WrapArm { value } => {
+            ExprKind::WrapArm { value, .. } => {
                 self.out.push_str("wrap_arm(");
                 self.expr(value, indent);
                 self.out.push(')');
@@ -865,5 +865,6 @@ fn justification(because: &Justification) -> String {
         Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
         Justification::Claim => "claim".to_string(),
         Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
+        Justification::Held { arm } => format!("held arm {arm}"),
     }
 }

@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-backend-rust/tests/codegen_tests.rs
+assertion_line: 177
 expression: combined
 ---
 // ===== std/core/basic.rs =====
@@ -1626,16 +1627,21 @@ pub fn main() {
         let mut precise__7_ = match &precise { crate::Precise::NoBool(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("err bool: {}", precise__7_));
     };
-    let mut value: i32 = if matches!(good, crate::std_core_result::Result::Ok(_)) {
+    let mut value: crate::std_core_result::Result<i32, String> = if matches!(good, crate::std_core_result::Result::Ok(_)) {
         let mut good__8_ = match &good { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        good__8_
+        good.clone()
     } else if matches!(good, crate::std_core_result::Result::Err(_)) {
         let mut good__9_ = match &good { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         return;
     } else {
         panic!("salvo: unhandled union arm at main:39:17");
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("value plus one is {}", i32::wrapping_add(value, 1i32)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("value plus one is {}", i32::wrapping_add(if matches!(value, crate::std_core_result::Result::Ok(_)) {
+        let mut __arm1 = match &value { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+        __arm1
+    } else {
+        panic!("salvo: unhandled union arm at ");
+    }, 1i32)));
 }
 
 // ===== unions/union2.rs =====

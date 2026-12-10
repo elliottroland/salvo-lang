@@ -187,9 +187,9 @@ fn the_ir_boundary_erases_a_subset_to_its_ceilings_positional_union() {
     assert_eq!(erase(&number(&[0, 1, 2])), whole);
     // A proper subset keeps the ceiling's positions.
     assert_eq!(erase(&number(&[1, 2])), whole);
-    // A one-arm subset is its arm's payload [union-unwrap].
-    assert_eq!(erase(&number(&[1])), long());
-    assert_eq!(erase(&number(&[0])), int());
+    // A one-arm subset is its ceiling's union too [union-arm-reading].
+    assert_eq!(erase(&number(&[1])), whole);
+    assert_eq!(erase(&number(&[0])), whole);
     assert_eq!(erase(&Ty::free_of(vec![Ty::named("Timeout"), Ty::named("Refused")])), Ty::Union(vec![Ty::named("Refused"), Ty::named("Timeout")]));
     let nested = Ty::Tuple(vec![number(&[0, 1, 2]), int()]);
     assert_eq!(erase(&nested), Ty::Tuple(vec![whole, int()]));
@@ -205,10 +205,11 @@ fn a_literal_arm_of_the_ceiling_collapses_in_the_erased_union_of_a_proper_subset
     let mode = |arms: &[usize]| Ty::subset(Ceiling::new(info.clone(), Vec::new()), ArmSet::of(arms.to_vec()));
     let whole = Ty::Union(vec![Ty::named("Str"), int()]);
     assert_eq!(erase(&mode(&[0, 1, 2])), whole);
-    // A subset that holds two arms is still the ceiling's union; a one-arm subset is its arm
-    // [union-unwrap].
+    // A subset that holds two arms is still the ceiling's union. A one-arm subset of a union
+    // with a literal arm is its payload, since a declared position is no runtime one there
+    // [union-unwrap] [union-arm-reading].
     assert_eq!(erase(&mode(&[0, 2])), whole);
-    assert_eq!(erase(&mode(&[0])), Ty::named("Str"));
+    assert_eq!(mode(&[2]).tagged_arm(), None);
     assert_eq!(erase(&mode(&[2])), int());
     assert_eq!(salvo_core::literal::collapse_ty(&mode(&[0, 2])), whole);
     assert_eq!(salvo_core::literal::runtime_size(&mode(&[0, 2])), 2);

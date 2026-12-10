@@ -2076,7 +2076,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind {
                 let Some(callee) = self.s.fn_decl(id) else { return };
                 for (j, a) in args.iter().enumerate() {
-                    let reads = matches!(&a.through_arm().kind, ExprKind::Read { place, .. } if place.steps.is_empty() && place.root.0 == local);
+                    let reads = matches!(&a.kind, ExprKind::Read { place, .. } if place.steps.is_empty() && place.root.0 == local);
                     if reads && self.s.kept_param(callee, j).is_some_and(|(runtime, _)| runtime) {
                         found = true;
                     }
@@ -2219,7 +2219,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Stmt::Let { local, value, .. } => lets.push((local.0.as_str(), value)),
             _ => {}
         }, &mut |e| {
-            let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.through_arm().kind else { return };
+            let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind else { return };
             let Some(callee) = self.s.fn_decl(id) else { return };
             let keeps = callee.id != f.id && self.stores_callbacks(callee);
             for (j, a) in args.iter().enumerate() {
@@ -2248,7 +2248,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ExprKind::Lambda { captures, body, .. } => {
                     named.extend(captures.iter().map(|c| c.local.0.clone()));
                     super::body::walk_block(body, &mut |_| {}, &mut |y| {
-                        if let ExprKind::Call { target: salvo_core::ir::FnRef::Local(l), .. } = &y.through_arm().kind {
+                        if let ExprKind::Call { target: salvo_core::ir::FnRef::Local(l), .. } = &y.kind {
                             named.push(l.0.clone());
                         }
                     });
@@ -2448,7 +2448,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 _ => self.ty(&st.ty),
             };
             let t = self.ty(&st.ty);
-            let inst = match &value.through_arm().kind {
+            let inst = match &value.kind {
                 ExprKind::Handle { instance } => instance.as_ref(),
                 ExprKind::Read { .. } => value,
                 _ => {
@@ -2460,11 +2460,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return;
                 }
             };
-            let (src, _) = match &inst.through_arm().kind {
+            let (src, _) = match &inst.kind {
                 ExprKind::Read { place, .. } => (format!("{}{}()", self.s.prefix(&self.module.path), super::body::rs_local(&place.root.0)), ()),
                 _ => (self.value(inst, 2), ()),
             };
-            let inst_ty = match &inst.through_arm().kind {
+            let inst_ty = match &inst.kind {
                 ExprKind::Read { place, .. } => self.module.decls.iter().find_map(|d| match d {
                     Decl::Static(s) if s.local == place.root => Some(s.ty.clone()),
                     _ => None,

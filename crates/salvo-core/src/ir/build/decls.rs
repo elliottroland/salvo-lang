@@ -807,6 +807,12 @@ fn fn_decl(
 
 /// [proj-anchor] The checker's links of `f`'s anchored parameters, by local.
 fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts) {
+    // [union-arm-reading] A parameter of one arm held as its union owes that arm alone.
+    for p in f.params.iter().filter(|p| !p.implicit) {
+        if let Some(arm) = ctx.checked.written_types.get(&crate::check::written_type_key(&p.ty)).and_then(|t| t.strip_quals().tagged_arm()) {
+            fate.held_params.insert(param_local(&f.params, p).0, arm);
+        }
+    }
     for p in f.params.iter().filter(|p| !p.implicit) {
         if let Some((_, links)) = ctx.bind_links(file_idx, p.name.span) {
             if !links.is_empty() {

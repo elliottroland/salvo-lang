@@ -572,10 +572,36 @@ Owner: unassigned (Rust backend).
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
+### 0do — Left by N14f-2c, a one-arm subset is its union at run time (2026-12-31)
+
+All are loud (a refusal or a toolchain error) unless marked; none is silently wrong.
+
+- **Transitional: `Ty::tagged_arm` excludes four cases (user, 42nd batch (49)).** `Option`'s `Some`, a payload-less arm, a row arm, and a
+  union whose other arms are all empty rows stay their payload at run time. Each is lifted when the emitters spell that arm as a
+  union value (a payload-less arm has no field to unwrap; a row arm's payload is a type variable). LANGUAGE_SPEC `[union-unwrap]`
+  states the list.
+- **A one-arm subset of a union with a literal arm stays its payload, and that payload's type reaches the emitters unspelled.**
+  `type Mixed = "x" | "y" | Fst Int | Snd Int`, `fn fst(n: Int) [] -> Mixed.Fst { return n }`: rustc sees `-> Mixed.Fst`, kotlinc
+  `unresolved reference 'Mixed'` (present before 2c). The literals collapse into one base arm at run time, so a declared position is
+  no runtime position; `Ty::tagged_arm` excludes such a union (a fifth exclusion) until the arm nodes carry
+  `literal::runtime_arm`'s position. Found by the 2c-iii review, which predicted the swap (`Fst` read back as `Snd`) the exclusion prevents.
+- **A one-arm subset in a message or host signature is refused** (`union-wire:subset-not-yet`, N15a owns it). The representation is now
+  the union's, so N15a's job is the decode check (the tag must be the arm's), not a new form.
+- **A one-arm param whose payload is itself a union is refused** ("fits only arm by arm"; also before 2c). **A tag does not wrap a
+  payload union** (`Wide.Good 5`; see 0dn).
+- **Covariant `List<one-arm>` into `List<union>` is not built**, and `List(a)` never takes the expected element type, so a
+  `List<Text.Plain>` is built element by element.
+- **A fn arm of any union on Rust (`Arc`) and a user tag named `Idle` (collides with std: `is Idle` never succeeds)** are older defects found
+  while writing the run cases.
+- **Possible, unconfirmed:** `takes_payload` may misjudge a callee type parameter that shares a caller's name; a later
+  `converts.insert` may overwrite a recorded `UnwrapArm`. No program found; look first if a double unwrap/wrap appears.
+- **Rust trap text of an unwrap built by the pre-pass (`salvo-backend/src/arms.rs`) has an empty location.** Polish.
+- **The Kotlin stack overflow of 0dm** is the `sealed_codec` / `codec` recursion for a wire struct with a recursive union field; it
+  needs no narrowing and is present before 2c.
+
 ### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 
-What the rest of N14f-2c (one representation for a one-arm value) needs to know; none of it is wrong today, since a one-arm value
-is still its payload at run time and the arm nodes convert nothing.
+What the rest of N14f-2c (one representation for a one-arm value) needs to know; the nodes are now live: since 2c-iii a one-arm value is its union at run time (§0do).
 
 - **A narrowed name is the arm and its reads record the unwrap; a binding is the payload (built, 2c-ii).** `narrowed_local`
   already binds the narrowing at the type of the read (the checker's arm type, erased), so under 2c-iii's one representation it

@@ -180,13 +180,13 @@ pub fn quiet<R>(f: impl FnOnce() -> R) -> R {
 /// subset, which is its payload).
 pub fn instance(ty: &Ty, view: Ty) -> Ty {
     // A one-arm subset is its payload, which names its own instance if it is one.
-    if ty.is_one_arm_subset() || matches!(view, Ty::Inst { .. }) || view.union_arms().is_none() {
+    if (ty.is_one_arm_subset() && ty.tagged_arm().is_none()) || matches!(view, Ty::Inst { .. }) || view.union_arms().is_none() {
         return view;
     }
     match ty {
         // [option-arms] An optional of a proper subset is held in its ceiling's runtime form (`Number?` for an
         // `(Int | Long)?`): the optional of the whole ceiling's instance.
-        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.is_proper_multi_subset()) => {
+        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
             let quals = ceiling.args[0].quals().to_vec();
             match ceiling.args[0].strip_quals() {
                 Ty::Subset { ceiling: payload, .. } => {

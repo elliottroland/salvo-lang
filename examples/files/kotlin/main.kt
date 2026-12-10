@@ -349,10 +349,10 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (ch is salvo.std.core.result.Result.Ok<*, *>) -> {
             val ch__42_: salvo.std.stream.Chunks = ((ch as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.Chunks)
-            val p: salvo.std.stream.Chunks = ch__42_
+            val p: salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(ch__42_)
             var seen: Int = 0
             while (true) {
-                val __step__44_: salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished> = salvo.std.stream.next__Chunks_(streams_, p)
+                val __step__44_: salvo.Union2<salvo.platform.std.core.bytes.Bytes, salvo.std.core.iterator.Finished> = salvo.std.stream.next__Chunks_(streams_, ((p as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.Chunks))
                 when {
                     (__step__44_ is salvo.Union2.U1<*, *>) -> {
                         val __emitted__45_: salvo.platform.std.core.bytes.Bytes = ((__step__44_ as salvo.Union2.U1<*, *>).value as salvo.platform.std.core.bytes.Bytes)
@@ -365,7 +365,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                 }
             }
             salvo.std.core.console.println__Str_(console_, "chunks saw ${seen} bytes")
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Chunks_(streams_, p)
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Chunks_(streams_, ((p as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.Chunks))
             if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                 val done__46_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                 salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(done__46_))}")

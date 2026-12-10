@@ -91,6 +91,8 @@ fn run(
     // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
     // as nothing: every later read converts as it needs.
     salvo_backend::retype::spell_as_narrowings(&mut ir);
+    // [union-arm-reading] An arm's payload is read by matching, and put into it by building it.
+    salvo_backend::arms::arm_nodes_as_narrowings(&mut ir);
     let slotted = slots::read_slots(&mut ir, &|s| symbols.key_of_id(s.id).unwrap_or(&s.name).to_string());
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);

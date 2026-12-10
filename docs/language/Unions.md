@@ -136,15 +136,21 @@ fn f(n: Number) -> Int {
 A tag works the same way: `v is Good` on a `Verdict` narrows to `Verdict.Good Int`, and `is Verdict.Good` names the union
 when the tag alone would be ambiguous.
 
-A subset of **one arm** (`Number.Int`, `Verdict.Good Int`, `Result.Ok Int`) is its arm's payload at run time, so it
-**passes where the payload is wanted**: as an operand, a field read, an argument, the subject of a `for`, and it is written
-where it is narrowed (`x += 1`, `x++`, `x = v` under `if x is Int`). It also passes where its union or any subset holding its
-arm is wanted. It can be written as a type, `fn bump(n: Number.Int)`; `Either.Left Int` names the one arm of a generic
-union, and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to
-`Left`). What a container of one-arm subsets does (`List<Number.Int>` for a `List<Int>`) is settled by a later package.
+A subset of **one arm** (`Number.Int`, `Verdict.Good Int`, `Result.Ok Int`) is a value of its union at run time, like
+any subset: a `Number.Int` parameter is handed a `Number` known to hold its `Int` arm, as Rust would hand an `&Number` and
+Kotlin a `Number`. It **passes where the payload is wanted**, read out of the arm on the way: as an operand, a field read, an
+argument, the subject of a `for`, a condition, a called fn value, and it is written where it is narrowed (`x += 1`, `x++`,
+`x = v` under `if x is Int`, which write the payload back into the arm). It passes where its union or any subset holding its
+arm is wanted as it is, with no copy. A payload passes where the one-arm subset is wanted, put into the arm. It can be written
+as a type, `fn bump(n: Number.Int)`; `Either.Left Int` names the one arm of a generic union, and in a `let` the other
+arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). A `List<Number.Int>` holds
+`Number` values, each read as its `Int` where an `Int` is wanted. An optional of one arm (`JsonOrStr.Str?`) is its union's
+optional, and becomes a plain `Str?` where one is wanted. `Option`'s `Some` is the exception: an `Int?` known to be
+present is the `Int` itself, as before. So, for now, is one arm of a union that lists literals (`type Mode = "a" | "b" | Fst
+Int`), and an arm with no payload.
 
-**Why a narrowed value keeps its arm in the type.** In an `is Ok` branch over a `Result<Str, Str>`, `r` is a `Result.Ok Str`,
-though at run time it is the `Str` itself. It could have been given the type `Str`, and it is not, for four reasons:
+**Why a narrowed value keeps its arm in the type.** In an `is Ok` branch over a `Result<Str, Str>`, `r` is a `Result.Ok Str`.
+It could have been given the type `Str`, and it is not, for four reasons:
 
 - Putting the value back is unambiguous. `return r` re-enters the arm it came out of, even for a `Result<Int, Int>`, whose
   two arms hold the same type and are told apart only by their tags. Had `r` become an `Int`, `return r` could mean either
@@ -286,8 +292,8 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   itself is a value somebody may write through: under `Mut`, and a union of `Mut` or borrowed arms, which
   `::` lends again (below). A container widens where it is only read ([variance](#subsets-in-containers-and-function-types)).
 - **A tag as an alias.** A one-arm subset (`Text.Plain`, the declared arm of `type Text = Plain Str |
-  Full NonEmpty Str`) is the tag's payload at run time, so a value that fits the payload lifts into it
-  by itself: `let s: Text.Plain = "something"` works as `let s = Text.Plain "something"` does, and so do
+  Full NonEmpty Str`) names one arm, so a value that fits the payload lifts into it by itself, put into
+  the arm: `let s: Text.Plain = "something"` works as `let s = Text.Plain "something"` does, and so do
   a return, a field, an assignment and a call, `show("x")` for `fn show(t: Text.Plain)` (one arm: nothing
   picks a union silently, so the call rule below does not apply). The payload keeps its claims: a
   `Text.Full` takes a `NonEmpty Str` only. Inside a `List`, a tuple or a function type the subset and
@@ -889,7 +895,7 @@ puts a `Yes Int` into the `Yes Int` arm, and a `NonEmpty Str` into `NonEmpty Str
 an `Int`, though each of its arms holds one, and `Text` (`Full NonEmpty Str | Plain Str`) is not a
 `Str`: giving such a union where one is wanted would lose which arm the value was in, so it is an error
 at a `let` with a type, a return, a field, a default, an assignment and a call alike. Test it first; the
-arm it is narrowed to *is* its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
+arm it is narrowed to reads as its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
 
 ```salvo
 fn read() -> Result<Int, Int> { … }

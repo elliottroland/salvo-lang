@@ -30,7 +30,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// is a mixed union gives the arms, its `None` arm dropped where the
     /// parameter is optional too.
     pub(crate) fn mixed_arms(&self, e: &Expr, f: &FnDecl, var: &str, slot: &str) -> Option<Ty> {
-        let e = e.through_arm();
         let ExprKind::Call { root_bindings, args, .. } = &e.kind else { return None };
         if let Some(arms) = root_bindings.iter().find(|b| b.slot.get(1..) == Some(slot)).and_then(|b| b.arms.clone()) {
             return Some(arms);
@@ -56,7 +55,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the checker typed over the arms keeps the union): no bare `T`
     /// beside it, `T` nowhere in the result.
     pub(crate) fn mixed_borrow(&self, e: &Expr, f: &FnDecl, args: &[Expr], var: &str, slot: &str) -> Option<(Ty, Ty)> {
-        let e = e.through_arm();
         let arms = self.mixed_arms(e, f, var, slot)?;
         if !matches!(self.top_rep(f, var, slot, &e.ty), Ok(TopRep::Borrow)) {
             return None;
@@ -219,7 +217,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// not the place) are refused. A consumed bare `T` stays
     /// `rs-slot-root:element`'s.
     pub(crate) fn mixed_union_refused(&mut self, e: &Expr, f: &FnDecl, args: &[Expr], var: &str, slot: &str, type_arg: &Ty) -> bool {
-        let e = e.through_arm();
         let rep = self.top_rep(f, var, slot, &e.ty);
         if rep.is_err() {
             return false;

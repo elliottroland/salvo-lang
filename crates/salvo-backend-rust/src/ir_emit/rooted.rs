@@ -239,13 +239,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-pos-list] The list of positions an argument reads, if any: its
     /// local, looking through the conversions a call wraps it in.
     pub fn pos_list_arg(&self, a: &salvo_core::ir::Expr) -> Option<String> {
-        let a = a.through_arm();
         use salvo_core::ir::ExprKind;
         let mut a = a;
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &a.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &a.kind {
             a = value;
         }
-        match &a.through_arm().kind {
+        match &a.kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() && self.f.pos_lists.contains_key(&place.root.0) => Some(place.root.0.clone()),
             _ => None,
         }
@@ -328,7 +327,6 @@ pub(crate) fn steps_positions(g: &FnDecl) -> bool {
 /// it is, reading and doing nothing else (`(q) -> q`, or a block whose only
 /// content is that tail).
 fn answers_its_element(arg: &salvo_core::ir::Expr) -> bool {
-    let arg = arg.through_arm();
     use salvo_core::ir::ExprKind;
     let ExprKind::Lambda { params, body, .. } = &super::body::peel_wrappers(arg).kind else { return false };
     let Some(last) = params.last() else { return false };
@@ -409,7 +407,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// call of a [`walk_maker`](Self::walk_maker)); answers the call, the
     /// list and how the walk detaches from it.
     pub(crate) fn walk_maker_call<'e>(&self, value: &'e salvo_core::ir::Expr) -> Option<(&'e salvo_core::ir::DeclId, &'e salvo_core::ir::Expr, Detach)> {
-        let value = value.through_arm();
         use salvo_core::ir::{ExprKind, FnRef};
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &super::body::peel_wrappers(value).kind else { return None };
         let d = self.s.fn_decl(id).and_then(|g| self.walk_maker(g))?;
@@ -475,7 +472,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return iters;
         }
         let next_of = |value: &salvo_core::ir::Expr| -> Option<String> {
-            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.through_arm().kind else { return None };
+            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
             // An adaptor's `next` takes its effect pack first.
             let effects = self.s.fn_decl(id).filter(|g| steps_positions(g))?.effect_params;
             if args.len() != effects + 1 {
@@ -568,7 +565,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             ExprKind::Switch { subject, .. } | ExprKind::Test { subject, .. } => {
-                if let ExprKind::Read { place, .. } = &subject.through_arm().kind {
+                if let ExprKind::Read { place, .. } = &subject.kind {
                     if place.steps.is_empty() && steps.contains_key(&place.root.0) {
                         *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
                     }
@@ -610,7 +607,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Lambda { params, body, .. } => {
                 walk_block(body, &mut |_| {}, &mut |x| {
-                    if let ExprKind::Read { place, .. } = &x.through_arm().kind {
+                    if let ExprKind::Read { place, .. } = &x.kind {
                         if params.iter().any(|p| p.local == place.root) {
                             return;
                         }
@@ -637,7 +634,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// takes it (a position, by value), and the element a handle into the
     /// root at it (`squad[__emitted__3_].hp`).
     pub(crate) fn positioned_let(&mut self, local: &salvo_core::ir::Local, ty: &Ty, value: &salvo_core::ir::Expr, indent: usize) -> Option<String> {
-        let value = value.through_arm();
         use salvo_core::ir::{ExprKind, FnRef};
         let pad = "    ".repeat(indent);
         let n = super::body::rs_local(&local.0);
@@ -666,7 +662,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return Some(format!("{bind}{pad}let mut {n} = {walk};\n"));
         }
         let pv = super::body::peel_wrappers(value);
-        if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.through_arm().kind {
+        if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.kind {
             let effects = self.s.fn_decl(id).map(|g| g.effect_params).unwrap_or(0);
             if self.s.fn_decl(id).is_some_and(steps_positions) && args.len() == effects + 1 {
                 if let ExprKind::Read { place, .. } = &super::body::peel_wrappers(&args[effects]).kind {
@@ -704,7 +700,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        if let ExprKind::Read { place, .. } = &pv.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &pv.kind {
             if place.steps.is_empty() && self.f.pos_views.contains(&place.root.0) {
                 // Another name for a view holding positions: the pair, and
                 // its fields resolved as the first name's are.
@@ -835,13 +831,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// places (`taking(filtering(iter(squad), …), 2)` is `iter(squad)`), or
     /// a walk itself.
     pub(crate) fn adaptor_chain<'e>(&self, value: &'e salvo_core::ir::Expr) -> Option<&'e salvo_core::ir::Expr> {
-        let value = value.through_arm();
         use salvo_core::ir::{ExprKind, FnRef};
         let v = super::body::peel_wrappers(value);
         if self.walk_maker_call(v).is_some() {
             return walks_writable(&v.ty).then_some(v);
         }
-        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &v.through_arm().kind else { return None };
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &v.kind else { return None };
         let g = self.s.fn_decl(id)?;
         if !self.bundled_fn(g) || !self.names_bundled(&g.ret) {
             return None;
@@ -917,13 +912,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn walk_src<'e>(&self, a: &'e salvo_core::ir::Expr) -> Option<WalkSrc<'e>> {
-        let a = a.through_arm();
         use salvo_core::ir::ExprKind;
         let v = super::body::peel_wrappers(a);
         if let Some((_, list, d)) = self.walk_maker_call(v) {
             return walks_writable(&v.ty).then_some(WalkSrc::Make(v, list, d));
         }
-        if let ExprKind::Read { place, .. } = &v.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &v.kind {
             if place.steps.is_empty() && self.f.pos_iters.contains_key(&place.root.0) {
                 return Some(WalkSrc::Local(place.root.0.clone()));
             }
@@ -934,7 +928,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-iter-place] The root and element of a positioned walk argument.
     fn walk_root(&mut self, a: &salvo_core::ir::Expr, indent: usize) -> Option<(super::paths::Handle, Ty)> {
-        let a = a.through_arm();
         let elem_of = |t: &Ty| match salvo_core::ir::build::refs::storage(t).strip_quals() {
             Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
@@ -1076,7 +1069,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let ExprKind::Lambda { body, .. } = &super::body::peel_wrappers(a).kind {
                 let mut reads = false;
                 super::body::walk_block(body, &mut |_| {}, &mut |e| {
-                    if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                    if let ExprKind::Read { place, .. } = &e.kind {
                         if super::body::rs_local(&place.root.0) == root.root {
                             reads = true;
                         }
@@ -1114,7 +1107,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the step, how many parameters the fill takes, and the effect packs it
     /// hands the step (by the fill's parameter it reads, or rendered).
     pub(crate) fn fill_step(&mut self, t: &Ty, arg: &salvo_core::ir::Expr, indent: usize) -> Option<(salvo_core::ir::DeclId, usize, Vec<Result<usize, String>>)> {
-        let arg = arg.through_arm();
         use salvo_core::ir::{ExprKind, FnRef};
         match &super::body::peel_wrappers(arg).kind {
             ExprKind::Lambda { params: lps, body, .. } => {
@@ -1303,8 +1295,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `{ let __w_ = crate::std_core_list::iter(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }`.
     /// Nothing is copied: each step lends it the list ([`Self::step_through`]).
     pub(crate) fn walk_source(&mut self, maker: &salvo_core::ir::Expr, list: &salvo_core::ir::Expr, d: Detach, indent: usize) -> Option<(String, Option<String>, super::paths::Handle, WalkShape)> {
-        let maker = maker.through_arm();
-        let list = list.through_arm();
         use salvo_core::ir::{ExprKind, FnRef};
         let ExprKind::Call { target: FnRef::Decl(id), .. } = &super::body::peel_wrappers(maker).kind else { return None };
         if let Some(l) = self.pos_list_arg(list) {

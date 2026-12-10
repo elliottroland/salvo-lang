@@ -20,6 +20,13 @@ actor effect Sink {
     send fn all(e: Event) => !e
 }
 
+//--- a_one_arm_subset_in_a_message_is_refused
+// One arm is held as its union at run time, and decoding does not check its tag yet.
+actor effect Sink {
+    //~ error[union-wire:subset-not-yet]
+    send fn put(r: Result<Int, Str>.Ok) => !r
+}
+
 //--- a_subset_in_a_reply_is_refused
 struct Ping {
     n: Int

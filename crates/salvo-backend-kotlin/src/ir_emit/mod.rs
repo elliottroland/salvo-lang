@@ -338,7 +338,6 @@ struct ModuleEmitter<'a, 'p> {
 
 /// An `if`/`when` producing a value: its arms' values join into its type.
 fn is_value_join(e: &Expr) -> bool {
-    let e = e.through_arm();
     match &e.kind {
         ExprKind::Branch { .. } | ExprKind::Switch { .. } => true,
         ExprKind::Present { value } => is_value_join(value),
@@ -716,7 +715,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-class] The sealed union a value-producing `if`/`when`/block
     /// `e` must answer: its own type, or the `let`'s it is bound to.
     fn value_target(&mut self, e: &Expr) -> Option<Ty> {
-        let e = e.through_arm();
         let expect = self.expect.take();
         if self.sealed(&e.ty).is_some() {
             return Some(e.ty.clone());
@@ -727,8 +725,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-class] The type `e`'s Kotlin value has: a local read whole is
     /// what the local was declared as, whatever the read's IR type says.
     fn src_ty(&self, e: &Expr) -> Ty {
-        let e = e.through_arm();
-        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &e.kind {
             if place.steps.is_empty() {
                 if let Some(t) = self.local_tys.get(&place.root).map(sealed::flat_optional) {
                     if t.value_arms().len() == e.ty.value_arms().len() && t.has_none_arm() == e.ty.has_none_arm() {
@@ -1518,6 +1515,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let test = match because {
                     salvo_core::ir::Justification::Test { test } => self.test_arms.get(&(test.0, usize::MAX)).cloned(),
                     salvo_core::ir::Justification::Arm { switch, arm } => self.test_arms.get(&(switch.0, *arm)).cloned(),
+                    salvo_core::ir::Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
                     _ => None,
                 };
                 let code = match test {
@@ -1708,8 +1706,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn expr(&mut self, e: &Expr, indent: usize) -> String {
-        // [union-arm-reading] An arm reading is its value here (a one-arm value is its payload).
-        let e = e.through_arm();
         let code = self.expr_kind(e, indent);
         // [kt-option-box] A generic call answering a nested optional: Kotlin types it as the
         // callee's `T?` at the inferred `T` and would cast a box to that `T`; seen as `Any?`
@@ -1743,7 +1739,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn expr_kind(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         let pad = "    ".repeat(indent);
         match &e.kind {
             ExprKind::Int(v) => v.to_string(),
@@ -1863,7 +1858,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // the builder or mutable list is built from it (a copy, which no
             // one can observe: the variable reads without `Mut` until a `Mut`
             // value is stored into it again).
-            ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } => self.expr(value, indent),
+            // [union-arm-reading] One arm held as its union: read out of its arm's class, and
+            // built as the arm's value.
+            ExprKind::UnwrapArm { value, arm, .. } => {
+                let v = self.expr(value, indent);
+                let cls = self.arm_star(&value.ty, *arm);
+                let t = self.ty(&e.ty);
+                let payload = self.arm_value(&value.ty, *arm);
+                format!("(({v} as {cls}){payload} as {t})")
+            }
+            ExprKind::WrapArm { value, arm, .. } => {
+                let v = self.expr(value, indent);
+                let v = box_into_slot(v, &value.ty);
+                match self.union_arm(&e.ty, *arm) {
+                    Some((ctor, _)) => format!("{ctor}({v})"),
+                    // [backend-never-wrong] A union whose arm cannot be built is refused,
+                    // never handed the bare payload; a type of one arm at run time is its payload.
+                    None if self.sealed(&e.ty).is_some() || self.free(&e.ty).is_some() || e.ty.strip_quals().value_arms().len() >= 2 => {
+                        self.error(messages::kt_ir_unsupported_node(&"a wrap into an arm this union cannot build"));
+                        v
+                    }
+                    None => v,
+                }
+            }
             ExprKind::IntoMut { value } => {
                 let v = self.expr(value, indent);
                 match e.ty.strip_quals() {
@@ -2183,7 +2200,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// thrown message in the `Err` arm; a union message is told apart by
     /// the signal's tag.
     fn try_expr(&mut self, e: &Expr, body: &Block, indent: usize) -> String {
-        let e = e.through_arm();
         self.s.needs_throw = true;
         let pad = "    ".repeat(indent);
         let inner = "    ".repeat(indent + 1);
@@ -2344,7 +2360,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         // [kt-host-abi] [kt-option-box] A program's generic host fn answers its `T?` raw, which is
         // right at every `T` but one that may itself be `None`: such a call is refused.
         if let FnRef::Decl(id) = target {
@@ -2388,7 +2403,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         match target {
             FnRef::Local(l) => {
                 let a = self.exprs(args, indent);
@@ -2558,10 +2572,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// wrong one must stop here on both backends, not write one object
     /// twice). The arguments are evaluated in order first.
     fn apart_call(&mut self, e: &Expr, id: &DeclId, args: &[Expr], name: &str, a: Vec<String>) -> String {
-        let e = e.through_arm();
         let projected = |x: &Expr| -> bool {
             let mut x = x;
-            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &x.kind {
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &x.kind {
                 x = value;
             }
             !salvo_core::types::is_copy_scalar(&x.ty) && (x.ty.is_proj() || salvo_core::ir::build::refs::has_ref(&x.ty))
@@ -2594,7 +2607,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         let name = f.name.name.as_str();
         let recv = f.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
         // [op-pow] Two `pow` overloads share a `Double` base: the key is
@@ -2824,7 +2836,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The argument of a `to_str` call on a scalar (whose Kotlin text is
     /// `toString()`'s), for an interpolation part.
     fn scalar_to_str_arg<'e>(&self, e: &'e Expr) -> Option<&'e Expr> {
-        let e = e.through_arm();
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
         let file_idx = self.s.decl_index.loc(*id).map(|l| l.file)?;
@@ -3275,7 +3286,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn branch(&mut self, e: &Expr, arms: &[(Expr, Block)], otherwise: Option<&Block>, indent: usize) -> String {
-        let e = e.through_arm();
         let pad = "    ".repeat(indent);
         let target = self.value_target(e);
         let value = !e.ty.is_none_ty() && arms.iter().any(|(_, b)| b.value.is_some());
@@ -3346,7 +3356,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// branch. The `None`/absent arm needs nothing: a Kotlin `?.` is already
     /// the whole short-circuit.
     fn safe_nav_chain(&mut self, e: &Expr, indent: usize) -> Option<String> {
-        let e = e.through_arm();
         let nav = salvo_core::ir::safe_nav::match_safe_nav(e)?;
         // [kt-option-box] A receiver or a result that may hold a box is no native chain.
         if boxes(&nav.receiver.ty) || boxes(&e.ty) {
@@ -3363,8 +3372,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn switch(&mut self, e: &Expr, subject: &Expr, arms: &[salvo_core::ir::SwitchArm], indent: usize) -> String {
-        let e = e.through_arm();
-        let subject = subject.through_arm();
         let pad = "    ".repeat(indent);
         let target = self.value_target(e);
         let value = !e.ty.is_none_ty() && arms.iter().any(|a| a.body.value.is_some());
@@ -3574,8 +3581,7 @@ fn signal_tag(t: &Ty) -> String {
 /// `nav` (`Read(nav.field)`), the field name and its type. `None` for a call
 /// link or any read that is not exactly `nav.field`.
 fn field_link<'a>(value: &'a Expr, nav: &Local) -> Option<(&'a str, &'a Ty)> {
-    let value = value.through_arm();
-    match &value.through_arm().kind {
+    match &value.kind {
         ExprKind::Read { place, .. } if place.root == *nav && place.steps.len() == 1 => {
             match &place.steps[0] {
                 Step::Field(f) => Some((f.as_str(), &value.ty)),
@@ -3650,7 +3656,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

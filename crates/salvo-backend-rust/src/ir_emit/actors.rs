@@ -303,7 +303,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------- the primitives --
 
     pub fn spawn(&mut self, handler: &Expr, pool: Option<&Expr>, join: Option<&Expr>, indent: usize) -> String {
-        let handler = handler.through_arm();
         let Ty::Named { name, .. } = handler.ty.strip_quals().clone() else {
             self.error(messages::rs_actor_spawn_non_handler());
             return "()".to_string();
@@ -413,7 +412,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub fn send(&mut self, addr: &Expr, member: &salvo_core::ir::MemberRef, args: &[Expr], indent: usize) -> String {
-        let addr = addr.through_arm();
         let Some(iface) = self.iface_by_id(&member.interface) else {
             self.error(messages::rs_actor_send_unknown_interface());
             return "()".to_string();
@@ -430,8 +428,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub fn addr_instance(&mut self, e: &Expr, addr: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
-        let addr = addr.through_arm();
         let a = self.value(addr, indent);
         // [effect-var] `use h` over an `eff[E]`: the pack is the instances.
         if matches!(e.ty.strip_quals(), Ty::Var(v) if self.f.effect_vars.contains(v)) {
@@ -598,10 +594,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The actor and wire intrinsics; `None` when `name` is not one.
     pub fn actor_intrinsic(&mut self, e: &Expr, name: &str, recv: Option<&str>, type_args: &[Ty], args: &[Expr], indent: usize) -> Option<String> {
-        let e = e.through_arm();
         match (name, args.len()) {
             ("encode", 1) => {
-                if matches!(args[0].through_arm().kind, ExprKind::Read { .. }) {
+                if matches!(args[0].kind, ExprKind::Read { .. }) {
                     let v = self.raw(&args[0], indent);
                     return Some(format!("crate::wire::salvo_encode(&{v})"));
                 }

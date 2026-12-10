@@ -52,15 +52,16 @@ fn an_exit_narrowing_to_an_arm_of_the_union_itself_is_refused() {
     assert!(errors.iter().any(|e| e.contains("holds its own union")), "{errors:?}");
 }
 
-/// [union-recursive] A field narrowed to an arm that holds its own union is
-/// `union-recursive:narrow-place`, read whole and through `:: -Neg` alike; a binding is the way.
+/// [union-recursive] [union-arm-reading] A field narrowed to an arm that holds its own union is
+/// that arm, held as its union: read whole it is the arm's value, and `:: -Neg` reads its child
+/// through an unwrap. A binding names the child too.
 #[test]
-fn a_narrowed_recursive_field_is_refused_and_a_binding_is_not() {
-    let refused = "type Expr = Lit Int | Neg Expr\nstruct Box { e: Expr }\nexport fn f() -> Int {\n    let b = Box { e: Neg(Lit(1)) }\n    if b.e is Neg {\n        let _w = b.e\n        let _c = b.e :: -Neg\n    }\n    return 0\n}\n";
-    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", refused)]);
-    let errors = salvo_testkit::front::build_ir("kt", &program).err().unwrap_or_default();
-    assert_eq!(errors.iter().filter(|e| e.contains("`b.e` is narrowed here to an arm that holds its own union")).count(), 2, "{errors:?}");
-    let bound = "type Expr = Lit Int | Neg Expr\nstruct Box { e: Expr }\nexport fn d(e: Expr) -> Int {\n    return when e {\n        is Lit { 0 }\n        is Neg child { 1 + d(child) }\n    }\n}\nexport fn f() -> Int {\n    let b = Box { e: Neg(Lit(1)) }\n    return when e = b.e {\n        is Neg child { d(child) }\n        is Lit { 0 }\n    }\n}\n";
+fn a_narrowed_recursive_field_is_the_arm_and_its_child_an_unwrap() {
+    let read = "type Expr = Lit Int | Neg Expr\nstruct Holder { e: Expr }\nexport fn f() -> Int {\n    let b = Holder { e: Neg(Lit(1)) }\n    if b.e is Neg {\n        let _w: Expr = b.e\n        let _c = b.e :: -Neg\n    }\n    return 0\n}\n";
+    let text = dump(read);
+    assert!(text.contains("let _w: Int | Expr@main = read b.e"), "{text}");
+    assert!(text.contains("let _c: Int | Expr@main = unwrap_arm(read b.e)"), "{text}");
+    let bound = "type Expr = Lit Int | Neg Expr\nstruct Holder { e: Expr }\nexport fn d(e: Expr) -> Int {\n    return when e {\n        is Lit { 0 }\n        is Neg child { 1 + d(child) }\n    }\n}\nexport fn f() -> Int {\n    let b = Holder { e: Neg(Lit(1)) }\n    return when e = b.e {\n        is Neg child { d(child) }\n        is Lit { 0 }\n    }\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", bound)]);
     assert!(salvo_testkit::front::build_ir("kt", &program).is_ok());
 }
@@ -156,16 +157,17 @@ fn expansion_reaches_nested_instances_and_hashing_is_the_views() {
     assert!(rebuilt.same_instance(&f));
 }
 
-/// [ir-union-instance] A one-arm subset is its payload: when that payload is a named
-/// union, the type is the payload's instance, not one wrapped in the outer union's.
+/// [ir-union-instance] [union-arm-reading] A one-arm subset is its ceiling's instance, also when
+/// the arm's payload is a named union: the payload's instance sits inside it as an arm.
 #[test]
-fn a_one_arm_subset_over_a_named_union_is_the_payloads_instance() {
+fn a_one_arm_subset_over_a_named_union_is_its_ceilings_instance() {
     let src = "type AB = Int | Long\ntype Outer = Wrap AB | Str\nexport fn f(w: Outer.Wrap) -> Int { return 1 }\n";
     let f = param_ty(src, "f");
     let (key, _) = f.instance().expect("instance");
-    assert!(key.starts_with("AB"), "{f:?}");
+    assert!(key.starts_with("Outer"), "{f:?}");
     let salvo_core::types::Ty::Inst { view, .. } = f.strip_quals() else { panic!("{f:?}") };
-    assert!(view.instance().is_none(), "{f:?}");
+    let arms = view.union_arms().expect("a union");
+    assert!(arms[0].instance().is_some_and(|(k, _)| k.starts_with("AB")), "{f:?}");
 }
 
 /// [ir-union-instance] What a backend is handed after `expand_instances` holds no instance,
@@ -200,90 +202,60 @@ fn keyed(k: Key) -> Int { return 0 }
 fn maybe(n: Int?) -> Int { return 0 }
 fn inc(n: Int) -> Int { return n + 1 }
 fn sum(...xs: Array<Int>) -> Int => xs { return size(xs) }
-fn show(n: Number) -> Str {
-    if n is Int {
-        return "${n :: -Int}"
-    }
-    return "long"
+fn show(n: Number.Int) -> Str {
+    return "${n :: -Int}"
 }
-fn text(n: Number) -> Str {
-    if n is Int {
-        return "${n}"
-    }
-    return "long"
+fn text(n: Number.Int) -> Str {
+    return "${n}"
 }
-fn truth(v: Verdict) -> Int {
-    if v is Good {
-        if v && !v {
-            return 1
-        }
-        if v {
-            return 2
-        }
+fn truth(v: Verdict.Good) -> Int {
+    if v && !v {
+        return 1
+    }
+    if v {
+        return 2
     }
     return 0
 }
-fn own_text(n: Number, ?to_str: (Int) -> Str) -> Str {
-    if n is Int {
-        return "${n}"
-    }
-    return ""
+fn own_text(n: Number.Int, ?to_str: (Int) -> Str) -> Str {
+    return "${n}"
 }
-fn tested(w: Wide) -> Int {
-    if w is Wrapped {
-        if w is Int {
-            return 1
-        }
+fn tested(w: Wide.Wrapped) -> Int {
+    if w is Int {
+        return 1
     }
     return 0
 }
-fn wide(w: Wide) -> Int {
-    if w is Wrapped {
-        return when w {
-            is Int { 1 }
-            is Str { 2 }
-        }
+fn wide(w: Wide.Wrapped) -> Int {
+    return when w {
+        is Int { 1 }
+        is Str { 2 }
     }
-    return 0
 }
 fn stepped(x: Number.Int) -> Int {
     let m: Number.Int = x
     m++
     return m :: -Int
 }
-export fn main() -> Int {
-    let n: Number = 5
+export fn readers(n: Number.Int, s: Shape.Dot, l: Shape.Line, ms: Shape.Many, c: Shape.Cells, fs: Shape.Fns) -> Int => !s, !c {
     let total = 0
-    if n is Int {
-        total += takes(n)
-        total += n + 1
-        total += keyed(n) + maybe(n)
-        let m: Int = n
-        total += m + sum(1, n)
+    total += takes(n)
+    total += n + 1
+    total += keyed(n) + maybe(n)
+    let m: Int = n
+    total += m + sum(1, n)
+    total += s.x
+    let q = P { ...s }
+    total += q.x
+    total += l.0
+    let (a, b) = l
+    total += a + b
+    for i in ms {
+        total += i
     }
-    let s: Shape = Dot(P { x: 1 })
-    if s is Dot {
-        total += s.x
-        let q = P { ...s }
-        total += q.x
-    }
-    if s is Line {
-        total += s.0
-        let (a, b) = s
-        total += a + b
-    }
-    if s is Many {
-        for i in s {
-            total += i
-        }
-    }
-    if s is Cells {
-        total += s[0]
-        total += size(List(0, ...s))
-    }
-    if s is Fns {
-        total += s(3)
-    }
+    total += c[0]
+    total += size(List(0, ...c))
+    total += fs(3)
     return total + wants(3) + stepped(4)
 }
 "#;
@@ -298,35 +270,35 @@ fn lines_with<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
 #[test]
 fn an_unwrap_shows_in_the_dump_at_an_argument() {
     let text = dump(ARM_READINGS);
-    assert!(lines_with(&text, "call takes@main(unwrap_arm(read n~").len() == 1, "{text}");
+    assert!(lines_with(&text, "call takes@main(unwrap_arm(read n))").len() == 1, "{text}");
 }
 
 /// [union-arm-reading] An operator's operand of one arm is read as its payload.
 #[test]
 fn an_unwrap_shows_in_the_dump_at_an_operator_operand() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("(unwrap_arm(read n~") && text.contains(") + 1)"), "{text}");
+    assert!(text.contains("(unwrap_arm(read n) + 1)"), "{text}");
 }
 
 /// [union-arm-reading] A `for` over a value of one arm iterates its payload.
 #[test]
 fn an_unwrap_shows_in_the_dump_at_a_for_subject() {
     let text = dump(ARM_READINGS);
-    assert_eq!(lines_with(&text, "in unwrap_arm(read s~").len(), 1, "{text}");
+    assert_eq!(lines_with(&text, "in unwrap_arm(read ms)").len(), 1, "{text}");
 }
 
 /// [union-arm-reading] `x :: -Int` reads the arm's payload; its text is the payload's.
 #[test]
 fn an_unwrap_shows_in_the_dump_at_a_written_unwrap() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("call to_str(Int)@std.core.basic(unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("call to_str(Int)@std.core.basic(unwrap_arm(read n)"), "{text}");
 }
 
 /// [union-arm-reading] A condition, `&&` and `!` read a truth value of one arm as its payload.
 #[test]
 fn an_unwrap_shows_in_the_dump_at_a_condition() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("(unwrap_arm(read v~1) && !(unwrap_arm(read v~1)))"), "{text}");
+    assert!(text.contains("(unwrap_arm(read v) && !(unwrap_arm(read v)))"), "{text}");
 }
 
 /// [union-arm-reading] A value of one arm entering an optional of its payload, or another union
@@ -334,8 +306,8 @@ fn an_unwrap_shows_in_the_dump_at_a_condition() {
 #[test]
 fn an_unwrap_shows_in_the_dump_into_an_optional_and_another_union() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("call maybe@main(present(unwrap_arm(read n~"), "{text}");
-    assert!(text.contains("=Key§main.Int(unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("call maybe@main(present(unwrap_arm(read n)"), "{text}");
+    assert!(text.contains("=Key§main.Int(unwrap_arm(read n)"), "{text}");
 }
 
 /// [union-arm-reading] A destructuring, a spread (into a struct and into a variadic tail) and a
@@ -343,10 +315,10 @@ fn an_unwrap_shows_in_the_dump_into_an_optional_and_another_union() {
 #[test]
 fn an_unwrap_shows_in_the_dump_at_a_destructuring_a_spread_and_a_when() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("let __destructured~") && text.contains("= unwrap_arm(read s~"), "{text}");
+    assert!(text.contains("let __destructured~4: (Int, Int) = unwrap_arm(read l)"), "{text}");
     assert!(lines_with(&text, "let __spread~").iter().any(|l| l.contains("= unwrap_arm(")), "{text}");
     assert!(text.contains("@std.core.list<Int>(0, unwrap_arm("), "{text}");
-    assert!(text.contains("switch#") && text.contains(" unwrap_arm(read w~1) {"), "{text}");
+    assert!(text.contains("let __payload~1: Int | Str = unwrap_arm(read w)") && text.contains("switch#1 read __payload~1 {"), "{text}");
 }
 
 /// [union-arm-reading] A part read by the fn's own implicit `to_str` of the payload's type is read
@@ -354,16 +326,16 @@ fn an_unwrap_shows_in_the_dump_at_a_destructuring_a_spread_and_a_when() {
 #[test]
 fn an_unwrap_shows_in_the_dump_at_an_own_implicit_and_a_payload_test() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("call local to_str(unwrap_arm(read n~"), "{text}");
-    assert!(text.contains("(unwrap_arm(read w~") && text.contains(" is arm 0)"), "{text}");
+    assert!(text.contains("call local to_str(unwrap_arm(read n)"), "{text}");
+    assert!(text.contains("let __subject~1: Int | Str = unwrap_arm(read w)") && text.contains("(read __subject~1 is arm 0)"), "{text}");
 }
 
 /// [union-arm-reading] A `let` of the payload's type and a variadic tail's element read the payload.
 #[test]
 fn an_unwrap_shows_in_the_dump_at_a_let_and_a_variadic_element() {
     let text = dump(ARM_READINGS);
-    assert!(text.contains("let m: Int = unwrap_arm(read n~"), "{text}");
-    assert!(text.contains("call sum@main(array[Array<Int>](1, unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("let m: Int = unwrap_arm(read n)"), "{text}");
+    assert!(text.contains("call sum@main(array[Array<Int>](1, unwrap_arm(read n)"), "{text}");
 }
 
 /// [union-arm-reading] A fn value answering one arm, given where a fn type answers the payload,
@@ -486,32 +458,32 @@ export fn main() -> Int {
 }
 "#;
 
-/// [union-arm-reading] Each read of a narrowed name unwraps its arm exactly once, and a binding
-/// (`is Int m`, `is Neg child`) is the payload: its reads unwrap nothing.
+/// [union-arm-reading] A narrowed name's binding holds the arm's payload, as a binding (`is Int
+/// m`, `is Neg child`) does: their reads unwrap nothing, and nothing is unwrapped twice.
 #[test]
 fn a_narrowed_name_reads_through_one_unwrap_and_a_binding_through_none() {
     let text = dump(NARROWED_READS);
     assert!(!text.contains("unwrap_arm(unwrap_arm("), "{text}");
-    assert!(text.contains("call takes@main(unwrap_arm(read n~1))"), "{text}");
-    assert!(text.contains("assign total = (read total + unwrap_arm(read n~1))"), "{text}");
-    assert!(text.contains("call ev@main(unwrap_arm(read e~1))"), "{text}");
+    assert!(text.contains("call takes@main(read n~1)"), "{text}");
+    assert!(text.contains("assign total = (read total + read n~1)"), "{text}");
+    assert!(text.contains("call ev@main(read e~1)"), "{text}");
     assert!(text.contains("call ev2@main(read child)"), "{text}");
     assert!(text.contains("assign total = (read total + (read m + 1))"), "{text}");
     assert!(text.contains("return !read l") || text.contains("return read l"), "{text}");
-    for line in text.lines().filter(|l| l.contains("read child") || l.contains("read m ") || l.contains("read l")) {
+    for line in text.lines().filter(|l| l.contains("read n~1") || l.contains("read e~1") || l.contains("read child") || l.contains("read m ") || l.contains("read l")) {
         assert!(!line.contains("unwrap_arm"), "{line}");
     }
 }
 
-/// [union-arm-reading] A step of a narrowed name or of an arm-typed local reads the arm's payload
-/// and writes the stepped payload back into the arm, whether the place is a narrowing of
-/// storage or the storage itself.
+/// [union-arm-reading] A step of a narrowed name writes the stepped payload to the binding and,
+/// wrapped into the arm, to the storage; a step of a local held as one arm reads its payload and
+/// writes the stepped payload back into the arm.
 #[test]
 fn a_step_unwraps_what_it_reads_and_wraps_what_it_writes_back() {
     let text = dump(NARROWED_READS);
-    assert!(text.contains("let __old~2: Int = unwrap_arm(read n~1)"), "{text}");
-    assert!(text.contains("assign n~1 = wrap_arm((read __old~2 + 1))"), "{text}");
-    assert!(text.contains("assign n = make_union[Int | Long]#0=Number§main.Int((read __old~2 + 1))"), "{text}");
+    assert!(text.contains("let __old~2: Int = read n~1"), "{text}");
+    assert!(text.contains("assign n~1 = (read __old~2 + 1)"), "{text}");
+    assert!(text.contains("assign n = wrap_arm((read __old~2 + 1))"), "{text}");
     let stepped = text.split("fn stepped@main").nth(1).and_then(|t| t.split("\nfn ").next()).expect("stepped");
     assert!(stepped.contains("assign m = wrap_arm((unwrap_arm(read m) + 1))"), "{stepped}");
 }
@@ -531,8 +503,7 @@ fn a_step_used_as_a_value_is_an_arm_unwrapped_once_by_its_consumer() {
 }
 
 /// [union-arm-reading] An unwrap node is typed as the payload it reads, a wrap node as the arm it
-/// makes, and a step's temporary as the payload. While a one-arm subset is its payload at run time
-/// the two sides print alike; the node types are what the representation flip moves.
+/// makes (its union at run time), and a step's temporary as the payload.
 #[test]
 fn arm_nodes_carry_the_type_of_their_side() {
     use salvo_core::ir::{walk, ExprKind};
@@ -541,9 +512,9 @@ fn arm_nodes_carry_the_type_of_their_side() {
     let (mut unwraps, mut wraps) = (0, 0);
     walk::exprs_mut(&mut ir, &mut |e| match &e.kind {
         ExprKind::UnwrapArm { .. } if e.ty.strip_quals().to_string() == "Int" => unwraps += 1,
-        ExprKind::WrapArm { value } => {
+        ExprKind::WrapArm { value, .. } => {
             wraps += 1;
-            assert_eq!(e.ty.strip_quals().to_string(), "Int");
+            assert_eq!(e.ty.strip_quals().to_string(), "Int | Long");
             assert_eq!(value.ty.strip_quals().to_string(), "Int");
         }
         _ => {}

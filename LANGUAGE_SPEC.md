@@ -742,9 +742,17 @@ Conventions:
   shape, the fits and the unification see its payload. **By value and through
   `Mut`**: it is a field read, an operator operand, an argument, a `for` subject,
   and it is written where it is narrowed (`x += 1`, `x++`, `x = v` on a place
-  narrowed to `Number.Int`), since at run time a one-arm subset **is its arm's
-  payload** (`Ty::runtime_view`, `erase`; until a written subset is its union at
-  run time, the plan's N14f-2). Where the value could be taken both as its union
+  narrowed to `Number.Int`). At run time a one-arm subset **is its ceiling's
+  union** holding that arm (`Ty::runtime_view`, `erase`, `Ty::tagged_arm`; the
+  plan's N14f-2): every reading of its payload is an unwrap, every payload
+  entering it a wrap [union-arm-reading]. `Option`'s `Some`, a payload-less arm,
+  a row arm, a union whose other arms are all empty rows and a union with a literal arm (whose literals collapse into one
+  runtime arm) stay their payload
+  (`Ty::tagged_arm` is `None` for them; **transitional** (user, 42nd batch (49)): the exclusions
+  keep today's representation for the cases the flip does not yet carry, and ROADMAP 0do lists each
+  with what lifting it needs). A one-arm subset in a message or host signature is refused
+  [union-wire], and an optional of one arm is its union's optional (`Ty::held_in_its_ceiling`;
+  user, 42nd batch (47)). Where the value could be taken both as its union
   and as its payload, the implicit unwrap is no reading of its own: the call is
   [union-narrow-ambiguous]'s. The narrowing of a place to one arm is
   the IR's `Narrow` to the arm, the write goes to the storage behind it, and a
@@ -1124,8 +1132,8 @@ Conventions:
   union, `Checker::qualified_arm`; a lone tag qualified with its generic union,
   with R6's holes in a `let`, or with the union's arguments written before the tag, [union-subset-arguments]) **or reached by narrowing**. It prints with its
   ceiling (`Number.Int`), is no union (`is_union_like` is false: one arm leaves
-  nothing to test), reads as its payload [union-unwrap] and is that payload at
-  run time. An arm written inside a written set (`Round.(Circle | Square)`) is the
+  nothing to test), reads as its payload [union-unwrap] and is its ceiling's
+  union at run time. An arm written inside a written set (`Round.(Circle | Square)`) is the
   set's arm, no subset of its own (`Checker::set_arm`). `Number.Int` and `Int`
   fit each other; `Number.Int` fits `Number` and any subset holding the arm (a
   lift), and a payload that is another arm's (`Double` for a `Number.Int`) is no
@@ -1255,14 +1263,34 @@ Conventions:
     (`apply_convert`), into the IR the backends read; an unwrap sits on the value it reads, under
     the conversions recorded with it (`drop_mut(unwrap_arm(…))`), and a spread's unwrap is built
     once, under the spread. The stored read of a `when` or `is` subject carries its unwrap too
-    (`expr_subject`). While a one-arm value is its payload at run time the nodes convert nothing:
-    each keeps the type of the value under it, and every decision about a read (a consuming read,
-    a borrow, a leak, a place, a lent or kept argument) looks through them (`Expr::through_arm`), or
-    peels them with the wrappers it already peels. A walker of the core's that visits every node
-    does not look through, since it reaches the read under a node itself. Each emitter fn that
-    takes an expression starts from the expression under its arm nodes (`let e =
-    e.through_arm();`), so an emitter decides exactly as it did before the nodes existed. A read of a place (`o.x`), a call of a fn-valued local and a step lower their subject as
-    a place, so no node is built there; the record is still checked.
+    (`expr_subject`; a `when` or `is` over an unwrapped subject binds it to a temporary first). An
+    unwrap node is typed as the payload it reads, a wrap node as the arm it makes, whose type is
+    the union at run time. Every decision about a read (a consuming read, a borrow, a leak, a
+    place, a lent or kept argument) looks through them (`Expr::through_arm`) or peels them with
+    the wrappers it already peels; a site that rewrites the read it finds keeps the node over it
+    (a `for` driving a held pass in place calls its step through the unwrap). An unwrap of a value
+    just wrapped into the same arm is that value. Each backend spells the nodes (its backend
+    spec says how).
+  * **A place read through a held arm** (`m.x`, `l.0`, `c[0]` with `m` a value of one arm held as
+    its union) reads the payload's place through a narrowing, `Stmt::Narrow` justified by
+    `Justification::Held { arm }` (`held_payload_place`): the value's type proves the arm, so no
+    test guards it. A statement that reads and writes one such place (`s.n = s.n + 1`) narrows it
+    once. A call of a fn-valued local held as one arm is a computed callee, called through its
+    unwrap.
+  * **A narrowing binding of one arm holds its payload** (`narrowed_local`, keyed on the payload
+    type): a read of the name where its arm is wanted wraps it back, and a read that does not move
+    it reads the storage the binding narrows instead (`Builder::reread_wrapped_arms`), which is the
+    same value with no new union built. A step of a narrowed name writes the stepped payload to the
+    binding and, wrapped, to the storage.
+  * **A re-typing**: `x :: -Tag` on a value of one arm reads its payload; `x :: U.*`, `x :: U` and
+    any slot of the arm's own union keep the arm (a recursive arm, `e :: Expr.*` on an `e` at
+    `Neg Expr`, is the `Neg` value, never the child). Into another instance of the arm's union, or
+    a union with an arm of its tag, the payload keeps its tag, which picks the arm it enters
+    (`Err Str` of a `Result<Inner, Str>` into a `Result<Str, Str>`).
+  * **Ownership**: a value of one arm held as its union owes that arm alone (`fate.held_params`,
+    `fate.held_arms`, `held_only`), and a discharger's consumed parameter of one arm discharges that
+    arm's type (`held_arm_ty`). A value of one arm whose payload moves for free is copied where it
+    is read (`arm_copied`).
   * **The builder checks the record** (`require_unwrap`, `require_arm_slot`,
     `require_interp_unwrap`): a one-arm value reaching a field read, a tuple element read, an
     index, a `for`, a spread (into a struct or a variadic tail), a destructuring, a condition, an operand of a primitive operator
@@ -1287,14 +1315,17 @@ Conventions:
     it, and no conversion is recorded at its reads.
   Tests: `ir_union_tests.rs` (`an_unwrap_shows_in_the_dump_at_*`, `an_unwrap_shows_in_the_dump_into_an_optional_and_another_union`,
   `a_wrap_shows_in_the_dump`, `the_backends_ir_carries_the_arm_readings`,
-  `a_fn_value_answering_one_arm_is_adapted`, `a_reader_without_its_unwrap_is_a_builder_error`);
-  `run/named_unions/one_arm_reads.sv#a_fn_value_answering_one_arm_is_adapted_to_its_payload`, `run/named_unions/arm_nodes.sv`.
+  `a_fn_value_answering_one_arm_is_adapted`, `a_reader_without_its_unwrap_is_a_builder_error`,
+  `a_narrowed_recursive_field_is_the_arm_and_its_child_an_unwrap`,
+  `a_one_arm_subset_over_a_named_union_is_its_ceilings_instance`);
+  `run/named_unions/one_arm_reads.sv#a_fn_value_answering_one_arm_is_adapted_to_its_payload`, `run/named_unions/arm_nodes.sv`,
+  `run/named_unions/one_arm_value.sv`, `run/named_unions/narrow_alias.sv`.
 * [union-claim] **`Mut` never applies to a union; a union whose payloads are written
   through declares `Mut` on those arms** (the plan's N5c3; NAMED_UNIONS.md 2, seventeenth
   batch). A named union is a type of its own and a fixed one: `Mut Shape`, `Mut
   (Shape.Circle | Square)` and `Mut MAB` are `union-claim:mut-on-union` (`Checker::mut_on_union`),
   asking for the arms to be declared (`type Shapes = Mut Circle | Mut Square`). A
-  one-arm subset is its payload and takes `Mut` as any type does; a type variable
+  one-arm subset takes `Mut` through its payload; a type variable
   instantiated at a union is the generic's to bind, and an instantiation that would write
   through one finds no overload. **A subset's arms are the declared arms, claims
   included**: a written `Mut A | Mut B` is the union declaring `Mut A | Mut B`
@@ -1439,8 +1470,7 @@ Conventions:
   plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
   `Number`) passed, assigned or returned where a wider subset or the whole ceiling of
   **the same union and arguments** is expected is the same value at run time (a one-arm
-  subset is its payload at run time [union-unwrap], so it is wrapped as a lift is and keeps
-  that path) (a set is
+  subset included: it is its ceiling's union [union-unwrap]) (a set is
   positioned in its ceiling, [union-ceiling]), so it needs nothing written and no
   conversion is made (`widens_within_ceiling`, read by `union_widening`). A `::` there
   converts nothing: `union-lift:needless` [union-lift-needless] (except on a place, which it copies). A value of an `Option`'s payload is lifted into

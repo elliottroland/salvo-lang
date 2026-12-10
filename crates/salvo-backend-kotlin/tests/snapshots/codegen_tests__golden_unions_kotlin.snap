@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-backend-kotlin/tests/codegen_tests.rs
+assertion_line: 299
 expression: combined
 ---
 // ===== std/core/basic.kt =====
@@ -1441,10 +1442,10 @@ fun main() {
         val precise__7_: Boolean = ((precise as Precise.NoBool).value as Boolean)
         salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${precise__7_}")
     }
-    val value: Int = when {
+    val value: salvo.std.core.result.Result<Int, String> = when {
         (good is salvo.std.core.result.Result.Ok<*, *>) -> {
             val good__8_: Int = ((good as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            good__8_
+            good
         }
         (good is salvo.std.core.result.Result.Err<*, *>) -> {
             val good__9_: String = ((good as salvo.std.core.result.Result.Err<*, *>).value as String)
@@ -1454,7 +1455,7 @@ fun main() {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:39:17"))
         }
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(value + 1)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(((value as salvo.std.core.result.Result.Ok<*, *>).value as Int) + 1)}")
 }
 
 

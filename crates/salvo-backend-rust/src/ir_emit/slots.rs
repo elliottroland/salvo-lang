@@ -736,7 +736,6 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     /// a handle one list index into a container reached by fields: the
     /// container's handle and the index's code (a `usize`).
     pub fn index_handle(&self, arg: &salvo_core::ir::Expr) -> Option<(super::paths::Handle, String)> {
-        let arg = arg.through_arm();
         let Some(super::paths::HandleBinding::Total(mut h)) = super::body::bare(arg).and_then(|r| self.handle_of(&r.0)) else { return None };
         let Some(super::paths::SStep::Dyn(super::paths::PStep::Index, code)) = h.steps.pop() else { return None };
         if h.steps.iter().any(|st| !matches!(st, super::paths::SStep::Field(_) | super::paths::SStep::Tuple(_))) {
@@ -843,7 +842,6 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     /// [rs-slot-root] Whether `value` is a call answering a position of a
     /// top-level slot (a writable result over places).
     pub fn top_position_call(&self, value: &salvo_core::ir::Expr) -> bool {
-        let value = value.through_arm();
         let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), type_args, root_bindings, .. } = &value.kind else { return false };
         let Some(f) = self.s.fn_decl(id) else { return false };
         if self.s.ast_fn(id).is_some_and(|af| af.intrinsic) || type_args.len() != f.type_params.len() {

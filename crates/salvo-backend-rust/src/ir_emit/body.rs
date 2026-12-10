@@ -497,7 +497,6 @@ impl FnState {
 /// Whether every arm of a branch ends in a read of a place that outlives
 /// the arm (not a local the arm owns), or does not end at all.
 fn tails_lendable(e: &Expr) -> bool {
-    let e = e.through_arm();
     let blocks: Vec<&Block> = match &e.kind {
         ExprKind::Branch { arms, otherwise, .. } => arms.iter().map(|(_, b)| b).chain(otherwise.iter()).collect(),
         ExprKind::Switch { arms, .. } => arms.iter().map(|a| &a.body).collect(),
@@ -506,7 +505,7 @@ fn tails_lendable(e: &Expr) -> bool {
     blocks.into_iter().all(|b| match b.value.as_deref() {
         None => true,
         Some(v) if diverges(v) => true,
-        Some(v) => match &v.through_arm().kind {
+        Some(v) => match &v.kind {
             ExprKind::Read { place, .. } => !b.stmts.iter().any(|s| matches!(s, Stmt::Let { local, ty, .. } if *local == place.root && !is_proj(ty))),
             ExprKind::Branch { .. } | ExprKind::Switch { .. } => tails_lendable(v),
             _ => false,
@@ -516,8 +515,7 @@ fn tails_lendable(e: &Expr) -> bool {
 
 /// A read's place as the program wrote it (`h.items`), for a diagnostic.
 fn read_place_text(e: &Expr) -> Option<String> {
-    let e = e.through_arm();
-    let ExprKind::Read { place, .. } = &e.through_arm().kind else { return None };
+    let ExprKind::Read { place, .. } = &e.kind else { return None };
     let mut out = place.root.0.split('~').next().unwrap_or("").to_string();
     for s in &place.steps {
         match s {
@@ -541,12 +539,11 @@ pub(crate) fn rs_local(l: &str) -> String {
 /// (`Read(nav.field)`, possibly wrapped in `Present`), the field name; `None`
 /// for a call link or any other shape.
 fn safe_nav_field<'a>(value: &'a Expr, nav: &Local) -> Option<&'a str> {
-    let value = value.through_arm();
     let read = match &value.kind {
         ExprKind::Present { value } => value,
         _ => value,
     };
-    match &read.through_arm().kind {
+    match &read.kind {
         ExprKind::Read { place, .. } if place.root == *nav && place.steps.len() == 1 => match &place.steps[0] {
             Step::Field(f) => Some(f.as_str()),
             _ => None,
@@ -633,7 +630,6 @@ fn grant_mut(t: &Ty, at: &[usize]) -> Ty {
 /// one a place holds: a call, a construction, a literal, a move out of a
 /// place, or a branch each of whose tails is one.
 fn fresh_value(e: &Expr) -> bool {
-    let e = e.through_arm();
     let tail = |b: &Block| b.value.as_ref().is_none_or(|v| fresh_value(v));
     match &peel_wrappers(e).kind {
         ExprKind::Read { consume, .. } => *consume,
@@ -646,7 +642,6 @@ fn fresh_value(e: &Expr) -> bool {
 /// [rs-mut-field] The places `e` reads as its value: a read's, or each
 /// tail's of a branch.
 fn read_places(e: &Expr) -> Vec<&Place> {
-    let e = e.through_arm();
     fn tail(b: &Block) -> Vec<&Place> {
         b.value.as_ref().map(|v| read_places(v)).unwrap_or_default()
     }
@@ -660,7 +655,6 @@ fn read_places(e: &Expr) -> Vec<&Place> {
 
 /// [rs-path] The places `e` reads as its value, through a `held(…)` of one.
 fn held_read_places(e: &Expr) -> Vec<&Place> {
-    let e = e.through_arm();
     match &peel_wrappers(e).kind {
         ExprKind::Held { value, .. } => held_read_places(value),
         _ => read_places(e),
@@ -670,7 +664,6 @@ fn held_read_places(e: &Expr) -> Vec<&Place> {
 /// [rs-mut-field] The locals the places `e` reads as its value are rooted
 /// in.
 fn read_roots(e: &Expr) -> Vec<String> {
-    let e = e.through_arm();
     read_places(e).into_iter().map(|p| p.root.0.clone()).collect()
 }
 
@@ -687,9 +680,8 @@ fn steps_overlap(a: &[Step], b: &[Step]) -> bool {
 
 /// An expression under the representation changes the checker recorded on it.
 pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
-    let e = e.through_arm();
     match &e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
         _ => e,
     }
 }
@@ -698,7 +690,7 @@ pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
 fn peel_wrappers_mut(e: &mut Expr) -> &mut Expr {
     match e.kind {
         ExprKind::MakeUnion { .. } | ExprKind::Rewrap { .. } | ExprKind::DropMut { .. } | ExprKind::IntoMut { .. } | ExprKind::UnwrapArm { .. } | ExprKind::WrapArm { .. } | ExprKind::Present { .. } | ExprKind::BorrowAs { .. } | ExprKind::Widen { .. } => match &mut e.kind {
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers_mut(value),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers_mut(value),
             _ => unreachable!(),
         },
         _ => e,
@@ -725,7 +717,7 @@ fn writes_param(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId
 fn hands_to_writer(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
     let writes = std::cell::Cell::new(false);
     walk_block(body, &mut |_| {}, &mut |e| {
-        if written_args(e, decls, tys).iter().any(|a| matches!(&a.through_arm().kind, ExprKind::Read { place, .. } if place.root.0 == name && place.steps.is_empty())) {
+        if written_args(e, decls, tys).iter().any(|a| matches!(&a.kind, ExprKind::Read { place, .. } if place.root.0 == name && place.steps.is_empty())) {
             writes.set(true);
         }
     });
@@ -735,7 +727,6 @@ fn hands_to_writer(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::Dec
 /// The arguments of the call `e` (if it is one) at parameters that write:
 /// a fn's lent mutably, a fn value's `Mut` one.
 fn written_args<'e>(e: &'e Expr, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> Vec<&'e Expr> {
-    let e = e.through_arm();
     let ExprKind::Call { target, args, .. } = &e.kind else { return Vec::new() };
     let written = |i: usize| match target {
         FnRef::Decl(id) => matches!(decls.get(id), Some(salvo_core::ir::Decl::Fn(f)) if f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut)),
@@ -755,7 +746,6 @@ fn stmt_writes(s: &Stmt, root: &str, steps: &[Step], decls: &HashMap<salvo_core:
 
 /// [rs-mut-field] `stmt_writes`, of an expression.
 fn expr_writes(e: &Expr, root: &str, steps: &[Step], decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
-    let e = e.through_arm();
     let hit = std::cell::Cell::new(false);
     walk_expr(e, &mut |s| note_assign(s, root, steps, &hit), &mut |e| note_handed(e, root, steps, decls, tys, &hit));
     hit.get()
@@ -768,7 +758,6 @@ fn note_assign(s: &Stmt, root: &str, steps: &[Step], hit: &std::cell::Cell<bool>
 }
 
 fn note_handed(e: &Expr, root: &str, steps: &[Step], decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>, hit: &std::cell::Cell<bool>) {
-    let e = e.through_arm();
     if written_args(e, decls, tys).iter().any(|a| matches!(&peel_wrappers(a).kind, ExprKind::Read { place, .. } if place.root.0 == root && steps_overlap(&place.steps, steps))) {
         hit.set(true);
     }
@@ -847,7 +836,6 @@ fn walk_place<'b>(p: &'b Place, fs: &mut impl FnMut(&'b Stmt), fe: &mut impl FnM
 }
 
 pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut impl FnMut(&'b Expr)) {
-    let e = e.through_arm();
     fe(e);
     let mut sub = |x: &'b Expr| walk_expr(x, fs, fe);
     match &e.kind {
@@ -870,7 +858,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             args.iter().for_each(&mut sub);
         }
         ExprKind::Construct { fields } => fields.iter().for_each(|(_, v)| sub(v)),
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
         ExprKind::Throw { message } => sub(message),
@@ -928,7 +916,6 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
 /// (the program's own fns and effect traits keep `()`), so in value position
 /// the call needs an `unreachable!()` after it to have a value's type.
 pub(crate) fn never_call(e: &Expr) -> bool {
-    let e = e.through_arm();
     matches!(e.ty, Ty::Never) && matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::HandlerCall { .. })
 }
 
@@ -936,7 +923,6 @@ pub(crate) fn never_call(e: &Expr) -> bool {
 /// applied to the value of every arm that has one and does not diverge,
 /// typed `ty`; `None` when an arm has no value to wrap.
 fn copy_into_tails(e: &Expr, wrap: &dyn Fn(Expr) -> Expr, ty: &Ty) -> Option<Expr> {
-    let e = e.through_arm();
     let block = |b: &Block| -> Option<Block> {
         let v = b.value.as_deref()?;
         let value = if diverges(v) || matches!(v.ty, Ty::Never) {
@@ -978,7 +964,6 @@ pub(crate) fn block_diverges(b: &Block) -> bool {
 }
 
 pub(crate) fn diverges(e: &Expr) -> bool {
-    let e = e.through_arm();
     match &e.kind {
         ExprKind::Throw { .. } | ExprKind::Unreachable { .. } => true,
         // [rs-never-call] A call answering `Never`, which `value` spells as a
@@ -997,8 +982,7 @@ pub(crate) fn diverges(e: &Expr) -> bool {
 }
 
 fn read_root(e: &Expr) -> Option<String> {
-    let e = e.through_arm();
-    match &e.through_arm().kind {
+    match &e.kind {
         ExprKind::Read { place, .. } => Some(place.root.0.clone()),
         ExprKind::DropMut { value } => read_root(value),
         _ => None,
@@ -1009,7 +993,6 @@ fn read_root(e: &Expr) -> Option<String> {
 /// lambda, a fn value, or a place whose index steps are locals or literals
 /// (an index computed by a call is evaluated with the other arguments).
 fn effect_free(e: &Expr) -> bool {
-    let e = e.through_arm();
     match &peel_wrappers(e).kind {
         ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone | ExprKind::Lambda { .. } | ExprKind::FnValue(_) => true,
         ExprKind::Read { place, .. } => place.steps.iter().all(|s| match s {
@@ -1021,8 +1004,7 @@ fn effect_free(e: &Expr) -> bool {
 }
 
 pub(crate) fn bare(e: &Expr) -> Option<&Local> {
-    let e = e.through_arm();
-    match &e.through_arm().kind {
+    match &e.kind {
         ExprKind::Read { place, .. } if place.steps.is_empty() => Some(&place.root),
         ExprKind::DropMut { value } => bare(value),
         _ => None,
@@ -1072,7 +1054,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// named value lent to the slot is borrowed where it is (the name is a
     /// root of the slot, so it outlives the slot) [rs-proj-named].
     fn held(&mut self, value: &Expr, ty: &Ty, indent: usize) -> String {
-        let value = value.through_arm();
         let str_slot = matches!(ty.strip_top_proj().strip_quals(), Ty::Named { name, .. } if name == "Str");
         if let (ExprKind::Str(s), true) = (&value.kind, str_slot) {
             return format!("{s:?}");
@@ -1100,7 +1081,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // A named string is lent as a `&str`, the element type of a list of
         // string projections whatever else is stored in it.
-        if str_slot && matches!(value.through_arm().kind, ExprKind::Read { .. }) && super::is_str(&value.ty) && !is_proj(&value.ty) {
+        if str_slot && matches!(value.kind, ExprKind::Read { .. }) && super::is_str(&value.ty) && !is_proj(&value.ty) {
             let b = self.borrow(value, indent);
             return format!("&({b})[..]");
         }
@@ -1113,7 +1094,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// owned arm the value. The pick's text, the projection arm and the
     /// root's text.
     fn partial_pick(&mut self, value: &Expr, ty: &Ty, indent: usize) -> Option<(String, usize, String)> {
-        let value = value.through_arm();
         let ExprKind::Branch { arms, otherwise: None, .. } = &value.kind else { return None };
         let [(cond, block)] = arms.as_slice() else { return None };
         if !matches!(cond.kind, ExprKind::Bool(true)) {
@@ -1166,7 +1146,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (`get(xs, 0) ?: unreachable!()`), as a borrow of the element: what a
     /// generic `T in _` field (a `&T`) at a scalar holds.
     fn pick_borrow(&mut self, e: &Expr, indent: usize) -> Option<String> {
-        let e = e.through_arm();
         let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind else { return None };
         let [(cond, block)] = arms.as_slice() else { return None };
         if !matches!(cond.kind, ExprKind::Bool(true)) {
@@ -1203,7 +1182,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// default a constant), or a string literal. Its `At` and its root (none
     /// for a constant).
     fn proj_position(&mut self, e: &Expr, indent: usize) -> Option<(String, Option<String>)> {
-        let e = e.through_arm();
         let mut e = e;
         while let ExprKind::Held { value, .. } = &e.kind {
             e = value;
@@ -1278,10 +1256,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// string), each re-resolved at a read; the call's borrows end with the
     /// statement. The code, the positions and the local's Rust type.
     fn partial_call(&mut self, value: &Expr, ty: &Ty, links: &[salvo_core::check::FlowLink], indent: usize) -> Option<(String, Partial, String)> {
-        let value = value.through_arm();
         use salvo_core::place::Step as PS;
         let call = peel_wrappers(value);
-        if !matches!(call.through_arm().kind, ExprKind::Call { .. }) {
+        if !matches!(call.kind, ExprKind::Call { .. }) {
             return None;
         }
         let read_only = |t: &Ty| is_proj(t) && !is_mut_borrow(t) && !t.has_none_arm() && t.value_arms().len() == 1;
@@ -1365,7 +1342,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// call answering a list of tuples of projections (converted first):
     /// each element is a tuple of positions in the list's roots.
     fn partial_for(&mut self, local: &Local, ty: &Ty, iterable: &Expr, body: &Block, indent: usize) -> Option<String> {
-        let iterable = iterable.through_arm();
         use salvo_core::place::Step as PS;
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
@@ -1401,7 +1377,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (`get(pairs, 1) ?: unreachable!()`): the element, a tuple of
     /// positions in the list's roots.
     fn partial_list_pick(&mut self, value: &Expr, indent: usize) -> Option<(String, Partial)> {
-        let value = value.through_arm();
         let ExprKind::Branch { arms, otherwise: None, .. } = &value.kind else { return None };
         let [(cond, block)] = arms.as_slice() else { return None };
         if !matches!(cond.kind, ExprKind::Bool(true)) {
@@ -1421,7 +1396,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !diverges(dflt) {
             return None;
         }
-        let ExprKind::Call { args, .. } = &call.through_arm().kind else { return None };
+        let ExprKind::Call { args, .. } = &call.kind else { return None };
         let list = bare(peel_wrappers(args.first()?))?.0.clone();
         let roots = self.f.partials.get(&list)?.list.clone()?;
         let m = self.index_locator(call, indent)?;
@@ -1442,7 +1417,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// positions. `None` leaves it to the ordinary rendering (and the fn is
     /// refused, [rs-proj-position]).
     fn partial_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> Option<String> {
-        let value = value.through_arm();
         let name = rs_local(&local.0);
         let pad = Self::pad(indent);
         let links = self.f.cur_let.and_then(|i| self.f.binds.get(&i)).cloned().unwrap_or_default();
@@ -1536,7 +1510,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-index-trap] An array subscript's position: `SalvoIx`, which
     /// checks the range and traps with the Salvo location of the index.
     pub(crate) fn index_code(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> String {
-        let e = e.through_arm();
         let i = self.value(e, indent);
         let at = self.location(e.span);
         self.s.needs_index = true;
@@ -1597,7 +1570,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-root-bundle] A read-only projection a closure captures at a
         // call whose bundle is of several roots is held as its position.
         for c in &calls {
-            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &c.through_arm().kind else { continue };
+            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &c.kind else { continue };
             let Some(f) = self.s.fn_decl(id) else { continue };
             if !self.bundled_fn(f) {
                 continue;
@@ -1633,7 +1606,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let lends_mut = super::param_lends_mut(p);
                 if lends_mut {
                     let mut x = a;
-                    while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &x.kind {
+                    while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &x.kind {
                         x = value;
                     }
                     if let Some(r) = bare(x) {
@@ -1701,7 +1674,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     again.push(place.root.0.clone());
                 }
             }, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                if let ExprKind::Read { place, .. } = &e.kind {
                     again_read.push(place.root.0.clone());
                 }
             });
@@ -2239,7 +2212,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// anywhere below its parameter, and the answer is the statements that
     /// write that path into the returned value `__r`.
     fn check_view_return(&mut self, e: &Expr, ret: &Ty, indent: usize) -> Option<String> {
-        let e = e.through_arm();
         if !self.s.view_in(ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
             return None;
         }
@@ -2300,7 +2272,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// An expression in statement position (its value dropped).
     fn expr_stmt(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         match &e.kind {
             ExprKind::Branch { .. } | ExprKind::Switch { .. } => self.value(e, indent),
             // A statement needs no value, so a `Never` call stands bare.
@@ -2310,7 +2281,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn let_stmt(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
-        let value = value.through_arm();
         // [rs-root-bundle] A struct made over a bundle of several roots is
         // stepped over that bundle only.
         let mut made = Vec::new();
@@ -2359,7 +2329,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.views.remove(&n);
         // [rs-view] A writable field read off a view (a destructured
         // `Split`'s half) is a handle into the view's root.
-        if let ExprKind::Read { place, .. } = &value.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &value.kind {
             if let [Step::Field(f)] = place.steps.as_slice() {
                 let text = self.place_text(&Place { root: place.root.clone(), steps: Vec::new() }, indent).0;
                 if self.f.views.get(&text).is_some_and(|v| v.fields.iter().any(|(x, _)| x == f)) {
@@ -2389,13 +2359,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn let_stmt_plain(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize, n: &str) -> String {
-        let value = value.through_arm();
         let pad = Self::pad(indent);
         let n = n.to_string();
         // [rs-fn-field] A fn value a call answers, or a field holds, is an
         // `Arc<dyn Fn>`.
         let arc_fn = matches!(self.s.unalias(ty).strip_quals(), Ty::Fn { .. })
-            && match &value.through_arm().kind {
+            && match &value.kind {
                 ExprKind::Call { target: FnRef::Decl(id), .. } => !self.s.ast_fn(id).is_some_and(|f| f.intrinsic),
                 ExprKind::Read { place, .. } => !place.steps.is_empty() || self.f.arc_fns.contains(&place.root.0),
                 _ => false,
@@ -2503,7 +2472,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [place] [rs-elem-mut] A name bound to an element (`let h = a[i]`,
         // `let g = a[i].inner`) is that place: written through, it is its
         // position, each index evaluated (and checked) once, here.
-        if let ExprKind::Read { place, consume, .. } = &value.through_arm().kind {
+        if let ExprKind::Read { place, consume, .. } = &value.kind {
             let l = &local.0;
             let writes = self.f.written_through.contains(l) || self.f.lent_mut.contains(l);
             let through_handle = matches!(self.handle_of(&place.root.0), Some(super::paths::HandleBinding::Total(_))) && !place.steps.is_empty();
@@ -2559,7 +2528,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // it holds), the place itself, rendered at each use [rs-loc], so a
         // read of the root between two writes borrows nothing.
         if let ExprKind::Held { value: inner, lent: true, composite: false } = &value.kind {
-            if let ExprKind::Read { place, .. } = &inner.through_arm().kind {
+            if let ExprKind::Read { place, .. } = &inner.kind {
                 if is_proj(ty) && !is_proj(&inner.ty) && !place.steps.is_empty() {
                     let l = &local.0;
                     let written = self.f.writes.contains(l) || self.f.lent_mut.contains(l) || self.f.written_through.contains(l);
@@ -2685,7 +2654,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (a captured local, one a `let` gave another name, a value of no
     /// known position), which is refused.
     fn repoint_position(&mut self, local: &str, value: &Expr, indent: usize) -> Option<String> {
-        let value = value.through_arm();
         use super::paths::{HandleBinding, PStep, SStep};
         if !self.f.reassigned.contains(local) || self.f.captured.contains(local) {
             return None;
@@ -2744,7 +2712,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn borrow_local(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> Option<String> {
-        let value = value.through_arm();
         // [rs-mut-field] A `Mut` struct bound as its plain type (`let
         // frozen: Bag = c`) is the same storage on Rust, so it can be the
         // place too, which a struct holding a `Mut` field needs.
@@ -2752,7 +2719,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::DropMut { value: inner } if self.s.holds_mut_field(ty) => inner.as_ref(),
             _ => value,
         };
-        let ExprKind::Read { place, consume, .. } = &value.through_arm().kind else { return None };
+        let ExprKind::Read { place, consume, .. } = &value.kind else { return None };
         // A consuming read of a borrowed root cannot move: it borrows too.
         if *consume && !matches!(self.f.kinds.get(&place.root.0), Some(Kind::Ref | Kind::RefMut)) {
             return None;
@@ -2806,7 +2773,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The lent, non-place arguments of a call whose result keeps a borrow,
     /// as `let`s before it.
     fn hoist_borrowed_temps(&mut self, e: &Expr, indent: usize) -> (String, Expr) {
-        let e = e.through_arm();
         let ExprKind::Call { target: FnRef::Decl(id), type_args, root_bindings, args, .. } = &e.kind else { return (String::new(), e.clone()) };
         if !self.s.holds_proj(&e.ty) {
             return (String::new(), e.clone());
@@ -2816,11 +2782,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut new_args = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let lent = f.params.get(i).is_some_and(|p| p.mode != PassMode::Moved && !is_copy_ty(&p.ty) && !matches!(p.ty.strip_quals(), Ty::Fn { .. }));
-            let place = matches!(a.through_arm().kind, ExprKind::Read { .. } | ExprKind::DropMut { .. } | ExprKind::FnValue(_) | ExprKind::Lambda { .. });
+            let place = matches!(a.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. } | ExprKind::FnValue(_) | ExprKind::Lambda { .. });
             // [rs-loop-temp] [iter-yield-proj] A view moved into the result
             // (an adaptor over `iter(List(…))`) keeps its own temporaries'
             // borrows: they are bound first too.
-            let moved_view = !lent && f.params.get(i).is_some_and(|p| p.mode == PassMode::Moved) && matches!(a.through_arm().kind, ExprKind::Call { .. }) && self.s.holds_proj(&a.ty);
+            let moved_view = !lent && f.params.get(i).is_some_and(|p| p.mode == PassMode::Moved) && matches!(a.kind, ExprKind::Call { .. }) && self.s.holds_proj(&a.ty);
             if moved_view {
                 let (inner_pre, inner) = self.hoist_borrowed_temps(a, indent);
                 pre.push_str(&inner_pre);
@@ -2882,7 +2848,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [effect-handle] [rs-handle] The face's handle over an instance.
     fn handle(&mut self, face: &Ty, value: &Expr, indent: usize) -> String {
-        let value = value.through_arm();
         let inst = match &value.kind {
             ExprKind::Handle { instance } => instance.as_ref(),
             _ => value,
@@ -3088,7 +3053,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let reads_root = |e: &Expr| {
             let mut hit = false;
             walk_expr(e, &mut |_| {}, &mut |x| {
-                if let ExprKind::Read { place: p, .. } = &x.through_arm().kind {
+                if let ExprKind::Read { place: p, .. } = &x.kind {
                     hit |= p.root == place.root;
                 }
             });
@@ -3147,8 +3112,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-pick-handle] A place (a handle local, a locator's answer) borrowed
     /// shared, or `None` where `e` is neither.
     fn place_shared(&mut self, e: &Expr, indent: usize) -> Option<String> {
-        let e = e.through_arm();
-        match &e.through_arm().kind {
+        match &e.kind {
             ExprKind::DropMut { value } => self.place_shared(value, indent),
             ExprKind::Read { place, .. } if place.steps.is_empty() && !is_copy_ty(&e.ty) => match self.handle_of(&place.root.0) {
                 Some(super::paths::HandleBinding::Total(h)) => Some(format!("&{}", self.render_path(&h.root, &h.steps, false))),
@@ -3165,7 +3129,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The value of `e` for a slot of type `slot`: a borrow where the slot
     /// is a `proj` the value is not.
     pub fn value_into(&mut self, e: &Expr, slot: &Ty, indent: usize) -> String {
-        let e = e.through_arm();
         // [option] A nested optional is spelled level by level (`Option<Option<T>>`): a `Some`
         // enters the slot's own payload, whatever the value's own type says (`Some None` is a
         // `None?` and fills an `Int??` as `Some(None)`), and the `None` value is the unit.
@@ -3178,7 +3141,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return "()".to_string();
         }
         // What a read actually holds: the place's stored type.
-        let ety = match &e.through_arm().kind {
+        let ety = match &e.kind {
             ExprKind::Read { place, .. } => self.place_ty(place).filter(|t| !matches!(t, Ty::Var(_)) && !t.is_unknown()).map(|t| self.s.unalias(&t)).unwrap_or_else(|| e.ty.clone()),
             // A call answers its declaration's type, when that names no variable.
             ExprKind::Call { target: FnRef::Decl(id), .. } => match self.s.fn_decl(id) {
@@ -3224,13 +3187,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-proj-mixed] An owned optional or union named into a field of
         // borrowed arms (`Maybe { v: f }` for `v: (Str in a)?`) is lent arm
         // by arm: the field borrows the name.
-        let lent = match &e.through_arm().kind {
-            ExprKind::Rewrap { value, .. } if matches!(value.through_arm().kind, ExprKind::Read { .. }) => Some(value.as_ref()),
+        let lent = match &e.kind {
+            ExprKind::Rewrap { value, .. } if matches!(value.kind, ExprKind::Read { .. }) => Some(value.as_ref()),
             ExprKind::Read { .. } => Some(e),
             _ => None,
         };
         if let Some(src) = lent {
-            let sty = match &src.through_arm().kind {
+            let sty = match &src.kind {
                 ExprKind::Read { place, .. } => self.place_ty(place).filter(|t| !matches!(t, Ty::Var(_)) && !t.is_unknown()).map(|t| self.s.unalias(&t)).unwrap_or_else(|| src.ty.clone()),
                 _ => src.ty.clone(),
             };
@@ -3267,7 +3230,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// `&T` of `e`.
     pub fn borrow(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         if let ExprKind::DropMut { value } = &e.kind {
             return self.borrow(value, indent);
         }
@@ -3277,7 +3239,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if diverges(e) {
             return self.value(e, indent);
         }
-        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &e.kind {
             if self.f.kinds.get(&place.root.0) == Some(&Kind::Elem) {
                 let (text, _) = self.place_text(place, indent);
                 return format!("&{text}");
@@ -3295,7 +3257,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let v = self.value(e, indent);
             // A borrowed local a kept closure captured is its clone there
             // (`Kind::Owned`): lent by reference.
-            if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+            if let ExprKind::Read { place, .. } = &e.kind {
                 if place.steps.is_empty() && !is_mut(&e.ty) && self.f.captured.contains(&place.root.0) && self.f.kinds.get(&place.root.0) == Some(&Kind::Owned) && self.f.tys.get(&place.root.0).is_some_and(|t| is_proj(t) && !is_mut(t)) {
                     return format!("&{v}");
                 }
@@ -3325,7 +3287,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let v = self.own_borrowed_union(&text, &sarms, st.has_none_arm(), &e.ty);
             return format!("&{v}");
         }
-        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &e.kind {
             let (text, kind) = self.place_text(place, indent);
             if place.steps.is_empty() {
                 return match kind {
@@ -3342,7 +3304,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// `&mut T` of `e`.
     pub fn borrow_mut(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         if let ExprKind::DropMut { value } = &e.kind {
             return self.borrow_mut(value, indent);
         }
@@ -3382,7 +3343,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.error(messages::rs_narrow_mut_mutable_temporary());
             return self.value(e, indent);
         }
-        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &e.kind {
             // [rs-mut-field] A value holding a `Mut` field lent mutably (to a
             // fn that writes into the field) from a local bound as a shared
             // borrow: no `&mut` reaches it.
@@ -3418,7 +3379,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `e` as written, for a method receiver or an intrinsic's argument
     /// that borrows natively.
     pub fn raw(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         if let ExprKind::DropMut { value } = &e.kind {
             return self.raw(value, indent);
         }
@@ -3428,7 +3388,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if is_copy_ty(&e.ty) {
             return self.value(e, indent);
         }
-        if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &e.kind {
             return self.place_text(place, indent).0;
         }
         self.value(e, indent)
@@ -3437,7 +3397,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// An owned value of `e`'s type (a reference, for a `proj` type).
     pub fn value(&mut self, e: &Expr, indent: usize) -> String {
         // [union-arm-reading] An arm reading is its value here (a one-arm value is its payload).
-        let e = e.through_arm();
         // [rs-never-call] `{ exit(9); unreachable!() }` has every type, which
         // the bare call (`()` to Rust) does not.
         if never_call(e) {
@@ -3449,7 +3408,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// `value` without the [rs-never-call] wrapping.
     fn value_of(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         match &e.kind {
             ExprKind::Int(v) => match e.ty.strip_quals() {
                 Ty::Named { name, .. } if name == "Long" => format!("{v}i64"),
@@ -3649,14 +3607,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // reading (a slice handed to a read-only `It`): borrowed shared,
             // so the view's type and a closure reading its root beside it
             // agree with the call.
-            ExprKind::DropMut { value } if matches!(value.through_arm().kind, ExprKind::Call { .. }) && is_proj(&value.ty) && is_mut(&value.ty) && matches!(value.ty.strip_quals(), Ty::Array(_)) => match self.locator(value, indent) {
+            ExprKind::DropMut { value } if matches!(value.kind, ExprKind::Call { .. }) && is_proj(&value.ty) && is_mut(&value.ty) && matches!(value.ty.strip_quals(), Ty::Array(_)) => match self.locator(value, indent) {
                 Some(m) => self.materialize_as(m, &e.ty, false),
                 None => self.value(value, indent),
             },
             ExprKind::DropMut { value } => self.value(value, indent),
             // [var-drop-assign] `Mut` erases on this backend.
             ExprKind::IntoMut { value } => self.value(value, indent),
-            ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } => self.value(value, indent),
+            // [union-arm-reading] Rewritten into narrowings and constructions before emission
+            // (`salvo_backend::arms::arm_nodes_as_narrowings`): one reaching here would be spelled
+            // as the value under it, the wrong arm reading.
+            ExprKind::UnwrapArm { .. } | ExprKind::WrapArm { .. } => unreachable!("an arm node reached the Rust emitter"),
             ExprKind::Held { value, .. } => self.held(value, &e.ty, indent),
             // [rs-opt-borrow] Outside an argument slot (which lends it, see
             // `lend_value`): the union of borrows of what it reads.
@@ -3845,7 +3806,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn op(&mut self, e: &Expr, op: Op, args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         let a: Vec<String> = args.iter().map(|x| self.value(x, indent)).collect();
         let int = match e.ty.strip_quals() {
             Ty::Named { name, .. } if name == "Int" => Some("i32"),
@@ -3882,7 +3842,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let lends_mut = parts.iter().any(|p| {
             let mut hit = false;
             walk_expr(p, &mut |_| {}, &mut |e| {
-                if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.through_arm().kind {
+                if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
                     if let Some(f) = self.s.fn_decl(id) {
                         hit |= f.params.iter().zip(args).any(|(p, _)| p.mode == PassMode::LentMut);
                     }
@@ -3926,7 +3886,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The scalar of a `to_str` call whose text is `Display`'s.
     fn scalar_to_str_arg<'e>(&self, e: &'e Expr) -> Option<&'e Expr> {
-        let e = e.through_arm();
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
         let is_to_str = self.s.ast_fn(id).is_some_and(|f| f.intrinsic && f.name.name == "to_str");
@@ -3935,7 +3894,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn construct(&mut self, e: &Expr, fields: &[(String, Expr)], indent: usize) -> String {
-        let e = e.through_arm();
         // [rs-view] A view's literal: each writable field its position in
         // the root, the type parameters marked.
         if let Some((name, _)) = self.s.view_of(&e.ty) {
@@ -4220,7 +4178,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// returns the row nested (`Union2<E, Timeout>` at `E = Union2<A, B>`);
     /// the caller's type holds the flat set, so the result is rebuilt.
     fn grown_result(&mut self, code: String, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr]) -> String {
-        let e = e.through_arm();
         let FnRef::Decl(id) = target else { return code };
         let Some(f) = self.s.fn_decl(id) else { return code };
         if !mentions_free(&f.ret) {
@@ -4384,7 +4341,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// a non-`consume` field read `.clone()`s / copies through either, so the
     /// body is valid for both.
     fn safe_nav_chain(&mut self, e: &Expr, indent: usize) -> Option<String> {
-        let e = e.through_arm();
         use salvo_core::ir::safe_nav::match_safe_nav;
         // Collect the links, innermost receiver last.
         let mut links: Vec<(&Local, &Expr, bool)> = Vec::new(); // (nav, field-read value, already_opt)
@@ -4438,7 +4394,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn branch(&mut self, e: &Expr, id: salvo_core::ir::NodeId, arms: &[(Expr, Block)], otherwise: Option<&Block>, indent: usize) -> String {
-        let e = e.through_arm();
         let _ = id;
         let slot = (!e.ty.is_none_ty()).then(|| e.ty.clone());
         let tail = self.f.borrow_tail.take();
@@ -4476,7 +4431,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// a face's through its trait (the instance is the implementing struct),
     /// the handler's own as an inherent method.
     fn handler_call(&mut self, instance: &Expr, member: &salvo_core::ir::HandlerMember, args: &[Expr], indent: usize) -> String {
-        let instance = instance.through_arm();
         let Ty::Named { name, .. } = instance.ty.strip_quals().clone() else {
             self.error(messages::rs_ir_handler_call_non_handler());
             return "()".to_string();
@@ -4522,8 +4476,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The text a test reads its subject through.
     fn raw_subject(&mut self, subject: &Expr, indent: usize) -> String {
-        let subject = subject.through_arm();
-        match &subject.through_arm().kind {
+        match &subject.kind {
             ExprKind::Read { place, .. } => self.place_text(place, indent).0,
             _ => {
                 let v = self.value(subject, indent);
@@ -4533,11 +4486,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn switch(&mut self, e: &Expr, id: salvo_core::ir::NodeId, subject: &Expr, arms: &[salvo_core::ir::SwitchArm], indent: usize) -> String {
-        let e = e.through_arm();
-        let subject = subject.through_arm();
         let slot = (!e.ty.is_none_ty()).then(|| e.ty.clone());
         let tail = self.f.borrow_tail.take();
-        let (subj, prelude) = match &subject.through_arm().kind {
+        let (subj, prelude) = match &subject.kind {
             ExprKind::Read { .. } => (self.raw_subject(subject, indent), None),
             _ => {
                 let t = self.fresh("subj");
@@ -4577,7 +4528,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// is, unless the subject is held as its arms' borrows (a kept enum with
     /// `Mut` arms), which are tested by position.
     fn tested_ty(&self, subject: &Expr) -> Ty {
-        let subject = subject.through_arm();
         let st = self.storage_ty(subject);
         if self.s.enums.mut_armed(&subject.ty) && super::is_borrowed_union(&st) {
             return st;
@@ -4653,7 +4603,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// local where `e`'s IR type is the owned union (a kept parameter, a
     /// union narrowed to several arms): `None` otherwise.
     fn stored_borrowed(&self, e: &Expr) -> Option<Ty> {
-        let e = e.through_arm();
         let r = bare(e)?;
         // [rs-lent] A mixed value (`Str in xs | Str`) held as its lent form,
         // every arm a borrow, read as the mixed union: copied arm by arm.
@@ -4673,7 +4622,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-opt-borrow] `e` as stored: a union of borrows read where it
     /// stands, anything else its value.
     fn union_read(&mut self, e: &Expr, indent: usize) -> String {
-        let e = e.through_arm();
         let stored = bare(e).and_then(|r| self.f.tys.get(&r.0)).is_some_and(super::is_borrowed_union);
         if stored && !super::is_borrowed_union(&e.ty) { self.raw(e, indent) } else { self.value(e, indent) }
     }
@@ -4995,6 +4943,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let test = match because {
                     Justification::Test { test } => self.f.test_arms.get(&(test.0, usize::MAX)).cloned(),
                     Justification::Arm { switch, arm } => self.f.test_arms.get(&(switch.0, *arm)).cloned(),
+                    Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
                     _ => None,
                 };
                 let i = match test {
@@ -5065,6 +5014,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let test = match because {
             Justification::Test { test } => self.f.test_arms.get(&(test.0, usize::MAX)).cloned(),
             Justification::Arm { switch, arm } => self.f.test_arms.get(&(switch.0, *arm)).cloned(),
+                    Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
             _ => None,
         };
         let from_arms: Vec<Ty> = from_ty.strip_quals().value_arms().into_iter().cloned().collect();
@@ -5237,7 +5187,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn for_each(&mut self, local: &Local, ty: &Ty, iterable: &Expr, body: &Block, indent: usize) -> String {
-        let iterable = iterable.through_arm();
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
@@ -5257,7 +5206,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-view] Each element of a list of views looks into the list's root.
         self.f.views.remove(&n);
-        if let ExprKind::Read { place, .. } = &iterable.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &iterable.kind {
             let text = rs_local(&place.root.0);
             if place.steps.is_empty() && self.s.view_in(ty).is_some() {
                 if let Some(v) = self.f.views.get(&text).cloned() {
@@ -5275,7 +5224,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-pos-list] Over a list of positions, each element is a handle
         // into the list's root: `squad[hurt[i]]`.
-        if let ExprKind::Read { place, .. } = &iterable.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &iterable.kind {
             if place.steps.is_empty() {
                 if let Some(root) = self.f.pos_lists.get(&place.root.0).cloned() {
                     let i = self.fresh("pi");
@@ -5303,17 +5252,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [struct-field-canbe-mut] So does an element whose `Mut` field the
         // body writes, or one of a list the body writes in place (hands to
         // a writer).
-        let list_written = match &iterable.through_arm().kind {
+        let list_written = match &iterable.kind {
             ExprKind::Read { place, .. } => self.s.holds_mut_field(&iterable.ty) && body.stmts.iter().any(|s| stmt_writes(s, &place.root.0, &place.steps, &self.s.decls, &self.f.tys)),
             _ => false,
         };
         let writes_mut_field = is_proj(ty) && !is_mut(ty) && self.s.holds_mut_field(ty) && (self.f.writes.contains(&local.0) || list_written);
         if over_list && is_proj(ty) && (is_mut(ty) || writes_mut_field) && !matches!(ty.strip_quals(), Ty::Var(_)) {
-            if let ExprKind::Read { place, consume: false, .. } = &iterable.through_arm().kind {
+            if let ExprKind::Read { place, consume: false, .. } = &iterable.kind {
                 let root = place.root.clone();
                 let mut names_root = false;
                 walk_block(body, &mut |_| {}, &mut |e| {
-                    if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                    if let ExprKind::Read { place, .. } = &e.kind {
                         if place.root == root {
                             names_root = true;
                         }
@@ -5353,7 +5302,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let it_ty = iterable.ty.strip_quals().clone();
-        let consumed = matches!(&iterable.through_arm().kind, ExprKind::Read { consume: true, .. }) || !matches!(iterable.through_arm().kind, ExprKind::Read { .. } | ExprKind::DropMut { .. });
+        let consumed = matches!(&iterable.kind, ExprKind::Read { consume: true, .. }) || !matches!(iterable.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. });
         // [rs-canbe-proj] An element of a type parameter handed to a writing
         // position (`f: (x: Mut T)`): the list is walked mutably, so a `Mut`
         // element is `&mut` and a position resolves against its root
@@ -5466,13 +5415,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return none;
         }
         let mut subject = &args[0];
-        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &subject.kind {
+        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &subject.kind {
             subject = value;
         }
         if is_pos_list(&subject.ty) {
             return none;
         }
-        let named = matches!(&subject.through_arm().kind, ExprKind::Read { place, .. } if place.steps.iter().all(|st| matches!(st, Step::Field(_) | Step::Tuple(_))));
+        let named = matches!(&subject.kind, ExprKind::Read { place, .. } if place.steps.iter().all(|st| matches!(st, Step::Field(_) | Step::Tuple(_))));
         let mut pre = Vec::new();
         let Some(h) = self.anchor_handle(subject, indent, &mut pre) else { return none };
         if pre.is_empty() && !named {
@@ -5548,7 +5497,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn vec_iter(&mut self, iterable: &Expr, elem: &Ty, consumed: bool, indent: usize) -> (String, Kind) {
-        let iterable = iterable.through_arm();
         if is_proj(elem) && is_mut(elem) {
             let b = self.borrow_mut(iterable, indent);
             return (format!("({b}).iter_mut()"), Kind::RefMut);
@@ -5743,7 +5691,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// parameter `k` (effects not counted): a declared fn's lent mutably,
     /// another value's by its type's contract.
     pub(crate) fn value_writes_param(&self, e: &Expr, k: usize) -> bool {
-        let e = e.through_arm();
         let x = peel_wrappers(e);
         if let ExprKind::FnValue(FnRef::Decl(id)) = &x.kind {
             return self.s.fn_decl(id).is_some_and(|f| f.params.get(f.effect_params + k).is_some_and(|p| p.mode == PassMode::LentMut));
@@ -5766,8 +5713,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     || self.lends_loc(a)
                     // [rs-view] A view's writable field (`s.left`): a place
                     // at the view's root, as a destructured half is.
-                    || matches!(&a.through_arm().kind, ExprKind::Read { place, .. } if matches!(place.steps.first(), Some(salvo_core::ir::Step::Field(_))) && self.f.views.contains_key(&place.root.0))
-                    || matches!(&a.through_arm().kind, ExprKind::Branch { arms, .. } if arms.len() == 1 && arms[0].1.stmts.len() == 1 && matches!(&arms[0].1.stmts[0], Stmt::Let { value, .. } if self.lends_loc(value)))
+                    || matches!(&a.kind, ExprKind::Read { place, .. } if matches!(place.steps.first(), Some(salvo_core::ir::Step::Field(_))) && self.f.views.contains_key(&place.root.0))
+                    || matches!(&a.kind, ExprKind::Branch { arms, .. } if arms.len() == 1 && arms[0].1.stmts.len() == 1 && matches!(&arms[0].1.stmts[0], Stmt::Let { value, .. } if self.lends_loc(value)))
             })
             .map(|(i, _)| i)
             .collect();
@@ -5850,7 +5797,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let mut found: Vec<String> = Vec::new();
             walk_expr(a, &mut |_| {}, &mut |e| {
-                if let ExprKind::Call { target: FnRef::Decl(id), args: inner, .. } = &e.through_arm().kind {
+                if let ExprKind::Call { target: FnRef::Decl(id), args: inner, .. } = &e.kind {
                     if let Some(f) = self.s.fn_decl(id) {
                         for (p, x) in f.params.iter().zip(inner) {
                             if p.mode == PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
@@ -5953,7 +5900,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         roots.extend(read_root(b));
                     }
                     walk_expr(b, &mut |_| {}, &mut |e| {
-                        if let ExprKind::Call { target: FnRef::Decl(id), args: inner, .. } = &e.through_arm().kind {
+                        if let ExprKind::Call { target: FnRef::Decl(id), args: inner, .. } = &e.kind {
                             if let Some(f) = self.s.fn_decl(id) {
                                 for (p, x) in f.params.iter().zip(inner) {
                                     if p.mode == PassMode::LentMut {
@@ -5979,7 +5926,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 let mut effects = false;
                 walk_expr(a, &mut |_| {}, &mut |e| {
-                    if matches!(e.through_arm().kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. }) {
+                    if matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. }) {
                         effects = true;
                     }
                 });
@@ -6045,9 +5992,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn arg(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
-        let a = a.through_arm();
         let mut built = a;
-        while let ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::BorrowAs { value, .. } = &built.kind {
+        while let ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::BorrowAs { value, .. } = &built.kind {
             built = value;
         }
         let spell = salvo_core::types::mentions_var(&p.ty) && matches!(built.kind, ExprKind::MakeUnion { .. });
@@ -6058,12 +6004,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn arg_rendered(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
-        let a = a.through_arm();
         // [rs-pick-handle] A container a nested locator answered, its path
         // already bound: lent as that path.
         {
             let mut inner = a;
-            while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
+            while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &inner.kind {
                 inner = value;
             }
             if let Some(h) = self.f.bound_anchors.get(&(inner as *const Expr as usize)).cloned() {
@@ -6078,7 +6023,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // kept slot hands as `Ref<'_, U>`, `lent_arrival`) at a plain borrow
         // of the union: owned again, and that lent.
         if p.mode == PassMode::Lent && !super::is_lent(&p.ty) {
-            if let ExprKind::Read { place, .. } = &a.through_arm().kind {
+            if let ExprKind::Read { place, .. } = &a.kind {
                 if place.steps.is_empty() && self.f.tys.get(&place.root.0).is_some_and(|t| super::is_lent(t) && matches!(t.strip_quals(), Ty::Union(_))) {
                     // `value` owns a lent form it reads.
                     let v = self.value(a, indent);
@@ -6237,10 +6182,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// projection, a kept parameter or another binding held by reference,
     /// or a field holding a projection.
     fn renders_str_borrow(&self, a: &Expr) -> bool {
-        let a = a.through_arm();
         // A qualifier test's operand may reach here untyped: its local's
         // type is the one bound.
-        let ty = match (&a.ty, &a.through_arm().kind) {
+        let ty = match (&a.ty, &a.kind) {
             (Ty::Unknown, ExprKind::Read { place, .. }) => self.place_ty(place).unwrap_or(Ty::Unknown),
             (t, _) => t.clone(),
         };
@@ -6251,10 +6195,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return true;
         }
         let mut inner = a;
-        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
+        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &inner.kind {
             inner = value;
         }
-        match &inner.through_arm().kind {
+        match &inner.kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() => self.f.kinds.get(&place.root.0) == Some(&Kind::Ref),
             ExprKind::Read { place, .. } => self.place_ty_raw(place).is_some_and(|t| is_proj(&t)),
             _ => false,
@@ -6265,12 +6209,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// IR types as an owned union that holds a union of borrows (a kept
     /// union parameter, or a binding of one) is the union of borrows.
     pub(crate) fn storage_ty(&self, e: &Expr) -> Ty {
-        let e = e.through_arm();
         let mut inner = e;
-        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &inner.kind {
+        while let ExprKind::DropMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &inner.kind {
             inner = value;
         }
-        if let ExprKind::Read { place, .. } = &inner.through_arm().kind {
+        if let ExprKind::Read { place, .. } = &inner.kind {
             if place.steps.is_empty() {
                 if let Some(t) = self.f.tys.get(&place.root.0) {
                     if super::is_borrowed_union(t) && !super::is_borrowed_union(&e.ty) {
@@ -6297,7 +6240,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// it is owned, passed on where it is a borrow already — the IR's
     /// `BorrowAs` says which arm lands where.
     pub(crate) fn lend_value(&mut self, a: &Expr, slot: &Ty, indent: usize) -> String {
-        let a = a.through_arm();
         // [rs-lent] A union of lent arms, at the type the call binds them.
         let inst_slot;
         let slot = if matches!(slot, Ty::Union(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
@@ -6339,7 +6281,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // value where it stands, each arm moved (a union of shared
             // borrows), reborrowed, or borrowed in place — never a copy of
             // the value re-wrapped and then lent.
-            ExprKind::Rewrap { value, arms, from, .. } if matches!(value.through_arm().kind, ExprKind::Read { .. } | ExprKind::DropMut { .. }) && Self::borrowable_union(&value.ty) && Self::borrowable_union(slot) => {
+            ExprKind::Rewrap { value, arms, from, .. } if matches!(value.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. }) && Self::borrowable_union(&value.ty) && Self::borrowable_union(slot) => {
                 let st = self.storage_ty(value);
                 let own_arms = salvo_core::types::read_value_arms(from);
                 let src_arms: Vec<Ty> = if super::is_borrowed_union(&st) { st.value_arms().into_iter().cloned().collect() } else { st.strip_quals().value_arms().into_iter().cloned().collect() };
@@ -6404,7 +6346,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let mut borrowed = false;
         walk_expr(a, &mut |_| {}, &mut |x| {
-            if let ExprKind::Read { place, .. } = &x.through_arm().kind {
+            if let ExprKind::Read { place, .. } = &x.kind {
                 if let Some(t) = self.f.tys.get(&place.root.0) {
                     let by_ref = place.steps.is_empty() && self.f.kinds.get(&place.root.0) == Some(&Kind::Ref);
                     if t.strip_quals().value_arms().iter().any(|arm| super::is_str(arm) && (by_ref || is_proj(arm))) {
@@ -6420,7 +6362,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn lend_value_of(&mut self, a: &Expr, st: &Ty, slot: &Ty, mutable: bool, indent: usize) -> String {
-        let a = a.through_arm();
         let st = st.clone();
         // What the value is in Rust, and a place to match on.
         let saved = std::mem::replace(&mut self.f.place_mut, mutable);
@@ -6445,7 +6386,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.place_mut = saved;
             return self.lend_union_by_value(&v, &st, slot, mutable);
         }
-        let code = if super::is_borrowed_union(&st) || !matches!(a.through_arm().kind, ExprKind::Read { .. }) {
+        let code = if super::is_borrowed_union(&st) || !matches!(a.kind, ExprKind::Read { .. }) {
             // A place is matched where it stands: no copy to lend.
             let held = bare(a).and_then(|r| self.f.tys.get(&r.0)).is_some_and(|t| super::is_borrowed_union(t) && t.value_arms().iter().all(|x| is_proj(x) || is_copy_ty(x) || super::is_lent(x)));
             let owned = bare(a).is_some_and(|r| self.f.kinds.get(&r.0) == Some(&Kind::Owned));
@@ -6465,7 +6406,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// call lends from the binding — a borrow of a temporary would not
     /// outlive the `let`. A union holding only borrows is bound as lent.
     fn hoist_lend(&mut self, a: &Expr, slot: &Ty, code: &str, indent: usize) -> (String, String) {
-        let a = a.through_arm();
         let inst_slot;
         let slot = if matches!(slot, Ty::Union(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
             inst_slot = self.lent_union_slot(slot);
@@ -6558,7 +6498,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// One value for a borrowed arm: a borrow already is passed on, a
     /// `Copy` value by value, anything else borrowed.
     fn lend_one(&mut self, v: &Expr, mutable: bool, indent: usize) -> String {
-        let v = v.through_arm();
         // [rs-lent] A value held lent is passed on (a mutable one reborrowed).
         if let Some(lt) = self.lent_storage(v) {
             return self.lend_to_var(v, &lt, indent);
@@ -6713,7 +6652,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A fn value passed to a fn-typed slot at `pos`.
     pub fn fn_arg(&mut self, a: &Expr, slot: &Ty, pos: FnPos, indent: usize) -> String {
-        let a = a.through_arm();
         // [rs-iter-place] A walk call's callback over the elements takes no
         // bundle: its wrapper does.
         if self.f.walk_cb_args.contains(&(a as *const Expr as usize)) {
@@ -6726,7 +6664,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn fn_arg_inner(&mut self, a: &Expr, slot: &Ty, pos: FnPos, indent: usize) -> String {
-        let a = a.through_arm();
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &a.kind {
             if args.len() == 1 && self.s.ast_fn(id).is_some_and(|f| f.intrinsic && f.name.name == "copy") && matches!(self.s.unalias(&args[0].ty).strip_quals(), Ty::Fn { .. }) {
                 return self.fn_arg(&args[0], slot, pos, indent);
@@ -6736,7 +6673,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let read = Expr { ty: a.ty.clone(), span: a.span, kind: ExprKind::Read { place: Place { root: l.clone(), steps: Vec::new() }, consume: false, moved: false } };
             return self.fn_arg(&read, slot, pos, indent);
         }
-        match &a.through_arm().kind {
+        match &a.kind {
             // [effect-var] A pack adapter around a value evaluated first:
             // the value is bound, and the closure (rendered at the slot)
             // takes it with it.
@@ -7189,7 +7126,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(t) = self.f.tuple_scope.clone() {
             let mut reads: Vec<String> = Vec::new();
             walk_block(body, &mut |_| {}, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                if let ExprKind::Read { place, .. } = &e.kind {
                     reads.push(place.root.0.clone());
                 }
             });
@@ -7239,7 +7176,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let ExprKind::Lambda { params, .. } = &e.kind {
                     inner.extend(params.iter().map(|p| p.local.0.clone()));
                 }
-                if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                if let ExprKind::Read { place, .. } = &e.kind {
                     read.push(place.root.0.clone());
                 }
             });
@@ -7262,7 +7199,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut handle_caps: HashMap<String, String> = HashMap::new();
         if !mv.is_empty() {
             walk_block(body, &mut |_| {}, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.through_arm().kind {
+                if let ExprKind::Read { place, .. } = &e.kind {
                     caps.push(place.root.0.clone());
                 }
             });
@@ -7428,7 +7365,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A fn declaration used as a value: a closure forwarding to it.
     fn fn_value(&mut self, e: &Expr, r: &FnRef, slot: &Ty, pos: FnPos, indent: usize) -> String {
-        let e = e.through_arm();
         let FnRef::Decl(id) = r else {
             let FnRef::Local(l) = r else { unreachable!() };
             return rs_local(&l.0);
@@ -7589,7 +7525,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let body = if self.s.fn_ty_lends_mut(slot) {
             // [rs-loc] The callee's locator.
-            let ExprKind::Call { args, .. } = &call.through_arm().kind else { unreachable!() };
+            let ExprKind::Call { args, .. } = &call.kind else { unreachable!() };
             match self.s.fn_decl(id) {
                 Some(f) => {
                     // [rs-path] A key's place is no value's at the slot's types.
@@ -7783,7 +7719,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-loc] [rs-path] A returned handle, as the path this locator
     /// answers: a path in its anchor parameter, of the locator's path type.
     fn loc_expr(&mut self, e: &Expr, opt: bool, indent: usize) -> String {
-        let e = e.through_arm();
         let wrap = |code: String, is_opt: bool| -> String {
             match (opt, is_opt) {
                 (true, false) => format!("Some({code})"),
@@ -7816,7 +7751,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             s.path_value(&h.steps, &pt).map(&place_of)
         };
-        match &e.through_arm().kind {
+        match &e.kind {
             ExprKind::MakeNone => "None".to_string(),
             ExprKind::Present { value } => {
                 let c = self.loc_expr(value, false, indent);
@@ -7920,7 +7855,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// answers its path too (`Owned`), where read as a value it answers the
     /// element (`Stored`).
     fn index_locator(&mut self, call: &Expr, indent: usize) -> Option<super::paths::LocatorUse> {
-        let call = call.through_arm();
         let saved = std::mem::replace(&mut self.f.placed_path, true);
         let m = self.locator(call, indent);
         self.f.placed_path = saved;
@@ -7930,7 +7864,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-path] Whether `e` is a call to a locator, which renders as a
     /// position (its path fn).
     pub(crate) fn lends_loc(&self, e: &Expr) -> bool {
-        let e = e.through_arm();
         matches!(&e.kind, ExprKind::Call { target: FnRef::Decl(id), type_args, .. } if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f) && !self.s.placed_stores(f, type_args)))
     }
 
@@ -7939,7 +7872,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `Placed` callee whose variable is bound to this fn's, given the anchor
     /// itself.
     fn forwards_own_place(&self, e: &Expr) -> bool {
-        let e = e.through_arm();
         let mut e = e;
         if let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind {
             if let [(c, b)] = arms.as_slice() {
@@ -7959,7 +7891,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let Some(k) = self.s.lend_param(callee) else { return false };
         let Some(mut a) = args.get(k) else { return false };
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &a.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &a.kind {
             a = value;
         }
         bound_to_own && bare(a).is_some_and(|l| &l.0 == anchor)
@@ -8012,7 +7944,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         let take_lent = std::mem::take(&mut self.f.call_take_lent);
         // [rs-lent] A callee answering a result lent from several parameters
         // takes them at one lifetime: each lent value is shortened to it.
@@ -8048,7 +7979,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         let mut handed_deeper: Vec<usize> = Vec::new();
         // [proj-root-slot] A variable under one of the callee's slots is
         // bound to the projection the slot bound.
@@ -8706,7 +8636,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(last) = view_anchors.iter().map(|(v, _)| *v).max() {
                     for j in 0..=last.min(a.len().saturating_sub(1)) {
                         let anchored = view_anchors.iter().any(|(v, _)| *v == j);
-                        let pure = matches!(&args[j].through_arm().kind, ExprKind::Read { .. } | ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone);
+                        let pure = matches!(&args[j].kind, ExprKind::Read { .. } | ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone);
                         if !pure && (anchored || !view_anchors.iter().any(|(_, k)| *k == j)) {
                             let t = self.fresh("va");
                             lets.push(format!("let {t} = {};", a[j]));
@@ -9000,7 +8930,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn intrinsic_call(&mut self, e: &Expr, id: &salvo_core::ir::DeclId, af: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        let e = e.through_arm();
         let name = af.name.name.as_str();
         let recv = af.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
         // [op-pow] Two `pow` overloads share a `Double` base: the key is
@@ -9198,8 +9127,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 /// [fn-variadic] A read that moves its value, under any dropped `Mut` (a
 /// `Mut Array` spread into a tail of `Array<T>`).
 fn consumed_read(e: &Expr) -> bool {
-    let e = e.through_arm();
-    match &e.through_arm().kind {
+    match &e.kind {
         ExprKind::Read { consume, .. } => *consume,
         ExprKind::DropMut { value } => consumed_read(value),
         _ => false,
@@ -9399,7 +9327,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// positions; the binding remembers the root they are in, the handle of
     /// the callee's root argument.
     fn pos_list_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
-        let value = value.through_arm();
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
         let root = self.call_pos_root(value, indent);
@@ -9423,9 +9350,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// written on its result's nested position, through that parameter's
     /// argument (a list of positions, a call answering one, or a place).
     pub(crate) fn call_pos_root(&mut self, value: &Expr, indent: usize) -> Option<super::paths::Handle> {
-        let value = value.through_arm();
         let mut value = value;
-        while let ExprKind::DropMut { value: v } | ExprKind::BorrowAs { value: v, .. } | ExprKind::Rewrap { value: v, .. } | ExprKind::UnwrapArm { value: v } | ExprKind::WrapArm { value: v } = &value.kind {
+        while let ExprKind::DropMut { value: v } | ExprKind::BorrowAs { value: v, .. } | ExprKind::Rewrap { value: v, .. } | ExprKind::UnwrapArm { value: v, .. } | ExprKind::WrapArm { value: v, .. } = &value.kind {
             value = v;
         }
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
@@ -9510,7 +9436,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the call's bookkeeping: the root of its positions is registered under
     /// a fresh name (never rendered; the argument renders as the call).
     fn temp_pos_list(&mut self, a: &Expr, indent: usize) -> Option<String> {
-        let a = a.through_arm();
         if !is_pos_list(&a.ty) || !matches!(peel_wrappers(a).kind, ExprKind::Call { .. }) {
             return None;
         }

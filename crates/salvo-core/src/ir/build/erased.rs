@@ -378,6 +378,16 @@ pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {
     c.steps.iter().filter(|s| !unwrap(s)).fold(value, |value, step| apply_step(step, value, span))
 }
 
+/// [union-arm-reading] `value`, a payload, entering the arm a value of `to` (one arm of a named
+/// union) holds: a `WrapArm` where that subset is its ceiling's union at run time, `value`
+/// itself where it is its payload.
+pub fn wrap_arm(to: &Ty, value: Expr, span: Span) -> Expr {
+    let Some(arm) = to.strip_quals().tagged_arm() else { return value };
+    let ty = erase(to).qualify(value.ty.quals().to_vec());
+    let union = crate::ir::unions::arm_ref(to.strip_quals(), arm);
+    Expr { ty, span, kind: ExprKind::WrapArm { value: Box::new(value), arm, union } }
+}
+
 fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     match step {
         ConvertStep::WrapUnion { target, arm } => {
@@ -394,20 +404,31 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
             Expr { ty: erase(target), span, kind: ExprKind::Present { value: Box::new(value) } }
         }
         ConvertStep::NoneUnit => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
-        // [union-arm-reading] An arm read as its payload, and a payload entering an arm's slot.
-        // The unwrap's type is the payload it reads out and the wrap's the arm it makes, each from the
-        // checker's type, so that a one-arm subset's representation changes neither.
+        // [union-arm-reading] An arm read as its payload, and a payload entering an arm's slot:
+        // built where the one-arm subset is its ceiling's union at run time (`Ty::tagged_arm`),
+        // nothing where it is its payload. An unwrap of a value just wrapped into the same arm
+        // is that value (a narrowing binding holds the payload already).
         ConvertStep::UnwrapArm { from } => {
+            let Some(arm) = from.strip_quals().tagged_arm() else { return value };
+            if let ExprKind::WrapArm { arm: a, .. } = &value.kind {
+                if *a == arm {
+                    let ExprKind::WrapArm { value: inner, .. } = value.kind else { unreachable!("matched above") };
+                    return *inner;
+                }
+            }
             let ty = match crate::check::arm_payload(from) {
                 Some(payload) => erase(&payload).qualify(value.ty.quals().to_vec()),
                 None => value.ty.clone(),
             };
-            Expr { ty, span, kind: ExprKind::UnwrapArm { value: Box::new(value) } }
+            // A value the IR holds as the payload already (storage of the payload's type the
+            // flow narrowed to the arm, `c = good(3)` into an `Int` local): read as it is.
+            if crate::types::same_repr(value.ty.strip_quals(), ty.strip_quals()) && !crate::types::same_repr(value.ty.strip_quals(), erase(from).strip_quals()) {
+                return value;
+            }
+            let union = crate::ir::unions::arm_ref(from.strip_quals(), arm);
+            Expr { ty, span, kind: ExprKind::UnwrapArm { value: Box::new(value), arm, union } }
         }
-        ConvertStep::WrapArm { to } => {
-            let ty = erase(to).qualify(value.ty.quals().to_vec());
-            Expr { ty, span, kind: ExprKind::WrapArm { value: Box::new(value) } }
-        }
+        ConvertStep::WrapArm { to } => wrap_arm(to, value, span),
         // [proj-opt-slot] [ir-coerce] The pairing is the checker's, over its
         // own types (where a tag the erased ones drop still tells two arms
         // apart); the erased arms are what each side is read as.
@@ -433,7 +454,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         ConvertStep::Held { to, composite, lent } => Expr { ty: erase(to), span, kind: ExprKind::Held { value: Box::new(value), composite: *composite, lent: *lent } },
         // An optional drops `Mut` on its present arm [proj-opt-slot].
         ConvertStep::DropMut { from } => {
-            Expr { ty: crate::types::drop_mut_ty(&erase(from)), span, kind: ExprKind::DropMut { value: Box::new(value) } }
+            // [union-arm-reading] Over an arm already read as its payload: the payload's `Mut` drops.
+            let ty = if from.strip_quals().tagged_arm().is_some() { crate::types::drop_mut_ty(&value.ty) } else { crate::types::drop_mut_ty(&erase(from)) };
+            Expr { ty, span, kind: ExprKind::DropMut { value: Box::new(value) } }
         }
         // [op-promote] A literal is retyped; anything else widened.
         ConvertStep::Promote { to } => {

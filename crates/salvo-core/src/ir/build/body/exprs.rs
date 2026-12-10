@@ -469,9 +469,31 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if rebuilds(span) || rebuilds(subject.span()) {
                     self.consume_if_owned(&mut v);
                 }
+                // [union-arm-reading] A re-typing that leaves no arm of the union (`m :: -Mut` of a
+                // `Mut Str` arm is a `Str`) reads the payload.
+                let subject_arm = self.ctx.checked.expr_ty.get(&self.key(subject.span())).filter(|t| t.strip_quals().tagged_arm().is_some()).cloned();
+                // A re-typing into the arm's own union (`e :: Expr.*`) keeps the arm.
+                let leaves_arm = self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| {
+                    t.strip_quals().tagged_arm().is_none() && !subject_arm.as_ref().is_some_and(|from| crate::check::slot_takes_arm(from, t))
+                });
+                if let (Some(from), true) = (subject_arm, leaves_arm) {
+                    if !matches!(v.kind, ExprKind::UnwrapArm { .. }) && self.arm_payload_ty(subject.span()).is_some_and(|p| !crate::types::same_repr(v.ty.strip_quals(), p.strip_quals())) {
+                        v = apply_convert(&crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: from.strip_quals().clone() }] }, v, span);
+                    } else if let ExprKind::WrapArm { .. } = v.kind {
+                        let ExprKind::WrapArm { value, .. } = v.kind else { unreachable!("matched above") };
+                        v = *value;
+                    }
+                }
                 let drops_mut = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| matches!(c.steps.first(), Some(crate::check::ConvertStep::DropMut { .. })));
                 if !drops_mut {
-                    v.ty = self.ty_of(span);
+                    let target = self.ty_of(span);
+                    // [union-arm-reading] A payload re-typed as the arm it was read out of is put
+                    // back into it.
+                    let payload = self.arm_payload_ty(subject.span()).is_some_and(|p| crate::types::same_repr(v.ty.strip_quals(), p.strip_quals()));
+                    match self.ctx.checked.ty_of(self.file_idx, span).filter(|t| t.strip_quals().tagged_arm().is_some()).cloned() {
+                        Some(arm) if payload && !crate::types::same_repr(v.ty.strip_quals(), target.strip_quals()) => v = crate::ir::build::erased::wrap_arm(&arm, v, span),
+                        _ => v.ty = target,
+                    }
                 }
                 v
             }
@@ -584,7 +606,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let target = match &current {
                         Some((name, local)) => match self.storage.get(local).cloned() {
                             Some((root, root_ty)) if &root != local => {
-                                let back = self.step_back(span, written.clone());
+                                // [union-arm-reading] A narrowing binding of one arm holds its payload.
+                                let holds_payload = self.bound_ty(local).is_some_and(|t| crate::types::same_repr(&t, &pty)) && self.arm_payload_ty(operand.span()).is_some();
+                                let back = if holds_payload { written.clone() } else { self.step_back(span, written.clone()) };
                                 stmts.push(Stmt::Assign { place: Place { root: local.clone(), steps: Vec::new() }, value: back });
                                 self.unnarrow_outer(name, &root, &root_ty, local);
                                 Some(Place { root, steps: Vec::new() })
@@ -861,6 +885,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         if nested {
             return Expr { ty: self.ty_of(span), span, kind: ExprKind::Present { value: Box::new(v) } };
         }
+        // [union-arm-reading] A value of one arm held as its union is built by wrapping the payload.
+        if let Some(payload) = self.arm_payload_ty(span) {
+            v.ty = payload;
+            let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+            return crate::ir::build::erased::wrap_arm(&raw, v, span);
+        }
         v.ty = self.ty_of(span);
         v
     }
@@ -1015,6 +1045,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         // read does not make for emission (a fn value consumed by a call's
         // contract, a projection taking its root): flow-only.
         let Move { consume, takes_root: moved, .. } = self.ctx.checked.move_at(key);
+        // [union-arm-reading] A value of one arm whose payload moves for free (`Verdict.Good` of
+        // `Good Int`) is copied where it is read, though it is held as its union: the read
+        // leaves its storage as it was.
+        let consume = consume && !self.arm_copied(span);
         // [fate-move-mode] A projection moved out of its place: the flow
         // pass makes a loop iterate by value when the place's root is (or
         // derives from) its binding. Keyed by this read's span, since the
@@ -1044,6 +1078,11 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // its own union (`b.e` at `Neg Expr` in `Expr`) has no binding to say which arm:
                 // read in place it would be the whole value, so the read is refused (a binding,
                 // `is Neg x`, names the arm's payload).
+                // [union-arm-reading] A place narrowed to one arm held as its union is read whole: the
+                // reader's recorded unwrap reads the payload.
+                if self.arm_payload_ty(span).is_some() && crate::types::same_repr(&declared, &ty) {
+                    return Expr { ty, span, kind: ExprKind::Read { place, consume, moved } };
+                }
                 let self_payload = !ty.is_unknown()
                     && crate::types::same_repr(&declared, &ty)
                     && declared.is_union_like()
@@ -1063,6 +1102,18 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: place, from_ty: declared, because });
                     return Expr { ty, span, kind: ExprKind::Read { place: Place { root: local, steps: Vec::new() }, consume, moved } };
                 }
+            }
+        }
+        // [union-arm-reading] A narrowing binding of one arm holds its payload: read as the arm,
+        // it is wrapped back into it (an unwrap the reader records undoes the wrap).
+        if let (AExpr::Ident(_), true, Some(payload)) = (e, place.steps.is_empty(), self.arm_payload_ty(span)) {
+            // Storage of the payload's own type the flow narrowed to the arm (`c = good(3)` into an
+            // `Int`) holds the payload too.
+            let payload_storage = self.ctx.checked.flow_stored(key).is_some_and(|d| d.strip_quals().tagged_arm().is_none());
+            if (self.is_narrowing(&place.root) || payload_storage) && self.bound_ty(&place.root).is_some_and(|t| crate::types::same_repr(&t, &payload)) {
+                let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+                let read = Expr { ty: payload.qualify(ty.quals().to_vec()), span, kind: ExprKind::Read { place, consume, moved } };
+                return crate::ir::build::erased::wrap_arm(&raw, read, span);
             }
         }
         Expr { ty, span, kind: ExprKind::Read { place, consume, moved } }
@@ -1758,7 +1809,47 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 ImplicitArg::Resolved { key, nested, want, .. } => {
                     let id = *key;
+                    // [union-arm-reading] A fill whose parameter takes the payload, at a position
+                    // that hands it one arm held as its union: called through a lambda that reads
+                    // the payload out.
+                    let unwraps: Vec<Option<Ty>> = match (want.strip_quals(), self.ctx.fn_by_key(id)) {
+                        (Ty::Fn { params, .. }, Some(d)) => {
+                            let declared: Vec<&ast::Param> = d.params.iter().filter(|p| !p.implicit).collect();
+                            params
+                                .iter()
+                                .enumerate()
+                                .map(|(i, p)| {
+                                    p.strip_quals().tagged_arm()?;
+                                    let t = declared.get(i).and_then(|dp| self.ctx.checked.written_types.get(&crate::check::written_type_key(&dp.ty)))?;
+                                    (!crate::check::slot_takes_arm(p, t)).then(|| p.clone())
+                                })
+                                .collect()
+                        }
+                        _ => Vec::new(),
+                    };
                     let want = self.ctx.ir_ty(want);
+                    if unwraps.iter().any(Option::is_some) {
+                        let (params, ret) = match want.strip_quals() {
+                            Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+                            _ => (Vec::new(), Ty::Unknown),
+                        };
+                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
+                        let mut args: Vec<Expr> = ps
+                            .iter()
+                            .zip(&unwraps)
+                            .map(|(p, u)| {
+                                let read = Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                                match u {
+                                    Some(from) => apply_convert(&crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: from.clone() }] }, read, at),
+                                    None => read,
+                                }
+                            })
+                            .collect();
+                        args.extend(self.implicit_list(nested, &[], at));
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+                        out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
+                        continue;
+                    }
                     // [effect-var] A fn whose effect variables nothing binds
                     // here (the position performs nothing) is handed an
                     // empty pack for each; one the position calls with the
@@ -2061,10 +2152,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             all_args.push(base);
         }
         all_args.extend(args.iter());
+        // [union-arm-reading] A fn value held as one arm of its union is called through its
+        // unwrap: a computed callee.
+        let mut held_fn = false;
         if let (AExpr::Ident(_), Some(CalleeKind::Local { .. })) = (callee, &callee_kind) {
             self.require_unwrap(callee, "a call of a fn value");
+            held_fn = self.ctx.checked.expr_ty.get(&self.key(callee.span())).is_some_and(|t| t.strip_quals().tagged_arm().is_some());
         }
-        if !matches!(callee_kind, Some(CalleeKind::Field { .. })) {
+        if !matches!(callee_kind, Some(CalleeKind::Field { .. })) && !held_fn {
             if let Some(call) = self.call_named(all_args.clone(), named, span, ty.clone()) {
                 return call;
             }
@@ -2699,12 +2794,15 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
         let id = self.id();
-        let arm_ty = self.narrowed_ty_of_test(&s.ty, &test);
-        let mut place = match (&s.through_arm().kind, test.inner) {
+        // [option-arms] One tagged arm and `None` stays its union's optional (`held_optional_arm`).
+        let arm_ty = if test.inner { None } else { self.held_optional_arm(subject, &test) }.or_else(|| self.narrowed_ty_of_test(&s.ty, &test));
+        let mut place = match (&s.kind, test.inner) {
             (ExprKind::Read { place, .. }, true) if place.steps.is_empty() => Some(place.clone()),
+            // [union-arm-reading] The payload of one arm held as its union: read out once.
+            (ExprKind::UnwrapArm { .. }, true) => None,
             _ => self.stored_place_of(subject),
         };
-        if place.is_none() && binding.is_some() {
+        if place.is_none() && (binding.is_some() || matches!(s.kind, ExprKind::UnwrapArm { .. })) {
             // [is-bind-once] a non-place subject is evaluated once, into a
             // temporary both the test and the binding read.
             let tmp = self.fresh("__subject");
@@ -2863,6 +2961,14 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Some(t) => self.ctx.ir_ty(t),
                     None => b.ty.clone(),
                 };
+                // [union-arm-reading] A narrowing binding of one arm holds its payload: wrapped
+                // back into the arm, which the recorded unwrap undoes.
+                if let Some(payload) = self.arm_payload_ty(span).filter(|p| self.is_narrowing(&b.local) && crate::types::same_repr(&b.ty, p)) {
+                    let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+                    let read = Expr { ty: payload, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                    let wrapped = crate::ir::build::erased::wrap_arm(&raw, read, span);
+                    return self.arm_reading(span, wrapped);
+                }
                 let read = Expr { ty, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
                 return self.arm_reading(span, read);
             }
@@ -2931,6 +3037,26 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     /// The type a successful test narrows the subject to.
+    /// [option-arms] [union-arm-reading] The type a `when` arm testing one arm and `None` of an
+    /// optional named union narrows to, when the checker holds it as the union's optional
+    /// (`JsonOrStr.Str?` is a `JsonOrStr?` at run time): that erased optional; else `None`.
+    fn held_optional_arm(&mut self, subject: &AExpr, test: &UnionTest) -> Option<Ty> {
+        if !test.match_none || test.arms.len() != 1 || !test.values.is_empty() {
+            return None;
+        }
+        let sty = self.ctx.checked.ty_of(self.file_idx, subject.span())?.strip_quals().clone();
+        let Ty::Subset { ceiling, .. } = sty.option_payload()?.strip_quals().clone() else { return None };
+        // The test's arm is a position in the runtime union, which is the ceiling's arms in order
+        // only when no literal collapses them (`tagged_arm` refuses those anyway).
+        let n = ceiling.info.arms.len();
+        if self.ty_of(subject.span()).strip_quals().value_arms().len() != n {
+            return None;
+        }
+        let one = Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![test.arms[0]]));
+        one.tagged_arm()?;
+        Some(crate::ir::build::erased::erase(&Ty::optional(one)))
+    }
+
     pub(crate) fn narrowed_ty_of_test(&self, subject: &Ty, test: &UnionTest) -> Option<Ty> {
         if test.match_none && test.arms.is_empty() && test.values.is_empty() {
             return Some(Ty::none());
@@ -3553,6 +3679,15 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
             }
+            // [union-arm-reading] The payload of one arm held as its union is read out once, and
+            // the arms narrow from it.
+            None if matches!(s.kind, ExprKind::UnwrapArm { .. }) => {
+                let local = self.fresh("__payload");
+                let lid = self.id();
+                let bind = Stmt::Let { id: lid, local: local.clone(), ty: subj_ty.clone(), value: s };
+                let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
+            }
             None => {
                 let place = self.stored_place_of(subject);
                 (Vec::new(), s, place)
@@ -3581,6 +3716,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             let mut stmts = Vec::new();
             if let (Some(t), Some(place)) = (&test, place.clone()) {
                 if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
+                    // [option-arms] An arm of one tagged arm and `None` is held as its union's
+                    // optional, as the checker reads it: the narrowing keeps the subject's form.
+                    let arm_ty = self.held_optional_arm(subject, t).unwrap_or(arm_ty);
                     let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
                         // The binding form narrows its binding, not the expression it was bound from.
                         AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
@@ -3883,10 +4021,21 @@ impl<'a, 'p> Lower<'a, 'p> {
                     ExprKind::Read { place, .. } if place.steps.is_empty() && !step_call => Some(place.root.clone()),
                     _ => None,
                 };
+                // [union-arm-reading] A pass held as one arm of its union is driven through
+                // the unwrap its read carries, each turn.
+                let mut pass_read: Option<Expr> = None;
                 let pass = match in_place {
                     Some(root) => {
                         let ty = minted.ty.clone();
                         pass_tys.push((root.clone(), ty));
+                        if matches!(minted.kind, ExprKind::UnwrapArm { .. }) {
+                            let mut read = minted.clone();
+                            if let ExprKind::Read { consume, moved, .. } = &mut read.through_arm_mut().kind {
+                                *consume = false;
+                                *moved = false;
+                            }
+                            pass_read = Some(read);
+                        }
                         root
                     }
                     None => {
@@ -3905,7 +4054,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.expr(iterable)
                 } else {
                     let pass_ty = pass_tys.iter().find(|(l, _)| *l == pass).map(|(_, t)| t.clone()).unwrap_or(Ty::Unknown);
-                    let it = Expr { ty: pass_ty, span, kind: ExprKind::Read { place: Place { root: pass.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                    let it = pass_read.unwrap_or_else(|| Expr { ty: pass_ty, span, kind: ExprKind::Read { place: Place { root: pass.clone(), steps: Vec::new() }, consume: false, moved: false } });
                     self.for_call(node.synthetic(crate::check::Key::FOR_NEXT), vec![it], step_ty.clone(), span)
                 };
                 stmts.push(Stmt::Let { id: sid, local: step.clone(), ty: step_ty.clone(), value: step_value });
@@ -4514,7 +4663,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -4606,7 +4755,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

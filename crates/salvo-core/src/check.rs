@@ -12165,7 +12165,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.converts.insert(key, c);
         }
         // [union-arm-reading] An arm reading alone makes an adapter too: the fn's answer is read
-        // as its payload (identity while a one-arm subset is its payload at run time).
+        // as its payload.
         found.filter(|c| !failed && !c.steps.is_empty()).map(|c| (own, c))
     }
 
@@ -23743,6 +23743,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             let steps = self.payload_steps(arg, &payload, target, CoerceSite::Argument);
             if !steps.is_empty() {
                 let key = self.key(arg);
+                let unwrap = self.out.converts.get(&key).and_then(|c| c.steps.iter().find(|s| matches!(s, ConvertStep::UnwrapArm { .. })).cloned());
+                let mut steps = steps;
+                // [union-arm-reading] The payload is read out of its arm first.
+                if let Some(u) = unwrap {
+                    steps.insert(0, u);
+                }
                 self.out.converts.insert(key, Convert { steps });
             }
         }
@@ -23770,6 +23776,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// is the bottom type, so the code after it never runs.
     fn check_throw_call(&mut self, member: &'p FnDecl, args: &[&'p Expr], typed: Option<&[Ty]>, span: Span) -> Ty {
         let mut straight: Option<(Span, Ty)> = None;
+        // [union-arm-reading] An arm held as its union, passed straight on: read as its payload.
+        let mut unwrap: Option<(Span, Ty)> = None;
         let message = match args.first() {
             Some(a) => {
                 // Typed already when the call was selected among overloads.
@@ -23786,6 +23794,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ty.is_option() && arms.iter().all(|i| ceiling.info.arms[i].marked) => {
                         let payload = ty.union_view().untag().clone();
                         straight = Some((a.span(), payload.clone()));
+                        if ty.tagged_arm().is_some() {
+                            unwrap = Some((a.span(), ty.clone()));
+                        }
                         payload
                     }
                     // [throw-row] Some arms of a named union (`Bad 1` of `Code`, a tag) are thrown as the
@@ -23813,6 +23824,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.record_throw(span, message, true, straight);
+        if let Some((at, ty)) = unwrap {
+            self.record_unwrap_arm(at, &ty);
+        }
         Ty::Never
     }
 
@@ -35005,6 +35019,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => None,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
+        // [union-arm-reading] A value of one arm held as its union is read as its payload where
+        // the tag's payload is wanted (`Ok(r)` with `r` narrowed to `Ok`).
+        if let Some(Some((bare, _))) = &found {
+            let bare = bare.clone();
+            self.note_tag_payload(payload.span(), &payload_ty, &bare, want.as_ref());
+        }
         // [literal-other] `Other "A"`, where the union lists `"A"`: the value is classified by what
         // it is, so it would be the `"A"` arm and not `Other`.
         // With no union expected, any union of literals in scope that lists it is where the value
@@ -35059,6 +35079,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 ty
             }
+        }
+    }
+
+    /// [union-arm-reading] A value of one arm held as its union, given as the payload of the tag
+    /// `tag`: read as its payload where the tag's payload is wanted, or where the tag is the
+    /// value's own (`Ok(r)` with `r` narrowed to `Ok` is `Ok` of `r`'s payload).
+    fn note_tag_payload(&mut self, span: Span, payload: &Ty, tag: &str, want: Option<&Ty>) {
+        let Some(i) = payload.strip_quals().tagged_arm() else { return };
+        let own = matches!(payload.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.info.arms[i].tag == tag);
+        match want {
+            Some(w) if !own => self.note_arm_slot(span, payload, w),
+            _ if own => self.record_unwrap_arm(span, payload),
+            _ => {}
         }
     }
 
@@ -44849,8 +44882,60 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
     fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        // [option-arms] [union-arm-reading] A payload's optional (`Json?`) entering an optional of
+        // one arm held as its union (`JsonOrInt.Json?`, a `JsonOrInt?`), or such an optional
+        // entering a payload's optional, is rebuilt arm by arm.
+        let held_opt = |t: &Ty| t.strip_quals().is_option() && t.strip_quals().option_payload().is_some_and(|p| p.strip_quals().tagged_arm().is_some());
+        let plain_opt = |t: &Ty| t.strip_quals().is_option() && !held_opt(t) && !t.strip_quals().is_none_ty() && !t.is_unknown() && !crate::types::mentions_var(t);
+        let moves = |a: &Ty, b: &Ty| !crate::types::same_repr(&a.strip_quals().runtime_view(), &b.strip_quals().runtime_view());
+        if (held_opt(expected) && plain_opt(logical)) || (held_opt(logical) && plain_opt(expected) && moves(logical, expected)) {
+            let errors = self.out.errors.len();
+            if let Some((arms, inner)) = self.rewrap_arms(span, logical, logical, expected) {
+                self.out.converts.insert(self.key(span), Convert::one(ConvertStep::Rewrap { from: logical.clone(), to: expected.clone(), arms, inner }));
+                return;
+            }
+            // A refused rebuild has said why; one that found nothing to say takes the ordinary
+            // path, never no conversion at all.
+            if self.out.errors.len() > errors {
+                return;
+            }
+        }
+        // [union-arm-reading] One arm held as its union, where its payload is wanted: the payload
+        // is read out, and converted as a payload is.
+        if logical.strip_quals().tagged_arm().is_some() && !expected.is_unknown() && self.takes_payload(logical, expected) {
+            if let Some(payload) = arm_payload(logical) {
+                // Into another instance of its own union the payload keeps its tag, which picks
+                // the arm it enters (`Err Str` into `Result<Str, Str>`).
+                // Into a union with an arm of its tag, likewise (`Good Int | Ok Int | Err Int`).
+                let tagged = match logical.strip_quals() {
+                    Ty::Subset { ceiling, .. } => logical.strip_quals().tagged_arm().map(|i| ceiling.arm_ty(i)),
+                    _ => None,
+                };
+                let keeps_tag = |tagged: &Ty| {
+                    let Ty::Tagged { tag, .. } = tagged else { return false };
+                    match (logical.strip_quals(), expected.strip_quals()) {
+                        (Ty::Subset { ceiling, .. }, Ty::Subset { ceiling: c, .. }) if c.info.key == ceiling.info.key => true,
+                        (_, e) => e.is_union_like() && e.value_arms().iter().any(|a| matches!(a, Ty::Tagged { tag: t, .. } if t == tag)),
+                    }
+                };
+                let read = match tagged {
+                    Some(t) if keeps_tag(&t) => t,
+                    _ => payload,
+                };
+                self.coerce_repr_inner(span, &read, &read, expected, site);
+                self.record_unwrap_arm(span, logical);
+                return;
+            }
+        }
         self.coerce_repr_inner(span, logical, repr, expected, site);
         self.note_arm_slot(span, logical, expected);
+    }
+
+    /// [union-arm-reading] Whether a slot of type `expected` takes the payload of `logical`, a
+    /// value of one arm, rather than the arm.
+    fn takes_payload(&self, logical: &Ty, expected: &Ty) -> bool {
+        let rigid = matches!(expected.strip_quals(), Ty::Var(v) if self.generics.contains(v) && arm_payload(logical).is_some_and(|p| matches!(p.strip_quals(), Ty::Var(w) if w == v)));
+        rigid || !slot_takes_arm_with(logical, expected, &self.generics)
     }
 
     /// [union-arm-reading] A value typed as one arm is read as its payload where the slot takes
@@ -44861,7 +44946,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         if arm_value(logical) {
-            if !slot_takes_arm(logical, expected) {
+            // A type parameter of the fn being checked, the arm's own payload (`let x: A = a` with
+            // `a` narrowed to `Ok A`), takes the payload: it is no parameter the value binds.
+            if self.takes_payload(logical, expected) {
                 self.record_unwrap_arm(span, logical);
             }
         } else if arm_value(expected) && !arm_slot_holds(logical, expected) {
@@ -45001,14 +45088,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-ceiling] Two sets of one ceiling are one representation (T4): which
             // arms a set holds is the type's business, the value is the same.
-            // A one-arm subset is its payload, which the ceiling's union wraps.
-            if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b) && !effective.is_one_arm_subset() {
+            // A one-arm subset held as its payload (`Ty::tagged_arm`) is wrapped by the union.
+            let alike = |a: &crate::types::Ceiling, b: &crate::types::Ceiling| a == b || (effective.tagged_arm().is_some() && a.key == b.key && a.args.len() == b.args.len() && a.args.iter().zip(&b.args).all(|(x, y)| x.strip_quals() == y.strip_quals()));
+            if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if alike(a, b)) && (!effective.is_one_arm_subset() || effective.tagged_arm().is_some()) {
                 return;
             }
             // [union-nominal] A value of a named union that is an arm of the expected union
             // enters that arm whole: it is wrapped, never spread into the union's arms. A
             // subset of it is the same value.
-            if let (Ty::Subset { ceiling: c, .. }, false) = (&effective, effective.is_one_arm_subset()) {
+            if let (Ty::Subset { ceiling: c, .. }, false) = (&effective, effective.is_one_arm_subset() && effective.tagged_arm().is_none()) {
                 if let Some(i) = expected.value_arms().iter().position(|a| matches!(a, Ty::Subset { ceiling: d, .. } if d == c)) {
                     self.out.converts.insert(self.key(span), Convert::one(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) }));
                     return;
@@ -45410,10 +45498,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         // is over those arms, an arm the set does not hold is one the value cannot be in,
         // and no value enters a target arm its set does not hold.
         let (from_rt, to_rt) = (from.strip_quals().runtime_view(), to.strip_quals().runtime_view());
-        let (fa, ta) = if from.strip_quals().is_set() || to.strip_quals().is_set() { (from_rt.value_arms(), to_rt.value_arms()) } else { (from.value_arms(), to.value_arms()) };
+        // [option-arms] [union-arm-reading] An optional of one arm held as its union (`Json?` of a
+        // `JsonOrInt.Json`) is held as the union's optional: its arms are that union's.
+        let held_opt = |t: &Ty| t.strip_quals().is_option() && t.strip_quals().option_payload().is_some_and(|p| p.strip_quals().tagged_arm().is_some());
+        let (fa, ta) = if from.strip_quals().is_set() || to.strip_quals().is_set() || held_opt(from) || held_opt(to) { (from_rt.value_arms(), to_rt.value_arms()) } else { (from.value_arms(), to.value_arms()) };
         // [option-arms] An `Option`'s arms are over its own two, never its flat view's: every
         // arm of the flat optional it erases to is held.
         let held = |t: &Ty, i: usize| match t.strip_quals() {
+            s @ Ty::Subset { .. } if held_opt(t) => s.option_payload().and_then(|p| p.strip_quals().tagged_arm()) == Some(i),
             s @ Ty::Subset { arms, .. } => s.is_option() || arms.contains(i),
             _ => true,
         };
@@ -51526,6 +51618,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 aty
             };
+            // [union-arm-reading] A value of one arm held as its union, into a parameter that
+            // takes its payload.
+            if aty.strip_quals().tagged_arm().is_some() {
+                self.note_arm_slot(a.span(), &aty, p);
+            }
             // [call-resolve] A call through a fn value goes through that
             // value, so an argument that does not fit it is an error here
             // (accepted unchecked until 2026-10-05, and the target compiler
@@ -52846,6 +52943,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else if let Some(found) = self.find_tag(name, name_span, expected) {
                     let one_arm = self.one_arm_tag.take();
                     self.record_callee(self.key(span), Callee::Tag);
+                    // [union-arm-reading] As `Ok r` reads `r`: its payload, where the tag's is wanted.
+                    if let (Some((bare, want)), Some(a)) = (&found, args.first()) {
+                        let (bare, want) = (bare.clone(), want.clone());
+                        self.note_tag_payload(a.span(), &arg_tys[0], &bare, want.as_ref());
+                    }
                     return match found {
                         Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, span),
                         None => Ty::Unknown,
@@ -55421,8 +55523,19 @@ pub(crate) fn arm_value(ty: &Ty) -> bool {
 /// `Number.(Int | Long)`, `Number?`, `Number | Str`). Any other union (`Int?`, `Int | Str`, a
 /// second named union whose arm is the payload's type) takes the payload, wrapped as it enters.
 pub(crate) fn slot_takes_arm(value: &Ty, slot: &Ty) -> bool {
+    slot_takes_arm_with(value, slot, &HashSet::new())
+}
+
+/// `slot_takes_arm`, where `rigid` are the type parameters in scope: an argument of the value's
+/// union that names one of them (another instance of it, `Result<T, L>` into `Result<V, L>`) is
+/// another union, not a parameter the value binds.
+pub(crate) fn slot_takes_arm_with(value: &Ty, slot: &Ty, rigid: &HashSet<String>) -> bool {
     let Ty::Subset { ceiling, .. } = value.strip_quals() else { return false };
-    let own = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key);
+    // A root argument says where the value borrows from, not which union it is.
+    let open = |t: &Ty| (crate::types::mentions_var(t) && !ty_mentions_vars(t, rigid)) || t.is_unknown() || matches!(t, Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. });
+    // The value's own union: the same instance (`Result<Int, Str>.Ok` into another `Result`'s
+    // instance enters it as its payload, rebuilt).
+    let own = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key && (value.strip_quals().tagged_arm().is_none() || c.args.iter().zip(&ceiling.args).all(|(a, b)| a == b || a.strip_quals() == b.strip_quals() || open(a) || open(b))));
     let slot = slot.strip_quals();
     let var = |t: &Ty| matches!(t.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. });
     if matches!(slot, Ty::Tagged { .. } | Ty::Any | Ty::Unknown | Ty::Never) || var(slot) || own(slot) {
@@ -55437,7 +55550,9 @@ pub(crate) fn arm_slot_holds(value: &Ty, slot: &Ty) -> bool {
     let Ty::Subset { ceiling, .. } = slot.strip_quals() else { return true };
     match value.strip_quals() {
         Ty::Subset { ceiling: c, .. } => c.info.key == ceiling.info.key,
-        Ty::Tagged { .. } | Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown | Ty::Never => true,
+        // A bare tag is its payload at run time: it is wrapped into an arm held as its union.
+        Ty::Tagged { .. } => slot.strip_quals().tagged_arm().is_none(),
+        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown | Ty::Never => true,
         _ => false,
     }
 }

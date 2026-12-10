@@ -409,10 +409,15 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     let mut ch: crate::std_core_result::Result<crate::std_stream::Chunks, crate::std_core_checked::Checked<crate::std_fs::FsError>> = crate::std_fs::open_chunks(fs_, streams_, &crate::std_fs_path::path(&String::from("raw.bin")), 4i32);
     if matches!(ch, crate::std_core_result::Result::Ok(_)) {
         let mut ch__42_ = match ch { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        let mut p: crate::std_stream::Chunks = ch__42_;
+        let mut p: crate::std_core_result::Result<crate::std_stream::Chunks, crate::std_core_checked::Checked<crate::std_fs::FsError>> = crate::std_core_result::Result::Ok(ch__42_);
         let mut seen: i32 = 0i32;
         loop {
-            let mut __step__44_: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_iterator::Finished> = crate::std_stream::next__Chunks_(streams_, &mut p);
+            let mut __step__44_: crate::unions::Union2<crate::std_core_bytes::Bytes, crate::std_core_iterator::Finished> = crate::std_stream::next__Chunks_(streams_, if matches!(p, crate::std_core_result::Result::Ok(_)) {
+                let mut __arm1 = match &mut p { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+                &mut *__arm1
+            } else {
+                panic!("salvo: unhandled union arm at ");
+            });
             if matches!(__step__44_, crate::unions::Union2::U1(_)) {
                 let mut __emitted__45_ = match __step__44_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
                 let mut chunk: crate::std_core_bytes::Bytes = __emitted__45_;
@@ -422,7 +427,12 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
             };
         }
         crate::std_core_console::println__Str_(console_, &format!("chunks saw {} bytes", seen));
-        let mut done: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::close__Chunks_(streams_, p);
+        let mut done: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::close__Chunks_(streams_, if matches!(p, crate::std_core_result::Result::Ok(_)) {
+            let mut __arm2 = match p { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            __arm2
+        } else {
+            panic!("salvo: unhandled union arm at ");
+        });
         if matches!(done, crate::std_core_result::Result::Err(_)) {
             let mut done__46_ = match done { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(console_, &format!("close failed: {}", crate::kind_name__StreamError_(&crate::std_core_checked::detach::<crate::std_stream::StreamError>(done__46_))));

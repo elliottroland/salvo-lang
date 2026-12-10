@@ -576,6 +576,11 @@ Conventions:
   * **Hosts** [kt-host-abi]: host code builds and tests the generated classes
     (`Result.Ok(Unit)`, `FsError.NotFound(NotFound(path))`); `fs/host.kt` and
     `net.kt` do.
+* [union-arm-reading] Kotlin: **a value of one arm is its union's object.** An `UnwrapArm` is a
+  cast to the arm's class and a read of its value, `((x as Number.Int).value as Int)`, and a
+  `WrapArm` the arm's construction, `Number.Int(v)`; a place narrowed to the arm it is held at
+  (`Justification::Held`) is the same cast, bound. A cast that fails is the `ClassCastException`
+  no program reaches: the value's type proves its arm.
 * [kt-free-union] **A free union is its member's own object** (NAMED_UNIONS.md 6.3, 9):
   no wrapper, typed `Any` (`Any?` with a `None` arm), an arm built as its member
   (`Outcome.Fail<Int, Any>(ParseError(at = n))`) and tested `is Member` (a generic member's

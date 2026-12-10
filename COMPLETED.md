@@ -168,6 +168,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Every written one-arm subset is its union at run time (NAMED_UNIONS_BUILD.md package N14f, slices 2c-iii-b and 2c-iii-c; [union-unwrap] [union-arm-reading] [option-arms])
+
+The flip. **Built:** `Ty::tagged_arm()` names the one arm of a proper one-arm subset held as its ceiling's union, and
+`Ty::runtime_view`, `erase` and `ir::unions::instance` give that union for it, so `fn f(r: Result<Int, Str>.Ok)` takes a
+`Result<i32, String>` on Rust and a `Result` on Kotlin; every reading of the payload is an `UnwrapArm`, every payload entering it a
+`WrapArm` (peepholes: an unwrap of a wrap of the same arm is the value; a value already held as the payload is not unwrapped). A
+narrowing binding of one arm holds its payload and a read wanting the arm wraps it back, or reads the storage the binding narrows when
+it neither moves nor writes it (`Builder::reread_wrapped_arms`). A place read through a held arm (`m.x`) narrows with
+`Justification::Held { arm }` (`held_payload_place`), once per place per statement. Kotlin renders the nodes (`(x as U.Tag).value`,
+`U.Tag(v)`), refusing a wrap into an arm the union cannot build; Rust lowers them in a pre-pass (`salvo-backend/src/arms.rs`) to the
+`Switch`/`Narrow` and `MakeUnion` it already emits. Both emitters' 236 dead `through_arm` look-throughs are gone. Linear checking
+discharges a held parameter by its arm (`held_arm_ty`). **User decisions (NAMED_UNIONS.md §2, 42nd batch):** (47) an optional of one
+arm is its union's optional (`JsonOrInt.Json?` is a `JsonOrInt?`, `Ty::held_in_its_ceiling`), rebuilt arm by arm from a payload's
+optional (`coerce_repr`), and narrowing to one tagged arm and `None` (a `when` arm, an `is` test, an exit) keeps that form
+(`held_optional_arm`); (48) a payload that copies freely is copied where read (`arm_copied`); (49) `tagged_arm`'s exclusions stay, as
+transitional (ROADMAP §0do): `Option`'s `Some`, a payload-less arm, a row arm, a union whose other arms are empty rows, and (added by
+the review) a union with a literal arm, whose literals collapse into one runtime arm so a declared position is no runtime position.
+A one-arm subset in a message is refused as every subset is until N15a ([union-wire]; check case
+`wire_subset_refused.sv#a_one_arm_subset_in_a_message_is_refused`). **What fell out:** the review found that the arm index a node
+carries is the ceiling's declared position while the backends read a runtime one, which a union with literal arms tells apart
+(`Fst` read back as `Snd`): excluded, and the payload path it falls back to is the older loud defect of §0do. q47 had left the
+narrowed optional typed two ways (the IR bound `Str?`, the checker held `JsonOrStr?`); the narrowing now keeps the held form and the
+checker records the rebuild into a payload's optional. The cause of 0dm's Kotlin stack overflow is the codec recursion of a wire struct
+with a recursive union field. **Tests:** run data `named_unions/one_arm_value.sv` (10 cases: parameters, fields, results, lists,
+every reader, a held fn value, a `Mut` write, `over`/`when`, a recursive arm, three arguments, the union's optional); check data as
+above; `ir_union_tests` and `types_model_tests` pins rewritten. **Generated code** (`tools/compare-generated.py c61e25f07`): every
+differing program is a written one-arm parameter, field, result or `let` that is now its union, an `over` leaf binding the one-arm
+subset (implicits get an adapter), a copy-scalar payload read as a copy, a narrowed arm read back as its storage, or a new case.
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1039 tests (unchanged; the new cases are data), all passed in 5m24;
+`modules/aws/check.sh` passes; `salvo analyze` in `lib/` clean. The comparison: 1057 programs, 100 differing (about 25 minutes, the base
+rebuilt).
+
 ### 2026-12-31 — The arm nodes carry their own types, and a tracked tool proves byte-identity (NAMED_UNIONS_BUILD.md package N14f, slice 2c-iii-a; [union-arm-reading])
 
 The first of 2c-iii's slices, with no generated code moved. **Built:** an `UnwrapArm` node is typed as the payload it reads

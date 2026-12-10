@@ -458,6 +458,11 @@ pub struct FateFacts {
     /// [type-identity]): a consumed parameter of one is settled when the body
     /// ends, once its linear fields are moved out (`Checked::discharges`).
     pub discharges: Vec<String>,
+    /// [union-arm-reading] The one arm a binding (by its statement's `NodeId`) or a parameter
+    /// (by its local) holds, where its type is one arm held as its union: it owes only that
+    /// arm's obligation.
+    pub held_arms: std::collections::HashMap<u32, usize>,
+    pub held_params: std::collections::HashMap<String, usize>,
     /// [fate-move-mode] The bindings (by their stamp, the binding's node
     /// [node-id]) that may take ownership — the checker's judgment where the
     /// binding is (`Checked::bind_facts`): the flow pass decides which do.
@@ -719,6 +724,9 @@ pub enum Justification {
     /// [loop-do] Inside the body of `Loop` `loop_`, a `do` loop: the loop's
     /// entry and its condition's test (the back edge) both proved it.
     DoBody { loop_: NodeId },
+    /// [union-arm-reading] The value's type holds this one arm (its runtime position) of the
+    /// union it is held as: no test is needed.
+    Held { arm: usize },
 }
 
 /// A storage location: a local and the steps into it.
@@ -748,7 +756,7 @@ impl Expr {
     /// is its payload at run time.
     pub fn through_arm(&self) -> &Expr {
         let mut e = self;
-        while let ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &e.kind {
+        while let ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &e.kind {
             e = value;
         }
         e
@@ -759,7 +767,7 @@ impl Expr {
         let mut e = self;
         while matches!(e.kind, ExprKind::UnwrapArm { .. } | ExprKind::WrapArm { .. }) {
             e = match &mut e.kind {
-                ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } => value,
+                ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } => value,
                 _ => unreachable!("matched above"),
             };
         }
@@ -829,10 +837,11 @@ pub enum ExprKind {
     Held { value: Box<Expr>, composite: bool, lent: bool },
     /// [union-arm-reading] a value typed as a one-arm subset read as its arm's payload
     /// (`ty`). Identity while a one-arm subset is its payload at run time.
-    UnwrapArm { value: Box<Expr> },
+    /// `arm` is the arm's position in the runtime union, `union` names it as `MakeUnion`'s does.
+    UnwrapArm { value: Box<Expr>, arm: usize, union: Option<super::unions::ArmRef> },
     /// [union-arm-reading] a payload placed into a slot typed as a one-arm subset (`ty`): the
     /// reverse of `UnwrapArm`.
-    WrapArm { value: Box<Expr> },
+    WrapArm { value: Box<Expr>, arm: usize, union: Option<super::unions::ArmRef> },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

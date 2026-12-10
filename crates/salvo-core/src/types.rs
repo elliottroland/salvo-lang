@@ -1558,13 +1558,14 @@ impl Ty {
     /// what a reader that computes positions in the runtime union reads.
     pub fn runtime_view(&self) -> std::borrow::Cow<'_, Ty> {
         match self {
-            // [union-unwrap] A one-arm subset is its arm's payload at run time:
-            // it has no wrapper of the ceiling's union to read it out of.
-            Ty::Subset { arms, .. } if arms.len() == 1 => std::borrow::Cow::Borrowed(self.union_view()),
+            // [union-unwrap] A one-arm subset is its ceiling's union at run time (the generic
+            // case below), except where `tagged_arm` says it is its payload (`Option`'s `Some`,
+            // a payload-less arm, a row arm, a union of one arm).
+            Ty::Subset { arms, .. } if arms.len() == 1 && self.tagged_arm().is_none() => std::borrow::Cow::Borrowed(self.union_view()),
             // [option-arms] An `Option` erases to the flat legacy optional.
             // A payload that is a proper subset of a wider union is held in that union's runtime
             // form (`Number` for an `(Int | Long)?`), as a value of the subset is: one arm.
-            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.is_proper_multi_subset()) => {
+            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
                 let quals = ceiling.args[0].quals().to_vec();
                 let payload = ceiling.args[0].strip_quals().runtime_union();
                 if !quals.is_empty() {
@@ -1586,13 +1587,20 @@ impl Ty {
         matches!(self.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && arms.len() < ceiling.info.arms.len() && !ceiling.info.arms.iter().any(|a| a.transparent))
     }
 
+    /// [option-arms] Whether an `Option`'s payload of this type is held in its ceiling's runtime
+    /// form: a proper subset of two or more arms, or one arm held as its union (`Json?` of a
+    /// `JsonOrInt.Json` is a `JsonOrInt?`).
+    pub fn held_in_its_ceiling(&self) -> bool {
+        self.is_proper_multi_subset() || self.strip_quals().tagged_arm().is_some()
+    }
+
     /// [option-arms] Value arm `i` of an `Option` as it reads (its payload's arms, flat) as a
     /// position in the runtime union: the payload's ceiling positions when the payload is a
     /// proper subset of a wider union (`(Int | Long)?` is held as `Number?`), `i` otherwise.
     pub fn option_runtime_arm(&self, i: usize) -> usize {
         match self.strip_quals() {
             Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match ceiling.args.first().map(Ty::strip_quals) {
-                Some(Ty::Subset { arms, .. }) if ceiling.args[0].is_proper_multi_subset() => arms.iter().nth(i).unwrap_or(i),
+                Some(Ty::Subset { arms, .. }) if ceiling.args[0].held_in_its_ceiling() => arms.iter().nth(i).unwrap_or(i),
                 _ => i,
             },
             _ => i,
@@ -1602,6 +1610,43 @@ impl Ty {
     /// [union-unwrap] Whether this is a subset holding one arm (`Number.Int`,
     /// `Result.Ok Int`): a value that is its arm's payload,
     /// reads as it by value and through `Mut`, and is that payload at run time.
+    /// [union-unwrap] The one arm (its ceiling position) of a subset holding one arm that is
+    /// held as its ceiling's union at run time: a proper one-arm subset of a named union whose
+    /// arm has a payload of its own. `None` for `Option`'s `Some` (its payload), a union of one
+    /// arm whole, a payload-less arm and a row arm handed on whole: each is its payload.
+    pub fn tagged_arm(&self) -> Option<usize> {
+        let Ty::Subset { ceiling, arms, .. } = self else { return None };
+        if arms.len() != 1 || arms.len() == ceiling.info.arms.len() || ceiling.info.arms.iter().any(|a| a.transparent) {
+            return None;
+        }
+        // A union with a literal arm collapses its literals into one base arm at run time, so a
+        // declared position is no runtime position: such a subset stays its payload.
+        if (0..ceiling.info.arms.len()).any(|k| crate::literal::arm_lit(&ceiling.arm_ty(k)).is_some()) {
+            return None;
+        }
+        let i = arms.iter().next()?;
+        if ceiling.arm_ty(i).is_unit_tag() {
+            return None;
+        }
+        // A row arm (`Fail ...E`) is held whole; an empty one is no arm at run time.
+        let row = |k: usize| match &ceiling.info.arms[k].payload {
+            Ty::Var(v) => ceiling.info.params.iter().position(|p| p == v).and_then(|a| ceiling.args.get(a)).and_then(|a| match a.strip_quals() {
+                Ty::Free { members, .. } => Some(members.is_empty()),
+                Ty::Never => Some(true),
+                _ => None,
+            }),
+            _ => None,
+        };
+        if row(i).is_some() {
+            return None;
+        }
+        // A union with one arm at run time (the others empty rows) is that arm.
+        if (0..ceiling.info.arms.len()).filter(|&k| k != i).all(|k| row(k) == Some(true)) {
+            return None;
+        }
+        Some(i)
+    }
+
     pub fn is_one_arm_subset(&self) -> bool {
         matches!(self, Ty::Subset { arms, .. } if arms.len() == 1)
     }

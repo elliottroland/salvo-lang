@@ -69,7 +69,7 @@ fn main() [use] -> None {
     }
     let h = Holder {result: Ok(3)}
     if h.result is Ok {
-        //~ emits: : Int = ((h.result as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+        //~ emits: ${((h.result as salvo.std.core.result.Result.Ok<*, *>).value as Int)}
         println("ok ${h.result :: -Ok}")
     }
 }

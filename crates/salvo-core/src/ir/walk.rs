@@ -52,6 +52,11 @@ pub fn fn_exprs_mut(fd: &mut FnDecl, f: &mut impl FnMut(&mut Expr)) {
     fn_decl(fd, f);
 }
 
+/// Calls `f` on every expression inside `b`, each after its children.
+pub fn block_exprs_mut(b: &mut Block, f: &mut impl FnMut(&mut Expr)) {
+    block(b, f);
+}
+
 fn fn_decl(fd: &mut FnDecl, f: &mut impl FnMut(&mut Expr)) {
     if let Some(b) = &mut fd.body {
         block(b, f);
@@ -139,7 +144,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -511,7 +516,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),

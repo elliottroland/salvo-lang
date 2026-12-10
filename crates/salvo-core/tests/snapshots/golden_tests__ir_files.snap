@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 29
 expression: text
 ---
 module main
@@ -39,14 +40,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] wrote~1: Long = wrote
       obligation discharge [wrote.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("wrote ", call to_str(Long)@std.core.basic(unwrap_arm(read wrote~1)), " bytes"))
+      call println(Str)@std.core.console(read console_, concat("wrote ", call to_str(Long)@std.core.basic(read wrote~1), " bytes"))
     }
     arm#1 (arm 1) {
       narrow#4[switch#2.arm#1] wrote~2: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = wrote
       obligation discharge [wrote.arms{1}]
       obligation gain [wrote~2]
       obligation release [wrote~2]
-      call println(Str)@std.core.console(read console_, concat("write failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read wrote~2)))))
+      call println(Str)@std.core.console(read console_, concat("write failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read wrote~2))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:70:5
@@ -58,14 +59,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#7[switch#6.arm#0] text~3: Str = text
       obligation discharge [text.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("read back ", call to_str(Long)@std.core.basic(call byte_size@std.core.string(unwrap_arm(read text~3))), " bytes"))
+      call println(Str)@std.core.console(read console_, concat("read back ", call to_str(Long)@std.core.basic(call byte_size@std.core.string(read text~3)), " bytes"))
     }
     arm#1 (arm 1) {
       narrow#8[switch#6.arm#1] text~4: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = text
       obligation discharge [text.arms{1}]
       obligation gain [text~4]
       obligation release [text~4]
-      call println(Str)@std.core.console(read console_, concat("read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read text~4)))))
+      call println(Str)@std.core.console(read console_, concat("read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read text~4))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:79:5
@@ -79,7 +80,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [opened.arms{0,1}]
       obligation gain [opened~5]
       obligation release [opened~5]
-      bind#12 let p: Mut Lines = call lines@std.stream(unwrap_arm(!read opened~5))
+      bind#12 let p: Mut Lines = call lines@std.stream(!read opened~5)
       obligation gain [p.fields{s}]
       loop#13 {
         bind#14 let __step~7: Str | Finished = call next(Mut Lines)@std.stream(read streams_, read p)
@@ -102,7 +103,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [closed.arms{1}]
         obligation gain [closed~9]
         obligation release [closed~9]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read closed~9)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read closed~9))))
       }
     }
     arm#1 (arm 1) {
@@ -110,7 +111,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [opened.arms{0,1}]
       obligation gain [opened~10]
       obligation release [opened~10]
-      call println(Str)@std.core.console(read console_, concat("open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read opened~10)))))
+      call println(Str)@std.core.console(read console_, concat("open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read opened~10))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:92:5
@@ -124,7 +125,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [out.arms{0,1}]
       obligation gain [out~11]
       obligation release [out~11]
-      bind#26 let w: OutStream = unwrap_arm(!read out~11)
+      bind#26 let w: OutStream = !read out~11
       obligation gain [w]
       bind#27 let at: Long = member position(OutStream)@Streams(read streams_, read w)
       bind#28 let n: Long = member write_line@Streams(read streams_, read w, "delta")
@@ -137,7 +138,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [shut.arms{1}]
         obligation gain [shut~12]
         obligation release [shut~12]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read shut~12)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read shut~12))))
       }
       bind#33 let resumed: InStream | Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = member open_read_at@Fs(read fs_, call path@std.fs.path("notes.txt"), read at)
       obligation gain [resumed.arms{0,1}]
@@ -147,7 +148,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
           obligation discharge [resumed.arms{0,1}]
           obligation gain [resumed~13]
           obligation release [resumed~13]
-          bind#36 let s: InStream = unwrap_arm(!read resumed~13)
+          bind#36 let s: InStream = !read resumed~13
           obligation gain [s]
           bind#37 let line: Str? = member read_line@Streams(read streams_, read s)
           switch#38 read line {
@@ -170,7 +171,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
             obligation discharge [done.arms{1}]
             obligation gain [done~15]
             obligation release [done~15]
-            call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~15)))))
+            call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~15))))
           }
         }
         arm#1 (arm 1) {
@@ -178,7 +179,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
           obligation discharge [resumed.arms{0,1}]
           obligation gain [resumed~16]
           obligation release [resumed~16]
-          call println(Str)@std.core.console(read console_, concat("reopen failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read resumed~16)))))
+          call println(Str)@std.core.console(read console_, concat("reopen failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read resumed~16))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:129:13
@@ -190,7 +191,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [out.arms{0,1}]
       obligation gain [out~17]
       obligation release [out~17]
-      call println(Str)@std.core.console(read console_, concat("append failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read out~17)))))
+      call println(Str)@std.core.console(read console_, concat("append failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read out~17))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:112:5
@@ -204,7 +205,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [bin.arms{0,1}]
       obligation gain [bin~18]
       obligation release [bin~18]
-      bind#49 let w: OutStream = unwrap_arm(!read bin~18)
+      bind#49 let w: OutStream = !read bin~18
       obligation gain [w]
       bind#50 let data: Bytes = call bytes_of@std.core.bytes(array[Array<Byte>](call to_byte@std.core.basic(0), call to_byte@std.core.basic(255), call to_byte@std.core.basic(200)))
       bind#51 let n: Long = member write_bytes@Streams(read streams_, read w, read data)
@@ -218,7 +219,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [shut.arms{1}]
         obligation gain [shut~19]
         obligation release [shut~19]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read shut~19)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read shut~19))))
       }
     }
     arm#1 (arm 1) {
@@ -226,7 +227,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [bin.arms{0,1}]
       obligation gain [bin~20]
       obligation release [bin~20]
-      call println(Str)@std.core.console(read console_, concat("raw open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read bin~20)))))
+      call println(Str)@std.core.console(read console_, concat("raw open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read bin~20))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:161:5
@@ -240,7 +241,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [raw.arms{0,1}]
       obligation gain [raw~21]
       obligation release [raw~21]
-      bind#61 let s: InStream = unwrap_arm(!read raw~21)
+      bind#61 let s: InStream = !read raw~21
       obligation gain [s]
       bind#62 let head: Bytes | Checked<InvalidUtf8 | StreamFailed> = member read_bytes@Streams(read streams_, read s, 3)
       obligation gain [head.arms{1}]
@@ -248,14 +249,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         arm#0 (arm 0) {
           narrow#64[switch#63.arm#0] head~22: Bytes = head
           obligation discharge [head.arms{1}]
-          call println(Str)@std.core.console(read console_, concat("first three: ", call to_str@std.core.bytes(unwrap_arm(read head~22)), " = ", call to_hex@std.core.bytes(unwrap_arm(read head~22))))
+          call println(Str)@std.core.console(read console_, concat("first three: ", call to_str@std.core.bytes(read head~22), " = ", call to_hex@std.core.bytes(read head~22)))
         }
         arm#1 (arm 1) {
           narrow#65[switch#63.arm#1] head~23: Checked<InvalidUtf8 | StreamFailed> = head
           obligation discharge [head.arms{1}]
           obligation gain [head~23]
           obligation release [head~23]
-          call println(Str)@std.core.console(read console_, concat("byte read failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read head~23)))))
+          call println(Str)@std.core.console(read console_, concat("byte read failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read head~23))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:184:13
@@ -267,14 +268,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         arm#0 (arm 0) {
           narrow#68[switch#67.arm#0] tail~24: Str = tail
           obligation discharge [tail.arms{1}]
-          call println(Str)@std.core.console(read console_, concat("the rest, as text: ", unwrap_arm(read tail~24)))
+          call println(Str)@std.core.console(read console_, concat("the rest, as text: ", read tail~24))
         }
         arm#1 (arm 1) {
           narrow#69[switch#67.arm#1] tail~25: Checked<InvalidUtf8 | StreamFailed> = tail
           obligation discharge [tail.arms{1}]
           obligation gain [tail~25]
           obligation release [tail~25]
-          call println(Str)@std.core.console(read console_, concat("decode failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read tail~25)))))
+          call println(Str)@std.core.console(read console_, concat("decode failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read tail~25))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:195:13
@@ -288,7 +289,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [done.arms{1}]
         obligation gain [done~26]
         obligation release [done~26]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~26)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~26))))
       }
     }
     arm#1 (arm 1) {
@@ -296,7 +297,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [raw.arms{0,1}]
       obligation gain [raw~27]
       obligation release [raw~27]
-      call println(Str)@std.core.console(read console_, concat("raw read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read raw~27)))))
+      call println(Str)@std.core.console(read console_, concat("raw read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read raw~27))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:180:5
@@ -310,7 +311,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [split.arms{0,1}]
       obligation gain [split~28]
       obligation release [split~28]
-      bind#78 let s: InStream = unwrap_arm(!read split~28)
+      bind#78 let s: InStream = !read split~28
       obligation gain [s]
       bind#79 let broken: Str | Checked<InvalidUtf8 | StreamFailed> = member read_all@Streams(read streams_, read s)
       obligation gain [broken.arms{1}]
@@ -318,14 +319,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         arm#0 (arm 0) {
           narrow#81[switch#80.arm#0] broken~29: Str = broken
           obligation discharge [broken.arms{1}]
-          call println(Str)@std.core.console(read console_, concat("unexpected: ", unwrap_arm(read broken~29), " decoded"))
+          call println(Str)@std.core.console(read console_, concat("unexpected: ", read broken~29, " decoded"))
         }
         arm#1 (arm 1) {
           narrow#82[switch#80.arm#1] broken~30: Checked<InvalidUtf8 | StreamFailed> = broken
           obligation discharge [broken.arms{1}]
           obligation gain [broken~30]
           obligation release [broken~30]
-          call println(Str)@std.core.console(read console_, concat("mid-character: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read broken~30)))))
+          call println(Str)@std.core.console(read console_, concat("mid-character: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read broken~30))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:221:13
@@ -345,7 +346,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
           obligation discharge [done.arms{1}]
           obligation gain [done~32]
           obligation release [done~32]
-          call println(Str)@std.core.console(read console_, concat("and again at close: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~32)))))
+          call println(Str)@std.core.console(read console_, concat("and again at close: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~32))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:230:13
@@ -357,7 +358,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [split.arms{0,1}]
       obligation gain [split~33]
       obligation release [split~33]
-      call println(Str)@std.core.console(read console_, concat("split open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read split~33)))))
+      call println(Str)@std.core.console(read console_, concat("split open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read split~33))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:217:5
@@ -371,7 +372,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [held.arms{0,1}]
       obligation gain [held~34]
       obligation release [held~34]
-      bind#91 let s: InStream = unwrap_arm(!read held~34)
+      bind#91 let s: InStream = !read held~34
       obligation gain [s]
       bind#92 let buf: Mut Bytes = call mut_bytes@std.core.bytes(array[Array<Bytes>]())
       bind#93 let steps: Int = 0
@@ -388,7 +389,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
           arm#0 (arm 0) {
             narrow#100[switch#99.arm#0] got~35: Int = got
             obligation discharge [got.arms{1}]
-            bind#101 let n: Int = unwrap_arm(read got~35)
+            bind#101 let n: Int = read got~35
             branch#102 cond#0 (read n == 0) {
               assign reading = false
             } else {
@@ -401,7 +402,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
             obligation discharge [got.arms{1}]
             obligation gain [got~36]
             obligation release [got~36]
-            call println(Str)@std.core.console(read console_, concat("fill failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read got~36)))))
+            call println(Str)@std.core.console(read console_, concat("fill failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read got~36))))
             assign reading = false
           }
           arm#2 (else) {
@@ -418,7 +419,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [done.arms{1}]
         obligation gain [done~37]
         obligation release [done~37]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~37)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~37))))
       }
     }
     arm#1 (arm 1) {
@@ -426,7 +427,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [held.arms{0,1}]
       obligation gain [held~38]
       obligation release [held~38]
-      call println(Str)@std.core.console(read console_, concat("fill open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read held~38)))))
+      call println(Str)@std.core.console(read console_, concat("fill open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read held~38))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:249:5
@@ -440,7 +441,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [lined.arms{0,1}]
       obligation gain [lined~39]
       obligation release [lined~39]
-      bind#112 let s: InStream = unwrap_arm(!read lined~39)
+      bind#112 let s: InStream = !read lined~39
       obligation gain [s]
       bind#113 let line: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
       bind#114 let longest: Int = 0
@@ -467,7 +468,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [done.arms{1}]
         obligation gain [done~40]
         obligation release [done~40]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~40)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~40))))
       }
     }
     arm#1 (arm 1) {
@@ -475,7 +476,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [lined.arms{0,1}]
       obligation gain [lined~41]
       obligation release [lined~41]
-      call println(Str)@std.core.console(read console_, concat("lines open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read lined~41)))))
+      call println(Str)@std.core.console(read console_, concat("lines open failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read lined~41))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:288:5
@@ -489,11 +490,11 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [ch.arms{0,1}]
       obligation gain [ch~42.fields{s}]
       obligation release [ch~42.fields{s}]
-      bind#128 let p: Mut Chunks = !read ch~42
-      obligation gain [p.fields{s}]
+      bind#128 let p: Mut (Mut Chunks | Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>) = wrap_arm(!read ch~42)
+      obligation gain [p.arms{0}]
       bind#129 let seen: Int = 0
       loop#130 {
-        bind#131 let __step~44: Bytes | Finished = call next(Mut Chunks)@std.stream(read streams_, read p)
+        bind#131 let __step~44: Bytes | Finished = call next(Mut Chunks)@std.stream(read streams_, unwrap_arm(read p))
         switch#132 read __step~44 {
           arm#0 (arm 0) {
             narrow#133[switch#132.arm#0] __emitted~45: Bytes = __step~44
@@ -506,7 +507,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         }
       }
       call println(Str)@std.core.console(read console_, concat("chunks saw ", call to_str(Int)@std.core.basic(read seen), " bytes"))
-      obligation release [p.fields{s}]
+      obligation release [p.arms{0,1}]
       bind#135 let done: Ok None | Checked<InvalidUtf8 | StreamFailed> = call close(Chunks)@std.stream(read streams_, drop_mut(unwrap_arm(!read p)))
       obligation gain [done.arms{1}]
       branch#136 cond#0 check#137 (read done is arm 1) {
@@ -514,7 +515,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
         obligation discharge [done.arms{1}]
         obligation gain [done~46]
         obligation release [done~46]
-        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(unwrap_arm(!read done~46)))))
+        call println(Str)@std.core.console(read console_, concat("close failed: ", call kind_name(StreamError)@main(call detach@std.core.checked<InvalidUtf8 | StreamFailed>(!read done~46))))
       }
     }
     arm#1 (arm 1) {
@@ -522,7 +523,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [ch.arms{0,1}]
       obligation gain [ch~47]
       obligation release [ch~47]
-      call println(Str)@std.core.console(read console_, concat("chunks failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read ch~47)))))
+      call println(Str)@std.core.console(read console_, concat("chunks failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read ch~47))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:319:5
@@ -534,14 +535,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#142[switch#141.arm#0] copied~48: Long = copied
       obligation discharge [copied.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("copied ", call to_str(Long)@std.core.basic(unwrap_arm(read copied~48)), " bytes"))
+      call println(Str)@std.core.console(read console_, concat("copied ", call to_str(Long)@std.core.basic(read copied~48), " bytes"))
     }
     arm#1 (arm 1) {
       narrow#143[switch#141.arm#1] copied~49: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = copied
       obligation discharge [copied.arms{1}]
       obligation gain [copied~49]
       obligation release [copied~49]
-      call println(Str)@std.core.console(read console_, concat("copy failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read copied~49)))))
+      call println(Str)@std.core.console(read console_, concat("copy failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read copied~49))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:341:5
@@ -553,14 +554,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#146[switch#145.arm#0] whole~50: Bytes = whole
       obligation discharge [whole.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("raw.bin is ", call to_str(Int)@std.core.basic(call size@std.core.bytes(unwrap_arm(read whole~50))), " bytes: ", call to_hex@std.core.bytes(unwrap_arm(read whole~50))))
+      call println(Str)@std.core.console(read console_, concat("raw.bin is ", call to_str(Int)@std.core.basic(call size@std.core.bytes(read whole~50)), " bytes: ", call to_hex@std.core.bytes(read whole~50)))
     }
     arm#1 (arm 1) {
       narrow#147[switch#145.arm#1] whole~51: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = whole
       obligation discharge [whole.arms{1}]
       obligation gain [whole~51]
       obligation release [whole~51]
-      call println(Str)@std.core.console(read console_, concat("byte read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read whole~51)))))
+      call println(Str)@std.core.console(read console_, concat("byte read failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read whole~51))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:350:5
@@ -573,14 +574,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#151[switch#150.arm#0] missing~52: Str = missing
       obligation discharge [missing.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("unexpected: ", unwrap_arm(read missing~52)))
+      call println(Str)@std.core.console(read console_, concat("unexpected: ", read missing~52))
     }
     arm#1 (arm 1) {
       narrow#152[switch#150.arm#1] missing~53: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = missing
       obligation discharge [missing.arms{1}]
       obligation gain [missing~53]
       obligation release [missing~53]
-      call add@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read failures, call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read missing~53)))
+      call add@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read failures, call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read missing~53))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:364:5
@@ -592,14 +593,14 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     arm#0 (arm 0) {
       narrow#155[switch#154.arm#0] not_a_dir~54: List<Str> = not_a_dir
       obligation discharge [not_a_dir.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("unexpected: ", call to_str@std.core.list(unwrap_arm(read not_a_dir~54), fn to_str@std.core.string)))
+      call println(Str)@std.core.console(read console_, concat("unexpected: ", call to_str@std.core.list(read not_a_dir~54, fn to_str@std.core.string)))
     }
     arm#1 (arm 1) {
       narrow#156[switch#154.arm#1] not_a_dir~55: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = not_a_dir
       obligation discharge [not_a_dir.arms{1}]
       obligation gain [not_a_dir~55]
       obligation release [not_a_dir~55]
-      call add@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read failures, call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read not_a_dir~55)))
+      call add@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read failures, call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read not_a_dir~55))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:373:5
@@ -617,7 +618,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation discharge [gone.arms{1}]
       obligation gain [gone~56]
       obligation release [gone~56]
-      call println(Str)@std.core.console(read console_, concat("delete failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read gone~56)))))
+      call println(Str)@std.core.console(read console_, concat("delete failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read gone~56))))
     }
   }
   call println(Str)@std.core.console(read console_, "cleaned up")
@@ -630,14 +631,14 @@ fn sandbox_edges@main(lent fs_: Fs, lent console_: Console, lent streams_: Strea
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] inside~1: Long = inside
       obligation discharge [inside.arms{1}]
-      call println(Str)@std.core.console(read console_, concat("through `..`: wrote ", call to_str(Long)@std.core.basic(unwrap_arm(read inside~1)), " bytes"))
+      call println(Str)@std.core.console(read console_, concat("through `..`: wrote ", call to_str(Long)@std.core.basic(read inside~1), " bytes"))
     }
     arm#1 (arm 1) {
       narrow#4[switch#2.arm#1] inside~2: Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = inside
       obligation discharge [inside.arms{1}]
       obligation gain [inside~2]
       obligation release [inside~2]
-      call println(Str)@std.core.console(read console_, concat("through `..`: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read inside~2)))))
+      call println(Str)@std.core.console(read console_, concat("through `..`: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read inside~2))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:402:5
@@ -656,7 +657,7 @@ fn sandbox_edges@main(lent fs_: Fs, lent console_: Console, lent streams_: Strea
       obligation discharge [up.arms{1}]
       obligation gain [up~4]
       obligation release [up~4]
-      call println(Str)@std.core.console(read console_, concat("climbing out: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read up~4)))))
+      call println(Str)@std.core.console(read console_, concat("climbing out: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read up~4))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:411:5
@@ -675,7 +676,7 @@ fn sandbox_edges@main(lent fs_: Fs, lent console_: Console, lent streams_: Strea
       obligation discharge [absolute.arms{1}]
       obligation gain [absolute~6]
       obligation release [absolute~6]
-      call println(Str)@std.core.console(read console_, concat("absolute path: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read absolute~6)))))
+      call println(Str)@std.core.console(read console_, concat("absolute path: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read absolute~6))))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:420:5
@@ -690,7 +691,7 @@ fn sandbox_edges@main(lent fs_: Fs, lent console_: Console, lent streams_: Strea
     obligation discharge [gone.arms{1}]
     obligation gain [gone~7]
     obligation release [gone~7]
-    call println(Str)@std.core.console(read console_, concat("delete failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read gone~7)))))
+    call println(Str)@std.core.console(read console_, concat("delete failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read gone~7))))
   }
 }
 
@@ -713,7 +714,7 @@ fn main@main() -> None {
     obligation discharge [made.arms{1}]
     obligation gain [made~11]
     obligation release [made~11]
-    call println(Str)@std.core.console(read __handle~2, concat("cannot create the working directory: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read made~11)))))
+    call println(Str)@std.core.console(read __handle~2, concat("cannot create the working directory: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read made~11))))
     return none[None]
   }
   call println(Str)@std.core.console(read __handle~2, "-- the real filesystem, scoped to one directory --")
@@ -730,7 +731,7 @@ fn main@main() -> None {
     obligation discharge [gone.arms{1}]
     obligation gain [gone~14]
     obligation release [gone~14]
-    call println(Str)@std.core.console(read __handle~2, concat("cleanup failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(unwrap_arm(!read gone~14)))))
+    call println(Str)@std.core.console(read __handle~2, concat("cleanup failed: ", call kind_name(FsError)@main(call detach@std.core.checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(!read gone~14))))
   }
   call println(Str)@std.core.console(read __handle~2, "-- the same code, with no disk at all --")
   branch#23 cond#0 true {

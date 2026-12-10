@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 644
 expression: text
 ---
 module main
@@ -26,11 +27,11 @@ fn walk@main(lent x: Int | Str) -> Int {
     }
     assign __first~2 = false
     narrow#12[loop#7 body] v~4: Int = v
-    assign total = (read total + unwrap_arm(read v~4))
+    assign total = (read total + read v~4)
     branch#13 cond#0 (read total > 10) {
       continue
     }
-    assign v = call step@main((unwrap_arm(read v~4) + 1))
+    assign v = call step@main((read v~4 + 1))
   }
   return !read total
 }

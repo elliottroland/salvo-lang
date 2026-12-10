@@ -3345,6 +3345,14 @@ the blanket rule:
     `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
     `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
     above; `Option` is Rust's own.
+* [union-arm-reading] Rust: **a value of one arm is its union's enum.** Before emission the
+  program's arm nodes are rewritten (`salvo_backend::arms::arm_nodes_as_narrowings`, called from
+  `ir_emit::run`): an `UnwrapArm` becomes a `Switch` over the value whose one arm is a
+  `Narrow` to the payload, so it is read by value, through `&`/`&mut` or through a recursive
+  arm's box exactly as a narrowing is (the value bound to a temporary first unless it is a
+  place), and the other arm traps; a `WrapArm` becomes the `MakeUnion` that builds the variant.
+  The emitter therefore never meets an arm node. A place narrowed to the arm it is held at
+  (`Justification::Held`) is a `match` on the place.
 * [kt-union-wrappers]-equivalent: wrapper unions emit as generated
   enums, one file per arity (`unions/unionN.rs`) under a `unions/mod.rs`
   that mounts and re-exports them (as Kotlin's; a host project's runtime

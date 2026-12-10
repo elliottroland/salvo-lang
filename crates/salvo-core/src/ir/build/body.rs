@@ -205,13 +205,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         match &mut e.kind {
             // [proj-mixed] A named value lent to a projection slot is read.
             ExprKind::Held { lent: true, .. } => return,
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}
         }
+        let free = self.arm_copied(e.through_arm().span);
         if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
-            if place.steps.is_empty() {
+            if place.steps.is_empty() && !free {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
                     *consume = true;
@@ -224,8 +225,9 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// the checker proved every ancestor owned, so the whole of a local or
     /// a field path out of one is moved.
     pub(crate) fn consume_bound(&self, e: &mut Expr) {
+        let free = self.arm_copied(e.through_arm().span);
         if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
-            if place.steps.iter().all(|s| matches!(s, Step::Field(_))) {
+            if place.steps.iter().all(|s| matches!(s, Step::Field(_))) && !free {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
                     *consume = true;
@@ -241,6 +243,9 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [fate-move-mode] the ones a move-mode binding took ownership through
     /// (`bound`).
     pub(crate) fn note_bind(&mut self, id: NodeId, name: &salvo_syntax::ast::Ident) {
+        if let Some(arm) = self.ctx.checked.ty_of(self.file_idx, name.span).and_then(|t| t.strip_quals().tagged_arm()) {
+            self.fate.held_arms.insert(id.0, arm);
+        }
         // [fate-move-mode] The checker's facts, as the decision has the
         // binding: borrow-mode links, or what it took ownership through.
         if let Some((decided, links)) = self.ctx.bind_links(self.file_idx, name.span) {
@@ -372,7 +377,29 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_fact(fact);
             }
         }
-        self.block(block, value)
+        let mut body = self.block(block, value);
+        self.reread_wrapped_arms(&mut body);
+        body
+    }
+
+    /// [union-arm-reading] A narrowing binding of one arm, read back as that arm without being
+    /// moved, is the storage it narrows: the storage is read instead of a new union built
+    /// around the payload (a copy on a backend that borrows the payload). Writes through the
+    /// binding reach the storage, and an assignment to the storage ends the binding, so the
+    /// two hold the same value wherever the binding is read.
+    fn reread_wrapped_arms(&self, body: &mut Block) {
+        crate::ir::walk::block_exprs_mut(body, &mut |e| {
+            let ExprKind::WrapArm { value, .. } = &e.kind else { return };
+            let ExprKind::Read { place, consume: false, moved: false } = &value.kind else { return };
+            if !place.steps.is_empty() {
+                return;
+            }
+            let Some((root, stored)) = self.storage.get(&place.root) else { return };
+            if !crate::types::same_repr(stored, &e.ty) || value.ty.is_mut() {
+                return;
+            }
+            e.kind = ExprKind::Read { place: Place { root: root.clone(), steps: Vec::new() }, consume: false, moved: false };
+        });
     }
 
     /// `value`: the block's last expression statement is its value.
@@ -790,22 +817,60 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             AExpr::Field { base, field, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 p.steps.push(Step::Field(field.name.clone()));
                 Some(p)
             }
             AExpr::TupleIndex { base, index, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 p.steps.push(Step::Tuple(*index));
                 Some(p)
             }
             AExpr::Index { base, index, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 let i = self.expr(index);
                 p.steps.push(Step::Index(Box::new(i)));
                 Some(p)
             }
             _ => None,
         }
+    }
+
+    /// [union-arm-reading] The place of `base`'s payload, `p` being `base`'s place, where `base`
+    /// is one arm held as its union (`m.x` with `m: Shape.Pt`): a narrowing of it to the arm it
+    /// holds, which its type proves. `p` itself where it holds the payload already (a narrowing
+    /// binding of the arm).
+    fn held_payload_place(&mut self, base: &AExpr, p: Place) -> Place {
+        let Some(raw) = self.ctx.checked.expr_ty.get(&self.key(base.span())).cloned() else { return p };
+        let Some(arm) = raw.strip_quals().tagged_arm() else { return p };
+        let Some(payload) = crate::check::arm_payload(&raw).map(|t| super::erased::erase(&t)) else { return p };
+        if p.steps.is_empty() && self.is_narrowing(&p.root) && self.bound_ty(&p.root).is_some_and(|t| crate::types::same_repr(&t, &payload)) {
+            return p;
+        }
+        // One narrowing per place in a statement: a read and a write of `s.n` share it, so a
+        // backend that borrows the payload borrows it once.
+        let same = |a: &Place, b: &Place| {
+            a.root == b.root
+                && a.steps.len() == b.steps.len()
+                && a.steps.iter().zip(&b.steps).all(|(x, y)| match (x, y) {
+                    (Step::Field(x), Step::Field(y)) => x == y,
+                    (Step::Tuple(x), Step::Tuple(y)) => x == y,
+                    _ => false,
+                })
+        };
+        if let Some(local) = self.pending.iter().find_map(|s| match s {
+            Stmt::Narrow { local, from, because: Justification::Held { arm: a }, .. } if *a == arm && same(from, &p) => Some(local.clone()),
+            _ => None,
+        }) {
+            return Place { root: local, steps: Vec::new() };
+        }
+        let local = self.fresh("__held");
+        let id = self.id();
+        let from_ty = super::erased::erase(&raw);
+        self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm } });
+        Place { root: local, steps: Vec::new() }
     }
 
     /// The place an expression names, read *as stored*: the binding in scope,
@@ -951,7 +1016,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         let Some(declared) = self.ctx.checked.flow_stored(self.key(span)) else {
             return bound.local.clone();
         };
-        let logical = self.ty_of(span);
+        // [union-arm-reading] A name narrowed to one arm held as its union reads the narrowing's
+        // payload: the narrowing binds the payload, and the read wraps it back into the arm
+        // where the arm is wanted (`Builder::payload_read`).
+        let logical = self.arm_payload_ty(span).unwrap_or_else(|| self.ty_of(span));
         // [union-recursive] Under a narrowing the declared type can be the payload again (`Wrap
         // Expr?` narrowed past `None` is an `Expr`): it is the declared type only at the root.
         let at_root = self.storage.get(&bound.local).is_none_or(|(r, _)| *r == bound.local);
@@ -1030,6 +1098,31 @@ impl<'a, 'p> Lower<'a, 'p> {
         });
         self.rebind(name, local.clone(), logical);
         local
+    }
+
+    /// [union-arm-reading] The payload's IR type a read at `span` names when the checker types it
+    /// as one arm held as its union (`Ty::tagged_arm`).
+    pub(crate) fn arm_payload_ty(&self, span: Span) -> Option<Ty> {
+        let raw = self.ctx.checked.ty_of(self.file_idx, span)?;
+        raw.strip_quals().tagged_arm()?;
+        crate::check::arm_payload(&raw).map(|p| super::erased::erase(&p))
+    }
+
+    /// [union-arm-reading] Whether the value read at `span` is one arm held as its union whose
+    /// payload moves for free (`Verdict.Good` of `Good Int`): it is copied where it is read, so
+    /// the read leaves its storage as it was.
+    pub(crate) fn arm_copied(&self, span: Span) -> bool {
+        self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.strip_quals().tagged_arm().is_some() && crate::types::moves_for_free(t))
+    }
+
+    /// The type `local` is bound at, while a name in scope is bound to it.
+    pub(crate) fn bound_ty(&self, local: &Local) -> Option<Ty> {
+        self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == *local).map(|b| b.ty.clone()))
+    }
+
+    /// [union-arm-reading] Whether `local` is a narrowing binding (not the name's storage).
+    pub(crate) fn is_narrowing(&self, local: &Local) -> bool {
+        self.storage.get(local).is_some_and(|(root, _)| root != local)
     }
 
     /// [qual-retype] [str-drop-mut] The statements binding `local` (at `ty`)

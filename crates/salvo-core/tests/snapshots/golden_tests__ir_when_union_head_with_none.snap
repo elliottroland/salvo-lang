@@ -9,7 +9,7 @@ union StrOrInt = Str | Int
 fn kind@main(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or arm 0) {
-      narrow#2[switch#1.arm#0] x~1: Str? = x
+      narrow#2[switch#1.arm#0] x~1: (Str | Int)? = x
       value "sn"
     }
     arm#1 (arm 1) {
