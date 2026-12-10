@@ -135,17 +135,17 @@ struct Fib {
     limit: Int
 }
 
-iter fn iter(f: Fib) -> Emitted Int | Finished {
+iter fn iter(f: Fib) -> Int {
     state FibIter {
         a = 0
         b = 1
     }
     if a > f.limit {
-        return finished()
+        return None
     }
     let v = copy(a)
     (a, b) = (b, a + b)
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {

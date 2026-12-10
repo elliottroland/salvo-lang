@@ -535,20 +535,20 @@ struct Ctr<T> canbe Mut {
     tag: T
 }
 
-fn next<T>(c: Mut Ctr<T>) [] -> Emitted Int | Finished => c: Mut {
+fn next<T>(c: Mut Ctr<T>) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n)
+    return c.n
 }
 
-fn next(c: Mut Ctr<Str>) [] -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Ctr<Str>) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n * 100)
+    return (c.n * 100)
 }
 
 // R10 D9: a renamed `next` answers to its new name only, so `for` mints
@@ -558,12 +558,12 @@ struct Steps canbe Mut {
     items: List<Int>
 }
 
-fn next(s: Mut Steps) [] -> Emitted Int | Finished => s: Mut {
+fn next(s: Mut Steps) [] -> Int? => s: Mut {
     if s.n >= 2 {
-        return finished()
+        return None
     }
     s.n = s.n + 1
-    return emitted(s.n)
+    return s.n
 }
 
 rename fn advance = next(s: Mut Steps)
@@ -577,23 +577,23 @@ struct Tick canbe Mut {
     n: Int
 }
 
-fn next(t: Mut Tick) [] -> Emitted Int | Finished => t: Mut {
+fn next(t: Mut Tick) [] -> Int? => t: Mut {
     if t.n >= 2 {
-        return finished()
+        return None
     }
     t.n = t.n + 1
-    return emitted(t.n)
+    return t.n
 }
 
-fn by_tens(t: Mut Tick) [] -> Emitted Int | Finished => t: Mut {
+fn by_tens(t: Mut Tick) [] -> Int? => t: Mut {
     if t.n >= 2 {
-        return finished()
+        return None
     }
     t.n = t.n + 1
-    return emitted(t.n * 10)
+    return (t.n * 10)
 }
 
-fn walk(t: Mut Tick, ?next: (t: Mut Tick) -> Emitted Int | Finished) [] -> Str => t: Mut {
+fn walk(t: Mut Tick, ?next: (t: Mut Tick) -> Int?) [] -> Str => t: Mut {
     let out = Mut List<Int>()
     for x in t {
         add(out, x)
@@ -607,16 +607,16 @@ struct Gauge canbe Mut {
 }
 
 effect Gen {
-    fn next(g: Mut Gauge) -> Emitted Int | Finished => g: Mut
+    fn next(g: Mut Gauge) -> Int? => g: Mut
 }
 
 handler ByThrees for Gen {
-    fn next(g: Mut Gauge) -> Emitted Int | Finished => g: Mut {
+    fn next(g: Mut Gauge) -> Int? => g: Mut {
         if g.n >= 2 {
-            return finished()
+            return None
         }
         g.n = g.n + 1
-        return emitted(g.n * 3)
+        return (g.n * 3)
     }
 }
 
@@ -636,12 +636,12 @@ struct Both canbe Mut {
     items: List<Int>
 }
 
-fn next(b: Mut Both) [] -> Emitted Int | Finished => b: Mut {
+fn next(b: Mut Both) [] -> Int? => b: Mut {
     if b.n >= 2 {
-        return finished()
+        return None
     }
     b.n = b.n + 1
-    return emitted(b.n)
+    return b.n
 }
 
 fn iter(b: Both) [] -> Mut ListIter<Int>(b) => b {
@@ -662,7 +662,7 @@ fn main() [use] {
         add(ss, x)
     }
     let a = advance(s)
-    println("${ss} ${a is Emitted Int}")
+    println("${ss} ${a is Int}")
     println(walk(Mut Tick { n: 0 }, next = by_tens))
     println(walk(Mut Tick { n: 0 }))
     use ByThrees()
@@ -1800,12 +1800,12 @@ struct Sib : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Sib) -> Int? => p: Mut {
     if p.at > 2 {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(p.at)
+    return p.at
 }
 
 fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
@@ -1972,16 +1972,16 @@ fn range(start: Int, end: Int) -> Range {
     return Range { start: start, end: end }
 }
 
-iter fn iter(r: Range) -> Emitted Int | Finished {
+iter fn iter(r: Range) -> Int {
     state RangeIter {
         i: Int = r.start
     }
     if i >= r.end {
-        return finished()
+        return None
     }
     let out = i.copy()
     i += 1
-    return emitted(out)
+    return out
 }
 
 fn main() [use] -> None {

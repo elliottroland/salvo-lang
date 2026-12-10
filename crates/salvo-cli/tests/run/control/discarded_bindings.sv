@@ -23,15 +23,15 @@ handler Hello(_: Int, _: Str) for Greet {
     }
 }
 
-iter fn ones(_: Str, _: Int) -> Emitted Int | Finished {
+iter fn ones(_: Str, _: Int) -> Int {
     state Ones {
         left: Int = 2
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(1)
+    return 1
 }
 
 fn noisy(n: Int) [Console] -> Int {

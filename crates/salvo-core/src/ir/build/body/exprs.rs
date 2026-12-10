@@ -4070,6 +4070,17 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.for_call(node.synthetic(crate::check::Key::FOR_NEXT), vec![it], step_ty.clone(), span)
                 };
                 stmts.push(Stmt::Let { id: sid, local: step.clone(), ty: step_ty.clone(), value: step_value });
+                // [iter-option] The element is every arm of the step but its `None`: an element
+                // that is a union (`Result<Str, Str>?`) is held as its arms beside the `None`.
+                let element_test = if d.option {
+                    let runtime = step_ty.runtime_view();
+                    match runtime.arms().iter().filter(|a| !a.is_none_ty()).count() {
+                        0 | 1 => ArmTest::Arm(0),
+                        n => ArmTest::Arms((0..n).collect()),
+                    }
+                } else {
+                    ArmTest::Arm(d.emitted_arm)
+                };
                 let swid = self.id();
                 let nar = self.fresh("__emitted");
                 let nid = self.id();
@@ -4093,7 +4104,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         id: swid,
                         subject: Box::new(Expr { ty: step_ty, span, kind: ExprKind::Read { place: Place { root: step, steps: Vec::new() }, consume: false, moved: false } }),
                         arms: vec![
-                            SwitchArm { test: ArmTest::Arm(d.emitted_arm), body: Block { stmts: arm_stmts, value: None, span: body.span } },
+                            SwitchArm { test: element_test, body: Block { stmts: arm_stmts, value: None, span: body.span } },
                             SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Break], value: None, span } },
                         ],
                     },

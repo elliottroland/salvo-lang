@@ -14,24 +14,24 @@ struct Count canbe Mut {
     left: Int
 }
 
-fn next(l: Mut Letters) -> Emitted Str | Finished => l: Mut {
+fn next(l: Mut Letters) -> Str? => l: Mut {
     if l.at >= 2 {
-        return finished()
+        return None
     }
     l.at = l.at + 1
-    return emitted("x${l.at}")
+    return "x${l.at}"
 }
 
 fn iter(l: Letters) -> Mut Count => l {
     return Mut Count { left: 3 }
 }
 
-fn next(c: Mut Count) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Count) -> Int? => c: Mut {
     if c.left == 0 {
-        return finished()
+        return None
     }
     c.left = c.left - 1
-    return emitted(c.left)
+    return c.left
 }
 
 fn main() [use] {

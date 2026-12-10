@@ -49,13 +49,13 @@ fn naturals() -> Naturals {
     return Naturals {from: 0}
 }
 
-iter fn iter(n: Naturals) -> Emitted Int | Finished {
+iter fn iter(n: Naturals) -> Int {
     state NaturalsIter {
         at = n.from
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn triple(n: Int) -> Int {

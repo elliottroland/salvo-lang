@@ -118,36 +118,36 @@ type IntOrStr = Int | Str
 //= long 000000044c6f6e670000000000000005
 //= double 00000006446f75626c653ff8000000000000
 
-//--- h_for_over_emitted_and_finished
-// (h) `for` drives a `next` or an `iter fn` that returns `Emitted T | Finished`,
-// and a direct call's result is tested with `is Emitted` / `is Finished`.
+//--- h_for_over_an_optional_step
+// (h) `for` drives a `next` or an `iter fn` that answers `T?`,
+// and a direct call's result is tested with `is Int` / `is None`.
 struct Countdown canbe Mut {
     left: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.left == 0 {
-        return finished()
+        return None
     }
     c.left = c.left - 1
-    return emitted(c.left)
+    return c.left
 }
 
 struct Fib {
     limit: Int
 }
 
-iter fn iter(f: Fib) -> Emitted Int | Finished {
+iter fn iter(f: Fib) -> Int {
     state FibIter {
         a = 0
         b = 1
     }
     if a > f.limit {
-        return finished()
+        return None
     }
     let v = copy(a)
     (a, b) = (b, a + b)
-    return emitted(v)
+    return v
 }
 
 fn main() [use] {
@@ -164,9 +164,9 @@ fn main() [use] {
     println("total ${total}")
     let d = Mut Countdown { left: 1 }
     let first = next(d)
-    println(first is Emitted)
+    println(first is Int)
     let second = next(d)
-    println(second is Finished)
+    println(second is None)
 }
 //= stdout
 //= down 2

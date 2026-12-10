@@ -255,17 +255,17 @@ struct Upto {
     end: Int
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter {
         at: Int = r.start
     }
     alias { end } = r
     if at >= end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {

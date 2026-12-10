@@ -11,18 +11,18 @@ struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     at: Int
 }
 
-fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
+fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
     let line = get(r.lines, r.at)
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
-            return emitted(bad)
+            return bad
         }
         let good: Result<Str, Str> = Ok(copy(line))
-        return emitted(good)
+        return good
     }
-    return finished()
+    return None
 }
 
 fn reader(lines: List<Str>) -> Reader => !lines {
@@ -74,16 +74,16 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str && r is Int {
         z.at = z.at + 1
         // `get` hands back borrows [copy-opt-in]: building a tuple *stores*
         // the element, so the copy is written where it happens.
-        return emitted((copy(l), r))
+        return ((copy(l), r))
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -94,13 +94,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {

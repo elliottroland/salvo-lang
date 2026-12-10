@@ -8,28 +8,28 @@ struct Ctr : Next<self, Int> canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Ctr) [] -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Ctr) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n)
+    return c.n
 }
 
-fn by_tens(c: Mut Ctr) [] -> Emitted Int | Finished => c: Mut {
+fn by_tens(c: Mut Ctr) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n * 10)
+    return (c.n * 10)
 }
 
-fn walk(c: Mut Ctr, d: Mut Ctr, ?next: (c: Mut Ctr) -> Emitted Int | Finished) [Console] -> None => c: Mut, d: Mut {
+fn walk(c: Mut Ctr, d: Mut Ctr, ?next: (c: Mut Ctr) -> Int?) [Console] -> None => c: Mut, d: Mut {
     for x in c {
         println("for: ${x}")
     }
     let r = next(d)
-    if r is Emitted Int {
+    if r is Int {
         println("call: ${r}")
     }
 }

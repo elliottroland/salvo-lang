@@ -1,8 +1,7 @@
 // [iter-option] Iterators answer `T?` at run time on both backends: a loop ends at the outer
 // `None` only, so a `None` element of a `List<Int?>` (an `Int??` step) is an element; the
 // position a loop reached stays with a named iterator; std's adaptors pass the optional
-// through; an `iter fn` declared `-> Int?` yields optionals; and the legacy `Emitted T |
-// Finished` protocol still drives `for`.
+// through; and an `iter fn` declared `-> Int?` yields optionals.
 
 //--- an_iterator_over_optionals_does_not_stop_at_a_none_element
 struct Countdown : Next<self, Int> canbe Mut {
@@ -112,42 +111,36 @@ fn main() [use] -> None {
 //= rest: 3,2,1,
 //= halving: 40,20,10,
 
-//--- the_legacy_protocol_still_drives_a_for
-struct Old canbe Mut {
+//--- an_iterator_over_a_union_binds_the_whole_union
+// A step answering `Result<Str, Str>?` hands out the whole `Result` each turn, both arms.
+struct Reader canbe Mut {
     at: Int
 }
 
-fn next(o: Mut Old) [] -> Emitted Int | Finished => o: Mut {
-    if o.at <= 0 {
-        return finished()
+fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
+    r.at = r.at + 1
+    if r.at > 3 {
+        return None
     }
-    o.at = o.at - 1
-    return emitted(o.at + 1)
+    if r.at == 2 {
+        let bad: Result<Str, Str> = Err("bad")
+        return bad
+    }
+    let good: Result<Str, Str> = Ok("good")
+    return good
 }
 
-iter fn old_halving(start: Int) -> Emitted Int | Finished {
-    state OldHalving {
-        at: Int = start
-    }
-    if at <= 0 {
-        return finished()
-    }
-    let now = copy(at)
-    at = at / 2
-    return emitted(now)
-}
-
-fn main() [use] -> None {
+fn main() [use] {
     use StdConsole()
-    let o = Mut Old { at: 3 }
-    let line = Mut Str()
-    for n in o {
-        append(line, "${n},")
+    let rd = Mut Reader { at: 0 }
+    for o in rd {
+        when o {
+            is Ok { println("ok ${o :: -Ok}") }
+            is Err { println("err ${o :: -Err}") }
+        }
     }
-    for k in old_halving(8) {
-        append(line, "${k},")
-    }
-    println(line)
 }
 //= stdout
-//= 3,2,1,8,4,2,1,
+//= ok good
+//= err bad
+//= ok good
