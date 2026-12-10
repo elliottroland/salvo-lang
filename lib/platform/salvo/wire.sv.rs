@@ -87,6 +87,11 @@ pub trait __Wire_: Sized {
     fn __name_() -> String;
     fn __enc_(&self, out: &mut Vec<u8>);
     fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
+    /// [union-wire] The name of the arm a union value holds (what a decoder checks a subset
+    /// against); `None` for a type that is no union.
+    fn __arm_(&self) -> Option<String> {
+        None
+    }
 }
 
 /// `encode(value)`: the whole value, as one frame.

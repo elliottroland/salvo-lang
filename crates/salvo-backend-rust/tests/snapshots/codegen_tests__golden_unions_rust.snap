@@ -14,6 +14,14 @@ pub enum Number {
 crate::lent::lent_by_clone!([] Number);
 
 impl crate::wire::__Wire_ for Number {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Number::Int(_) => "Int",
+            Number::Long(_) => "Long",
+            Number::Double(_) => "Double",
+            Number::Float(_) => "Float",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Number".to_string()
     }
@@ -1075,6 +1083,12 @@ pub enum Result<T, E> {
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Result<T, E> {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Result::Ok(_) => "Ok",
+            Result::Err(_) => "Err",
+        }.to_string())
+    }
     fn __name_() -> String {
         format!("Result<{}>", [<T as crate::wire::__Wire_>::__name_(), <E as crate::wire::__Wire_>::__name_()].join(","))
     }
@@ -1575,6 +1589,13 @@ pub enum Precise {
 crate::lent::lent_by_clone!([] Precise);
 
 impl crate::wire::__Wire_ for Precise {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Precise::Yes(_) => "Yes",
+            Precise::NoStr(_) => "NoStr",
+            Precise::NoBool(_) => "NoBool",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Precise§main".to_string()
     }
@@ -1689,6 +1710,12 @@ impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ fo
             return Some(Union2::U2(crate::wire::__Wire_::__dec_(r)?));
         }
         None
+    }
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Union2::U1(_) => <T1 as crate::wire::__Wire_>::__name_(),
+            Union2::U2(_) => <T2 as crate::wire::__Wire_>::__name_(),
+        })
     }
 }
 
@@ -1894,6 +1921,11 @@ pub trait __Wire_: Sized {
     fn __name_() -> String;
     fn __enc_(&self, out: &mut Vec<u8>);
     fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
+    /// [union-wire] The name of the arm a union value holds (what a decoder checks a subset
+    /// against); `None` for a type that is no union.
+    fn __arm_(&self) -> Option<String> {
+        None
+    }
 }
 
 /// `encode(value)`: the whole value, as one frame.

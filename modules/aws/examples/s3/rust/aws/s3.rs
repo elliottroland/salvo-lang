@@ -328,6 +328,12 @@ pub enum S3Failure {
 crate::lent::lent_by_clone!([] S3Failure);
 
 impl crate::wire::__Wire_ for S3Failure {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            S3Failure::S3Error(_) => "S3Error",
+            S3Failure::AwsError(_) => "AwsError",
+        }.to_string())
+    }
     fn __name_() -> String {
         "S3Failure§aws.s3".to_string()
     }

@@ -299,6 +299,8 @@ struct Shared<'p> {
 
 struct ModuleEmitter<'a, 'p> {
     s: &'a mut Shared<'p>,
+    /// [union-wire] The arm names the next union codec admits (a subset), taken by it.
+    pending_allow: Option<Vec<String>>,
     module: &'a IrModule,
     out: String,
     /// Narrowing bindings Kotlin smart-casts: the narrowed local reads as its
@@ -377,7 +379,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {

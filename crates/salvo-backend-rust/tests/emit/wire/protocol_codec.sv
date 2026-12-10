@@ -62,3 +62,27 @@ actor effect Ledger {
 }
 
 type CircleOrSquare = Circle | Square
+
+//--- a_subset_is_checked_where_it_is_decoded
+// [union-wire] A message parameter, a struct field and a literal subset are checked after the decode, by arm
+// name (`__arm_`) or by value, and a decode that falls outside returns `None`.
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+//~ emits(main.rs): matches!(__n0_.as_str(), "Ping" | "Pong")
+struct Envelope { body: Ping | Pong, mode: "fast" | "slow" }
+
+//~ emits(main.rs): matches!((&__v_).as_str(), "fast" | "slow")
+actor effect Sink {
+    //~ emits(main.rs): crate::wire::__Wire_::__arm_(&__v_).is_some_and(|__n0_| matches!(__n0_.as_str(), "Ping" | "Pong"))
+    send fn put(e: Ping | Pong) => !e
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(decode<Envelope>(encode(Envelope { body: Ping { n: 1 }, mode: "fast" })) is None)
+}

@@ -230,6 +230,163 @@ impl BoundaryCheck {
     }
 }
 
+/// [union-wire] What a decoder admits at one wire position beyond its type's
+/// codec: a subset of a named union admits only its arms, and a union of
+/// literals only its literals. Arms are named as the wire names them (a tag, or a
+/// member's qualified name). Built from the **checker's** type, since the IR
+/// erases a subset to its ceiling.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Allow {
+    /// Only these arm names.
+    Names(Vec<String>),
+    /// Only these literals of the base type.
+    Lits(Vec<salvo_syntax::ast::TypeLit>),
+    /// Every element of a `List`.
+    List(Box<Allow>),
+    /// The payload of an optional, when present.
+    Opt(Box<Allow>),
+    /// A tuple's elements that are restricted, by position.
+    Tuple(Vec<(usize, Allow)>),
+}
+
+/// [union-wire] The restriction a decoder places on a value of `ty`, `None` when its codec
+/// already says everything. `Err` names a subset the decoder cannot place a check on (as
+/// a type argument of a struct or a union, an array element, or inside an arm's payload),
+/// which is refused rather than decoded unchecked [backend-never-wrong].
+pub fn wire_allow(ty: &crate::types::Ty) -> Result<Option<Allow>, crate::types::Ty> {
+    wire_allow_in(ty, 0)
+}
+
+fn holds_subset(ty: &crate::types::Ty, depth: usize) -> Option<crate::types::Ty> {
+    use crate::types::Ty;
+    // Past the limit nothing is known, which is refused rather than decoded unchecked.
+    if depth > 8 {
+        return Some(ty.clone());
+    }
+    if let Ty::Subset { ceiling, arms, .. } = ty.strip_quals() {
+        if arms.len() < ceiling.info.arms.len() || ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| holds_subset(p, depth + 1).is_some()) {
+            return Some(ty.strip_quals().clone());
+        }
+        // A closed literal union is a restriction of its base too.
+        if (0..ceiling.info.arms.len()).all(|k| crate::literal::arm_lit(&ceiling.arm_ty(k)).is_some()) {
+            return Some(ty.strip_quals().clone());
+        }
+        return ceiling.args.iter().find_map(|a| holds_subset(a, depth + 1));
+    }
+    match ty.union_view() {
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().find_map(|x| holds_subset(x, depth + 1)),
+        Ty::Qualified { base, .. } => holds_subset(base, depth + 1),
+        Ty::Tagged { payload, .. } => holds_subset(payload, depth + 1),
+        Ty::Array(x) => holds_subset(x, depth + 1),
+        Ty::Named { args, .. } => args.iter().find_map(|a| holds_subset(a, depth + 1)),
+        _ => None,
+    }
+}
+
+/// [type-literal] Whether `arms` mix literal arms with arms that are not (an open arm, `Other Str`,
+/// admits any string and is no restriction): a union whose literals collapse into a base that
+/// another arm shares, which no test of the value covers.
+fn mixes_literals(arms: &[&crate::types::Ty]) -> bool {
+    let lits = arms.iter().filter(|a| crate::literal::arm_lit(a).is_some()).count();
+    lits > 0 && lits < arms.len() && !arms.iter().any(|a| crate::literal::open_payload(a).is_some())
+}
+
+fn wire_allow_in(ty: &crate::types::Ty, depth: usize) -> Result<Option<Allow>, crate::types::Ty> {
+    use crate::types::Ty;
+    if depth > 8 {
+        return Err(ty.clone());
+    }
+    let base = ty.strip_quals();
+    if let Ty::Subset { ceiling, arms, .. } = base {
+        // [option] An optional restricts what it holds.
+        if let Some(payload) = base.option_payload() {
+            return Ok(wire_allow_in(payload, depth + 1)?.map(|a| Allow::Opt(Box::new(a))));
+        }
+        let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
+        // [type-literal] A union of literals: the value is one of them.
+        let lits: Vec<salvo_syntax::ast::TypeLit> = held.iter().filter_map(|a| crate::literal::arm_lit(a).cloned()).collect();
+        if !held.is_empty() && lits.len() == held.len() {
+            // Literals of two bases are a union of two values at run time, which no one test covers.
+            if lits.iter().any(|l| l.base() != lits[0].base()) {
+                return Err(base.clone());
+            }
+            return Ok(Some(Allow::Lits(lits)));
+        }
+        if mixes_literals(&held.iter().collect::<Vec<_>>()) {
+            return Err(base.clone());
+        }
+        // A payload that is itself restricted is not placed by name.
+        if held.iter().any(|a| holds_subset(a.untag(), depth + 1).is_some()) || ceiling.args.iter().any(|a| holds_subset(a, depth + 1).is_some()) {
+            return Err(base.clone());
+        }
+        if arms.len() < ceiling.info.arms.len() {
+            // [union-unwrap] A one-arm subset that is held as its payload (`tagged_arm` says which are not) is no union at run time.
+            if arms.len() == 1 && base.tagged_arm().is_none() {
+                return Ok(None);
+            }
+            // A literal arm is a base value at run time, named by its base, not by itself.
+            if held.iter().any(|a| crate::literal::arm_lit(a).is_some()) {
+                return Err(base.clone());
+            }
+            let names = arms
+                .iter()
+                .map(|i| match &ceiling.info.arms[i] {
+                    decl if decl.transparent => crate::wire::member_name(&ceiling.arm_ty(i)),
+                    decl => decl.tag.clone(),
+                })
+                .collect();
+            return Ok(Some(Allow::Names(names)));
+        }
+        return Ok(None);
+    }
+    match base.union_view() {
+        Ty::Union(xs) => {
+            let values: Vec<&Ty> = xs.iter().filter(|a| !a.is_none_ty()).collect();
+            // [type-literal] A union of literals (closed): the value is one of them.
+            let lits: Vec<salvo_syntax::ast::TypeLit> = values.iter().filter_map(|a| crate::literal::arm_lit(a).cloned()).collect();
+            if !values.is_empty() && lits.len() == values.len() {
+                if lits.iter().any(|l| l.base() != lits[0].base()) {
+                    return Err(base.clone());
+                }
+                let admits = Allow::Lits(lits);
+                return Ok(Some(if values.len() < xs.len() { Allow::Opt(Box::new(admits)) } else { admits }));
+            }
+            if mixes_literals(&values) {
+                return Err(base.clone());
+            }
+            // A structural optional of one restricted value arm.
+            if values.len() == 1 && values.len() < xs.len() {
+                return Ok(wire_allow_in(values[0], depth + 1)?.map(|a| Allow::Opt(Box::new(a))));
+            }
+            match xs.iter().find_map(|x| holds_subset(x, depth + 1)) {
+                Some(found) => Err(found),
+                None => Ok(None),
+            }
+        }
+        Ty::Tuple(xs) => {
+            let mut out = Vec::new();
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(a) = wire_allow_in(x, depth + 1)? {
+                    out.push((i, a));
+                }
+            }
+            Ok(if out.is_empty() { None } else { Some(Allow::Tuple(out)) })
+        }
+        Ty::Tagged { payload, .. } => wire_allow_in(payload, depth + 1),
+        Ty::Lit(l) => Ok(Some(Allow::Lits(vec![l.clone()]))),
+        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1)?.map(|a| Allow::List(Box::new(a)))),
+        Ty::Array(x) => match holds_subset(x, depth + 1) {
+            Some(found) => Err(found),
+            None => Ok(None),
+        },
+        Ty::Named { args, .. } => match args.iter().find_map(|a| holds_subset(a, depth + 1)) {
+            Some(found) => Err(found),
+            None => Ok(None),
+        },
+        _ => Ok(None),
+    }
+}
+
 /// [platform-factory] One factory of a union at the boundary (user decisions
 /// 2026-10-01, ABI D5): builds runtime arm `arm` from a `param`.
 #[derive(Clone, Debug, PartialEq)]

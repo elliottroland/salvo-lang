@@ -247,6 +247,15 @@ pub enum Frame {
 crate::lent::lent_by_clone!([] Frame);
 
 impl crate::wire::__Wire_ for Frame {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Frame::MsgFrame(_) => "MsgFrame",
+            Frame::AnswerFrame(_) => "AnswerFrame",
+            Frame::GrantFrame(_) => "GrantFrame",
+            Frame::OpenFrame(_) => "OpenFrame",
+            Frame::ControlFrame(_) => "ControlFrame",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Frame".to_string()
     }
@@ -504,6 +513,13 @@ pub enum Import {
 crate::lent::lent_by_clone!([] Import);
 
 impl crate::wire::__Wire_ for Import {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Import::Found(_) => "Found",
+            Import::MakeProxy(_) => "MakeProxy",
+            Import::MakeDead(_) => "MakeDead",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Import".to_string()
     }

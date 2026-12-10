@@ -110,6 +110,8 @@ pub struct Variant {
     pub member: Option<String>,
     /// The payload: the member's parameter names and types.
     pub fields: Vec<(String, Ty)>,
+    /// [union-wire] What decoding each field admits (empty: nothing is restricted).
+    pub allow: Vec<Option<crate::abi::Allow>>,
 }
 
 #[derive(Clone)]
@@ -182,6 +184,8 @@ pub struct StructDecl {
 pub struct Field {
     pub name: String,
     pub ty: Ty,
+    /// [union-wire] What decoding this field admits beyond its type's codec.
+    pub allow: Option<crate::abi::Allow>,
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
@@ -246,6 +250,8 @@ pub struct Member {
     /// [platform-factory] the factories of the result and of the `Reply<T>`
     /// payloads a host builds, when a platform handler implements the effect.
     pub factories: Vec<crate::abi::Factories>,
+    /// [union-wire] What decoding each declared parameter of a message admits.
+    pub wire_allows: Vec<Option<crate::abi::Allow>>,
     pub span: Span,
 }
 

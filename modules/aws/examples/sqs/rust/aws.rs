@@ -68,6 +68,13 @@ pub enum Credentials {
 crate::lent::lent_by_clone!([] Credentials);
 
 impl crate::wire::__Wire_ for Credentials {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Credentials::ProfileCredentials(_) => "ProfileCredentials",
+            Credentials::EnvironmentCredentials(_) => "EnvironmentCredentials",
+            Credentials::DefaultChain(_) => "DefaultChain",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Credentials§aws".to_string()
     }

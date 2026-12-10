@@ -11,6 +11,12 @@ pub enum Result<T, E> {
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Result<T, E> {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Result::Ok(_) => "Ok",
+            Result::Err(_) => "Err",
+        }.to_string())
+    }
     fn __name_() -> String {
         format!("Result<{}>", [<T as crate::wire::__Wire_>::__name_(), <E as crate::wire::__Wire_>::__name_()].join(","))
     }

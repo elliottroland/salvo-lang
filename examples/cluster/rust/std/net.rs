@@ -104,6 +104,12 @@ pub enum NetError {
 crate::lent::lent_by_clone!([] NetError);
 
 impl crate::wire::__Wire_ for NetError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            NetError::Unreachable(_) => "Unreachable",
+            NetError::WireFailed(_) => "WireFailed",
+        }.to_string())
+    }
     fn __name_() -> String {
         "NetError".to_string()
     }
@@ -834,6 +840,14 @@ pub enum Handshake {
 crate::lent::lent_by_clone!([] Handshake);
 
 impl crate::wire::__Wire_ for Handshake {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Handshake::Hello(_) => "Hello",
+            Handshake::Ack(_) => "Ack",
+            Handshake::Leaving(_) => "Leaving",
+            Handshake::Intro(_) => "Intro",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Handshake".to_string()
     }
@@ -2285,6 +2299,13 @@ pub enum HandshakeReply {
 crate::lent::lent_by_clone!([] HandshakeReply);
 
 impl crate::wire::__Wire_ for HandshakeReply {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            HandshakeReply::PeerHello(_) => "PeerHello",
+            HandshakeReply::PeerGone(_) => "PeerGone",
+            HandshakeReply::PeerIntro(_) => "PeerIntro",
+        }.to_string())
+    }
     fn __name_() -> String {
         "HandshakeReply".to_string()
     }

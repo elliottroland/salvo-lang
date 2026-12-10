@@ -103,3 +103,17 @@ fn members_are_named_so_their_order_is_not_the_protocol() {
     let ba = ledger("actor effect Ledger { send fn b(y: Str) => !y\n send fn a(x: Int) => !x }\n");
     assert_eq!(ab, ba, "members are named on the wire");
 }
+
+/// [actor-protocol-hash] [union-wire] A subset is the arms it holds: the ceiling's other arms, and the
+/// order it lists them in, are not what the decoder accepts.
+#[test]
+fn a_subset_is_hashed_as_the_arms_it_holds() {
+    let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
+    let decls = "struct Ping { n: Int }\nstruct Pong { n: Int }\nstruct Done { n: Int }\n";
+    let with = |ceiling: &str, param: &str| ledger(&format!("{decls}type Event = {ceiling}\nactor effect Ledger {{ send fn put(e: {param}) => !e }}\n"));
+    let subset = with("Ping | Pong | Done", "Ping | Pong");
+    let narrower = with("Ping | Pong | Done", "Ping");
+    let other_ceiling = with("Ping | Done | Pong", "Ping | Pong");
+    assert_ne!(subset, narrower, "a subset is the arms it holds");
+    assert_eq!(subset, other_ceiling, "the ceiling's other arms and their order are not what is accepted");
+}

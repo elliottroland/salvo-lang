@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A subset is checked where it is decoded (NAMED_UNIONS_BUILD.md package N15a, slice 2; [union-wire])
+
+**Built:** `abi::wire_allow` turns a checker type into what its decoder admits (`Allow`: arm names, literals, through `List`,
+optional and tuple), since the IR erases a subset to its ceiling's instance; the IR carries it on `Field.allow` (a struct field, from
+its written type), `Member.wire_allows` and `Variant.allow` (a message's parameters). Rust renders the check after the decode
+(`__arm_()` is the new trait method naming the arm a union value holds), Kotlin passes `allow = setOf(..)` to the union codec and wraps a
+literal union in `OneOfCodec`. A decoded arm outside a subset, a string outside a closed or subset literal union, and the other arm of
+a one-arm subset (`Result<Int, Str>.Ok`) fail the decode. `union-wire:subset-not-yet` is lifted for message parameters and struct
+fields and stays for the positions nothing checks: a `Reply` payload, a platform fn or effect result (a host result is refused, not
+checked), a subset as the argument of a struct or union or as an array element or in an arm's payload (also when it sits in a field of a struct a message or a `decode<T>` carries: `unplaced_wire_subset` walks the fields), a union of literals of two bases, and `decode<T>` of a subset.
+A union that mixes a literal with another arm, a union of literals of two bases, and a type nested more than eight deep are refused (the first because its literals collapse into a base another arm shares). `None?` on Kotlin is now written through `some`/`unsome` too (it holds `Unit`/a box). The closed-literal pin of `pins_today.sv#i2` changed from "accepted" to "refused". **Left (ROADMAP):** the checks at those
+refused positions. **Tests:** run data `named_unions/wire_subset.sv` (a struct field, a message, a `Number` subset, literals,
+one arm, `None?`, a list, an optional and a tuple, a `$` in a literal, a subset message across `MemTransport`); check data `named_unions/wire_subset.sv` (accepted and refused positions); a Rust emit case (`emit/wire/protocol_codec.sv`); `wire_tests.rs` (a subset hashes as the
+arms it holds).
+
 ### 2026-12-31 — A union arm crosses the wire by name (NAMED_UNIONS_BUILD.md package N15a, slice 1; [union-wire] [net-wire-format] [actor-protocol-hash])
 
 **Built:** an arm is its name as a `Str` (u32 length, UTF-8), then the payload. A named union's arm is its tag; the arm of a free union,

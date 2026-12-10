@@ -326,6 +326,12 @@ pub enum SqsFailure {
 crate::lent::lent_by_clone!([] SqsFailure);
 
 impl crate::wire::__Wire_ for SqsFailure {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            SqsFailure::SqsError(_) => "SqsError",
+            SqsFailure::AwsError(_) => "AwsError",
+        }.to_string())
+    }
     fn __name_() -> String {
         "SqsFailure§aws.sqs".to_string()
     }

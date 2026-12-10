@@ -24,6 +24,12 @@ pub enum StreamError {
 crate::lent::lent_by_clone!([] StreamError);
 
 impl crate::wire::__Wire_ for StreamError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            StreamError::InvalidUtf8(_) => "InvalidUtf8",
+            StreamError::StreamFailed(_) => "StreamFailed",
+        }.to_string())
+    }
     fn __name_() -> String {
         "StreamError".to_string()
     }
@@ -158,6 +164,13 @@ pub enum Read<T, E> {
 crate::lent::lent_by_clone!([T, E] Read<T, E>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Read<T, E> {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Read::Ok(_) => "Ok",
+            Read::End(_) => "End",
+            Read::Err(_) => "Err",
+        }.to_string())
+    }
     fn __name_() -> String {
         format!("Read<{}>", [<T as crate::wire::__Wire_>::__name_(), <E as crate::wire::__Wire_>::__name_()].join(","))
     }

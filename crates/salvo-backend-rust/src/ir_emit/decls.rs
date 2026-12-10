@@ -587,9 +587,50 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 dec.push_str(&format!("            {tag:?} => Some({name}::{v}({built})),\n"));
             }
             let named = self.wire_name_expr(&key, &tps);
+            let arms: String = tags.iter().map(|t| format!("            {name}::{}(_) => {t:?},\n", rs_ident(t))).collect();
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }}.to_string())\n    }}\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
+        }
+    }
+
+    /// [union-wire] The decode of one value of Rust type `fty`, failing the decode
+    /// (`return None`) when it falls outside what `allow` admits.
+    pub(super) fn rs_checked_dec(&mut self, fty: &str, allow: Option<&salvo_core::abi::Allow>) -> String {
+        match allow {
+            None => "crate::wire::__Wire_::__dec_(r)?".to_string(),
+            Some(a) => {
+                let check = self.rs_allow_check(a, "&__v_", 0);
+                format!("{{ let __v_: {fty} = crate::wire::__Wire_::__dec_(r)?; if !({check}) {{ return None; }} __v_ }}")
+            }
+        }
+    }
+
+    /// [union-wire] A boolean expression: whether the value `v` (a reference) is what `a` admits.
+    fn rs_allow_check(&mut self, a: &salvo_core::abi::Allow, v: &str, d: usize) -> String {
+        use salvo_core::abi::Allow as A;
+        match a {
+            A::Names(names) => {
+                let pats: Vec<String> = names.iter().map(|n| format!("{n:?}")).collect();
+                format!("crate::wire::__Wire_::__arm_({v}).is_some_and(|__n{d}_| matches!(__n{d}_.as_str(), {}))", pats.join(" | "))
+            }
+            A::Lits(lits) => {
+                let pats: Vec<String> = lits.iter().map(rs_type_lit).collect();
+                let subject = if lits.iter().any(|l| matches!(l, salvo_syntax::ast::TypeLit::Str(_))) { format!("({v}).as_str()") } else { format!("*({v})") };
+                format!("matches!({subject}, {})", pats.join(" | "))
+            }
+            A::List(inner) => {
+                let e = format!("__e{d}_");
+                format!("{v}.iter().all(|{e}| {})", self.rs_allow_check(inner, &e, d + 1))
+            }
+            A::Opt(inner) => {
+                let o = format!("__o{d}_");
+                format!("{v}.as_ref().map_or(true, |{o}| {})", self.rs_allow_check(inner, &o, d + 1))
+            }
+            A::Tuple(items) => {
+                let parts: Vec<String> = items.iter().map(|(i, inner)| self.rs_allow_check(inner, &format!("(&({v}).{i})"), d + 1)).collect();
+                format!("({})", parts.join(" && "))
+            }
         }
     }
 
@@ -751,7 +792,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             for f in &s.fields {
                 let n = rs_ident(&f.name);
                 enc.push_str(&format!("        crate::wire::__Wire_::__enc_(&self.{n}, out);\n"));
-                dec.push_str(&format!("            {n}: crate::wire::__Wire_::__dec_(r)?,\n"));
+                let fty = self.ty(&f.ty);
+                let read = self.rs_checked_dec(&fty, f.allow.as_ref());
+                dec.push_str(&format!("            {n}: {read},\n"));
             }
             let named = self.wire_name_expr(&key, &tp_names);
             self.out.push_str(&format!(
@@ -823,6 +866,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             hands_out_places: None,
             result_check: None,
             factories: Vec::new(),
+            wire_allows: Vec::new(),
             span: m.span,
         };
         let sig = self.member_sig(&loc);
@@ -1598,6 +1642,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             hands_out_places: m.hands_out_places,
             result_check: None,
             factories: Vec::new(),
+            wire_allows: Vec::new(),
             span: m.span,
         };
         self.f.render_subst = subst.clone();

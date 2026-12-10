@@ -11,6 +11,12 @@ pub enum StreamError {
 crate::lent::lent_by_clone!([] StreamError);
 
 impl crate::wire::__Wire_ for StreamError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            StreamError::InvalidUtf8(_) => "InvalidUtf8",
+            StreamError::StreamFailed(_) => "StreamFailed",
+        }.to_string())
+    }
     fn __name_() -> String {
         "StreamError".to_string()
     }

@@ -79,6 +79,12 @@ pub enum NetError {
 crate::lent::lent_by_clone!([] NetError);
 
 impl crate::wire::__Wire_ for NetError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            NetError::Unreachable(_) => "Unreachable",
+            NetError::WireFailed(_) => "WireFailed",
+        }.to_string())
+    }
     fn __name_() -> String {
         "NetError".to_string()
     }

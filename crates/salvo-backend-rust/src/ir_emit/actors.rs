@@ -133,7 +133,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         enc.push_str(&format!("                crate::wire::__Wire_::__enc_({p}, out);\n"));
                     }
                     enc.push_str("            }\n");
-                    let ds: Vec<&str> = ps.iter().map(|_| "crate::wire::__Wire_::__dec_(r)?").collect();
+                    let ds: Vec<String> = v
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .map(|(k, (_, t))| {
+                            let fty = self.ty(t);
+                            self.rs_checked_dec(&fty, v.allow.get(k).and_then(Option::as_ref))
+                        })
+                        .collect();
                     dec.push_str(&format!("            {wire:?} => Some({msg}::{vn}({})),\n", ds.join(", ")));
                 }
             }

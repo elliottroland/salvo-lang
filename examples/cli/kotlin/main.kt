@@ -25,11 +25,11 @@ object __Codec_Serve_ : salvo.WireCodec<Serve> {
     override fun enc(v: Serve, out: salvo.WireOut) {
         __Codec_Net_.enc(v.net, out)
         salvo.IntCodec.enc(v.port, out)
-        salvo.StrCodec.enc(v.output, out)
+        salvo.OneOfCodec(salvo.StrCodec, setOf<kotlin.Any?>("json", "text")).enc(v.output, out)
         salvo.OptCodec(__Codec_Tls_).enc(v.tls, out)
         salvo.ListCodec(salvo.StrCodec).enc(v.files, out)
     }
-    override fun dec(inp: salvo.WireIn): Serve = Serve(__Codec_Net_.dec(inp), salvo.IntCodec.dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(__Codec_Tls_).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): Serve = Serve(__Codec_Net_.dec(inp), salvo.IntCodec.dec(inp), salvo.OneOfCodec(salvo.StrCodec, setOf<kotlin.Any?>("json", "text")).dec(inp), salvo.OptCodec(__Codec_Tls_).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp))
 }
 
 data class Net(

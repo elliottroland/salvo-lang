@@ -93,7 +93,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             }
             let variants = sends
                 .iter()
-                .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() })
+                .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: x.wire_allows.clone() })
                 .collect();
             let id = next_id(&m.path, &format!("__Msg_{}_", i.name));
             message_of.push((i.id.clone(), id.clone(), m.path.clone()));
@@ -314,16 +314,16 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             parking.extend(privs.iter().copied().filter(|x| !declared_params(x).is_empty()));
             let mut private = Vec::new();
             if h.init.is_some() {
-                private.push(Variant { name: "Init".into(), member: None, fields: Vec::new() });
+                private.push(Variant { name: "Init".into(), member: None, fields: Vec::new(), allow: Vec::new() });
             }
             for x in &privs {
-                private.push(Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() });
+                private.push(Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() });
             }
             let cont: Vec<Variant> = parking
                 .iter()
                 .map(|x| {
                     let ps = declared_params(x);
-                    Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() }
+                    Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() }
                 })
                 .collect();
             made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}_", h.name)), name: format!("__Cont_{}_", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));

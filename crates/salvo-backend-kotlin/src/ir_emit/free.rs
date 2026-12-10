@@ -335,7 +335,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [kt-wire] The codec of a free union: the member's qualified name, then the member.
-    pub(super) fn free_codec(&mut self, ty: &Ty) -> Option<String> {
+    pub(super) fn free_codec(&mut self, ty: &Ty, allow: Option<Vec<String>>) -> Option<String> {
         let f = self.free(ty)?;
         if f.arms.iter().any(|a| a.open) {
             self.error(messages::kt_free_union_open("the wire codec of a free union"));
@@ -352,7 +352,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let c = self.codec(a);
             parts.push(format!("salvo.FreeArm({:?}, {{ it is {} }}, {c})", self.wire_name(a), m.star));
         }
-        let c = format!("salvo.FreeCodec(listOf({}))", parts.join(", "));
+        let allowed = allow.map(|a| format!(", setOf({})", a.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", "))).unwrap_or_default();
+        let c = format!("salvo.FreeCodec(listOf({}){allowed})", parts.join(", "));
         Some(if f.nullable { format!("salvo.OptCodec({c})") } else { c })
     }
 }

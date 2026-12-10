@@ -82,6 +82,20 @@ impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_, T3: crate::wire::__Wire
         }
         None
     }
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Union10::U1(_) => <T1 as crate::wire::__Wire_>::__name_(),
+            Union10::U2(_) => <T2 as crate::wire::__Wire_>::__name_(),
+            Union10::U3(_) => <T3 as crate::wire::__Wire_>::__name_(),
+            Union10::U4(_) => <T4 as crate::wire::__Wire_>::__name_(),
+            Union10::U5(_) => <T5 as crate::wire::__Wire_>::__name_(),
+            Union10::U6(_) => <T6 as crate::wire::__Wire_>::__name_(),
+            Union10::U7(_) => <T7 as crate::wire::__Wire_>::__name_(),
+            Union10::U8(_) => <T8 as crate::wire::__Wire_>::__name_(),
+            Union10::U9(_) => <T9 as crate::wire::__Wire_>::__name_(),
+            Union10::U10(_) => <T10 as crate::wire::__Wire_>::__name_(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

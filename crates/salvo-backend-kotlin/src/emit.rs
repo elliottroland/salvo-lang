@@ -153,6 +153,7 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         if wire {
             let mut ctor: Vec<String> = vec!["private val names: List<String>".to_string()];
             ctor.extend((1..=n).map(|i| format!("private val c{i}: WireCodec<T{i}>")));
+            ctor.push("private val allow: Set<String>? = null".to_string());
             let mut enc = String::new();
             let mut dec = String::new();
             for i in 1..=n {
@@ -168,8 +169,9 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             out.push_str(&format!(
                 "\nclass Union{n}Codec<{a}>({c}) : WireCodec<Union{n}<{a}>> {{\n    \
                  override fun enc(v: Union{n}<{a}>, out: WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    \
-                 override fun dec(inp: WireIn): Union{n}<{a}> = when (StrCodec.dec(inp)) {{\n{dec}            \
-                 else -> throw WireError()\n        }}\n}}\n",
+                 override fun dec(inp: WireIn): Union{n}<{a}> {{\n        val name = StrCodec.dec(inp)\n        \
+                 if (allow != null && name !in allow) throw WireError()\n        return when (name) {{\n{dec}            \
+                 else -> throw WireError()\n        }}\n    }}\n}}\n",
                 a = args.join(", "),
                 c = ctor.join(", ")
             ));

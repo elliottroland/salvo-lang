@@ -611,6 +611,8 @@ Conventions:
     adds to its row (`...E | Timeout`, [union-row]) is generated, its arm built through
     `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type
     that may be null. A throw row that grows stays refused, `union-row:grow-not-yet`.
+  * **Wire** [kt-wire]: every union codec takes `allow: Set<String>? = null`, the arm names a subset admits, and an
+    arm outside it throws `WireError`; `salvo.OneOfCodec` checks a union of literals [union-wire].
   * **Wire** [kt-wire]: a member that mentions a type variable has no static wire name here and is refused,
     `kt-wire:generic-member-name` (Rust names it at the instantiation).
   * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's

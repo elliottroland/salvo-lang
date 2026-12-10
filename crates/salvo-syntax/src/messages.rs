@@ -5882,7 +5882,7 @@ messages! {
     );
     /// [union-wire] A named-union subset in a message or host position.
     union_wire_subset_not_yet = "union-wire:subset-not-yet" (ty: &str, ceiling: &str) => format!(
-        "`{ty}` is a subset of `{ceiling}`, and a subset has no checked wire form yet: write `{ceiling}` in the message or host signature"
+        "`{ty}` is a subset of `{ceiling}`, and no decoder checks it at this position (a message parameter or a struct field is checked as it is decoded): write `{ceiling}` here"
     );
     /// [union-tag-scope] A bare tag that two unions in scope declare.
     union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(

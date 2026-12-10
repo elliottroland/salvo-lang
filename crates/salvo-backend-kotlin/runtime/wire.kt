@@ -261,6 +261,16 @@ class SomeCodec<T>(private val inner: WireCodec<T>) : WireCodec<Any?> {
     }
 }
 
+/** [union-wire] A value of a union of literals: the base value must be one of them. */
+class OneOfCodec<T>(private val inner: WireCodec<T>, private val ok: Set<Any?>) : WireCodec<T> {
+    override fun enc(v: T, out: WireOut) = inner.enc(v, out)
+    override fun dec(inp: WireIn): T {
+        val v = inner.dec(inp)
+        if (v !in ok) throw WireError()
+        return v
+    }
+}
+
 class PairCodec<A, B>(private val a: WireCodec<A>, private val b: WireCodec<B>) : WireCodec<Pair<A, B>> {
     override fun enc(v: Pair<A, B>, out: WireOut) {
         a.enc(v.first, out); b.enc(v.second, out)

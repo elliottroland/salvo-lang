@@ -8458,7 +8458,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for p in f.params.iter().filter(|p| !p.implicit) {
             // [actor-sendable] C-4(a)'s structural rule, at the declaration.
             let ty = self.lower_type(&p.ty);
-            self.refuse_wire_subset(&ty, p.ty.span());
+            self.refuse_unplaced_wire_subset(&ty, p.ty.span());
             if let Some(why) = self.unsendable_reason(&ty) {
                 self.error(
                     p.ty.span(),
@@ -8487,8 +8487,59 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.generics = inner;
     }
 
-    /// [union-wire] A proper subset of a named union where a value crosses a wire or
-    /// the host boundary (an actor message, a host result, a field of a struct one of
+    /// [union-wire] A message parameter that holds a subset the decoder cannot place a check on (a
+    /// subset as the argument of a struct or a union, an array element, a payload that is itself
+    /// restricted). Every other subset is checked as the message is decoded, by name
+    /// (`abi::wire_allow`).
+    fn refuse_unplaced_wire_subset(&mut self, ty: &Ty, at: Span) {
+        let mut seen: HashSet<String> = HashSet::new();
+        if let Some(found) = self.unplaced_wire_subset(ty, 0, &mut seen) {
+            let whole = match &found {
+                Ty::Subset { ceiling, .. } => Ty::subset(ceiling.clone(), crate::types::ArmSet::all(ceiling.info.arms.len())).to_string(),
+                other => other.to_string(),
+            };
+            self.error(at, messages::union_wire_subset_not_yet(&found.to_string(), &whole));
+        }
+    }
+
+    /// [union-wire] The first subset `ty` holds, through the fields of the structs it names, that no
+    /// decoder places a check on (`abi::wire_allow` says `Err`).
+    fn unplaced_wire_subset(&mut self, ty: &Ty, depth: usize, seen: &mut HashSet<String>) -> Option<Ty> {
+        // Past the limit nothing is known, which is refused rather than decoded unchecked.
+        if depth > 8 {
+            return Some(ty.clone());
+        }
+        if let Err(found) = crate::abi::wire_allow(ty) {
+            return Some(found);
+        }
+        // [union-recursive] A recursive union is walked once.
+        if matches!(ty.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.info.is_recursive()) && !seen.insert(ty.strip_quals().to_string()) {
+            return None;
+        }
+        match ty.union_view() {
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.clone().iter().find_map(|x| self.unplaced_wire_subset(x, depth + 1, seen)),
+            Ty::Qualified { base, .. } => self.unplaced_wire_subset(&base.clone(), depth + 1, seen),
+            Ty::Tagged { payload, .. } => self.unplaced_wire_subset(&payload.clone(), depth + 1, seen),
+            Ty::Array(x) => self.unplaced_wire_subset(&x.clone(), depth + 1, seen),
+            Ty::Named { name, args, .. } => {
+                let (name, args) = (name.clone(), args.clone());
+                if let Some(found) = args.iter().find_map(|a| self.unplaced_wire_subset(a, depth + 1, seen)) {
+                    return Some(found);
+                }
+                let decl = *self.symbols.structs.get(name.as_str())?;
+                if !seen.insert(format!("{name}{args:?}")) {
+                    return None;
+                }
+                let subst: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(args).collect();
+                let fields: Vec<Ty> = decl.fields.iter().filter_map(|f| f.ty.as_ref()).map(|t| self.lower_type_subst(t, &subst, 1)).collect();
+                fields.iter().find_map(|f| self.unplaced_wire_subset(f, depth + 1, seen))
+            }
+            _ => None,
+        }
+    }
+
+    /// [union-wire] A proper subset of a named union where a value crosses the host boundary or
+    /// answers a `Reply` (an actor message, a host result, a field of a struct one of
     /// them carries) is refused: its value is decoded as its ceiling, unchecked, so an
     /// arm the subset excludes could arrive. Lifted when decoding checks the subset.
     fn refuse_wire_subset(&mut self, ty: &Ty, at: Span) {
@@ -54251,6 +54302,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if decl.intrinsic && matches!(decl.name.name.as_str(), "encode" | "decode") {
             let subject: Option<Ty> = match decl.name.name.as_str() {
                 "encode" => arg_tys.first().cloned(),
+                _ if result.option_payload().is_some() => result.option_payload().cloned(),
                 _ => match result.union_view() {
                     // `decode<T>` answers `T?`: the payload is the non-`None`
                     // arm.
@@ -54261,6 +54313,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if let Some(subject) = subject {
                 let subject = subject.strip_quals().clone();
+                // [union-wire] `decode<T>` of a subset has nowhere to check the arm it reads.
+                if decl.name.name == "decode" {
+                    let unchecked = match crate::abi::wire_allow(&subject) {
+                        Ok(Some(_)) => Some(subject.clone()),
+                        _ => self.unplaced_wire_subset(&subject, 0, &mut HashSet::new()),
+                    };
+                    if let Some(found) = unchecked {
+                        let whole = match &found {
+                            Ty::Subset { ceiling, .. } => Ty::subset(ceiling.clone(), crate::types::ArmSet::all(ceiling.info.arms.len())).to_string(),
+                            other => other.to_string(),
+                        };
+                        self.error(span, messages::union_wire_subset_not_yet(&found.to_string(), &whole));
+                    }
+                }
                 if let Some(block) = crate::wire::wire_blocker(self.symbols, &subject) {
                     self.error(
                         span,

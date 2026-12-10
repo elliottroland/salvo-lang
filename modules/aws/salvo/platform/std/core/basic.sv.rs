@@ -13,6 +13,14 @@ pub enum Number {
 crate::lent::lent_by_clone!([] Number);
 
 impl crate::wire::__Wire_ for Number {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Number::Int(_) => "Int",
+            Number::Long(_) => "Long",
+            Number::Double(_) => "Double",
+            Number::Float(_) => "Float",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Number".to_string()
     }

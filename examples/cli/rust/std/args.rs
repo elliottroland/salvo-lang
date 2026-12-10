@@ -112,6 +112,21 @@ pub enum ArgError {
 crate::lent::lent_by_clone!([] ArgError);
 
 impl crate::wire::__Wire_ for ArgError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            ArgError::UnknownOption(_) => "UnknownOption",
+            ArgError::MissingValue(_) => "MissingValue",
+            ArgError::Missing(_) => "Missing",
+            ArgError::Invalid(_) => "Invalid",
+            ArgError::Unexpected(_) => "Unexpected",
+            ArgError::Repeated(_) => "Repeated",
+            ArgError::Requires(_) => "Requires",
+            ArgError::Conflict(_) => "Conflict",
+            ArgError::MissingOne(_) => "MissingOne",
+            ArgError::UnknownCommand(_) => "UnknownCommand",
+            ArgError::HelpRequested(_) => "HelpRequested",
+        }.to_string())
+    }
     fn __name_() -> String {
         "ArgError".to_string()
     }

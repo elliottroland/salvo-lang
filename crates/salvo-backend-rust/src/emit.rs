@@ -262,12 +262,18 @@ pub(crate) fn union_like_decl(name: &str, variants: &[String], wire: bool, acces
             ));
         }
         let names: Vec<String> = (1..=n).map(|i| format!("<T{i} as crate::wire::__Wire_>::__name_()")).collect();
+        let arms: String = variants
+            .iter()
+            .enumerate()
+            .map(|(k, v)| format!("            {name}::{v}(_) => <T{} as crate::wire::__Wire_>::__name_(),\n", k + 1))
+            .collect();
         out.push_str(&format!(
             "\nimpl<{}> crate::wire::__Wire_ for {name}<{}> {{\n    \
              fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
              fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
              fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
-             let __n_ = r.name()?;\n{dec}        None\n    }}\n}}\n",
+             let __n_ = r.name()?;\n{dec}        None\n    }}\n    \
+             fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }})\n    }}\n}}\n",
             bounds.join(", "),
             params.join(", "),
             names.join(", ")

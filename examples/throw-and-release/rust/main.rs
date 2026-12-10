@@ -217,6 +217,12 @@ pub enum StrOrInt {
 crate::lent::lent_by_clone!([] StrOrInt);
 
 impl crate::wire::__Wire_ for StrOrInt {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            StrOrInt::Str(_) => "Str",
+            StrOrInt::Int(_) => "Int",
+        }.to_string())
+    }
     fn __name_() -> String {
         "StrOrInt§main".to_string()
     }

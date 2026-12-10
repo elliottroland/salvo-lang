@@ -1428,13 +1428,18 @@ Conventions:
   `None`. The protocol hash [actor-protocol-hash] reads unions by the same names, in sorted
   order, and members by name. Rust: the `__Wire_` trait's `__name_()`; Kotlin: `FreeArm`
   names, `wire_name`. The two spell a name alike (a keyed struct by its key).
-* [union-wire] **A subset is no wire or host type yet** (transitional, the plan's
-  N15a): a proper subset of a named union in an actor message, a `Reply<T>`
-  payload, a platform fn or effect result, or a field of a struct one of them
-  carries is `union-wire:subset-not-yet`, since its value is decoded as its
-  ceiling, unchecked (`Checker::refuse_wire_subset`). The whole ceiling is
-  accepted, and so is a literal subset (a literal union has no ceiling until the
-  plan's N11a).
+* [union-wire] **A subset is checked where it is decoded** (the plan's N15a): the decoder of a message
+  parameter or of a struct field whose type is a proper subset of a named union admits only the arms the
+  subset lists, by name (`abi::wire_allow`, built from the checker's type since the IR erases a subset to its
+  ceiling), through `List`, optional and tuple positions; a one-arm subset (`Result<Int, Str>.Ok`) is its
+  union at run time, so it crosses as the union and decode checks the tag. A union of literals admits only
+  its literals (a closed one, whole or a subset); an open one (`| Other Str`) admits any string. An arm
+  outside the set fails the decode as any malformed input does. Rust renders the check after the decode
+  (`__arm_()` names the arm a value holds); Kotlin passes the allowed names to the union's codec
+  (`allow = setOf(..)`) and wraps literals in `OneOfCodec`. A position nothing checks is refused,
+  `union-wire:subset-not-yet`: a `Reply` payload, a platform fn or effect result, a subset as the type
+  argument of a struct or a union or as an array element or inside an arm's payload, and `decode<T>`
+  of a subset itself. Tests: `named_unions/wire_subset.sv` (check and run data), `wire_tests.rs`.
 * [union-variance] **A subset of a union is covariant where a type only reads it and
   invariant wherever it may be written** (the plan's N6a2; NAMED_UNIONS.md 4.4, Q6).
   A written name's variance is read from its declaration through the name table, so a program's own
@@ -1918,8 +1923,7 @@ Conventions:
   `eq`, `hash` or `cmp` (refused by `union-arm-home:foreign-arm`: the arm is the
   base type's). A literal union flattens inside another union; mixed bases make
   one arm per base. A literal union is not a free-union member. A literal subset
-  in a wire or host position keeps today's unchecked decode until N15a
-  [union-wire]. Tests: as [literal-qualified].
+  is checked at decode [union-wire]. Tests: as [literal-qualified].
 * [literal-other] **`Other` is the tag of the open arm of a union of literals**
   (user decision 2026-12, NAMED_UNIONS.md 4.7, Q25 (a)): `type Code = "A" | "B" |
   Other Str` is `Str` divided into the listed literals and the rest; the tag is

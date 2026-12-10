@@ -176,10 +176,9 @@ fn main() [use] {
 //= true
 //= true
 
-//--- i2_a_literal_union_decodes_unchecked
-// (i2) A literal union on the wire is its base type: a string the union does
-// not list decodes, closed or open (the check at decode belongs to the
-// named-unions build, which must not touch this until it lands).
+//--- i2_a_literal_union_decodes_checked
+// (i2) A literal union on the wire is its base type, and a closed one admits only
+// its literals at decode [union-wire]; an open one (`Other Str`) admits any string.
 import std.codec
 
 type Closed = "A" | "B"
@@ -212,5 +211,5 @@ fn main() [use] {
 }
 //= stdout
 //= 000000015a
-//= strict accepted Z
+//= strict refused
 //= wide accepted Z

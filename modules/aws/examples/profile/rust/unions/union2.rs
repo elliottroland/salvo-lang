@@ -26,6 +26,12 @@ impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ fo
         }
         None
     }
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Union2::U1(_) => <T1 as crate::wire::__Wire_>::__name_(),
+            Union2::U2(_) => <T2 as crate::wire::__Wire_>::__name_(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

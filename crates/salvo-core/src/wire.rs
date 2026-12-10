@@ -220,7 +220,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
 
 /// [union-wire] The name a type has as a member of a union on the wire, as far as telling two
 /// members apart needs it (the backends' runtimes spell the same text).
-fn member_name(ty: &Ty) -> String {
+pub(crate) fn member_name(ty: &Ty) -> String {
     match ty {
         Ty::Qualified { base, .. } => member_name(base),
         Ty::Array(e) => format!("List<{}>", member_name(e)),

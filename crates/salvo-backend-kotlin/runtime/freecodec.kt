@@ -7,7 +7,7 @@ package salvo
 class FreeArm(val name: String, val test: (Any?) -> Boolean, val codec: WireCodec<*>)
 
 @Suppress("UNCHECKED_CAST")
-class FreeCodec(private val arms: List<FreeArm>) : WireCodec<Any> {
+class FreeCodec(private val arms: List<FreeArm>, private val allow: Set<String>? = null) : WireCodec<Any> {
     override fun enc(v: Any, out: WireOut) {
         val a = arms.firstOrNull { it.test(v) } ?: throw WireError()
         StrCodec.enc(a.name, out)
@@ -16,6 +16,7 @@ class FreeCodec(private val arms: List<FreeArm>) : WireCodec<Any> {
 
     override fun dec(inp: WireIn): Any {
         val name = StrCodec.dec(inp)
+        if (allow != null && name !in allow) throw WireError()
         val a = arms.firstOrNull { it.name == name } ?: throw WireError()
         return (a.codec as WireCodec<Any?>).dec(inp)!!
     }

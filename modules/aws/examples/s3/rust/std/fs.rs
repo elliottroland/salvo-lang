@@ -34,6 +34,17 @@ pub enum FsError {
 crate::lent::lent_by_clone!([] FsError);
 
 impl crate::wire::__Wire_ for FsError {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            FsError::NotFound(_) => "NotFound",
+            FsError::PermissionDenied(_) => "PermissionDenied",
+            FsError::AlreadyExists(_) => "AlreadyExists",
+            FsError::NotADirectory(_) => "NotADirectory",
+            FsError::PathEscapes(_) => "PathEscapes",
+            FsError::IoError(_) => "IoError",
+            FsError::Streaming(_) => "Streaming",
+        }.to_string())
+    }
     fn __name_() -> String {
         "FsError".to_string()
     }

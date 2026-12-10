@@ -95,6 +95,14 @@ pub enum Token {
 crate::lent::lent_by_clone!([] Token);
 
 impl crate::wire::__Wire_ for Token {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Token::LongToken(_) => "LongToken",
+            Token::ShortToken(_) => "ShortToken",
+            Token::WordToken(_) => "WordToken",
+            Token::EndToken(_) => "EndToken",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Token".to_string()
     }

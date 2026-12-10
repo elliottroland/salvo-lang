@@ -47,10 +47,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             Ty::Union(_) | Ty::Inst { .. } => {
-                if let Some(c) = self.sealed_codec(ty) {
+                let allow = self.pending_allow.take();
+                if let Some(c) = self.sealed_codec(ty, allow.clone()) {
                     return c;
                 }
-                if let Some(c) = self.free_codec(ty) {
+                if let Some(c) = self.free_codec(ty, allow.clone()) {
                     return c;
                 }
                 let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
@@ -61,6 +62,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let names: Vec<String> = arms.iter().map(|a| format!("{:?}", self.wire_name(a))).collect();
                         let mut cs: Vec<String> = vec![format!("listOf({})", names.join(", "))];
                         cs.extend(arms.iter().map(|a| self.codec(a)));
+                        if let Some(a) = &allow {
+                            cs.push(format!("allow = setOf({})", a.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", ")));
+                        }
                         format!("salvo.Union{n}Codec({})", cs.join(", "))
                     }
                 };
@@ -107,6 +111,72 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [union-wire] The codec of a value of `ty` that admits only what `allow` says: a subset's
+    /// arms by name, a union of literals by value, through lists, optionals and tuples.
+    pub(super) fn codec_allowed(&mut self, ty: &Ty, allow: Option<&salvo_core::abi::Allow>) -> String {
+        use salvo_core::abi::Allow as A;
+        let Some(allow) = allow else { return self.codec(ty) };
+        let base = ty.strip_quals().clone();
+        match allow {
+            A::Names(names) => {
+                self.pending_allow = Some(names.clone());
+                let c = self.codec(ty);
+                self.pending_allow = None;
+                c
+            }
+            A::Lits(lits) => {
+                let inner = self.codec(ty);
+                let values: Vec<String> = lits.iter().map(crate::emit::kt_literal).collect();
+                format!("salvo.OneOfCodec({inner}, setOf<kotlin.Any?>({}))", values.join(", "))
+            }
+            A::List(inner) => match &base {
+                Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => {
+                    let e = self.codec_allowed(&args[0], Some(inner));
+                    let mutable = ty.quals().iter().any(|q| q.name == "Mut");
+                    format!("salvo.{}ListCodec({e})", if mutable { "Mut" } else { "" })
+                }
+                _ => {
+                    self.error(messages::kt_wire_no_codec(&base));
+                    "salvo.UnitCodec".to_string()
+                }
+            },
+            A::Opt(inner) => {
+                // An optional named union holds its `None` in its own codec: the names go to it.
+                if matches!(**inner, A::Names(_)) {
+                    return self.codec_allowed(ty, Some(inner));
+                }
+                let arms: Vec<Ty> = base.value_arms().into_iter().cloned().collect();
+                match arms.as_slice() {
+                    [one] => {
+                        let c = self.codec_allowed(one, Some(inner));
+                        self.optional_codec(&base, &arms, c)
+                    }
+                    _ => {
+                        self.error(messages::kt_wire_no_codec(&base));
+                        "salvo.UnitCodec".to_string()
+                    }
+                }
+            }
+            A::Tuple(items) => match &base {
+                Ty::Tuple(elems) => {
+                    let cs: Vec<String> = elems.iter().enumerate().map(|(i, e)| self.codec_allowed(e, items.iter().find(|(k, _)| *k == i).map(|(_, a)| a))).collect();
+                    match cs.len() {
+                        2 => format!("salvo.PairCodec({})", cs.join(", ")),
+                        3 => format!("salvo.TripleCodec({})", cs.join(", ")),
+                        n => {
+                            self.error(messages::kt_wire_no_tuple_codec(n));
+                            "salvo.UnitCodec".to_string()
+                        }
+                    }
+                }
+                _ => {
+                    self.error(messages::kt_wire_no_codec(&base));
+                    "salvo.UnitCodec".to_string()
+                }
+            },
+        }
+    }
+
     /// [kt-wire] [kt-option-box] The optional's codec over `inner`, the codec of its value arms:
     /// a payload that can hold `null` or a box (an optional, `None`, a type variable) is
     /// written through `some`/`unsome`.
@@ -114,7 +184,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !ty.has_none_arm() {
             return inner;
         }
-        let boxed = matches!(arms, [one] if { let t = one.strip_quals(); t.has_none_arm() || t.is_none_ty() || matches!(t, Ty::Var(_) | Ty::RootedVar { .. }) });
+        let boxed = arms.is_empty() || matches!(arms, [one] if { let t = one.strip_quals(); t.has_none_arm() || t.is_none_ty() || matches!(t, Ty::Var(_) | Ty::RootedVar { .. }) });
         if boxed {
             // The codec is over `Any?`; the cast says what Kotlin spells the optional as (`T?` in generic code).
             let kt = self.ty(ty);
@@ -195,7 +265,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut enc = String::new();
         let mut dec: Vec<String> = Vec::new();
         for f in &s.fields {
-            let c = self.codec(&f.ty);
+            let c = self.codec_allowed(&f.ty, f.allow.as_ref());
             enc.push_str(&format!("        {c}.enc(v.{}, out)\n", kt_ident(&f.name)));
             dec.push(format!("{c}.dec(inp)"));
         }
@@ -259,8 +329,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let wire = format!("{:?}", v.member.clone().unwrap_or_else(|| v.name.clone()));
                 let mut encs = vec![format!("salvo.StrCodec.enc({wire}, out)")];
                 let mut decs = Vec::new();
-                for (n, t) in &v.fields {
-                    let c = self.codec(t);
+                for (k, (n, t)) in v.fields.iter().enumerate() {
+                    let c = self.codec_allowed(t, v.allow.get(k).and_then(Option::as_ref));
                     encs.push(format!("{c}.enc(v.{}, out)", kt_local(&salvo_core::ir::Local(n.clone()))));
                     decs.push(format!("{c}.dec(inp)"));
                 }

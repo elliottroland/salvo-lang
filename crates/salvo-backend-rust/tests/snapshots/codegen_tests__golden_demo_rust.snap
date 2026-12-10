@@ -14,6 +14,14 @@ pub enum Number {
 crate::lent::lent_by_clone!([] Number);
 
 impl crate::wire::__Wire_ for Number {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Number::Int(_) => "Int",
+            Number::Long(_) => "Long",
+            Number::Double(_) => "Double",
+            Number::Float(_) => "Float",
+        }.to_string())
+    }
     fn __name_() -> String {
         "Number".to_string()
     }
@@ -1578,6 +1586,12 @@ impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ fo
         }
         None
     }
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            Union2::U1(_) => <T1 as crate::wire::__Wire_>::__name_(),
+            Union2::U2(_) => <T2 as crate::wire::__Wire_>::__name_(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1782,6 +1796,11 @@ pub trait __Wire_: Sized {
     fn __name_() -> String;
     fn __enc_(&self, out: &mut Vec<u8>);
     fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
+    /// [union-wire] The name of the arm a union value holds (what a decoder checks a subset
+    /// against); `None` for a type that is no union.
+    fn __arm_(&self) -> Option<String> {
+        None
+    }
 }
 
 /// `encode(value)`: the whole value, as one frame.

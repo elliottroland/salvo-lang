@@ -140,7 +140,7 @@ impl crate::wire::__Wire_ for Serve {
         Some(Self {
             net: crate::wire::__Wire_::__dec_(r)?,
             port: crate::wire::__Wire_::__dec_(r)?,
-            output: crate::wire::__Wire_::__dec_(r)?,
+            output: { let __v_: String = crate::wire::__Wire_::__dec_(r)?; if !(matches!((&__v_).as_str(), "json" | "text")) { return None; } __v_ },
             tls: crate::wire::__Wire_::__dec_(r)?,
             files: crate::wire::__Wire_::__dec_(r)?,
         })
@@ -371,6 +371,12 @@ pub enum ServeOrFetch {
 crate::lent::lent_by_clone!([] ServeOrFetch);
 
 impl crate::wire::__Wire_ for ServeOrFetch {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            ServeOrFetch::Serve(_) => "Serve",
+            ServeOrFetch::Fetch(_) => "Fetch",
+        }.to_string())
+    }
     fn __name_() -> String {
         "ServeOrFetch§main".to_string()
     }
@@ -404,6 +410,13 @@ pub enum InputSource {
 crate::lent::lent_by_clone!([] InputSource);
 
 impl crate::wire::__Wire_ for InputSource {
+    fn __arm_(&self) -> Option<String> {
+        Some(match self {
+            InputSource::FromUrl(_) => "FromUrl",
+            InputSource::FromFile(_) => "FromFile",
+            InputSource::FromStdin(_) => "FromStdin",
+        }.to_string())
+    }
     fn __name_() -> String {
         "InputSource§main".to_string()
     }

@@ -597,6 +597,21 @@ All are loud (a refusal or a toolchain error) unless marked; none is silently wr
   `converts.insert` may overwrite a recorded `UnwrapArm`. No program found; look first if a double unwrap/wrap appears.
 - **Rust trap text of an unwrap built by the pre-pass (`salvo-backend/src/arms.rs`) has an empty location.** Polish.
 
+### 0dp — Left by N15a, subsets at the wire positions nothing checks (2026-12-31)
+
+All are loud (`union-wire:subset-not-yet`, `kt-wire:generic-member-name`), none silently wrong.
+
+- **A platform fn's or effect's result, and a `Reply<T>` payload, that is a subset** are refused, not checked. The host-result check is
+  `abi::BoundaryCheck` (rendered by `boundary_check` in both backends, panicking on a violation); it would take an `Arms(names)` variant
+  rendered by tag name, and today's `Union` variant is positional (`UnionN::U{k}`), which a named union is not.
+- **`decode<T>` of a subset** has no site to carry the allowed names to (the call's type argument is erased); a subset as the type argument
+  of a struct or a named union (`Boxed<Ping | Pong>`) or an array element would need the generic codec to carry them.
+- **A union nested in a free-union member names itself differently on the two backends** (Rust: `UnionN` as `(a|b)`; Kotlin: the union's key), so such a
+  member round-trips on one backend and fails the decode between them. A member that mentions a type variable is refused on Kotlin
+  (`kt-wire:generic-member-name`); Rust names it at the instantiation.
+- **The IR builder drops a `wire_allow` `Err` (`Field.allow`, `Member.wire_allows`)**: the checker refuses every message parameter and `decode<T>` that reaches one, but a struct that is never sent holds it silently, so a future gap in the checker would decode unchecked without a backend diagnostic. A one-arm subset of a transparent arm (`Number.Int`) is held as its payload and not tested on the wire.
+- **The decoder compares each arm's `__name_()` in turn** (a `String` per arm); a static name per arm would avoid the allocation.
+
 ### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 
 What the rest of N14f-2c (one representation for a one-arm value) needs to know; the nodes are now live: since 2c-iii a one-arm value is its union at run time (§0do).

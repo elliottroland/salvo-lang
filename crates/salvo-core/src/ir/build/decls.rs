@@ -275,8 +275,11 @@ fn fields(
                 let span = f.ty.as_ref().map_or(f.name.span, ast::Type::span);
                 errors.push(format!("{}: {}", span.start, salvo_syntax::messages::rendered(&salvo_syntax::messages::option_nested_not_yet(&what))));
             }
+            // [union-wire] What decoding the field admits, from its written type (the IR's erases a subset).
+            let allow = f.ty.as_ref().and_then(|t| ctx.written_ty_unerased(t)).and_then(|t| crate::abi::wire_allow(&t).ok().flatten());
             Field {
                 name: f.name.name.clone(),
+                allow,
                 canbe_mut: f.canbe_mut,
                 // [ir-analyze] A broken declaration's defaults are not built.
                 default: f.default.as_ref().filter(|_| bodies).map(|d| {
@@ -433,8 +436,15 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             for p in &m.params {
                 factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.factories.clone()));
             }
+            let wire_allows: Vec<Option<crate::abi::Allow>> = m
+                .params
+                .iter()
+                .filter(|p| !p.implicit)
+                .map(|p| ctx.written_ty_unerased(&p.ty).and_then(|t| crate::abi::wire_allow(&t).ok().flatten()))
+                .collect();
             Member {
                 name: m.name.name.clone(),
+                wire_allows,
                 emitted_name: crate::effect_member_name(e, i),
                 type_params: type_params(&m.generics, &m.generic_canbe),
                 params,
