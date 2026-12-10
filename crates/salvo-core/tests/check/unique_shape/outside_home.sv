@@ -37,4 +37,4 @@ export fn to_str(p: Pt) [] -> Str => p { return "pt" }
 //~ error[op-unique-shape:outside-home]
 export fn iter(p: Pt) [] -> Mut PtNext => p { return Mut PtNext { at: 0 } }
 //~ error[op-unique-shape:outside-home]
-export fn next(p: Mut PtNext) [] -> Emitted Int | Finished => p: Mut { return finished() }
+export fn next(p: Mut PtNext) [] -> Int? => p: Mut { return None }

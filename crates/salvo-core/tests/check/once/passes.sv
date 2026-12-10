@@ -13,13 +13,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn build(from: Int) -> Countdown { return Countdown { at: from } }
@@ -51,8 +51,8 @@ struct Undeclared canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Undeclared) -> Emitted Int | Finished => c: Mut {
-    return finished()
+fn next(c: Mut Undeclared) -> Int? => c: Mut {
+    return None
 }
 
 fn build_undeclared(from: Int) -> Undeclared { return Undeclared { at: from } }
@@ -67,12 +67,12 @@ struct Walked canbe Mut {
     n: Int
 }
 
-fn walk(c: Mut Walked, ?next: (c: Mut Walked) -> Emitted Int | Finished) -> None => c: Mut {
+fn walk(c: Mut Walked, ?next: (c: Mut Walked) -> Int?) -> None => c: Mut {
     for _n in c {}
 }
 
 // …and two that both fit with none more specific are the call's tie.
-fn walk_tied(c: Mut Walked, ?next: (c: Walked | Int) -> Emitted Int | Finished, ?next: (c: Walked | Str) -> Emitted Int | Finished) -> None => c: Mut {
+fn walk_tied(c: Mut Walked, ?next: (c: Walked | Int) -> Int?, ?next: (c: Walked | Str) -> Int?) -> None => c: Mut {
     //~ error[implicit-same-name:ambiguous]
     for _n in c {}
 }
@@ -99,13 +99,13 @@ struct Other canbe Mut {
     n: Int
 }
 
-fn next(o: Mut Other) -> Emitted Str | Finished => o: Mut { return finished() }
+fn next(o: Mut Other) -> Str? => o: Mut { return None }
 
 struct Both canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Both) -> Emitted Int | Finished => c: Mut { return finished() }
+fn next(c: Mut Both) -> Int? => c: Mut { return None }
 
 fn iter(c: Both) -> Mut Other => c { return Mut Other { n: 0 } }
 
@@ -128,8 +128,8 @@ struct Countdown canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
-    return finished()
+fn next(c: Mut Countdown) -> Int? => c: Mut {
+    return None
 }
 
 rename fn advance = next(c: Mut Countdown)
@@ -147,8 +147,8 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
-    return finished()
+fn next(c: Mut Countdown) -> Int? => c: Mut {
+    return None
 }
 
 rename fn advance = next(c: Mut Countdown)
@@ -164,11 +164,11 @@ struct Ctr canbe Mut {
 }
 
 effect Gen {
-    fn next(c: Mut Ctr) -> Emitted Int | Finished => c: Mut
+    fn next(c: Mut Ctr) -> Int? => c: Mut
 }
 
-fn next(c: Mut Ctr) -> Emitted Int | Finished => c: Mut {
-    return finished()
+fn next(c: Mut Ctr) -> Int? => c: Mut {
+    return None
 }
 
 fn go(c: Mut Ctr) [Gen] -> None => c: Mut {

@@ -245,7 +245,7 @@ fn added(u: Result<Int, Int>, ?plus: (a: Int, b: Int) -> Int) [] -> Int {
     return u + 1
 }
 
-fn walked(u: Result<Int, Int>, ?iter: (n: Int) -> Mut Steps, ?next: (s: Mut Steps) -> Emitted Int | Finished) [] -> None {
+fn walked(u: Result<Int, Int>, ?iter: (n: Int) -> Mut Steps, ?next: (s: Mut Steps) -> Int?) [] -> None {
     //~ error[type-union:no-whole]
     for _x in u {
     }

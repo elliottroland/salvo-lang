@@ -149,16 +149,16 @@ handler Counting() for Count {
     }
 }
 
-iter fn upto(n: Int) -> Emitted Int | Finished {
+iter fn upto(n: Int) -> Int {
     state UptoIter {
         at: Int = 0
     }
     const limit = n
     if at >= limit {
-        return finished()
+        return None
     }
     //~ error[let-const:assigned]
     limit = 0
     at = at + 1
-    return emitted(at)
+    return at
 }

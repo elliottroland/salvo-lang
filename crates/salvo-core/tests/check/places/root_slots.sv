@@ -119,10 +119,10 @@ struct Step<T>(l) : Next<self, T in _> canbe Mut {
     at: Int
 }
 
-fn next<T>(p: Mut Step<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
-    let e = get(p.items, p.at) ?: return finished()
+fn next<T>(p: Mut Step<T>(?l)) -> (T in ?l)? => p: Mut {
+    let e = get(p.items, p.at) ?: return None
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 struct Holder(h) { elem: Str in h }

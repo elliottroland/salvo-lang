@@ -7,7 +7,7 @@
 //~ error[op-unique-shape:outside-home]
 fn eq<T>(a: NonEmpty List<T>, b: List<T>) [] -> Bool => a, b { return true }
 //~ error[op-unique-shape:outside-home]
-fn next(s: Mut Str) [] -> Emitted Char | Finished => s: Mut { return finished() }
+fn next(s: Mut Str) [] -> Char? => s: Mut { return None }
 
 // D-3: a name with another arity, or `eq`/`cmp`/`next` with another return,
 // is an ordinary fn; implicit parameters are not counted. Only the last is

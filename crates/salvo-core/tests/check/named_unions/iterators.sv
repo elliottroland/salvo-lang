@@ -1,7 +1,6 @@
 // [iter-option] A `next` answers `T?`: `for` binds the `Some` payload and ends at the outer
 // `None`, so an iterator over optionals (`next -> Int??`) hands out `Int?`. An `iter fn`
-// declares its element type and the compiler builds `next`'s optional. The legacy `Emitted T |
-// Finished` protocol is still read by `for` and `iter fn` until it is removed.
+// declares its element type and the compiler builds `next`'s optional.
 
 //--- option_protocol
 struct Countdown : Next<self, Int> canbe Mut {
@@ -107,60 +106,4 @@ fn main() [] -> None {
     //~ error[iter-step-call:step-value]
     for _y in o {
     }
-}
-
-//--- legacy_protocol
-struct Old : Next<self, Int> canbe Mut {
-    at: Int
-}
-
-fn next(o: Mut Old) [] -> Emitted Int | Finished => o: Mut {
-    if o.at <= 0 {
-        return finished()
-    }
-    o.at = o.at - 1
-    return emitted(o.at + 1)
-}
-
-iter fn old_halving(start: Int) -> Emitted Int | Finished {
-    state OldHalving {
-        at: Int = start
-    }
-    if at <= 0 {
-        return finished()
-    }
-    let now = copy(at)
-    at = at / 2
-    return emitted(now)
-}
-
-fn main() [] -> None {
-    let o = Mut Old { at: 3 }
-    for _n in o {
-        //~ type[Int]
-        type?(_n)
-    }
-    for _k in old_halving(8) {
-        //~ type[Int]
-        type?(_k)
-    }
-}
-
-//--- a_legacy_next_does_not_fill_an_option_step
-struct Old : Next<self, Int> canbe Mut {
-    at: Int
-}
-
-fn next(o: Mut Old) [] -> Emitted Int | Finished => o: Mut {
-    if o.at <= 0 {
-        return finished()
-    }
-    o.at = o.at - 1
-    return emitted(o.at + 1)
-}
-
-fn main() [] -> None {
-    let o = Mut Old { at: 3 }
-    //~ error[implicit-resolve:no-fit]
-    let _n = count(o)
 }

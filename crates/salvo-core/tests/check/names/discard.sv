@@ -20,15 +20,15 @@ handler Hello(_: Int, _: Str) for Greet {
     fn greet(_: Int, _: Str) -> None {}
 }
 
-iter fn ones(_: Str, _: Int) -> Emitted Int | Finished {
+iter fn ones(_: Str, _: Int) -> Int {
     state Ones {
         left: Int = 2
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(1)
+    return 1
 }
 
 comptime fn field_count(t: Totals) [] -> Int => t {

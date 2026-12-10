@@ -169,15 +169,15 @@ export struct Countdown {
     from: Int
 }
 
-export iter fn iter(c: Countdown) [] -> Emitted Int | Finished {
+export iter fn iter(c: Countdown) [] -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 // FILE: main.sv
@@ -207,15 +207,15 @@ export struct Countdown {
     from: Int
 }
 
-export iter fn iter(c: Countdown) [] -> Emitted Int | Finished {
+export iter fn iter(c: Countdown) [] -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 // FILE: main.sv

@@ -202,17 +202,17 @@ struct Walk {
     from: Int
 }
 
-iter fn walk(w: Walk) -> Emitted Int | Finished {
+iter fn walk(w: Walk) -> Int {
     state WalkIter {
         at: Int = w.from
     }
     if at <= 0 {
         for _x in walk(w) {
         }
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at)
+    return at
 }
 
 // A send to oneself is a message, not a call.

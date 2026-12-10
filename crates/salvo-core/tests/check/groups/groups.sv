@@ -14,7 +14,7 @@
 // first; a declaring type writes itself as `self` at the obligation
 // [group-self].
 fns Step<It, T> {
-    fn advance(it: Mut It) -> Emitted T | Finished => it: Mut
+    fn advance(it: Mut It) -> T? => it: Mut
 }
 
 // --- satisfaction [group-obligation] ----------------------------------------
@@ -23,13 +23,13 @@ struct Countdown : Step<self, Int> canbe Mut {
     at: Int
 }
 
-fn advance(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn advance(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 // The declaration is the error site, and the message names the missing
@@ -48,8 +48,8 @@ struct Frozen : Step<self, Int> canbe Mut {
     at: Int
 }
 
-fn advance(c: Frozen) -> Emitted Int | Finished => c {
-    return finished()
+fn advance(c: Frozen) -> Int? => c {
+    return None
 }
 
 // A generic struct satisfies a group through its own type parameters: the
@@ -61,14 +61,14 @@ struct Zip<A, B> : Step<self, (A, B)> canbe Mut {
     at: Int
 }
 
-fn advance<A, B>(z: Mut Zip<A, B>) -> Emitted (A, B) | Finished => z: Mut {
+fn advance<A, B>(z: Mut Zip<A, B>) -> (A, B)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is A && r is B {
         z.at = z.at + 1
-        return emitted((copy(l), copy(r)))
+        return (copy(l), copy(r))
     }
-    return finished()
+    return None
 }
 
 // Variable matching is bijective: an `advance` over `Twin<A, A>` does not
@@ -79,8 +79,8 @@ struct Twin<A, B> : Step<self, (A, B)> canbe Mut {
     xs: List<A>
 }
 
-fn advance<A>(t: Mut Twin<A, A>) -> Emitted (A, A) | Finished => t: Mut {
-    return finished()
+fn advance<A>(t: Mut Twin<A, A>) -> (A, A)? => t: Mut {
+    return None
 }
 
 // Parameter *names* are the group's own; an implementation picks its own.
@@ -128,8 +128,8 @@ struct Dup : Step<self, Int>, Step<self, Int> canbe Mut {
     x: Int
 }
 
-fn advance(b: Mut Dup) -> Emitted Int | Finished => b: Mut {
-    return finished()
+fn advance(b: Mut Dup) -> Int? => b: Mut {
+    return None
 }
 
 // --- `self` at the obligation [group-self] -----------------------------------
@@ -157,10 +157,10 @@ fn drain<It>(source: Mut It, ?Step<It, Int>) -> Int => source: Mut {
     while going {
         let step = advance(source)
         when step {
-            is Emitted {
+            is Int {
                 n = n + 1
             }
-            is Finished {
+            is None {
                 going = false
             }
         }
