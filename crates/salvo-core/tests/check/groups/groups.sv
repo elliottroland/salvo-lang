@@ -34,7 +34,7 @@ fn advance(c: Mut Countdown) -> Int? => c: Mut {
 
 // The declaration is the error site, and the message names the missing
 // signature with `Self` substituted ("`Unstepped` declares `: Step`",
-// "fn advance(Mut Unstepped) -> Emitted Int | Finished"). (`Unstepped` was a
+// "fn advance(Mut Unstepped) -> Int?"). (`Unstepped` was a
 // second `Countdown`.)
 //~ error[group-obligation:no-member]
 struct Unstepped : Step<self, Int> canbe Mut {

@@ -308,7 +308,7 @@ fn canbe_opts_declarations_into_auto_qualifiers() {
 #[test]
 fn a_struct_declares_obligations_before_canbe() {
     let source = "struct Lines : Linear, Next<Str> canbe Mut {\n    name: Str\n}\n\n\
-                  fns Next<It, T> {\n    fn next(it: Mut It) -> Emitted T | Finished => it: Mut\n}\n";
+                  fns Next<It, T> {\n    fn next(it: Mut It) -> T? => it: Mut\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     assert!(
         !diagnostics.iter().any(|d| d.is_error()),
@@ -1558,15 +1558,15 @@ struct Countdown {
     from: Int
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 ";
     let (module, diagnostics) = common::lowered(source);
@@ -1670,7 +1670,7 @@ fn the_deduction_clause_parses_every_entry_form() {
 // `proj` still takes its `[from: …]` bracket.
 #[test]
 fn obligation_keywords_parse_in_type_positions() {
-    let source = "fn f(step: Emitted (Str in _) | Finished, g: once (Int) -> Str) \
+    let source = "fn f(step: (Str in _)?, g: once (Int) -> Str) \
                   -> Str in step => step, g {\n    return \"x\"\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
@@ -3434,8 +3434,8 @@ handler H() for E {
 #[test]
 fn iter_fn_state_accepts_written_and_inferred() {
     for src in [
-        "iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Upto {\n        at: Int = 0\n    }\n    if at >= n { return finished() }\n    at = at + 1\n    return emitted(at)\n}\n",
-        "iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Upto2 {\n        at = 0\n    }\n    if at >= n { return finished() }\n    at = at + 1\n    return emitted(at)\n}\n",
+        "iter fn upto(n: Int) -> Int {\n    state Upto {\n        at: Int = 0\n    }\n    if at >= n { return None }\n    at = at + 1\n    return at\n}\n",
+        "iter fn upto(n: Int) -> Int {\n    state Upto2 {\n        at = 0\n    }\n    if at >= n { return None }\n    at = at + 1\n    return at\n}\n",
     ] {
         let (_m, diags) = salvo_syntax::parse_module(src);
         assert!(

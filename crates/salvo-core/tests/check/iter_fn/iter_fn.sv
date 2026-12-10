@@ -554,27 +554,27 @@ iter fn iter(items: Array<Int>) -> Int {
 // Every `state` field is a declaration with a type and an initializer — the
 // block is the pass's shape, not code that runs (user decision 2026-09-09).
 struct S { n: Int }
-iter fn iter(s: S) -> Emitted Int | Finished {
+iter fn iter(s: S) -> Int {
     state SIter {
         //~ error[iter-fn:state-missing-initializer]
         at: Int
     }
-    return finished()
+    return None
 }
 
 //--- no state block
 // Every `iter fn` names its struct: no `state` block is an error…
-iter fn ones(n: Int) -> Emitted Int | Finished {
+iter fn ones(n: Int) -> Int {
     //~ error[iter-fn:missing-state]
-    return finished()
+    return None
 }
 
 //--- a state block without a name
 // …and so is a `state` block without a name.
-iter fn ones(n: Int) -> Emitted Int | Finished {
+iter fn ones(n: Int) -> Int {
     //~ error[iter-fn:unnamed-state]
     state {}
-    return finished()
+    return None
 }
 
 //--- a pass struct names its roots

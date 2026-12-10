@@ -38,16 +38,16 @@ fn do_something() {
 // An iterator struct is an ordinary struct with an ordinary `next`
 // [iter-protocol] — or, when it needs no name, an `iter fn` whose iterator
 // struct the compiler writes [iter-fn]: any name, any parameters.
-iter fn range(start: Int, end: Int) -> Emitted Int | Finished {
+iter fn range(start: Int, end: Int) -> Int {
     state Range {
         at: Int = start
     }
     if at >= end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 // The written-out form, for an iterator struct a program has to name.
@@ -59,13 +59,13 @@ fn countdown(from: Int) -> Mut Countdown {
     return Mut Countdown {at: from}
 }
 
-fn next(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Countdown) -> Int? => p: Mut {
     if p.at <= 0 {
-        return finished()
+        return None
     }
     let now = copy(p.at)
     p.at = p.at - 1
-    return emitted(now)
+    return now
 }
 
 fn arrays() {

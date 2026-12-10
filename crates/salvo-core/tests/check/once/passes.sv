@@ -1,5 +1,5 @@
 // [iter-protocol] [fn-once] Hand-written passes over std's step protocol
-// (`Next`, `Emitted`, `Finished`): what is left of `once`'s generalization
+// (`Next`, a `next` answering `T?`): what is left of `once`'s generalization
 // after the reduction to `next` (R5) is that **driving a pass consumes it**,
 // which holds for a hand-written pass because that is the only kind there is.
 
@@ -35,7 +35,7 @@ fn go_mut() -> None { for _n in build_mut(3) {} }
 // [iter-drive-in-place] A named pass is driven where it lives (user decision
 // 2026-09-12 — a `for` never consumes a variable, which is what lets a linear
 // pass be bound, driven and explicitly discharged). Driving an exhausted pass
-// again is meaningful: `next` keeps answering `Finished`, so the second loop
+// again is meaningful: `next` keeps answering `None`, so the second loop
 // runs zero times.
 fn go_twice() -> None {
     let p = build(3)

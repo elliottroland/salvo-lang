@@ -29,10 +29,9 @@ use salvo_core::{check_program, resolve, Program, SourceSet, Symbols};
 /// [iter-for] [iter-for-native] What a `for` over an array calls, in the
 /// arrays' std home [op-unique-shape]: `for x in xs` is `next(iter(xs))`, which
 /// the backends walk natively when these are the calls.
-const STD_ARRAY: &str = "export qualifier Emitted<T> for T\nexport struct Finished {}\n\
-     export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
+const STD_ARRAY: &str = "export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
      export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T>(array) => array\n\
-     export intrinsic fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted T | Finished => p: Mut\n";
+     export intrinsic fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> T? => p: Mut\n";
 
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n",

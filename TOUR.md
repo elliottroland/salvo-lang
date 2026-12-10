@@ -43,13 +43,13 @@ fn consume(items: List<Int>) -> Int => !items {
     return size(items)
 }
 
-iter fn countdown(from: Int) -> Emitted Int | Finished {
+iter fn countdown(from: Int) -> Int {
     state Countdown {
         at: Int = from
     }
-    if at <= 0 { return finished() }
+    if at <= 0 { return None }
     at = at - 1
-    return emitted(at + 1)
+    return at + 1
 }
 
 fn main() [use] {
@@ -503,10 +503,10 @@ pub struct Countdown { pub from: i32, pub at: i32 }
 pub fn countdown(from: i32) -> Countdown {
     return Countdown { from: from, at: from };     // the "minter"
 }
-pub fn next(__p_: &mut Countdown) -> Union2<i32, Finished> {   // your body
-    if __p_.at <= 0 { return Union2::<i32, Finished>::U2(finished()); }
+pub fn next(__p_: &mut Countdown) -> Option<i32> {   // your body
+    if __p_.at <= 0 { return None; }
     __p_.at = i32::wrapping_sub(__p_.at, 1);
-    return Union2::<i32, Finished>::U1(emitted(i32::wrapping_add(__p_.at, 1)));
+    return Some(i32::wrapping_add(__p_.at, 1));
 }
 ```
 
@@ -517,24 +517,34 @@ subject (`Key::FOR_NEXT`/`FOR_ITER`), with what the loop needs beyond them in
 `for_drivers` [iter-for]:
 
 ```rust
-let mut __loop1_pass_ = countdown(3);
-while let Union2::U1(mut x) = next(&mut __loop1_pass_) {
-    println(&console, &(format!("4. {}", x)));
+let mut __pass__3_ = countdown(3);
+loop {
+    let mut __step__4_: Option<i32> = next(&mut __pass__3_);
+    if __step__4_.is_some() {
+        let mut x: i32 = __step__4_.unwrap();
+        println__Str_(&console, &format!("4. {}", x));
+    } else {
+        break;
+    };
 }
 ```
 
 ```kotlin
-var __loop1_pass_ = countdown(3)
+val __pass__3_: Countdown = countdown(3)
 while (true) {
-    val __loop1_step_ = next(__loop1_pass_)
-    if (__loop1_step_ !is Union2.U1<Int, Finished>) { break }
-    val x = __loop1_step_.value
-    …
+    val __step__4_: Int? = next(__pass__3_)
+    when {
+        (__step__4_ != null) -> {
+            val x: Int = __step__4_!!
+            …
+        }
+        else -> { break }
+    }
 }
 ```
 
-The two are the same shape rendered differently: Rust's `while let` pattern,
-Kotlin's `is` test and `.value`.
+The two are the same shape rendered differently: Rust's `Option` with
+`is_some`/`unwrap`, Kotlin's nullable with a `!= null` test and `!!`.
 
 ## 6. `salvo-backend`: the shared layer
 

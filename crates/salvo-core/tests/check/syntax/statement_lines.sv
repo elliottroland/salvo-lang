@@ -109,11 +109,11 @@ fn nested(xs: List<Int>) [Console] {
     if xs.is_empty() { return } else { for x in xs ... println("${x}") }
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     //~ error[stmt-line:same-line]
-    state CountdownIter { at: Int = c.from } if at <= 0 { return finished() }
+    state CountdownIter { at: Int = c.from } if at <= 0 { return None }
     at = at - 1
-    return emitted(at + 1)
+    return at + 1
 }
 
 //--- a_semicolon_is_refused_once

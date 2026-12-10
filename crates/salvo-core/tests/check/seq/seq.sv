@@ -91,7 +91,7 @@ fn total<It>(it: Mut It, ?Next<It, Int>) [] -> Int => it: Mut {
     return sum
 }
 
-// The element is the pass's to give: `next` returns `Emitted T` **by value**,
+// The element is the pass's to give: `next` returns `T?` **by value**,
 // so the loop binding is an owned value and not a projection of the pass —
 // which is what lets a combinator move each element into its output.
 fn keep<It, T>(it: Mut It, ?Next<It, T>) [] -> Mut List<T> => it: Mut {

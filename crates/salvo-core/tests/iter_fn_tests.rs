@@ -16,12 +16,8 @@ const STD_PRELUDE: &str = concat!(
      export intrinsic fn add<T>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem\n\
      export intrinsic fn get<T>(list: List<T>, index: Int) [] -> T? => list, index\n\
      export intrinsic fn size<T>(list: List<T>) [] -> Int => list\n\
-     export qualifier Emitted<T> for T\n\
-     export struct Finished {}\n\
-     export fn emitted<T>(value: T) [] -> +Emitted T => !value {\n    return value\n}\n\
-     export fn finished() [] -> Finished {\n    return Finished {}\n}\n\
-     export fns Next<It, T> {\n    fn next(it: Mut It) -> Emitted T | Finished => it: Mut\n}\n\
-     export fns Iter<C, It, T> => iter with next {\n    fn iter(collection: C) -> Mut It\n    fn next(iterator: Mut It) -> Emitted T | Finished => iterator: Mut\n}\n\
+     export fns Next<It, T> {\n    fn next(it: Mut It) -> T? => it: Mut\n}\n\
+     export fns Iter<C, It, T> => iter with next {\n    fn iter(collection: C) -> Mut It\n    fn next(iterator: Mut It) -> T? => iterator: Mut\n}\n\
      export effect Console {\n    fn print(message: Str) -> None => !message\n}\n\
      export handler StdConsole for Console {\n    fn print(message: Str) -> None => !message {}\n}\n\
      export fn println(message: Str) [Console] -> None => !message {}\n",
@@ -108,11 +104,11 @@ fn errors(src: &str) -> Vec<&'static str> {
 #[test]
 fn an_unexpanded_iter_fn_is_a_loud_resolution_error() {
     let src = "struct Countdown {\n    from: Int\n}\n\
-               iter fn iter(c: Countdown) -> Emitted Int | Finished {\n\
+               iter fn iter(c: Countdown) -> Int {\n\
                \x20   state CountdownIter {\n        at: Int = 0\n    }\n\
-               \x20   if at >= c.from {\n        return finished()\n    }\n\
+               \x20   if at >= c.from {\n        return None\n    }\n\
                \x20   at = at + 1\n\
-               \x20   return emitted(at)\n\
+               \x20   return at\n\
                }\n";
     let mut sources = SourceSet::default();
     sources.add(
@@ -158,15 +154,15 @@ fn an_unexpanded_iter_fn_is_a_loud_resolution_error() {
 fn a_state_name_collides_with_a_type() {
     let errs = errors(
         "struct Range { a: Int }\n\
-         iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Range {\n        at: Int = 0\n    }\n    return finished()\n}\n",
+         iter fn upto(n: Int) -> Int {\n    state Range {\n        at: Int = 0\n    }\n    return None\n}\n",
     );
     assert!(
         errs.contains(&"mod-collision:duplicate"),
         "{errs:?}"
     );
     let errs = errors(
-        "iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Upto {}\n    return finished()\n}\n\
-         iter fn downto(n: Int) -> Emitted Int | Finished {\n    state Upto {}\n    return finished()\n}\n",
+        "iter fn upto(n: Int) -> Int {\n    state Upto {}\n    return None\n}\n\
+         iter fn downto(n: Int) -> Int {\n    state Upto {}\n    return None\n}\n",
     );
     assert!(
         errs.contains(&"mod-collision:duplicate"),

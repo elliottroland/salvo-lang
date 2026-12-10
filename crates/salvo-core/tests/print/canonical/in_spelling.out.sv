@@ -16,8 +16,7 @@ platform fn brackets(
     b: (() -> R) in c,
     c: (once () -> R) in c,
     d: (T in xs)?,
-    e: Str in xs | Str,
-    f: Emitted (T in e) | Finished
+    e: Str in xs | Str
 ) -> None
 
 // Struct roots stay in their brackets and combine with `in`.

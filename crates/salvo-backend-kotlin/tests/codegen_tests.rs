@@ -394,7 +394,7 @@ fn golden_qualifiers_kotlin() {
 /// subject and reaches its `next` through the `?Next<It, T>` spread. The
 /// Kotlin half of the pair of bugs this exposed: an implicit member
 /// returning a **union** rendered its Salvo type text into the Kotlin source
-/// (`(It) -> Emitted T | Finished`), which is invalid Kotlin
+/// (`(It) -> A | B`), which is invalid Kotlin
 /// [backend-never-wrong]. Same source and stdout as the Rust backend's
 /// `rustc_compiles_and_runs_a_combinator_over_a_next_spread`.
 

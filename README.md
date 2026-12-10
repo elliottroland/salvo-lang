@@ -198,7 +198,7 @@ fn main() [use] {
   dot-notation
   (`list.size()` ≡ `size(list)`), variadics, lambdas and generics.
   Iteration is ordinary Salvo: an **iterator struct** is a struct with a
-  `next`, `for` is sugar for calling it until `Finished`, an `iter fn` — any
+  `next`, `for` is sugar for calling it until it answers `None`, an `iter fn` — any
   name, any parameters — writes the struct its `state Name { … }` block names,
   a type becomes a **source** by declaring `: Iter<self, It, T>`, and
   `map`/`filter`/`reduce` take an iterator — `fns Next<It, T>` and

@@ -268,7 +268,6 @@ fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
 }
 
 //~ emits: next: (It) -> T?
-//~ !emits: Emitted T | Finished
 fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true

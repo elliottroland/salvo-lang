@@ -103,7 +103,7 @@ fn poison_after_mutation() -> Int {
 }
 
 //--- a_kept_parameter_takes_a_borrowed_union_arm
-// [proj-opt-slot] A union arm that borrows (`Emitted (Str in _) | Finished`)
+// [proj-opt-slot] A union arm that borrows (`(Str in _)?`)
 // passes whole into a kept owned union parameter: the parameter reads it, arm
 // by arm (user decision 2026-10-10; refused from 2026-09-12 until then). A
 // parameter that consumes its argument still refuses it.

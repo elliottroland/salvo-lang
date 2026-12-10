@@ -3526,15 +3526,15 @@ fn iter_fns_hover_as_written_and_chained_fields_resolve() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let source = "\
-iter fn upto(n: Int) -> Emitted Int | Finished {
+iter fn upto(n: Int) -> Int {
     state Upto {
         at: Int = 0
     }
     if at >= n {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(at)
+    return at
 }
 
 struct Inner {
@@ -3565,7 +3565,7 @@ fn show(o: Outer) [Console] {
     let params = expect_diagnostics(&lsp.rx);
     assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "diagnostics: {params}");
     let at_decl = hover(&mut lsp, 2, &uri, 0, 9);
-    assert!(at_decl.contains("iter fn upto(n: Int) -> Emitted Int | Finished"), "{at_decl}");
+    assert!(at_decl.contains("iter fn upto(n: Int) -> Int"), "{at_decl}");
     assert!(!at_decl.contains("__Iter"), "{at_decl}");
     let at_call = hover(&mut lsp, 3, &uri, 20, 14);
     assert!(at_call.contains("iter fn upto(n: Int)"), "{at_call}");
@@ -3814,8 +3814,8 @@ fn hover_next_hides_generated_iterator_overloads() {
     // the user `next` must show only real overloads.
     let buf = concat!(
         "struct Pair<T> : Next<self, T> canbe Mut {\n    items: List<T>,\n    at: Int\n}\n\n",
-        "fn next<T>(p: Mut Pair<T>) [] -> Emitted T | Finished => p: Mut {\n    return finished()\n}\n\n",
-        "iter fn counts(n: Int) -> Emitted Int | Finished {\n    state Counts { at: Int = 0 }\n    if at >= n { return finished() }\n    at = at + 1\n    return emitted(at)\n}\n\n",
+        "fn next<T>(p: Mut Pair<T>) [] -> T? => p: Mut {\n    return None\n}\n\n",
+        "iter fn counts(n: Int) -> Int {\n    state Counts { at: Int = 0 }\n    if at >= n { return None }\n    at = at + 1\n    return at\n}\n\n",
         "fn main() [] {\n}\n",
     );
     send(&mut lsp.stdin, json!({

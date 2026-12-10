@@ -24,16 +24,12 @@ use salvo_core::{check_program, resolve, Program, SourceSet, Symbols};
 /// the backends walk natively when these are the calls.
 const STD_ARRAY: &str = "export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
      export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T> => array\n\
-     export intrinsic fn next<T>(p: Mut ArrayIter<T>) [] -> Emitted T | Finished => p: Mut\n";
+     export intrinsic fn next<T>(p: Mut ArrayIter<T>) [] -> T? => p: Mut\n";
 
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n\
      export intrinsic fn copy<T>(value: T) [] -> T => value\n\
-     export qualifier Emitted<T> for T\n\
-     export struct Finished {}\n\
-     export fn emitted<T>(value: T) [] -> +Emitted T => !value {\n    return value\n}\n\
-     export fn finished() [] -> Finished {\n    return Finished {}\n}\n\
-     export fns Next<It, T> {\n    fn next(it: Mut It) -> Emitted T | Finished => it: Mut\n}\n",
+     export fns Next<It, T> {\n    fn next(it: Mut It) -> T? => it: Mut\n}\n",
     // [op-equality] [op-order] What the comparison operators call.
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
