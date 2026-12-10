@@ -559,6 +559,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let write = self.ctx.checked.step_writes.get(&self.key(span)).cloned();
                 if narrowed || write.is_some() {
                     let read = self.read(operand);
+                    let read = self.arm_reading(operand.span(), read);
                     let current = match &**operand {
                         AExpr::Ident(id) => self.lookup(&id.name).map(|b| (id.name.clone(), b.local.clone())),
                         _ => None,
@@ -578,7 +579,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let target = match &current {
                         Some((name, local)) => match self.storage.get(local).cloned() {
                             Some((root, root_ty)) if &root != local => {
-                                stmts.push(Stmt::Assign { place: Place { root: local.clone(), steps: Vec::new() }, value: written.clone() });
+                                let back = self.step_back(span, written.clone());
+                                stmts.push(Stmt::Assign { place: Place { root: local.clone(), steps: Vec::new() }, value: back });
                                 self.unnarrow_outer(name, &root, &root_ty, local);
                                 Some(Place { root, steps: Vec::new() })
                             }
@@ -591,17 +593,22 @@ impl<'a, 'p> Lower<'a, 'p> {
                     };
                     let value = match &write {
                         Some(w) => apply_convert(w, written, span),
-                        None => written,
+                        None => self.step_back(span, written),
                     };
                     stmts.push(Stmt::Assign { place: target, value });
-                    return self.block_expr(stmts, tmp_read(true), span);
+                    // The temporary holds the payload; the step's own value is the arm, as the plain
+                    // path's is.
+                    let result = self.step_back(span, tmp_read(true));
+                    return self.block_expr(stmts, result, span);
                 }
                 let Some(place) = self.place_of(operand) else {
                     return unsupported(ty, span, "inc/dec of a non-place");
                 };
                 let read = Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: place.clone(), consume: false, moved: false } };
                 let one = step_one(&ty, span);
-                let value = Expr { ty: ty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![read.clone(), one] } };
+                let unwrapped = self.arm_reading(operand.span(), read.clone());
+                let value = Expr { ty: ty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![unwrapped, one] } };
+                let value = self.step_back(span, value);
                 let assign = Stmt::Assign { place: place.clone(), value };
                 if *prefix {
                     self.block_expr(vec![assign], read, span)
@@ -2869,6 +2876,15 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         self.expr(subject)
+    }
+
+    /// [union-arm-reading] The stepped payload `value` of the step at `span`, entering the arm
+    /// its place holds: the wrap the checker recorded for the write-back.
+    fn step_back(&self, span: Span, value: Expr) -> Expr {
+        match self.ctx.checked.converts.get(&self.key(span).synthetic(crate::check::Key::STEP_BACK)) {
+            Some(c) => apply_convert(c, value, span),
+            None => value,
+        }
     }
 
     /// [union-arm-reading] `value`, read at `span` as stored, with the arm reading the checker

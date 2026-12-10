@@ -164,6 +164,24 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A step reads its arm through an unwrap and writes it back through a wrap (NAMED_UNIONS_BUILD.md package N14f, slice 2c-ii; [union-arm-reading])
+
+The second of 2c's slices, with no generated code moved. The survey found the narrowing statement already binding the arm: a
+narrowed local is typed at the checker's type for the read (the arm, erased), its reads carry the recorded unwrap, and a
+binding is typed as the payload with none, so nothing needed to change in `narrowed_local` or `expr_subject`. What was missing
+was the step. **Built:** `x++` / `--x` read the old value through the recorded unwrap (`arm_reading` at the operand), and write the
+stepped payload back through the wrap recorded at `Key::STEP_BACK` (`step_back`): into a narrowed local, into storage when no
+`step_writes` conversion exists, and in the plain place path (`m++` of a `Number.Int` local, whose operand is unwrapped too).
+Where the place reads narrowed, the storage write keeps its `WrapUnion`; a step used as a value (`takes(n++)`) is the arm, so the narrowed path wraps its temporary and the consumer's unwrap applies once (the reviewer's first round). **Tests:** `ir_union_tests.rs`
+`a_narrowed_name_reads_through_one_unwrap_and_a_binding_through_none` (one unwrap per read of a narrowed name, none doubled, a
+recursive arm, a binding's reads bare) and `a_step_unwraps_what_it_reads_and_wraps_what_it_writes_back` and `a_step_used_as_a_value_is_an_arm_unwrapped_once_by_its_consumer` (`ir_union_tests.rs`: 31 tests, 28 before). **Byte-identity:**
+the tree comparison over 1048 programs (every run-data case on both backends and every example) shows no difference, and the IR of
+std and of each example is identical to the parent commit's. The first comparison run reported 8 differences that were the
+script's: cases sharing a name in one file overwrote each other, so the script now numbers its cases.
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1038 tests (1035 before; +3 in `ir_union_tests.rs`), all passed in 5m32 (load noisy;
+the slowest were `every_program_runs` 165s and the std tests). `modules/aws/check.sh` passes; `salvo analyze` in `lib/` clean; `salvo docs --check` up to date. The
+comparison script takes about 11 minutes on 8 threads; the reviewer approved in round 2 (round 1: the step's result value).
+
 ### 2026-12-31 — The IR carries every arm reading, and every decision looks through it (NAMED_UNIONS_BUILD.md package N14f, slice 2c-i; [union-arm-reading])
 
 The first of 2c's three slices (the orchestrator's split: real nodes now, the narrowing statement next, the representation

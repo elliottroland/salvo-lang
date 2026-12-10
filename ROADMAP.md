@@ -572,15 +572,15 @@ Owner: unassigned (Rust backend).
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
-### 0dn — Left by N14f-2b and 2c-i, the IR carries every arm reading (2026-12-31)
+### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 
 What the rest of N14f-2c (one representation for a one-arm value) needs to know; none of it is wrong today, since a one-arm value
 is still its payload at run time and the arm nodes convert nothing.
 
-- **A narrowed name is the arm and its reads record the unwrap; a binding is the payload.** `if o is Int { f(o) }` records
-  `UnwrapArm` at `o` in `f(o)`, so the narrowing statement (`narrowed_local`, `ir/build/body.rs`) must bind the arm, the tagged
-  value, under one representation (2c-ii); a binding (`is Neg child`) is the payload, taken out by its `Stmt::Narrow` with no
-  conversion at its reads. Binding the payload in both would unwrap twice.
+- **A narrowed name is the arm and its reads record the unwrap; a binding is the payload (built, 2c-ii).** `narrowed_local`
+  already binds the narrowing at the type of the read (the checker's arm type, erased), so under 2c-iii's one representation it
+  is the arm with no change here; a binding (`is Neg child`) is the payload, taken out by its `Stmt::Narrow`, with no conversion at
+  its reads (`ir_union_tests`: one unwrap per read, none at a binding's).
 - **The nodes are built and looked through (2c-i).** Every site that decides something about a read (`Expr::through_arm`, or the
   wrapper-peeling loops that now list both nodes) sees the read under an arm node; a walker that visits every node does not, since
   it reaches the read itself. 2c-iii, which makes the nodes do something, must revisit each `through_arm` site: where it looks
@@ -591,10 +591,14 @@ is still its payload at run time and the arm nodes convert nothing.
   `bound_anchors`, a `DropMut` over a call) need the payload-aware rule.
 - **Not built over a module `use`'s instance**: `build/decls.rs`'s face rename matches the instance read by value; an effect
   instance is never one arm, so no unwrap is recorded there.
-- **A place read (`o.x`), a call of a fn-valued local and a step (`o++`)** lower their subject as a place, so no node is built there;
+- **A place read (`o.x`) and a call of a fn-valued local** lower their subject as a place, so no node is built there;
   2c-iii needs a place step that reads the payload of an arm (or the narrowed name bound as the payload's place).
-- **A step's write-back** is a `WrapArm` at the step's `Key::STEP_BACK`; where the place reads narrowed, the `step_writes` entry
-  then wraps the arm into the storage (`WrapUnion`), which with one representation is the value itself (2c-ii builds the node).
+- **A step's write-back (built, 2c-ii)** is a `WrapArm` at the step's `Key::STEP_BACK`: the old value is read through an unwrap, and
+  the stepped payload is wrapped where it enters the arm the place holds (a narrowed local, or storage with no `step_writes`
+  entry). Where the place reads narrowed, the storage write keeps the `step_writes` conversion (`WrapUnion` from the payload),
+  which 2c-iii may simplify to the arm itself. A step used as a value is the arm in both paths (the narrowed path wraps its
+  temporary, the plain path reads the place), so its consumer's recorded unwrap applies once. The nodes still keep the type of the value under them, so the step's
+  temporary (`__old`) is typed as the place is; 2c-iii types it as the payload.
 - **Not checked by the builder**: an interpolation through the fn's own implicit `to_str`, a return and a struct literal's field;
   only the checker's `note_arm_slot` records those.
 - **Open defect: a payload union is not wrapped where a tag constructs its arm.** `type IS = Int | Str`, `type Wide = Wrapped IS |

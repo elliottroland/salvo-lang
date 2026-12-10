@@ -447,3 +447,85 @@ fn a_reader_without_its_unwrap_is_a_builder_error() {
     assert!(errors.iter().any(|e| e.contains("internal error: a payload enters an argument typed `Number.Int`")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("internal error: a payload enters a step's write-back typed `Number.Int`")), "{errors:?}");
 }
+
+const NARROWED_READS: &str = r#"type Number = Int | Long
+type Expr = Neg Expr | Lit Int
+fn takes(n: Int) -> Int { return n }
+fn ev(e: Expr) -> Int {
+    if e is Neg {
+        return 0 - ev(e :: -Neg)
+    }
+    if e is Lit l { return l }
+    return 0
+}
+fn ev2(e: Expr) -> Int {
+    if e is Neg child {
+        return ev2(child)
+    }
+    return 1
+}
+fn stepped(x: Number.Int) -> Int {
+    let m: Number.Int = x
+    m++
+    return (m :: -Int) + takes(m++) + takes(--m)
+}
+export fn main() -> Int {
+    let n: Number = 5
+    let total = 0
+    if n is Int {
+        total += takes(n)
+        n++
+        total += n
+        total += takes(n++)
+        total += takes(--n)
+    }
+    if n is Int m {
+        total += m + 1
+    }
+    return total + ev(Neg(Lit(1))) + ev2(Lit(2)) + stepped(4)
+}
+"#;
+
+/// [union-arm-reading] Each read of a narrowed name unwraps its arm exactly once, and a binding
+/// (`is Int m`, `is Neg child`) is the payload: its reads unwrap nothing.
+#[test]
+fn a_narrowed_name_reads_through_one_unwrap_and_a_binding_through_none() {
+    let text = dump(NARROWED_READS);
+    assert!(!text.contains("unwrap_arm(unwrap_arm("), "{text}");
+    assert!(text.contains("call takes@main(unwrap_arm(read n~1))"), "{text}");
+    assert!(text.contains("assign total = (read total + unwrap_arm(read n~1))"), "{text}");
+    assert!(text.contains("call ev@main(unwrap_arm(read e~1))"), "{text}");
+    assert!(text.contains("call ev2@main(read child)"), "{text}");
+    assert!(text.contains("assign total = (read total + (read m + 1))"), "{text}");
+    assert!(text.contains("return !read l") || text.contains("return read l"), "{text}");
+    for line in text.lines().filter(|l| l.contains("read child") || l.contains("read m ") || l.contains("read l")) {
+        assert!(!line.contains("unwrap_arm"), "{line}");
+    }
+}
+
+/// [union-arm-reading] A step of a narrowed name or of an arm-typed local reads the arm's payload
+/// and writes the stepped payload back into the arm, whether the place is a narrowing of
+/// storage or the storage itself.
+#[test]
+fn a_step_unwraps_what_it_reads_and_wraps_what_it_writes_back() {
+    let text = dump(NARROWED_READS);
+    assert!(text.contains("let __old~2: Int = unwrap_arm(read n~1)"), "{text}");
+    assert!(text.contains("assign n~1 = wrap_arm((read __old~2 + 1))"), "{text}");
+    assert!(text.contains("assign n = make_union[Int | Long]#0=Number§main.Int((read __old~2 + 1))"), "{text}");
+    let stepped = text.split("fn stepped@main").nth(1).and_then(|t| t.split("\nfn ").next()).expect("stepped");
+    assert!(stepped.contains("assign m = wrap_arm((unwrap_arm(read m) + 1))"), "{stepped}");
+}
+
+/// [union-arm-reading] A step used as a value is the arm, read through one unwrap by its consumer:
+/// the narrowed path wraps its temporary, the plain path's value is the place's read.
+#[test]
+fn a_step_used_as_a_value_is_an_arm_unwrapped_once_by_its_consumer() {
+    let text = dump(NARROWED_READS);
+    assert!(!text.contains("unwrap_arm(unwrap_arm("), "{text}");
+    assert!(text.contains("value wrap_arm(!read __old~"), "{text}");
+    assert!(text.contains("value wrap_arm(read __new~") || text.contains("value wrap_arm(!read __new~"), "{text}");
+    let takes = lines_with(&text, "call takes@main(unwrap_arm(");
+    assert!(takes.len() >= 4, "{takes:?}");
+    let stepped = text.split("fn stepped@main").nth(1).and_then(|t| t.split("\nfn ").next()).expect("stepped");
+    assert!(stepped.contains("call takes@main(unwrap_arm("), "{stepped}");
+}
