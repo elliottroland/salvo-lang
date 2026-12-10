@@ -184,8 +184,8 @@ effect StreamTable {
     fn next_handle() -> Long
     fn put_in(handle: Long, e: Mut InEntry) -> None => !handle, !e
     fn put_out(handle: Long, e: Mut OutEntry) -> None => !handle, !e
-    fn take_in(handle: Long, me: Parker) -> Mut InEntry | Busy | Unknown => handle, !me
-    fn take_out(handle: Long, me: Parker) -> Mut OutEntry | Busy | Unknown => handle, !me
+    fn take_in(handle: Long, me: Parker) -> TakenIn => handle, !me
+    fn take_out(handle: Long, me: Parker) -> TakenOut => handle, !me
     // Entries checked out are not in the table; this forgets [handle] for
     // good (a close), waking whoever waits for it.
     fn forget(handle: Long) -> None => handle
@@ -223,7 +223,7 @@ handler Streams for StreamTable {
         add(outs, e)
     }
 
-    fn take_in(handle: Long, me: Parker) -> Mut InEntry | Busy | Unknown => handle, !me {
+    fn take_in(handle: Long, me: Parker) -> TakenIn => handle, !me {
         let at = index_in(in_keys, handle)
         if at >= 0 {
             let _k = remove_at(in_keys, copy(at))
@@ -237,7 +237,7 @@ handler Streams for StreamTable {
         return Unknown {}
     }
 
-    fn take_out(handle: Long, me: Parker) -> Mut OutEntry | Busy | Unknown => handle, !me {
+    fn take_out(handle: Long, me: Parker) -> TakenOut => handle, !me {
         let at = index_in(out_keys, handle)
         if at >= 0 {
             let _k = remove_at(out_keys, copy(at))

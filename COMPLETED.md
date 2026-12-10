@@ -168,6 +168,10 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — std's remaining anonymous sets are named (NAMED_UNIONS_BUILD.md package N17a)
+
+`runtime.sv`, `net.sv` and `runtime/streams.sv` wrote five anonymous sets in signatures (`enqueue`, `next_work`, `handshake`, `take_in`, `take_out`). They now name the unions N0c declared ahead (`Enqueued`, `PoolWork | None`, `HandshakeReply | None`, `TakenIn`, `TakenOut`); a grep of `lib/std` finds no anonymous set outside comments. `lib/platform` is byte-identical (`the_checked_in_host_project_is_current` passes unregenerated); `salvo analyze` in `lib/` is clean. The declarations were already in place and the `Mut` and `None` forms already worked, so the compiler did not change.
+
 ### 2026-12-31 — The old iterator protocol and provenance-arm inference are removed (NAMED_UNIONS_BUILD.md package N16b; [iter-option] [iter-protocol] [union-lift])
 
 **Built.** The rest of the repository's iterators answer `T?`, in three slices committed green with the old protocol still alive

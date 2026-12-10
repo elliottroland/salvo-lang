@@ -755,7 +755,7 @@ struct PeerIntro {
 // Answers what the mechanism should know, or `None` for a message to ignore
 // (malformed, or of another group).
 // @compilerrules [node-group]
-fn handshake(group: Str, from: NodeId, data: Bytes) [Transport] -> PeerHello | PeerGone | PeerIntro | None
+fn handshake(group: Str, from: NodeId, data: Bytes) [Transport] -> HandshakeReply | None
 => group, !from, !data {
     let msg = decode<Handshake>(data)
     when msg {

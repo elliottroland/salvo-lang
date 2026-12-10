@@ -723,7 +723,7 @@ effect SchedTable {
     fn new_actor(pool: Int, bound: Int, body: Body) -> Int => !pool, !bound, !body
     // Enqueues a message: `Sent`, `Dead` (dropped), or `Full` — the message
     // comes back and [waiter] is recorded to be woken by the next dequeue.
-    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Sent | Dead | Full | Remote => !addr, !msg, !waiter
+    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Enqueued => !addr, !msg, !waiter
     fn set_proxy(addr: Int) -> None => !addr
     // A message that came over the wire from [from]: past
     // nothing — its room was granted as a credit — and granted back when
@@ -744,7 +744,7 @@ effect SchedTable {
     fn idle_hook(pool: Int, t: Token) -> None => !pool, !t
     // The next work on [pool]; `None` having recorded [idle] to be woken
     // when work arrives there.
-    fn next_work(pool: Int, idle: Parker) -> RunActor | RunTask | Retire | None => !pool, !idle
+    fn next_work(pool: Int, idle: Parker) -> PoolWork | None => !pool, !idle
     // Worker threads that have returned from retired pools.
     // @compilerrules [actor-pool-retire]
     fn retired_workers() -> Int
@@ -876,7 +876,7 @@ handler Scheduler for SchedTable {
         return size(actors) - 1
     }
 
-    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Sent | Dead | Full | Remote => !addr, !msg, !waiter {
+    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Enqueued => !addr, !msg, !waiter {
         if addr < 0 || addr >= size(actors) {
             drop_dyn(msg)
             return Dead {}
@@ -997,7 +997,7 @@ handler Scheduler for SchedTable {
         return size(waiters)
     }
 
-    fn next_work(pool: Int, idle: Parker) -> RunActor | RunTask | Retire | None => !pool, !idle {
+    fn next_work(pool: Int, idle: Parker) -> PoolWork | None => !pool, !idle {
         if (get(pools, pool) ?: unreachable!()).retired {
             retired = retired + 1
             return Retire {}
