@@ -5166,6 +5166,9 @@ struct Checker<'p, 'r> {
     /// argument (its span), and its parameters the position writes as a
     /// bare `T`.
     bare_cb_pending: Option<(Span, Vec<usize>)>,
+    /// [type-unknown-lenient] A fn passed by value is being typed after an argument of its call
+    /// that is already `Unknown` (reported): an unsettled variable there is that mistake's.
+    fn_value_lenient: bool,
     /// [fn-lambda] Untyped lambda parameters met while a call's arguments
     /// are typed (`select_among`), one entry per call being resolved: a
     /// call that fails, or reports anything, has said what is wrong, so
@@ -5809,6 +5812,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lambda_param_writes: HashSet::new(),
             lambda_writes: HashMap::new(),
             bare_cb_pending: None,
+            fn_value_lenient: false,
             untyped_lambda_params: Vec::new(),
             annotated_locals: HashSet::new(),
             fresh_inits: HashSet::new(),
@@ -12205,6 +12209,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return own;
         };
+        // [call-type-args] A generic fn passed by value is instantiated where it is passed: a type
+        // variable of its own the position leaves unsettled (`probe(decode, b)` for
+        // `probe<T>(f: (b: Bytes) -> T?, b: Bytes)`) would reach the backends as `?`.
+        let unsettled: Vec<String> = decl
+            .generics
+            .iter()
+            .filter(|g| !decl.effect_generics.iter().any(|e| e.name == g.name))
+            .filter(|g| value.binding.get(&g.name).is_none_or(ty_mentions_unknown))
+            .map(|g| format!("`{}`", g.name))
+            .collect();
+        if !unsettled.is_empty() && self.fn_value_lenient {
+            return Ty::Unknown;
+        }
+        if !unsettled.is_empty() {
+            let plural = if unsettled.len() == 1 { "" } else { "s" };
+            let pronoun = if unsettled.len() == 1 { "it" } else { "them" };
+            self.error(name_span, messages::call_type_args_cannot_infer(&plural, &unsettled.join(", "), &name, &pronoun));
+            return Ty::Unknown;
+        }
         // [effect-var] A fn with effect variables of its own takes each as one
         // pack, where the position hands it the effects one by one: the
         // adapter gathers each variable's effects, at what the position bound
@@ -51958,11 +51981,36 @@ impl<'p, 'r> Checker<'p, 'r> {
         let typed_already = pre_typed.is_some();
         // A call among this one's arguments types its own as arguments.
         let arg_site = std::mem::replace(&mut self.arg_site, CoerceSite::Argument);
-        let mut arg_tys: Vec<Ty> = pre_typed.unwrap_or_else(|| Vec::with_capacity(args.len()));
-        for (i, a) in args.iter().enumerate() {
+        let mut arg_tys: Vec<Ty> = pre_typed.unwrap_or_else(|| vec![Ty::Unknown; args.len()]);
+        // [call-generic-progressive] A fn named as a value is typed after the other arguments, so
+        // the type variables they bind are known where it is typed: `apply(decode, w, b)` has
+        // `T` from `w` before `decode`, whose own `T` only the expected type can supply.
+        // Only for a callee with one candidate: an overloaded one keeps the written order, since each
+        // argument narrows the pool the next one is typed against.
+        let by_name: Vec<bool> = args
+            .iter()
+            .map(|a| match a {
+                Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.fns.contains_key(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
+                Expr::Scoped { base: None, name, .. } => self.scope.fns.contains_key(name.name.as_str()),
+                Expr::EffectScoped { base: None, name, effect, .. } => {
+                    (self.names_a_type(&effect.name) && self.scope.fns.contains_key(name.name.as_str())) || self.scope.effects.contains_key(effect.name.as_str())
+                }
+                _ => false,
+            })
+            .collect();
+        let order: Vec<usize> = if pool.len() == 1 {
+            let (late, early): (Vec<usize>, Vec<usize>) = (0..args.len()).partition(|&i| by_name[i]);
+            early.into_iter().chain(late).collect()
+        } else {
+            (0..args.len()).collect()
+        };
+        let mut typed_so_far: Vec<usize> = Vec::with_capacity(args.len());
+        for i in order {
+            let a = &args[i];
             if typed_already {
                 break;
             }
+            let saved_lenient = std::mem::replace(&mut self.fn_value_lenient, by_name[i] && typed_so_far.iter().any(|&j| arg_tys[j].is_unknown()));
             self.note_site(a.span(), arg_site);
             // [fn-overload-rank] A lambda fits only a position that can hold
             // a fn value: a candidate whose parameter here cannot is out of
@@ -52272,7 +52320,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 None => true,
             });
-            arg_tys.push(ty);
+            self.fn_value_lenient = saved_lenient;
+            arg_tys[i] = ty;
+            typed_so_far.push(i);
         }
 
         let mut viable: Vec<Viable<'p>> = Vec::new();
@@ -54587,7 +54637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let missing: Vec<&str> = decl
             .generics
             .iter()
-            .filter(|g| !subst.contains_key(&g.name) && ty_mentions_var(ret, &g.name))
+            .filter(|g| !subst.get(&g.name).is_some_and(|t| !t.is_unknown()) && ty_mentions_var(ret, &g.name))
             .map(|g| g.name.as_str())
             .collect();
         if !missing.is_empty() && !lenient {

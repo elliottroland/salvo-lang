@@ -168,6 +168,23 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A fn named as a value is typed after the other arguments (NAMED_UNIONS_BUILD.md package N15b, first commit; [call-generic-progressive] [call-type-args] [backend-never-wrong])
+
+**Defect closed (silently wrong code):** `apply2(decode, w, encode(e))` for `apply2<T>(f: (b: Bytes) -> T?, w: T, b: Bytes) -> T?` typed `decode` against
+`(Bytes) -> ?` because `w` had not bound `T` yet; the call recorded `apply2<?>`, Rust stopped at code generation and Kotlin compiled it and
+answered `None`. **Built:** (1) the overload scorer types a fn named as a value (bare, `f@module`, `m@E`, or an available member by name) after the other
+arguments when the callee has one candidate (`order` in the argument loop; a lambda keeps its place, and an overloaded callee keeps the written
+order, since each argument narrows the pool the next is typed against), so `apply2(decode, w, b)` binds `T` from `w`; (2) `settle_type_args` counts a variable bound only to `Unknown` as unbound, so a call
+nothing binds (`run_once(decode, b)`) is `call-type-args:cannot-infer`; (3) a generic fn passed by value whose own variable the position leaves
+unsettled (`probe(decode, b)`, `T` reaching only `probe`'s parameters) is `call-type-args:cannot-infer` at the value (Kotlin answered `true`
+there before), except after an argument of the call that is already `Unknown`, whose mistake it is (`fn_value_lenient`); (4) the Kotlin emitter reports `kt-ir:unrenderable-type` for `Unknown` and `FnName` as the Rust one does, where it wrote `Any`,
+except at the two positions where the checker leaves an unobserved callee variable unsettled on purpose: a user fn call's type argument (omitted,
+Kotlin infers it, as before) and a block lambda's return type among that call's arguments (`: Any`, as before; `in_unsettled_call`), refused anywhere else. **Tests:** run case
+`named_unions/wire_subset.sv#decode_named_before_the_argument_that_binds_t` (both backends); check data `type_args/determined.sv` (six cases: fn value ahead of its binder, bare and `@`; nothing binds; unsettled at the value; one mistake one diagnostic; an overloaded callee picked by the fn named first). **Sweep:** the IR dump of
+`lib/`, the 6 examples and all run-data programs (1065 dumps) holds one `<?>` instantiation, `throwing_fn_values_and_unions.sv#a_throwing_fn_value_is_delimited`'s `run<?>(5, block lambda)`, the
+unobserved case above (76 run-data programs need their other files and were not dumped). **Gotcha:** a *generic* fn passed by name against a generic
+parameter (`pass(same, 1)` for `pass<T>(f: (x: T) -> T, w: T)`) is still `call-resolve:no-overload`; it was not touched here.
+
 ### 2026-12-31 — A subset is checked at host results, decode<T> and struct arguments (NAMED_UNIONS_BUILD.md package N15a, part 2; [union-wire] [platform-check])
 
 **Built:** (1) `abi::BoundaryCheck::Wire { allow, ty }`, the by-name check beside the positional `Union` one: a platform fn's or an effect member's

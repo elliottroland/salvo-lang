@@ -315,6 +315,9 @@ struct ModuleEmitter<'a, 'p> {
     narrowing_subject: Option<(String, Ty, ArmTest)>,
     /// The enclosing fn returns `None` (Kotlin `Unit`).
     ret_is_unit: bool,
+    /// [call-type-args] The arguments of a call that leaves a type argument unsettled are being
+    /// rendered: a lambda among them may answer that unsettled type.
+    in_unsettled_call: bool,
     /// The impl whose member is being rendered, for `replyto`.
     current_impl: Option<String>,
     /// [kt-monitor] the lock each handled instance's monitors share, per fn.
@@ -383,7 +386,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {
@@ -710,7 +713,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ if t.is_none_ty() => qualify_kt_if(self.qualify, "Unit"),
             // [proj-type] Root references live in links and struct roots,
             // never in a position a type is rendered from.
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => {
+            // [backend-never-wrong] A type the checker never settled is no `Any`: the rust emitter stops there too.
+            Ty::Unknown | Ty::FnName(_) | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => {
                 self.error(messages::kt_ir_unrenderable_type(t));
                 "Any".to_string()
             }
@@ -2020,7 +2024,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Lambda { params, ret, body, .. } => {
                 let ps = self.params(params);
-                let r = self.ret_ty(ret);
+                // [call-type-args] A block lambda answers an unsettled type only as the argument of a
+                // call whose variable no result observes (`run<T>(f: (n: Int) -> T) -> Str`), which the
+                // checker leaves unsettled on purpose; anywhere else it is refused.
+                let unsettled_ok = std::mem::take(&mut self.in_unsettled_call);
+                let r = if ret.is_unknown() && unsettled_ok { ": Any".to_string() } else { self.ret_ty(ret) };
                 let saved_unit = std::mem::replace(&mut self.ret_is_unit, ret.is_none_ty());
                 let saved_ret = std::mem::replace(&mut self.ret_ty, Some(ret.clone()));
                 let saved = std::mem::take(&mut self.out);
@@ -2032,6 +2040,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let b = std::mem::replace(&mut self.out, saved);
                 self.ret_is_unit = saved_unit;
                 self.ret_ty = saved_ret;
+                self.in_unsettled_call = unsettled_ok;
                 format!("fun({ps}){r} {{\n{b}{pad}}}")
             }
             ExprKind::FnValue(r) => match r {
@@ -2409,6 +2418,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let unsettled = matches!(target, FnRef::Decl(_)) && type_args.iter().any(Ty::is_unknown);
+        let saved = std::mem::replace(&mut self.in_unsettled_call, unsettled);
+        let code = self.call_inner_at(e, target, type_args, args, indent);
+        self.in_unsettled_call = saved;
+        code
+    }
+
+    fn call_inner_at(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         match target {
             FnRef::Local(l) => {
                 let a = self.exprs(args, indent);
@@ -2423,7 +2440,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 let name = self.fn_name(id);
-                let tas: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
+                // [call-type-args] An unsettled type argument is one no result observes (the checker
+                // refuses the others): it is not written, and Kotlin infers it.
+                let tas: Vec<String> = type_args.iter().map(|t| if t.is_unknown() { "Any".to_string() } else { self.ty(t) }).collect();
                 let ta = if tas.is_empty() || tas.iter().any(|t| t == "Any") { String::new() } else { format!("<{}>", tas.join(", ")) };
                 // [throw] Kotlin infers a call's type arguments from its
                 // arguments, which cannot name one only a `Throw<X>` mentions

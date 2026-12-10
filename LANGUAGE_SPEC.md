@@ -7744,6 +7744,15 @@ Conventions:
     parameter). Salvo does not look forward [call-type-args], and a
     fixed-point pass over arguments would reorder the fate events a call
     records [deduce-consume].
+  * A **fn named as a value** (`apply(decode, w, b)`) is typed after the other
+    arguments, wherever it stands, so the variables they bind are known where
+    it is typed; a variable of the callee that stays unbound after that, as
+    `T` of `run_once(decode, b)` for `run_once<T>(f: (b: Bytes) -> T?, b: Bytes) -> T?`,
+    is `call-type-args:cannot-infer`, never a type the backends receive as `?`.
+    So is a generic fn passed by value whose own variable the position leaves
+    unsettled (`probe(decode, b)` for `probe<T>(f: (b: Bytes) -> T?, b: Bytes) -> Bool`):
+    the error is at the value. A *callee's* variable no result observes stays
+    lenient, as above (`run<T>(f: (n: Int) -> T) -> Str` with a block lambda).
   * The bindings are a *hint* for expected types only; the candidate scoring
     below re-derives them from the argument types it ends up with.
 * [fn-member-call] A dot call `x.name(args)` is a **member call** when `x`'s

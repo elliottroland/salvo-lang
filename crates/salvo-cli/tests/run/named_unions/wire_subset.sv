@@ -442,3 +442,30 @@ fn main() [use] {
 //= false false false
 //= false false true
 //= true false false
+
+// [call-generic-progressive] `decode` named ahead of the argument that binds `T`: `T` is `Event`
+// there, so the decoder answers a value and not `None`.
+//--- decode_named_before_the_argument_that_binds_t
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+type Event = Ping | Pong
+
+fn apply2<T>(f: (b: Bytes) -> T?, w: T, b: Bytes) -> T? => b, !w {
+    return f(b)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let w: Event = Ping { n: 1 }
+    let e: Event = Pong { n: 7 }
+    let t = apply2(decode, w, encode(e))
+    println(if t is None { "none" } else { "some" })
+    let w2: Event = Ping { n: 2 }
+    let u = apply2(decode, w2, encode(5))
+    println(if u is None { "none" } else { "some" })
+}
+//= stdout
+//= some
+//= none

@@ -147,3 +147,49 @@ fn widened_to_the_written_type() -> None {
     //~ error[call-resolve:no-overload]
     let _wrong = List<WA>(WA { x: 1 }, WB {})
 }
+
+// [call-generic-progressive] A fn named as a value is typed after the arguments that bind the callee's
+// variables, wherever it stands; a variable no argument binds is still undetermined.
+fn make<T>() [] -> T? { return None }
+fn through<T>(f: () -> T?, w: T) [] -> T? => !w { return f() }
+fn bare<T>(f: () -> T?) [] -> T? { return f() }
+
+fn named_fn_before_the_argument_that_binds_it() -> Int? {
+    return through(make, 1)
+}
+
+fn named_fn_whose_variable_nothing_binds() -> None {
+    //~ error[call-type-args:cannot-infer]
+    let _t = bare(make)
+}
+
+// A generic fn passed by value is instantiated where it is passed: a variable of its own the position
+// leaves unsettled is refused at the value, where it would reach the backends as `?`.
+fn probe<T>(f: () -> T?) [] -> Bool { return f() is None }
+
+fn named_fn_instantiated_at_an_unsettled_type() -> None {
+    //~ error[call-type-args:cannot-infer]
+    let _b = probe(make)
+}
+
+// …and so does one named with `@`; after an argument already reported, an unsettled variable of the
+// value is that mistake's and is not reported again.
+fn named_fn_with_a_module_before_the_argument_that_binds_it() -> Int? {
+    return through(make@main, 1)
+}
+
+fn one_mistake_one_diagnostic() -> None {
+    //~ error[name-ident-resolve:unknown]
+    let _t = through(make, nope)
+}
+
+// An overloaded callee keeps the written order: the fn named first picks the overload the lambda
+// after it is typed against.
+fn ints(x: Int) [] -> Int { return x }
+fn strs(x: Str) [] -> Str => !x { return x }
+fn then_int(f: (x: Int) -> Int, g: (x: Int) -> Int) [] -> Int { return g(f(1)) }
+fn then_int(f: (x: Str) -> Str, g: (x: Str) -> Str) [] -> Str { return g(f("a")) }
+
+fn overloaded_by_the_fn_named_first() -> Int {
+    return then_int(ints, (x) -> x + 1)
+}

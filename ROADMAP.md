@@ -611,11 +611,12 @@ All are loud (`union-wire:subset-not-yet`, `kt-wire:generic-member-name`) or fai
 - **A member that mentions a type variable is refused on Kotlin** (`kt-wire:generic-member-name`); Rust names it at the instantiation. (The nested-union naming divergence this item used to list did not reproduce.)
 - **A one-arm subset of a transparent arm (`Number.Int`) is held as its payload and not tested on the wire.**
 - **The decoder compares each arm's `__name_()` in turn** (a `String` per arm); a static name per arm would avoid the allocation.
-- **Open defect (found by N15a part 2, present before it): `decode` passed to a generic fn ahead of the argument that binds `T` is typed `?` with no
-  diagnostic.** `fn apply2<T>(f: (b: Bytes) -> T?, w: T, b: Bytes) -> T? => b, !w { return f(b) }`, `let w: Event = Ping { n: 1 }`,
-  `let t = apply2(decode, w, encode(e))`: the IR has `call apply2@main<?>`; Rust stops ("a value of type `?` reached rust code generation"),
-  Kotlin compiles it and decodes nothing (a valid `Event` comes back `None`), which is silently wrong. Binding `T` first (`apply(w, decode, b)`) or writing
-  `apply2<Event>(..)` works, and a subset there is refused.
+- **Open defect (found by N15b, loud, present before it): a block lambda whose tail is a bare value, passed where a callee's variable no result
+  observes is its return** (`fn run<T>(n: Int, f: (n: Int) -> T) -> Str`, `run(5, (n: Int) -> { let m = n + 0; m })`): Kotlin writes
+  `fun(n: Int): Any { val m = …; m }` with no `return` and kotlinc refuses it ("missing return statement"); Rust runs it.
+- **Open defect (found by N15b, loud, present before it): a lambda after a fn value that picks the second of two overloads is typed against
+  nothing.** `then_int(f: (x: Int) -> Int, g: (x: Int) -> Int)` and `then_int(f: (x: Str) -> Str, g: (x: Str) -> Str)`: `then_int(ints, (x) -> x + 1)`
+  checks, `then_int(strs, (x) -> "${x}!")` is `no matching overload for then_int((Str) -> Str, (?) -> Str)`.
 
 ### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 
