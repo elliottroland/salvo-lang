@@ -395,9 +395,19 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         }
         ConvertStep::NoneUnit => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
         // [union-arm-reading] An arm read as its payload, and a payload entering an arm's slot.
-        // While a one-arm subset is its payload at run time, the node keeps the type of the value it reads.
-        ConvertStep::UnwrapArm { .. } => Expr { ty: value.ty.clone(), span, kind: ExprKind::UnwrapArm { value: Box::new(value) } },
-        ConvertStep::WrapArm { .. } => Expr { ty: value.ty.clone(), span, kind: ExprKind::WrapArm { value: Box::new(value) } },
+        // The unwrap's type is the payload it reads out and the wrap's the arm it makes, each from the
+        // checker's type, so that a one-arm subset's representation changes neither.
+        ConvertStep::UnwrapArm { from } => {
+            let ty = match crate::check::arm_payload(from) {
+                Some(payload) => erase(&payload).qualify(value.ty.quals().to_vec()),
+                None => value.ty.clone(),
+            };
+            Expr { ty, span, kind: ExprKind::UnwrapArm { value: Box::new(value) } }
+        }
+        ConvertStep::WrapArm { to } => {
+            let ty = erase(to).qualify(value.ty.quals().to_vec());
+            Expr { ty, span, kind: ExprKind::WrapArm { value: Box::new(value) } }
+        }
         // [proj-opt-slot] [ir-coerce] The pairing is the checker's, over its
         // own types (where a tag the erased ones drop still tells two arms
         // apart); the erased arms are what each side is read as.

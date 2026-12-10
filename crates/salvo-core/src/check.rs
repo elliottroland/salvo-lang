@@ -47470,6 +47470,13 @@ fn binding_payload(matched: &Ty) -> Option<Ty> {
     Some(arm.untag().clone().qualify(matched.quals().to_vec()))
 }
 
+/// [union-arm-reading] The payload a value typed `ty`, one arm of a named union, is read as
+/// (`Int` for `Number.Int`), its claims kept; `None` where the type is its own payload (a
+/// payload-less arm, a row arm, the whole of a one-arm union, `Option`'s `Some`).
+pub(crate) fn arm_payload(ty: &Ty) -> Option<Ty> {
+    binding_payload(ty)
+}
+
 /// [union-rank-payload] Whether an `over` leaf's part `arg` (one arm) is passed where `param`
 /// is a union of more than that arm (the whole ceiling or a wider subset).
 fn over_part_as_union(arg: &Ty, param: &Ty) -> bool {

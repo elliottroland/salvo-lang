@@ -529,3 +529,24 @@ fn a_step_used_as_a_value_is_an_arm_unwrapped_once_by_its_consumer() {
     let stepped = text.split("fn stepped@main").nth(1).and_then(|t| t.split("\nfn ").next()).expect("stepped");
     assert!(stepped.contains("call takes@main(unwrap_arm("), "{stepped}");
 }
+
+/// [union-arm-reading] An unwrap node is typed as the payload it reads, a wrap node as the arm it
+/// makes, and a step's temporary as the payload. While a one-arm subset is its payload at run time
+/// the two sides print alike; the node types are what the representation flip moves.
+#[test]
+fn arm_nodes_carry_the_type_of_their_side() {
+    use salvo_core::ir::{walk, ExprKind};
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", NARROWED_READS)]);
+    let mut ir = salvo_testkit::front::build_ir("kt", &program).expect("ir");
+    let (mut unwraps, mut wraps) = (0, 0);
+    walk::exprs_mut(&mut ir, &mut |e| match &e.kind {
+        ExprKind::UnwrapArm { .. } if e.ty.strip_quals().to_string() == "Int" => unwraps += 1,
+        ExprKind::WrapArm { value } => {
+            wraps += 1;
+            assert_eq!(e.ty.strip_quals().to_string(), "Int");
+            assert_eq!(value.ty.strip_quals().to_string(), "Int");
+        }
+        _ => {}
+    });
+    assert!(unwraps >= 4 && wraps >= 3, "{unwraps} {wraps}");
+}

@@ -537,6 +537,11 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 }
                 let ty = self.ty_of(operand.span());
+                // [union-arm-reading] What the step computes and holds is the payload; the place holds the arm.
+                let pty = match self.ctx.checked.expr_ty.get(&self.key(operand.span())).and_then(crate::check::arm_payload) {
+                    Some(payload) => self.ctx.ir_ty(&payload),
+                    None => ty.clone(),
+                };
                 // [op-inc-dec] [ir-narrow] A place that reads narrowed is
                 // stepped through its storage, as an assignment is, and the
                 // narrowing the name reads is stepped with it: a read later
@@ -565,17 +570,17 @@ impl<'a, 'p> Lower<'a, 'p> {
                         _ => None,
                     };
                     let mut stmts = Vec::new();
-                    let one = step_one(&ty, span);
+                    let one = step_one(&pty, span);
                     let op = if *down { Op::Sub } else { Op::Add };
                     let tmp = self.fresh(if *prefix { "__new_" } else { "__old_" });
-                    let tmp_read = |consume| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
+                    let tmp_read = |consume| Expr { ty: pty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
                     let (bound, written) = if *prefix {
-                        (Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
+                        (Expr { ty: pty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
                     } else {
-                        (read, Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![tmp_read(false), one] } })
+                        (read, Expr { ty: pty.clone(), span, kind: ExprKind::Op { op, args: vec![tmp_read(false), one] } })
                     };
                     let id = self.id();
-                    stmts.push(Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: bound });
+                    stmts.push(Stmt::Let { id, local: tmp.clone(), ty: pty.clone(), value: bound });
                     let target = match &current {
                         Some((name, local)) => match self.storage.get(local).cloned() {
                             Some((root, root_ty)) if &root != local => {
@@ -605,9 +610,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                     return unsupported(ty, span, "inc/dec of a non-place");
                 };
                 let read = Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: place.clone(), consume: false, moved: false } };
-                let one = step_one(&ty, span);
+                let one = step_one(&pty, span);
                 let unwrapped = self.arm_reading(operand.span(), read.clone());
-                let value = Expr { ty: ty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![unwrapped, one] } };
+                let value = Expr { ty: pty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![unwrapped, one] } };
                 let value = self.step_back(span, value);
                 let assign = Stmt::Assign { place: place.clone(), value };
                 if *prefix {

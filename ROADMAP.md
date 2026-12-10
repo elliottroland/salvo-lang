@@ -585,7 +585,7 @@ is still its payload at run time and the arm nodes convert nothing.
   wrapper-peeling loops that now list both nodes) sees the read under an arm node; a walker that visits every node does not, since
   it reaches the read itself. 2c-iii, which makes the nodes do something, must revisit each `through_arm` site: where it looks
   through, the decision is about the payload's read, which is right for a move or a leak and has to be checked for a borrow of a
-  tagged value. The nodes keep the type of the value under them until then. **Both emitters are blind to the nodes**: every
+  tagged value. Since 2c-iii-a the nodes carry their own types (an unwrap the payload, a wrap the arm); they print alike until the representation flips. **Both emitters are blind to the nodes**: every
   emitter fn taking an `&Expr` starts with `let e = e.through_arm();` (Rust and Kotlin `ir_emit/`); 2c-iii
   removes them where the node must be rendered, and the decisions that then see a node (lent calls, `force_pos` keys,
   `bound_anchors`, a `DropMut` over a call) need the payload-aware rule.
@@ -597,8 +597,9 @@ is still its payload at run time and the arm nodes convert nothing.
   the stepped payload is wrapped where it enters the arm the place holds (a narrowed local, or storage with no `step_writes`
   entry). Where the place reads narrowed, the storage write keeps the `step_writes` conversion (`WrapUnion` from the payload),
   which 2c-iii may simplify to the arm itself. A step used as a value is the arm in both paths (the narrowed path wraps its
-  temporary, the plain path reads the place), so its consumer's recorded unwrap applies once. The nodes still keep the type of the value under them, so the step's
-  temporary (`__old`) is typed as the place is; 2c-iii types it as the payload.
+  temporary, the plain path reads the place), so its consumer's recorded unwrap applies once. Since 2c-iii-a the step's temporaries and its operator nodes are typed as the payload (the plain path's
+  `__old`, which holds the place's read, stays the arm). 2c-iii-b: `narrowed_local`'s re-narrowing decision (`same_repr(bound.ty, logical)`) must
+  compare the stored arm with the union once the flip makes the two types differ.
 - **Not checked by the builder**: an interpolation through the fn's own implicit `to_str`, a return and a struct literal's field;
   only the checker's `note_arm_slot` records those.
 - **Open defect: a payload union is not wrapped where a tag constructs its arm.** `type IS = Int | Str`, `type Wide = Wrapped IS |

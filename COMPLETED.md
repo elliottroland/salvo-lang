@@ -91,6 +91,10 @@ SALVO_E2E_FRESH=1 cargo nextest run --no-fail-fast
 SALVO_SKIP_E2E=1 cargo test # inner loop: ~75s, by skipping every test that shells
                             # out to kotlinc/rustc. Those tests still report as
                             # *passing*, so this is never the pre-submit check.
+python3 tools/compare-generated.py <base-commit>
+                            # byte-identity gate: base vs current compiler over
+                            # every run-data case and example (both backends) and
+                            # the IR dumps; see AGENTS.md. ~10 min.
 INSTA_UPDATE=always cargo test   # accept/update insta snapshots after intended changes
 
 # End-to-end:
@@ -163,6 +167,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-31 — The arm nodes carry their own types, and a tracked tool proves byte-identity (NAMED_UNIONS_BUILD.md package N14f, slice 2c-iii-a; [union-arm-reading])
+
+The first of 2c-iii's slices, with no generated code moved. **Built:** an `UnwrapArm` node is typed as the payload it reads
+(`check::arm_payload`, the payload of the checker's arm type, erased, with the operand's claims) and a `WrapArm` as the arm it
+makes (`erase(to)`), where both used to copy the type of the value under them; a step's operator nodes, its `one`, and its
+`__old_`/`__new_` temporaries (the narrowed path) are typed as the payload, while the plain path's `__old`, which holds the place's read, stays the arm.
+Until the representation flips the types print alike, so nothing moved; once `runtime_view` flips, each node changes with its side. Left for iii-b:
+`narrowed_local`'s re-narrowing decision (`same_repr(bound.ty, logical)`) cannot be fixed output-preservingly now, since before the flip the bound type
+equals the arm's erased type either way (ROADMAP §0dn). **Tool:** `tools/compare-generated.py <base>` (documented in AGENTS.md and the
+commands block above) builds the base in a `git worktree` under `target/` with its own `CARGO_TARGET_DIR`, compiles every run-data case (numbered
+within its file) and every example on both backends with the base and the current compiler, and diffs the trees and the IR dumps of `lib/` and each example.
+**Tests:** `ir_union_tests.rs` `arm_nodes_carry_the_type_of_their_side` (33 tests there, 32 before). **Byte-identity:** 1048 programs, 0 differing,
+`lib/` IR identical (about 13 minutes on 8 threads). **Measured.** Warm `cargo nextest run --no-fail-fast`: 1039 tests (1038 before), all passed in
+5m09; `modules/aws/check.sh` passes; `salvo analyze` in `lib/` clean.
 
 ### 2026-12-31 — A step reads its arm through an unwrap and writes it back through a wrap (NAMED_UNIONS_BUILD.md package N14f, slice 2c-ii; [union-arm-reading])
 

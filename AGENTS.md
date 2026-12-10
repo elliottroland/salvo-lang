@@ -215,6 +215,16 @@ run after a relink.)
 - **`SALVO_SKIP_E2E=1` is for the inner loop, never for the final check.**
   It skips the toolchain tests — and those tests still report as *passing*,
   so a skipped run looks identical in the summary. The wall time is the tell.
+- **A change meant to leave generated code byte-identical is proven by
+  `python3 tools/compare-generated.py <base-commit>`, not by a green suite**:
+  the suite's stamps and golden files can pass while some program's output
+  moved. The tool builds the base commit in a worktree under `target/`
+  (its own `CARGO_TARGET_DIR`, kept for the next run), compiles every run-data
+  case and every example on both backends with the base and with the current
+  tree, and prints each program whose generated tree or whose IR dump
+  (`salvo dump --phase generate-ir --all`, also for `lib/`) differs. About 10
+  minutes on 8 threads; `--only actors,examples` narrows it. Run it before
+  committing a package whose gate is "no output moved".
 - **A test over the real std builds its program with `salvo_testkit::front`**
   (2026-10-28, TESTS.md T3): std is parsed, expanded and checked once per
   test process, and `front::program` / `check` / `project` / `dump_ir` /
