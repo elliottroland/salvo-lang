@@ -113,6 +113,10 @@ impl Key {
     /// (`Checked::bind_facts`), at the subject's node.
     pub const FOR_PASS: u32 = 60;
 
+    /// [union-arm-reading] The `n` of a step's write-back (`o++` on a value of one arm): the
+    /// stepped payload wrapped back into the arm, at the step's node.
+    pub const STEP_BACK: u32 = 59;
+
     /// [node-id] The `n`th node the checker makes at this one, which no
     /// tree holds (a `qualifies` call an `is` test implies, the `to_str`
     /// call an interpolated value does): a key of the same declaration no
@@ -205,6 +209,13 @@ impl Checked {
     /// reader holding a node.
     pub fn key_at(&self, file: usize, span: Span) -> Key {
         self.decls.key(file, span, &std::cell::Cell::new(0))
+    }
+
+    /// [node-id] `key_at`, for a span that may hold no numbered node (an IR node the builder
+    /// made): `None` there.
+    pub fn try_key_at(&self, file: usize, span: Span) -> Option<Key> {
+        let file = self.decls.file_of(span).unwrap_or(file);
+        self.decls.node_key(file, span, &std::cell::Cell::new(0)).map(|(decl, node)| Key::new(decl, node, file, span))
     }
 }
 
@@ -710,6 +721,16 @@ pub enum ConvertStep {
     /// element or a struct's field (an argument the callee stores, a
     /// literal's field).
     Held { to: Ty, composite: bool, lent: bool },
+    /// [union-arm-reading] A value typed as a one-arm subset (`from`, a named
+    /// union known to hold one arm) is read as that arm's payload: a field
+    /// read, a call argument, an interpolation. Placed after any leading
+    /// `DropMut`, before the steps about the payload (a `Held` included).
+    /// Identity while a one-arm subset is still its payload at run time.
+    UnwrapArm { from: Ty },
+    /// [union-arm-reading] The reverse: a payload enters a slot typed as a
+    /// one-arm subset (`to`). Placed before any trailing `IntoMut` or
+    /// `Promote`.
+    WrapArm { to: Ty },
 }
 
 impl Convert {
@@ -720,12 +741,13 @@ impl Convert {
     /// The type the last step produces, when a step names one (`NoneUnit`
     /// produces `None`; a `Mut` drop, the type without `Mut`).
     pub fn to_ty(&self) -> Option<Ty> {
-        self.steps.last().map(|s| match s {
+        self.steps.iter().rev().find(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. })).map(|s| match s {
             ConvertStep::WrapUnion { target, .. } | ConvertStep::WrapOption { target } => target.clone(),
             ConvertStep::Rewrap { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
             ConvertStep::NoneUnit => Ty::none(),
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
             ConvertStep::IntoMut { to } | ConvertStep::Held { to, .. } => to.clone(),
+            ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. } => unreachable!("filtered above"),
         })
     }
 }
@@ -12142,7 +12164,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(c) = saved {
             self.out.converts.insert(key, c);
         }
-        found.filter(|c| !failed && !c.steps.is_empty()).map(|c| (own, c))
+        // [union-arm-reading] An arm reading alone makes no adapter: it converts nothing yet.
+        found.filter(|c| !failed && c.steps.iter().any(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. }))).map(|c| (own, c))
     }
 
     /// [fn-value-select] Which of `pool` (the visible overloads of `name`,
@@ -18621,6 +18644,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         match self.pick_own_implicit("to_str", &fits) {
             Ok(Some(own)) => {
                 self.record_callee(key, Callee::Local { local: own.local.clone(), contract: Vec::new() });
+                // [union-arm-reading] The fn's own `to_str` reads the part as its parameter does.
+                if let Ty::Fn { params, .. } = own.ty.strip_quals() {
+                    if arm_value(ty) && params.first().is_some_and(|p| !slot_takes_arm(ty, p)) {
+                        self.record_unwrap_arm(span, ty);
+                    }
+                }
                 if let Some(v) = self.lookup_mut(&own.local) {
                     v.used = true;
                 }
@@ -18643,6 +18672,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.pending_typed_only = false;
         self.for_site = saved;
         self.interp_rewrap(key, ty, at);
+        self.interp_unwrap(key, expr, ty);
+    }
+
+    /// [union-arm-reading] A part typed as one arm is read as its payload where the `to_str`
+    /// the part resolved to takes the payload (a scalar's native text included).
+    fn interp_unwrap(&mut self, key: Key, expr: &'p Expr, ty: &Ty) {
+        if !arm_value(ty) {
+            return;
+        }
+        let param = match self.out.calls.get(&key).map(|c| c.callee.clone()) {
+            Some(Callee::Fn { decl, .. }) => {
+                let Some(fd) = self.fn_decl_by_key(decl) else { return };
+                let Some(p) = fd.params.iter().find(|p| !p.implicit) else { return };
+                let saved = self.enter_generics(&fd.generics);
+                let param = self.lower_type(&p.ty);
+                self.generics = saved;
+                Some(param)
+            }
+            _ => None,
+        };
+        if param.as_ref().is_some_and(|p| slot_takes_arm(ty, p)) {
+            return;
+        }
+        self.record_unwrap_arm(expr.span(), ty);
     }
 
     /// [type-rewrap] [interp-to-str] A union part passed to a `to_str` over a
@@ -18695,6 +18748,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // borrowed one too (`View Str in l`).
         if (ty.is_one_arm_subset() || matches!(ty, Ty::Tagged { .. })) && ty.untag().is_proj() {
             let payload = ty.untag().clone();
+            self.record_unwrap_arm(expr.span(), ty);
             return self.check_interpolable_part(expr, &payload);
         }
         // [interp-to-str] [interp-union] The part is the call `to_str(part)`.
@@ -22636,7 +22690,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         if op_lenient(tb) {
             return;
         }
-        if matches!(tb, Ty::Named { name, .. } if name == "Bool") || reads_as_bool(ty) {
+        if matches!(tb, Ty::Named { name, .. } if name == "Bool") {
+            return;
+        }
+        if reads_as_bool(ty) {
+            // [union-arm-reading] A truth value of one arm is read as its payload.
+            self.record_unwrap_arm(operand.span(), ty);
             return;
         }
         self.error(operand.span(), messages::op_bool_not_bool(&sym, &ty));
@@ -32722,7 +32781,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         match self.tagged_payload_arms(value, &expected.value_arms()).len() {
             0 => false,
-            1 => self.out.converts.contains_key(&self.key(span)),
+            1 => self.out.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. }))),
             _ => self.out.errors.iter().any(|d| d.span == span && d.id == Some("type-union:ambiguous-arm")),
         }
     }
@@ -35200,7 +35259,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if ty.is_unknown() || matches!(ty, Ty::Never) {
                 return ty;
             }
-            return self.retype_unwrap(&ty, spec, retype.span);
+            let payload = self.retype_unwrap(&ty, spec, retype.span);
+            if !payload.is_unknown() {
+                self.record_unwrap_arm(subject.span(), &ty);
+            }
+            return payload;
         }
         let whole = matches!(retype.kind, RetypeKind::Whole(_));
         let target = match &retype.kind {
@@ -36033,6 +36096,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
                         c.steps.push(ConvertStep::Held { to: declared.clone(), composite: false, lent: true });
                     }
+                }
+                // [union-arm-reading] A destructuring of one arm takes its payload apart.
+                if !matches!(pattern, Pattern::Ident(_)) {
+                    self.record_unwrap_arm(value.span(), &declared);
                 }
                 let saved_let_errors = self.let_errors_at.replace(errors_before);
                 self.declare_pattern(pattern, declared, links);
@@ -37792,6 +37859,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Field { base, field, span, .. } => {
                 // [union-unwrap] A field of a tagged value is the payload's.
                 let base_ty = self.check_expr(base, None).untag().clone();
+                self.note_payload_read(base);
                 // A predicate-qualifier field override refines the type
                 // [qual-field-override];
                 // the backend casts + asserts at the access site.
@@ -37859,6 +37927,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::TupleIndex { base, index, span } => {
                 let base_ty = self.check_expr(base, None);
+                self.note_payload_read(base);
                 // [flow-place] A narrowed element place reads at its
                 // narrowed type, exactly as a field does.
                 if let Some(place) = Place::of_expr(expr) {
@@ -37914,6 +37983,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::Index { base, index, span, .. } => {
                 let base_ty = self.check_expr(base, None);
+                self.note_payload_read(base);
                 self.check_expr(index, Some(&Ty::named("Int")));
                 match base_ty.shape() {
                     Ty::Array(elem) => (**elem).clone(),
@@ -38158,6 +38228,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 span,
             } => {
                 let ty = self.check_place_target(operand);
+                // [union-arm-reading] A step of a value of one arm steps its payload.
+                self.record_unwrap_arm(operand.span(), &ty);
                 // [ir-narrow] The type the place is stored at, when it reads
                 // narrowed: the step writes its new value back there.
                 let repr = self.repr_of(operand, &ty);
@@ -38243,6 +38315,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(c) = own {
                         self.out.converts.insert(key, c);
                     }
+                }
+                // [union-arm-reading] The stepped payload goes back into its arm, wherever the
+                // place is stored.
+                if arm_value(&stepped) {
+                    let back = self.key(*span).synthetic(Key::STEP_BACK);
+                    self.out.converts.insert(back, Convert::one(ConvertStep::WrapArm { to: stepped.strip_quals().clone() }));
                 }
                 // [var-drop-assign] A prefix step's value is the new one, which
                 // carries none of the old one's claims; a postfix step's is
@@ -38962,6 +39040,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 span: for_span,
             } => {
                 let iter_ty = self.check_expr(iterable, None);
+                self.note_payload_read(iterable);
                 let elem = match self.step_call_elem_ty(&iter_ty, iterable) {
                     Some(elem) => elem,
                     None => self.for_subject(&iter_ty, iterable, *for_span),
@@ -39294,7 +39373,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 *span,
                 expected,
             ),
-            Expr::Spread { operand, .. } => self.check_expr(operand, None),
+            Expr::Spread { operand, .. } => {
+                let t = self.check_expr(operand, None);
+                // [union-arm-reading] A spread of one arm spreads its payload.
+                self.note_payload_read(operand);
+                t
+            }
             // [comptime-default] Checked once where its struct is declared;
             // here it is a value of the field's type. The owner is lowered so
             // the IR can find the struct the expansion meant.
@@ -41252,6 +41336,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 StructLitFieldKind::Spread(e) => {
                     has_spread = true;
                     self.check_expr(e, None);
+                    // [union-arm-reading] A spread of one arm spreads its payload's fields.
+                    self.note_payload_read(e);
                     spreads.push(e);
                 }
                 // [comptime-inline] Gone before this runs.
@@ -42015,7 +42101,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [type-unknown-lenient], and a diverging expression never produces a
     /// value to test [type-any-never].
     fn require_bool(&mut self, ty: &Ty, span: Span) {
-        if ty.is_unknown() || matches!(ty, Ty::Never) || ty.is_bool() || reads_as_bool(ty) {
+        if reads_as_bool(ty) {
+            // [union-arm-reading] A condition of one arm is read as its payload.
+            self.record_unwrap_arm(span, ty);
+            return;
+        }
+        if ty.is_unknown() || matches!(ty, Ty::Never) || ty.is_bool() {
             return;
         }
         self.error(span, messages::expr_cond_bool_not_bool(&ty));
@@ -42420,6 +42511,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             None
         };
+        // [union-arm-reading] A test of the payload's union reads the payload.
+        if inner.is_some() {
+            self.record_unwrap_arm(subject.span(), &subj_ty);
+        }
         // [union-tag-test] A subject that is one tagged value (a lone tag, or a
         // union narrowed to one tagged arm) holds no union to test unless its
         // payload is one; a check its payload's type decides is decided, and
@@ -43685,6 +43780,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-unwrap] A one-arm subset whose payload is a union is that union by value: the
         // `when` matches the payload's arms.
         let unwrapped = subj_ty.payload_union().is_some();
+        if unwrapped && arm_value(subj_ty) {
+            self.record_unwrap_arm(subject.span(), subj_ty);
+        }
         let subj_ty = subj_ty.payload_union().unwrap_or(subj_ty);
         // For the binding form the subject reads at its declared type; for the
         // plain form `repr_of` recovers a narrowed variable's storage type.
@@ -44592,6 +44690,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(arms) = crate::literal::borrow_arm_map(logical, &to).filter(|_| plain) {
                 let key = self.key(span);
                 self.out.converts.insert(key, Convert::one(ConvertStep::BorrowAs { from: logical.clone(), to, arms }));
+                // [union-arm-reading] The reading replaces the steps; a payload reading stays.
+                self.note_arm_slot(span, logical, expected);
                 return;
             }
         }
@@ -44707,9 +44807,68 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+
+    /// [union-arm-reading] Records that the value at `span`, typed `ty`, is read as its arm's
+    /// payload (a no-op for any other type).
+    fn record_unwrap_arm(&mut self, span: Span, ty: &Ty) {
+        if !arm_value(ty) {
+            return;
+        }
+        let key = self.key(span);
+        let c = self.out.converts.entry(key).or_default();
+        if c.steps.iter().any(|s| matches!(s, ConvertStep::UnwrapArm { .. })) {
+            return;
+        }
+        let at = c.steps.iter().take_while(|s| matches!(s, ConvertStep::DropMut { .. })).count();
+        c.steps.insert(at, ConvertStep::UnwrapArm { from: ty.strip_quals().clone() });
+    }
+
+    /// [union-arm-reading] Records that a payload enters the slot typed `to`, a one-arm subset.
+    fn record_wrap_arm(&mut self, span: Span, to: &Ty) {
+        if !arm_value(to) {
+            return;
+        }
+        let key = self.key(span);
+        let c = self.out.converts.entry(key).or_default();
+        if c.steps.iter().any(|s| matches!(s, ConvertStep::WrapArm { .. })) {
+            return;
+        }
+        let at = c.steps.iter().rposition(|s| !matches!(s, ConvertStep::IntoMut { .. } | ConvertStep::Promote { .. })).map_or(0, |i| i + 1);
+        c.steps.insert(at, ConvertStep::WrapArm { to: to.strip_quals().clone() });
+    }
+
+    /// [union-arm-reading] The subject of a reader (a field read, an index, a `for`): its
+    /// payload is read when it is typed as one arm.
+    fn note_payload_read(&mut self, subject: &Expr) {
+        if let Some(ty) = self.out.expr_ty.get(&self.key(subject.span())).cloned() {
+            self.record_unwrap_arm(subject.span(), &ty);
+        }
+    }
+
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
     fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        self.coerce_repr_inner(span, logical, repr, expected, site);
+        self.note_arm_slot(span, logical, expected);
+    }
+
+    /// [union-arm-reading] A value typed as one arm is read as its payload where the slot takes
+    /// the payload, and a payload entering a slot typed as one arm is wrapped; a slot that
+    /// takes the arm itself (a union, a subset, a tag) reads nothing.
+    fn note_arm_slot(&mut self, span: Span, logical: &Ty, expected: &Ty) {
+        if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
+            return;
+        }
+        if arm_value(logical) {
+            if !slot_takes_arm(logical, expected) {
+                self.record_unwrap_arm(span, logical);
+            }
+        } else if arm_value(expected) && !arm_slot_holds(logical, expected) {
+            self.record_wrap_arm(span, expected);
+        }
+    }
+
+    fn coerce_repr_inner(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
         if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
             return;
         }
@@ -48695,9 +48854,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let name = field.name.as_str();
         let base_checked = known_recv.is_some();
         // [union-unwrap] A member of a tagged receiver is the payload's.
-        let recv = known_recv.or_else(|| self.peek_place_ty(base)).map(|r| r.untag().clone());
+        let raw_recv = known_recv.or_else(|| self.peek_place_ty(base));
+        let recv = raw_recv.as_ref().map(|r| r.untag().clone());
         if let Some(recv_ty) = &recv {
             if let Some(member) = self.dot_member(recv_ty, name) {
+                // [union-arm-reading] A member of the payload is called on the payload.
+                if let Some(raw) = &raw_recv {
+                    self.record_unwrap_arm(base.span(), raw);
+                }
                 // [fn-member-call] A member is the callee whenever there is one;
                 // a function the uniform call would have reached is named, so
                 // the reader learns which one they got.
@@ -48878,6 +49042,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // IR lowers as the callee is typed here.
                     if let Some(callee) = callee {
                         self.out.expr_ty.insert(self.key(callee.span()), fty.clone());
+                        // [union-arm-reading] A fn field of one arm is called as its payload.
+                        self.record_unwrap_arm(callee.span(), &fty);
                     }
                     self.record_field_ref(recv, field);
                     self.check_fn_value_call(&fty, &format!("`{}`", field.name), args, span)
@@ -48935,6 +49101,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// checked as a value, then the call through it.
     fn check_value_call(&mut self, callee: &'p Expr, args: &'p [Expr], span: Span) -> Ty {
         let cty = self.check_expr(callee, None);
+        // [union-arm-reading] A fn value of one arm is called as its payload.
+        self.record_unwrap_arm(callee.span(), &cty);
         self.check_fn_value_call(&cty, "this function value", args, span)
     }
 
@@ -49197,6 +49365,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // whose own effect-member test is a program-wide name
                 // map that cannot see locals.
                 self.record_callee(self.key(span), Callee::Local { local: lname.clone(), contract: Vec::new() });
+                // [union-arm-reading] A local of one arm holding a fn is called as its payload.
+                if arm_value(&vty) {
+                    self.out.expr_ty.entry(self.key(id.span)).or_insert_with(|| vty.clone());
+                    self.record_unwrap_arm(id.span, &vty);
+                }
                 // Calling the local is a use of it.
                 if let Some(v) = self.lookup_mut(&lname) {
                     v.used = true;
@@ -55223,6 +55396,41 @@ fn numeric_class(name: &str) -> Option<(bool, u8)> {
         "Float" => Some((true, 0)),
         "Double" => Some((true, 1)),
         _ => None,
+    }
+}
+
+/// [union-arm-reading] Whether `ty` is a one-arm subset whose value is one arm of a named
+/// union (`Number.Int`, `Result<Int, Str>.Ok`): read as its payload, a conversion. `Option`'s
+/// `Some` is not one: it stays its payload.
+pub(crate) fn arm_value(ty: &Ty) -> bool {
+    let bare = ty.strip_quals();
+    bare.is_one_arm_subset() && !bare.is_option()
+}
+
+/// [union-arm-reading] Whether a slot of type `slot` takes `value`, a value of one arm of a named
+/// union, as that arm rather than as its payload: a bare type variable (it binds the value as it
+/// is), a tag, or a set of the value's own union, at the top or as one arm of a union (`Number`,
+/// `Number.(Int | Long)`, `Number?`, `Number | Str`). Any other union (`Int?`, `Int | Str`, a
+/// second named union whose arm is the payload's type) takes the payload, wrapped as it enters.
+pub(crate) fn slot_takes_arm(value: &Ty, slot: &Ty) -> bool {
+    let Ty::Subset { ceiling, .. } = value.strip_quals() else { return false };
+    let own = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key);
+    let slot = slot.strip_quals();
+    let var = |t: &Ty| matches!(t.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. });
+    if matches!(slot, Ty::Tagged { .. } | Ty::Any | Ty::Unknown | Ty::Never) || var(slot) || own(slot) {
+        return true;
+    }
+    slot.is_union_like() && slot.value_arms().into_iter().any(|a| own(a) || var(a))
+}
+
+/// [union-arm-reading] Whether a payload of type `value` entering the slot `slot`, a one-arm
+/// value, is already a value of the slot's union (a set of it, or unknown), so no wrap is made.
+pub(crate) fn arm_slot_holds(value: &Ty, slot: &Ty) -> bool {
+    let Ty::Subset { ceiling, .. } = slot.strip_quals() else { return true };
+    match value.strip_quals() {
+        Ty::Subset { ceiling: c, .. } => c.info.key == ceiling.info.key,
+        Ty::Tagged { .. } | Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown | Ty::Never => true,
+        _ => false,
     }
 }
 

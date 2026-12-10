@@ -2455,7 +2455,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -2689,7 +2689,7 @@ impl Always<'_> {
             ExprKind::MakeUnion { value, .. }
             | ExprKind::Rewrap { value, .. }
             | ExprKind::DropMut { value }
-            | ExprKind::IntoMut { value }
+            | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value }
             | ExprKind::Held { value, .. }
             | ExprKind::Present { value }
             | ExprKind::BorrowAs { value, .. }

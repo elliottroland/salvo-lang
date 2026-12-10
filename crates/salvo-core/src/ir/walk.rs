@@ -9,37 +9,54 @@ use crate::ir::*;
 pub fn exprs_mut(program: &mut Program, f: &mut impl FnMut(&mut Expr)) {
     for m in &mut program.modules {
         for d in &mut m.decls {
-            match d {
-                Decl::Fn(fd) => fn_decl(fd, f),
-                Decl::Impl(h) => {
-                    for s in &mut h.state {
-                        if let Some(e) = &mut s.default {
-                            expr(e, f);
-                        }
-                    }
-                    if let Some(e) = &mut h.mailbox {
-                        expr(e, f);
-                    }
-                    for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
-                        fn_decl(fd, f);
-                    }
-                }
-                Decl::Struct(s) => {
-                    for fl in &mut s.fields {
-                        if let Some(e) = &mut fl.default {
-                            expr(e, f);
-                        }
-                    }
-                }
-                Decl::Static(s) => {
-                    for st in &mut s.stmts {
-                        stmt(st, f);
-                    }
-                }
-                _ => {}
-            }
+            decl_exprs_mut(d, f);
         }
     }
+}
+
+/// Calls `f` on every expression of one declaration, each after its children.
+pub fn decl_exprs_mut(d: &mut Decl, f: &mut impl FnMut(&mut Expr)) {
+    match d {
+        Decl::Fn(fd) => fn_decl(fd, f),
+        Decl::Impl(h) => {
+            for s in &mut h.state {
+                if let Some(e) = &mut s.default {
+                    expr(e, f);
+                }
+            }
+            if let Some(e) = &mut h.mailbox {
+                expr(e, f);
+            }
+            for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
+                fn_decl(fd, f);
+            }
+        }
+        Decl::Struct(s) => {
+            for fl in &mut s.fields {
+                if let Some(e) = &mut fl.default {
+                    expr(e, f);
+                }
+            }
+        }
+        Decl::Static(s) => {
+            for st in &mut s.stmts {
+                stmt(st, f);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [union-arm-reading] Removes the arm readings (`UnwrapArm`, `WrapArm`) from a declaration:
+/// while a one-arm subset is its payload at run time they convert nothing, and the passes after
+/// the builder and the backends read the value under them as they did before the nodes existed.
+pub fn strip_arm_nodes(d: &mut Decl) {
+    decl_exprs_mut(d, &mut |e| {
+        while let ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } = &mut e.kind {
+            let inner = std::mem::replace(value.as_mut(), Expr { ty: Ty::Unknown, span: e.span, kind: ExprKind::Unit });
+            *e = inner;
+        }
+    });
 }
 
 /// Every expression of a fn's body, nested ones included.
@@ -134,7 +151,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -506,7 +523,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),

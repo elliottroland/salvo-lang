@@ -61,6 +61,7 @@ pub struct Module {
     pub namespaces: Vec<String>,
 }
 
+#[derive(Clone)]
 pub enum Decl {
     Struct(StructDecl),
     Union(UnionDecl),
@@ -89,6 +90,7 @@ pub enum EnumKind {
     Continuation { handler: DeclId },
 }
 
+#[derive(Clone)]
 pub struct EnumDecl {
     pub id: DeclId,
     pub name: String,
@@ -99,6 +101,7 @@ pub struct EnumDecl {
     pub span: Span,
 }
 
+#[derive(Clone)]
 pub struct Variant {
     /// The variant's name (`Bump` for member `bump`; `Init` for the init).
     pub name: String,
@@ -109,6 +112,7 @@ pub struct Variant {
     pub fields: Vec<(String, Ty)>,
 }
 
+#[derive(Clone)]
 pub struct StaticDecl {
     pub id: DeclId,
     pub local: Local,
@@ -155,6 +159,7 @@ pub struct TypeParam {
     pub effect: bool,
 }
 
+#[derive(Clone)]
 pub struct StructDecl {
     pub id: DeclId,
     pub name: String,
@@ -184,6 +189,7 @@ pub struct Field {
 
 /// A named union type (`type Either = A | B`). Arms in identity order
 /// [type-union-arm-identity]; a `None` arm is recorded as `has_none`.
+#[derive(Clone)]
 pub struct UnionDecl {
     pub id: DeclId,
     pub name: String,
@@ -197,6 +203,7 @@ pub struct UnionDecl {
 }
 
 /// An effect: the interface its handlers implement.
+#[derive(Clone)]
 pub struct InterfaceDecl {
     pub id: DeclId,
     pub name: String,
@@ -216,6 +223,7 @@ pub struct InterfaceDecl {
 /// An effect member's signature. The effect's prerequisites
 /// [effect-prereq] are not parameters: a handler of the effect depends on
 /// them.
+#[derive(Clone)]
 pub struct Member {
     pub name: String,
     /// The emitted name when the effect overloads the name
@@ -283,6 +291,7 @@ pub struct Dispatch {
     pub func: DeclId,
 }
 
+#[derive(Clone)]
 pub struct PlatformTypeDecl {
     pub id: DeclId,
     pub name: String,
@@ -793,6 +802,12 @@ pub enum ExprKind {
     /// Rust a borrow of the value. `composite`: the slot is a list's element
     /// or a struct's field.
     Held { value: Box<Expr>, composite: bool, lent: bool },
+    /// [union-arm-reading] a value typed as a one-arm subset read as its arm's payload
+    /// (`ty`). Identity while a one-arm subset is its payload at run time.
+    UnwrapArm { value: Box<Expr> },
+    /// [union-arm-reading] a payload placed into a slot typed as a one-arm subset (`ty`): the
+    /// reverse of `UnwrapArm`.
+    WrapArm { value: Box<Expr> },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

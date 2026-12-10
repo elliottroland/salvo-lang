@@ -5649,6 +5649,18 @@ messages! {
         "`{name}` is narrowed here to an arm that holds its own union, and reading a field narrowed so is \
          not built yet: bind the arm by name (`if {name} is … x {{ … }}`, or `when` with a binding)"
     );
+    /// [union-arm-reading] An internal error: a value typed as one arm of a union reaches a reader
+    /// of its payload, and the checker recorded no unwrap for it.
+    union_arm_reading_unrecorded_read = "union-arm-reading:unrecorded-read" (read: &str, ty: &str) => format!(
+        "internal error: {read} reads a value typed `{ty}`, one arm of a union, as its payload, and the checker \
+         recorded no unwrap for it"
+    );
+    /// [union-arm-reading] An internal error: a payload enters a slot typed as one arm of a
+    /// union, and the checker recorded no wrap for it.
+    union_arm_reading_unrecorded_wrap = "union-arm-reading:unrecorded-wrap" (into: &str, ty: &str) => format!(
+        "internal error: a payload enters {into} typed `{ty}`, one arm of a union, and the checker recorded no \
+         wrap for it"
+    );
     /// [union-narrow-ambiguous] A value of one arm of a union that a call can take both as the
     /// union and as the arm's payload.
     union_narrow_ambiguous = "union-narrow:ambiguous" (callee: &str, arm: &str, payload: &str, tag: &str, union: &str) => format!(

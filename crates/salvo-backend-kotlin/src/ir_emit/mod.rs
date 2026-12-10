@@ -1857,6 +1857,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // the builder or mutable list is built from it (a copy, which no
             // one can observe: the variable reads without `Mut` until a `Mut`
             // value is stored into it again).
+            ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } => self.expr(value, indent),
             ExprKind::IntoMut { value } => {
                 let v = self.expr(value, indent);
                 match e.ty.strip_quals() {
@@ -3630,7 +3631,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

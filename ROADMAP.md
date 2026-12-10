@@ -572,6 +572,29 @@ Owner: unassigned (Rust backend).
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
 
+### 0dn — Left by N14f-2b, the checker records every arm reading (2026-12-31)
+
+What N14f-2c (one representation for a one-arm value) needs to know; none of it is wrong today, since a one-arm value is still
+its payload at run time and the arm readings convert nothing.
+
+- **A narrowed name is the arm and its reads record the unwrap; a binding is the payload.** `if o is Int { f(o) }` records
+  `UnwrapArm` at `o` in `f(o)`, so the narrowing statement (`narrowed_local`, `ir/build/body.rs`; `expr_subject`, `exprs.rs`) must
+  bind the arm, the tagged value, under one representation; a binding (`is Neg child`) is the payload, taken out by its `Stmt::Narrow`
+  with no conversion at its reads. Binding the payload in both would unwrap twice.
+- **The builder builds no arm node.** `apply_convert` passes over `UnwrapArm`/`WrapArm`, since 34 builder and IR sites read
+  `ExprKind::Read` directly (a consuming read, a leak) and a node over the read changed them; 2c makes them real nodes and those
+  sites look through them (or the node moves under them). Both emitters already lower each as its value.
+- **The dump places a node at the innermost expression of the recorded span** (`ir::show_arm_readings`), which is the value read
+  except where a step that recorded no node shares its span; and a place read (`o.x`), a call of a fn-valued local and a step
+  (`o++`) show none, since they lower their subject as a place.
+- **A step's write-back** is a `WrapArm` at the step's `Key::STEP_BACK`; where the place reads narrowed, the `step_writes` entry
+  then wraps the arm into the storage (`WrapUnion`), which with one representation is the value itself.
+- **Not checked by the builder**: an element of a variadic tail, an interpolation through the fn's own implicit `to_str`, and slots
+  with no written parameter type (a return, a `let`, a field), which only the checker's `note_arm_slot` records.
+- **Not recorded: a fn value whose result is one arm, where the fn type wants the payload.** `type IS = Int | Str`, `type Wide =
+  Wrapped IS | Empty`, `fn g() -> Wide.Wrapped`, `let k: () -> IS = g`: `fn_value_ret_convert` finds only an `UnwrapArm` and builds
+  no adapter (one would change the IR today). 2c needs the adapter there.
+
 ### 0dm — Left by N14f-3, a narrowed name keeps its arm (2026-12-31)
 
 All are loud (a refusal, a stack overflow or a toolchain error), none silently wrong.

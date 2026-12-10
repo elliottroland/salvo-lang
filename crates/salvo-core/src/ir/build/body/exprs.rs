@@ -428,6 +428,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // [ir-narrow] A test under `!` proves its opposite where it
                 // holds: nothing it narrows outlives the operand.
                 let negated = matches!(op, UnaryOp::Not);
+                self.require_unwrap(operand, "an operator operand");
                 let mark = self.pending_after_test.len();
                 if negated {
                     self.push_scope();
@@ -518,6 +519,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::IncDec { operand, down, prefix, .. } => {
                 // `x++`: `x = x + 1`; as a value, the new (prefix) or old
                 // (postfix) value.
+                self.require_unwrap(operand, "a step");
+                if self.ctx.checked.expr_ty.get(&self.key(operand.span())).is_some_and(crate::check::arm_value) {
+                    let back = self.key(span).synthetic(crate::check::Key::STEP_BACK);
+                    if !self.ctx.checked.converts.get(&back).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::WrapArm { .. }))) {
+                        let ty = self.ctx.checked.expr_ty[&self.key(operand.span())].strip_quals().to_string();
+                        self.error(span, messages::union_arm_reading_unrecorded_wrap("a step's write-back", &ty));
+                    }
+                }
                 let ty = self.ty_of(operand.span());
                 // [op-inc-dec] [ir-narrow] A place that reads narrowed is
                 // stepped through its storage, as an assignment is, and the
@@ -863,7 +872,53 @@ impl<'a, 'p> Lower<'a, 'p> {
         unsupported(self.ty_of(span), span, format!("ident {}", id.name))
     }
 
+    /// [union-arm-reading] A reader of `subject`'s payload (`what`: a field read, an index, a
+    /// `for`, an interpolation): a subject typed as one arm of a union must have the checker's
+    /// unwrap recorded, or the read would miscompile once a one-arm subset is a tagged value.
+    pub(crate) fn require_unwrap(&mut self, subject: &AExpr, what: &str) {
+        let key = self.key(subject.span());
+        let Some(ty) = self.ctx.checked.expr_ty.get(&key) else { return };
+        if !crate::check::arm_value(ty) {
+            return;
+        }
+        let ty = ty.strip_quals().to_string();
+        self.require_arm_step(subject.span(), what, &ty, false);
+    }
+
+    /// [union-arm-reading] The checker's step at `span`: an unwrap (or, `wrap`, a wrap) must
+    /// be recorded there, or the builder reports the reader the checker missed.
+    fn require_arm_step(&mut self, span: Span, what: &str, ty: &str, wrap: bool) {
+        let recorded = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| {
+            c.steps.iter().any(|s| if wrap { matches!(s, crate::check::ConvertStep::WrapArm { .. }) } else { matches!(s, crate::check::ConvertStep::UnwrapArm { .. }) })
+        });
+        if !recorded {
+            let msg = if wrap { messages::union_arm_reading_unrecorded_wrap(what, ty) } else { messages::union_arm_reading_unrecorded_read(what, ty) };
+            self.error(span, msg);
+        }
+    }
+
+    /// [union-arm-reading] An argument `a` for a parameter written `written`: a value of one arm
+    /// into a parameter that takes the payload is read as the payload, and a payload into a
+    /// parameter of one arm is wrapped; the parameter's type is the checker's, as written.
+    fn require_arm_slot(&mut self, a: &AExpr, written: &ast::Type) {
+        let Some(param) = self.ctx.checked.written_types.get(&crate::check::written_type_key(written)) else { return };
+        let Some(arg) = self.ctx.checked.expr_ty.get(&self.key(a.span())) else { return };
+        if crate::check::arm_value(arg) && !crate::check::slot_takes_arm(arg, param) {
+            let ty = arg.strip_quals().to_string();
+            self.require_arm_step(a.span(), "an argument", &ty, false);
+        } else if crate::check::arm_value(param) && !crate::check::arm_slot_holds(arg, param) {
+            let ty = param.strip_quals().to_string();
+            self.require_arm_step(a.span(), "an argument", &ty, true);
+        }
+    }
+
     pub(crate) fn read(&mut self, e: &AExpr) -> Expr {
+        match e {
+            AExpr::Field { base, .. } => self.require_unwrap(base, "a field read"),
+            AExpr::TupleIndex { base, .. } => self.require_unwrap(base, "a tuple element read"),
+            AExpr::Index { base, .. } => self.require_unwrap(base, "an index"),
+            _ => {}
+        }
         let span = e.span();
         let ty = self.ty_of(span);
         // [ir-narrow] A local narrowed to `None` reads as the `None` it
@@ -1058,6 +1113,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// the value itself when it is already a `Str`.
     fn interp(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
+        self.require_interp_unwrap(e);
         let value = self.expr(e);
         let ty = value.ty.clone();
         match self.text_of(value, span) {
@@ -1067,6 +1123,31 @@ impl<'a, 'p> Lower<'a, 'p> {
                 unsupported(Ty::named("Str"), span, "interpolation")
             }
         }
+    }
+
+    /// [union-arm-reading] A part of one arm whose text is its payload's (the `to_str` it
+    /// calls takes the payload, or the target renders it natively) is read as the payload.
+    fn require_interp_unwrap(&mut self, e: &AExpr) {
+        let span = e.span();
+        let Some(ty) = self.ctx.checked.expr_ty.get(&self.key(span)) else { return };
+        if !crate::check::arm_value(ty) {
+            return;
+        }
+        let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
+        if self.ctx.checked.call(key).is_none() && self.ctx.checked.implicit_args.contains_key(&key) {
+            return;
+        }
+        // The fn's own implicit `to_str`: its parameter type is not the builder's to read (its
+        // local is erased); the checker records the reading.
+        if matches!(self.ctx.checked.call(key).map(|c| &c.callee), Some(CalleeKind::Local { .. })) {
+            return;
+        }
+        let param = self.ctx.checked.call_decl(key).and_then(|k| self.ctx.fn_by_key(k)).and_then(|d| d.params.iter().find(|p| !p.implicit)).and_then(|p| self.ctx.checked.written_types.get(&crate::check::written_type_key(&p.ty)));
+        if param.is_some_and(|p| crate::check::slot_takes_arm(ty, p)) {
+            return;
+        }
+        let ty = ty.strip_quals().to_string();
+        self.require_arm_step(span, "an interpolation", &ty, false);
     }
 
     /// [interp-to-str] The text of `value`: the call `to_str(value)` the
@@ -1283,6 +1364,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // [ir-narrow] What a test proves holds where the test did:
                 // after `a && b`, not after `a || b`. A narrowing (or a
                 // binding) made inside an `||` does not outlive it.
+                self.require_unwrap(lhs, "an operator operand");
+                self.require_unwrap(rhs, "an operator operand");
                 let (mark, scoped) = (self.pending_after_test.len(), op == BinaryOp::Or);
                 if scoped {
                     self.push_scope();
@@ -1366,6 +1449,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     _ => op != BinaryOp::Pow,
                 };
                 if primitive {
+                    self.require_unwrap(lhs, "an operator operand");
+                    self.require_unwrap(rhs, "an operator operand");
                     let l = self.expr(lhs);
                     let r = self.expr(rhs);
                     let o = match op {
@@ -1437,6 +1522,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     _ => Op::GtEq,
                 };
                 if primitive {
+                    self.require_unwrap(lhs, "an operator operand");
+                    self.require_unwrap(rhs, "an operator operand");
                     let l = self.expr(lhs);
                     let r = self.expr(rhs);
                     return Expr { ty, span, kind: ExprKind::Op { op: o, args: vec![l, r] } };
@@ -1942,6 +2029,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             all_args.push(base);
         }
         all_args.extend(args.iter());
+        if let (AExpr::Ident(_), Some(CalleeKind::Local { .. })) = (callee, &callee_kind) {
+            self.require_unwrap(callee, "a call of a fn value");
+        }
         if !matches!(callee_kind, Some(CalleeKind::Field { .. })) {
             if let Some(call) = self.call_named(all_args.clone(), named, span, ty.clone()) {
                 return call;
@@ -1949,6 +2039,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // A computed callee: a lambda or fn value expression, or a fn-typed
         // field [fn-member-call].
+        self.require_unwrap(callee, "a call of a fn value");
         let target = self.expr(callee);
         let tmp = self.fresh("__callee");
         let id = self.id();
@@ -2098,6 +2189,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             // recorded (only an operator's operands are ever promoted).
             let mut x = self.expr(a);
             let param = if is_tail { fixed.get(variadic_at.unwrap()) } else { fixed.get(i) };
+            if let (Some(p), false) = (param, is_tail) {
+                self.require_arm_slot(a, &p.ty);
+            }
             if let Some(p) = param {
                 let mode = mode_of(p);
                 // A variadic tail moves its elements only when the callee's
@@ -2113,6 +2207,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
             if is_tail {
+                if let AExpr::Spread { operand, .. } = a {
+                    self.require_unwrap(operand, "a spread");
+                }
                 if matches!(a, AExpr::Spread { .. }) {
                     // `...xs` alone passes the array itself; among other
                     // elements it spreads into the tail.
@@ -2317,6 +2414,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     written_ast.push(value);
                 }
                 ast::StructLitFieldKind::Spread(e) => {
+                    self.require_unwrap(e, "a spread");
                     spreads.push(self.expr(e));
                     spread_ast.push(e);
                 }
@@ -2562,6 +2660,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [union-unwrap] A test inside one arm's payload union reads the subject through
         // its narrowing: the payload is the value it tests.
+        if test.inner {
+            self.require_unwrap(subject, "a test of the payload");
+        }
         let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
         let id = self.id();
         let arm_ty = self.narrowed_ty_of_test(&s.ty, &test);
@@ -3324,6 +3425,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// A condition: an expression whose `is` tests narrow what follows
     /// [ir-narrow].
     pub(crate) fn condition(&mut self, cond: &AExpr) -> Expr {
+        self.require_unwrap(cond, "a condition");
         let saved = std::mem::replace(&mut self.in_condition, true);
         let c = self.expr(cond);
         self.in_condition = saved;
@@ -3375,6 +3477,9 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn when_expr(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], origin: Option<ast::WhenOrigin>, span: Span, value: bool) -> Expr {
         let ty = if value { self.ty_of(span) } else { Ty::none() };
+        if self.ctx.checked.expr_ty.get(&self.key(subject.span())).is_some_and(|t| t.payload_union().is_some()) {
+            self.require_unwrap(subject, "a `when` over the payload");
+        }
         let s = self.expr_subject(subject);
         // [union-unwrap] A one-arm subset whose payload is a union is that union by value.
         let subj_ty = s.ty.payload_union().unwrap_or(&s.ty).clone();
@@ -3648,6 +3753,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(crate) fn for_stmt(&mut self, pattern: &Pattern, iterable: &AExpr, body: &ast::Block, else_block: Option<&ast::Block>, span: Span, result: Option<(Local, Ty)>) -> Vec<Stmt> {
+        self.require_unwrap(iterable, "a `for` subject");
         let mut out = Vec::new();
         let ran = else_block.map(|_| self.fresh("__ran"));
         if let Some((r, t)) = &result {
@@ -4351,7 +4457,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -4443,7 +4549,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

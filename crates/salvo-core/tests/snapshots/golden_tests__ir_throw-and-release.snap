@@ -79,11 +79,11 @@ fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> Non
   switch#2 read outcome {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] outcome~1: Int = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome~1)))
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(unwrap_arm(read outcome~1))))
     }
     arm#1 (arm 1) {
       narrow#4[switch#2.arm#1] outcome~2: Str = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", read outcome~2))
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", unwrap_arm(read outcome~2)))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:115:5
@@ -106,11 +106,11 @@ fn main@main() -> None {
   switch#6 read guarded {
     arm#0 (arm 0) {
       narrow#7[switch#6.arm#0] guarded~3: Int = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: ", call to_str(Int)@std.core.basic(read guarded~3)))
+      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: ", call to_str(Int)@std.core.basic(unwrap_arm(read guarded~3))))
     }
     arm#1 (arm 1) {
       narrow#8[switch#6.arm#1] guarded~4: Str = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: rejected — ", read guarded~4))
+      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: rejected — ", unwrap_arm(read guarded~4)))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:142:5
@@ -122,19 +122,19 @@ fn main@main() -> None {
   switch#10 read mixed {
     arm#0 (arm 0) {
       narrow#11[switch#10.arm#0] mixed~5: Int = mixed
-      call println(Str)@std.core.console(read __handle~2, concat("3. mixed: ", call to_str(Int)@std.core.basic(read mixed~5)))
+      call println(Str)@std.core.console(read __handle~2, concat("3. mixed: ", call to_str(Int)@std.core.basic(unwrap_arm(read mixed~5))))
     }
     arm#1 (arm 1) {
       narrow#12[switch#10.arm#1] mixed~6: Str | Int = mixed
-      bind#13 let why: Str | Int = read mixed~6
+      bind#13 let why: Str | Int = unwrap_arm(read mixed~6)
       switch#14 read why {
         arm#0 (arm 0) {
           narrow#15[switch#14.arm#0] why~7: Str = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: message ", read why~7))
+          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: message ", unwrap_arm(read why~7)))
         }
         arm#1 (arm 1) {
           narrow#16[switch#14.arm#1] why~8: Int = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: length ", call to_str(Int)@std.core.basic(read why~8)))
+          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: length ", call to_str(Int)@std.core.basic(unwrap_arm(read why~8))))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:162:13
@@ -152,12 +152,12 @@ fn main@main() -> None {
     value switch#18 read inner {
       arm#0 (arm 0) {
         narrow#19[switch#18.arm#0] inner~9: Int = inner
-        bind#20 let got: Int = read inner~9
+        bind#20 let got: Int = unwrap_arm(read inner~9)
         value read got
       }
       arm#1 (arm 1) {
         narrow#21[switch#18.arm#1] inner~10: Str = inner
-        call println(Str)@std.core.console(read __handle~2, concat("3. inner caught: ", read inner~10))
+        call println(Str)@std.core.console(read __handle~2, concat("3. inner caught: ", unwrap_arm(read inner~10)))
         value call parse_port@main("also nope")
       }
       arm#2 (else) {
@@ -168,11 +168,11 @@ fn main@main() -> None {
   switch#23 read outer {
     arm#0 (arm 0) {
       narrow#24[switch#23.arm#0] outer~11: Int = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer: ", call to_str(Int)@std.core.basic(read outer~11)))
+      call println(Str)@std.core.console(read __handle~2, concat("3. outer: ", call to_str(Int)@std.core.basic(unwrap_arm(read outer~11))))
     }
     arm#1 (arm 1) {
       narrow#25[switch#23.arm#1] outer~12: Str = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer caught: ", read outer~12))
+      call println(Str)@std.core.console(read __handle~2, concat("3. outer caught: ", unwrap_arm(read outer~12)))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:190:5

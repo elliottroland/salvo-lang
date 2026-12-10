@@ -534,7 +534,7 @@ type IntOrStr = Int | Str
 
 /// [call-over] [ir-switch] In the IR a call carved with `over *` is a branch
 /// on each arm, each narrowing the operand to its arm and calling that arm's
-/// overload.
+/// overload with its payload [union-arm-reading].
 #[test]
 fn the_ir_of_an_over_call_has_a_branch_per_arm() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
@@ -546,7 +546,7 @@ type IntOrStr = Int | Str
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
     let k = &text[text.find("fn k@main").expect("k")..];
-    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
+    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call f(A)@main(unwrap_arm(read u~1))", "u~2: B@main = u\n", "call f(B)@main(unwrap_arm(read u~2))"] {
         assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
 }

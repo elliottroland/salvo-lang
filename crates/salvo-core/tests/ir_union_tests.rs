@@ -187,3 +187,238 @@ fn an_expanded_program_holds_no_instance() {
     assert!(!seen.is_empty());
     assert!(seen.iter().all(|t| !t.contains("Inst {")), "{seen:?}");
 }
+
+const ARM_READINGS: &str = r#"struct P { x: Int }
+type Number = Int | Long
+type Shape = Dot P | Line (Int, Int) | Many List<Int> | Cells (Array<Int>) | Fns ((Int) -> Int)
+type Verdict = Good Bool | Bad Str
+type Wide = Wrapped (Int | Str) | Empty
+type Key = Int | Str
+fn takes(n: Int) -> Int { return n }
+fn wants(n: Number.Int) -> Int { return 1 }
+fn keyed(k: Key) -> Int { return 0 }
+fn maybe(n: Int?) -> Int { return 0 }
+fn inc(n: Int) -> Int { return n + 1 }
+fn show(n: Number) -> Str {
+    if n is Int {
+        return "${n :: -Int}"
+    }
+    return "long"
+}
+fn text(n: Number) -> Str {
+    if n is Int {
+        return "${n}"
+    }
+    return "long"
+}
+fn truth(v: Verdict) -> Int {
+    if v is Good {
+        if v && !v {
+            return 1
+        }
+        if v {
+            return 2
+        }
+    }
+    return 0
+}
+fn own_text(n: Number, ?to_str: (Int) -> Str) -> Str {
+    if n is Int {
+        return "${n}"
+    }
+    return ""
+}
+fn tested(w: Wide) -> Int {
+    if w is Wrapped {
+        if w is Int {
+            return 1
+        }
+    }
+    return 0
+}
+fn wide(w: Wide) -> Int {
+    if w is Wrapped {
+        return when w {
+            is Int { 1 }
+            is Str { 2 }
+        }
+    }
+    return 0
+}
+fn stepped(x: Number.Int) -> Int {
+    let m: Number.Int = x
+    m++
+    return m :: -Int
+}
+export fn main() -> Int {
+    let n: Number = 5
+    let total = 0
+    if n is Int {
+        total += takes(n)
+        total += n + 1
+        total += keyed(n) + maybe(n)
+    }
+    let s: Shape = Dot(P { x: 1 })
+    if s is Dot {
+        total += s.x
+        let q = P { ...s }
+        total += q.x
+    }
+    if s is Line {
+        total += s.0
+        let (a, b) = s
+        total += a + b
+    }
+    if s is Many {
+        for i in s {
+            total += i
+        }
+    }
+    if s is Cells {
+        total += s[0]
+        total += size(List(0, ...s))
+    }
+    if s is Fns {
+        total += s(3)
+    }
+    return total + wants(3) + stepped(4)
+}
+"#;
+
+/// The `main` module's IR lines holding `needle`.
+fn lines_with<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
+    text.lines().filter(|l| l.contains(needle)).map(str::trim).collect()
+}
+
+/// [union-arm-reading] A one-arm value handed to a parameter of its payload is read through an
+/// unwrap, which the dump prints.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_an_argument() {
+    let text = dump(ARM_READINGS);
+    assert!(lines_with(&text, "call takes@main(unwrap_arm(read n~").len() == 1, "{text}");
+}
+
+/// [union-arm-reading] An operator's operand of one arm is read as its payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_an_operator_operand() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("(unwrap_arm(read n~") && text.contains(") + 1)"), "{text}");
+}
+
+/// [union-arm-reading] A `for` over a value of one arm iterates its payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_a_for_subject() {
+    let text = dump(ARM_READINGS);
+    assert_eq!(lines_with(&text, "in unwrap_arm(read s~").len(), 1, "{text}");
+}
+
+/// [union-arm-reading] `x :: -Int` reads the arm's payload; its text is the payload's.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_a_written_unwrap() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("call to_str(Int)@std.core.basic(unwrap_arm(read n~"), "{text}");
+}
+
+/// [union-arm-reading] A condition, `&&` and `!` read a truth value of one arm as its payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_a_condition() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("(unwrap_arm(read v~1) && !(unwrap_arm(read v~1)))"), "{text}");
+}
+
+/// [union-arm-reading] A value of one arm entering an optional of its payload, or another union
+/// whose arm is its payload's type, is unwrapped first.
+#[test]
+fn an_unwrap_shows_in_the_dump_into_an_optional_and_another_union() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("call maybe@main(present(unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("=Key§main.Int(unwrap_arm(read n~"), "{text}");
+}
+
+/// [union-arm-reading] A destructuring, a spread (into a struct and into a variadic tail) and a
+/// `when` over the payload's union read the payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_a_destructuring_a_spread_and_a_when() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("let __destructured~") && text.contains("= unwrap_arm(read s~"), "{text}");
+    assert!(lines_with(&text, "let __spread~").iter().any(|l| l.contains("= unwrap_arm(")), "{text}");
+    assert!(text.contains("@std.core.list<Int>(0, unwrap_arm("), "{text}");
+    assert!(text.contains("switch#") && text.contains(" unwrap_arm(read w~1) {"), "{text}");
+}
+
+/// [union-arm-reading] A part read by the fn's own implicit `to_str` of the payload's type is read
+/// as the payload, and an `is` over the payload's union tests the payload.
+#[test]
+fn an_unwrap_shows_in_the_dump_at_an_own_implicit_and_a_payload_test() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("call local to_str(unwrap_arm(read n~"), "{text}");
+    assert!(text.contains("(unwrap_arm(read w~") && text.contains(" is arm 0)"), "{text}");
+}
+
+/// [union-arm-reading] A payload entering a parameter of one arm is wrapped.
+#[test]
+fn a_wrap_shows_in_the_dump() {
+    let text = dump(ARM_READINGS);
+    assert!(text.contains("call wants@main(wrap_arm(3))"), "{text}");
+}
+
+/// [union-arm-reading] The backends' IR carries no arm reading: they convert nothing yet.
+#[test]
+fn the_backends_ir_has_no_arm_reading() {
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", ARM_READINGS)]);
+    let mut ir = salvo_testkit::front::build_ir("kt", &program).expect("builds");
+    let mut found = 0;
+    salvo_core::ir::walk::exprs_mut(&mut ir, &mut |e| {
+        if matches!(e.kind, salvo_core::ir::nodes::ExprKind::UnwrapArm { .. } | salvo_core::ir::nodes::ExprKind::WrapArm { .. }) {
+            found += 1;
+        }
+    });
+    assert_eq!(found, 0);
+}
+
+/// [union-arm-reading] A reader the checker recorded no unwrap for is a builder error, and so
+/// is a wrap left out: each step is removed from the checker's record by hand.
+#[test]
+fn a_reader_without_its_unwrap_is_a_builder_error() {
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", ARM_READINGS)]);
+    let symbols = salvo_core::Symbols::collect(&program);
+    let front = salvo_testkit::front::std("kt");
+    let resolution = front.resolve(&program);
+    let checked = front.check(&program, &resolution, &symbols);
+    let main: std::collections::HashSet<&salvo_core::ModulePath> = program.files.iter().filter(|f| f.name == "main.sv").map(|f| &f.module).collect();
+    let (_, errors) = salvo_core::ir::build_program(&program, &symbols, &resolution, &checked, Some(&main));
+    assert!(errors.is_empty(), "{errors:?}");
+    let build_without = |unwrap: bool| {
+        let mut stripped = checked.clone();
+        for c in stripped.converts.values_mut() {
+            c.steps.retain(|s| match s {
+                salvo_core::check::ConvertStep::UnwrapArm { .. } => !unwrap,
+                salvo_core::check::ConvertStep::WrapArm { .. } => unwrap,
+                _ => true,
+            });
+        }
+        salvo_core::ir::build_program(&program, &symbols, &resolution, &stripped, Some(&main)).1
+    };
+    let errors = build_without(true);
+    for what in [
+        "an argument",
+        "an operator operand",
+        "a condition",
+        "a field read",
+        "a tuple element read",
+        "an index",
+        "a `for` subject",
+        "an interpolation",
+        "a step",
+        "a call of a fn value",
+        "a destructuring",
+        "a spread",
+        "a `when` over the payload",
+        "a test of the payload",
+    ] {
+        assert!(errors.iter().any(|e| e.contains(&format!("internal error: {what} reads a value typed"))), "{what}: {errors:?}");
+    }
+    let errors = build_without(false);
+    assert!(errors.iter().any(|e| e.contains("internal error: a payload enters an argument typed `Number.Int`")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("internal error: a payload enters a step's write-back typed `Number.Int`")), "{errors:?}");
+}

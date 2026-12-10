@@ -161,7 +161,7 @@ fn record_writes(f: &mut FnDecl, modes: &Modes) {
 /// from. Every lambda body counts, wherever the lambda is.
 fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
     fn peel(mut e: &Expr) -> &Expr {
-        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } = &e.kind {
+        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } = &e.kind {
             e = value;
         }
         e

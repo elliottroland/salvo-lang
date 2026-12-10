@@ -164,6 +164,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — The checker records every reading of a one-arm value as its payload (NAMED_UNIONS_BUILD.md package N14f, slice 2b; [union-arm-reading])
+
+Slice 2b of N14f: the record that slice 2c's one representation needs, with no generated code moved. **Built:** two conversion
+steps, `ConvertStep::UnwrapArm { from }` (a one-arm value, `check::arm_value`, read as its payload) and `ConvertStep::WrapArm { to }`
+(a payload entering a one-arm slot), in `Checked.converts` beside the other steps; `Convert::to_ty` passes over both, and the one
+presence test that asked whether a coercion recorded anything (`lifts_into_tagged_arm`) ignores them. Recorded by every coercion
+into a slot (`coerce_repr` is now `coerce_repr_inner` followed by `note_arm_slot`; a slot takes the value as its arm only when it is
+a type variable, a tag or a set of the value's own union, `slot_takes_arm`, so `Int?`, `Int | Str` and a second named union take the
+payload), again after `maybe_coerce`'s borrowed reading replaces the steps, at the subject of a field read, tuple element read,
+index, `for` and spread (`note_payload_read`), a destructuring `let`, a condition and an operand of `!`/`&&`/`||`, a `when` or `is`
+over the payload's union, a dot call's member receiver, an interpolation whose `to_str` takes the payload (`interp_unwrap`, and a
+borrowed arm's part), `x :: -Tag` and its group forms, a step (`o++`: the operand, and a `WrapArm` for its write-back at
+`Key::STEP_BACK`), a fn-valued local, a computed callee and a fn field called as a function. IR nodes `ExprKind::UnwrapArm` /
+`ExprKind::WrapArm`; both emitters lower each as its value. **The builder checks the record**: a one-arm value reaching a field,
+tuple element, index, `for`, spread, destructuring, condition, step, primitive operator operand, fn-value call, payload `when`/`is`,
+argument (against the parameter's type in `Checked.written_types`, not the coercion) or interpolation with no unwrap is the
+internal error `union-arm-reading:unrecorded-read`, and a payload into a one-arm parameter or a step's write-back with no wrap
+`union-arm-reading:unrecorded-wrap`. Neither
+fires anywhere in the suite, std, the examples or `modules/aws`: that is the gate that lets 2c flip the representation.
+**What fell out:** a first build of the nodes inside the builder changed the IR beyond them (a consuming read and an obligation
+release disappeared in `throw-and-release`, eight linear false positives elsewhere): 34 builder and IR sites read
+`ExprKind::Read` directly. So the builder builds no arm node (`apply_convert` passes over both steps), the backends' IR is exactly
+as before, and `salvo dump --phase generate-ir` adds the nodes after the build (`ir::show_arm_readings`, at the innermost expression
+of each recorded span; `Checked::try_key_at` for builder-made spans), checking each declaration for leaks without them
+(`walk::strip_arm_nodes`; the IR declarations derive `Clone` for it). `maybe_coerce`'s `BorrowAs` used to overwrite the steps,
+which dropped the unwrap of `size(t)` for `t: Text.View (Str in l)`; caught by the builder check in two run cases. The reviewer's
+first round found conditions, `!`/`&&`, negation, `Int?` and foreign-union slots, a step on a place declared as one arm,
+destructuring, spread and a payload `when` neither recorded nor checked; the second, an interpolation through the fn's own implicit
+`to_str` (a false builder error), a spread into a variadic tail, a rooted type variable taken for a payload slot, and an arm-only
+result convert that built a new adapter lambda (`fn_value_ret_convert`, now ignoring arm steps; the adapter 2c needs there is in
+ROADMAP 0dn); each was reproduced in a dump and fixed. **A narrowed name
+is the arm, a binding the payload**: reads of the first record the unwrap, the second is bound by the IR's `Stmt::Narrow` (ROADMAP
+0dn says what 2c must keep). **Dump diffs:** four IR snapshots
+(`ir_files` 55 lines, `ir_throw-and-release` 12, `ir_cli` 2, `ir_do_loop` 2), each line only gaining `unwrap_arm(…)`; the over-call
+golden expects `unwrap_arm(read u~1)`. Generated Rust and Kotlin are byte-identical. Tests: eleven in `ir_union_tests.rs` (an unwrap
+at an argument, an operator operand, a `for`, a written unwrap, a condition, into an optional and another union, at a destructuring,
+two spreads and a `when`, at an own implicit `to_str` and a payload `is`; a wrap; the backends' IR has none; the builder error at
+each of its 14 readers and both wraps, with the steps removed from the checker's record by hand).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1033 tests (1029 before; +4 in `ir_union_tests.rs`), 1033 passed in 5m21,
+past the budget: load averages of 22–174 on 10 cores during the runs, with five-digit `.rcgu.o` debris (4487), so the machine,
+not the change. `modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean and `salvo docs --check` up to date.
+
 ### 2026-12-31 — A subset names every argument of its union (NAMED_UNIONS_BUILD.md package N14f, slice 2a; [union-subset-spelling] [union-subset-arguments])
 
 Slice 2a of N14f, the part of the one-representation change that moves no generated code. **Spelling:** the union's type

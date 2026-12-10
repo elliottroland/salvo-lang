@@ -205,7 +205,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         match &mut e.kind {
             // [proj-mixed] A named value lent to a projection slot is read.
             ExprKind::Held { lent: true, .. } => return,
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value } | ExprKind::WrapArm { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}
@@ -700,6 +700,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 vec![Stmt::Let { id, local, ty, value: v }]
             }
             other => {
+                self.require_unwrap(value, "a destructuring");
                 let ty = declared.unwrap_or_else(|| v.ty.clone());
                 self.destructure_value(other, v, ty, "__destructured", span)
             }
