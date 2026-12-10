@@ -58,6 +58,21 @@ impl<'p> Ctx<'p> {
         self.checked.written_types.get(&crate::check::written_type_key(ty)).cloned()
     }
 
+    /// [union-wire] What decoding a value of the written type `ty` admits beyond its codec
+    /// (`abi::wire_allow`); a subset no decoder can place a check on is `Allow::Refuse`, so the
+    /// decode fails closed where the checker did not refuse the position.
+    pub fn wire_allow_of(&self, ty: &ast::Type) -> Option<crate::abi::Allow> {
+        let t = self.written_ty_unerased(ty)?;
+        crate::abi::wire_allow(&t, &mut |name, args| self.struct_fields_at(name, args)).unwrap_or(Some(crate::abi::Allow::Refuse))
+    }
+
+    /// The fields of the struct `name` at `args`, typed at them.
+    pub fn struct_fields_at(&self, name: &str, args: &[Ty]) -> Option<Vec<(String, Ty)>> {
+        let decl = *self.symbols.structs.get(name)?;
+        let subst: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
+        decl.fields.iter().filter_map(|f| f.ty.as_ref().map(|t| (f.name.name.clone(), t))).map(|(n, t)| self.approx_keyed(t, &subst, 0).map(|t| (n, t))).collect()
+    }
+
     /// A written type the checker never lowered (a struct field only ever
     /// read through a substitution, say): approximated from the AST with
     /// every name resolved to its key and every alias expanded

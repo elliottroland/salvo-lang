@@ -48,6 +48,10 @@ pub struct Ctx<'p> {
     pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
     /// [option] What generic code holds under an `Option` (`nested.rs`), computed on demand.
     pub option_vars: nested::OptionVars,
+    /// [union-wire] What each `decode<T>` call admits, by file name and node.
+    pub wire_decodes: std::cell::RefCell<HashMap<(String, u32, u32, u32), crate::abi::Allow>>,
+    /// [union-wire] The checker's `decode_allows` keys that reached `wire_decodes`, and the calls that collided.
+    pub wire_decode_seen: std::cell::RefCell<(HashSet<crate::check::Key>, Vec<String>)>,
 }
 
 impl<'p> Ctx<'p> {
@@ -297,8 +301,8 @@ pub fn build_files_gated<'p>(
     }
     let decision = Decision::default();
     let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
-    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs, option_vars: Default::default() };
-    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default(), unions: Default::default() };
+    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs, option_vars: Default::default(), wire_decodes: Default::default(), wire_decode_seen: Default::default() };
+    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default(), unions: Default::default(), wire_decodes: Default::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();
     let mut built: Vec<(usize, decls::ModuleBuild)> = Vec::new();
@@ -341,11 +345,24 @@ pub fn build_files_gated<'p>(
             mb.rebuild_item(&ctx, *file_idx, &program.modules[*file_idx], item);
         }
     }
+    let built_files: HashSet<usize> = built.iter().map(|(i, _)| *i).collect();
     for (file_idx, mb) in built {
         let name = &program.files[file_idx].name;
         errors.extend(mb.errors().into_iter().map(|e| format!("{name}: {e}")));
         failed.extend(mb.failed().into_iter().map(|i| (file_idx, i)));
         out.modules.push(mb.module);
+    }
+    // [union-wire] A `decode<T>` whose allowance the checker recorded must have reached the IR under
+    // its own key: a call without one would decode unchecked, so a lost or shared key is an error.
+    {
+        let (seen, collisions) = &*ctx.wire_decode_seen.borrow();
+        errors.extend(collisions.iter().cloned());
+        for (k, _) in checked.decode_allows.iter() {
+            let built = built_files.contains(&k.file()) && !gate.files.contains(&k.file());
+            if built && !seen.contains(k) && !failed.iter().any(|(f, _)| *f == k.file()) {
+                errors.push(format!("{}: a `decode` call's subset check was not carried into the IR at {}", program.files[k.file()].name, k.span.start));
+            }
+        }
     }
     let generated = actors::generate(&ctx, &mut out);
     // [proj-handle] Every `ref` names its container's type.
@@ -357,6 +374,7 @@ pub fn build_files_gated<'p>(
     out.names.extend(generated);
     out.decision = ctx.decision;
     out.unions = super::unions::finish();
+    out.wire_decodes = ctx.wire_decodes.take();
     (out, errors, failed)
 }
 

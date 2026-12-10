@@ -276,7 +276,7 @@ fn fields(
                 errors.push(format!("{}: {}", span.start, salvo_syntax::messages::rendered(&salvo_syntax::messages::option_nested_not_yet(&what))));
             }
             // [union-wire] What decoding the field admits, from its written type (the IR's erases a subset).
-            let allow = f.ty.as_ref().and_then(|t| ctx.written_ty_unerased(t)).and_then(|t| crate::abi::wire_allow(&t).ok().flatten());
+            let allow = f.ty.as_ref().and_then(|t| ctx.wire_allow_of(t));
             Field {
                 name: f.name.name.clone(),
                 allow,
@@ -405,7 +405,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                     mode: mode_of(ctx, ctx.checked.decls.member(file_idx, item, i + 1), &m.params, p),
                     variadic: p.variadic,
                     // [platform-check] a `Reply<T>` the host answers on.
-                    check: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.check.clone()),
+                    check: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase)),
                     span: p.span,
                 });
             }
@@ -420,7 +420,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             // [platform-check] [platform-factory] the host boundary of a
             // platform-handled member: its result check, and the factories of
             // its result and reply payloads.
-            let result_check = ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.check.clone());
+            let result_check = ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase));
             let mut factories: Vec<crate::abi::Factories> = Vec::new();
             factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.factories.clone()));
             // [ir-union-tables] A platform-handled member's signature is a host
@@ -440,7 +440,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                 .params
                 .iter()
                 .filter(|p| !p.implicit)
-                .map(|p| ctx.written_ty_unerased(&p.ty).and_then(|t| crate::abi::wire_allow(&t).ok().flatten()))
+                .map(|p| ctx.wire_allow_of(&p.ty))
                 .collect();
             Member {
                 name: m.name.name.clone(),
@@ -805,7 +805,7 @@ fn fn_decl(
         // [iter-hands-out] The written parameter, past the effect pack.
         hands_out_places: crate::check::hands_out_places(f).map(|i| i + effect_params),
         throws,
-        result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
+        result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase)) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },
         body,
         span: f.span,

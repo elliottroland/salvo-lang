@@ -282,3 +282,163 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= total over the wire: 24
+
+// [union-wire] `decode<T>` at a subset is checked like a field of that type: a value whose arm the
+// subset excludes decodes to `None`.
+//--- decode_of_a_one_arm_subset_checks_the_arm
+import std.codec
+
+fn main() [use] {
+    use StdConsole()
+    let good: Result<Int, Str> = Ok 3
+    let ok = decode<Result<Int, Str>.Ok>(encode(good))
+    println(if ok is None { "refused" } else { "ok kept" })
+    let worse: Result<Int, Str> = Err "no"
+    let bad = decode<Result<Int, Str>.Ok>(encode(worse))
+    println(if bad is None { "refused" } else { "err kept" })
+}
+//= stdout
+//= ok kept
+//= refused
+
+//--- decode_of_a_subset_checks_the_arm
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+fn main() [use] {
+    use StdConsole()
+    for e in List<Event>(Ping { n: 1 }, Pong { n: 2 }, Done { n: 3 }) {
+        let back = decode<Ping | Pong>(encode(e))
+        println(if back is None { "refused" } else { "accepted" })
+    }
+    let many = decode<List<Ping | Pong>>(encode(List<Event>(Ping { n: 1 }, Done { n: 2 })))
+    println(if many is None { "list refused" } else { "list accepted" })
+}
+//= stdout
+//= accepted
+//= accepted
+//= refused
+//= list refused
+
+// A subset as the type argument of a struct, or an element of an array, is checked at decode.
+//--- a_subset_as_a_type_argument_is_checked
+import std.codec
+
+struct Box<T> { value: T }
+struct Many<T> { items: List<T>, first: T? }
+struct Num { n: Number }
+struct Nums { ns: List<Number> }
+struct BoxNum { value: Number }
+struct Outer { inner: Box<Number.(Int | Long)> }
+struct OuterWide { inner: Box<Number> }
+struct Lists { ns: List<Number.(Int | Long)> }
+
+fn main() [use] {
+    use StdConsole()
+    let b1 = decode<Box<Number.(Int | Long)>>(encode(Box<Number> { value: 5L }))
+    println(if b1 is None { "box refused" } else { "box kept" })
+    let b2 = decode<Box<Number.(Int | Long)>>(encode(Box<Number> { value: 1.5 }))
+    println(if b2 is None { "box refused" } else { "box kept" })
+    let o1 = decode<Outer>(encode(OuterWide { inner: Box<Number> { value: 7 } }))
+    println(if o1 is None { "outer refused" } else { "outer kept" })
+    let o2 = decode<Outer>(encode(OuterWide { inner: Box<Number> { value: 0.5 } }))
+    println(if o2 is None { "outer refused" } else { "outer kept" })
+    let l1 = decode<Lists>(encode(Nums { ns: List<Number>(1, 2L) }))
+    println(if l1 is None { "list refused" } else { "list kept" })
+    let l2 = decode<Lists>(encode(Nums { ns: List<Number>(1, 2.5) }))
+    println(if l2 is None { "list refused" } else { "list kept" })
+    let m1 = decode<Many<Number.(Int | Long)>>(encode(Many<Number> { items: List<Number>(1), first: 2.5 }))
+    println(if m1 is None { "many refused" } else { "many kept" })
+    let m2 = decode<Many<Number.(Int | Long)>>(encode(Many<Number> { items: List<Number>(1), first: 3L }))
+    println(if m2 is None { "many refused" } else { "many kept" })
+}
+//= stdout
+//= box kept
+//= box refused
+//= outer kept
+//= outer refused
+//= list kept
+//= list refused
+//= many refused
+//= many kept
+
+// [union-wire] A free-union member names itself the same on both backends, whatever union it
+// mentions: the bytes below (the name `Box§main<…>` with its argument's name inside) are what Rust and
+// Kotlin both write, so a Rust peer and a Kotlin peer read each other's frames.
+//--- a_union_inside_a_free_union_member_has_one_name
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+type Mix2 = Str | Bool
+type Outcome<T, ...E> = Done2 T | ?Fail ...E
+struct Box<T> { v: T }
+
+fn a1() -> Outcome<Int, Box<Int?> | Ping> {
+    return Fail(Box<Int?> { v: 3 })
+}
+fn a2() -> Outcome<Int, Box<Event> | Ping> {
+    return Fail(Box<Event> { v: Pong { n: 1 } })
+}
+fn a3() -> Outcome<Int, Box<Event?> | Ping> {
+    return Fail(Box<Event?> { v: Pong { n: 1 } })
+}
+fn a4() -> Outcome<Int, Box<List<Event>> | Ping> {
+    return Fail(Box<List<Event>> { v: List<Event>(Pong { n: 1 }) })
+}
+fn a5() -> Outcome<Int, Box<Mix2> | Ping> {
+    let m: Mix2 = "q"
+    return Fail(Box<Mix2> { v: m })
+}
+fn a6() -> Outcome<Int, Box<Number> | Ping> {
+    return Fail(Box<Number> { v: 2 })
+}
+fn main() [use] {
+    use StdConsole()
+    println(to_hex(encode(a1())))
+    println(to_hex(encode(a2())))
+    println(to_hex(encode(a3())))
+    println(to_hex(encode(a4())))
+    println(to_hex(encode(a5())))
+    println(to_hex(encode(a6())))
+}
+//= stdout
+//= 000000044661696c0000000f426f78c2a76d61696e3c496e743f3e0100000003
+//= 000000044661696c00000016426f78c2a76d61696e3c4576656e74c2a76d61696e3e00000004506f6e6700000001
+//= 000000044661696c00000017426f78c2a76d61696e3c4576656e74c2a76d61696e3f3e0100000004506f6e6700000001
+//= 000000044661696c0000001c426f78c2a76d61696e3c4c6973743c4576656e74c2a76d61696e3e3e0000000100000004506f6e6700000001
+//= 000000044661696c00000015426f78c2a76d61696e3c4d697832c2a76d61696e3e000000035374720000000171
+//= 000000044661696c00000011426f78c2a76d61696e3c4e756d6265723e00000003496e7400000002
+
+// Each `decode` call carries its own subset, though one fn holds several.
+//--- decode_calls_in_one_fn_keep_their_own_subsets
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+fn three(b: Bytes) -> Str => b {
+    let x = decode<Ping | Pong>(b)
+    let y = decode<Event>(b)
+    let z = decode<Ping | Done>(b)
+    return "${x is None} ${y is None} ${z is None}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    for e in List<Event>(Ping { n: 1 }, Pong { n: 2 }, Done { n: 3 }) {
+        println(three(encode(e)))
+    }
+}
+//= stdout
+//= false false false
+//= false false true
+//= true false false

@@ -120,6 +120,10 @@ fn run(
                 f.or(salvo_core::features::module_features(&symbols, &checked, file_idx, unit.ast, keep.is_some(), |i| salvo_backend::emit_util::abi_emits(&symbols, i, keep)));
             }
         }
+        // [union-wire] A subset checked at the host boundary is checked by arm name, which the wire's codecs know.
+        if checked.boundaries.values().any(|b| b.check.as_ref().is_some_and(|c| c.has_wire())) {
+            f.wire = true;
+        }
         f
     };
     let (needs_scheduler, needs_wire) = (features.scheduler, features.wire);

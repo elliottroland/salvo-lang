@@ -620,7 +620,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let t = type_args.first().cloned().unwrap_or_else(|| e.ty.strip_quals().without_none());
                 let rs = self.ty(&t);
                 let v = self.raw(&args[0], indent);
-                Some(format!("crate::wire::salvo_decode::<{rs}>(&{v})"))
+                // [union-wire] A subset is checked as it is decoded: a value outside it is `None`.
+                match self.s.ir.decode_allow(&self.module.file_name, e).cloned() {
+                    Some(a) => {
+                        let check = self.rs_allow_check(&a, "__v_", 0);
+                        Some(format!("crate::wire::salvo_decode::<{rs}>(&{v}).filter(|__v_| {check})"))
+                    }
+                    None => Some(format!("crate::wire::salvo_decode::<{rs}>(&{v})")),
+                }
             }
             ("key_hash", 1) => {
                 let k = self.raw(&args[0], indent);

@@ -2262,6 +2262,18 @@ impl<'a, 'p> Lower<'a, 'p> {
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.type_args_of(span);
             let root_bindings = self.root_bindings_at(key);
+            // [union-wire] What the call decodes admits beyond its type's codec.
+            if let Some(allow) = self.ctx.checked.decode_allows.get(&key) {
+                let file = self.ctx.program.files[self.file_idx].name.clone();
+                let at = (file.clone(), span.node, span.expn, span.copy);
+                let mut seen = self.ctx.wire_decode_seen.borrow_mut();
+                seen.0.insert(key);
+                let mut table = self.ctx.wire_decodes.borrow_mut();
+                if table.get(&at).is_some_and(|have| have != allow) {
+                    seen.1.push(format!("{file}: two `decode` calls at {} admit different subsets", span.start));
+                }
+                table.insert(at, allow.clone());
+            }
             let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }

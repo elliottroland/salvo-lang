@@ -607,7 +607,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [union-wire] A boolean expression: whether the value `v` (a reference) is what `a` admits.
-    fn rs_allow_check(&mut self, a: &salvo_core::abi::Allow, v: &str, d: usize) -> String {
+    pub(super) fn rs_allow_check(&mut self, a: &salvo_core::abi::Allow, v: &str, d: usize) -> String {
         use salvo_core::abi::Allow as A;
         match a {
             A::Names(names) => {
@@ -631,6 +631,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let parts: Vec<String> = items.iter().map(|(i, inner)| self.rs_allow_check(inner, &format!("(&({v}).{i})"), d + 1)).collect();
                 format!("({})", parts.join(" && "))
             }
+            A::Struct { fields, .. } => {
+                let parts: Vec<String> = fields.iter().map(|(f, inner)| self.rs_allow_check(inner, &format!("(&({v}).{})", rs_ident(f)), d + 1)).collect();
+                if parts.is_empty() { "true".to_string() } else { format!("({})", parts.join(" && ")) }
+            }
+            A::Refuse => "false".to_string(),
         }
     }
 
@@ -2449,6 +2454,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push_str(&format!("{pad}if let crate::unions::Union{arity}::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
                 }
                 out
+            }
+            C::Wire { allow, .. } => {
+                let check = self.rs_allow_check(allow, v, d);
+                format!("{pad}if !({check}) {{\n{pad}    panic!(\"salvo: {what_fmt} was outside its subset [platform-check]\");\n{pad}}}\n")
             }
             C::Struct { fields, .. } => {
                 let mut out = String::new();

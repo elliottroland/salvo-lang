@@ -1436,10 +1436,26 @@ Conventions:
   its literals (a closed one, whole or a subset); an open one (`| Other Str`) admits any string. An arm
   outside the set fails the decode as any malformed input does. Rust renders the check after the decode
   (`__arm_()` names the arm a value holds); Kotlin passes the allowed names to the union's codec
-  (`allow = setOf(..)`) and wraps literals in `OneOfCodec`. A position nothing checks is refused,
-  `union-wire:subset-not-yet`: a `Reply` payload, a platform fn or effect result, a subset as the type
-  argument of a struct or a union or as an array element or inside an arm's payload, and `decode<T>`
-  of a subset itself. Tests: `named_unions/wire_subset.sv` (check and run data), `wire_tests.rs`.
+  (`allow = setOf(..)`) and wraps literals in `OneOfCodec`. A subset that is the type argument of a
+  struct (`Box<Number.(Int | Long)>`), alone or at any depth, or an array element, is checked too: the
+  allowance follows the struct's instance (Rust checks the decoded fields by name, Kotlin hands each
+  argument's allowance to the codec of that argument), and `decode<T>` of a subset is checked where it
+  is called (the checker records the allowance at the call, `Checked::decode_allows`, and the IR carries
+  it as `Program::wire_decodes`). **What the host hands back is checked the same way**
+  (`BoundaryCheck::Wire`): a platform fn's or an effect member's result, and the answer a host sends on a
+  `Reply`, whose type is a proper subset of a named union (or holds one in a list, optional, tuple or
+  struct field), must be one of the subset's arms by name; a value outside it fails where it crosses, as
+  any host check does (Rust panics, Kotlin throws). A proper subset has no host factories: the host
+  builds the ceiling's arm, which the boundary checks. A position still nothing checks is refused,
+  `union-wire:subset-not-yet`: a `Reply` payload of a message, a subset as the type argument of a named
+  union or inside an arm's payload (a payload is read by arm, not by name), a struct type that is
+  recursive through the argument, a subset inside a payload at the host boundary, and a subset whose
+  union has no wire form at the host boundary. A struct's codec whose field holds a subset no decoder
+  could place (the checker refused every position that reaches it) **fails closed**: the field's decoder
+  never admits a value (`Allow::Refuse`, Rust `false`, Kotlin `RefusedCodec`), so no gap in the checker
+  decodes a value outside a subset. Tests: `named_unions/wire_subset.sv` and `wire_subset_host.sv`
+  (check data), `named_unions/wire_subset.sv` and `host_subset.sv` (run data), `wire_tests.rs`, the
+  emit cases `a_subset_no_decoder_can_check_fails_closed`.
 * [union-variance] **A subset of a union is covariant where a type only reads it and
   invariant wherever it may be written** (the plan's N6a2; NAMED_UNIONS.md 4.4, Q6).
   A written name's variance is read from its declaration through the name table, so a program's own

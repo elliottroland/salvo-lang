@@ -80,6 +80,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 out.push_str(&format!("{pad}    else -> {{}}\n{pad}}}\n"));
                 out
             }
+            C::Wire { allow, ty } => {
+                // The value is written with its type's codec and read back with the codec that admits
+                // only the subset: what the wire would do to it, so the two backends agree.
+                let plain = self.codec(ty);
+                let allowed = self.codec_allowed(ty, Some(allow));
+                let kt = self.ty(ty);
+                let msg = fail("was outside its subset".to_string());
+                format!(
+                    "{pad}run {{\n{pad}    @Suppress(\"UNCHECKED_CAST\") val __w{d}_ = salvo.salvoEncode<{kt}>({v}, {plain} as salvo.WireCodec<{kt}>)\n{pad}    @Suppress(\"UNCHECKED_CAST\") if (!salvo.salvoDecodeChecked(__w{d}_, {allowed} as salvo.WireCodec<{kt}>).first) {msg}\n{pad}}}\n"
+                )
+            }
             C::Struct { fields, .. } => {
                 let mut out = String::new();
                 for (field, inner) in fields {

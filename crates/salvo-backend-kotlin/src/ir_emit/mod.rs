@@ -149,6 +149,10 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
                 f.or(salvo_core::features::module_features(&symbols, &checked, file_idx, unit.ast, keep.is_some(), |i| salvo_backend::emit_util::abi_emits(&symbols, i, keep)));
             }
         }
+        // [union-wire] A subset checked at the host boundary is checked by arm name, which the wire's codecs know.
+        if checked.boundaries.values().any(|b| b.check.as_ref().is_some_and(|c| c.has_wire())) {
+            f.wire = true;
+        }
         f
     };
     for &n in &shared.union_sizes {
@@ -2726,7 +2730,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 type_args.first().cloned().unwrap_or_else(|| e.ty.strip_quals().without_none())
             };
-            let codec = self.codec(&target);
+            // [union-wire] A decoded subset is checked by its codec.
+            let allow = if name == "decode" { self.s.ir.decode_allow(&self.module.file_name, e).cloned() } else { None };
+            let codec = self.codec_allowed(&target, allow.as_ref());
             let v = self.expr(&args[0], indent);
             return if name == "encode" { format!("salvo.salvoEncode({v}, {codec})") } else { format!("salvo.salvoDecode({v}, {codec})") };
         }

@@ -46,6 +46,15 @@ pub struct Program {
     pub decision: Decision,
     /// [ir-union-tables] The named-union instances and free-union member sets the program's types name.
     pub unions: super::unions::UnionTables,
+    /// [union-wire] What each `decode<T>` call admits beyond `T`'s codec, by the call's file and node.
+    pub wire_decodes: std::collections::HashMap<(String, u32, u32, u32), crate::abi::Allow>,
+}
+
+impl Program {
+    /// [union-wire] What the `decode<T>` call `e`, written in the file `file`, admits.
+    pub fn decode_allow(&self, file: &str, e: &Expr) -> Option<&crate::abi::Allow> {
+        self.wire_decodes.get(&(file.to_string(), e.span.node, e.span.expn, e.span.copy))
+    }
 }
 
 pub struct Module {

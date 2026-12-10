@@ -599,18 +599,23 @@ All are loud (a refusal or a toolchain error) unless marked; none is silently wr
 
 ### 0dp — Left by N15a, subsets at the wire positions nothing checks (2026-12-31)
 
-All are loud (`union-wire:subset-not-yet`, `kt-wire:generic-member-name`), none silently wrong.
+All are loud (`union-wire:subset-not-yet`, `kt-wire:generic-member-name`) or fail closed, none silently wrong. A host result, a hosted `Reply`,
+`decode<T>` and a struct's or array's subset arguments are built (COMPLETED, N15a part 2).
 
-- **A platform fn's or effect's result, and a `Reply<T>` payload, that is a subset** are refused, not checked. The host-result check is
-  `abi::BoundaryCheck` (rendered by `boundary_check` in both backends, panicking on a violation); it would take an `Arms(names)` variant
-  rendered by tag name, and today's `Union` variant is positional (`UnionN::U{k}`), which a named union is not.
-- **`decode<T>` of a subset** has no site to carry the allowed names to (the call's type argument is erased); a subset as the type argument
-  of a struct or a named union (`Boxed<Ping | Pong>`) or an array element would need the generic codec to carry them.
-- **A union nested in a free-union member names itself differently on the two backends** (Rust: `UnionN` as `(a|b)`; Kotlin: the union's key), so such a
-  member round-trips on one backend and fails the decode between them. A member that mentions a type variable is refused on Kotlin
-  (`kt-wire:generic-member-name`); Rust names it at the instantiation.
-- **The IR builder drops a `wire_allow` `Err` (`Field.allow`, `Member.wire_allows`)**: the checker refuses every message parameter and `decode<T>` that reaches one, but a struct that is never sent holds it silently, so a future gap in the checker would decode unchecked without a backend diagnostic. A one-arm subset of a transparent arm (`Number.Int`) is held as its payload and not tested on the wire.
+- **A `Reply<Subset>` parameter of a message** is refused: the answer is decoded where the reply is awaited (`waitfor`, a task, a parked
+  continuation), whose decoder is built from the erased payload type. It would take the allowance on those three nodes.
+- **A subset as the argument of a named union (`Result<Ping | Pong, Str>`) or inside an arm's payload** is refused: a payload is read per arm
+  (`Name::Arm(p)` on Rust, the arm's class on Kotlin), which an `Allow` over names does not describe. An `Allow::Arms(tag, payload allowance)` with the union's key would.
+  A recursive struct through the argument is refused at the eight-deep limit.
+- **At the host boundary, a subset inside a union's payload, and a subset of a union with no wire form,** are refused (the check reads arms by name through the wire's codecs).
+- **A member that mentions a type variable is refused on Kotlin** (`kt-wire:generic-member-name`); Rust names it at the instantiation. (The nested-union naming divergence this item used to list did not reproduce.)
+- **A one-arm subset of a transparent arm (`Number.Int`) is held as its payload and not tested on the wire.**
 - **The decoder compares each arm's `__name_()` in turn** (a `String` per arm); a static name per arm would avoid the allocation.
+- **Open defect (found by N15a part 2, present before it): `decode` passed to a generic fn ahead of the argument that binds `T` is typed `?` with no
+  diagnostic.** `fn apply2<T>(f: (b: Bytes) -> T?, w: T, b: Bytes) -> T? => b, !w { return f(b) }`, `let w: Event = Ping { n: 1 }`,
+  `let t = apply2(decode, w, encode(e))`: the IR has `call apply2@main<?>`; Rust stops ("a value of type `?` reached rust code generation"),
+  Kotlin compiles it and decodes nothing (a valid `Event` comes back `None`), which is silently wrong. Binding `T` first (`apply(w, decode, b)`) or writing
+  `apply2<Event>(..)` works, and a subset there is refused.
 
 ### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 

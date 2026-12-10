@@ -54,3 +54,27 @@ actor effect Ledger {
 }
 
 type CircleOrSquare = Circle | Square
+
+//--- a_subset_no_decoder_can_check_fails_closed
+// [union-wire] A struct that holds a subset the checker did not place a check on still gets a
+// codec, and that codec never admits a value for the field.
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+//~ emits: salvo.RefusedCodec(
+struct Holder { r: Result<Ping | Pong, Str> }
+
+fn pack(h: Holder) -> Bytes => !h {
+    return encode(h)
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("never decoded")
+}
+//= stdout
+//= never decoded

@@ -129,6 +129,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let values: Vec<String> = lits.iter().map(crate::emit::kt_literal).collect();
                 format!("salvo.OneOfCodec({inner}, setOf<kotlin.Any?>({}))", values.join(", "))
             }
+            A::Refuse => {
+                let c = self.codec(ty);
+                format!("salvo.RefusedCodec({c})")
+            }
+            A::Struct { args: allows, .. } => match &base {
+                Ty::Named { name, args, .. } if self.s.symbols.structs.contains_key(name.as_str()) && !args.is_empty() && !self.s.erased.is_erased(salvo_core::typekey::plain(name)) => {
+                    let codec = self.struct_codec_name(name);
+                    let cs: Vec<String> = args.iter().enumerate().map(|(i, a)| self.codec_allowed(a, allows.get(i).and_then(Option::as_ref))).collect();
+                    format!("{codec}({})", cs.join(", "))
+                }
+                _ => {
+                    self.error(messages::kt_wire_no_codec(&base));
+                    "salvo.UnitCodec".to_string()
+                }
+            },
+            A::List(inner) if matches!(&base, Ty::Array(_)) => {
+                let Ty::Array(elem) = &base else { unreachable!() };
+                let e = self.codec_allowed(elem, Some(inner));
+                format!("salvo.MutListCodec({e})")
+            }
             A::List(inner) => match &base {
                 Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => {
                     let e = self.codec_allowed(&args[0], Some(inner));

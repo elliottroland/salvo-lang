@@ -165,7 +165,7 @@ actor effect Source {
     send fn next(out: Reply<Ping | Pong>) => !out
 }
 
-//--- a_subset_as_a_struct_argument_in_a_message_is_refused
+//--- a_subset_as_a_struct_argument_in_a_message_is_placed
 import std.codec
 
 struct Ping {
@@ -188,11 +188,10 @@ struct Boxed<T> {
 }
 
 actor effect Sink {
-    //~ error[union-wire:subset-not-yet]
     send fn put(e: Boxed<Ping | Pong>) => !e
 }
 
-//--- decode_of_a_subset_is_refused
+//--- decode_of_a_subset_is_placed
 import std.codec
 
 struct Ping {
@@ -215,11 +214,10 @@ struct Boxed<T> {
 }
 
 fn read(b: Bytes) -> None {
-    //~ error[union-wire:subset-not-yet]
     let _e = decode<Ping | Pong>(b)
 }
 
-//--- a_struct_a_message_carries_with_an_unplaced_subset_is_refused
+//--- a_struct_a_message_carries_with_a_subset_argument_is_placed
 import std.codec
 
 struct Ping {
@@ -245,7 +243,6 @@ struct HoldsBoxed {
     b: Boxed<Ping | Pong>
 }
 actor effect Sink {
-    //~ error[union-wire:subset-not-yet]
     send fn put(e: HoldsBoxed) => !e
 }
 
@@ -279,7 +276,7 @@ actor effect Sink {
     send fn put(e: HoldsResult) => !e
 }
 
-//--- a_struct_with_an_unplaced_subset_is_refused_at_decode
+//--- a_struct_with_a_subset_argument_is_placed_at_decode
 import std.codec
 
 struct Ping {
@@ -305,7 +302,6 @@ struct HoldsBoxed {
     b: Boxed<Ping | Pong>
 }
 fn read(b: Bytes) -> None {
-    //~ error[union-wire:subset-not-yet]
     let _e = decode<HoldsBoxed>(b)
 }
 
@@ -335,4 +331,28 @@ type Mixed = "a" | Int
 actor effect Sink {
     //~ error[union-wire:subset-not-yet]
     send fn put(m: Mixed) => !m
+}
+
+//--- a_subset_as_the_argument_of_a_named_union_is_refused
+import std.codec
+
+struct Ping {
+    n: Int
+}
+struct Pong {
+    n: Int
+}
+struct Done {
+    n: Int
+}
+type Event = Ping | Pong | Done
+
+actor effect Sink {
+    //~ error[union-wire:subset-not-yet]
+    send fn put(r: Result<Ping | Pong, Str>) => !r
+}
+
+fn read(b: Bytes) -> None {
+    //~ error[union-wire:subset-not-yet]
+    let _e = decode<Result<Ping | Pong, Str>>(b)
 }

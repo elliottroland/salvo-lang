@@ -2103,6 +2103,12 @@ class SomeCodec<T>(private val inner: WireCodec<T>) : WireCodec<Any?> {
     }
 }
 
+/** [union-wire] A position holding a subset no decoder can check: it encodes, and never decodes. */
+class RefusedCodec<T>(private val inner: WireCodec<T>) : WireCodec<T> {
+    override fun enc(v: T, out: WireOut) = inner.enc(v, out)
+    override fun dec(inp: WireIn): T = throw WireError()
+}
+
 /** [union-wire] A value of a union of literals: the base value must be one of them. */
 class OneOfCodec<T>(private val inner: WireCodec<T>, private val ok: Set<Any?>) : WireCodec<T> {
     override fun enc(v: T, out: WireOut) = inner.enc(v, out)

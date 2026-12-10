@@ -612,7 +612,11 @@ Conventions:
     `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type
     that may be null. A throw row that grows stays refused, `union-row:grow-not-yet`.
   * **Wire** [kt-wire]: every union codec takes `allow: Set<String>? = null`, the arm names a subset admits, and an
-    arm outside it throws `WireError`; `salvo.OneOfCodec` checks a union of literals [union-wire].
+    arm outside it throws `WireError`; `salvo.OneOfCodec` checks a union of literals; `salvo.RefusedCodec` encodes and never
+    decodes (a subset no decoder can place a check on). A struct's codec over arguments takes each argument's allowance
+    (`__Codec_Box_(salvo.unions.salvo_main_EventCodec(allow = setOf(..)))`), and `decode<T>` of a subset passes the allowance
+    to the codec it builds. A host result or `Reply` answer of a subset type is checked at the boundary by writing the value with
+    the type's codec and reading it back with the allowing one (`BoundaryCheck::Wire`), so the check is the wire's [union-wire].
   * **Wire** [kt-wire]: a member that mentions a type variable has no static wire name here and is refused,
     `kt-wire:generic-member-name` (Rust names it at the instantiation).
   * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's

@@ -516,8 +516,12 @@ their claims are about (`Idx(a) Int | Idx(b) Int`, `union-set:dependent-claims`)
 union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms are the declared arms, claims included
 (see [Claims on a union and on its arms](#claims-on-a-union-and-on-its-arms)).
 
-A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
-`Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a set removes the arms
+A subset is checked where a value crosses a wire or the host boundary: a decoded message parameter, struct field or
+`decode<T>`, and what a host hands back (a platform function's or effect member's result, the answer it sends on a
+`Reply`), must be one of the subset's arms, by name, or the decode fails (the host check traps). Where nothing can check
+it, the subset is refused and the whole union is written instead (`union-wire:subset-not-yet`): a `Reply` parameter of
+a message, a subset as an argument of another union (`Result<Ping | Pong, Str>`), and `decode` passed as a function
+value. A `?:`, `?.` or `?>` over a set removes the arms
 its union marks `?` (see [The `?` arms](#the--arms)); a set of a union that marks none has no pick (`arm-marked:none`).
 
 ### Writing a subset

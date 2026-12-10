@@ -4072,7 +4072,7 @@ effects" keeps the history).
   Option<Self>`) with impls for the scalars, `String`, `()`, `Vec<T>`
   (`List` **and** `Bytes` — one impl, since `u8` is one byte), an array
   (`SalvoArray<T>`, coded as its `Vec`, [rs-array]),
-  `Option<T>`, and tuples to arity 8, each with `__name_()`, the name the type has as a member of a free union, and a union's `__arm_()`, the name of the arm a value holds, which the check of a subset reads [union-wire]; `salvo_encode`/`salvo_decode` (the
+  `Option<T>`, and tuples to arity 8, each with `__name_()`, the name the type has as a member of a free union, and a union's `__arm_()`, the name of the arm a value holds, which the check of a subset reads [union-wire] (after a decode, a message parameter, a field, a `decode<T>` call (`.filter(..)`) and a host result (`BoundaryCheck::Wire`, panicking on a violation) all test the value with the same expression; a struct instance is walked by field name, `Allow::Struct`); `salvo_encode`/`salvo_decode` (the
   latter refusing trailing bytes). Unions get `impl<T1: __Wire, …> __Wire for
   UnionN` in the unions file when the wire is mounted. Every struct with a
   wire form gets `impl __Wire_ for S` beside it (generic ones conditional on

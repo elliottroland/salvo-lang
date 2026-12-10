@@ -212,15 +212,65 @@ pub enum BoundaryCheck {
     Struct { name: String, fields: Vec<(String, BoundaryCheck)> },
     /// A tuple's elements that need checking, by position.
     Tuple { arity: usize, elems: Vec<(usize, BoundaryCheck)> },
+    /// [union-wire] A value of a subset of a named union, or of a type that holds one: it must be
+    /// what `allow` admits (arms by name, as the wire names them). `ty` is the value's type, for a
+    /// backend that checks by its codec.
+    Wire { allow: Allow, ty: crate::types::Ty },
+}
+
+impl Allow {
+    /// Whether the check walks a collection.
+    pub fn walks(&self) -> bool {
+        match self {
+            Allow::List(_) => true,
+            Allow::Opt(a) => a.walks(),
+            Allow::Tuple(items) => items.iter().any(|(_, a)| a.walks()),
+            Allow::Struct { fields, .. } => fields.iter().any(|(_, a)| a.walks()),
+            Allow::Names(_) | Allow::Lits(_) | Allow::Refuse => false,
+        }
+    }
 }
 
 impl BoundaryCheck {
+    /// The check with the type of every [`BoundaryCheck::Wire`] in it mapped (the IR carries its
+    /// own, erased, types).
+    pub fn map_wire_ty(self, f: &dyn Fn(&crate::types::Ty) -> crate::types::Ty) -> BoundaryCheck {
+        use BoundaryCheck as C;
+        match self {
+            C::Wire { allow, ty } => C::Wire { allow, ty: f(&ty) },
+            C::Qualifies { quals, ty, inner } => C::Qualifies { quals, ty, inner: inner.map(|c| Box::new(c.map_wire_ty(f))) },
+            C::Elems(c) => C::Elems(Box::new(c.map_wire_ty(f))),
+            C::Entries(k, v) => C::Entries(k.map(|c| Box::new(c.map_wire_ty(f))), v.map(|c| Box::new(c.map_wire_ty(f)))),
+            C::Nullable(c) => C::Nullable(Box::new(c.map_wire_ty(f))),
+            C::Union { arity, arms } => C::Union { arity, arms: arms.into_iter().map(|(i, t, c)| (i, t, c.map_wire_ty(f))).collect() },
+            C::Struct { name, fields } => C::Struct { name, fields: fields.into_iter().map(|(n, c)| (n, c.map_wire_ty(f))).collect() },
+            C::Tuple { arity, elems } => C::Tuple { arity, elems: elems.into_iter().map(|(i, c)| (i, c.map_wire_ty(f))).collect() },
+            other => other,
+        }
+    }
+
+    /// Whether a [`BoundaryCheck::Wire`] is in the check.
+    pub fn has_wire(&self) -> bool {
+        use BoundaryCheck as C;
+        match self {
+            C::Wire { .. } => true,
+            C::OneOf(_) => false,
+            C::Qualifies { inner, .. } => inner.as_ref().is_some_and(|c| c.has_wire()),
+            C::Elems(c) | C::Nullable(c) => c.has_wire(),
+            C::Entries(k, v) => k.as_ref().is_some_and(|c| c.has_wire()) || v.as_ref().is_some_and(|c| c.has_wire()),
+            C::Union { arms, .. } => arms.iter().any(|(_, _, c)| c.has_wire()),
+            C::Struct { fields, .. } => fields.iter().any(|(_, c)| c.has_wire()),
+            C::Tuple { elems, .. } => elems.iter().any(|(_, c)| c.has_wire()),
+        }
+    }
+
     /// Whether the check walks a collection, whose cost grows with what the
     /// host returned — what the declaration's warning names (D10 C3).
     pub fn walks(&self) -> bool {
         match self {
             BoundaryCheck::Elems(_) | BoundaryCheck::Entries(..) => true,
             BoundaryCheck::OneOf(_) => false,
+            BoundaryCheck::Wire { allow, .. } => allow.walks(),
             BoundaryCheck::Qualifies { inner, .. } => inner.as_ref().is_some_and(|c| c.walks()),
             BoundaryCheck::Nullable(c) => c.walks(),
             BoundaryCheck::Union { arms, .. } => arms.iter().any(|(_, _, c)| c.walks()),
@@ -247,14 +297,26 @@ pub enum Allow {
     Opt(Box<Allow>),
     /// A tuple's elements that are restricted, by position.
     Tuple(Vec<(usize, Allow)>),
+    /// An instance of a generic struct whose type arguments hold a restriction: what each
+    /// argument admits (a codec built over its arguments takes these) and, at the instance's own
+    /// types, what each restricted field admits (a check of the decoded value walks these).
+    Struct { args: Vec<Option<Allow>>, fields: Vec<(String, Allow)> },
+    /// A subset no decoder can place a check on (`wire_allow` said `Err`): the decode fails, so a
+    /// position the checker did not refuse still never admits a value outside its subset.
+    Refuse,
 }
+
+/// The fields of the struct `name` at `args`, with their types at those arguments (what
+/// `wire_allow` walks through a generic struct); `None` when the struct is not one a decoder
+/// can look into.
+pub type StructFields<'a> = &'a mut dyn FnMut(&str, &[crate::types::Ty]) -> Option<Vec<(String, crate::types::Ty)>>;
 
 /// [union-wire] The restriction a decoder places on a value of `ty`, `None` when its codec
 /// already says everything. `Err` names a subset the decoder cannot place a check on (as
 /// a type argument of a struct or a union, an array element, or inside an arm's payload),
 /// which is refused rather than decoded unchecked [backend-never-wrong].
-pub fn wire_allow(ty: &crate::types::Ty) -> Result<Option<Allow>, crate::types::Ty> {
-    wire_allow_in(ty, 0)
+pub fn wire_allow(ty: &crate::types::Ty, fields: StructFields<'_>) -> Result<Option<Allow>, crate::types::Ty> {
+    wire_allow_in(ty, 0, fields)
 }
 
 fn holds_subset(ty: &crate::types::Ty, depth: usize) -> Option<crate::types::Ty> {
@@ -291,7 +353,7 @@ fn mixes_literals(arms: &[&crate::types::Ty]) -> bool {
     lits > 0 && lits < arms.len() && !arms.iter().any(|a| crate::literal::open_payload(a).is_some())
 }
 
-fn wire_allow_in(ty: &crate::types::Ty, depth: usize) -> Result<Option<Allow>, crate::types::Ty> {
+fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) -> Result<Option<Allow>, crate::types::Ty> {
     use crate::types::Ty;
     if depth > 8 {
         return Err(ty.clone());
@@ -300,7 +362,7 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize) -> Result<Option<Allow>, c
     if let Ty::Subset { ceiling, arms, .. } = base {
         // [option] An optional restricts what it holds.
         if let Some(payload) = base.option_payload() {
-            return Ok(wire_allow_in(payload, depth + 1)?.map(|a| Allow::Opt(Box::new(a))));
+            return Ok(wire_allow_in(payload, depth + 1, fields)?.map(|a| Allow::Opt(Box::new(a))));
         }
         let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
         // [type-literal] A union of literals: the value is one of them.
@@ -356,7 +418,7 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize) -> Result<Option<Allow>, c
             }
             // A structural optional of one restricted value arm.
             if values.len() == 1 && values.len() < xs.len() {
-                return Ok(wire_allow_in(values[0], depth + 1)?.map(|a| Allow::Opt(Box::new(a))));
+                return Ok(wire_allow_in(values[0], depth + 1, fields)?.map(|a| Allow::Opt(Box::new(a))));
             }
             match xs.iter().find_map(|x| holds_subset(x, depth + 1)) {
                 Some(found) => Err(found),
@@ -366,23 +428,32 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize) -> Result<Option<Allow>, c
         Ty::Tuple(xs) => {
             let mut out = Vec::new();
             for (i, x) in xs.iter().enumerate() {
-                if let Some(a) = wire_allow_in(x, depth + 1)? {
+                if let Some(a) = wire_allow_in(x, depth + 1, fields)? {
                     out.push((i, a));
                 }
             }
             Ok(if out.is_empty() { None } else { Some(Allow::Tuple(out)) })
         }
-        Ty::Tagged { payload, .. } => wire_allow_in(payload, depth + 1),
+        Ty::Tagged { payload, .. } => wire_allow_in(payload, depth + 1, fields),
         Ty::Lit(l) => Ok(Some(Allow::Lits(vec![l.clone()]))),
-        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1)?.map(|a| Allow::List(Box::new(a)))),
-        Ty::Array(x) => match holds_subset(x, depth + 1) {
-            Some(found) => Err(found),
-            None => Ok(None),
-        },
-        Ty::Named { args, .. } => match args.iter().find_map(|a| holds_subset(a, depth + 1)) {
-            Some(found) => Err(found),
-            None => Ok(None),
-        },
+        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        Ty::Array(x) => Ok(wire_allow_in(x, depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        Ty::Named { name, args, .. } => {
+            let Some(found) = args.iter().find_map(|a| holds_subset(a, depth + 1)) else { return Ok(None) };
+            // A struct is looked into at its arguments; anything else holding a subset is not placed.
+            let Some(own) = fields(name, args) else { return Err(found) };
+            let mut arg_allows = Vec::new();
+            for a in args {
+                arg_allows.push(wire_allow_in(a, depth + 1, fields)?);
+            }
+            let mut field_allows = Vec::new();
+            for (field, fty) in &own {
+                if let Some(a) = wire_allow_in(fty, depth + 1, fields)? {
+                    field_allows.push((field.clone(), a));
+                }
+            }
+            Ok(if arg_allows.iter().all(Option::is_none) && field_allows.is_empty() { None } else { Some(Allow::Struct { args: arg_allows, fields: field_allows }) })
+        }
         _ => Ok(None),
     }
 }

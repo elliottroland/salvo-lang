@@ -86,3 +86,28 @@ fn main() [use] {
     use StdConsole()
     println(decode<Envelope>(encode(Envelope { body: Ping { n: 1 }, mode: "fast" })) is None)
 }
+
+//--- a_subset_no_decoder_can_check_fails_closed
+// [union-wire] A struct that holds a subset the checker did not place a check on (a subset as an
+// argument of a union) still gets a codec, and that codec never admits a value for the field: the
+// decode fails instead of reading the ceiling unchecked.
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+struct Holder { r: Result<Ping | Pong, Str> }
+
+//~ emits(main.rs): if !(false) { return None; }
+fn pack(h: Holder) -> Bytes => !h {
+    return encode(h)
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("never decoded")
+}
+//= stdout
+//= never decoded
