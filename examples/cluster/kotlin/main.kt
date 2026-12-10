@@ -1157,11 +1157,11 @@ sealed class __Msg_Sequencer_ {
 object __Codec___Msg_Sequencer__ : salvo.WireCodec<__Msg_Sequencer_> {
     override fun enc(v: __Msg_Sequencer_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Sequencer_.Next -> { out.u8(0); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Sequencer_.Next -> { salvo.StrCodec.enc("next", out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Sequencer_ = when (inp.u8()) {
-            0 -> __Msg_Sequencer_.Next(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Sequencer_ = when (salvo.StrCodec.dec(inp)) {
+            "next" -> __Msg_Sequencer_.Next(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1176,11 +1176,11 @@ sealed class __Msg_Inventory_ {
 object __Codec___Msg_Inventory__ : salvo.WireCodec<__Msg_Inventory_> {
     override fun enc(v: __Msg_Inventory_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Inventory_.Reserve -> { out.u8(0); salvo.StrCodec.enc(v.sku, out); salvo.IntCodec.enc(v.qty, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Inventory_.Reserve -> { salvo.StrCodec.enc("reserve", out); salvo.StrCodec.enc(v.sku, out); salvo.IntCodec.enc(v.qty, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Inventory_ = when (inp.u8()) {
-            0 -> __Msg_Inventory_.Reserve(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Inventory_ = when (salvo.StrCodec.dec(inp)) {
+            "reserve" -> __Msg_Inventory_.Reserve(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1195,11 +1195,11 @@ sealed class __Msg_Search_ {
 object __Codec___Msg_Search__ : salvo.WireCodec<__Msg_Search_> {
     override fun enc(v: __Msg_Search_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Search_.Query -> { out.u8(0); salvo.StrCodec.enc(v.word, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Search_.Query -> { salvo.StrCodec.enc("query", out); salvo.StrCodec.enc(v.word, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Search_ = when (inp.u8()) {
-            0 -> __Msg_Search_.Query(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Search_ = when (salvo.StrCodec.dec(inp)) {
+            "query" -> __Msg_Search_.Query(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1214,11 +1214,11 @@ sealed class __Msg_Lookup_ {
 object __Codec___Msg_Lookup__ : salvo.WireCodec<__Msg_Lookup_> {
     override fun enc(v: __Msg_Lookup_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Lookup_.Lookup -> { out.u8(0); salvo.StrCodec.enc(v.key, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Lookup_.Lookup -> { salvo.StrCodec.enc("lookup", out); salvo.StrCodec.enc(v.key, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Lookup_ = when (inp.u8()) {
-            0 -> __Msg_Lookup_.Lookup(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Lookup_ = when (salvo.StrCodec.dec(inp)) {
+            "lookup" -> __Msg_Lookup_.Lookup(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1233,11 +1233,11 @@ sealed class __Msg_Gather_ {
 object __Codec___Msg_Gather__ : salvo.WireCodec<__Msg_Gather_> {
     override fun enc(v: __Msg_Gather_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Gather_.Scatter -> { out.u8(0); salvo.StrCodec.enc(v.word, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Gather_.Scatter -> { salvo.StrCodec.enc("scatter", out); salvo.StrCodec.enc(v.word, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Gather_ = when (inp.u8()) {
-            0 -> __Msg_Gather_.Scatter(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Gather_ = when (salvo.StrCodec.dec(inp)) {
+            "scatter" -> __Msg_Gather_.Scatter(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1252,11 +1252,11 @@ sealed class __Msg_Race_ {
 object __Codec___Msg_Race__ : salvo.WireCodec<__Msg_Race_> {
     override fun enc(v: __Msg_Race_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Race_.Race -> { out.u8(0); salvo.StrCodec.enc(v.key, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Race_.Race -> { salvo.StrCodec.enc("race", out); salvo.StrCodec.enc(v.key, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Race_ = when (inp.u8()) {
-            0 -> __Msg_Race_.Race(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Race_ = when (salvo.StrCodec.dec(inp)) {
+            "race" -> __Msg_Race_.Race(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1272,13 +1272,13 @@ sealed class __Msg_Boot_ {
 object __Codec___Msg_Boot__ : salvo.WireCodec<__Msg_Boot_> {
     override fun enc(v: __Msg_Boot_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Boot_.Boot -> { out.u8(0); salvo.ReplyCodec.enc(v.done, out) }
-            is __Msg_Boot_.Stop -> { out.u8(1); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Boot_.Boot -> { salvo.StrCodec.enc("boot", out); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Boot_.Stop -> { salvo.StrCodec.enc("stop", out); salvo.ReplyCodec.enc(v.done, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Boot_ = when (inp.u8()) {
-            0 -> __Msg_Boot_.Boot(salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Boot_.Stop(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Boot_ = when (salvo.StrCodec.dec(inp)) {
+            "boot" -> __Msg_Boot_.Boot(salvo.ReplyCodec.dec(inp))
+            "stop" -> __Msg_Boot_.Stop(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }

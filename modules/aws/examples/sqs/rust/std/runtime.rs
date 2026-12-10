@@ -324,6 +324,9 @@ pub struct Reported {
 crate::lent::lent_by_clone!([] Reported);
 
 impl crate::wire::__Wire_ for Reported {
+    fn __name_() -> String {
+        "Reported".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.reason, out);
     }
@@ -539,6 +542,9 @@ pub struct ToActor {
 crate::lent::lent_by_clone!([] ToActor);
 
 impl crate::wire::__Wire_ for ToActor {
+    fn __name_() -> String {
+        "ToActor".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.addr, out);
     }
@@ -556,6 +562,9 @@ pub struct ToWaiter {
 crate::lent::lent_by_clone!([] ToWaiter);
 
 impl crate::wire::__Wire_ for ToWaiter {
+    fn __name_() -> String {
+        "ToWaiter".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.wid, out);
     }
@@ -690,6 +699,9 @@ pub struct Retire {
 crate::lent::lent_by_clone!([] Retire);
 
 impl crate::wire::__Wire_ for Retire {
+    fn __name_() -> String {
+        "Retire".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -725,6 +737,9 @@ pub struct Sent {
 crate::lent::lent_by_clone!([] Sent);
 
 impl crate::wire::__Wire_ for Sent {
+    fn __name_() -> String {
+        "Sent".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -739,6 +754,9 @@ pub struct Dead {
 crate::lent::lent_by_clone!([] Dead);
 
 impl crate::wire::__Wire_ for Dead {
+    fn __name_() -> String {
+        "Dead".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -826,6 +844,9 @@ pub struct Sleep {
 crate::lent::lent_by_clone!([] Sleep);
 
 impl crate::wire::__Wire_ for Sleep {
+    fn __name_() -> String {
+        "Sleep".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -840,6 +861,9 @@ pub struct Again {
 crate::lent::lent_by_clone!([] Again);
 
 impl crate::wire::__Wire_ for Again {
+    fn __name_() -> String {
+        "Again".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -855,6 +879,9 @@ pub struct Stuck {
 crate::lent::lent_by_clone!([] Stuck);
 
 impl crate::wire::__Wire_ for Stuck {
+    fn __name_() -> String {
+        "Stuck".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.report, out);
     }

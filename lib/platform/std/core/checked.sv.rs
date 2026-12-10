@@ -10,6 +10,9 @@ pub struct Checked<T> {
 crate::lent::lent_by_ref!([T] Checked<T>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked<T> {
+    fn __name_() -> String {
+        format!("Checked<{}>", [<T as crate::wire::__Wire_>::__name_()].join(","))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }

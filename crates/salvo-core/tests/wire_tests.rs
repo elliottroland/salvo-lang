@@ -70,25 +70,36 @@ fn protocol_hash_follows_shape_not_names() {
     // And the constant is stable across runs and machines: FNV-1a 64 over a
     // fixed canonical string.
     assert_eq!(
-        salvo_core::protocol_hash("record({Str,Long});close();"),
+        salvo_core::protocol_hash("close();record({Str,Long});"),
         base,
-        "the canonical form is `member(types);` with structs expanded"
+        "the canonical form is `member(types);` by member name, with structs expanded"
     );
 }
 
-/// [actor-protocol-hash] Pins of N0a (g), today: a union in an
-/// actor message is part of the protocol by its arms' positions (written
-/// order), and a named union is the written set it stands for, so the named
-/// union and its spelling out are one protocol, as are two unions of the
-/// same arms in the same order under other names. The named-unions build
-/// changes this (by tag name); the package that does rewrites this test.
+/// [actor-protocol-hash] [union-wire] A union in an actor message is part of the
+/// protocol by what the wire names: a tag, or a member's key. The order of the arms
+/// and the name of the union are not on the wire, so they are not in the hash.
 #[test]
-fn a_union_in_a_message_is_hashed_by_arm_position_today() {
+fn a_union_in_a_message_is_hashed_by_arm_name() {
     let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
     let with = |param: &str, decls: &str| ledger(&format!("{decls}actor effect Ledger {{ send fn record(e: {param}) => !e\n send fn close() }}\n"));
-    let named = with("Either", "type Either = Int | Str\n");
-    let flipped = with("Flipped", "type Flipped = Str | Int\n");
-    let renamed = with("Other2", "type Other2 = Int | Str\n");
-    assert_ne!(named, flipped, "the arm order is part of the protocol");
-    assert_eq!(named, renamed, "two names for one set are one protocol");
+    let tagged = with("Either", "type Either = Left Int | Right Str\n");
+    let flipped = with("Flipped", "type Flipped = Right Str | Left Int\n");
+    let renamed = with("Other2", "type Other2 = Left Int | Right Str\n");
+    let retagged = with("Retagged", "type Retagged = First Int | Second Str\n");
+    let repaid = with("Wider", "type Wider = Left Int | Right Long\n");
+    assert_eq!(tagged, flipped, "the arm order is not on the wire");
+    assert_eq!(tagged, renamed, "the union's own name is not on the wire");
+    assert_ne!(tagged, retagged, "a tag is on the wire");
+    assert_ne!(tagged, repaid, "a payload type is on the wire");
+}
+
+/// [actor-protocol-hash] [union-wire] A message is named by its member, so the order the
+/// members are declared in is not part of the protocol.
+#[test]
+fn members_are_named_so_their_order_is_not_the_protocol() {
+    let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
+    let ab = ledger("actor effect Ledger { send fn a(x: Int) => !x\n send fn b(y: Str) => !y }\n");
+    let ba = ledger("actor effect Ledger { send fn b(y: Str) => !y\n send fn a(x: Int) => !x }\n");
+    assert_eq!(ab, ba, "members are named on the wire");
 }

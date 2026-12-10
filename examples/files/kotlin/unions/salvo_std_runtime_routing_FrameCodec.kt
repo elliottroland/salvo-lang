@@ -4,19 +4,19 @@ package salvo.unions
 class salvo_std_runtime_routing_FrameCodec() : salvo.WireCodec<salvo.std.runtime.routing.Frame> {
     override fun enc(v: salvo.std.runtime.routing.Frame, out: salvo.WireOut) {
         when (v) {
-            is salvo.std.runtime.routing.Frame.MsgFrame -> { out.u8(0); salvo.std.runtime.routing.__Codec_MsgFrame_.enc(v.value, out) }
-            is salvo.std.runtime.routing.Frame.AnswerFrame -> { out.u8(1); salvo.std.runtime.routing.__Codec_AnswerFrame_.enc(v.value, out) }
-            is salvo.std.runtime.routing.Frame.GrantFrame -> { out.u8(2); salvo.std.runtime.routing.__Codec_GrantFrame_.enc(v.value, out) }
-            is salvo.std.runtime.routing.Frame.OpenFrame -> { out.u8(3); salvo.std.runtime.routing.__Codec_OpenFrame_.enc(v.value, out) }
-            is salvo.std.runtime.routing.Frame.ControlFrame -> { out.u8(4); salvo.std.runtime.routing.__Codec_ControlFrame_.enc(v.value, out) }
+            is salvo.std.runtime.routing.Frame.MsgFrame -> { salvo.StrCodec.enc("MsgFrame", out); salvo.std.runtime.routing.__Codec_MsgFrame_.enc(v.value, out) }
+            is salvo.std.runtime.routing.Frame.AnswerFrame -> { salvo.StrCodec.enc("AnswerFrame", out); salvo.std.runtime.routing.__Codec_AnswerFrame_.enc(v.value, out) }
+            is salvo.std.runtime.routing.Frame.GrantFrame -> { salvo.StrCodec.enc("GrantFrame", out); salvo.std.runtime.routing.__Codec_GrantFrame_.enc(v.value, out) }
+            is salvo.std.runtime.routing.Frame.OpenFrame -> { salvo.StrCodec.enc("OpenFrame", out); salvo.std.runtime.routing.__Codec_OpenFrame_.enc(v.value, out) }
+            is salvo.std.runtime.routing.Frame.ControlFrame -> { salvo.StrCodec.enc("ControlFrame", out); salvo.std.runtime.routing.__Codec_ControlFrame_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.std.runtime.routing.Frame = when (inp.u8()) {
-            0 -> salvo.std.runtime.routing.Frame.MsgFrame(salvo.std.runtime.routing.__Codec_MsgFrame_.dec(inp))
-            1 -> salvo.std.runtime.routing.Frame.AnswerFrame(salvo.std.runtime.routing.__Codec_AnswerFrame_.dec(inp))
-            2 -> salvo.std.runtime.routing.Frame.GrantFrame(salvo.std.runtime.routing.__Codec_GrantFrame_.dec(inp))
-            3 -> salvo.std.runtime.routing.Frame.OpenFrame(salvo.std.runtime.routing.__Codec_OpenFrame_.dec(inp))
-            4 -> salvo.std.runtime.routing.Frame.ControlFrame(salvo.std.runtime.routing.__Codec_ControlFrame_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.std.runtime.routing.Frame = when (salvo.StrCodec.dec(inp)) {
+            "MsgFrame" -> salvo.std.runtime.routing.Frame.MsgFrame(salvo.std.runtime.routing.__Codec_MsgFrame_.dec(inp))
+            "AnswerFrame" -> salvo.std.runtime.routing.Frame.AnswerFrame(salvo.std.runtime.routing.__Codec_AnswerFrame_.dec(inp))
+            "GrantFrame" -> salvo.std.runtime.routing.Frame.GrantFrame(salvo.std.runtime.routing.__Codec_GrantFrame_.dec(inp))
+            "OpenFrame" -> salvo.std.runtime.routing.Frame.OpenFrame(salvo.std.runtime.routing.__Codec_OpenFrame_.dec(inp))
+            "ControlFrame" -> salvo.std.runtime.routing.Frame.ControlFrame(salvo.std.runtime.routing.__Codec_ControlFrame_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

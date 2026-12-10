@@ -8,15 +8,15 @@ package salvo.unions
 class salvo_aws_CredentialsCodec() : salvo.WireCodec<salvo.aws.Credentials> {
     override fun enc(v: salvo.aws.Credentials, out: salvo.WireOut) {
         when (v) {
-            is salvo.aws.Credentials.ProfileCredentials -> { out.u8(0); salvo.aws.__Codec_ProfileCredentials_.enc(v.value, out) }
-            is salvo.aws.Credentials.EnvironmentCredentials -> { out.u8(1); salvo.aws.__Codec_EnvironmentCredentials_.enc(v.value, out) }
-            is salvo.aws.Credentials.DefaultChain -> { out.u8(2); salvo.aws.__Codec_DefaultChain_.enc(v.value, out) }
+            is salvo.aws.Credentials.ProfileCredentials -> { salvo.StrCodec.enc("ProfileCredentials", out); salvo.aws.__Codec_ProfileCredentials_.enc(v.value, out) }
+            is salvo.aws.Credentials.EnvironmentCredentials -> { salvo.StrCodec.enc("EnvironmentCredentials", out); salvo.aws.__Codec_EnvironmentCredentials_.enc(v.value, out) }
+            is salvo.aws.Credentials.DefaultChain -> { salvo.StrCodec.enc("DefaultChain", out); salvo.aws.__Codec_DefaultChain_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.aws.Credentials = when (inp.u8()) {
-            0 -> salvo.aws.Credentials.ProfileCredentials(salvo.aws.__Codec_ProfileCredentials_.dec(inp))
-            1 -> salvo.aws.Credentials.EnvironmentCredentials(salvo.aws.__Codec_EnvironmentCredentials_.dec(inp))
-            2 -> salvo.aws.Credentials.DefaultChain(salvo.aws.__Codec_DefaultChain_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.aws.Credentials = when (salvo.StrCodec.dec(inp)) {
+            "ProfileCredentials" -> salvo.aws.Credentials.ProfileCredentials(salvo.aws.__Codec_ProfileCredentials_.dec(inp))
+            "EnvironmentCredentials" -> salvo.aws.Credentials.EnvironmentCredentials(salvo.aws.__Codec_EnvironmentCredentials_.dec(inp))
+            "DefaultChain" -> salvo.aws.Credentials.DefaultChain(salvo.aws.__Codec_DefaultChain_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

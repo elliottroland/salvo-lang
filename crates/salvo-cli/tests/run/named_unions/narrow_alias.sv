@@ -162,9 +162,7 @@ fn main() [use] -> None {
 //= count 7
 
 //--- a_recursive_arm_of_a_field_is_bound_by_name
-// BACKENDS: rust
-// (The Kotlin emitter overflows its stack on this program: ROADMAP's open defect.) A field
-// narrowed to a recursive arm is read through an `is` binding, which says the arm.
+// A field narrowed to a recursive arm is read through an `is` binding, which says the arm.
 type Expr = Num Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) -> Int => e {

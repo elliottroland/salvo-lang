@@ -16,6 +16,9 @@ pub struct Path {
 crate::lent::lent_by_clone!([] Path);
 
 impl crate::wire::__Wire_ for Path {
+    fn __name_() -> String {
+        "Path".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }

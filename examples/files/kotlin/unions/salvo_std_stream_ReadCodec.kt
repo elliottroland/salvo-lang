@@ -4,15 +4,15 @@ package salvo.unions
 class salvo_std_stream_ReadCodec<T, E>(private val __c_T_: salvo.WireCodec<T>, private val __c_E_: salvo.WireCodec<E>) : salvo.WireCodec<salvo.std.stream.Read<T, E>> {
     override fun enc(v: salvo.std.stream.Read<T, E>, out: salvo.WireOut) {
         when (v) {
-            is salvo.std.stream.Read.Ok -> { out.u8(0); __c_T_.enc(v.value, out) }
-            is salvo.std.stream.Read.End -> { out.u8(1); salvo.std.stream.__Codec_End_.enc(v.value, out) }
-            is salvo.std.stream.Read.Err -> { out.u8(2); __c_E_.enc(v.value, out) }
+            is salvo.std.stream.Read.Ok -> { salvo.StrCodec.enc("Ok", out); __c_T_.enc(v.value, out) }
+            is salvo.std.stream.Read.End -> { salvo.StrCodec.enc("End", out); salvo.std.stream.__Codec_End_.enc(v.value, out) }
+            is salvo.std.stream.Read.Err -> { salvo.StrCodec.enc("Err", out); __c_E_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.std.stream.Read<T, E> = when (inp.u8()) {
-            0 -> salvo.std.stream.Read.Ok(__c_T_.dec(inp))
-            1 -> salvo.std.stream.Read.End(salvo.std.stream.__Codec_End_.dec(inp))
-            2 -> salvo.std.stream.Read.Err(__c_E_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.std.stream.Read<T, E> = when (salvo.StrCodec.dec(inp)) {
+            "Ok" -> salvo.std.stream.Read.Ok(__c_T_.dec(inp))
+            "End" -> salvo.std.stream.Read.End(salvo.std.stream.__Codec_End_.dec(inp))
+            "Err" -> salvo.std.stream.Read.Err(__c_E_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

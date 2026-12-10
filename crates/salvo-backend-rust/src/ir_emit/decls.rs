@@ -583,12 +583,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let v = rs_ident(tag);
                 // [rs-union-recursive] A boxed arm encodes what its box holds.
                 let (val, built) = if self.s.enums.boxed_key(&key, i) { ("&**v", "Box::new(crate::wire::__Wire_::__dec_(r)?)") } else { ("v", "crate::wire::__Wire_::__dec_(r)?") };
-                enc.push_str(&format!("            {name}::{v}(v) => {{\n                out.push({i});\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
-                dec.push_str(&format!("            {i} => Some({name}::{v}({built})),\n"));
+                enc.push_str(&format!("            {name}::{v}(v) => {{\n                crate::wire::__enc_name_({tag:?}, out);\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
+                dec.push_str(&format!("            {tag:?} => Some({name}::{v}({built})),\n"));
             }
+            let named = self.wire_name_expr(&key, &tps);
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
+        }
+    }
+
+    /// [union-wire] The expression of a declaration's member name: its key,
+    /// then its type parameters' names in angle brackets.
+    fn wire_name_expr(&self, key: &str, tps: &[String]) -> String {
+        if tps.is_empty() {
+            format!("{key:?}.to_string()")
+        } else {
+            let names: Vec<String> = tps.iter().map(|t| format!("<{t} as crate::wire::__Wire_>::__name_()")).collect();
+            format!("format!(\"{key}<{{}}>\", [{}].join(\",\"))", names.join(", "))
         }
     }
 
@@ -741,8 +753,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 enc.push_str(&format!("        crate::wire::__Wire_::__enc_(&self.{n}, out);\n"));
                 dec.push_str(&format!("            {n}: crate::wire::__Wire_::__dec_(r)?,\n"));
             }
+            let named = self.wire_name_expr(&key, &tp_names);
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
             ));
         }
     }

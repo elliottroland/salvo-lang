@@ -109,11 +109,11 @@ sealed class __Msg_Faults_ {
 object __Codec___Msg_Faults__ : salvo.WireCodec<__Msg_Faults_> {
     override fun enc(v: __Msg_Faults_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Faults_.Faulted -> { out.u8(0); __Codec_Fault_.enc(v.fault, out) }
+            is __Msg_Faults_.Faulted -> { salvo.StrCodec.enc("faulted", out); __Codec_Fault_.enc(v.fault, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Faults_ = when (inp.u8()) {
-            0 -> __Msg_Faults_.Faulted(__Codec_Fault_.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Faults_ = when (salvo.StrCodec.dec(inp)) {
+            "faulted" -> __Msg_Faults_.Faulted(__Codec_Fault_.dec(inp))
         else -> throw salvo.WireError()
     }
 }

@@ -12,6 +12,9 @@ pub struct RangeIter {
 crate::lent::lent_by_clone!([] RangeIter);
 
 impl crate::wire::__Wire_ for RangeIter {
+    fn __name_() -> String {
+        "RangeIter".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.end, out);
         crate::wire::__Wire_::__enc_(&self.step, out);

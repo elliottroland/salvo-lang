@@ -90,6 +90,9 @@ pub struct Request {
 crate::lent::lent_by_clone!([] Request);
 
 impl crate::wire::__Wire_ for Request {
+    fn __name_() -> String {
+        "Request§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.path, out);
         crate::wire::__Wire_::__enc_(&self.touches, out);

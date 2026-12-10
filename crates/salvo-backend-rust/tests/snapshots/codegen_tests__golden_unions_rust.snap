@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-backend-rust/tests/codegen_tests.rs
-assertion_line: 177
 expression: combined
 ---
 // ===== std/core/basic.rs =====
@@ -15,32 +14,35 @@ pub enum Number {
 crate::lent::lent_by_clone!([] Number);
 
 impl crate::wire::__Wire_ for Number {
+    fn __name_() -> String {
+        "Number".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Number::Int(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Int", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Long(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Long", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Double(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("Double", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Float(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("Float", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Number::Int(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Number::Long(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Number::Double(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(Number::Float(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Int" => Some(Number::Int(crate::wire::__Wire_::__dec_(r)?)),
+            "Long" => Some(Number::Long(crate::wire::__Wire_::__dec_(r)?)),
+            "Double" => Some(Number::Double(crate::wire::__Wire_::__dec_(r)?)),
+            "Float" => Some(Number::Float(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -230,6 +232,9 @@ pub struct Checked<T> {
 crate::lent::lent_by_ref!([T] Checked<T>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked<T> {
+    fn __name_() -> String {
+        format!("Checked<{}>", [<T as crate::wire::__Wire_>::__name_()].join(","))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }
@@ -457,6 +462,9 @@ pub struct Finished {
 crate::lent::lent_by_clone!([] Finished);
 
 impl crate::wire::__Wire_ for Finished {
+    fn __name_() -> String {
+        "Finished".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -1067,22 +1075,25 @@ pub enum Result<T, E> {
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Result<T, E> {
+    fn __name_() -> String {
+        format!("Result<{}>", [<T as crate::wire::__Wire_>::__name_(), <E as crate::wire::__Wire_>::__name_()].join(","))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Result::Ok(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Ok", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Result::Err(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Err", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Ok" => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
+            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1321,6 +1332,9 @@ pub struct Span {
 crate::lent::lent_by_clone!([] Span);
 
 impl crate::wire::__Wire_ for Span {
+    fn __name_() -> String {
+        "Span".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.start, out);
         crate::wire::__Wire_::__enc_(&self.end, out);
@@ -1561,27 +1575,30 @@ pub enum Precise {
 crate::lent::lent_by_clone!([] Precise);
 
 impl crate::wire::__Wire_ for Precise {
+    fn __name_() -> String {
+        "Precise§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Precise::Yes(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Yes", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Precise::NoStr(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("NoStr", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Precise::NoBool(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("NoBool", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Precise::Yes(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Precise::NoStr(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Precise::NoBool(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Yes" => Some(Precise::Yes(crate::wire::__Wire_::__dec_(r)?)),
+            "NoStr" => Some(Precise::NoStr(crate::wire::__Wire_::__dec_(r)?)),
+            "NoBool" => Some(Precise::NoBool(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1648,24 +1665,30 @@ pub fn main() {
 // Generated by the Salvo compiler: enums for union types.
 
 impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ for Union2<T1, T2> {
+    fn __name_() -> String {
+        format!("({})", [<T1 as crate::wire::__Wire_>::__name_(), <T2 as crate::wire::__Wire_>::__name_()].join("|"))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Union2::U1(v) => {
-                out.push(0);
+                crate::wire::__enc_name_(&<T1 as crate::wire::__Wire_>::__name_(), out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Union2::U2(v) => {
-                out.push(1);
+                crate::wire::__enc_name_(&<T2 as crate::wire::__Wire_>::__name_(), out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Union2::U1(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Union2::U2(crate::wire::__Wire_::__dec_(r)?)),
-            _ => None,
+        let __n_ = r.name()?;
+        if __n_ == <T1 as crate::wire::__Wire_>::__name_() {
+            return Some(Union2::U1(crate::wire::__Wire_::__dec_(r)?));
         }
+        if __n_ == <T2 as crate::wire::__Wire_>::__name_() {
+            return Some(Union2::U2(crate::wire::__Wire_::__dec_(r)?));
+        }
+        None
     }
 }
 
@@ -1797,7 +1820,8 @@ pub use union2::*;
 // beside their declarations as `impl __Wire_`.
 //
 // Every integer is big-endian; every length is a `u32`; an optional is a
-// presence byte; a union is a tag byte holding the arm's declared index.
+// presence byte; a union is its arm's name (a `Str`: the tag of a named union,
+// the member's qualified name of a free one) then the payload.
 // Decoding is total: a malformed input answers `None` rather than panicking,
 // and `salvo_decode` refuses trailing bytes so a frame is exactly one value.
 
@@ -1850,9 +1874,24 @@ impl<'a> __Reader_<'a> {
     pub fn done(&self) -> bool {
         self.pos == self.data.len()
     }
+
+    /// [union-wire] A union's arm name: a `Str`, read whole.
+    pub fn name(&mut self) -> Option<String> {
+        let n = self.len()?;
+        String::from_utf8(self.take(n)?.to_vec()).ok()
+    }
+}
+
+/// [union-wire] Writes a union's arm name.
+pub fn __enc_name_(name: &str, out: &mut Vec<u8>) {
+    out.extend_from_slice(&(name.len() as u32).to_be_bytes());
+    out.extend_from_slice(name.as_bytes());
 }
 
 pub trait __Wire_: Sized {
+    /// [union-wire] The name this type has as a member of a free union: its
+    /// qualified name, the same text on both backends.
+    fn __name_() -> String;
     fn __enc_(&self, out: &mut Vec<u8>);
     fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
 }
@@ -1875,6 +1914,9 @@ pub fn salvo_decode<T: __Wire_>(data: &[u8]) -> Option<T> {
 }
 
 impl __Wire_ for bool {
+    fn __name_() -> String {
+        "Bool".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(u8::from(*self));
     }
@@ -1888,6 +1930,9 @@ impl __Wire_ for bool {
 }
 
 impl __Wire_ for u8 {
+    fn __name_() -> String {
+        "Byte".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(*self);
     }
@@ -1897,6 +1942,9 @@ impl __Wire_ for u8 {
 }
 
 impl __Wire_ for i32 {
+    fn __name_() -> String {
+        "Int".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
@@ -1906,6 +1954,9 @@ impl __Wire_ for i32 {
 }
 
 impl __Wire_ for i64 {
+    fn __name_() -> String {
+        "Long".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
@@ -1915,6 +1966,9 @@ impl __Wire_ for i64 {
 }
 
 impl __Wire_ for f32 {
+    fn __name_() -> String {
+        "Float".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
@@ -1924,6 +1978,9 @@ impl __Wire_ for f32 {
 }
 
 impl __Wire_ for f64 {
+    fn __name_() -> String {
+        "Double".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
@@ -1933,6 +1990,9 @@ impl __Wire_ for f64 {
 }
 
 impl __Wire_ for char {
+    fn __name_() -> String {
+        "Char".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(*self as u32).to_be_bytes());
     }
@@ -1942,6 +2002,9 @@ impl __Wire_ for char {
 }
 
 impl __Wire_ for String {
+    fn __name_() -> String {
+        "Str".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         out.extend_from_slice(self.as_bytes());
@@ -1955,6 +2018,9 @@ impl __Wire_ for String {
 
 /// `None` (the unit type) is nothing on the wire.
 impl __Wire_ for () {
+    fn __name_() -> String {
+        "None".to_string()
+    }
     fn __enc_(&self, _out: &mut Vec<u8>) {}
     fn __dec_(_r: &mut __Reader_<'_>) -> Option<Self> {
         Some(())
@@ -1965,6 +2031,9 @@ impl __Wire_ for () {
 /// `Bytes` being `Vec<u8>`, whose elements are one byte each, so the two
 /// readings of `Vec<u8>` agree byte for byte.
 impl<T: __Wire_> __Wire_ for Vec<T> {
+    fn __name_() -> String {
+        format!("List<{}>", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         for v in self {
@@ -1983,6 +2052,9 @@ impl<T: __Wire_> __Wire_ for Vec<T> {
 
 /// [rs-array] An array is coded as the list it holds.
 impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
+    fn __name_() -> String {
+        format!("List<{}>", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         self.0.__enc_(out)
     }
@@ -1993,6 +2065,9 @@ impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
 
 /// An optional — `T?`, or any union with a `None` arm — is a presence byte.
 impl<T: __Wire_> __Wire_ for Option<T> {
+    fn __name_() -> String {
+        format!("{}?", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             None => out.push(0),
@@ -2014,6 +2089,9 @@ impl<T: __Wire_> __Wire_ for Option<T> {
 macro_rules! __wire_tuple_ {
     ($($name:ident $idx:tt),+) => {
         impl<$($name: __Wire_),+> __Wire_ for ($($name,)+) {
+            fn __name_() -> String {
+                format!("({})", [$($name::__name_()),+].join(","))
+            }
             fn __enc_(&self, out: &mut Vec<u8>) {
                 $(self.$idx.__enc_(out);)+
             }

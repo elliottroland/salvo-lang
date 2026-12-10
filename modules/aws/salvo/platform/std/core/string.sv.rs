@@ -134,6 +134,9 @@ pub struct Span {
 crate::lent::lent_by_clone!([] Span);
 
 impl crate::wire::__Wire_ for Span {
+    fn __name_() -> String {
+        "Span".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.start, out);
         crate::wire::__Wire_::__enc_(&self.end, out);

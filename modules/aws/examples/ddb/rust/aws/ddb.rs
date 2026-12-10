@@ -48,6 +48,9 @@ pub struct Capacity {
 crate::lent::lent_by_clone!([] Capacity);
 
 impl crate::wire::__Wire_ for Capacity {
+    fn __name_() -> String {
+        "Capacity§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
         crate::wire::__Wire_::__enc_(&self.write_capacity_units, out);
@@ -70,6 +73,9 @@ pub struct VectorCapacity {
 crate::lent::lent_by_clone!([] VectorCapacity);
 
 impl crate::wire::__Wire_ for VectorCapacity {
+    fn __name_() -> String {
+        "VectorCapacity§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.vector_search_request_bytes, out);
         crate::wire::__Wire_::__enc_(&self.vector_write_request_bytes, out);
@@ -90,6 +96,9 @@ pub struct ThrottlingReason {
 crate::lent::lent_by_clone!([] ThrottlingReason);
 
 impl crate::wire::__Wire_ for ThrottlingReason {
+    fn __name_() -> String {
+        "ThrottlingReason§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.reason, out);
         crate::wire::__Wire_::__enc_(&self.resource, out);
@@ -229,6 +238,9 @@ pub struct CreateTableInput {
 crate::lent::lent_by_clone!([] CreateTableInput);
 
 impl crate::wire::__Wire_ for CreateTableInput {
+    fn __name_() -> String {
+        "CreateTableInput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_definitions, out);
         crate::wire::__Wire_::__enc_(&self.table_name, out);
@@ -281,6 +293,9 @@ pub struct AttributeDefinition {
 crate::lent::lent_by_clone!([] AttributeDefinition);
 
 impl crate::wire::__Wire_ for AttributeDefinition {
+    fn __name_() -> String {
+        "AttributeDefinition§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_name, out);
         crate::wire::__Wire_::__enc_(&self.attribute_type, out);
@@ -301,6 +316,9 @@ pub struct KeySchemaElement {
 crate::lent::lent_by_clone!([] KeySchemaElement);
 
 impl crate::wire::__Wire_ for KeySchemaElement {
+    fn __name_() -> String {
+        "KeySchemaElement§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_name, out);
         crate::wire::__Wire_::__enc_(&self.key_type, out);
@@ -322,6 +340,9 @@ pub struct LocalSecondaryIndex {
 crate::lent::lent_by_clone!([] LocalSecondaryIndex);
 
 impl crate::wire::__Wire_ for LocalSecondaryIndex {
+    fn __name_() -> String {
+        "LocalSecondaryIndex§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.key_schema, out);
@@ -344,6 +365,9 @@ pub struct Projection {
 crate::lent::lent_by_clone!([] Projection);
 
 impl crate::wire::__Wire_ for Projection {
+    fn __name_() -> String {
+        "Projection§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.projection_type, out);
         crate::wire::__Wire_::__enc_(&self.non_key_attributes, out);
@@ -368,6 +392,9 @@ pub struct GlobalSecondaryIndex {
 crate::lent::lent_by_clone!([] GlobalSecondaryIndex);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndex {
+    fn __name_() -> String {
+        "GlobalSecondaryIndex§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.key_schema, out);
@@ -396,6 +423,9 @@ pub struct ProvisionedThroughput {
 crate::lent::lent_by_clone!([] ProvisionedThroughput);
 
 impl crate::wire::__Wire_ for ProvisionedThroughput {
+    fn __name_() -> String {
+        "ProvisionedThroughput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
         crate::wire::__Wire_::__enc_(&self.write_capacity_units, out);
@@ -416,6 +446,9 @@ pub struct OnDemandThroughput {
 crate::lent::lent_by_clone!([] OnDemandThroughput);
 
 impl crate::wire::__Wire_ for OnDemandThroughput {
+    fn __name_() -> String {
+        "OnDemandThroughput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.max_read_request_units, out);
         crate::wire::__Wire_::__enc_(&self.max_write_request_units, out);
@@ -436,6 +469,9 @@ pub struct WarmThroughput {
 crate::lent::lent_by_clone!([] WarmThroughput);
 
 impl crate::wire::__Wire_ for WarmThroughput {
+    fn __name_() -> String {
+        "WarmThroughput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
         crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
@@ -456,6 +492,9 @@ pub struct StreamSpecification {
 crate::lent::lent_by_clone!([] StreamSpecification);
 
 impl crate::wire::__Wire_ for StreamSpecification {
+    fn __name_() -> String {
+        "StreamSpecification§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.stream_enabled, out);
         crate::wire::__Wire_::__enc_(&self.stream_view_type, out);
@@ -477,6 +516,9 @@ pub struct SSESpecification {
 crate::lent::lent_by_clone!([] SSESpecification);
 
 impl crate::wire::__Wire_ for SSESpecification {
+    fn __name_() -> String {
+        "SSESpecification§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.enabled, out);
         crate::wire::__Wire_::__enc_(&self.sse_type, out);
@@ -499,6 +541,9 @@ pub struct Tag {
 crate::lent::lent_by_clone!([] Tag);
 
 impl crate::wire::__Wire_ for Tag {
+    fn __name_() -> String {
+        "Tag§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.value, out);
@@ -523,6 +568,9 @@ pub struct VectorIndex {
 crate::lent::lent_by_clone!([] VectorIndex);
 
 impl crate::wire::__Wire_ for VectorIndex {
+    fn __name_() -> String {
+        "VectorIndex§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.vector_attribute, out);
@@ -550,6 +598,9 @@ pub struct VectorAttributeDefinition {
 crate::lent::lent_by_clone!([] VectorAttributeDefinition);
 
 impl crate::wire::__Wire_ for VectorAttributeDefinition {
+    fn __name_() -> String {
+        "VectorAttributeDefinition§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_name, out);
     }
@@ -568,6 +619,9 @@ pub struct SearchSchemaElement {
 crate::lent::lent_by_clone!([] SearchSchemaElement);
 
 impl crate::wire::__Wire_ for SearchSchemaElement {
+    fn __name_() -> String {
+        "SearchSchemaElement§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_name, out);
         crate::wire::__Wire_::__enc_(&self.search_schema_element_type, out);
@@ -587,6 +641,9 @@ pub struct CreateTableOutput {
 crate::lent::lent_by_clone!([] CreateTableOutput);
 
 impl crate::wire::__Wire_ for CreateTableOutput {
+    fn __name_() -> String {
+        "CreateTableOutput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.table_description, out);
     }
@@ -632,6 +689,9 @@ pub struct TableDescription {
 crate::lent::lent_by_clone!([] TableDescription);
 
 impl crate::wire::__Wire_ for TableDescription {
+    fn __name_() -> String {
+        "TableDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.attribute_definitions, out);
         crate::wire::__Wire_::__enc_(&self.table_name, out);
@@ -709,6 +769,9 @@ pub struct ProvisionedThroughputDescription {
 crate::lent::lent_by_clone!([] ProvisionedThroughputDescription);
 
 impl crate::wire::__Wire_ for ProvisionedThroughputDescription {
+    fn __name_() -> String {
+        "ProvisionedThroughputDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.last_increase_date_time, out);
         crate::wire::__Wire_::__enc_(&self.last_decrease_date_time, out);
@@ -735,6 +798,9 @@ pub struct BillingModeSummary {
 crate::lent::lent_by_clone!([] BillingModeSummary);
 
 impl crate::wire::__Wire_ for BillingModeSummary {
+    fn __name_() -> String {
+        "BillingModeSummary§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.billing_mode, out);
         crate::wire::__Wire_::__enc_(&self.last_update_to_pay_per_request_date_time, out);
@@ -759,6 +825,9 @@ pub struct LocalSecondaryIndexDescription {
 crate::lent::lent_by_clone!([] LocalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for LocalSecondaryIndexDescription {
+    fn __name_() -> String {
+        "LocalSecondaryIndexDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.key_schema, out);
@@ -796,6 +865,9 @@ pub struct GlobalSecondaryIndexDescription {
 crate::lent::lent_by_clone!([] GlobalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndexDescription {
+    fn __name_() -> String {
+        "GlobalSecondaryIndexDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.key_schema, out);
@@ -835,6 +907,9 @@ pub struct GlobalSecondaryIndexWarmThroughputDescription {
 crate::lent::lent_by_clone!([] GlobalSecondaryIndexWarmThroughputDescription);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndexWarmThroughputDescription {
+    fn __name_() -> String {
+        "GlobalSecondaryIndexWarmThroughputDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
         crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
@@ -868,6 +943,9 @@ pub struct ReplicaDescription {
 crate::lent::lent_by_clone!([] ReplicaDescription);
 
 impl crate::wire::__Wire_ for ReplicaDescription {
+    fn __name_() -> String {
+        "ReplicaDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.region_name, out);
         crate::wire::__Wire_::__enc_(&self.replica_status, out);
@@ -909,6 +987,9 @@ pub struct ProvisionedThroughputOverride {
 crate::lent::lent_by_clone!([] ProvisionedThroughputOverride);
 
 impl crate::wire::__Wire_ for ProvisionedThroughputOverride {
+    fn __name_() -> String {
+        "ProvisionedThroughputOverride§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
     }
@@ -926,6 +1007,9 @@ pub struct OnDemandThroughputOverride {
 crate::lent::lent_by_clone!([] OnDemandThroughputOverride);
 
 impl crate::wire::__Wire_ for OnDemandThroughputOverride {
+    fn __name_() -> String {
+        "OnDemandThroughputOverride§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.max_read_request_units, out);
     }
@@ -945,6 +1029,9 @@ pub struct TableWarmThroughputDescription {
 crate::lent::lent_by_clone!([] TableWarmThroughputDescription);
 
 impl crate::wire::__Wire_ for TableWarmThroughputDescription {
+    fn __name_() -> String {
+        "TableWarmThroughputDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
         crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
@@ -969,6 +1056,9 @@ pub struct ReplicaGlobalSecondaryIndexDescription {
 crate::lent::lent_by_clone!([] ReplicaGlobalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for ReplicaGlobalSecondaryIndexDescription {
+    fn __name_() -> String {
+        "ReplicaGlobalSecondaryIndexDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.provisioned_throughput_override, out);
@@ -993,6 +1083,9 @@ pub struct TableClassSummary {
 crate::lent::lent_by_clone!([] TableClassSummary);
 
 impl crate::wire::__Wire_ for TableClassSummary {
+    fn __name_() -> String {
+        "TableClassSummary§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.table_class, out);
         crate::wire::__Wire_::__enc_(&self.last_update_date_time, out);
@@ -1013,6 +1106,9 @@ pub struct GlobalTableWitnessDescription {
 crate::lent::lent_by_clone!([] GlobalTableWitnessDescription);
 
 impl crate::wire::__Wire_ for GlobalTableWitnessDescription {
+    fn __name_() -> String {
+        "GlobalTableWitnessDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.region_name, out);
         crate::wire::__Wire_::__enc_(&self.witness_status, out);
@@ -1035,6 +1131,9 @@ pub struct RestoreSummary {
 crate::lent::lent_by_clone!([] RestoreSummary);
 
 impl crate::wire::__Wire_ for RestoreSummary {
+    fn __name_() -> String {
+        "RestoreSummary§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.source_backup_arn, out);
         crate::wire::__Wire_::__enc_(&self.source_table_arn, out);
@@ -1061,6 +1160,9 @@ pub struct SSEDescription {
 crate::lent::lent_by_clone!([] SSEDescription);
 
 impl crate::wire::__Wire_ for SSEDescription {
+    fn __name_() -> String {
+        "SSEDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.status, out);
         crate::wire::__Wire_::__enc_(&self.sse_type, out);
@@ -1086,6 +1188,9 @@ pub struct ArchivalSummary {
 crate::lent::lent_by_clone!([] ArchivalSummary);
 
 impl crate::wire::__Wire_ for ArchivalSummary {
+    fn __name_() -> String {
+        "ArchivalSummary§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.archival_date_time, out);
         crate::wire::__Wire_::__enc_(&self.archival_reason, out);
@@ -1117,6 +1222,9 @@ pub struct VectorIndexDescription {
 crate::lent::lent_by_clone!([] VectorIndexDescription);
 
 impl crate::wire::__Wire_ for VectorIndexDescription {
+    fn __name_() -> String {
+        "VectorIndexDescription§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.index_name, out);
         crate::wire::__Wire_::__enc_(&self.search_schema, out);
@@ -1154,6 +1262,9 @@ pub struct DeleteTableInput {
 crate::lent::lent_by_clone!([] DeleteTableInput);
 
 impl crate::wire::__Wire_ for DeleteTableInput {
+    fn __name_() -> String {
+        "DeleteTableInput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.table_name, out);
     }
@@ -1171,6 +1282,9 @@ pub struct DeleteTableOutput {
 crate::lent::lent_by_clone!([] DeleteTableOutput);
 
 impl crate::wire::__Wire_ for DeleteTableOutput {
+    fn __name_() -> String {
+        "DeleteTableOutput§aws.ddb".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.table_description, out);
     }

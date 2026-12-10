@@ -56,6 +56,9 @@ pub struct MemRead {
 crate::lent::lent_by_clone!([] MemRead);
 
 impl crate::wire::__Wire_ for MemRead {
+    fn __name_() -> String {
+        "MemRead".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.source, out);
         crate::wire::__Wire_::__enc_(&self.data, out);
@@ -80,6 +83,9 @@ pub struct MemWrite {
 crate::lent::lent_by_clone!([] MemWrite);
 
 impl crate::wire::__Wire_ for MemWrite {
+    fn __name_() -> String {
+        "MemWrite".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.path, out);
         crate::wire::__Wire_::__enc_(&self.buffer, out);

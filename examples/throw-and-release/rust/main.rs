@@ -53,6 +53,9 @@ pub struct FileHandle {
 crate::lent::lent_by_ref!([] FileHandle);
 
 impl crate::wire::__Wire_ for FileHandle {
+    fn __name_() -> String {
+        "FileHandle§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
     }
@@ -214,22 +217,25 @@ pub enum StrOrInt {
 crate::lent::lent_by_clone!([] StrOrInt);
 
 impl crate::wire::__Wire_ for StrOrInt {
+    fn __name_() -> String {
+        "StrOrInt§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             StrOrInt::Str(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Str", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             StrOrInt::Int(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Int", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(StrOrInt::Str(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(StrOrInt::Int(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Str" => Some(StrOrInt::Str(crate::wire::__Wire_::__dec_(r)?)),
+            "Int" => Some(StrOrInt::Int(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

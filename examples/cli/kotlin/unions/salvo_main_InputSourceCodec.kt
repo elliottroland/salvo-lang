@@ -4,15 +4,15 @@ package salvo.unions
 class salvo_main_InputSourceCodec() : salvo.WireCodec<salvo.main.InputSource> {
     override fun enc(v: salvo.main.InputSource, out: salvo.WireOut) {
         when (v) {
-            is salvo.main.InputSource.FromUrl -> { out.u8(0); salvo.main.__Codec_FromUrl_.enc(v.value, out) }
-            is salvo.main.InputSource.FromFile -> { out.u8(1); salvo.main.__Codec_FromFile_.enc(v.value, out) }
-            is salvo.main.InputSource.FromStdin -> { out.u8(2); salvo.main.__Codec_FromStdin_.enc(v.value, out) }
+            is salvo.main.InputSource.FromUrl -> { salvo.StrCodec.enc("FromUrl", out); salvo.main.__Codec_FromUrl_.enc(v.value, out) }
+            is salvo.main.InputSource.FromFile -> { salvo.StrCodec.enc("FromFile", out); salvo.main.__Codec_FromFile_.enc(v.value, out) }
+            is salvo.main.InputSource.FromStdin -> { salvo.StrCodec.enc("FromStdin", out); salvo.main.__Codec_FromStdin_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.main.InputSource = when (inp.u8()) {
-            0 -> salvo.main.InputSource.FromUrl(salvo.main.__Codec_FromUrl_.dec(inp))
-            1 -> salvo.main.InputSource.FromFile(salvo.main.__Codec_FromFile_.dec(inp))
-            2 -> salvo.main.InputSource.FromStdin(salvo.main.__Codec_FromStdin_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.main.InputSource = when (salvo.StrCodec.dec(inp)) {
+            "FromUrl" -> salvo.main.InputSource.FromUrl(salvo.main.__Codec_FromUrl_.dec(inp))
+            "FromFile" -> salvo.main.InputSource.FromFile(salvo.main.__Codec_FromFile_.dec(inp))
+            "FromStdin" -> salvo.main.InputSource.FromStdin(salvo.main.__Codec_FromStdin_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

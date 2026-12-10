@@ -96,6 +96,9 @@ pub struct PutObjectOutput {
 crate::lent::lent_by_clone!([] PutObjectOutput);
 
 impl crate::wire::__Wire_ for PutObjectOutput {
+    fn __name_() -> String {
+        "PutObjectOutput§aws.s3".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.expiration, out);
         crate::wire::__Wire_::__enc_(&self.e_tag, out);
@@ -175,6 +178,9 @@ pub struct GetObjectInput {
 crate::lent::lent_by_clone!([] GetObjectInput);
 
 impl crate::wire::__Wire_ for GetObjectInput {
+    fn __name_() -> String {
+        "GetObjectInput§aws.s3".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.bucket, out);
         crate::wire::__Wire_::__enc_(&self.if_match, out);
@@ -291,6 +297,9 @@ pub struct S3Error {
 crate::lent::lent_by_clone!([] S3Error);
 
 impl crate::wire::__Wire_ for S3Error {
+    fn __name_() -> String {
+        "S3Error§aws.s3".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.code, out);
         crate::wire::__Wire_::__enc_(&self.message, out);
@@ -319,22 +328,25 @@ pub enum S3Failure {
 crate::lent::lent_by_clone!([] S3Failure);
 
 impl crate::wire::__Wire_ for S3Failure {
+    fn __name_() -> String {
+        "S3Failure§aws.s3".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             S3Failure::S3Error(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("S3Error", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             S3Failure::AwsError(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("AwsError", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(S3Failure::S3Error(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(S3Failure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "S3Error" => Some(S3Failure::S3Error(crate::wire::__Wire_::__dec_(r)?)),
+            "AwsError" => Some(S3Failure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

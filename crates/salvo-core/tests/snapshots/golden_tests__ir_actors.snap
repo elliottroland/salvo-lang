@@ -233,7 +233,7 @@ enum __Msg_Ledger_ [proto 4a99401c8b66babf] {
   Reported(label: Str, out: Reply<Str>, total: Int)
 }
 
-enum __Msg_Desk_ [proto cb180ef2d1bfd753] {
+enum __Msg_Desk_ [proto 10d96e788a117a71] {
   Ticket(out: Reply<Str>)
   Serve(name: Str)
   CloseUp(reason: Str)

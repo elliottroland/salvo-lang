@@ -20,6 +20,9 @@ pub struct CreateQueueOutput {
 crate::lent::lent_by_clone!([] CreateQueueOutput);
 
 impl crate::wire::__Wire_ for CreateQueueOutput {
+    fn __name_() -> String {
+        "CreateQueueOutput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
@@ -38,6 +41,9 @@ pub struct GetQueueUrlInput {
 crate::lent::lent_by_clone!([] GetQueueUrlInput);
 
 impl crate::wire::__Wire_ for GetQueueUrlInput {
+    fn __name_() -> String {
+        "GetQueueUrlInput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_name, out);
         crate::wire::__Wire_::__enc_(&self.queue_owner_aws_account_id, out);
@@ -57,6 +63,9 @@ pub struct GetQueueUrlOutput {
 crate::lent::lent_by_clone!([] GetQueueUrlOutput);
 
 impl crate::wire::__Wire_ for GetQueueUrlOutput {
+    fn __name_() -> String {
+        "GetQueueUrlOutput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
@@ -90,6 +99,9 @@ pub struct MessageAttributeValue {
 crate::lent::lent_by_clone!([] MessageAttributeValue);
 
 impl crate::wire::__Wire_ for MessageAttributeValue {
+    fn __name_() -> String {
+        "MessageAttributeValue§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.string_value, out);
         crate::wire::__Wire_::__enc_(&self.binary_value, out);
@@ -119,6 +131,9 @@ pub struct MessageSystemAttributeValue {
 crate::lent::lent_by_clone!([] MessageSystemAttributeValue);
 
 impl crate::wire::__Wire_ for MessageSystemAttributeValue {
+    fn __name_() -> String {
+        "MessageSystemAttributeValue§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.string_value, out);
         crate::wire::__Wire_::__enc_(&self.binary_value, out);
@@ -148,6 +163,9 @@ pub struct SendMessageOutput {
 crate::lent::lent_by_clone!([] SendMessageOutput);
 
 impl crate::wire::__Wire_ for SendMessageOutput {
+    fn __name_() -> String {
+        "SendMessageOutput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.md5_of_message_body, out);
         crate::wire::__Wire_::__enc_(&self.md5_of_message_attributes, out);
@@ -180,6 +198,9 @@ pub struct ReceiveMessageInput {
 crate::lent::lent_by_clone!([] ReceiveMessageInput);
 
 impl crate::wire::__Wire_ for ReceiveMessageInput {
+    fn __name_() -> String {
+        "ReceiveMessageInput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_url, out);
         crate::wire::__Wire_::__enc_(&self.attribute_names, out);
@@ -230,6 +251,9 @@ pub struct DeleteMessageInput {
 crate::lent::lent_by_clone!([] DeleteMessageInput);
 
 impl crate::wire::__Wire_ for DeleteMessageInput {
+    fn __name_() -> String {
+        "DeleteMessageInput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_url, out);
         crate::wire::__Wire_::__enc_(&self.receipt_handle, out);
@@ -249,6 +273,9 @@ pub struct DeleteQueueInput {
 crate::lent::lent_by_clone!([] DeleteQueueInput);
 
 impl crate::wire::__Wire_ for DeleteQueueInput {
+    fn __name_() -> String {
+        "DeleteQueueInput§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
@@ -269,6 +296,9 @@ pub struct SqsError {
 crate::lent::lent_by_clone!([] SqsError);
 
 impl crate::wire::__Wire_ for SqsError {
+    fn __name_() -> String {
+        "SqsError§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.code, out);
         crate::wire::__Wire_::__enc_(&self.message, out);
@@ -293,22 +323,25 @@ pub enum SqsFailure {
 crate::lent::lent_by_clone!([] SqsFailure);
 
 impl crate::wire::__Wire_ for SqsFailure {
+    fn __name_() -> String {
+        "SqsFailure§aws.sqs".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             SqsFailure::SqsError(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("SqsError", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             SqsFailure::AwsError(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("AwsError", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(SqsFailure::SqsError(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(SqsFailure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "SqsError" => Some(SqsFailure::SqsError(crate::wire::__Wire_::__dec_(r)?)),
+            "AwsError" => Some(SqsFailure::AwsError(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

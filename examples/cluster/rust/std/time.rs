@@ -14,6 +14,9 @@ pub struct Duration {
 crate::lent::lent_by_clone!([] Duration);
 
 impl crate::wire::__Wire_ for Duration {
+    fn __name_() -> String {
+        "Duration".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -31,6 +34,9 @@ pub struct Instant {
 crate::lent::lent_by_clone!([] Instant);
 
 impl crate::wire::__Wire_ for Instant {
+    fn __name_() -> String {
+        "Instant".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -48,6 +54,9 @@ pub struct Tick {
 crate::lent::lent_by_clone!([] Tick);
 
 impl crate::wire::__Wire_ for Tick {
+    fn __name_() -> String {
+        "Tick".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -362,6 +371,9 @@ pub struct Fired {
 crate::lent::lent_by_clone!([] Fired);
 
 impl crate::wire::__Wire_ for Fired {
+    fn __name_() -> String {
+        "Fired".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.at, out);
     }
@@ -697,6 +709,9 @@ impl std::fmt::Debug for TimerAfter {
 }
 
 impl crate::wire::__Wire_ for TimerAfter {
+    fn __name_() -> String {
+        "Timer.After".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.wait, out);
         crate::wire::__Wire_::__enc_(&self.done, out);
@@ -716,6 +731,9 @@ pub struct TimerCtlAdvance {
 crate::lent::lent_by_clone!([] TimerCtlAdvance);
 
 impl crate::wire::__Wire_ for TimerCtlAdvance {
+    fn __name_() -> String {
+        "TimerCtl.Advance".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.by, out);
     }
@@ -795,18 +813,21 @@ pub enum __Msg_Timer_ {
 crate::lent::lent_by_ref!([] __Msg_Timer_);
 
 impl crate::wire::__Wire_ for __Msg_Timer_ {
+    fn __name_() -> String {
+        "__Msg_Timer_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Timer_::After(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("after", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Timer_::After(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "after" => Some(__Msg_Timer_::After(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -821,17 +842,20 @@ pub enum __Msg_TimerCtl_ {
 crate::lent::lent_by_ref!([] __Msg_TimerCtl_);
 
 impl crate::wire::__Wire_ for __Msg_TimerCtl_ {
+    fn __name_() -> String {
+        "__Msg_TimerCtl_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_TimerCtl_::Advance(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("advance", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_TimerCtl_::Advance(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "advance" => Some(__Msg_TimerCtl_::Advance(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

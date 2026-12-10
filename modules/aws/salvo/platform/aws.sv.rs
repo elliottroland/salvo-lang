@@ -11,6 +11,9 @@ pub struct ProfileCredentials {
 crate::lent::lent_by_clone!([] ProfileCredentials);
 
 impl crate::wire::__Wire_ for ProfileCredentials {
+    fn __name_() -> String {
+        "ProfileCredentials§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.profile, out);
         crate::wire::__Wire_::__enc_(&self.path, out);
@@ -29,6 +32,9 @@ pub struct EnvironmentCredentials {
 crate::lent::lent_by_clone!([] EnvironmentCredentials);
 
 impl crate::wire::__Wire_ for EnvironmentCredentials {
+    fn __name_() -> String {
+        "EnvironmentCredentials§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -43,6 +49,9 @@ pub struct DefaultChain {
 crate::lent::lent_by_clone!([] DefaultChain);
 
 impl crate::wire::__Wire_ for DefaultChain {
+    fn __name_() -> String {
+        "DefaultChain§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -60,27 +69,30 @@ pub enum Credentials {
 crate::lent::lent_by_clone!([] Credentials);
 
 impl crate::wire::__Wire_ for Credentials {
+    fn __name_() -> String {
+        "Credentials§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Credentials::ProfileCredentials(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("ProfileCredentials", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Credentials::EnvironmentCredentials(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("EnvironmentCredentials", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Credentials::DefaultChain(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("DefaultChain", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Credentials::ProfileCredentials(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Credentials::EnvironmentCredentials(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Credentials::DefaultChain(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "ProfileCredentials" => Some(Credentials::ProfileCredentials(crate::wire::__Wire_::__dec_(r)?)),
+            "EnvironmentCredentials" => Some(Credentials::EnvironmentCredentials(crate::wire::__Wire_::__dec_(r)?)),
+            "DefaultChain" => Some(Credentials::DefaultChain(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -106,6 +118,9 @@ pub struct Region {
 crate::lent::lent_by_clone!([] Region);
 
 impl crate::wire::__Wire_ for Region {
+    fn __name_() -> String {
+        "Region§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.code, out);
     }
@@ -125,6 +140,9 @@ pub struct AwsConfig {
 crate::lent::lent_by_clone!([] AwsConfig);
 
 impl crate::wire::__Wire_ for AwsConfig {
+    fn __name_() -> String {
+        "AwsConfig§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.credentials, out);
         crate::wire::__Wire_::__enc_(&self.region, out);
@@ -147,6 +165,9 @@ pub struct AwsError {
 crate::lent::lent_by_clone!([] AwsError);
 
 impl crate::wire::__Wire_ for AwsError {
+    fn __name_() -> String {
+        "AwsError§aws".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.code, out);
         crate::wire::__Wire_::__enc_(&self.message, out);

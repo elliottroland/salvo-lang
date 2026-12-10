@@ -92,6 +92,9 @@ pub struct MsgFrame {
 crate::lent::lent_by_clone!([] MsgFrame);
 
 impl crate::wire::__Wire_ for MsgFrame {
+    fn __name_() -> String {
+        "MsgFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.actor, out);
@@ -124,6 +127,9 @@ pub struct AnswerFrame {
 crate::lent::lent_by_clone!([] AnswerFrame);
 
 impl crate::wire::__Wire_ for AnswerFrame {
+    fn __name_() -> String {
+        "AnswerFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.kind, out);
@@ -155,6 +161,9 @@ pub struct GrantFrame {
 crate::lent::lent_by_clone!([] GrantFrame);
 
 impl crate::wire::__Wire_ for GrantFrame {
+    fn __name_() -> String {
+        "GrantFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.host, out);
@@ -183,6 +192,9 @@ pub struct OpenFrame {
 crate::lent::lent_by_clone!([] OpenFrame);
 
 impl crate::wire::__Wire_ for OpenFrame {
+    fn __name_() -> String {
+        "OpenFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.actor, out);
@@ -209,6 +221,9 @@ pub struct ControlFrame {
 crate::lent::lent_by_clone!([] ControlFrame);
 
 impl crate::wire::__Wire_ for ControlFrame {
+    fn __name_() -> String {
+        "ControlFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.from, out);
@@ -236,37 +251,40 @@ pub enum Frame {
 crate::lent::lent_by_clone!([] Frame);
 
 impl crate::wire::__Wire_ for Frame {
+    fn __name_() -> String {
+        "Frame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Frame::MsgFrame(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("MsgFrame", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Frame::AnswerFrame(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("AnswerFrame", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Frame::GrantFrame(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("GrantFrame", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Frame::OpenFrame(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("OpenFrame", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Frame::ControlFrame(v) => {
-                out.push(4);
+                crate::wire::__enc_name_("ControlFrame", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Frame::MsgFrame(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Frame::AnswerFrame(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Frame::GrantFrame(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(Frame::OpenFrame(crate::wire::__Wire_::__dec_(r)?)),
-            4 => Some(Frame::ControlFrame(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "MsgFrame" => Some(Frame::MsgFrame(crate::wire::__Wire_::__dec_(r)?)),
+            "AnswerFrame" => Some(Frame::AnswerFrame(crate::wire::__Wire_::__dec_(r)?)),
+            "GrantFrame" => Some(Frame::GrantFrame(crate::wire::__Wire_::__dec_(r)?)),
+            "OpenFrame" => Some(Frame::OpenFrame(crate::wire::__Wire_::__dec_(r)?)),
+            "ControlFrame" => Some(Frame::ControlFrame(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -281,6 +299,9 @@ pub struct RemoteRef {
 crate::lent::lent_by_clone!([] RemoteRef);
 
 impl crate::wire::__Wire_ for RemoteRef {
+    fn __name_() -> String {
+        "RemoteRef".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
         crate::wire::__Wire_::__enc_(&self.actor, out);
@@ -306,6 +327,9 @@ pub struct ReplyParts {
 crate::lent::lent_by_clone!([] ReplyParts);
 
 impl crate::wire::__Wire_ for ReplyParts {
+    fn __name_() -> String {
+        "ReplyParts".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
         crate::wire::__Wire_::__enc_(&self.kind, out);
@@ -332,6 +356,9 @@ pub struct ControlKey {
 crate::lent::lent_by_clone!([] ControlKey);
 
 impl crate::wire::__Wire_ for ControlKey {
+    fn __name_() -> String {
+        "ControlKey".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
         crate::wire::__Wire_::__enc_(&self.channel, out);
@@ -353,6 +380,9 @@ pub struct Parked {
 crate::lent::lent_by_clone!([] Parked);
 
 impl crate::wire::__Wire_ for Parked {
+    fn __name_() -> String {
+        "Parked".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.from, out);
         crate::wire::__Wire_::__enc_(&self.to, out);
@@ -376,6 +406,9 @@ pub struct Staged {
 crate::lent::lent_by_clone!([] Staged);
 
 impl crate::wire::__Wire_ for Staged {
+    fn __name_() -> String {
+        "Staged".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.from, out);
         crate::wire::__Wire_::__enc_(&self.to, out);
@@ -419,6 +452,9 @@ pub struct Found {
 crate::lent::lent_by_clone!([] Found);
 
 impl crate::wire::__Wire_ for Found {
+    fn __name_() -> String {
+        "Found§std.runtime.routing".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.idx, out);
     }
@@ -435,6 +471,9 @@ pub struct MakeProxy {
 crate::lent::lent_by_clone!([] MakeProxy);
 
 impl crate::wire::__Wire_ for MakeProxy {
+    fn __name_() -> String {
+        "MakeProxy".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -449,6 +488,9 @@ pub struct MakeDead {
 crate::lent::lent_by_clone!([] MakeDead);
 
 impl crate::wire::__Wire_ for MakeDead {
+    fn __name_() -> String {
+        "MakeDead".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -466,27 +508,30 @@ pub enum Import {
 crate::lent::lent_by_clone!([] Import);
 
 impl crate::wire::__Wire_ for Import {
+    fn __name_() -> String {
+        "Import".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Import::Found(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Found", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Import::MakeProxy(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("MakeProxy", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Import::MakeDead(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("MakeDead", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Import::Found(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Import::MakeProxy(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Import::MakeDead(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Found" => Some(Import::Found(crate::wire::__Wire_::__dec_(r)?)),
+            "MakeProxy" => Some(Import::MakeProxy(crate::wire::__Wire_::__dec_(r)?)),
+            "MakeDead" => Some(Import::MakeDead(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

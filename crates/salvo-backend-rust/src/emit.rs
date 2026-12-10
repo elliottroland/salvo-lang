@@ -243,8 +243,8 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
 pub(crate) fn union_like_decl(name: &str, variants: &[String], wire: bool, accessors: bool) -> String {
     let n = variants.len();
     let mut out = String::new();
-    // [net-wire-format] [rs-wire] A union's codec: one tag byte holding the
-    // arm's declared index, then the arm. Generated only when the wire
+    // [net-wire-format] [rs-wire] [union-wire] A union's codec: the member's
+    // name, then the member. Generated only when the wire
     // runtime is mounted, since the impl names it.
     if wire {
         let params: Vec<String> = (1..=n).map(|i| format!("T{i}")).collect();
@@ -252,19 +252,25 @@ pub(crate) fn union_like_decl(name: &str, variants: &[String], wire: bool, acces
         let mut enc = String::new();
         let mut dec = String::new();
         for (k, v) in variants.iter().enumerate() {
+            let t = k + 1;
             enc.push_str(&format!(
-                "            {name}::{v}(v) => {{\n                out.push({k});\n                \
+                "            {name}::{v}(v) => {{\n                crate::wire::__enc_name_(&<T{t} as crate::wire::__Wire_>::__name_(), out);\n                \
                  crate::wire::__Wire_::__enc_(v, out);\n            }}\n"
             ));
-            dec.push_str(&format!("            {k} => Some({name}::{v}(crate::wire::__Wire_::__dec_(r)?)),\n"));
+            dec.push_str(&format!(
+                "        if __n_ == <T{t} as crate::wire::__Wire_>::__name_() {{\n            return Some({name}::{v}(crate::wire::__Wire_::__dec_(r)?));\n        }}\n"
+            ));
         }
+        let names: Vec<String> = (1..=n).map(|i| format!("<T{i} as crate::wire::__Wire_>::__name_()")).collect();
         out.push_str(&format!(
             "\nimpl<{}> crate::wire::__Wire_ for {name}<{}> {{\n    \
+             fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
              fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
              fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
-             match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n",
+             let __n_ = r.name()?;\n{dec}        None\n    }}\n}}\n",
             bounds.join(", "),
-            params.join(", ")
+            params.join(", "),
+            names.join(", ")
         ));
     }
     let params: Vec<String> = (1..=n).map(|i| format!("T{i}")).collect();

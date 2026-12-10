@@ -294,18 +294,18 @@ sealed class __Msg_Session_ {
 object __Codec___Msg_Session__ : salvo.WireCodec<__Msg_Session_> {
     override fun enc(v: __Msg_Session_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Session_.Open -> { out.u8(0); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.std.time.__Codec_Duration_.enc(v.budget, out); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_Session_.Expire -> { out.u8(1); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.std.time.__Codec_Duration_.enc(v.budget, out); salvo.ReplyCodec.enc(v.out, out); salvo.std.time.__Codec_Fired_.enc(v.f, out) }
+            is __Msg_Session_.Open -> { salvo.StrCodec.enc("open", out); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.std.time.__Codec_Duration_.enc(v.budget, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Session_.Expire -> { salvo.StrCodec.enc("expire", out); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.std.time.__Codec_Duration_.enc(v.budget, out); salvo.ReplyCodec.enc(v.out, out); salvo.std.time.__Codec_Fired_.enc(v.f, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Session_ = when (inp.u8()) {
-            0 -> __Msg_Session_.Open(salvo.std.time.__Codec_Tick_.dec(inp), salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Session_.Expire(salvo.std.time.__Codec_Tick_.dec(inp), salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp), salvo.std.time.__Codec_Fired_.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Session_ = when (salvo.StrCodec.dec(inp)) {
+            "open" -> __Msg_Session_.Open(salvo.std.time.__Codec_Tick_.dec(inp), salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
+            "expire" -> __Msg_Session_.Expire(salvo.std.time.__Codec_Tick_.dec(inp), salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp), salvo.std.time.__Codec_Fired_.dec(inp))
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_Session_: String = "7ed70285b7e6568c"
+const val __PROTO_Session_: String = "45befca3b90d963c"
 
 
 sealed class __Msg_Sleeper_ {
@@ -316,13 +316,13 @@ sealed class __Msg_Sleeper_ {
 object __Codec___Msg_Sleeper__ : salvo.WireCodec<__Msg_Sleeper_> {
     override fun enc(v: __Msg_Sleeper_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Sleeper_.Nap -> { out.u8(0); salvo.std.time.__Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_Sleeper_.Woke -> { out.u8(1); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.ReplyCodec.enc(v.out, out); salvo.std.time.__Codec_Fired_.enc(v.f, out) }
+            is __Msg_Sleeper_.Nap -> { salvo.StrCodec.enc("nap", out); salvo.std.time.__Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Sleeper_.Woke -> { salvo.StrCodec.enc("woke", out); salvo.std.time.__Codec_Tick_.enc(v.started, out); salvo.ReplyCodec.enc(v.out, out); salvo.std.time.__Codec_Fired_.enc(v.f, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Sleeper_ = when (inp.u8()) {
-            0 -> __Msg_Sleeper_.Nap(salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Sleeper_.Woke(salvo.std.time.__Codec_Tick_.dec(inp), salvo.ReplyCodec.dec(inp), salvo.std.time.__Codec_Fired_.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Sleeper_ = when (salvo.StrCodec.dec(inp)) {
+            "nap" -> __Msg_Sleeper_.Nap(salvo.std.time.__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
+            "woke" -> __Msg_Sleeper_.Woke(salvo.std.time.__Codec_Tick_.dec(inp), salvo.ReplyCodec.dec(inp), salvo.std.time.__Codec_Fired_.dec(inp))
         else -> throw salvo.WireError()
     }
 }

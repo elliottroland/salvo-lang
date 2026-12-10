@@ -1731,11 +1731,11 @@ sealed class __Msg_Inbound_ {
 object __Codec___Msg_Inbound__ : salvo.WireCodec<__Msg_Inbound_> {
     override fun enc(v: __Msg_Inbound_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Inbound_.ReceiveFrame -> { out.u8(0); __Codec_NodeEndpoint_.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
+            is __Msg_Inbound_.ReceiveFrame -> { salvo.StrCodec.enc("receive_frame", out); __Codec_NodeEndpoint_.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Inbound_ = when (inp.u8()) {
-            0 -> __Msg_Inbound_.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Inbound_ = when (salvo.StrCodec.dec(inp)) {
+            "receive_frame" -> __Msg_Inbound_.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1750,11 +1750,11 @@ sealed class __Msg_Outbound_ {
 object __Codec___Msg_Outbound__ : salvo.WireCodec<__Msg_Outbound_> {
     override fun enc(v: __Msg_Outbound_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Outbound_.SendFrame -> { out.u8(0); __Codec_NodeEndpoint_.enc(v.to, out); salvo.BytesCodec.enc(v.frame, out) }
+            is __Msg_Outbound_.SendFrame -> { salvo.StrCodec.enc("send_frame", out); __Codec_NodeEndpoint_.enc(v.to, out); salvo.BytesCodec.enc(v.frame, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Outbound_ = when (inp.u8()) {
-            0 -> __Msg_Outbound_.SendFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Outbound_ = when (salvo.StrCodec.dec(inp)) {
+            "send_frame" -> __Msg_Outbound_.SendFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1771,20 +1771,20 @@ sealed class __Msg_NodeGroup_ {
 object __Codec___Msg_NodeGroup__ : salvo.WireCodec<__Msg_NodeGroup_> {
     override fun enc(v: __Msg_NodeGroup_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_NodeGroup_.Members -> { out.u8(0); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_NodeGroup_.Subscribe -> { out.u8(1); salvo.EffCodec.enc(v.w, out) }
-            is __Msg_NodeGroup_.Leave -> { out.u8(2) }
+            is __Msg_NodeGroup_.Members -> { salvo.StrCodec.enc("members", out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_NodeGroup_.Subscribe -> { salvo.StrCodec.enc("subscribe", out); salvo.EffCodec.enc(v.w, out) }
+            is __Msg_NodeGroup_.Leave -> { salvo.StrCodec.enc("leave", out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_NodeGroup_ = when (inp.u8()) {
-            0 -> __Msg_NodeGroup_.Members(salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_NodeGroup_.Subscribe(salvo.EffCodec.dec(inp))
-            2 -> __Msg_NodeGroup_.Leave()
+    override fun dec(inp: salvo.WireIn): __Msg_NodeGroup_ = when (salvo.StrCodec.dec(inp)) {
+            "members" -> __Msg_NodeGroup_.Members(salvo.ReplyCodec.dec(inp))
+            "subscribe" -> __Msg_NodeGroup_.Subscribe(salvo.EffCodec.dec(inp))
+            "leave" -> __Msg_NodeGroup_.Leave()
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_NodeGroup_: String = "533f9852ce4555d9"
+const val __PROTO_NodeGroup_: String = "c0b5f9f569a14151"
 
 
 sealed class __Msg_NodeGroupWatcher_ {
@@ -1795,13 +1795,13 @@ sealed class __Msg_NodeGroupWatcher_ {
 object __Codec___Msg_NodeGroupWatcher__ : salvo.WireCodec<__Msg_NodeGroupWatcher_> {
     override fun enc(v: __Msg_NodeGroupWatcher_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_NodeGroupWatcher_.Joined -> { out.u8(0); __Codec_Node_.enc(v.n, out) }
-            is __Msg_NodeGroupWatcher_.Left -> { out.u8(1); __Codec_Node_.enc(v.n, out); salvo.StrCodec.enc(v.why, out) }
+            is __Msg_NodeGroupWatcher_.Joined -> { salvo.StrCodec.enc("joined", out); __Codec_Node_.enc(v.n, out) }
+            is __Msg_NodeGroupWatcher_.Left -> { salvo.StrCodec.enc("left", out); __Codec_Node_.enc(v.n, out); salvo.StrCodec.enc(v.why, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_NodeGroupWatcher_ = when (inp.u8()) {
-            0 -> __Msg_NodeGroupWatcher_.Joined(__Codec_Node_.dec(inp))
-            1 -> __Msg_NodeGroupWatcher_.Left(__Codec_Node_.dec(inp), salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_NodeGroupWatcher_ = when (salvo.StrCodec.dec(inp)) {
+            "joined" -> __Msg_NodeGroupWatcher_.Joined(__Codec_Node_.dec(inp))
+            "left" -> __Msg_NodeGroupWatcher_.Left(__Codec_Node_.dec(inp), salvo.StrCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1820,24 +1820,24 @@ sealed class __Msg_ActorGroup_ {
 object __Codec___Msg_ActorGroup__ : salvo.WireCodec<__Msg_ActorGroup_> {
     override fun enc(v: __Msg_ActorGroup_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_ActorGroup_.Join -> { out.u8(0); salvo.EffCodec.enc(v.member, out) }
-            is __Msg_ActorGroup_.Leave -> { out.u8(1); salvo.EffCodec.enc(v.member, out) }
-            is __Msg_ActorGroup_.Members -> { out.u8(2); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_ActorGroup_.Subscribe -> { out.u8(3); salvo.EffCodec.enc(v.w, out) }
-            is __Msg_ActorGroup_.Refresh -> { out.u8(4) }
+            is __Msg_ActorGroup_.Join -> { salvo.StrCodec.enc("join", out); salvo.EffCodec.enc(v.member, out) }
+            is __Msg_ActorGroup_.Leave -> { salvo.StrCodec.enc("leave", out); salvo.EffCodec.enc(v.member, out) }
+            is __Msg_ActorGroup_.Members -> { salvo.StrCodec.enc("members", out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_ActorGroup_.Subscribe -> { salvo.StrCodec.enc("subscribe", out); salvo.EffCodec.enc(v.w, out) }
+            is __Msg_ActorGroup_.Refresh -> { salvo.StrCodec.enc("refresh", out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_ActorGroup_ = when (inp.u8()) {
-            0 -> __Msg_ActorGroup_.Join(salvo.EffCodec.dec(inp))
-            1 -> __Msg_ActorGroup_.Leave(salvo.EffCodec.dec(inp))
-            2 -> __Msg_ActorGroup_.Members(salvo.ReplyCodec.dec(inp))
-            3 -> __Msg_ActorGroup_.Subscribe(salvo.EffCodec.dec(inp))
-            4 -> __Msg_ActorGroup_.Refresh()
+    override fun dec(inp: salvo.WireIn): __Msg_ActorGroup_ = when (salvo.StrCodec.dec(inp)) {
+            "join" -> __Msg_ActorGroup_.Join(salvo.EffCodec.dec(inp))
+            "leave" -> __Msg_ActorGroup_.Leave(salvo.EffCodec.dec(inp))
+            "members" -> __Msg_ActorGroup_.Members(salvo.ReplyCodec.dec(inp))
+            "subscribe" -> __Msg_ActorGroup_.Subscribe(salvo.EffCodec.dec(inp))
+            "refresh" -> __Msg_ActorGroup_.Refresh()
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_ActorGroup_: String = "4313531968047ff4"
+const val __PROTO_ActorGroup_: String = "ec55c793b6e98de6"
 
 
 sealed class __Msg_ActorGroupWatcher_ {
@@ -1848,13 +1848,13 @@ sealed class __Msg_ActorGroupWatcher_ {
 object __Codec___Msg_ActorGroupWatcher__ : salvo.WireCodec<__Msg_ActorGroupWatcher_> {
     override fun enc(v: __Msg_ActorGroupWatcher_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_ActorGroupWatcher_.Joined -> { out.u8(0); salvo.EffCodec.enc(v.member, out) }
-            is __Msg_ActorGroupWatcher_.Left -> { out.u8(1); salvo.EffCodec.enc(v.member, out) }
+            is __Msg_ActorGroupWatcher_.Joined -> { salvo.StrCodec.enc("joined", out); salvo.EffCodec.enc(v.member, out) }
+            is __Msg_ActorGroupWatcher_.Left -> { salvo.StrCodec.enc("left", out); salvo.EffCodec.enc(v.member, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_ActorGroupWatcher_ = when (inp.u8()) {
-            0 -> __Msg_ActorGroupWatcher_.Joined(salvo.EffCodec.dec(inp))
-            1 -> __Msg_ActorGroupWatcher_.Left(salvo.EffCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_ActorGroupWatcher_ = when (salvo.StrCodec.dec(inp)) {
+            "joined" -> __Msg_ActorGroupWatcher_.Joined(salvo.EffCodec.dec(inp))
+            "left" -> __Msg_ActorGroupWatcher_.Left(salvo.EffCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1875,28 +1875,28 @@ sealed class __Msg_MemNet_ {
 object __Codec___Msg_MemNet__ : salvo.WireCodec<__Msg_MemNet_> {
     override fun enc(v: __Msg_MemNet_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_MemNet_.Attach -> { out.u8(0); __Codec_NodeEndpoint_.enc(v.at, out); salvo.EffCodec.enc(v.sink, out) }
-            is __Msg_MemNet_.Detach -> { out.u8(1); __Codec_NodeEndpoint_.enc(v.at, out) }
-            is __Msg_MemNet_.Route -> { out.u8(2); __Codec_NodeEndpoint_.enc(v.from, out); __Codec_NodeEndpoint_.enc(v.to, out); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_MemNet_.Partition -> { out.u8(3); __Codec_NodeEndpoint_.enc(v.a, out); __Codec_NodeEndpoint_.enc(v.b, out) }
-            is __Msg_MemNet_.Heal -> { out.u8(4); __Codec_NodeEndpoint_.enc(v.a, out); __Codec_NodeEndpoint_.enc(v.b, out) }
-            is __Msg_MemNet_.Kill -> { out.u8(5); __Codec_NodeEndpoint_.enc(v.node, out) }
-            is __Msg_MemNet_.Delivered -> { out.u8(6); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_MemNet_.Attach -> { salvo.StrCodec.enc("attach", out); __Codec_NodeEndpoint_.enc(v.at, out); salvo.EffCodec.enc(v.sink, out) }
+            is __Msg_MemNet_.Detach -> { salvo.StrCodec.enc("detach", out); __Codec_NodeEndpoint_.enc(v.at, out) }
+            is __Msg_MemNet_.Route -> { salvo.StrCodec.enc("route", out); __Codec_NodeEndpoint_.enc(v.from, out); __Codec_NodeEndpoint_.enc(v.to, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_MemNet_.Partition -> { salvo.StrCodec.enc("partition", out); __Codec_NodeEndpoint_.enc(v.a, out); __Codec_NodeEndpoint_.enc(v.b, out) }
+            is __Msg_MemNet_.Heal -> { salvo.StrCodec.enc("heal", out); __Codec_NodeEndpoint_.enc(v.a, out); __Codec_NodeEndpoint_.enc(v.b, out) }
+            is __Msg_MemNet_.Kill -> { salvo.StrCodec.enc("kill", out); __Codec_NodeEndpoint_.enc(v.node, out) }
+            is __Msg_MemNet_.Delivered -> { salvo.StrCodec.enc("delivered", out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_MemNet_ = when (inp.u8()) {
-            0 -> __Msg_MemNet_.Attach(__Codec_NodeEndpoint_.dec(inp), salvo.EffCodec.dec(inp))
-            1 -> __Msg_MemNet_.Detach(__Codec_NodeEndpoint_.dec(inp))
-            2 -> __Msg_MemNet_.Route(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp), salvo.ReplyCodec.dec(inp))
-            3 -> __Msg_MemNet_.Partition(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp))
-            4 -> __Msg_MemNet_.Heal(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp))
-            5 -> __Msg_MemNet_.Kill(__Codec_NodeEndpoint_.dec(inp))
-            6 -> __Msg_MemNet_.Delivered(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_MemNet_ = when (salvo.StrCodec.dec(inp)) {
+            "attach" -> __Msg_MemNet_.Attach(__Codec_NodeEndpoint_.dec(inp), salvo.EffCodec.dec(inp))
+            "detach" -> __Msg_MemNet_.Detach(__Codec_NodeEndpoint_.dec(inp))
+            "route" -> __Msg_MemNet_.Route(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp), salvo.ReplyCodec.dec(inp))
+            "partition" -> __Msg_MemNet_.Partition(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp))
+            "heal" -> __Msg_MemNet_.Heal(__Codec_NodeEndpoint_.dec(inp), __Codec_NodeEndpoint_.dec(inp))
+            "kill" -> __Msg_MemNet_.Kill(__Codec_NodeEndpoint_.dec(inp))
+            "delivered" -> __Msg_MemNet_.Delivered(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_MemNet_: String = "34265f85ca58adc6"
+const val __PROTO_MemNet_: String = "1fb525e596c94ad4"
 
 
 sealed class __Cont_Sending_ {

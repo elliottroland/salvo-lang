@@ -197,6 +197,11 @@ salvo_syntax::messages! {
     kt_wire_no_codec = "kt-wire:no-codec" (name: &dyn std::fmt::Display) => format!(
         "no wire codec for `{name}`"
     );
+    /// A union member named by a type variable: Kotlin erases it, so its wire name would not be
+    /// the instantiation's, which is what Rust writes [union-wire].
+    kt_wire_generic_member_name = "kt-wire:generic-member-name" (name: &dyn std::fmt::Display) => format!(
+        "a union member that mentions the type variable `{name}` has no static wire name on Kotlin: write the member at a concrete type"
+    );
     /// A tuple wider than the `Pair`/`Triple` codecs.
     kt_wire_no_tuple_codec = "kt-wire:no-tuple-codec" (n: usize) => format!(
         "no wire codec for a {n}-tuple"

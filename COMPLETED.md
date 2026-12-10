@@ -168,6 +168,27 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A union arm crosses the wire by name (NAMED_UNIONS_BUILD.md package N15a, slice 1; [union-wire] [net-wire-format] [actor-protocol-hash])
+
+**Built:** an arm is its name as a `Str` (u32 length, UTF-8), then the payload. A named union's arm is its tag; the arm of a free union,
+or of a union of base types (`Number`), is the member's qualified name (`Int`, `Name§module`, `List<Int>`, `T?`, `(A|B)`, with `Bytes`
+as `List<Byte>`); a message is its send member's name, then its parameters. A name the union does not list fails the decode as
+any malformed input does. Rust: `__Wire_` gained `__name_()` (the named-union and struct codecs write their key plus their type
+parameters' names, `UnionN` the member's `__name_`); Kotlin: `FreeArm(name, test, codec)`, `Union<N>Codec(names, codecs)`, sealed codecs
+by tag, `wire_name` in `ir_emit/actors.rs`. **The protocol hash** reads unions by the same names in sorted order (a tag adds its name,
+a struct arm its key), a subset as the arms it holds, and the members by name in sorted order, so every protocol hash changed: the
+two examples with a `salvo.lock` (`actors`, `time`) took a version bump (0.1.1), and every `__Msg_` hash in the goldens and checked-in
+examples moved. **Deviation from the plan:** an optional stays the presence byte. It nests without ambiguity (`Some None` is `01`,
+`None` is `00`), so `Option<None>` cannot be taken for the outer `None` and nothing needs a tag name; the plan's "tagged by name"
+described a text format. **Fixed on the way:** Kotlin's nested-optional codec was a compile error (`OptCodec(OptCodec(..))` over an
+`Any?` field): `SomeCodec` writes through `some`/`unsome`; and the stack overflow of ROADMAP 0dm was the `sealed_codec`/`codec`
+recursion for a recursive union (the codec is now taken before its arms are walked), so `narrow_alias.sv#a_recursive_arm_of_a_field_is_bound_by_name`
+runs on Kotlin too. **Known limit:** a member that is itself a union is named as Rust spells it (`UnionN` as `(a|b)`, an enum by its key) and Kotlin
+as its key, which differ only for a union nested inside a free-union member (a `List<Number>` member); the decode then fails, never reads wrong data.
+**Tests:** run data `named_unions/wire_names.sv` (named by tag, free by member, nested optional, recursive union); `wire_tests.rs`
+(hash by arm name, members by name); `pins_today.sv#g_the_wire_is_the_arm_name`, the wire-format and `runtime_names` programs, the goldens
+and the checked-in examples regenerated.
+
 ### 2026-12-31 — Every written one-arm subset is its union at run time (NAMED_UNIONS_BUILD.md package N14f, slices 2c-iii-b and 2c-iii-c; [union-unwrap] [union-arm-reading] [option-arms])
 
 The flip. **Built:** `Ty::tagged_arm()` names the one arm of a proper one-arm subset held as its ceiling's union, and

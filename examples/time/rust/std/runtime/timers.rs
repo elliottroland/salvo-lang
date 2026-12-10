@@ -400,6 +400,9 @@ pub struct WheelRun {
 crate::lent::lent_by_clone!([] WheelRun);
 
 impl crate::wire::__Wire_ for WheelRun {
+    fn __name_() -> String {
+        "Wheel.Run".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -414,14 +417,17 @@ pub enum __Msg_Wheel_ {
 crate::lent::lent_by_ref!([] __Msg_Wheel_);
 
 impl crate::wire::__Wire_ for __Msg_Wheel_ {
+    fn __name_() -> String {
+        "__Msg_Wheel_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
-            __Msg_Wheel_::Run => out.push(0),
+            __Msg_Wheel_::Run => crate::wire::__enc_name_("run", out),
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Wheel_::Run),
+        match r.name()?.as_str() {
+            "run" => Some(__Msg_Wheel_::Run),
             _ => None,
         }
     }

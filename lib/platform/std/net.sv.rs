@@ -13,6 +13,9 @@ pub struct NodeEndpoint {
 crate::lent::lent_by_clone!([] NodeEndpoint);
 
 impl crate::wire::__Wire_ for NodeEndpoint {
+    fn __name_() -> String {
+        "NodeEndpoint".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.host, out);
         crate::wire::__Wire_::__enc_(&self.port, out);
@@ -32,6 +35,9 @@ pub struct Unreachable {
 crate::lent::lent_by_clone!([] Unreachable);
 
 impl crate::wire::__Wire_ for Unreachable {
+    fn __name_() -> String {
+        "Unreachable".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
     }
@@ -50,6 +56,9 @@ pub struct WireFailed {
 crate::lent::lent_by_clone!([] WireFailed);
 
 impl crate::wire::__Wire_ for WireFailed {
+    fn __name_() -> String {
+        "WireFailed".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.reason, out);
@@ -70,22 +79,25 @@ pub enum NetError {
 crate::lent::lent_by_clone!([] NetError);
 
 impl crate::wire::__Wire_ for NetError {
+    fn __name_() -> String {
+        "NetError".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             NetError::Unreachable(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Unreachable", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             NetError::WireFailed(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("WireFailed", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(NetError::Unreachable(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(NetError::WireFailed(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Unreachable" => Some(NetError::Unreachable(crate::wire::__Wire_::__dec_(r)?)),
+            "WireFailed" => Some(NetError::WireFailed(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -286,18 +298,21 @@ pub enum __Msg_Inbound_ {
 crate::lent::lent_by_ref!([] __Msg_Inbound_);
 
 impl crate::wire::__Wire_ for __Msg_Inbound_ {
+    fn __name_() -> String {
+        "__Msg_Inbound_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Inbound_::ReceiveFrame(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("receive_frame", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Inbound_::ReceiveFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "receive_frame" => Some(__Msg_Inbound_::ReceiveFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

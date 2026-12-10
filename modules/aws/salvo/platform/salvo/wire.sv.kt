@@ -244,6 +244,27 @@ class OptCodec<T>(private val inner: WireCodec<T>) : WireCodec<T?> {
     }
 }
 
+/** [kt-option-box] An optional whose payload can itself be `null` or a box (an
+ * optional, `None`, or a type variable): `Some v` is the payload's own value
+ * one level up (`some`), so the bytes are the presence byte the other
+ * optionals write, and `Some None` is told from `None`. */
+@Suppress("UNCHECKED_CAST")
+class SomeCodec<T>(private val inner: WireCodec<T>) : WireCodec<Any?> {
+    override fun enc(v: Any?, out: WireOut) {
+        if (v == null) {
+            out.u8(0)
+        } else {
+            out.u8(1)
+            inner.enc(unsome(v) as T, out)
+        }
+    }
+    override fun dec(inp: WireIn): Any? = when (inp.u8()) {
+        0 -> null
+        1 -> some(inner.dec(inp))
+        else -> throw WireError()
+    }
+}
+
 class PairCodec<A, B>(private val a: WireCodec<A>, private val b: WireCodec<B>) : WireCodec<Pair<A, B>> {
     override fun enc(v: Pair<A, B>, out: WireOut) {
         a.enc(v.first, out); b.enc(v.second, out)

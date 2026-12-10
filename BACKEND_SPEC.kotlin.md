@@ -571,7 +571,7 @@ Conventions:
     arms' order.
   * **Wire** [kt-wire]: one codec class per sealed declaration,
     `salvo.unions.<pkg>_<Name>Codec` in `unions/<pkg>_<Name>Codec.kt`, the
-    arm's declared index then its payload; generic declarations take their
+    arm's tag as a `Str` then its payload (an unlisted tag fails the decode); generic declarations take their
     arguments' codecs.
   * **Hosts** [kt-host-abi]: host code builds and tests the generated classes
     (`Result.Ok(Unit)`, `FsError.NotFound(NotFound(path))`); `fs/host.kt` and
@@ -611,8 +611,10 @@ Conventions:
     adds to its row (`...E | Timeout`, [union-row]) is generated, its arm built through
     `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type
     that may be null. A throw row that grows stays refused, `union-row:grow-not-yet`.
+  * **Wire** [kt-wire]: a member that mentions a type variable has no static wire name here and is refused,
+    `kt-wire:generic-member-name` (Rust names it at the instantiation).
   * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's
-    index in the arm order, then the member.
+    qualified name (`FreeArm(name, test, codec)`), then the member; an unlisted name fails the decode.
   * **Hosts** [kt-host-abi]: a free union in a program's own platform signature is refused,
     `kt-free-union:host` (the host would receive an `Any` and the member set would be
     unchecked).

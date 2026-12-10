@@ -4,13 +4,13 @@ package salvo.unions
 class salvo_std_stream_StreamErrorCodec() : salvo.WireCodec<salvo.std.stream.StreamError> {
     override fun enc(v: salvo.std.stream.StreamError, out: salvo.WireOut) {
         when (v) {
-            is salvo.std.stream.StreamError.InvalidUtf8 -> { out.u8(0); salvo.std.stream.__Codec_InvalidUtf8_.enc(v.value, out) }
-            is salvo.std.stream.StreamError.StreamFailed -> { out.u8(1); salvo.std.stream.__Codec_StreamFailed_.enc(v.value, out) }
+            is salvo.std.stream.StreamError.InvalidUtf8 -> { salvo.StrCodec.enc("InvalidUtf8", out); salvo.std.stream.__Codec_InvalidUtf8_.enc(v.value, out) }
+            is salvo.std.stream.StreamError.StreamFailed -> { salvo.StrCodec.enc("StreamFailed", out); salvo.std.stream.__Codec_StreamFailed_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.std.stream.StreamError = when (inp.u8()) {
-            0 -> salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.__Codec_InvalidUtf8_.dec(inp))
-            1 -> salvo.std.stream.StreamError.StreamFailed(salvo.std.stream.__Codec_StreamFailed_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.std.stream.StreamError = when (salvo.StrCodec.dec(inp)) {
+            "InvalidUtf8" -> salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.__Codec_InvalidUtf8_.dec(inp))
+            "StreamFailed" -> salvo.std.stream.StreamError.StreamFailed(salvo.std.stream.__Codec_StreamFailed_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

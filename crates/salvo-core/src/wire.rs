@@ -21,15 +21,18 @@
 //!   eight; `Char` four (the code point); `Str` a `u32` byte length then
 //!   UTF-8; `Bytes` a `u32` length then the bytes; `None` nothing.
 //! * An optional (`T?`, or a union with a `None` arm) is one byte — 0 absent,
-//!   1 present — then the payload.
-//! * A union of *n* non-`None` arms is one byte holding the arm's index over
-//!   the **declared** arms in declaration order (the same positional
-//!   identity the checker and emitters already share), then the payload.
+//!   1 present — then the payload; it nests without ambiguity (`Some None` is
+//!   `01`, `None` is `00`).
+//! * [union-wire] A union arm is its **name**, a `Str`, then its payload (none
+//!   for a payload-less tag). A named union's arm is its tag; the arm of a free
+//!   union, or of a union of base types such as `Number`, is the member's
+//!   qualified name (`Int`, `Name§module`, `List<Int>`). Decoding a name the
+//!   union does not list, or one outside a subset, fails.
 //! * A struct is its fields in declaration order; a tuple its components;
 //!   qualifiers erase [qual-erasure].
 //! * A `List`/array is a `u32` count then the elements.
 //! * Actor messages (`__Msg_E`) are a union of the effect's `send fn`
-//!   members in declaration order, each variant its parameters in order.
+//!   members, each variant the member's name then its parameters in order.
 
 use std::collections::HashMap;
 
@@ -57,6 +60,9 @@ pub enum WireBlock {
     /// A generic parameter: the form is the instantiation's, and `encode`
     /// inside a generic body has nothing to dispatch on yet.
     Generic(String),
+    /// [union-wire] Two members of a union that the wire names alike (`Bytes` and
+    /// `List<Byte>` are one encoding), so an arm could not be told from the other.
+    SameName(String),
 }
 
 impl WireBlock {
@@ -78,6 +84,9 @@ impl WireBlock {
             WireBlock::Keyed(name) => format!(
                 "`{name}` is a keyed container, whose identity capabilities are not yet \
                  carried on the wire — send a `List` of its entries"
+            ),
+            WireBlock::SameName(name) => format!(
+                "two members of one union are named `{name}` on the wire, so a decoded arm could not be told from the other"
             ),
             WireBlock::Generic(name) => format!(
                 "`{name}` is a generic parameter, and a wire form is the instantiation's \
@@ -109,7 +118,21 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
         }
         // [union-tag-type] A tag travels as its payload, so it blocks as it does.
         Ty::Tagged { payload, .. } => wire_blocker_at(symbols, payload, depth + 1),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms
+        Ty::Union(arms) => {
+            if let Some(b) = arms.iter().find_map(|a| wire_blocker_at(symbols, a, depth + 1)) {
+                return Some(b);
+            }
+            let mut seen: Vec<String> = Vec::new();
+            for a in arms.iter().filter(|a| !a.is_none_ty() && !matches!(a.strip_quals(), Ty::Tagged { .. })) {
+                let n = member_name(a);
+                if seen.contains(&n) {
+                    return Some(WireBlock::SameName(n));
+                }
+                seen.push(n);
+            }
+            None
+        }
+        Ty::Tuple(arms) => arms
             .iter()
             .find_map(|a| wire_blocker_at(symbols, a, depth + 1)),
         Ty::Array(elem) => wire_blocker_at(symbols, elem, depth + 1),
@@ -192,6 +215,22 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
         }
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => None,
         _ => None,
+    }
+}
+
+/// [union-wire] The name a type has as a member of a union on the wire, as far as telling two
+/// members apart needs it (the backends' runtimes spell the same text).
+fn member_name(ty: &Ty) -> String {
+    match ty {
+        Ty::Qualified { base, .. } => member_name(base),
+        Ty::Array(e) => format!("List<{}>", member_name(e)),
+        Ty::Tuple(es) => format!("({})", es.iter().map(member_name).collect::<Vec<_>>().join(",")),
+        Ty::Named { name, args, .. } => match name.as_str() {
+            "Bytes" => "List<Byte>".to_string(),
+            _ if args.is_empty() => name.clone(),
+            _ => format!("{name}<{}>", args.iter().map(member_name).collect::<Vec<_>>().join(",")),
+        },
+        other => other.to_string(),
     }
 }
 
@@ -315,10 +354,13 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
 // ------------------------------------------------------------- protocol ----
 
 /// [actor-protocol-hash] The canonical form of an actor protocol: every `send fn`
-/// member in declaration order, each as its name and its parameters' types
-/// in order, with every struct **expanded to its fields** (so a renamed
-/// struct is the same protocol and a reordered field is not — the encoding
-/// is positional), unions as their declared arms, qualifiers erased. Two
+/// member by name (the wire names a message by its member, so their order is
+/// not part of it), each as its name and its parameters' types in order, with
+/// every struct **expanded to its fields** (so a renamed struct is the same
+/// protocol and a reordered field is not — a struct's fields are positional),
+/// a union as its arms by name ([union-wire]: a tag, or a member's key) in
+/// sorted order, since the wire names an arm rather than numbering it, and a
+/// subset as the arms it holds; qualifiers erased. Two
 /// nodes may talk on `E` exactly when their canonical forms agree; the hash
 /// is exchanged in the handshake and compared at `attach`/`join` (steps
 /// ④/⑤), never at decode.
@@ -336,11 +378,10 @@ pub fn effect_has_wire_form(symbols: &Symbols<'_>, e: &EffectDecl) -> bool {
 }
 
 pub fn protocol_canonical(symbols: &Symbols<'_>, effect: &EffectDecl) -> String {
-    let mut out = String::new();
-    for f in &effect.fns {
-        if !f.is_send {
-            continue;
-        }
+    // [union-wire] Members by their text, so overloads that share a name sort alike too.
+    let mut members: Vec<String> = Vec::new();
+    for f in effect.fns.iter().filter(|f| f.is_send) {
+        let mut out = String::new();
         // [decl-id] The effect's and the member's type parameters are
         // parameters, whatever type of the name the file declares (ROADMAP
         // 0ab: a `struct E` beside `actor effect Box<E>` changed `Box`'s
@@ -363,8 +404,10 @@ pub fn protocol_canonical(symbols: &Symbols<'_>, effect: &EffectDecl) -> String 
             }
         }
         out.push_str(");");
+        members.push(out);
     }
-    out
+    members.sort();
+    members.concat()
 }
 
 fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) {
@@ -374,23 +417,33 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
     }
     match ty.union_view() {
         Ty::Qualified { base, .. } => canonical_ty(symbols, base, out, depth),
-        // [union-tag-type] The protocol hash reads a tag as its payload (a
-        // payload-less tag as an empty struct, as `Finished` hashes today).
-        Ty::Tagged { payload, .. } => {
-            if ty.is_unit_tag() {
-                out.push_str("{}");
-            } else {
+        // [union-wire] A tag is part of what crosses the wire: the arm's name, then its payload.
+        Ty::Tagged { tag, payload } => {
+            out.push_str(tag);
+            if !ty.is_unit_tag() {
+                out.push(':');
                 canonical_ty(symbols, payload, out, depth)
             }
         }
+        // [union-wire] The arms by name, in sorted order. A struct arm is its key
+        // (the member's name on the wire) and then its fields.
         Ty::Union(arms) => {
+            let mut parts: Vec<String> = arms
+                .iter()
+                .map(|a| {
+                    let mut part = String::new();
+                    if let Ty::Named { name, .. } = a.strip_quals() {
+                        if symbols.structs.contains_key(name.as_str()) {
+                            part.push_str(name);
+                        }
+                    }
+                    canonical_ty(symbols, a, &mut part, depth + 1);
+                    part
+                })
+                .collect();
+            parts.sort();
             out.push('(');
-            for (i, a) in arms.iter().enumerate() {
-                if i > 0 {
-                    out.push('|');
-                }
-                canonical_ty(symbols, a, out, depth + 1);
-            }
+            out.push_str(&parts.join("|"));
             out.push(')');
         }
         Ty::Tuple(elems) => {

@@ -692,6 +692,9 @@ pub struct CounterBump {
 crate::lent::lent_by_clone!([] CounterBump);
 
 impl crate::wire::__Wire_ for CounterBump {
+    fn __name_() -> String {
+        "Counter.Bump§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.n, out);
     }
@@ -716,6 +719,9 @@ impl std::fmt::Debug for CounterTotal {
 }
 
 impl crate::wire::__Wire_ for CounterTotal {
+    fn __name_() -> String {
+        "Counter.Total§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -742,6 +748,9 @@ impl std::fmt::Debug for LedgerReport {
 }
 
 impl crate::wire::__Wire_ for LedgerReport {
+    fn __name_() -> String {
+        "Ledger.Report§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.label, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -772,6 +781,9 @@ impl std::fmt::Debug for LedgerReported {
 }
 
 impl crate::wire::__Wire_ for LedgerReported {
+    fn __name_() -> String {
+        "Ledger.Reported§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.label, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -800,6 +812,9 @@ impl std::fmt::Debug for DeskTicket {
 }
 
 impl crate::wire::__Wire_ for DeskTicket {
+    fn __name_() -> String {
+        "Desk.Ticket§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -817,6 +832,9 @@ pub struct DeskServe {
 crate::lent::lent_by_clone!([] DeskServe);
 
 impl crate::wire::__Wire_ for DeskServe {
+    fn __name_() -> String {
+        "Desk.Serve§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
     }
@@ -834,6 +852,9 @@ pub struct DeskCloseUp {
 crate::lent::lent_by_clone!([] DeskCloseUp);
 
 impl crate::wire::__Wire_ for DeskCloseUp {
+    fn __name_() -> String {
+        "Desk.CloseUp§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.reason, out);
     }
@@ -850,6 +871,9 @@ pub struct FragileCrash {
 crate::lent::lent_by_clone!([] FragileCrash);
 
 impl crate::wire::__Wire_ for FragileCrash {
+    fn __name_() -> String {
+        "Fragile.Crash§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -865,22 +889,25 @@ pub enum __Msg_Counter_ {
 crate::lent::lent_by_ref!([] __Msg_Counter_);
 
 impl crate::wire::__Wire_ for __Msg_Counter_ {
+    fn __name_() -> String {
+        "__Msg_Counter_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Counter_::Bump(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("bump", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_Counter_::Total(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("total", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Counter_::Bump(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Counter_::Total(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "bump" => Some(__Msg_Counter_::Bump(crate::wire::__Wire_::__dec_(r)?)),
+            "total" => Some(__Msg_Counter_::Total(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -896,15 +923,18 @@ pub enum __Msg_Ledger_ {
 crate::lent::lent_by_ref!([] __Msg_Ledger_);
 
 impl crate::wire::__Wire_ for __Msg_Ledger_ {
+    fn __name_() -> String {
+        "__Msg_Ledger_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Ledger_::Report(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("report", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
             __Msg_Ledger_::Reported(__p0_, __p1_, __p2_) => {
-                out.push(1);
+                crate::wire::__enc_name_("reported", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -912,9 +942,9 @@ impl crate::wire::__Wire_ for __Msg_Ledger_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Ledger_::Report(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Ledger_::Reported(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "report" => Some(__Msg_Ledger_::Report(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "reported" => Some(__Msg_Ledger_::Reported(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -931,34 +961,37 @@ pub enum __Msg_Desk_ {
 crate::lent::lent_by_ref!([] __Msg_Desk_);
 
 impl crate::wire::__Wire_ for __Msg_Desk_ {
+    fn __name_() -> String {
+        "__Msg_Desk_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Desk_::Ticket(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("ticket", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_Desk_::Serve(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("serve", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_Desk_::CloseUp(__p0_) => {
-                out.push(2);
+                crate::wire::__enc_name_("close_up", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Desk_::Ticket(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Desk_::Serve(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(__Msg_Desk_::CloseUp(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "ticket" => Some(__Msg_Desk_::Ticket(crate::wire::__Wire_::__dec_(r)?)),
+            "serve" => Some(__Msg_Desk_::Serve(crate::wire::__Wire_::__dec_(r)?)),
+            "close_up" => Some(__Msg_Desk_::CloseUp(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `Desk`.
-pub const __PROTO_Desk_: &str = "cb180ef2d1bfd753";
+pub const __PROTO_Desk_: &str = "10d96e788a117a71";
 
 pub enum __Msg_Fragile_ {
     Crash,
@@ -966,14 +999,17 @@ pub enum __Msg_Fragile_ {
 crate::lent::lent_by_ref!([] __Msg_Fragile_);
 
 impl crate::wire::__Wire_ for __Msg_Fragile_ {
+    fn __name_() -> String {
+        "__Msg_Fragile_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
-            __Msg_Fragile_::Crash => out.push(0),
+            __Msg_Fragile_::Crash => crate::wire::__enc_name_("crash", out),
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Fragile_::Crash),
+        match r.name()?.as_str() {
+            "crash" => Some(__Msg_Fragile_::Crash),
             _ => None,
         }
     }

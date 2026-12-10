@@ -290,11 +290,11 @@ sealed class __Msg_Wheel_ {
 object __Codec___Msg_Wheel__ : salvo.WireCodec<__Msg_Wheel_> {
     override fun enc(v: __Msg_Wheel_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Wheel_.Run -> { out.u8(0) }
+            is __Msg_Wheel_.Run -> { salvo.StrCodec.enc("run", out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Wheel_ = when (inp.u8()) {
-            0 -> __Msg_Wheel_.Run()
+    override fun dec(inp: salvo.WireIn): __Msg_Wheel_ = when (salvo.StrCodec.dec(inp)) {
+            "run" -> __Msg_Wheel_.Run()
         else -> throw salvo.WireError()
     }
 }

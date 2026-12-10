@@ -4,13 +4,13 @@ package salvo.unions
 class salvo_aws_sqs_SqsFailureCodec() : salvo.WireCodec<salvo.aws.sqs.SqsFailure> {
     override fun enc(v: salvo.aws.sqs.SqsFailure, out: salvo.WireOut) {
         when (v) {
-            is salvo.aws.sqs.SqsFailure.SqsError -> { out.u8(0); salvo.aws.sqs.__Codec_SqsError_.enc(v.value, out) }
-            is salvo.aws.sqs.SqsFailure.AwsError -> { out.u8(1); salvo.aws.__Codec_AwsError_.enc(v.value, out) }
+            is salvo.aws.sqs.SqsFailure.SqsError -> { salvo.StrCodec.enc("SqsError", out); salvo.aws.sqs.__Codec_SqsError_.enc(v.value, out) }
+            is salvo.aws.sqs.SqsFailure.AwsError -> { salvo.StrCodec.enc("AwsError", out); salvo.aws.__Codec_AwsError_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.aws.sqs.SqsFailure = when (inp.u8()) {
-            0 -> salvo.aws.sqs.SqsFailure.SqsError(salvo.aws.sqs.__Codec_SqsError_.dec(inp))
-            1 -> salvo.aws.sqs.SqsFailure.AwsError(salvo.aws.__Codec_AwsError_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.aws.sqs.SqsFailure = when (salvo.StrCodec.dec(inp)) {
+            "SqsError" -> salvo.aws.sqs.SqsFailure.SqsError(salvo.aws.sqs.__Codec_SqsError_.dec(inp))
+            "AwsError" -> salvo.aws.sqs.SqsFailure.AwsError(salvo.aws.__Codec_AwsError_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

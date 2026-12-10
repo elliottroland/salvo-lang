@@ -81,9 +81,9 @@ fn main() [use] {
 //= zzz!
 //= true
 
-//--- g_the_wire_byte_is_the_arm_position
-// (g) A union on the wire is its arm's position in written order (one byte,
-// then the payload); a named union and `Number` encode the same way.
+//--- g_the_wire_is_the_arm_name
+// (g) A union on the wire is its arm's name (a `Str`: the tag of a named union,
+// the member's name of a union of members such as `Number`), then the payload.
 import std.codec
 
 type Pet = Cat | Dog | Fish
@@ -110,13 +110,13 @@ fn main() [use] {
 
 type IntOrStr = Int | Str
 //= stdout
-//= int 0000000001
-//= str 010000000178
-//= cat 0000000009
-//= fish 0200000002
-//= int 0000000005
-//= long 010000000000000005
-//= double 023ff8000000000000
+//= int 00000003496e7400000001
+//= str 000000035374720000000178
+//= cat 0000000343617400000009
+//= fish 000000044669736800000002
+//= int 00000003496e7400000005
+//= long 000000044c6f6e670000000000000005
+//= double 00000006446f75626c653ff8000000000000
 
 //--- h_for_over_emitted_and_finished
 // (h) `for` drives a `next` or an `iter fn` that returns `Emitted T | Finished`,

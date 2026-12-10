@@ -334,7 +334,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.free(ty).is_some() { "" } else { ".value" }
     }
 
-    /// [kt-wire] The codec of a free union: the member's index in the arm order, then the member.
+    /// [kt-wire] The codec of a free union: the member's qualified name, then the member.
     pub(super) fn free_codec(&mut self, ty: &Ty) -> Option<String> {
         let f = self.free(ty)?;
         if f.arms.iter().any(|a| a.open) {
@@ -350,7 +350,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut parts = Vec::new();
         for (a, m) in arms.iter().zip(&f.arms) {
             let c = self.codec(a);
-            parts.push(format!("salvo.FreeArm({{ it is {} }}, {c})", m.star));
+            parts.push(format!("salvo.FreeArm({:?}, {{ it is {} }}, {c})", self.wire_name(a), m.star));
         }
         let c = format!("salvo.FreeCodec(listOf({}))", parts.join(", "));
         Some(if f.nullable { format!("salvo.OptCodec({c})") } else { c })

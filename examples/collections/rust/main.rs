@@ -90,6 +90,9 @@ pub struct Point {
 crate::lent::lent_by_clone!([] Point);
 
 impl crate::wire::__Wire_ for Point {
+    fn __name_() -> String {
+        "Point§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.x, out);
         crate::wire::__Wire_::__enc_(&self.y, out);
@@ -109,6 +112,9 @@ pub struct Note {
 crate::lent::lent_by_clone!([] Note);
 
 impl crate::wire::__Wire_ for Note {
+    fn __name_() -> String {
+        "Note§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.text, out);
     }

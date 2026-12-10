@@ -34,6 +34,9 @@ pub struct NodeEndpoint {
 crate::lent::lent_by_clone!([] NodeEndpoint);
 
 impl crate::wire::__Wire_ for NodeEndpoint {
+    fn __name_() -> String {
+        "NodeEndpoint".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.host, out);
         crate::wire::__Wire_::__enc_(&self.port, out);
@@ -57,6 +60,9 @@ pub struct Unreachable {
 crate::lent::lent_by_clone!([] Unreachable);
 
 impl crate::wire::__Wire_ for Unreachable {
+    fn __name_() -> String {
+        "Unreachable".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
     }
@@ -75,6 +81,9 @@ pub struct WireFailed {
 crate::lent::lent_by_clone!([] WireFailed);
 
 impl crate::wire::__Wire_ for WireFailed {
+    fn __name_() -> String {
+        "WireFailed".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.reason, out);
@@ -95,22 +104,25 @@ pub enum NetError {
 crate::lent::lent_by_clone!([] NetError);
 
 impl crate::wire::__Wire_ for NetError {
+    fn __name_() -> String {
+        "NetError".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             NetError::Unreachable(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Unreachable", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             NetError::WireFailed(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("WireFailed", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(NetError::Unreachable(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(NetError::WireFailed(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Unreachable" => Some(NetError::Unreachable(crate::wire::__Wire_::__dec_(r)?)),
+            "WireFailed" => Some(NetError::WireFailed(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -316,6 +328,9 @@ pub struct NodeId {
 crate::lent::lent_by_clone!([] NodeId);
 
 impl crate::wire::__Wire_ for NodeId {
+    fn __name_() -> String {
+        "NodeId".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }
@@ -585,6 +600,9 @@ pub struct Node {
 crate::lent::lent_by_clone!([] Node);
 
 impl crate::wire::__Wire_ for Node {
+    fn __name_() -> String {
+        "Node".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.id, out);
         crate::wire::__Wire_::__enc_(&self.at, out);
@@ -726,6 +744,9 @@ pub struct Hello {
 crate::lent::lent_by_clone!([] Hello);
 
 impl crate::wire::__Wire_ for Hello {
+    fn __name_() -> String {
+        "Hello".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.group, out);
         crate::wire::__Wire_::__enc_(&self.at, out);
@@ -749,6 +770,9 @@ pub struct Ack {
 crate::lent::lent_by_clone!([] Ack);
 
 impl crate::wire::__Wire_ for Ack {
+    fn __name_() -> String {
+        "Ack".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.group, out);
         crate::wire::__Wire_::__enc_(&self.at, out);
@@ -769,6 +793,9 @@ pub struct Leaving {
 crate::lent::lent_by_clone!([] Leaving);
 
 impl crate::wire::__Wire_ for Leaving {
+    fn __name_() -> String {
+        "Leaving".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -784,6 +811,9 @@ pub struct Intro {
 crate::lent::lent_by_clone!([] Intro);
 
 impl crate::wire::__Wire_ for Intro {
+    fn __name_() -> String {
+        "Intro".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.peers, out);
     }
@@ -804,32 +834,35 @@ pub enum Handshake {
 crate::lent::lent_by_clone!([] Handshake);
 
 impl crate::wire::__Wire_ for Handshake {
+    fn __name_() -> String {
+        "Handshake".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Handshake::Hello(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Hello", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Handshake::Ack(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Ack", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Handshake::Leaving(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("Leaving", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Handshake::Intro(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("Intro", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Handshake::Hello(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Handshake::Ack(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Handshake::Leaving(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(Handshake::Intro(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Hello" => Some(Handshake::Hello(crate::wire::__Wire_::__dec_(r)?)),
+            "Ack" => Some(Handshake::Ack(crate::wire::__Wire_::__dec_(r)?)),
+            "Leaving" => Some(Handshake::Leaving(crate::wire::__Wire_::__dec_(r)?)),
+            "Intro" => Some(Handshake::Intro(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -864,6 +897,9 @@ pub struct PeerHello {
 crate::lent::lent_by_clone!([] PeerHello);
 
 impl crate::wire::__Wire_ for PeerHello {
+    fn __name_() -> String {
+        "PeerHello".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
         crate::wire::__Wire_::__enc_(&self.at, out);
@@ -883,6 +919,9 @@ pub struct PeerGone {
 crate::lent::lent_by_clone!([] PeerGone);
 
 impl crate::wire::__Wire_ for PeerGone {
+    fn __name_() -> String {
+        "PeerGone".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
     }
@@ -900,6 +939,9 @@ pub struct PeerIntro {
 crate::lent::lent_by_clone!([] PeerIntro);
 
 impl crate::wire::__Wire_ for PeerIntro {
+    fn __name_() -> String {
+        "PeerIntro".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.peers, out);
     }
@@ -1320,6 +1362,9 @@ pub struct Protocol {
 crate::lent::lent_by_clone!([] Protocol);
 
 impl crate::wire::__Wire_ for Protocol {
+    fn __name_() -> String {
+        "Protocol".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.hash, out);
@@ -1760,6 +1805,9 @@ pub struct RouteMember {
 crate::lent::lent_by_clone!([] RouteMember);
 
 impl crate::wire::__Wire_ for RouteMember {
+    fn __name_() -> String {
+        "RouteMember".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.addr, out);
         crate::wire::__Wire_::__enc_(&self.local, out);
@@ -1780,6 +1828,9 @@ pub struct RouteView {
 crate::lent::lent_by_clone!([] RouteView);
 
 impl crate::wire::__Wire_ for RouteView {
+    fn __name_() -> String {
+        "RouteView".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.members, out);
         crate::wire::__Wire_::__enc_(&self.version, out);
@@ -1822,6 +1873,9 @@ pub struct RouteConfig {
 crate::lent::lent_by_clone!([] RouteConfig);
 
 impl crate::wire::__Wire_ for RouteConfig {
+    fn __name_() -> String {
+        "RouteConfig".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.first_wait, out);
         crate::wire::__Wire_::__enc_(&self.max_wait, out);
@@ -2231,27 +2285,30 @@ pub enum HandshakeReply {
 crate::lent::lent_by_clone!([] HandshakeReply);
 
 impl crate::wire::__Wire_ for HandshakeReply {
+    fn __name_() -> String {
+        "HandshakeReply".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             HandshakeReply::PeerHello(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("PeerHello", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             HandshakeReply::PeerGone(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("PeerGone", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             HandshakeReply::PeerIntro(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("PeerIntro", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(HandshakeReply::PeerHello(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(HandshakeReply::PeerGone(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(HandshakeReply::PeerIntro(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "PeerHello" => Some(HandshakeReply::PeerHello(crate::wire::__Wire_::__dec_(r)?)),
+            "PeerGone" => Some(HandshakeReply::PeerGone(crate::wire::__Wire_::__dec_(r)?)),
+            "PeerIntro" => Some(HandshakeReply::PeerIntro(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2265,6 +2322,9 @@ pub struct InboundReceiveFrame {
 crate::lent::lent_by_clone!([] InboundReceiveFrame);
 
 impl crate::wire::__Wire_ for InboundReceiveFrame {
+    fn __name_() -> String {
+        "Inbound.ReceiveFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.from, out);
         crate::wire::__Wire_::__enc_(&self.frame, out);
@@ -2285,6 +2345,9 @@ pub struct OutboundSendFrame {
 crate::lent::lent_by_clone!([] OutboundSendFrame);
 
 impl crate::wire::__Wire_ for OutboundSendFrame {
+    fn __name_() -> String {
+        "Outbound.SendFrame".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.to, out);
         crate::wire::__Wire_::__enc_(&self.frame, out);
@@ -2311,6 +2374,9 @@ impl std::fmt::Debug for NodeGroupMembers {
 }
 
 impl crate::wire::__Wire_ for NodeGroupMembers {
+    fn __name_() -> String {
+        "NodeGroup.Members".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -2328,6 +2394,9 @@ pub struct NodeGroupSubscribe {
 crate::lent::lent_by_clone!([] NodeGroupSubscribe);
 
 impl crate::wire::__Wire_ for NodeGroupSubscribe {
+    fn __name_() -> String {
+        "NodeGroup.Subscribe".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.w, out);
     }
@@ -2344,6 +2413,9 @@ pub struct NodeGroupLeave {
 crate::lent::lent_by_clone!([] NodeGroupLeave);
 
 impl crate::wire::__Wire_ for NodeGroupLeave {
+    fn __name_() -> String {
+        "NodeGroup.Leave".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -2359,6 +2431,9 @@ pub struct NodeGroupWatcherJoined {
 crate::lent::lent_by_clone!([] NodeGroupWatcherJoined);
 
 impl crate::wire::__Wire_ for NodeGroupWatcherJoined {
+    fn __name_() -> String {
+        "NodeGroupWatcher.Joined".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.n, out);
     }
@@ -2377,6 +2452,9 @@ pub struct NodeGroupWatcherLeft {
 crate::lent::lent_by_clone!([] NodeGroupWatcherLeft);
 
 impl crate::wire::__Wire_ for NodeGroupWatcherLeft {
+    fn __name_() -> String {
+        "NodeGroupWatcher.Left".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.n, out);
         crate::wire::__Wire_::__enc_(&self.why, out);
@@ -2397,6 +2475,9 @@ pub struct MemNetAttach {
 crate::lent::lent_by_clone!([] MemNetAttach);
 
 impl crate::wire::__Wire_ for MemNetAttach {
+    fn __name_() -> String {
+        "MemNet.Attach".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.at, out);
         crate::wire::__Wire_::__enc_(&self.sink, out);
@@ -2416,6 +2497,9 @@ pub struct MemNetDetach {
 crate::lent::lent_by_clone!([] MemNetDetach);
 
 impl crate::wire::__Wire_ for MemNetDetach {
+    fn __name_() -> String {
+        "MemNet.Detach".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.at, out);
     }
@@ -2444,6 +2528,9 @@ impl std::fmt::Debug for MemNetRoute {
 }
 
 impl crate::wire::__Wire_ for MemNetRoute {
+    fn __name_() -> String {
+        "MemNet.Route".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.from, out);
         crate::wire::__Wire_::__enc_(&self.to, out);
@@ -2466,6 +2553,9 @@ pub struct MemNetPartition {
 crate::lent::lent_by_clone!([] MemNetPartition);
 
 impl crate::wire::__Wire_ for MemNetPartition {
+    fn __name_() -> String {
+        "MemNet.Partition".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.a, out);
         crate::wire::__Wire_::__enc_(&self.b, out);
@@ -2486,6 +2576,9 @@ pub struct MemNetHeal {
 crate::lent::lent_by_clone!([] MemNetHeal);
 
 impl crate::wire::__Wire_ for MemNetHeal {
+    fn __name_() -> String {
+        "MemNet.Heal".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.a, out);
         crate::wire::__Wire_::__enc_(&self.b, out);
@@ -2505,6 +2598,9 @@ pub struct MemNetKill {
 crate::lent::lent_by_clone!([] MemNetKill);
 
 impl crate::wire::__Wire_ for MemNetKill {
+    fn __name_() -> String {
+        "MemNet.Kill".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.node, out);
     }
@@ -2529,6 +2625,9 @@ impl std::fmt::Debug for MemNetDelivered {
 }
 
 impl crate::wire::__Wire_ for MemNetDelivered {
+    fn __name_() -> String {
+        "MemNet.Delivered".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -2604,18 +2703,21 @@ pub enum __Msg_Inbound_ {
 crate::lent::lent_by_ref!([] __Msg_Inbound_);
 
 impl crate::wire::__Wire_ for __Msg_Inbound_ {
+    fn __name_() -> String {
+        "__Msg_Inbound_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Inbound_::ReceiveFrame(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("receive_frame", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Inbound_::ReceiveFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "receive_frame" => Some(__Msg_Inbound_::ReceiveFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2630,18 +2732,21 @@ pub enum __Msg_Outbound_ {
 crate::lent::lent_by_ref!([] __Msg_Outbound_);
 
 impl crate::wire::__Wire_ for __Msg_Outbound_ {
+    fn __name_() -> String {
+        "__Msg_Outbound_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Outbound_::SendFrame(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("send_frame", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Outbound_::SendFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "send_frame" => Some(__Msg_Outbound_::SendFrame(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2658,31 +2763,34 @@ pub enum __Msg_NodeGroup_ {
 crate::lent::lent_by_ref!([] __Msg_NodeGroup_);
 
 impl crate::wire::__Wire_ for __Msg_NodeGroup_ {
+    fn __name_() -> String {
+        "__Msg_NodeGroup_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_NodeGroup_::Members(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("members", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_NodeGroup_::Subscribe(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("subscribe", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
-            __Msg_NodeGroup_::Leave => out.push(2),
+            __Msg_NodeGroup_::Leave => crate::wire::__enc_name_("leave", out),
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_NodeGroup_::Members(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_NodeGroup_::Subscribe(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(__Msg_NodeGroup_::Leave),
+        match r.name()?.as_str() {
+            "members" => Some(__Msg_NodeGroup_::Members(crate::wire::__Wire_::__dec_(r)?)),
+            "subscribe" => Some(__Msg_NodeGroup_::Subscribe(crate::wire::__Wire_::__dec_(r)?)),
+            "leave" => Some(__Msg_NodeGroup_::Leave),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `NodeGroup`.
-pub const __PROTO_NodeGroup_: &str = "533f9852ce4555d9";
+pub const __PROTO_NodeGroup_: &str = "c0b5f9f569a14151";
 
 pub enum __Msg_NodeGroupWatcher_ {
     Joined(crate::std_net::Node),
@@ -2691,23 +2799,26 @@ pub enum __Msg_NodeGroupWatcher_ {
 crate::lent::lent_by_ref!([] __Msg_NodeGroupWatcher_);
 
 impl crate::wire::__Wire_ for __Msg_NodeGroupWatcher_ {
+    fn __name_() -> String {
+        "__Msg_NodeGroupWatcher_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_NodeGroupWatcher_::Joined(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("joined", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_NodeGroupWatcher_::Left(__p0_, __p1_) => {
-                out.push(1);
+                crate::wire::__enc_name_("left", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_NodeGroupWatcher_::Joined(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_NodeGroupWatcher_::Left(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "joined" => Some(__Msg_NodeGroupWatcher_::Joined(crate::wire::__Wire_::__dec_(r)?)),
+            "left" => Some(__Msg_NodeGroupWatcher_::Left(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2726,41 +2837,44 @@ pub enum __Msg_ActorGroup_ {
 crate::lent::lent_by_ref!([] __Msg_ActorGroup_);
 
 impl crate::wire::__Wire_ for __Msg_ActorGroup_ {
+    fn __name_() -> String {
+        "__Msg_ActorGroup_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_ActorGroup_::Join(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("join", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_ActorGroup_::Leave(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("leave", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_ActorGroup_::Members(__p0_) => {
-                out.push(2);
+                crate::wire::__enc_name_("members", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_ActorGroup_::Subscribe(__p0_) => {
-                out.push(3);
+                crate::wire::__enc_name_("subscribe", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
-            __Msg_ActorGroup_::Refresh => out.push(4),
+            __Msg_ActorGroup_::Refresh => crate::wire::__enc_name_("refresh", out),
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_ActorGroup_::Join(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_ActorGroup_::Leave(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(__Msg_ActorGroup_::Members(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(__Msg_ActorGroup_::Subscribe(crate::wire::__Wire_::__dec_(r)?)),
-            4 => Some(__Msg_ActorGroup_::Refresh),
+        match r.name()?.as_str() {
+            "join" => Some(__Msg_ActorGroup_::Join(crate::wire::__Wire_::__dec_(r)?)),
+            "leave" => Some(__Msg_ActorGroup_::Leave(crate::wire::__Wire_::__dec_(r)?)),
+            "members" => Some(__Msg_ActorGroup_::Members(crate::wire::__Wire_::__dec_(r)?)),
+            "subscribe" => Some(__Msg_ActorGroup_::Subscribe(crate::wire::__Wire_::__dec_(r)?)),
+            "refresh" => Some(__Msg_ActorGroup_::Refresh),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `ActorGroup`.
-pub const __PROTO_ActorGroup_: &str = "4313531968047ff4";
+pub const __PROTO_ActorGroup_: &str = "ec55c793b6e98de6";
 
 pub enum __Msg_ActorGroupWatcher_ {
     Joined(usize),
@@ -2769,22 +2883,25 @@ pub enum __Msg_ActorGroupWatcher_ {
 crate::lent::lent_by_ref!([] __Msg_ActorGroupWatcher_);
 
 impl crate::wire::__Wire_ for __Msg_ActorGroupWatcher_ {
+    fn __name_() -> String {
+        "__Msg_ActorGroupWatcher_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_ActorGroupWatcher_::Joined(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("joined", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_ActorGroupWatcher_::Left(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("left", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_ActorGroupWatcher_::Joined(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_ActorGroupWatcher_::Left(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "joined" => Some(__Msg_ActorGroupWatcher_::Joined(crate::wire::__Wire_::__dec_(r)?)),
+            "left" => Some(__Msg_ActorGroupWatcher_::Left(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2805,59 +2922,62 @@ pub enum __Msg_MemNet_ {
 crate::lent::lent_by_ref!([] __Msg_MemNet_);
 
 impl crate::wire::__Wire_ for __Msg_MemNet_ {
+    fn __name_() -> String {
+        "__Msg_MemNet_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_MemNet_::Attach(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("attach", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
             __Msg_MemNet_::Detach(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("detach", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_MemNet_::Route(__p0_, __p1_, __p2_) => {
-                out.push(2);
+                crate::wire::__enc_name_("route", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
             }
             __Msg_MemNet_::Partition(__p0_, __p1_) => {
-                out.push(3);
+                crate::wire::__enc_name_("partition", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
             __Msg_MemNet_::Heal(__p0_, __p1_) => {
-                out.push(4);
+                crate::wire::__enc_name_("heal", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
             __Msg_MemNet_::Kill(__p0_) => {
-                out.push(5);
+                crate::wire::__enc_name_("kill", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_MemNet_::Delivered(__p0_) => {
-                out.push(6);
+                crate::wire::__enc_name_("delivered", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_MemNet_::Attach(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_MemNet_::Detach(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(__Msg_MemNet_::Route(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(__Msg_MemNet_::Partition(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            4 => Some(__Msg_MemNet_::Heal(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            5 => Some(__Msg_MemNet_::Kill(crate::wire::__Wire_::__dec_(r)?)),
-            6 => Some(__Msg_MemNet_::Delivered(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "attach" => Some(__Msg_MemNet_::Attach(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "detach" => Some(__Msg_MemNet_::Detach(crate::wire::__Wire_::__dec_(r)?)),
+            "route" => Some(__Msg_MemNet_::Route(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "partition" => Some(__Msg_MemNet_::Partition(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "heal" => Some(__Msg_MemNet_::Heal(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "kill" => Some(__Msg_MemNet_::Kill(crate::wire::__Wire_::__dec_(r)?)),
+            "delivered" => Some(__Msg_MemNet_::Delivered(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `MemNet`.
-pub const __PROTO_MemNet_: &str = "34265f85ca58adc6";
+pub const __PROTO_MemNet_: &str = "1fb525e596c94ad4";
 
 pub enum __Cont_Sending_ {
     SendFrame(crate::std_net::NodeEndpoint),

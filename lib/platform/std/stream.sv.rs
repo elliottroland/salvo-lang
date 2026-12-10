@@ -11,22 +11,25 @@ pub enum StreamError {
 crate::lent::lent_by_clone!([] StreamError);
 
 impl crate::wire::__Wire_ for StreamError {
+    fn __name_() -> String {
+        "StreamError".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             StreamError::InvalidUtf8(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("InvalidUtf8", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             StreamError::StreamFailed(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("StreamFailed", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(StreamError::InvalidUtf8(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(StreamError::StreamFailed(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "InvalidUtf8" => Some(StreamError::InvalidUtf8(crate::wire::__Wire_::__dec_(r)?)),
+            "StreamFailed" => Some(StreamError::StreamFailed(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -49,6 +52,9 @@ pub struct InvalidUtf8 {
 crate::lent::lent_by_clone!([] InvalidUtf8);
 
 impl crate::wire::__Wire_ for InvalidUtf8 {
+    fn __name_() -> String {
+        "InvalidUtf8".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.source, out);
     }
@@ -67,6 +73,9 @@ pub struct StreamFailed {
 crate::lent::lent_by_clone!([] StreamFailed);
 
 impl crate::wire::__Wire_ for StreamFailed {
+    fn __name_() -> String {
+        "StreamFailed".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.source, out);
         crate::wire::__Wire_::__enc_(&self.message, out);

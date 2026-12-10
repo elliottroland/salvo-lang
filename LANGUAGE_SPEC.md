@@ -1418,6 +1418,16 @@ Conventions:
     other union arm by arm. The `std.core.auto` templates stamp once per named
     union, over its own arms (a named union among them is one arm, calling its
     own `eq`, `cmp`, `hash`) [comptime-union-flat]; a subset uses its ceiling's.
+* [union-wire] **A union arm crosses the wire by name** (the plan's N15a; NAMED_UNIONS.md
+  §9): a named union's arm is its tag, a free union's (and a union of base types such as
+  `Number`'s) its member's qualified name (`Int`, `Name§module`, `List<Int>`, `(A|B)`, `T?`;
+  `Bytes` is `List<Byte>`), as a `Str`, then the payload (nothing for a unit tag). A message is
+  its send member's name, then its parameters. Decoding a name the union does not list fails
+  as any malformed input does. An optional stays a presence byte: it nests unambiguously
+  (`Some None` is `01`, `None` is `00`), so `Option<None>` cannot be taken for the outer
+  `None`. The protocol hash [actor-protocol-hash] reads unions by the same names, in sorted
+  order, and members by name. Rust: the `__Wire_` trait's `__name_()`; Kotlin: `FreeArm`
+  names, `wire_name`. The two spell a name alike (a keyed struct by its key).
 * [union-wire] **A subset is no wire or host type yet** (transitional, the plan's
   N15a): a proper subset of a named union in an actor message, a `Reply<T>`
   payload, a platform fn or effect result, or a field of a struct one of them
@@ -13801,12 +13811,11 @@ between endpoints and delivers what arrives into the scheduler.
     point); `Str` a `u32` byte length then UTF-8; `Bytes` a `u32` length then
     the bytes; `None` nothing. An optional (`T?`, or any union with a `None`
     arm) is a presence byte then the payload. A union of *n* non-`None` arms
-    is one tag byte holding the arm's index over the **declared** arms in
-    declaration order — the positional identity checker and emitters already
-    share — then the payload. A struct is its fields in declaration order; a
-    tuple its components; a `List`/array a `u32` count then the elements;
-    qualifiers erase [qual-erasure]. An actor message (`__Msg_E_`) is a union
-    of the `send fn` members in declaration order, each its parameters.
+    is the arm's **name** as a `Str`, then the payload [union-wire]. A struct
+    is its fields in declaration order; a tuple its components; a
+    `List`/array a `u32` count then the elements; qualifiers erase
+    [qual-erasure]. An actor message (`__Msg_E_`) is the `send fn` member's
+    name, then its parameters.
   * **Decoding is total**: a malformed input — truncated, a tag out of
     range, invalid UTF-8, trailing bytes — answers `None`, never a trap.
   * The surface is std `codec`'s (`net`'s until 2026-10-05) `encode<T>(value: T) -> Bytes` and

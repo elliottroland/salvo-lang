@@ -5,6 +5,9 @@ pub struct Finished {
 crate::lent::lent_by_clone!([] Finished);
 
 impl crate::wire::__Wire_ for Finished {
+    fn __name_() -> String {
+        "Finished".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {

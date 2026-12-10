@@ -4,13 +4,13 @@ package salvo.unions
 class salvo_std_core_result_ResultCodec<T, E>(private val __c_T_: salvo.WireCodec<T>, private val __c_E_: salvo.WireCodec<E>) : salvo.WireCodec<salvo.std.core.result.Result<T, E>> {
     override fun enc(v: salvo.std.core.result.Result<T, E>, out: salvo.WireOut) {
         when (v) {
-            is salvo.std.core.result.Result.Ok -> { out.u8(0); __c_T_.enc(v.value, out) }
-            is salvo.std.core.result.Result.Err -> { out.u8(1); __c_E_.enc(v.value, out) }
+            is salvo.std.core.result.Result.Ok -> { salvo.StrCodec.enc("Ok", out); __c_T_.enc(v.value, out) }
+            is salvo.std.core.result.Result.Err -> { salvo.StrCodec.enc("Err", out); __c_E_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.std.core.result.Result<T, E> = when (inp.u8()) {
-            0 -> salvo.std.core.result.Result.Ok(__c_T_.dec(inp))
-            1 -> salvo.std.core.result.Result.Err(__c_E_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.std.core.result.Result<T, E> = when (salvo.StrCodec.dec(inp)) {
+            "Ok" -> salvo.std.core.result.Result.Ok(__c_T_.dec(inp))
+            "Err" -> salvo.std.core.result.Result.Err(__c_E_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

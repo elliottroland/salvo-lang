@@ -63,3 +63,13 @@ fn keyed() -> None {
 }
 
 type TagOrInt = Tag | Int
+
+// [union-wire] Two members of one union that the wire names alike are refused at the `encode`: `Bytes`
+// and `List<Byte>` are one encoding, so a decoded arm could not be told from the other.
+type Both = Bytes | List<Byte>
+struct Twin { v: Both }
+
+fn same_name() -> None {
+    //~ error[net-noremote:no-wire-form]
+    let _b = encode(Twin { v: encode(1) })
+}

@@ -59,6 +59,9 @@ pub struct Ticket {
 crate::lent::lent_by_ref!([] Ticket);
 
 impl crate::wire::__Wire_ for Ticket {
+    fn __name_() -> String {
+        "Ticket§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.id, out);
         crate::wire::__Wire_::__enc_(&self.seat, out);

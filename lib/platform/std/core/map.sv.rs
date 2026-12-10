@@ -192,6 +192,9 @@ pub struct MapKeyIter<K> {
 crate::lent::lent_by_clone!([K] MapKeyIter<K>);
 
 impl<K: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for MapKeyIter<K> {
+    fn __name_() -> String {
+        format!("MapKeyIter<{}>", [<K as crate::wire::__Wire_>::__name_()].join(","))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.items, out);
         crate::wire::__Wire_::__enc_(&self.at, out);

@@ -100,6 +100,9 @@ pub struct Tool {
 crate::lent::lent_by_clone!([] Tool);
 
 impl crate::wire::__Wire_ for Tool {
+    fn __name_() -> String {
+        "Tool§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.verbose, out);
         crate::wire::__Wire_::__enc_(&self.command, out);
@@ -123,6 +126,9 @@ pub struct Serve {
 crate::lent::lent_by_clone!([] Serve);
 
 impl crate::wire::__Wire_ for Serve {
+    fn __name_() -> String {
+        "Serve§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.net, out);
         crate::wire::__Wire_::__enc_(&self.port, out);
@@ -149,6 +155,9 @@ pub struct Net {
 crate::lent::lent_by_clone!([] Net);
 
 impl crate::wire::__Wire_ for Net {
+    fn __name_() -> String {
+        "Net§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.host, out);
         crate::wire::__Wire_::__enc_(&self.workers, out);
@@ -169,6 +178,9 @@ pub struct Tls {
 crate::lent::lent_by_clone!([] Tls);
 
 impl crate::wire::__Wire_ for Tls {
+    fn __name_() -> String {
+        "Tls§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.cert, out);
         crate::wire::__Wire_::__enc_(&self.key, out);
@@ -189,6 +201,9 @@ pub struct Fetch {
 crate::lent::lent_by_clone!([] Fetch);
 
 impl crate::wire::__Wire_ for Fetch {
+    fn __name_() -> String {
+        "Fetch§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.source, out);
         crate::wire::__Wire_::__enc_(&self.header, out);
@@ -209,6 +224,9 @@ pub struct FromUrl {
 crate::lent::lent_by_clone!([] FromUrl);
 
 impl crate::wire::__Wire_ for FromUrl {
+    fn __name_() -> String {
+        "FromUrl§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.url, out);
         crate::wire::__Wire_::__enc_(&self.timeout, out);
@@ -228,6 +246,9 @@ pub struct FromFile {
 crate::lent::lent_by_clone!([] FromFile);
 
 impl crate::wire::__Wire_ for FromFile {
+    fn __name_() -> String {
+        "FromFile§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.file, out);
     }
@@ -244,6 +265,9 @@ pub struct FromStdin {
 crate::lent::lent_by_clone!([] FromStdin);
 
 impl crate::wire::__Wire_ for FromStdin {
+    fn __name_() -> String {
+        "FromStdin§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -347,22 +371,25 @@ pub enum ServeOrFetch {
 crate::lent::lent_by_clone!([] ServeOrFetch);
 
 impl crate::wire::__Wire_ for ServeOrFetch {
+    fn __name_() -> String {
+        "ServeOrFetch§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             ServeOrFetch::Serve(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Serve", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ServeOrFetch::Fetch(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Fetch", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(ServeOrFetch::Serve(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(ServeOrFetch::Fetch(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Serve" => Some(ServeOrFetch::Serve(crate::wire::__Wire_::__dec_(r)?)),
+            "Fetch" => Some(ServeOrFetch::Fetch(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -377,27 +404,30 @@ pub enum InputSource {
 crate::lent::lent_by_clone!([] InputSource);
 
 impl crate::wire::__Wire_ for InputSource {
+    fn __name_() -> String {
+        "InputSource§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             InputSource::FromUrl(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("FromUrl", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             InputSource::FromFile(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("FromFile", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             InputSource::FromStdin(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("FromStdin", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(InputSource::FromUrl(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(InputSource::FromFile(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(InputSource::FromStdin(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "FromUrl" => Some(InputSource::FromUrl(crate::wire::__Wire_::__dec_(r)?)),
+            "FromFile" => Some(InputSource::FromFile(crate::wire::__Wire_::__dec_(r)?)),
+            "FromStdin" => Some(InputSource::FromStdin(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

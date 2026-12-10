@@ -1530,6 +1530,9 @@ impl std::fmt::Debug for SequencerNext {
 }
 
 impl crate::wire::__Wire_ for SequencerNext {
+    fn __name_() -> String {
+        "Sequencer.Next§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -1558,6 +1561,9 @@ impl std::fmt::Debug for InventoryReserve {
 }
 
 impl crate::wire::__Wire_ for InventoryReserve {
+    fn __name_() -> String {
+        "Inventory.Reserve§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.sku, out);
         crate::wire::__Wire_::__enc_(&self.qty, out);
@@ -1588,6 +1594,9 @@ impl std::fmt::Debug for SearchQuery {
 }
 
 impl crate::wire::__Wire_ for SearchQuery {
+    fn __name_() -> String {
+        "Search.Query§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.word, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -1616,6 +1625,9 @@ impl std::fmt::Debug for LookupLookup {
 }
 
 impl crate::wire::__Wire_ for LookupLookup {
+    fn __name_() -> String {
+        "Lookup.Lookup§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -1646,6 +1658,9 @@ impl std::fmt::Debug for GatherScatter {
 }
 
 impl crate::wire::__Wire_ for GatherScatter {
+    fn __name_() -> String {
+        "Gather.Scatter§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.word, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -1678,6 +1693,9 @@ impl std::fmt::Debug for RaceRace {
 }
 
 impl crate::wire::__Wire_ for RaceRace {
+    fn __name_() -> String {
+        "Race.Race§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -1706,6 +1724,9 @@ impl std::fmt::Debug for BootBoot {
 }
 
 impl crate::wire::__Wire_ for BootBoot {
+    fn __name_() -> String {
+        "Boot.Boot§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.done, out);
     }
@@ -1730,6 +1751,9 @@ impl std::fmt::Debug for BootStop {
 }
 
 impl crate::wire::__Wire_ for BootStop {
+    fn __name_() -> String {
+        "Boot.Stop§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.done, out);
     }
@@ -1942,17 +1966,20 @@ pub enum __Msg_Sequencer_ {
 crate::lent::lent_by_ref!([] __Msg_Sequencer_);
 
 impl crate::wire::__Wire_ for __Msg_Sequencer_ {
+    fn __name_() -> String {
+        "__Msg_Sequencer_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Sequencer_::Next(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("next", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Sequencer_::Next(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "next" => Some(__Msg_Sequencer_::Next(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1967,10 +1994,13 @@ pub enum __Msg_Inventory_ {
 crate::lent::lent_by_ref!([] __Msg_Inventory_);
 
 impl crate::wire::__Wire_ for __Msg_Inventory_ {
+    fn __name_() -> String {
+        "__Msg_Inventory_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Inventory_::Reserve(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("reserve", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -1978,8 +2008,8 @@ impl crate::wire::__Wire_ for __Msg_Inventory_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Inventory_::Reserve(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "reserve" => Some(__Msg_Inventory_::Reserve(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1994,18 +2024,21 @@ pub enum __Msg_Search_ {
 crate::lent::lent_by_ref!([] __Msg_Search_);
 
 impl crate::wire::__Wire_ for __Msg_Search_ {
+    fn __name_() -> String {
+        "__Msg_Search_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Search_::Query(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("query", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Search_::Query(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "query" => Some(__Msg_Search_::Query(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2020,18 +2053,21 @@ pub enum __Msg_Lookup_ {
 crate::lent::lent_by_ref!([] __Msg_Lookup_);
 
 impl crate::wire::__Wire_ for __Msg_Lookup_ {
+    fn __name_() -> String {
+        "__Msg_Lookup_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Lookup_::Lookup(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("lookup", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Lookup_::Lookup(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "lookup" => Some(__Msg_Lookup_::Lookup(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2046,10 +2082,13 @@ pub enum __Msg_Gather_ {
 crate::lent::lent_by_ref!([] __Msg_Gather_);
 
 impl crate::wire::__Wire_ for __Msg_Gather_ {
+    fn __name_() -> String {
+        "__Msg_Gather_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Gather_::Scatter(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("scatter", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -2057,8 +2096,8 @@ impl crate::wire::__Wire_ for __Msg_Gather_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Gather_::Scatter(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "scatter" => Some(__Msg_Gather_::Scatter(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2073,10 +2112,13 @@ pub enum __Msg_Race_ {
 crate::lent::lent_by_ref!([] __Msg_Race_);
 
 impl crate::wire::__Wire_ for __Msg_Race_ {
+    fn __name_() -> String {
+        "__Msg_Race_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Race_::Race(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("race", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -2084,8 +2126,8 @@ impl crate::wire::__Wire_ for __Msg_Race_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Race_::Race(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "race" => Some(__Msg_Race_::Race(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2101,22 +2143,25 @@ pub enum __Msg_Boot_ {
 crate::lent::lent_by_ref!([] __Msg_Boot_);
 
 impl crate::wire::__Wire_ for __Msg_Boot_ {
+    fn __name_() -> String {
+        "__Msg_Boot_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Boot_::Boot(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("boot", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_Boot_::Stop(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("stop", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Boot_::Boot(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Boot_::Stop(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "boot" => Some(__Msg_Boot_::Boot(crate::wire::__Wire_::__dec_(r)?)),
+            "stop" => Some(__Msg_Boot_::Stop(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

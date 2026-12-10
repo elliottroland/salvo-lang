@@ -58,11 +58,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     0 => "salvo.UnitCodec".to_string(),
                     1 => self.codec(&arms[0]),
                     n => {
-                        let cs: Vec<String> = arms.iter().map(|a| self.codec(a)).collect();
+                        let names: Vec<String> = arms.iter().map(|a| format!("{:?}", self.wire_name(a))).collect();
+                        let mut cs: Vec<String> = vec![format!("listOf({})", names.join(", "))];
+                        cs.extend(arms.iter().map(|a| self.codec(a)));
                         format!("salvo.Union{n}Codec({})", cs.join(", "))
                     }
                 };
-                if ty.has_none_arm() { format!("salvo.OptCodec({inner})") } else { inner }
+                self.optional_codec(ty, &arms, inner)
             }
             Ty::Named { name, args, .. } => match name.as_str() {
                 "Bool" => "salvo.BoolCodec".into(),
@@ -102,6 +104,72 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             },
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => "salvo.UnitCodec".to_string(),
             _ => "salvo.UnitCodec".to_string(),
+        }
+    }
+
+    /// [kt-wire] [kt-option-box] The optional's codec over `inner`, the codec of its value arms:
+    /// a payload that can hold `null` or a box (an optional, `None`, a type variable) is
+    /// written through `some`/`unsome`.
+    pub(super) fn optional_codec(&mut self, ty: &Ty, arms: &[Ty], inner: String) -> String {
+        if !ty.has_none_arm() {
+            return inner;
+        }
+        let boxed = matches!(arms, [one] if { let t = one.strip_quals(); t.has_none_arm() || t.is_none_ty() || matches!(t, Ty::Var(_) | Ty::RootedVar { .. }) });
+        if boxed {
+            // The codec is over `Any?`; the cast says what Kotlin spells the optional as (`T?` in generic code).
+            let kt = self.ty(ty);
+            format!("(salvo.SomeCodec({inner}) as salvo.WireCodec<{kt}>)")
+        } else {
+            format!("salvo.OptCodec({inner})")
+        }
+    }
+
+    /// [union-wire] The name a type has as a member of a free union: its
+    /// qualified name, spelled as the Rust runtime's `__name_` spells it.
+    pub(super) fn wire_name(&mut self, ty: &Ty) -> String {
+        if salvo_core::literal::mentions_lit(ty) {
+            return self.wire_name(&salvo_core::literal::collapse_ty(ty));
+        }
+        match ty {
+            Ty::Qualified { base, .. } => self.wire_name(base),
+            Ty::Var(name) | Ty::RootedVar { name, .. } => {
+                self.error(messages::kt_wire_generic_member_name(&name));
+                name.clone()
+            }
+            Ty::Array(elem) => format!("List<{}>", self.wire_name(elem)),
+            Ty::Tuple(elems) => format!("({})", elems.iter().map(|e| self.wire_name(e)).collect::<Vec<_>>().join(",")),
+            Ty::Inst { key, args, view } if !key.is_empty() => {
+                let inner = if args.is_empty() { key.clone() } else { format!("{key}<{}>", args.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join(",")) };
+                if view.has_none_arm() { format!("{inner}?") } else { inner }
+            }
+            Ty::Union(_) | Ty::Inst { .. } => {
+                let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
+                let inner = match arms.len() {
+                    0 => "None".to_string(),
+                    1 => self.wire_name(&arms[0]),
+                    _ => format!("({})", arms.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join("|")),
+                };
+                if ty.has_none_arm() { format!("{inner}?") } else { inner }
+            }
+            Ty::Named { name, args, .. } => match name.as_str() {
+                "Bool" | "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Str" | "None" | "Eff" | "Reply" => name.clone(),
+                "Bytes" => "List<Byte>".to_string(),
+                "List" if args.len() == 1 => format!("List<{}>", self.wire_name(&args[0])),
+                _ => {
+                    if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()).copied() {
+                        let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
+                        if let Some(t) = alias.alias.as_ref().and_then(|def| salvo_core::approx_ty(def, &subst, self.s.symbols)) {
+                            return self.wire_name(&t);
+                        }
+                    }
+                    if args.is_empty() || self.s.erased.is_erased(salvo_core::typekey::plain(name)) {
+                        name.clone()
+                    } else {
+                        format!("{name}<{}>", args.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join(","))
+                    }
+                }
+            },
+            _ => "None".to_string(),
         }
     }
 
@@ -186,8 +254,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let msg = &name;
             let mut enc = String::new();
             let mut dec = String::new();
-            for (tag, v) in e.variants.iter().enumerate() {
-                let mut encs = vec![format!("out.u8({tag})")];
+            for v in &e.variants {
+                // [union-wire] A message is its send member's name, then its parameters.
+                let wire = format!("{:?}", v.member.clone().unwrap_or_else(|| v.name.clone()));
+                let mut encs = vec![format!("salvo.StrCodec.enc({wire}, out)")];
                 let mut decs = Vec::new();
                 for (n, t) in &v.fields {
                     let c = self.codec(t);
@@ -195,10 +265,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     decs.push(format!("{c}.dec(inp)"));
                 }
                 enc.push_str(&format!("            is {msg}.{} -> {{ {} }}\n", v.name, encs.join("; ")));
-                dec.push_str(&format!("            {tag} -> {msg}.{}({})\n", v.name, decs.join(", ")));
+                dec.push_str(&format!("            {wire} -> {msg}.{}({})\n", v.name, decs.join(", ")));
             }
             self.out.push_str(&format!(
-                "\nobject __Codec_{msg}_ : salvo.WireCodec<{msg}> {{\n    override fun enc(v: {msg}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {msg} = when (inp.u8()) {{\n{dec}        else -> throw salvo.WireError()\n    }}\n}}\n"
+                "\nobject __Codec_{msg}_ : salvo.WireCodec<{msg}> {{\n    override fun enc(v: {msg}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {msg} = when (salvo.StrCodec.dec(inp)) {{\n{dec}        else -> throw salvo.WireError()\n    }}\n}}\n"
             ));
             let iname = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
                 Decl::Interface(i) if i.id == *interface => Some(i.name.clone()),

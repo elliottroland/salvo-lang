@@ -389,8 +389,8 @@ node. Everything above the wire runs on it exactly as on TCP, in one process.
 What crosses the wire is bytes in one **canonical encoding** the compiler
 owns, produced and read identically by both backends, so a Kotlin node and a
 Rust node can be members of one group. Every type has a wire form **by
-default**: scalars, strings, `Bytes`, lists, tuples, optionals, unions (one
-tag byte holding the arm's declared index) and structs (fields in
+default**: scalars, strings, `Bytes`, lists, tuples, optionals, unions (the arm's
+name, then its payload: a named union's tag, or a free union's member name) and structs (fields in
 declaration order). The opt-out is a word on the declaration:
 
 ```salvo

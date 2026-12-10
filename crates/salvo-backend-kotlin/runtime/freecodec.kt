@@ -2,21 +2,21 @@
 package salvo
 
 // A free union's value is its member's own object, so the codec tests which
-// member it is, writes that member's index in the union's arm order, then the
-// member.
-class FreeArm(val test: (Any?) -> Boolean, val codec: WireCodec<*>)
+// member it is, writes that member's qualified name [union-wire], then the
+// member. A name the union does not list fails the decode.
+class FreeArm(val name: String, val test: (Any?) -> Boolean, val codec: WireCodec<*>)
 
 @Suppress("UNCHECKED_CAST")
 class FreeCodec(private val arms: List<FreeArm>) : WireCodec<Any> {
     override fun enc(v: Any, out: WireOut) {
-        val i = arms.indexOfFirst { it.test(v) }
-        if (i < 0) throw WireError()
-        out.u8(i)
-        (arms[i].codec as WireCodec<Any?>).enc(v, out)
+        val a = arms.firstOrNull { it.test(v) } ?: throw WireError()
+        StrCodec.enc(a.name, out)
+        (a.codec as WireCodec<Any?>).enc(v, out)
     }
 
     override fun dec(inp: WireIn): Any {
-        val a = arms.getOrNull(inp.u8()) ?: throw WireError()
+        val name = StrCodec.dec(inp)
+        val a = arms.firstOrNull { it.name == name } ?: throw WireError()
         return (a.codec as WireCodec<Any?>).dec(inp)!!
     }
 }

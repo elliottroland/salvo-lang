@@ -148,7 +148,7 @@ linear struct Sleeper.Woke wire {
   f: Fired
 }
 
-enum __Msg_Session_ [proto 7ed70285b7e6568c] {
+enum __Msg_Session_ [proto 45befca3b90d963c] {
   Open(started: Tick, budget: Duration, out: Reply<Str>)
   Expire(started: Tick, budget: Duration, out: Reply<Str>, f: Fired)
 }

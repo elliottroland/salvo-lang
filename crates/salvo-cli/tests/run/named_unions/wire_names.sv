@@ -1,0 +1,140 @@
+// [union-wire] A union arm crosses the wire by name: a named union's tag, a free union's member
+// (its qualified name), a message's send member. Both backends print the same bytes, and a name
+// the union does not list fails the decode. An optional is a presence byte, so `Some None` and
+// `None` stay apart however deep it nests.
+
+//--- a_named_union_is_its_tag
+import std.codec
+
+type Pet = Cat | Dog | Fish
+struct Cat { lives: Int }
+struct Dog { name: Str }
+struct Fish { fins: Int }
+struct Named { p: Pet }
+struct Loose { who: Str, n: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let bytes = encode(Named { p: Dog { name: "d" } })
+    println(to_hex(bytes))
+    let back = decode<Named>(bytes)
+    if back is None {
+        println("lost")
+    } else {
+        let p = back.p
+        println(when p {
+            is Cat { "cat" }
+            is Dog { "dog ${p.name}" }
+            is Fish { "fish" }
+        })
+    }
+    let bird = decode<Named>(encode(Loose { who: "Bird", n: 1 }))
+    println("bird is none: ${bird is None}")
+}
+//= stdout
+//= 00000003446f670000000164
+//= dog d
+//= bird is none: true
+
+//--- a_free_union_is_its_member_name
+import std.codec
+
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T | ?Fail ...E
+struct Row { r: Outcome<Int, HttpError | ParseError> }
+struct Fake { name: Str, at: Int }
+
+fn show(r: Row) -> Str => r {
+    let x = r.r
+    if x is ParseError {
+        return "parse ${x.at}"
+    }
+    if x is HttpError {
+        return "http ${x.code}"
+    }
+    return "done"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let bytes = encode(Row { r: Fail(ParseError { at: 1 }) })
+    println(to_hex(bytes))
+    let back = decode<Row>(bytes)
+    println(if back is None { "lost" } else { show(back) })
+    let ok = decode<Row>(encode(Row { r: Done 4 }))
+    println(if ok is None { "lost" } else { show(ok) })
+    let fake = decode<Row>(encode(Fake { name: "Fail", at: 1 }))
+    println("fake is none: ${fake is None}")
+}
+//= stdout
+//= 000000044661696c0000001050617273654572726f72c2a76d61696e00000001
+//= parse 1
+//= done
+//= fake is none: true
+
+//--- an_optional_nests_by_presence
+import std.codec
+
+struct Deep { a: Int??, b: Int??, c: Int?? }
+
+fn level(x: Int??) -> Str => x {
+    if x is Some None {
+        return "some none"
+    }
+    if x is None {
+        return "none"
+    }
+    return "some some"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let none: Int?? = None
+    let inner: Int? = None
+    let some_none: Int?? = inner
+    let three: Int?? = 3
+    let d = Deep { a: none, b: some_none, c: three }
+    let bytes = encode(d)
+    println(to_hex(bytes))
+    let back = decode<Deep>(bytes)
+    if back is None {
+        println("lost")
+    } else {
+        println("${level(back.a)} / ${level(back.b)} / ${level(back.c)}")
+    }
+}
+//= stdout
+//= 000100010100000003
+//= none / some none / some some
+
+//--- a_recursive_union_round_trips
+// A union that holds itself has one codec, which asks for itself when it meets the arm.
+import std.codec
+
+type Expr = Num Int | Neg Expr | Pos Expr
+struct Box1 { e: Expr }
+
+fn eval(e: Expr) -> Int => e {
+    return when e {
+        is Num { e }
+        is Neg { 0 - eval(e :: -Neg) }
+        is Pos { eval(e :: -Pos) }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let b = Box1 { e: Neg Pos Neg Num 5 }
+    let bytes = encode(b)
+    println(to_hex(bytes))
+    let back = decode<Box1>(bytes)
+    if back is None {
+        println("lost")
+    } else {
+        println(eval(back.e))
+    }
+}
+//= stdout
+//= 000000034e656700000003506f73000000034e6567000000034e756d00000005
+//= 5

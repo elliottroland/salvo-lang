@@ -596,8 +596,6 @@ All are loud (a refusal or a toolchain error) unless marked; none is silently wr
 - **Possible, unconfirmed:** `takes_payload` may misjudge a callee type parameter that shares a caller's name; a later
   `converts.insert` may overwrite a recorded `UnwrapArm`. No program found; look first if a double unwrap/wrap appears.
 - **Rust trap text of an unwrap built by the pre-pass (`salvo-backend/src/arms.rs`) has an empty location.** Polish.
-- **The Kotlin stack overflow of 0dm** is the `sealed_codec` / `codec` recursion for a wire struct with a recursive union field; it
-  needs no narrowing and is present before 2c.
 
 ### 0dn — Left by N14f-2b, 2c-i and 2c-ii, the IR carries every arm reading (2026-12-31)
 
@@ -635,14 +633,8 @@ What the rest of N14f-2c (one representation for a one-arm value) needs to know;
 
 ### 0dm — Left by N14f-3, a narrowed name keeps its arm (2026-12-31)
 
-All are loud (a refusal, a stack overflow or a toolchain error), none silently wrong.
+All are loud (a refusal or a toolchain error), none silently wrong.
 
-- **Open defect: the Kotlin emitter overflows its stack on a field narrowed to a recursive arm and bound by `is`.**
-  Repro (`salvo run --backend kotlin`; Rust prints 1004):
-  `type Expr = Num Int | Neg Expr | Pos Expr`, `struct Box1 { e: Expr }`, `fn field(b: Box1) -> Int => b { if b.e is Neg n { return 1 + eval(n) } return 0 }`
-  with `eval` a `when` over the arms with bindings. Cause not found; `narrow_alias.sv#a_recursive_arm_of_a_field_is_bound_by_name`
-  runs on Rust only for it. Reading `b.e` itself under the test (`b.e :: -Neg`, `b.e :: Expr.*`) is `union-recursive:narrow-place`,
-  by design until a place can name the arm.
 - **Open defect: a user `qualifier Ok<T> for T` breaks std.** The program is that one declaration plus a `main`: `salvo analyze` reports
   `union-decl:not-yet` for std's `Result` ("declared with `?` arms the type cannot hold") and 914 errors in std. Std's `Result` arms
   resolve `Ok` through the user's qualifier of the same name. A user name must not shadow std's inside std ([std-is-fixed-point]).

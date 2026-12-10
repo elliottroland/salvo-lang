@@ -4,31 +4,31 @@ package salvo.unions
 class salvo_std_args_ArgErrorCodec() : salvo.WireCodec<salvo.std.args.ArgError> {
     override fun enc(v: salvo.std.args.ArgError, out: salvo.WireOut) {
         when (v) {
-            is salvo.std.args.ArgError.UnknownOption -> { out.u8(0); salvo.std.args.__Codec_UnknownOption_.enc(v.value, out) }
-            is salvo.std.args.ArgError.MissingValue -> { out.u8(1); salvo.std.args.__Codec_MissingValue_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Missing -> { out.u8(2); salvo.std.args.__Codec_Missing_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Invalid -> { out.u8(3); salvo.std.args.__Codec_Invalid_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Unexpected -> { out.u8(4); salvo.std.args.__Codec_Unexpected_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Repeated -> { out.u8(5); salvo.std.args.__Codec_Repeated_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Requires -> { out.u8(6); salvo.std.args.__Codec_Requires_.enc(v.value, out) }
-            is salvo.std.args.ArgError.Conflict -> { out.u8(7); salvo.std.args.__Codec_Conflict_.enc(v.value, out) }
-            is salvo.std.args.ArgError.MissingOne -> { out.u8(8); salvo.std.args.__Codec_MissingOne_.enc(v.value, out) }
-            is salvo.std.args.ArgError.UnknownCommand -> { out.u8(9); salvo.std.args.__Codec_UnknownCommand_.enc(v.value, out) }
-            is salvo.std.args.ArgError.HelpRequested -> { out.u8(10); salvo.std.args.__Codec_HelpRequested_.enc(v.value, out) }
+            is salvo.std.args.ArgError.UnknownOption -> { salvo.StrCodec.enc("UnknownOption", out); salvo.std.args.__Codec_UnknownOption_.enc(v.value, out) }
+            is salvo.std.args.ArgError.MissingValue -> { salvo.StrCodec.enc("MissingValue", out); salvo.std.args.__Codec_MissingValue_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Missing -> { salvo.StrCodec.enc("Missing", out); salvo.std.args.__Codec_Missing_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Invalid -> { salvo.StrCodec.enc("Invalid", out); salvo.std.args.__Codec_Invalid_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Unexpected -> { salvo.StrCodec.enc("Unexpected", out); salvo.std.args.__Codec_Unexpected_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Repeated -> { salvo.StrCodec.enc("Repeated", out); salvo.std.args.__Codec_Repeated_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Requires -> { salvo.StrCodec.enc("Requires", out); salvo.std.args.__Codec_Requires_.enc(v.value, out) }
+            is salvo.std.args.ArgError.Conflict -> { salvo.StrCodec.enc("Conflict", out); salvo.std.args.__Codec_Conflict_.enc(v.value, out) }
+            is salvo.std.args.ArgError.MissingOne -> { salvo.StrCodec.enc("MissingOne", out); salvo.std.args.__Codec_MissingOne_.enc(v.value, out) }
+            is salvo.std.args.ArgError.UnknownCommand -> { salvo.StrCodec.enc("UnknownCommand", out); salvo.std.args.__Codec_UnknownCommand_.enc(v.value, out) }
+            is salvo.std.args.ArgError.HelpRequested -> { salvo.StrCodec.enc("HelpRequested", out); salvo.std.args.__Codec_HelpRequested_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.std.args.ArgError = when (inp.u8()) {
-            0 -> salvo.std.args.ArgError.UnknownOption(salvo.std.args.__Codec_UnknownOption_.dec(inp))
-            1 -> salvo.std.args.ArgError.MissingValue(salvo.std.args.__Codec_MissingValue_.dec(inp))
-            2 -> salvo.std.args.ArgError.Missing(salvo.std.args.__Codec_Missing_.dec(inp))
-            3 -> salvo.std.args.ArgError.Invalid(salvo.std.args.__Codec_Invalid_.dec(inp))
-            4 -> salvo.std.args.ArgError.Unexpected(salvo.std.args.__Codec_Unexpected_.dec(inp))
-            5 -> salvo.std.args.ArgError.Repeated(salvo.std.args.__Codec_Repeated_.dec(inp))
-            6 -> salvo.std.args.ArgError.Requires(salvo.std.args.__Codec_Requires_.dec(inp))
-            7 -> salvo.std.args.ArgError.Conflict(salvo.std.args.__Codec_Conflict_.dec(inp))
-            8 -> salvo.std.args.ArgError.MissingOne(salvo.std.args.__Codec_MissingOne_.dec(inp))
-            9 -> salvo.std.args.ArgError.UnknownCommand(salvo.std.args.__Codec_UnknownCommand_.dec(inp))
-            10 -> salvo.std.args.ArgError.HelpRequested(salvo.std.args.__Codec_HelpRequested_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.std.args.ArgError = when (salvo.StrCodec.dec(inp)) {
+            "UnknownOption" -> salvo.std.args.ArgError.UnknownOption(salvo.std.args.__Codec_UnknownOption_.dec(inp))
+            "MissingValue" -> salvo.std.args.ArgError.MissingValue(salvo.std.args.__Codec_MissingValue_.dec(inp))
+            "Missing" -> salvo.std.args.ArgError.Missing(salvo.std.args.__Codec_Missing_.dec(inp))
+            "Invalid" -> salvo.std.args.ArgError.Invalid(salvo.std.args.__Codec_Invalid_.dec(inp))
+            "Unexpected" -> salvo.std.args.ArgError.Unexpected(salvo.std.args.__Codec_Unexpected_.dec(inp))
+            "Repeated" -> salvo.std.args.ArgError.Repeated(salvo.std.args.__Codec_Repeated_.dec(inp))
+            "Requires" -> salvo.std.args.ArgError.Requires(salvo.std.args.__Codec_Requires_.dec(inp))
+            "Conflict" -> salvo.std.args.ArgError.Conflict(salvo.std.args.__Codec_Conflict_.dec(inp))
+            "MissingOne" -> salvo.std.args.ArgError.MissingOne(salvo.std.args.__Codec_MissingOne_.dec(inp))
+            "UnknownCommand" -> salvo.std.args.ArgError.UnknownCommand(salvo.std.args.__Codec_UnknownCommand_.dec(inp))
+            "HelpRequested" -> salvo.std.args.ArgError.HelpRequested(salvo.std.args.__Codec_HelpRequested_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

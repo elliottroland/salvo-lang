@@ -46,6 +46,9 @@ pub struct HostRead {
 crate::lent::lent_by_clone!([] HostRead);
 
 impl crate::wire::__Wire_ for HostRead {
+    fn __name_() -> String {
+        "HostRead".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.data, out);
         crate::wire::__Wire_::__enc_(&self.error, out);
@@ -94,6 +97,9 @@ pub struct Fault {
 crate::lent::lent_by_clone!([] Fault);
 
 impl crate::wire::__Wire_ for Fault {
+    fn __name_() -> String {
+        "Fault§std.runtime.streams".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.utf8, out);
         crate::wire::__Wire_::__enc_(&self.message, out);
@@ -171,6 +177,9 @@ pub struct Busy {
 crate::lent::lent_by_clone!([] Busy);
 
 impl crate::wire::__Wire_ for Busy {
+    fn __name_() -> String {
+        "Busy".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -185,6 +194,9 @@ pub struct Unknown {
 crate::lent::lent_by_clone!([] Unknown);
 
 impl crate::wire::__Wire_ for Unknown {
+    fn __name_() -> String {
+        "Unknown".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -209,6 +221,9 @@ impl std::fmt::Debug for Pending {
 }
 
 impl crate::wire::__Wire_ for Pending {
+    fn __name_() -> String {
+        "Pending".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.handle, out);
         crate::wire::__Wire_::__enc_(&self.done, out);
@@ -631,6 +646,9 @@ pub struct Pulled {
 crate::lent::lent_by_clone!([] Pulled);
 
 impl crate::wire::__Wire_ for Pulled {
+    fn __name_() -> String {
+        "Pulled".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.data, out);
         crate::wire::__Wire_::__enc_(&self.end, out);
@@ -789,6 +807,9 @@ pub struct Chunk {
 crate::lent::lent_by_clone!([] Chunk);
 
 impl crate::wire::__Wire_ for Chunk {
+    fn __name_() -> String {
+        "Chunk".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.data, out);
         crate::wire::__Wire_::__enc_(&self.end, out);

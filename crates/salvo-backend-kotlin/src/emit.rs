@@ -148,28 +148,27 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         }
         out.push_str("}\n");
         // [net-wire-format] [kt-wire] The union's codec: one tag byte holding
-        // the arm's declared index, then the arm — the Rust `impl __Wire for
+        // the member's name [union-wire], then the member — the Rust `impl __Wire for
         // UnionN`, as a class over the arms' codecs.
         if wire {
-            let ctor: Vec<String> = (1..=n)
-                .map(|i| format!("private val c{i}: WireCodec<T{i}>"))
-                .collect();
+            let mut ctor: Vec<String> = vec!["private val names: List<String>".to_string()];
+            ctor.extend((1..=n).map(|i| format!("private val c{i}: WireCodec<T{i}>")));
             let mut enc = String::new();
             let mut dec = String::new();
             for i in 1..=n {
                 enc.push_str(&format!(
-                    "            is Union{n}.U{i} -> {{ out.u8({}); c{i}.enc(v.value, out) }}\n",
+                    "            is Union{n}.U{i} -> {{ StrCodec.enc(names[{}], out); c{i}.enc(v.value, out) }}\n",
                     i - 1
                 ));
                 dec.push_str(&format!(
-                    "            {} -> Union{n}.U{i}(c{i}.dec(inp))\n",
+                    "            names[{}] -> Union{n}.U{i}(c{i}.dec(inp))\n",
                     i - 1
                 ));
             }
             out.push_str(&format!(
                 "\nclass Union{n}Codec<{a}>({c}) : WireCodec<Union{n}<{a}>> {{\n    \
                  override fun enc(v: Union{n}<{a}>, out: WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    \
-                 override fun dec(inp: WireIn): Union{n}<{a}> = when (inp.u8()) {{\n{dec}            \
+                 override fun dec(inp: WireIn): Union{n}<{a}> = when (StrCodec.dec(inp)) {{\n{dec}            \
                  else -> throw WireError()\n        }}\n}}\n",
                 a = args.join(", "),
                 c = ctor.join(", ")

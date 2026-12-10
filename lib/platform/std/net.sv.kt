@@ -153,11 +153,11 @@ sealed class __Msg_Inbound_ {
 object __Codec___Msg_Inbound__ : salvo.WireCodec<__Msg_Inbound_> {
     override fun enc(v: __Msg_Inbound_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Inbound_.ReceiveFrame -> { out.u8(0); __Codec_NodeEndpoint_.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
+            is __Msg_Inbound_.ReceiveFrame -> { salvo.StrCodec.enc("receive_frame", out); __Codec_NodeEndpoint_.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Inbound_ = when (inp.u8()) {
-            0 -> __Msg_Inbound_.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Inbound_ = when (salvo.StrCodec.dec(inp)) {
+            "receive_frame" -> __Msg_Inbound_.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }

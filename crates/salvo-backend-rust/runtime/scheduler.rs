@@ -468,6 +468,9 @@ pub fn salvo_watch_control(channel: String, sink: usize, build: ControlOf) {
 /// [net-addr-routable] An `Eff<E>` is a scheduler index in generated code; on
 /// the wire it is its routable identity `(node, actor, bits)`, 24 bytes.
 impl crate::wire::__Wire_ for usize {
+    fn __name_() -> String {
+        "Eff".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         let r = salvo_addr_identity(*self);
         out.extend_from_slice(&r.node.to_be_bytes());
@@ -485,6 +488,9 @@ impl crate::wire::__Wire_ for usize {
 /// [net-addr-routable] A `Reply<T>` on the wire: `(node, kind, id, slot, bits)`,
 /// 33 bytes.
 impl crate::wire::__Wire_ for SalvoReply {
+    fn __name_() -> String {
+        "Reply".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         let p = salvo_reply_export(self);
         out.extend_from_slice(&(p.node as u64).to_be_bytes());

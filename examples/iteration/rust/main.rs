@@ -96,6 +96,9 @@ pub struct Countdown {
 crate::lent::lent_by_clone!([] Countdown);
 
 impl crate::wire::__Wire_ for Countdown {
+    fn __name_() -> String {
+        "Countdown§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.at, out);
     }
@@ -154,6 +157,9 @@ pub struct Halving {
 crate::lent::lent_by_clone!([] Halving);
 
 impl crate::wire::__Wire_ for Halving {
+    fn __name_() -> String {
+        "Halving§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.start, out);
         crate::wire::__Wire_::__enc_(&self.at, out);
@@ -190,6 +196,9 @@ pub struct Bag {
 crate::lent::lent_by_clone!([] Bag);
 
 impl crate::wire::__Wire_ for Bag {
+    fn __name_() -> String {
+        "Bag§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.items, out);
     }
@@ -231,6 +240,9 @@ pub struct Fibs {
 crate::lent::lent_by_clone!([] Fibs);
 
 impl crate::wire::__Wire_ for Fibs {
+    fn __name_() -> String {
+        "Fibs§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.count, out);
         crate::wire::__Wire_::__enc_(&self.a, out);
@@ -272,6 +284,9 @@ pub struct Naturals {
 crate::lent::lent_by_clone!([] Naturals);
 
 impl crate::wire::__Wire_ for Naturals {
+    fn __name_() -> String {
+        "Naturals§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.from, out);
         crate::wire::__Wire_::__enc_(&self.at, out);

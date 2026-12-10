@@ -254,7 +254,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(out)
     }
 
-    /// [kt-wire] The codec of a sealed union: the arm's declared index, then
+    /// [kt-wire] The codec of a sealed union: the arm's tag as a `Str`, then
     /// the payload. Recorded to be written beside the unions.
     pub(super) fn sealed_codec(&mut self, ty: &Ty) -> Option<String> {
         let outer = std::mem::replace(&mut self.qualify, true);
@@ -270,26 +270,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let stem = format!("{}Codec", n.path.replace('.', "_"));
         let full = format!("salvo.unions.{stem}");
         if !self.s.named_codecs.contains_key(&stem) {
+            // [union-recursive] An arm that names the union asks for this codec again: it is taken before the arms are walked.
+            self.s.named_codecs.insert(stem.clone(), String::new());
             let params = kt_params(&u.params);
             let rename: std::collections::HashMap<String, Ty> = u.params.iter().zip(&params).filter(|(a, b)| a != b).map(|(a, b)| (a.clone(), Ty::Var(b.clone()))).collect();
             let mut enc = String::new();
             let mut dec = String::new();
             let path = n.path.clone();
-            for (i, (a, p)) in u.arms.iter().zip(u.decl_payloads.iter().map(|p| super::subst_ty_raw(p, &rename)).collect::<Vec<_>>()).enumerate() {
+            for (a, p) in u.arms.iter().zip(u.decl_payloads.iter().map(|p| super::subst_ty_raw(p, &rename)).collect::<Vec<_>>()) {
                 let cls = class_name(&a.tag);
+                // [union-wire] An arm is its tag's name, then its payload.
+                let tag = format!("{:?}", a.tag);
                 if is_unit(&p) {
-                    enc.push_str(&format!("            is {path}.{cls} -> out.u8({i})\n"));
-                    dec.push_str(&format!("            {i} -> {path}.{cls}\n"));
+                    enc.push_str(&format!("            is {path}.{cls} -> salvo.StrCodec.enc({tag}, out)\n"));
+                    dec.push_str(&format!("            {tag} -> {path}.{cls}\n"));
                     continue;
                 }
                 let c = self.codec(&p);
-                enc.push_str(&format!("            is {path}.{cls} -> {{ out.u8({i}); {c}.enc(v.value, out) }}\n"));
-                dec.push_str(&format!("            {i} -> {path}.{cls}({c}.dec(inp))\n"));
+                enc.push_str(&format!("            is {path}.{cls} -> {{ salvo.StrCodec.enc({tag}, out); {c}.enc(v.value, out) }}\n"));
+                dec.push_str(&format!("            {tag} -> {path}.{cls}({c}.dec(inp))\n"));
             }
             let ctor: Vec<String> = params.iter().map(|p| format!("private val __c_{p}_: salvo.WireCodec<{p}>")).collect();
             let tyargs = if params.is_empty() { String::new() } else { format!("<{}>", params.join(", ")) };
             let text = format!(
-                "class {stem}{tyargs}({}) : salvo.WireCodec<{path}{tyargs}> {{\n    override fun enc(v: {path}{tyargs}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {path}{tyargs} = when (inp.u8()) {{\n{dec}            else -> throw salvo.WireError()\n    }}\n}}\n",
+                "class {stem}{tyargs}({}) : salvo.WireCodec<{path}{tyargs}> {{\n    override fun enc(v: {path}{tyargs}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {path}{tyargs} = when (salvo.StrCodec.dec(inp)) {{\n{dec}            else -> throw salvo.WireError()\n    }}\n}}\n",
                 ctor.join(", ")
             );
             self.s.named_codecs.insert(stem.clone(), text);

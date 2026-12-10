@@ -527,11 +527,11 @@ sealed class __Msg_Timer_ {
 object __Codec___Msg_Timer__ : salvo.WireCodec<__Msg_Timer_> {
     override fun enc(v: __Msg_Timer_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Timer_.After -> { out.u8(0); __Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Timer_.After -> { salvo.StrCodec.enc("after", out); __Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.done, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Timer_ = when (inp.u8()) {
-            0 -> __Msg_Timer_.After(__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Timer_ = when (salvo.StrCodec.dec(inp)) {
+            "after" -> __Msg_Timer_.After(__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -546,11 +546,11 @@ sealed class __Msg_TimerCtl_ {
 object __Codec___Msg_TimerCtl__ : salvo.WireCodec<__Msg_TimerCtl_> {
     override fun enc(v: __Msg_TimerCtl_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_TimerCtl_.Advance -> { out.u8(0); __Codec_Duration_.enc(v.by, out) }
+            is __Msg_TimerCtl_.Advance -> { salvo.StrCodec.enc("advance", out); __Codec_Duration_.enc(v.by, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_TimerCtl_ = when (inp.u8()) {
-            0 -> __Msg_TimerCtl_.Advance(__Codec_Duration_.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_TimerCtl_ = when (salvo.StrCodec.dec(inp)) {
+            "advance" -> __Msg_TimerCtl_.Advance(__Codec_Duration_.dec(inp))
         else -> throw salvo.WireError()
     }
 }

@@ -13,6 +13,9 @@ pub struct LongToken {
 crate::lent::lent_by_clone!([] LongToken);
 
 impl crate::wire::__Wire_ for LongToken {
+    fn __name_() -> String {
+        "LongToken".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.value, out);
@@ -32,6 +35,9 @@ pub struct ShortToken {
 crate::lent::lent_by_clone!([] ShortToken);
 
 impl crate::wire::__Wire_ for ShortToken {
+    fn __name_() -> String {
+        "ShortToken".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.letters, out);
     }
@@ -49,6 +55,9 @@ pub struct WordToken {
 crate::lent::lent_by_clone!([] WordToken);
 
 impl crate::wire::__Wire_ for WordToken {
+    fn __name_() -> String {
+        "WordToken".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }
@@ -65,6 +74,9 @@ pub struct EndToken {
 crate::lent::lent_by_clone!([] EndToken);
 
 impl crate::wire::__Wire_ for EndToken {
+    fn __name_() -> String {
+        "EndToken".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -83,32 +95,35 @@ pub enum Token {
 crate::lent::lent_by_clone!([] Token);
 
 impl crate::wire::__Wire_ for Token {
+    fn __name_() -> String {
+        "Token".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Token::LongToken(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("LongToken", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Token::ShortToken(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("ShortToken", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Token::WordToken(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("WordToken", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Token::EndToken(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("EndToken", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Token::LongToken(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Token::ShortToken(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Token::WordToken(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(Token::EndToken(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "LongToken" => Some(Token::LongToken(crate::wire::__Wire_::__dec_(r)?)),
+            "ShortToken" => Some(Token::ShortToken(crate::wire::__Wire_::__dec_(r)?)),
+            "WordToken" => Some(Token::WordToken(crate::wire::__Wire_::__dec_(r)?)),
+            "EndToken" => Some(Token::EndToken(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

@@ -69,6 +69,9 @@ pub struct Fighter {
 crate::lent::lent_by_clone!([] Fighter);
 
 impl crate::wire::__Wire_ for Fighter {
+    fn __name_() -> String {
+        "Fighter§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.hp, out);
@@ -155,6 +158,9 @@ pub struct Squad {
 crate::lent::lent_by_clone!([] Squad);
 
 impl crate::wire::__Wire_ for Squad {
+    fn __name_() -> String {
+        "Squad§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.banner, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -181,6 +187,9 @@ pub struct Camp {
 crate::lent::lent_by_clone!([] Camp);
 
 impl crate::wire::__Wire_ for Camp {
+    fn __name_() -> String {
+        "Camp§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.supplies, out);
         crate::wire::__Wire_::__enc_(&self.banners, out);

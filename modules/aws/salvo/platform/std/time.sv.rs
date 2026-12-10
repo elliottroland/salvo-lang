@@ -10,6 +10,9 @@ pub struct Instant {
 crate::lent::lent_by_clone!([] Instant);
 
 impl crate::wire::__Wire_ for Instant {
+    fn __name_() -> String {
+        "Instant".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }

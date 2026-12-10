@@ -119,24 +119,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let msg = &name;
             let mut enc = String::new();
             let mut dec = String::new();
-            for (tag, v) in e.variants.iter().enumerate() {
+            for v in &e.variants {
                 let vn = &v.name;
+                // [union-wire] A message is its send member's name, then its parameters.
+                let wire = v.member.clone().unwrap_or_else(|| v.name.clone());
                 let ps: Vec<String> = (0..v.fields.len()).map(|k| format!("__p{k}_")).collect();
                 if ps.is_empty() {
-                    enc.push_str(&format!("            {msg}::{vn} => out.push({tag}),\n"));
-                    dec.push_str(&format!("            {tag} => Some({msg}::{vn}),\n"));
+                    enc.push_str(&format!("            {msg}::{vn} => crate::wire::__enc_name_({wire:?}, out),\n"));
+                    dec.push_str(&format!("            {wire:?} => Some({msg}::{vn}),\n"));
                 } else {
-                    enc.push_str(&format!("            {msg}::{vn}({}) => {{\n                out.push({tag});\n", ps.join(", ")));
+                    enc.push_str(&format!("            {msg}::{vn}({}) => {{\n                crate::wire::__enc_name_({wire:?}, out);\n", ps.join(", ")));
                     for p in &ps {
                         enc.push_str(&format!("                crate::wire::__Wire_::__enc_({p}, out);\n"));
                     }
                     enc.push_str("            }\n");
                     let ds: Vec<&str> = ps.iter().map(|_| "crate::wire::__Wire_::__dec_(r)?").collect();
-                    dec.push_str(&format!("            {tag} => Some({msg}::{vn}({})),\n", ds.join(", ")));
+                    dec.push_str(&format!("            {wire:?} => Some({msg}::{vn}({})),\n", ds.join(", ")));
                 }
             }
             out.push_str(&format!(
-                "\nimpl crate::wire::__Wire_ for {msg} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+                "\nimpl crate::wire::__Wire_ for {msg} {{\n    fn __name_() -> String {{\n        {msg:?}.to_string()\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
             let iname = self.iface_by_id(interface).map(|i| i.name.clone()).unwrap_or_default();
             out.push_str(&format!("\n/// [actor-protocol-hash] The canonical hash of `{iname}`.\npub const __PROTO_{}_: &str = \"{hash}\";\n", rs_ident(&iname)));

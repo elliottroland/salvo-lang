@@ -11,22 +11,25 @@ pub enum Result<T, E> {
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Result<T, E> {
+    fn __name_() -> String {
+        format!("Result<{}>", [<T as crate::wire::__Wire_>::__name_(), <E as crate::wire::__Wire_>::__name_()].join(","))
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Result::Ok(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Ok", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Result::Err(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Err", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Ok" => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
+            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

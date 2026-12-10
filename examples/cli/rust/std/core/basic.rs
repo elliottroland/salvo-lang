@@ -9,32 +9,35 @@ pub enum Number {
 crate::lent::lent_by_clone!([] Number);
 
 impl crate::wire::__Wire_ for Number {
+    fn __name_() -> String {
+        "Number".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Number::Int(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("Int", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Long(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("Long", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Double(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("Double", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             Number::Float(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("Float", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(Number::Int(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(Number::Long(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(Number::Double(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(Number::Float(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "Int" => Some(Number::Int(crate::wire::__Wire_::__dec_(r)?)),
+            "Long" => Some(Number::Long(crate::wire::__Wire_::__dec_(r)?)),
+            "Double" => Some(Number::Double(crate::wire::__Wire_::__dec_(r)?)),
+            "Float" => Some(Number::Float(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

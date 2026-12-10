@@ -4,13 +4,13 @@ package salvo.unions
 class salvo_aws_s3_S3FailureCodec() : salvo.WireCodec<salvo.aws.s3.S3Failure> {
     override fun enc(v: salvo.aws.s3.S3Failure, out: salvo.WireOut) {
         when (v) {
-            is salvo.aws.s3.S3Failure.S3Error -> { out.u8(0); salvo.aws.s3.__Codec_S3Error_.enc(v.value, out) }
-            is salvo.aws.s3.S3Failure.AwsError -> { out.u8(1); salvo.aws.__Codec_AwsError_.enc(v.value, out) }
+            is salvo.aws.s3.S3Failure.S3Error -> { salvo.StrCodec.enc("S3Error", out); salvo.aws.s3.__Codec_S3Error_.enc(v.value, out) }
+            is salvo.aws.s3.S3Failure.AwsError -> { salvo.StrCodec.enc("AwsError", out); salvo.aws.__Codec_AwsError_.enc(v.value, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): salvo.aws.s3.S3Failure = when (inp.u8()) {
-            0 -> salvo.aws.s3.S3Failure.S3Error(salvo.aws.s3.__Codec_S3Error_.dec(inp))
-            1 -> salvo.aws.s3.S3Failure.AwsError(salvo.aws.__Codec_AwsError_.dec(inp))
+    override fun dec(inp: salvo.WireIn): salvo.aws.s3.S3Failure = when (salvo.StrCodec.dec(inp)) {
+            "S3Error" -> salvo.aws.s3.S3Failure.S3Error(salvo.aws.s3.__Codec_S3Error_.dec(inp))
+            "AwsError" -> salvo.aws.s3.S3Failure.AwsError(salvo.aws.__Codec_AwsError_.dec(inp))
             else -> throw salvo.WireError()
     }
 }

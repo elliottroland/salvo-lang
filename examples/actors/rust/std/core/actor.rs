@@ -15,6 +15,9 @@ pub struct Mailbox {
 crate::lent::lent_by_clone!([] Mailbox);
 
 impl crate::wire::__Wire_ for Mailbox {
+    fn __name_() -> String {
+        "Mailbox".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.capacity, out);
     }
@@ -38,6 +41,9 @@ pub struct Fault {
 crate::lent::lent_by_clone!([] Fault);
 
 impl crate::wire::__Wire_ for Fault {
+    fn __name_() -> String {
+        "Fault".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.reason, out);
     }
@@ -103,6 +109,9 @@ pub struct Exit {
 crate::lent::lent_by_clone!([] Exit);
 
 impl crate::wire::__Wire_ for Exit {
+    fn __name_() -> String {
+        "Exit".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.reason, out);
     }
@@ -129,6 +138,9 @@ pub struct Idle {
 crate::lent::lent_by_clone!([] Idle);
 
 impl crate::wire::__Wire_ for Idle {
+    fn __name_() -> String {
+        "Idle".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.parked_gates, out);
         crate::wire::__Wire_::__enc_(&self.parked_tokens, out);
@@ -156,6 +168,9 @@ pub struct FaultsFaulted {
 crate::lent::lent_by_clone!([] FaultsFaulted);
 
 impl crate::wire::__Wire_ for FaultsFaulted {
+    fn __name_() -> String {
+        "Faults.Faulted".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.fault, out);
     }
@@ -172,17 +187,20 @@ pub enum __Msg_Faults_ {
 crate::lent::lent_by_ref!([] __Msg_Faults_);
 
 impl crate::wire::__Wire_ for __Msg_Faults_ {
+    fn __name_() -> String {
+        "__Msg_Faults_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Faults_::Faulted(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("faulted", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Faults_::Faulted(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "faulted" => Some(__Msg_Faults_::Faulted(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

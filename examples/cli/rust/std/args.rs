@@ -112,67 +112,70 @@ pub enum ArgError {
 crate::lent::lent_by_clone!([] ArgError);
 
 impl crate::wire::__Wire_ for ArgError {
+    fn __name_() -> String {
+        "ArgError".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             ArgError::UnknownOption(v) => {
-                out.push(0);
+                crate::wire::__enc_name_("UnknownOption", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::MissingValue(v) => {
-                out.push(1);
+                crate::wire::__enc_name_("MissingValue", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Missing(v) => {
-                out.push(2);
+                crate::wire::__enc_name_("Missing", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Invalid(v) => {
-                out.push(3);
+                crate::wire::__enc_name_("Invalid", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Unexpected(v) => {
-                out.push(4);
+                crate::wire::__enc_name_("Unexpected", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Repeated(v) => {
-                out.push(5);
+                crate::wire::__enc_name_("Repeated", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Requires(v) => {
-                out.push(6);
+                crate::wire::__enc_name_("Requires", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::Conflict(v) => {
-                out.push(7);
+                crate::wire::__enc_name_("Conflict", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::MissingOne(v) => {
-                out.push(8);
+                crate::wire::__enc_name_("MissingOne", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::UnknownCommand(v) => {
-                out.push(9);
+                crate::wire::__enc_name_("UnknownCommand", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
             ArgError::HelpRequested(v) => {
-                out.push(10);
+                crate::wire::__enc_name_("HelpRequested", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(ArgError::UnknownOption(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(ArgError::MissingValue(crate::wire::__Wire_::__dec_(r)?)),
-            2 => Some(ArgError::Missing(crate::wire::__Wire_::__dec_(r)?)),
-            3 => Some(ArgError::Invalid(crate::wire::__Wire_::__dec_(r)?)),
-            4 => Some(ArgError::Unexpected(crate::wire::__Wire_::__dec_(r)?)),
-            5 => Some(ArgError::Repeated(crate::wire::__Wire_::__dec_(r)?)),
-            6 => Some(ArgError::Requires(crate::wire::__Wire_::__dec_(r)?)),
-            7 => Some(ArgError::Conflict(crate::wire::__Wire_::__dec_(r)?)),
-            8 => Some(ArgError::MissingOne(crate::wire::__Wire_::__dec_(r)?)),
-            9 => Some(ArgError::UnknownCommand(crate::wire::__Wire_::__dec_(r)?)),
-            10 => Some(ArgError::HelpRequested(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "UnknownOption" => Some(ArgError::UnknownOption(crate::wire::__Wire_::__dec_(r)?)),
+            "MissingValue" => Some(ArgError::MissingValue(crate::wire::__Wire_::__dec_(r)?)),
+            "Missing" => Some(ArgError::Missing(crate::wire::__Wire_::__dec_(r)?)),
+            "Invalid" => Some(ArgError::Invalid(crate::wire::__Wire_::__dec_(r)?)),
+            "Unexpected" => Some(ArgError::Unexpected(crate::wire::__Wire_::__dec_(r)?)),
+            "Repeated" => Some(ArgError::Repeated(crate::wire::__Wire_::__dec_(r)?)),
+            "Requires" => Some(ArgError::Requires(crate::wire::__Wire_::__dec_(r)?)),
+            "Conflict" => Some(ArgError::Conflict(crate::wire::__Wire_::__dec_(r)?)),
+            "MissingOne" => Some(ArgError::MissingOne(crate::wire::__Wire_::__dec_(r)?)),
+            "UnknownCommand" => Some(ArgError::UnknownCommand(crate::wire::__Wire_::__dec_(r)?)),
+            "HelpRequested" => Some(ArgError::HelpRequested(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -185,6 +188,9 @@ pub struct UnknownOption {
 crate::lent::lent_by_clone!([] UnknownOption);
 
 impl crate::wire::__Wire_ for UnknownOption {
+    fn __name_() -> String {
+        "UnknownOption".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.option, out);
     }
@@ -202,6 +208,9 @@ pub struct MissingValue {
 crate::lent::lent_by_clone!([] MissingValue);
 
 impl crate::wire::__Wire_ for MissingValue {
+    fn __name_() -> String {
+        "MissingValue".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.option, out);
     }
@@ -219,6 +228,9 @@ pub struct Missing {
 crate::lent::lent_by_clone!([] Missing);
 
 impl crate::wire::__Wire_ for Missing {
+    fn __name_() -> String {
+        "Missing".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.what, out);
     }
@@ -238,6 +250,9 @@ pub struct Invalid {
 crate::lent::lent_by_clone!([] Invalid);
 
 impl crate::wire::__Wire_ for Invalid {
+    fn __name_() -> String {
+        "Invalid".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.what, out);
         crate::wire::__Wire_::__enc_(&self.value, out);
@@ -259,6 +274,9 @@ pub struct Unexpected {
 crate::lent::lent_by_clone!([] Unexpected);
 
 impl crate::wire::__Wire_ for Unexpected {
+    fn __name_() -> String {
+        "Unexpected".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.value, out);
     }
@@ -276,6 +294,9 @@ pub struct Repeated {
 crate::lent::lent_by_clone!([] Repeated);
 
 impl crate::wire::__Wire_ for Repeated {
+    fn __name_() -> String {
+        "Repeated".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.option, out);
     }
@@ -294,6 +315,9 @@ pub struct Requires {
 crate::lent::lent_by_clone!([] Requires);
 
 impl crate::wire::__Wire_ for Requires {
+    fn __name_() -> String {
+        "Requires".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.option, out);
         crate::wire::__Wire_::__enc_(&self.needs, out);
@@ -314,6 +338,9 @@ pub struct Conflict {
 crate::lent::lent_by_clone!([] Conflict);
 
 impl crate::wire::__Wire_ for Conflict {
+    fn __name_() -> String {
+        "Conflict".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.option, out);
         crate::wire::__Wire_::__enc_(&self.other, out);
@@ -333,6 +360,9 @@ pub struct MissingOne {
 crate::lent::lent_by_clone!([] MissingOne);
 
 impl crate::wire::__Wire_ for MissingOne {
+    fn __name_() -> String {
+        "MissingOne".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.options, out);
     }
@@ -350,6 +380,9 @@ pub struct UnknownCommand {
 crate::lent::lent_by_clone!([] UnknownCommand);
 
 impl crate::wire::__Wire_ for UnknownCommand {
+    fn __name_() -> String {
+        "UnknownCommand".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
     }
@@ -367,6 +400,9 @@ pub struct HelpRequested {
 crate::lent::lent_by_clone!([] HelpRequested);
 
 impl crate::wire::__Wire_ for HelpRequested {
+    fn __name_() -> String {
+        "HelpRequested".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.text, out);
     }
@@ -431,6 +467,9 @@ pub struct OptSpec {
 crate::lent::lent_by_clone!([] OptSpec);
 
 impl crate::wire::__Wire_ for OptSpec {
+    fn __name_() -> String {
+        "OptSpec".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.field, out);
         crate::wire::__Wire_::__enc_(&self.short, out);
@@ -467,6 +506,9 @@ pub struct GroupSpec {
 crate::lent::lent_by_clone!([] GroupSpec);
 
 impl crate::wire::__Wire_ for GroupSpec {
+    fn __name_() -> String {
+        "GroupSpec".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.kind, out);
@@ -493,6 +535,9 @@ pub struct ArgSpec {
 crate::lent::lent_by_clone!([] ArgSpec);
 
 impl crate::wire::__Wire_ for ArgSpec {
+    fn __name_() -> String {
+        "ArgSpec".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.field, out);
         crate::wire::__Wire_::__enc_(&self.help, out);
@@ -523,6 +568,9 @@ pub struct Spec {
 crate::lent::lent_by_clone!([] Spec);
 
 impl crate::wire::__Wire_ for Spec {
+    fn __name_() -> String {
+        "Spec".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.about, out);
@@ -555,6 +603,9 @@ pub struct CmdSpec {
 crate::lent::lent_by_clone!([] CmdSpec);
 
 impl crate::wire::__Wire_ for CmdSpec {
+    fn __name_() -> String {
+        "CmdSpec".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.about, out);
@@ -649,6 +700,9 @@ pub struct Hit {
 crate::lent::lent_by_clone!([] Hit);
 
 impl crate::wire::__Wire_ for Hit {
+    fn __name_() -> String {
+        "Hit".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.field, out);
         crate::wire::__Wire_::__enc_(&self.value, out);
@@ -673,6 +727,9 @@ pub struct Found {
 crate::lent::lent_by_clone!([] Found);
 
 impl crate::wire::__Wire_ for Found {
+    fn __name_() -> String {
+        "Found".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.hits, out);
         crate::wire::__Wire_::__enc_(&self.errors, out);
