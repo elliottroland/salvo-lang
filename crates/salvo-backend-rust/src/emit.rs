@@ -109,6 +109,7 @@ pub(crate) fn module_mod_names(
     let mut mod_names: BTreeMap<ModulePath, String> = BTreeMap::new();
     let mut used: HashSet<String> = HashSet::new();
     used.insert("unions".to_string());
+    used.insert("free_unions".to_string());
     used.insert("lent".to_string());
     for module in emitted_modules.iter().copied().collect::<BTreeSet<_>>() {
         let mut name = module

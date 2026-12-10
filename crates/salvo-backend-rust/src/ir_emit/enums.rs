@@ -2,13 +2,15 @@
 //! per arm named by its tag (a root-generic one generic over its arms'
 //! types), and one with `Mut` arms is lent as its lent enum
 //! (`Abc__Lent<&mut A, &mut B, &mut C>`); a recursive one boxes the arms that
-//! hold it; free and literal unions stay positional `UnionN`s.
+//! hold it; a free union's member set is an enum of its own ([rs-free-enum]),
+//! and what neither covers stays a positional `UnionN`.
 //!
 //! The choice is per declaration, never per program, so every build and the
 //! host project's ABI files agree: a generic union is one generic enum for
 //! every instance, and a subset is its ceiling's enum.
 
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use salvo_core::ir::unions::{IrUnion, UnionTables};
 use salvo_core::ir::{walk, Program as IrProgram};
@@ -30,6 +32,13 @@ pub(crate) struct Enums {
     /// [rs-union-recursive] The arms of a recursive enum whose payload holds the enum: their
     /// variant holds the payload boxed (`Neg(Box<Expr>)`), so the enum has a size.
     boxed: HashSet<(String, usize)>,
+    /// [rs-free-enum] The free-union member sets represented as enums, by the
+    /// enum's name: their members in canonical order. Each is also in `tags`
+    /// (its variant names), so the named-enum readers see it as an enum.
+    free: HashMap<String, Vec<Ty>>,
+    /// [rs-free-enum] The free enums the emitted text names, for the shared
+    /// module to declare.
+    used: RefCell<BTreeSet<String>>,
 }
 
 impl Enums {
@@ -83,7 +92,37 @@ impl Enums {
                 }
             }
         }
+        // [rs-free-enum] A free union's member set is an enum of its own.
+        let bad = bad_structs(ir);
+        for f in &tables.free {
+            let Some((key, variants)) = free_names(&f.members, &bad) else { continue };
+            if out.tags.contains_key(&key) && out.free.get(&key) != Some(&f.members) {
+                continue;
+            }
+            out.free.insert(key.clone(), f.members.clone());
+            out.tags.insert(key, variants);
+        }
         out
+    }
+
+    /// [rs-free-enum] The members of free enum `key`.
+    pub fn free_members(&self, key: &str) -> Option<&[Ty]> {
+        self.free.get(key).map(Vec::as_slice)
+    }
+
+    /// [rs-free-enum] Whether `key` names a free enum.
+    pub fn is_free(&self, key: &str) -> bool {
+        self.free.contains_key(key)
+    }
+
+    /// [rs-free-enum] Records that the text names free enum `key`.
+    pub fn use_free(&self, key: &str) {
+        self.used.borrow_mut().insert(key.to_string());
+    }
+
+    /// [rs-free-enum] The free enums the text names.
+    pub fn used_free(&self) -> BTreeSet<String> {
+        self.used.borrow().clone()
     }
 
     /// [rs-union-enum] The `Mut`-armed enum whose lent form `t` is: a union
@@ -182,6 +221,10 @@ impl Enums {
         if matches!(view, Ty::Named { name, .. } if name == key) {
             return self.tags.contains_key(key);
         }
+        // [rs-free-enum] A free enum's view has exactly its members, in order.
+        if let Some(members) = self.free.get(key) {
+            return view.union_arms().is_some_and(|arms| arms.iter().filter(|a| !a.is_none_ty()).eq(members.iter()));
+        }
         self.tags.get(key).is_some_and(|tags| view.union_arms().is_some_and(|arms| arms.iter().filter(|a| !a.is_none_ty()).count() == tags.len()))
     }
 
@@ -206,16 +249,30 @@ impl Enums {
                 u.args.iter().chain(u.arms.iter().map(|a| &a.payload)).chain(&u.decl_payloads).for_each(&mut note);
             }
         }
+        // [rs-free-enum] A free set is its enum where no named instance has
+        // its arms (the two are one type to the checker, and the named one
+        // is what the arms are spelled as).
+        let free_by: HashMap<Vec<Ty>, String> = self
+            .free
+            .iter()
+            .filter(|(_, members)| match seen.get(*members) {
+                None => true,
+                Some(Some((key, _))) => key.is_empty(),
+                Some(None) => false,
+            })
+            .map(|(key, members)| (members.clone(), key.clone()))
+            .collect();
         let by_arms: HashMap<Vec<Ty>, (String, Vec<Ty>)> = seen
             .into_iter()
             .filter_map(|(arms, v)| v.filter(|(key, _)| self.tags.get(key).is_some_and(|t| t.len() == arms.len())).map(|v| (arms, v)))
             .collect();
-        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms), &expand);
-        let expand_only = |t: &Ty| salvo_core::types::expand_instances_where(t, &expand);
+        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms, &free_by), &expand);
+        let no_named = HashMap::new();
+        let respell_host = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &no_named, &free_by), &expand);
         for m in &mut ir.modules {
             for d in &mut m.decls {
                 let host = matches!(d, salvo_core::ir::Decl::Fn(f) if f.body.is_none());
-                walk::decl_tys_mut(d, &mut |t| *t = if host { expand_only(t) } else { respell(t) });
+                walk::decl_tys_mut(d, &mut |t| *t = if host { respell_host(t) } else { respell(t) });
             }
         }
         for u in &mut ir.unions.unions {
@@ -268,15 +325,28 @@ fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)
 /// instance's (and no other instance's) written as that instance. An
 /// instance's own view is left as it is: a positional instance stays the
 /// union it expands to.
-fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>) -> Ty {
-    let rec = |x: &Ty| canonical(x, by_arms);
+fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>) -> Ty {
+    let rec = |x: &Ty| canonical(x, by_arms, free);
     match t {
         Ty::Union(xs) => {
             let u = Ty::Union(xs.iter().map(rec).collect());
             let arms: Vec<Ty> = u.value_arms().into_iter().cloned().collect();
-            match by_arms.get(&arms) {
-                Some((key, args)) if arms.len() >= 2 => Ty::inst(key.clone(), args.clone(), u),
+            match (by_arms.get(&arms), free.get(&arms)) {
+                (Some((key, args)), _) if arms.len() >= 2 => Ty::inst(key.clone(), args.clone(), u),
+                (None, Some(key)) if arms.len() >= 2 => Ty::inst(key.clone(), Vec::new(), u),
                 _ => u,
+            }
+        }
+        // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
+        Ty::Inst { key, args, view } if key.is_empty() => {
+            let view = match view.as_ref() {
+                Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
+                other => rec(other),
+            };
+            let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
+            match free.get(&arms) {
+                Some(fk) if arms.len() >= 2 => Ty::inst(fk.clone(), Vec::new(), view),
+                _ => Ty::inst(key.clone(), args.iter().map(rec).collect(), view),
             }
         }
         Ty::Inst { key, args, view } => {
@@ -294,6 +364,138 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>) -> Ty {
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.iter().map(rec).collect() },
         other => other.clone(),
     }
+}
+
+/// [rs-free-enum] The names of the structs a free enum cannot hold: one with a
+/// fn, a lent or a projected field, or one holding such a struct. They carry a
+/// lifetime or a bundle parameter, which an enum in the shared module has no
+/// scope for.
+fn bad_structs(ir: &IrProgram) -> HashSet<String> {
+    let structs: Vec<(&str, &[salvo_core::ir::Field])> = ir
+        .modules
+        .iter()
+        .flat_map(|m| &m.decls)
+        .filter_map(|d| match d {
+            salvo_core::ir::Decl::Struct(s) => Some((s.name.as_str(), s.fields.as_slice())),
+            _ => None,
+        })
+        .collect();
+    let mut bad: HashSet<String> = HashSet::new();
+    loop {
+        let before = bad.len();
+        for (name, fields) in &structs {
+            if !bad.contains(*name) && fields.iter().any(|f| !free_member_ok(&f.ty, &bad)) {
+                bad.insert((*name).to_string());
+            }
+        }
+        if bad.len() == before {
+            return bad;
+        }
+    }
+}
+
+/// [rs-free-enum] Whether `t` can be a member of a free enum in the shared
+/// module: concrete, owned, and spelled with no lifetime.
+fn free_member_ok(t: &Ty, bad: &HashSet<String>) -> bool {
+    if salvo_core::literal::mentions_lit(t) {
+        return false;
+    }
+    match t {
+        Ty::Named { name, args, .. } => {
+            let plain = salvo_core::typekey::plain(name);
+            !matches!(plain, "Eff" | "Reply") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad))
+        }
+        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad)) && free_member_ok(view, bad),
+        Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad)),
+        t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad))),
+        Ty::Array(e) => free_member_ok(e, bad),
+        Ty::Tagged { payload, .. } => free_member_ok(payload, bad),
+        _ => false,
+    }
+}
+
+/// The identifier a member contributes to a name, and whether it is the member's own name
+/// (nothing mangled, no arguments).
+fn member_label(t: &Ty) -> (String, bool) {
+    fn mangle(s: &str) -> (String, bool) {
+        let mut exact = true;
+        let out: String = s
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    exact = false;
+                    '_'
+                }
+            })
+            .collect();
+        (out, exact)
+    }
+    let joined = |head: String, exact: bool, args: &[Ty]| {
+        let mut name = head;
+        let mut exact = exact && args.is_empty();
+        for a in args {
+            name.push('_');
+            name.push_str(&member_label(a).0);
+            exact = false;
+        }
+        (name, exact)
+    };
+    match t {
+        Ty::Named { name, args, .. } => {
+            let plain = salvo_core::typekey::plain(name);
+            let (m, e) = mangle(plain);
+            joined(m, e && plain == name, args)
+        }
+        Ty::Inst { key, args, .. } if !key.is_empty() => {
+            let plain = salvo_core::typekey::plain(key);
+            let (m, e) = mangle(plain);
+            joined(m, e && plain == key, args)
+        }
+        Ty::Tuple(xs) => joined("Tuple".to_string(), false, xs),
+        Ty::Array(e) => joined("Array".to_string(), false, std::slice::from_ref(e)),
+        t if t.union_arms().is_some() => joined("Union".to_string(), false, t.union_arms().unwrap_or_default()),
+        Ty::Tagged { payload, .. } => (member_label(payload).0, false),
+        _ => ("Member".to_string(), false),
+    }
+}
+
+/// [rs-free-enum] The name of the enum of the free member set `members` and
+/// its variant names (one per member, named by the member), or `None` when the
+/// set cannot be an enum.
+fn free_names(members: &[Ty], bad: &HashSet<String>) -> Option<(String, Vec<String>)> {
+    if members.len() < 2 || !members.iter().all(|m| free_member_ok(m, bad)) {
+        return None;
+    }
+    let labels: Vec<(String, bool)> = members.iter().map(member_label).collect();
+    // A `_` inside a label would make the join ambiguous (`A_B` + `C` and `A` + `B_C`).
+    let mut exact = labels.iter().all(|(l, e)| *e && !l.contains('_'));
+    let mut variants: Vec<String> = Vec::new();
+    for (l, _) in &labels {
+        let mut v = l.clone();
+        let mut n = 2;
+        while variants.contains(&v) {
+            v = format!("{l}_{n}");
+            n += 1;
+            exact = false;
+        }
+        variants.push(v);
+    }
+    let mut name = format!("Free_{}", labels.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>().join("_"));
+    if name.len() > 80 {
+        name.truncate(80);
+        exact = false;
+    }
+    if !exact {
+        // FNV-1a over the members as written, so two sets with one spelling stay two enums.
+        let mut h: u32 = 0x811c_9dc5;
+        for b in members.iter().map(|m| m.to_string()).collect::<Vec<_>>().join("|").bytes() {
+            h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+        }
+        name.push_str(&format!("_{h:08x}"));
+    }
+    Some((name, variants))
 }
 
 /// Whether a declaration may be an enum, decided on the declaration alone
@@ -362,7 +564,7 @@ mod tests {
     }
 
     fn enums() -> Enums {
-        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new(), lent_shapes: Vec::new(), boxed: HashSet::new() }
+        Enums { tags: HashMap::from([("Number".to_string(), vec!["Int".to_string(), "Long".to_string()])]), mut_armed: HashSet::new(), lent_shapes: Vec::new(), boxed: HashSet::new(), ..Enums::default() }
     }
 
     /// [rs-union-enum] An optional enum is the enum with `None`; a view of
@@ -374,5 +576,17 @@ mod tests {
         assert!(e.of_ty(&salvo_core::ir::unions::optional_of(&number())).is_some());
         let other = Ty::inst("Number", Vec::new(), Ty::Union(vec![Ty::named("Int"), Ty::named("Long"), Ty::named("Double")]));
         assert!(e.of_ty(&other).is_none());
+    }
+    /// [rs-free-enum] Two different member sets never share an enum name: a `_` inside a member's
+    /// name, or a tag, makes the name carry the hash of the members as written.
+    #[test]
+    fn two_different_sets_have_two_names() {
+        let bad = HashSet::new();
+        let name = |ms: &[Ty]| free_names(ms, &bad).map(|(n, _)| n).unwrap_or_default();
+        let (ab, c, a, bc) = (Ty::named("A_B"), Ty::named("C"), Ty::named("A"), Ty::named("B_C"));
+        assert_ne!(name(&[ab.clone(), c.clone()]), name(&[a.clone(), bc]));
+        assert_eq!(name(&[a.clone(), c.clone()]), "Free_A_C");
+        let tagged = Ty::Tagged { tag: "T".to_string(), payload: Box::new(a.clone()) };
+        assert_ne!(name(&[tagged, c.clone()]), name(&[a, c]));
     }
 }

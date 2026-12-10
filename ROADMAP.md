@@ -709,6 +709,12 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 
+- **Rust free unions that stay positional** (N17b-1 leftovers; each is loud, none wrong): a free set that holds a type
+  variable (`Union2<E, Timeout>` in a row-generic fn), or a member that is a one-arm named union (its erased
+  view arm is its payload, so the view is not the members and `Enums::fits` refuses), is the positional
+  `UnionN`; the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
+  the lent forms. N17b-3 gives them an erased form or an enum.
+
 - **A free union with a member that is a one-arm named union stays the positional `salvo.UnionN` on Kotlin** (`type Count = Num Int` in
   `Outcome<Int, Count | Plain>`): the IR types such a member as its payload (`Int`, or `Count Int` under its declaration's key where two
   erase alike), so Kotlin cannot test it with `is`. Correct as it is (every program runs, positional arms tell the members apart); a call

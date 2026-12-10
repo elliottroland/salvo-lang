@@ -1850,8 +1850,8 @@ Conventions:
   a later test is over it. There are no functions on a free union: a call is written with
   `over` (Q16). A free union is the positional union of its
   members at the IR boundary, a member that is a named union staying one arm of it, so
-  two members that share an arm stay two (transitional until the plan's N13c and N14b
-  give each backend its own type). Widening a value to a larger row converts it
+  two members that share an arm stay two (transitional until each backend has its own type:
+  Rust spells a set of concrete members as one enum, [rs-free-enum]; Kotlin's is N17b-2). Widening a value to a larger row converts it
   arm by arm (the plan's N8b states and checks it). Tests: `rows.sv`, `free_unions.sv`;
   `run/named_unions/free_union_runtime.sv`; N8c: `member_tags.sv`, `over_row_arm.sv`,
   `row_generic.sv`, `run/named_unions/over_row_arm.sv`. Code: `check.rs` `lower_row_arg`,

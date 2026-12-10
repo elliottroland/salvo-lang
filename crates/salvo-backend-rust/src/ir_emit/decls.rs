@@ -594,6 +594,56 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [rs-free-enum] The enum of a free union's member set: a variant per
+    /// member, named by the member, in the shared module. Derives and lent
+    /// forms as a named union's enum; the codec as a positional union's
+    /// (the member's own name, then the member), so the bytes agree.
+    pub(super) fn free_enum_decl(&mut self, key: &str) -> String {
+        let (Some(members), Some(variants)) = (self.s.enums.free_members(key).map(<[Ty]>::to_vec), self.s.enums.tags(key).map(<[String]>::to_vec)) else { return String::new() };
+        let (mut opaque, mut no_clone) = (false, false);
+        let mut body = String::new();
+        let mut tys: Vec<String> = Vec::new();
+        for (v, m) in variants.iter().zip(&members) {
+            let (o, c) = self.host_limits(m, 0);
+            opaque |= o;
+            no_clone |= c;
+            let ty = self.ty(m);
+            body.push_str(&format!("    {v}({ty}),\n"));
+            tys.push(ty);
+        }
+        let derives = if !opaque {
+            if members.iter().all(is_copy_ty) { "#[derive(Clone, Copy, Debug, PartialEq)]\n" } else { "#[derive(Clone, Debug, PartialEq)]\n" }
+        } else if no_clone {
+            ""
+        } else {
+            "#[derive(Clone)]\n"
+        };
+        let mut out = format!("\n{derives}pub enum {key} {{\n{body}}}\n");
+        let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
+        out.push_str(&format!("crate::lent::{by}!([] {key});\n"));
+        if self.s.needs_wire && members.iter().all(|m| self.wire_capable(m, 0)) {
+            let mut enc = String::new();
+            let mut dec = String::new();
+            let mut arms = String::new();
+            for (v, t) in variants.iter().zip(&tys) {
+                enc.push_str(&format!("            {key}::{v}(v) => {{\n                crate::wire::__enc_name_(&<{t} as crate::wire::__Wire_>::__name_(), out);\n                crate::wire::__Wire_::__enc_(v, out);\n            }}\n"));
+                dec.push_str(&format!("        if __n_ == <{t} as crate::wire::__Wire_>::__name_() {{\n            return Some({key}::{v}(crate::wire::__Wire_::__dec_(r)?));\n        }}\n"));
+                arms.push_str(&format!("            {key}::{v}(_) => <{t} as crate::wire::__Wire_>::__name_(),\n"));
+            }
+            let names: Vec<String> = tys.iter().map(|t| format!("<{t} as crate::wire::__Wire_>::__name_()")).collect();
+            out.push_str(&format!(
+                "\nimpl crate::wire::__Wire_ for {key} {{\n    \
+                 fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
+                 fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
+                 fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
+                 let __n_ = r.name()?;\n{dec}        None\n    }}\n    \
+                 fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }})\n    }}\n}}\n",
+                names.join(", ")
+            ));
+        }
+        out
+    }
+
     /// [union-wire] The decode of one value of Rust type `fty`, failing the decode
     /// (`return None`) when it falls outside what `allow` admits.
     pub(super) fn rs_checked_dec(&mut self, fty: &str, allow: Option<&salvo_core::abi::Allow>) -> String {
@@ -655,6 +705,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn wire_capable(&self, t: &Ty, depth: usize) -> bool {
         if depth > 8 {
             return true;
+        }
+        if let Some((key, _, _)) = self.s.enums.of_ty(t).filter(|(k, _, _)| self.s.enums.is_free(k)) {
+            return self.s.enums.free_members(key).is_some_and(|ms| ms.iter().all(|m| self.wire_capable(m, depth + 1)));
         }
         if let Some((key, args, _)) = self.s.enums.of_ty(t) {
             let Some(u) = self.s.union_decl(key) else { return false };

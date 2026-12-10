@@ -168,6 +168,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A free union is a Rust enum of its member set (NAMED_UNIONS_BUILD.md package N17b-1; [rs-free-enum] [free-union] [free-widen])
+
+N17b was split by the orchestrator: N17b-1 (this, Rust), N17b-2 (Kotlin's remaining
+positional unions), N17b-3 (core erasure to `Inst`/`Free`, then `Ty::Union` deleted). No language
+decision: NAMED_UNIONS.md 6.3 already says Rust has one enum per distinct member set, named from
+the canonical set, in one shared module; N13c had deferred it.
+
+What was built, all in `salvo-backend-rust` (`ir_emit/enums.rs`, `decls.rs`, `mod.rs`):
+- **Which sets.** `Enums::of` reads `Program::unions.free`; a set of two or more members that are concrete,
+  owned and lifetime-free (no variable, `Mut`, projection, fn, literal, `Eff`, `Reply`, and no struct
+  holding one) is registered as a pseudo named enum: key `Free_<members>[_<hash>]` (the hash of the
+  members as written is appended when a label is mangled, module-keyed, shortened or repeated), variants
+  named by member. The other sets stay positional.
+- **Respelling.** `expand_others` writes a free union instance (`Ty::Inst` with no key) and a structural
+  union with exactly the set's members as `Ty::Inst` of the enum, unless a named instance has the same arms
+  (it wins, as before); a host's bodiless fn is respelled alike. `Enums::fits` holds only while the view is
+  exactly the members, so a lent form (a union of borrows) is the positional union as before. Every
+  named-enum reader (`arm_path`, narrowing, `Rewrap`, kept parameters, lent forms) therefore treats it as a
+  named union that is not `Mut`-armed; nothing else in the emitter changed.
+- **One shared module, declared lazily.** The enum is declared in `free_unions.rs` (`salvo/free_unions.sv.rs`
+  in ABI mode) where the text first names it (`Enums::used`; spelling a member can name another), so a set two
+  modules or std and a program use is one type. It is its own module, not under `unions/`, because the
+  run-data batch rebases each program's own files into `pN` and shares `unions/`: the enums name the
+  program's types.
+- **Same bytes on the wire.** The codec is the positional union's: the member's own name, then the member,
+  `__name_` = `(A|B)`. Pinned by `run/named_unions/wire_names.sv#a_free_union_is_its_member_name` and
+  `free_object.sv#a_free_union_crosses_an_actors_wire`, which expect one hex string on both backends.
+
+**Gates.** `compare-generated.py b7b76735d`: 1083 programs, 41 differing, every one a Rust tree that gained
+`free_unions.rs` (a free union now an enum); no Kotlin tree differs, no example differs. Warm nextest 1041/1041 (5m36 under load, after an emitter change) and
+`modules/aws/check.sh` green, `salvo analyze` in `lib/` clean, `salvo docs --check` current, the checked-in host
+project current. New tests: `emit/unions/free_enum.sv` (one enum across two modules, widening a rebuild by
+member) and `enums::tests::two_different_sets_have_two_names` (the name is injective: a `_` in a member's name or a
+tag adds the hash). Reviewer: round 1 blocked on that naming gap, round 2 approved.
+
+**Still a positional `UnionN` on Rust** (all N17b-3's or later): the anonymous erased unions `erase` makes
+(`Int | Str`, a structural union of structs: the legacy `Ty::Union`); a free set with a type variable
+(`Union2<E, Timeout>`) or a member that is a one-arm named union (its view arm is the payload, so it is not the
+member); unions of borrows, the lent forms (`Union2<&A, &B>`, `Union2<&str, String>`) and the `Mut`-armed
+enums' lent enums; literal unions; the platform factories' sets and boundary checks (`decls.rs`
+`factory_impl`, `boundary_check`); `mixed.rs` and `lent.rs`'s mixed forms.
+
 ### 2026-12-31 — std's remaining anonymous sets are named (NAMED_UNIONS_BUILD.md package N17a)
 
 `runtime.sv`, `net.sv` and `runtime/streams.sv` wrote five anonymous sets in signatures (`enqueue`, `next_work`, `handshake`, `take_in`, `take_out`). They now name the unions N0c declared ahead (`Enqueued`, `PoolWork | None`, `HandshakeReply | None`, `TakenIn`, `TakenOut`); a grep of `lib/std` finds no anonymous set outside comments. `lib/platform` is byte-identical (`the_checked_in_host_project_is_current` passes unregenerated); `salvo analyze` in `lib/` is clean. The declarations were already in place and the `Mut` and `None` forms already worked, so the compiler did not change.

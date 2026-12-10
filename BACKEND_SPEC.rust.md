@@ -3304,7 +3304,8 @@ the blanket rule:
     FsError>`). So every build and the host project's ABI files (ABI mode
     decides alike) spell one union one way, and a hand-written host file
     meets the generated enum by its variants (`FsError::NotFound(…)`,
-    `Result::Ok(…)`, U11). Free unions and literal unions stay positional.
+    `Result::Ok(…)`, U11). A free union with concrete members is an enum of its member set
+    ([rs-free-enum]); a literal union stays positional.
   * **Derives, lent forms and codec as a struct's** [rs-lent] [rs-wire]:
     `Clone, Debug, PartialEq` unless an arm holds a fn or a host value,
     lent as a borrow of the whole (`lent_by_clone!`, `lent_by_ref!` when an
@@ -3346,6 +3347,43 @@ the blanket rule:
     `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
     `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
     above; `Option` is Rust's own.
+* [rs-free-enum] **A free union is an enum of its member set** (2026-12, NAMED_UNIONS_BUILD.md
+  N17b-1, NAMED_UNIONS.md 6.3): one `enum` per distinct set of members, declared once in the
+  shared module `free_unions` (`free_unions.rs`; `salvo/free_unions.sv.rs` in a host project's
+  ABI files), so a set two modules (or std and a program) use is one Rust type. The enum is
+  named from the canonical set (`Free_A_C_6cd877a9`: the members' names in canonical order;
+  the hash of the members as written is appended whenever a name is mangled, shortened,
+  module-keyed or two members share one), with a variant per member named by the member
+  (`A(crate::lib::A)`). It is declared where the text first names it, which can name another.
+  ```rust
+  #[derive(Clone, Debug, PartialEq)]
+  pub enum Free_A_C_6cd877a9 {
+      A(crate::lib::A),
+      C(crate::lib::C),
+  }
+  crate::lent::lent_by_clone!([] Free_A_C_6cd877a9);
+  ```
+  * **Which sets.** `ir_emit/enums.rs` reads the IR's free-union table
+    (`Program::unions.free`): a set of two or more members that are concrete, owned and spelled
+    with no lifetime (no type variable, `Mut` or projection, fn, literal, `Eff` or `Reply`,
+    and no struct holding one) is an enum; every other set stays the positional `UnionN`.
+    `Enums::expand_others` writes a free union instance, and a structural union with exactly a
+    set's members, as `Ty::Inst` of the enum's name, unless a named union instance has the same
+    arms (that instance is what they are spelled as); a host's bodiless fn is spelled the same.
+    The enum is an enum only while its view is its members: a union of their borrows, a lent
+    form, is the positional union as before (`Enums::fits`).
+  * **The named enum's machinery.** It is read as a named union that is not `Mut`-armed
+    ([rs-union-enum]): `arm_path` spells `crate::free_unions::Free_A_C_6cd877a9::A`, a kept
+    parameter is a borrow of the whole, a narrowing matches the variant, derives and lent forms
+    are a named enum's (`Copy` as well when every member is `Copy`). The codec is the
+    positional union's, byte for byte: the member's own name ([net-wire-format]
+    [union-wire]), then the member, under the type name `(A|B)`, so a Kotlin peer reads it
+    as before.
+  * **Widening between sets is a rebuild** ([free-widen]): a `match` from one enum's variants
+    to the other's by the IR's arm map, as between two named enums.
+  * **Still positional**: sets with a type variable, a lent member or a member holding a
+    borrow; a union of borrows (the lent form); the anonymous erased unions `erase` makes;
+    literal unions; the `Mut`-armed enums' lent enums; the platform factories' sets.
 * [union-arm-reading] Rust: **a value of one arm is its union's enum.** Before emission the
   program's arm nodes are rewritten (`salvo_backend::arms::arm_nodes_as_narrowings`, called from
   `ir_emit::run`): an `UnwrapArm` becomes a `Switch` over the value whose one arm is a
