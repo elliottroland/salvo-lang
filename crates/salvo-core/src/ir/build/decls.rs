@@ -647,7 +647,7 @@ fn fn_decl(
     }
     let throws: Option<Ty> = table_key.and_then(|_| {
         taken.iter().find_map(|t| match t {
-            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| crate::ir::build::erased::erase_message(t)).unwrap_or(Ty::Unknown)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })

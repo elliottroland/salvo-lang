@@ -1379,9 +1379,12 @@ Conventions:
     such members of a free union are two members: a value lifts into the member it is
     (`coerce`, `union_convert::rebuild`), `is Other` is no test for a `Count`
     (`Checker::arm_matches`), one is no subtype of the other (`is_subtype`) nor its payload
-    where it is wanted (`arg_fits_param`), `Count.Num 3` is a `Count` (`tag_applied`), and where
-    both erase alike the IR keeps each arm apart under its declaration's key
-    (`erase`, `Count Int | Other Int`). A payload either would take is
+    where it is wanted (`arg_fits_param`), `Count.Num 3` is a `Count` (`tag_applied`), and the
+    IR keeps such a member as its payload marked with its declaration's key and type arguments
+    wherever it is one arm of several, clash or not (`erase`, `Count Int | Timeout`;
+    `ir::unions::member_decl` reads the mark), so the member is its declaration on the wire
+    [union-wire] and in a throw [throw-row], and two sets that differ only in such a member
+    (`Count | Timeout`, `Code | Timeout`) are two IR types. A payload either would take is
     `union-arm-entry:several`.
   * **Reaching through**: an `is` check no arm passes, whose type or tag the
     arms of exactly one named-union arm hold, tests that arm and then its
@@ -1419,11 +1422,15 @@ Conventions:
   §9): a named union's arm is its tag, a free union's (and a union of base types such as
   `Number`'s) its member's qualified name (`Int`, `Name§module`, `List<Int>`, `(A|B)`, `T?`;
   `Bytes` is `List<Byte>`), as a `Str`, then the payload (nothing for a unit tag). A message is
-  its send member's name, then its parameters. Decoding a name the union does not list fails
+  its send member's name, then its parameters. A member that is a whole union of one arm
+  (`type Count = Num Int`) is named by its declaration (`Count§main`, `B1§main<Int>`), never by
+  its payload (`Int`), which another member may share: `Count | Other`, both `Num Int`, cross as
+  two names and decode as themselves; a backend form that could only name such a member by its
+  payload is refused [backend-never-wrong]. Decoding a name the union does not list fails
   as any malformed input does. An optional stays a presence byte: it nests unambiguously
   (`Some None` is `01`, `None` is `00`), so `Option<None>` cannot be taken for the outer
   `None`. The protocol hash [actor-protocol-hash] reads unions by the same names, in sorted
-  order, and members by name. Rust: the `__Wire_` trait's `__name_()`; Kotlin: `FreeArm`
+  order, and members by name (a whole union of one arm by its declaration's key). Rust: the `__Wire_` trait's `__name_()`; Kotlin: `FreeArm`
   names, `wire_name`. The two spell a name alike (a keyed struct by its key).
 * [union-wire] **A subset is checked where it is decoded** (the plan's N15a): the decoder of a message
   parameter or of a struct field whose type is a proper subset of a named union admits only the arms the
@@ -12096,7 +12103,14 @@ Conventions:
   * **A tag or some arms of a named union are thrown as the union** (N10b): `throw(Bad 1)`
     under `[Throw<Code | Timeout>]` (`type Code = Bad Int | Worse Str`) throws a `Code`, the
     member the row names, rebuilt into the landing row as a straight throw is (`TryCtx`'s
-    `straight`); a one-arm subset's erased payload would not say which arm it was.
+    `straight`); a one-arm subset's erased payload would not say which arm it was. So is a
+    whole union of one arm (`throw(other(2))` under `[Throw<Count | Other | Timeout>]`, both
+    `Num Int`): thrown as the `Other` member, never as the `Int` it erases to, which the first
+    member of that payload would take (`check_throw_call`). The IR types such a message as a
+    row's member is typed, even alone (`erase_message`: a `Throw<Other>` fn's message, the
+    `throw`'s message, a call's type argument bound to a parameter its callee throws), so a
+    narrower row's `Other`, a lone `Throw<Other>`'s, or a generic callee's bound to `Other`,
+    passed on through a wider row, stays `Other` on both backends.
   * **`throw(_)` passes a free-union payload straight on** (Q24): in `r ?: throw(_)`
     the `_` is the removed `Err` arm (a one-arm subset of a `?`-marked arm); the message
     is its payload, a free union's members included, and the payload is rebuilt into the

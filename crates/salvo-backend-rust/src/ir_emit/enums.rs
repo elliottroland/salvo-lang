@@ -95,7 +95,7 @@ impl Enums {
         // [rs-free-enum] A free union's member set is an enum of its own.
         let bad = bad_structs(ir);
         for f in &tables.free {
-            let Some((key, variants)) = free_names(&f.members, &bad) else { continue };
+            let Some((key, variants)) = free_names(&f.members, &bad, tables) else { continue };
             if out.tags.contains_key(&key) && out.free.get(&key) != Some(&f.members) {
                 continue;
             }
@@ -464,11 +464,23 @@ fn member_label(t: &Ty) -> (String, bool) {
 /// [rs-free-enum] The name of the enum of the free member set `members` and
 /// its variant names (one per member, named by the member), or `None` when the
 /// set cannot be an enum.
-fn free_names(members: &[Ty], bad: &HashSet<String>) -> Option<(String, Vec<String>)> {
-    if members.len() < 2 || !members.iter().all(|m| free_member_ok(m, bad)) {
+fn free_names(members: &[Ty], bad: &HashSet<String>, tables: &UnionTables) -> Option<(String, Vec<String>)> {
+    // [free-union] A member that is a whole union of one arm is its payload, marked with its
+    // declaration: it may be one when the payload may, and is named by the declaration.
+    let payload = |m: &Ty| match salvo_core::ir::unions::member_decl(m, tables) {
+        Some(_) => m.strip_quals().clone(),
+        None => m.clone(),
+    };
+    if members.len() < 2 || !members.iter().all(|m| free_member_ok(&payload(m), bad)) {
         return None;
     }
-    let labels: Vec<(String, bool)> = members.iter().map(member_label).collect();
+    let labels: Vec<(String, bool)> = members
+        .iter()
+        .map(|m| match salvo_core::ir::unions::member_decl(m, tables) {
+            Some((key, args)) => member_label(&Ty::Named { name: key.to_string(), roots: Vec::new(), args: args.to_vec() }),
+            None => member_label(m),
+        })
+        .collect();
     // A `_` inside a label would make the join ambiguous (`A_B` + `C` and `A` + `B_C`).
     let mut exact = labels.iter().all(|(l, e)| *e && !l.contains('_'));
     let mut variants: Vec<String> = Vec::new();
@@ -582,7 +594,8 @@ mod tests {
     #[test]
     fn two_different_sets_have_two_names() {
         let bad = HashSet::new();
-        let name = |ms: &[Ty]| free_names(ms, &bad).map(|(n, _)| n).unwrap_or_default();
+        let tables = UnionTables::default();
+        let name = |ms: &[Ty]| free_names(ms, &bad, &tables).map(|(n, _)| n).unwrap_or_default();
         let (ab, c, a, bc) = (Ty::named("A_B"), Ty::named("C"), Ty::named("A"), Ty::named("B_C"));
         assert_ne!(name(&[ab.clone(), c.clone()]), name(&[a.clone(), bc]));
         assert_eq!(name(&[a.clone(), c.clone()]), "Free_A_C");

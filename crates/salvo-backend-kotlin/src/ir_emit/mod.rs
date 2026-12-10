@@ -2214,15 +2214,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (2026-10-20: a sub-union `A | B` thrown into `A | B | C` carried the tag `A | B`,
     /// matched nothing and escaped the `try`).
     fn signal_of(&mut self, m: &str, ty: &Ty) -> String {
-        let tag = signal_tag(ty);
+        let tag = signal_tag(ty, &self.s.ir.unions);
         let arms: Vec<Ty> = ty.strip_quals().value_arms().into_iter().cloned().collect();
-        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) && arm_tags_distinct(&arms) {
+        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) && arm_tags_distinct(&arms, &self.s.ir.unions) {
             let mut cases = Vec::new();
             for (i, a) in arms.iter().enumerate() {
                 if self.union_arm(ty, i).is_some() {
                     let class = self.arm_star(ty, i);
                     let sfx = self.arm_value(ty, i);
-                    cases.push(format!("is {class} -> salvo.ThrowSignal(__t_{sfx}, \"{}\")", escape_string(&signal_tag(a))));
+                    cases.push(format!("is {class} -> salvo.ThrowSignal(__t_{sfx}, \"{}\")", escape_string(&signal_tag(a, &self.s.ir.unions))));
                 }
             }
             if cases.len() == arms.len() {
@@ -2262,7 +2262,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.push_str(&format!("{inner}{value}\n"));
         let body_code = std::mem::replace(&mut self.out, saved);
         let thrown = match arms.get(1) {
-            Some(msg) if msg.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&msg.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>()) => {
+            Some(msg) if msg.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&msg.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>(), &self.s.ir.unions) => {
                 let msg_arms: Vec<Ty> = msg.strip_quals().value_arms().into_iter().cloned().collect();
                 let mut cases = Vec::new();
                 for (i, a) in msg_arms.iter().enumerate() {
@@ -2278,17 +2278,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     };
                     let outer = wrap(self, format!("__signal_.payload as {at}"));
-                    cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(a))));
+                    cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(a, &self.s.ir.unions))));
                     // [kt-throw-tag] A member that is a named union (`Code` of `Throw<Code |
                     // Timeout>`) is thrown as one of its arms, tagged with the arm's type: each
                     // arm finds the member it is an arm of.
-                    if a.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&a.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>()) && !a.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(a) {
+                    if a.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&a.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>(), &self.s.ir.unions) && !a.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(a) {
                         let sub: Vec<Ty> = a.strip_quals().value_arms().into_iter().cloned().collect();
                         for (j, b) in sub.iter().enumerate() {
                             let bt = self.ty(b);
                             let Some((ctor, _)) = self.union_arm(a, j) else { continue };
                             let outer = wrap(self, format!("{ctor}(__signal_.payload as {bt})"));
-                            cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(b))));
+                            cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(b, &self.s.ir.unions))));
                         }
                     }
                 }
@@ -2301,7 +2301,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some((c, _)) => format!("{c}(__signal_.payload as {whole})"),
                     None => format!("(__signal_.payload as {whole})"),
                 };
-                cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(msg))));
+                cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(msg, &self.s.ir.unions))));
                 cases.push(format!("{inner}    else -> throw __signal_"));
                 format!("when (__signal_.tag) {{\n{}\n{inner}}}", cases.join("\n"))
             }
@@ -2412,7 +2412,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        let code = self.call_inner(e, target, type_args, args, indent);
+        // [kt-throw-tag] A type argument the callee throws is marked with its member's declaration (a
+        // whole union of one arm): the mark names the signal's tag below, and the value is its payload.
+        let plain: Vec<Ty> = type_args
+            .iter()
+            .map(|t| match (salvo_core::ir::unions::member_decl(t, &self.s.ir.unions), t) {
+                (Some((key, _)), Ty::Qualified { quals, base }) => (**base).clone().qualify(quals.iter().filter(|q| q.name != key).cloned().collect()),
+                _ => t.clone(),
+            })
+            .collect();
+        let code = self.call_inner(e, target, &plain, args, indent);
         // [kt-throw-generic] A callee whose thrown message is a type parameter is emitted once
         // for every binding, so its signal is tagged with the parameter's name (`"E"`), which
         // no `catch` lists: the call re-tags it as what this call binds the parameter to (an
@@ -2431,8 +2440,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.error(messages::kt_throw_generic_unbound(&ir_fn.name));
             return code;
         };
-        let own = signal_tag(&thrown);
-        if signal_tag(&bound) == own {
+        let own = signal_tag(&thrown, &self.s.ir.unions);
+        if signal_tag(&bound, &self.s.ir.unions) == own {
             return code;
         }
         self.s.needs_throw = true;
@@ -3616,12 +3625,17 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
 /// user type named like the parameter is never taken for it.
 /// [kt-throw-tag] Whether a union's arms have signal tags of their own: two arms of one payload
 /// type (`Good Int | Bad Int`) do not, so such a union is thrown and caught whole.
-fn arm_tags_distinct(arms: &[Ty]) -> bool {
-    let tags: Vec<String> = arms.iter().map(signal_tag).collect();
+fn arm_tags_distinct(arms: &[Ty], tables: &salvo_core::ir::unions::UnionTables) -> bool {
+    let tags: Vec<String> = arms.iter().map(|a| signal_tag(a, tables)).collect();
     tags.iter().enumerate().all(|(i, t)| !tags[..i].contains(t))
 }
 
-fn signal_tag(t: &Ty) -> String {
+fn signal_tag(t: &Ty, tables: &salvo_core::ir::unions::UnionTables) -> String {
+    // [kt-throw-tag] A whole union of one arm is a member by its declaration: two of one payload
+    // type (`Count | Other`, both `Num Int`) are two tags.
+    if let Some((key, args)) = salvo_core::ir::unions::member_decl(t, tables) {
+        return if args.is_empty() { key.to_string() } else { format!("{key}<{}>", args.iter().map(|a| signal_tag(a, tables)).collect::<Vec<_>>().join(", ")) };
+    }
     match t.strip_quals() {
         Ty::Var(v) => format!("<{v}>"),
         other => other.to_string(),

@@ -185,6 +185,18 @@ fn one_arm_member(m: &Ty) -> Option<Ty> {
     Some(Ty::inst(ceiling.key.clone(), args, super::build::erased::erase(m)))
 }
 
+/// [free-union] [union-wire] The declaration a union's arm is a member by, and its type
+/// arguments: the whole union of one arm (`Count§main` of `type Count = Num Int`) the erased arm
+/// is marked with, its payload carrying no identity of its own. A claim's or a tag's mark names
+/// no such union.
+pub fn member_decl<'t>(arm: &'t Ty, tables: &UnionTables) -> Option<(&'t str, &'t [Ty])> {
+    let Ty::Qualified { quals, .. } = arm else { return None };
+    quals
+        .iter()
+        .find(|q| !q.effect && q.links.is_empty() && tables.unions.iter().any(|u| u.key == q.name && u.arms.len() == 1 && !u.option))
+        .map(|q| (q.name.as_str(), q.args.as_slice()))
+}
+
 /// [ir-union-instance] The IR type for `ty`, a `Ty::Subset` or `Ty::Free`,
 /// whose positional union is `view`: the instance with that view when `view`
 /// is a union of arms, the view itself otherwise (an `Option`, a one-arm
@@ -357,7 +369,12 @@ fn note_named(ceiling: &Ceiling) {
 
 fn note_free(members: &[Ty]) {
     // Erased every time: a member that is a named union takes the lent flag and the parent edge of this occurrence.
-    let erased: Vec<Ty> = members.iter().map(super::build::erased::erase).collect();
+    // [free-union] As the union's view spells them: a one-arm member keeps its declaration there.
+    let view = super::build::erased::erase(&Ty::Union(members.to_vec()));
+    let erased: Vec<Ty> = match view.union_arms() {
+        Some(arms) if arms.len() == members.len() => arms.to_vec(),
+        _ => members.iter().map(super::build::erased::erase).collect(),
+    };
     COLLECT.with(|c| {
         if let Some(c) = c.borrow_mut().as_mut() {
             if c.free_seen.insert(members.to_vec()) {

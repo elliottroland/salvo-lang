@@ -23978,6 +23978,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         straight = Some((a.span(), ty.clone()));
                         ty
                     }
+                    // [free-union] A whole named union of one arm (`type Count = Num Int`) is a member of a
+                    // row by its declaration, which its erased payload would not say.
+                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && ceiling.info.arms.len() == 1 && !ceiling.info.arms.iter().any(|a| a.transparent) && !ty.is_option() => {
+                        straight = Some((a.span(), ty.clone()));
+                        ty
+                    }
                     _ => ty,
                 }
             }

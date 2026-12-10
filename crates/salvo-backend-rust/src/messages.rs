@@ -620,6 +620,11 @@ salvo_syntax::messages! {
     /// A `protocol<E>` of an effect without a wire form.
     rs_wire_protocol_no_wire_form = "rs-wire:protocol-no-wire-form" () =>
         "`protocol<E>`: `E` has no wire form, so it cannot be a group's protocol";
+    /// A positional union on the wire with a member that is a whole union of one arm.
+    rs_wire_positional_member = "rs-wire:positional-member" (ty: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "`{ty}` crosses the wire as a positional union, which names a member by its payload's type, so `{member}` would be \
+         written as its payload and read back as whichever member shares it; the rust backend refuses it"
+    );
 
     // [runtime-sched]
     /// A program using actors whose runtime module was not reached.

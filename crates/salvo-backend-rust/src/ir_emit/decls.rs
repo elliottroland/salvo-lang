@@ -579,6 +579,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire_")).collect::<Vec<_>>().join(", ")) };
             let mut enc = String::new();
             let mut dec = String::new();
+            for a in &arms {
+                self.refuse_positional_member(a);
+            }
             for (i, tag) in tags.iter().enumerate() {
                 let v = rs_ident(tag);
                 // [rs-union-recursive] A boxed arm encodes what its box holds.
@@ -625,12 +628,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut enc = String::new();
             let mut dec = String::new();
             let mut arms = String::new();
-            for (v, t) in variants.iter().zip(&tys) {
-                enc.push_str(&format!("            {key}::{v}(v) => {{\n                crate::wire::__enc_name_(&<{t} as crate::wire::__Wire_>::__name_(), out);\n                crate::wire::__Wire_::__enc_(v, out);\n            }}\n"));
-                dec.push_str(&format!("        if __n_ == <{t} as crate::wire::__Wire_>::__name_() {{\n            return Some({key}::{v}(crate::wire::__Wire_::__dec_(r)?));\n        }}\n"));
-                arms.push_str(&format!("            {key}::{v}(_) => <{t} as crate::wire::__Wire_>::__name_(),\n"));
+            // [union-wire] A member is named by its own name: a whole union of one arm by its
+            // declaration (`Count§main`), never by the payload it shares with another.
+            for m in &members {
+                self.refuse_positional_member(m);
             }
-            let names: Vec<String> = tys.iter().map(|t| format!("<{t} as crate::wire::__Wire_>::__name_()")).collect();
+            let names: Vec<String> = members.iter().zip(&tys).map(|(m, t)| self.member_wire_name(m, t)).collect();
+            for (v, n) in variants.iter().zip(&names) {
+                enc.push_str(&format!("            {key}::{v}(v) => {{\n                crate::wire::__enc_name_(&{n}, out);\n                crate::wire::__Wire_::__enc_(v, out);\n            }}\n"));
+                dec.push_str(&format!("        if __n_ == {n} {{\n            return Some({key}::{v}(crate::wire::__Wire_::__dec_(r)?));\n        }}\n"));
+                arms.push_str(&format!("            {key}::{v}(_) => {n},\n"));
+            }
             out.push_str(&format!(
                 "\nimpl crate::wire::__Wire_ for {key} {{\n    \
                  fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
@@ -642,6 +650,48 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ));
         }
         out
+    }
+
+    /// [union-wire] Refuses `t` on the wire where it holds a positional union with a member that
+    /// is a whole union of one arm: `UnionN`'s codec names an arm by its type, which for such a
+    /// member is its payload's, shared with any other member of that payload.
+    pub(super) fn refuse_positional_member(&mut self, t: &Ty) {
+        fn find<'t>(e: &ModuleEmitter<'_, '_>, t: &'t Ty, depth: usize) -> Option<&'t Ty> {
+            if depth > 8 {
+                return None;
+            }
+            let rec = |x: &'t Ty| find(e, x, depth + 1);
+            match t {
+                Ty::Inst { args, view, .. } => match e.s.enums.of_ty(t) {
+                    Some(_) => args.iter().find_map(rec),
+                    None => rec(view),
+                },
+                Ty::Union(arms) if arms.iter().any(|a| salvo_core::ir::unions::member_decl(a, &e.s.ir.unions).is_some()) => Some(t),
+                Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().find_map(rec),
+                Ty::Named { args, .. } => args.iter().find_map(rec),
+                Ty::Qualified { base, .. } => rec(base),
+                Ty::Tagged { payload, .. } => rec(payload),
+                Ty::Array(x) => rec(x),
+                _ => None,
+            }
+        }
+        if let Some(u) = find(self, t, 0).cloned() {
+            let member = u.union_arms().unwrap_or_default().iter().find_map(|a| salvo_core::ir::unions::member_decl(a, &self.s.ir.unions)).map(|(k, _)| salvo_core::typekey::plain(k).to_string()).unwrap_or_default();
+            self.error(messages::rs_wire_positional_member(&u, &member));
+        }
+    }
+
+    /// [union-wire] The Rust expression of a free union's member's wire name: a whole union of one
+    /// arm's declaration and arguments (`"Count§main"`), any other member its type's own name.
+    fn member_wire_name(&mut self, m: &Ty, t: &str) -> String {
+        match salvo_core::ir::unions::member_decl(m, &self.s.ir.unions) {
+            Some((key, [])) => format!("{key:?}.to_string()"),
+            Some((key, args)) => {
+                let args: Vec<String> = args.iter().map(|a| format!("<{} as crate::wire::__Wire_>::__name_()", self.ty(a))).collect();
+                format!("format!(\"{}<{{}}>\", [{}].join(\",\"))", key.replace('{', "{{").replace('}', "}}"), args.join(", "))
+            }
+            None => format!("<{t} as crate::wire::__Wire_>::__name_()"),
+        }
     }
 
     /// [union-wire] The decode of one value of Rust type `fty`, failing the decode
@@ -848,6 +898,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut enc = String::new();
             let mut dec = String::new();
             for f in &s.fields {
+                self.refuse_positional_member(&f.ty);
                 let n = rs_ident(&f.name);
                 enc.push_str(&format!("        crate::wire::__Wire_::__enc_(&self.{n}, out);\n"));
                 let fty = self.ty(&f.ty);

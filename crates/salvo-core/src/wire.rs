@@ -358,9 +358,10 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
 /// not part of it), each as its name and its parameters' types in order, with
 /// every struct **expanded to its fields** (so a renamed struct is the same
 /// protocol and a reordered field is not — a struct's fields are positional),
-/// a union as its arms by name ([union-wire]: a tag, or a member's key) in
-/// sorted order, since the wire names an arm rather than numbering it, and a
-/// subset as the arms it holds; qualifiers erased. Two
+/// a union as its arms by name ([union-wire]: a tag, or a member's key, a whole
+/// union of one arm's included) in sorted order, since the wire names an arm
+/// rather than numbering it, and a subset as the arms it holds; qualifiers
+/// erased. Two
 /// nodes may talk on `E` exactly when their canonical forms agree; the hash
 /// is exchanged in the handshake and compared at `attach`/`join` (steps
 /// ④/⑤), never at decode.
@@ -432,10 +433,11 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
                 .iter()
                 .map(|a| {
                     let mut part = String::new();
-                    if let Ty::Named { name, .. } = a.strip_quals() {
-                        if symbols.structs.contains_key(name.as_str()) {
-                            part.push_str(name);
-                        }
+                    match a.strip_quals() {
+                        Ty::Named { name, .. } if symbols.structs.contains_key(name.as_str()) => part.push_str(name),
+                        // A whole union of one arm is a member by its declaration's key, as on the wire.
+                        Ty::Subset { ceiling, arms: held, .. } if arms.iter().filter(|x| !x.is_none_ty()).count() >= 2 && ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.arms.iter().any(|x| x.transparent) => part.push_str(&ceiling.key),
+                        _ => {}
                     }
                     canonical_ty(symbols, a, &mut part, depth + 1);
                     part

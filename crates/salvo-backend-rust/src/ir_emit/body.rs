@@ -7710,7 +7710,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if from.strip_quals().value_arms().len() >= 2 {
             return self.rewrap(code, from, to);
         }
-        match ta.iter().position(|a| alike(a, from)) {
+        // [throw-row] A member marked with its declaration takes its own arm before an alike one.
+        let tables = &self.s.ir.unions;
+        let by_member = salvo_core::ir::unions::member_decl(from, tables).and_then(|m| ta.iter().position(|a| salvo_core::ir::unions::member_decl(a, tables) == Some(m)));
+        match by_member.or_else(|| ta.iter().position(|a| alike(a, from))) {
             Some(i) => self.arm_built(to, ta.len(), i, code),
             None => code.to_string(),
         }

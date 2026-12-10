@@ -35,3 +35,56 @@ export type Outcome<T, ...E> = Done T | ?Fail ...E
 export fn make(n: Int) -> Outcome<Int, A | C> {
     return Done n
 }
+
+//--- a_one_arm_member_is_named_by_its_declaration_on_the_wire
+// [rs-wire] [union-wire] A member that is a whole union of one arm is its payload in the enum's
+// variant, and its wire name is its declaration's, never the payload's it shares with another.
+import std.codec
+
+type Count = Num Int
+type Other = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+struct Row { r: Outcome<Int, Count | Other> }
+
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+
+//~ emits(free_unions.rs):     Count(i32),
+//~ emits(free_unions.rs):     Other(i32),
+//~ emits(free_unions.rs): crate::wire::__enc_name_(&"Count§main".to_string(), out);
+//~ emits(free_unions.rs): crate::wire::__enc_name_(&"Other§main".to_string(), out);
+//~ !emits(free_unions.rs): <i32 as crate::wire::__Wire_>::__name_()
+fn main() [use] -> None {
+    use StdConsole()
+    println(to_hex(encode(Row { r: Fail(other(3)) })))
+}
+
+//--- a_one_arm_member_left_positional_is_refused_on_the_wire
+// [rs-wire] Two named unions with the free set's arms leave the set a positional `UnionN`, whose codec
+// would name `Count` and `Other` both by their payload `Int`: refused rather than written so.
+import std.codec
+
+type Count = Num Int
+type Other = Num Int
+type Both = Count | Other
+type Also = Count | Other
+type Outcome<T, ...E> = Done T | ?Fail ...E
+//~ refused[rs-wire:positional-member]
+struct Row { r: Outcome<Int, Count | Other> }
+
+fn count(n: Int) -> Count {
+    return Count.Num n
+}
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let b: Both = count(1)
+    let a: Also = other(2)
+    println(to_hex(encode(b)))
+    println(to_hex(encode(a)))
+    println(to_hex(encode(Row { r: Fail(other(3)) })))
+}

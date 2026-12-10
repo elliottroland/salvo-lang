@@ -223,6 +223,8 @@ pub fn erase(ty: &Ty) -> Ty {
             }
             inner
         }
+        // [throw-row] A `Throw`'s message is typed as a throw types it.
+        Ty::Named { name, args, roots } if name == crate::THROW_EFFECT => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(erase_message).collect() },
         // [effect-var] A struct's effect argument is the pack it holds.
         Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
@@ -247,12 +249,20 @@ pub fn erase(ty: &Ty) -> Ty {
                 })
                 .collect();
             let erased: Vec<Ty> = arms.iter().map(erase).collect();
+            let values = arms.iter().filter(|a| !a.is_none_ty()).count();
             Ty::Union(
                 arms.iter()
                     .zip(&erased)
                     .map(|(orig, e)| {
                         let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
                         match orig {
+                            // [free-union] [union-wire] A whole union of one arm (`type Count = Num Int`) among
+                            // other arms keeps its declaration, clash or not: it is the member's identity on
+                            // the wire and in a throw, which its payload alone would not say.
+                            Ty::Subset { ceiling, arms: held, .. } if values >= 2 && is_whole_one_arm(ceiling, held) => {
+                                let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
+                                e.clone().qualify(vec![Qual::plain(&ceiling.key, args)])
+                            }
                             // [tag-erasure] Two arms that erase alike keep the
                             // outermost tag only, as a claim on the payload,
                             // so a `Mut` or `proj` payload stays flat
@@ -312,6 +322,25 @@ pub fn erase(ty: &Ty) -> Ty {
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
+}
+
+/// [throw-row] [free-union] A thrown message of type `ty` as the IR types it: `erase`, except that a
+/// whole union of one arm (`Throw<Other>`, `type Other = Num Int`) keeps its declaration's mark even
+/// alone, as it has among a row's members, so a wider row it is passed on into takes it by member.
+pub fn erase_message(ty: &Ty) -> Ty {
+    let erased = erase(ty);
+    match ty.strip_quals() {
+        Ty::Subset { ceiling, arms: held, .. } if is_whole_one_arm(ceiling, held) && !ty.is_option() && erased.union_arms().is_none() => {
+            let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
+            erased.qualify(vec![Qual::plain(&ceiling.key, args)])
+        }
+        _ => erased,
+    }
+}
+
+/// [free-union] Whether a union arm is a whole named union of one arm, not transparent.
+fn is_whole_one_arm(ceiling: &crate::union_model::Ceiling, held: &crate::union_model::ArmSet) -> bool {
+    ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.arms.iter().any(|a| a.transparent)
 }
 
 /// [tag-erasure] The written name of a payload-less tag type.

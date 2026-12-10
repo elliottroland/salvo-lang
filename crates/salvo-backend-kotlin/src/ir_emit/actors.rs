@@ -220,6 +220,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if salvo_core::literal::mentions_lit(ty) {
             return self.wire_name(&salvo_core::literal::collapse_ty(ty));
         }
+        // [union-wire] A whole union of one arm is a member by its declaration, not its payload.
+        if let Some((key, args)) = salvo_core::ir::unions::member_decl(ty, &self.s.ir.unions) {
+            let (key, args) = (key.to_string(), args.to_vec());
+            return if args.is_empty() { key } else { format!("{key}<{}>", args.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join(",")) };
+        }
         match ty {
             Ty::Qualified { base, .. } => self.wire_name(base),
             Ty::Var(name) | Ty::RootedVar { name, .. } => {

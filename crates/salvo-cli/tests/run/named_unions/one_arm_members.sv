@@ -211,7 +211,8 @@ fn main() [use] -> None {
 //= other 9
 
 //--- a_one_arm_member_on_the_wire
-// The bytes are the member's wire name then its payload, as before the member had a box on Kotlin.
+// [union-wire] The bytes are the member's wire name, its declaration's qualified name (`Count§main`, not its
+// payload's `Int`), then its payload; alike on both backends, the box on Kotlin adding nothing.
 import std.codec
 
 type Count = Num Int
@@ -245,9 +246,9 @@ fn main() [use] {
     println(show(decode<Row>(encode(Row { r: Fail(Timeout { ms: 9 }) })) ?: Row { r: Done 0 }))
 }
 //= stdout
-//= 000000044661696c00000003496e7400000007
+//= 000000044661696c0000000b436f756e74c2a76d61696e00000007
 //= count 7
-//= 000000044661696c00000003537472000000016b
+//= 000000044661696c0000000a436f6465c2a76d61696e000000016b
 //= code k
 //= 000000044661696c0000000d54696d656f7574c2a76d61696e00000009
 //= timeout 9
@@ -288,3 +289,282 @@ fn main() [use] -> None {
 //= count 5
 //= timeout 6
 //= ok 3
+
+//--- two_one_arm_members_cross_the_wire_as_themselves
+// [union-wire] [free-union] A member that is a whole union of one arm is written by its declaration's
+// qualified name, never by its payload's: `Count` and `Other` share `Int` and come back as themselves.
+// The bytes are the same on both backends.
+import std.codec
+
+type Count = Num Int
+type Other = Num Int
+type B1<T> = Bx T
+type Outcome<T, ...E> = Done T | ?Fail ...E
+struct Row { r: Outcome<Int, Count | Other> }
+struct Gen { r: Outcome<Int, B1<Int> | Count> }
+struct Maybe { r: Outcome<Int, Count | Other>? }
+
+fn count(n: Int) -> Count {
+    return Count.Num n
+}
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+fn bx(n: Int) -> B1<Int> {
+    return Bx n
+}
+
+fn name(r: Outcome<Int, Count | Other>) -> Str => r {
+    return when r {
+        is Count { "count ${r}" }
+        is Other { "other ${r}" }
+        is Done { "done" }
+    }
+}
+
+fn gen(r: Outcome<Int, B1<Int> | Count>) -> Str => r {
+    return when r {
+        is B1<Int> { "b1 ${r}" }
+        is Count { "count ${r}" }
+        is Done { "done" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let c = encode(Row { r: Fail(count(1)) })
+    println(to_hex(c))
+    let cb = decode<Row>(c)
+    println(if cb is None { "refused" } else { name(cb.r) })
+    let o = encode(Row { r: Fail(other(2)) })
+    println(to_hex(o))
+    let ob = decode<Row>(o)
+    println(if ob is None { "refused" } else { name(ob.r) })
+    let g: Outcome<Int, B1<Int> | Count> = Fail(bx(3))
+    let bytes = encode(Gen { r: g })
+    println(to_hex(bytes))
+    let back = decode<Gen>(bytes)
+    println(if back is None { "refused" } else { gen(back.r) })
+    let m = encode(Maybe { r: Fail(other(4)) })
+    println(to_hex(m))
+    let mb = decode<Maybe>(m)
+    println(if mb is None { "refused" } else { if mb.r is None { "absent" } else { name(mb.r) } })
+}
+//= stdout
+//= 000000044661696c0000000b436f756e74c2a76d61696e00000001
+//= count 1
+//= 000000044661696c0000000b4f74686572c2a76d61696e00000002
+//= other 2
+//= 000000044661696c0000000d4231c2a76d61696e3c496e743e00000003
+//= b1 3
+//= 01000000044661696c0000000b4f74686572c2a76d61696e00000004
+//= other 4
+
+//--- two_one_arm_members_are_thrown_and_caught_as_themselves
+// [throw-row] [free-union] Thrown into a row, caught by `try`, and passed on from a narrower row (of two
+// members, or of the one member alone) into a wider one, a member that is a whole union of one arm stays
+// itself: `Count` and `Other` share `Int`.
+import std.throw
+
+type Count = Num Int
+type Other = Num Int
+struct Timeout { ms: Int }
+
+fn count(n: Int) -> Count {
+    return Count.Num n
+}
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+
+fn wide(n: Int) [Throw<Count | Other | Timeout>] -> Int {
+    if n == 1 { throw(count(1)) }
+    if n == 2 { throw(other(2)) }
+    if n == 3 { throw(Timeout { ms: 3 }) }
+    return n
+}
+
+fn narrow(n: Int) [Throw<Other | Timeout>] -> Int {
+    if n == 2 { throw(other(2)) }
+    if n == 3 { throw(Timeout { ms: 3 }) }
+    return n
+}
+
+fn through(n: Int) [Throw<Count | Other | Timeout>] -> Int {
+    if n == 1 { throw(count(1)) }
+    return narrow(n)
+}
+
+// A row of the one member alone, passed on into the wide row.
+fn only(n: Int) [Throw<Other>] -> Int {
+    if n == 2 { throw(other(2)) }
+    return n
+}
+
+fn alone(n: Int) [Throw<Count | Other | Timeout>] -> Int {
+    if n == 1 { throw(count(1)) }
+    if n == 3 { throw(Timeout { ms: 3 }) }
+    return only(n)
+}
+
+fn show(r: Result<Int, Count | Other | Timeout>) -> Str => r {
+    return when r {
+        is Count { "count ${r}" }
+        is Other { "other ${r}" }
+        is Timeout { "timeout ${r.ms}" }
+        is Int { "ok ${r}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    for n in List(1, 2, 3, 4) {
+        println(show(try { wide(n) }))
+        println(show(try { through(n) }))
+        println(show(try { alone(n) }))
+    }
+}
+//= stdout
+//= count 1
+//= count 1
+//= count 1
+//= other 2
+//= other 2
+//= other 2
+//= timeout 3
+//= timeout 3
+//= timeout 3
+//= ok 4
+//= ok 4
+//= ok 4
+
+//--- a_generic_throw_bound_to_a_one_arm_member_arrives_as_itself
+// [throw-row] A generic fn's throw is passed on as what the call binds its parameter to: bound to
+// `Other` (`Num Int`, as `Count` is), it arrives in `Count | Other` as `Other`.
+import std.throw
+type Count = Num Int
+type Other = Num Int
+
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+fn count(n: Int) -> Count {
+    return Count.Num n
+}
+
+fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
+    return r ?: throw(_)
+}
+
+fn fc(n: Int) [Throw<Count>] -> Int {
+    if n == 0 { throw(count(1)) }
+    return n
+}
+
+fn caller(r: Result<Int, Other>, n: Int) [Throw<Count | Other>] -> Int => !r {
+    return generic(r) + fc(n)
+}
+
+fn show(r: Result<Int, Other>, n: Int) [Console] -> None => !r {
+    let o = try { caller(r, n) }
+    when o {
+        is Ok { println("ok ${o :: -Ok}") }
+        is Count { println("count ${o}") }
+        is Other { println("other ${o}") }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    show(Err(other(8)), 1)
+    show(Ok(2), 0)
+    show(Ok(2), 3)
+}
+//= stdout
+//= other 8
+//= count 1
+//= ok 5
+
+//--- a_one_arm_member_keeps_itself_through_every_kind_of_throw
+// [throw-row] A lone `Throw<Other>` reached through a `-> None` fn, a fn value and a lambda, a generic
+// throw bound to the whole `Count | Other`, and a `try` inside a generic fn: each `Other` lands as `Other`.
+import std.throw
+type Count = Num Int
+type Other = Num Int
+struct Timeout { ms: Int }
+
+fn other(n: Int) -> Other {
+    return Other.Num n
+}
+fn count(n: Int) -> Count {
+    return Count.Num n
+}
+
+fn noval(n: Int) [Throw<Other>] -> None {
+    if n == 2 { throw(other(2)) }
+}
+
+fn via_none(n: Int) [Throw<Count | Other>] -> Int {
+    if n == 1 { throw(count(1)) }
+    noval(n)
+    return n
+}
+
+fn call_f(f: (n: Int) [Throw<Other>] -> Int, n: Int) [Throw<Count | Other>] -> Int {
+    if n == 1 { throw(count(1)) }
+    return f(n)
+}
+
+fn thrower(n: Int) [Throw<Other>] -> Int {
+    if n == 2 { throw(other(2)) }
+    return n
+}
+
+fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
+    return r ?: throw(_)
+}
+
+fn both(r: Result<Int, Count | Other>) [Throw<Count | Other | Timeout>] -> Int => !r {
+    return generic(r)
+}
+
+fn caught<...E>(r: Result<Int, ...E>) -> Int => !r {
+    let o = try { generic(r) }
+    return if o is Int { o } else { -1 }
+}
+
+fn show(r: Result<Int, Count | Other | Timeout>) -> Str => r {
+    return when r {
+        is Count { "count ${r}" }
+        is Other { "other ${r}" }
+        is Timeout { "timeout" }
+        is Int { "ok ${r}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    for n in List(1, 2, 3) {
+        println(show(try { via_none(n) }))
+        println(show(try { call_f(thrower, n) }))
+        println(show(try { call_f((k: Int) [Throw<Other>] -> Int { if k == 2 { throw(other(2)) }
+            return k }, n) }))
+    }
+    println(show(try { both(Err(other(5))) }))
+    println(show(try { both(Err(count(6))) }))
+    let ro: Result<Int, Other> = Err(other(7))
+    println("${caught(ro)}")
+}
+//= stdout
+//= count 1
+//= count 1
+//= count 1
+//= other 2
+//= other 2
+//= other 2
+//= ok 3
+//= ok 3
+//= ok 3
+//= other 5
+//= count 6
+//= -1

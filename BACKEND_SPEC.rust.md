@@ -3381,6 +3381,10 @@ the blanket rule:
     as before.
   * **Widening between sets is a rebuild** ([free-widen]): a `match` from one enum's variants
     to the other's by the IR's arm map, as between two named enums.
+  * **A member that is a whole union of one arm** (`type Count = Num Int`) is its payload in the
+    IR, marked with its declaration (`ir::unions::member_decl`): the member set is an enum when
+    the payload may be a member, the variant named by the declaration (`Count(i32)`,
+    `B1_Int(i32)`), and the codec writes the declaration's name, never the payload's (`rs-wire`).
   * **Still positional**: sets with a type variable, a lent member or a member holding a
     borrow; a union of borrows (the lent form); the anonymous erased unions `erase` makes;
     literal unions; the `Mut`-armed enums' lent enums; the platform factories' sets.
@@ -4120,6 +4124,18 @@ effects" keeps the history).
   `crate::wire::salvo_encode(&v)`, `decode<T>(b)` to
   `crate::wire::salvo_decode::<T>(&b)` with `T` from the call's checked type
   argument.
+  * **A member that is a whole union of one arm is named by its declaration**
+    [union-wire]: `UnionN`'s codec names an arm by `<T as __Wire_>::__name_()`, which for
+    `type Count = Num Int` is `Int`, shared with `type Other = Num Int`; so such a set is a
+    free enum ([rs-free-enum]) whose codec writes the declaration's key (`"Count§main"`,
+    `format!("B1§main<{}>", ..)` over its arguments; `member_wire_name`). A wire struct's
+    field, a union's payload, a message parameter, or an `encode`/`decode` type that still
+    holds such a member in a positional `UnionN` is refused, `rs-wire:positional-member`
+    (`refuse_positional_member`): the set is left positional where two named unions have its arms
+    (`type Both = Count | Other` and `type Also = Count | Other` beside a free `Count | Other`).
+  * **A thrown one-arm member is passed on by its mark** [throw-row]: the IR marks the message
+    (`erase_message`), and `into_union` takes the arm of the same member mark before an alike one, so a lone
+    `Throw<Other>` or a generic callee bound to `Other` lands in `Count | Other`'s `Other` variant.
 * [rs-wire] [net-addr-routable] The scheduler's wire section: `ActorState` gains
   `node`, `bits`, `remote: Option<RemoteRef>`, `credits`, `granted`, `decode:
   Option<MsgDecoder>`; `Sched` gains `node_id`, `hosted_nodes`, `proxies`,

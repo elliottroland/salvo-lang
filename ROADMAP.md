@@ -710,24 +710,24 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 
 - **Rust free unions that stay positional** (N17b-1 leftovers; each is loud, none wrong): a free set that holds a type
-  variable (`Union2<E, Timeout>` in a row-generic fn), or a member that is a one-arm named union (its erased
-  view arm is its payload, so the view is not the members and `Enums::fits` refuses; since N17b-2 the free instance's
-  arguments name the member's declaration, `ir::unions::one_arm_member`), is the positional
-  `UnionN`; the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
+  variable (`Union2<E, Timeout>` in a row-generic fn) is the positional `UnionN` (a member that is a one-arm named
+  union is an enum, its view arm marked with its declaration; a positional set holding one is refused on the wire,
+  `rs-wire:positional-member`); the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
   the lent forms. N17b-3 gives them an erased form or an enum.
 
-- **Open defect, silently wrong (found by N17b-2, present before it): two one-arm members over one payload type share a
-  wire name and a throw tag.** `type Count = Num Int`, `type Other = Num Int`:
-  - wire, both backends: `struct Row { r: Outcome<Int, Count | Other> }`, `decode<Row>(encode(Row { r: Fail(other()) }))`
-    reads back as `Count`; both arms are written as `Int` (the view arm's `wire_name`), where [union-wire] says the
-    member's qualified name (`Count§main`).
-  - throw: `fn wide(n: Int) [Throw<Count | Other | Timeout>]` with `throw(other(9))`, caught by `try` and a `when` over
-    `is Count`/`is Other`: Rust prints `count 9`; Kotlin fails `unhandled union arm` (loud). The signal tag is the thrown
-    value's erased type (`Int`), so the catch cannot tell the members apart; a narrower row thrown through a wider one
-    (`Throw<Count | Timeout>` into `Throw<Count | Other | Timeout>`) traps on both (`unreachable union arm`).
-  Fixing either changes the bytes or tags of every one-arm member on both backends; the IR's free instance carries the
-  member's key since N17b-2 (`ir::unions::one_arm_member`), the thrown value's type does not. Owner: unassigned (core wire
-  names and throw tags).
+- **Open, silently wrong on Rust (found 2026-12 fixing member names, present before): a one-arm member whose payload is
+  another member.** `struct Timeout { ms: Int }`, `type W = Wr Timeout`, `fn th(n: Int) [Throw<W | Timeout>]` with
+  `throw(Timeout { ms: 1 })`, then `let r = try { th(2) }` and `if r is W { "w" } …`: Rust prints `w`. The checker reads a
+  `Timeout` as fitting `W` (a one-arm union takes its payload), so `is W` tests both arms (`is arms [0, 1]` in the IR) and
+  the throw picks arm 0; a lift of the same value (`let o: Outcome<Int, W | Timeout> = Fail(Timeout { ms: 1 })`) is
+  `union-arm-entry:several`. Kotlin is loud (kotlinc: `Union2<Timeout, Timeout>` expected, `Any` found). The wire is
+  right (`W§main` and `Timeout§main`). A language question: whether `free-union:overlap` should refuse a member that is
+  another member's payload, or `is W` should not take a bare `Timeout`. Owner: unassigned.
+- **Loud on Rust (2026-12, member names): a free set with a one-arm member that two named unions also spell.** `type
+  Both = Count | Other`, `type Also = Count | Other` and a wire struct holding the free `Count | Other`: the two
+  instances share the arms, so `Enums::expand_others` leaves the free set a positional `UnionN`, whose codec would name
+  both members `Int`; it is refused, `rs-wire:positional-member`. Kotlin runs it. Making such a set its own enum
+  would lift it. Owner: unassigned (Rust backend).
 - **Open defect, loud on both backends (found by N17b-2, present before it): a one-arm member whose payload is a union.**
   `type IS = Int | Str`, `type Wrap = W IS`, `Outcome<Int, Wrap | Timeout>`: Kotlin `kt-ir:unrenderable-type` (`Int | Str`),
   rustc E0308. Kotlin boxes only a one-arm member whose payload is not a union. Owner: unassigned.

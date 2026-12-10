@@ -635,7 +635,9 @@ Conventions:
   * **Wire** [kt-wire]: a member that mentions a type variable has no static wire name here and is refused,
     `kt-wire:generic-member-name` (Rust names it at the instantiation).
   * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's
-    qualified name (`FreeArm(name, test, codec)`), then the member; an unlisted name fails the decode.
+    qualified name (`FreeArm(name, test, codec)`), then the member; an unlisted name fails the decode. A
+    member that is a whole union of one arm is named by its declaration (`Count§main`; `wire_name` over
+    `ir::unions::member_decl`), as Rust names it, never by the payload its box holds.
   * **Hosts** [kt-host-abi]: a free union in a program's own platform signature is refused,
     `kt-free-union:host` (the host would receive an `Any` and the member set would be
     unchecked).
@@ -939,7 +941,14 @@ Conventions:
     tests it refuses as always false). A union two of whose arms have one
     payload type (`Good Int | Bad Int`, both tagged `Int`) is thrown and caught
     whole, by the union's own tag, since an arm's type cannot tell them apart
-    (`arm_tags_distinct`; N10b: `Bad 1` was caught as `Good 1`). A `try` whose
+    (`arm_tags_distinct`; N10b: `Bad 1` was caught as `Good 1`). A member that is a whole union
+    of one arm (`type Count = Num Int`, held in its box) is tagged with its declaration's key
+    (`"Count§main"`, `signal_tag` over `ir::unions::member_decl`), never with its payload's
+    type: `Count` and `Other`, both `Num Int`, are two tags, so a narrower row's `Other`
+    rethrown through a wider row finds the `Other` case and is boxed back as `Other`. The IR marks
+    such a message even alone (a lone `Throw<Other>`, a call's type argument bound to a thrown
+    parameter), so its tag is the same wherever it is thrown or re-tagged; `call` takes the mark off a
+    type argument before it spells the call, the value being the payload. A `try` whose
     row has a member that is itself a union lists that member's arms too, each
     rebuilt into the member (`Throw<Code | Timeout>` catches `Code`'s arms).
   * [kt-throw-generic] A callee whose thrown message is a **type parameter**

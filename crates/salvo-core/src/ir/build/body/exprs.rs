@@ -1722,9 +1722,39 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn type_args_of(&mut self, span: Span) -> Vec<Ty> {
         match self.ctx.checked.call(self.key(span)).map(|c| &c.callee) {
-            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
+            Some(CalleeKind::Fn { decl, type_args }) => {
+                // [throw-row] A parameter the callee throws is bound as a throw types its message, so a
+                // whole union of one arm it is bound to keeps its declaration where it is passed on.
+                let thrown = self.thrown_params(*decl);
+                let mut out = self.call_type_args(type_args);
+                for (i, t) in type_args.iter().enumerate() {
+                    if thrown.get(i).copied().unwrap_or(false) {
+                        out[i] = self.local_links(crate::ir::build::erased::erase_message(t));
+                    }
+                }
+                out
+            }
+            Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
             _ => Vec::new(),
         }
+    }
+
+    /// [throw-row] Which of a top-level fn's type parameters, in order, its `Throw` names.
+    fn thrown_params(&self, decl: DeclId) -> Vec<bool> {
+        let Some(l) = self.ctx.resolution.decls.loc(decl) else { return Vec::new() };
+        let Some(ast::Item::Fn(f)) = self.ctx.program.modules[l.file].items.get(l.item) else { return Vec::new() };
+        let Some(message) = self.ctx.checked.effects_taken_by(l.file, f).and_then(|es| es.iter().find(|e| crate::types::is_throw_effect(e))).and_then(|e| match e.strip_quals() {
+            Ty::Named { args, .. } => args.first(),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let named: Vec<String> = match message {
+            Ty::Var(v) => vec![v.clone()],
+            Ty::Free { members, .. } => members.iter().filter_map(|m| if let Ty::Var(v) = m { Some(v.clone()) } else { None }).collect(),
+            _ => Vec::new(),
+        };
+        f.generics.iter().map(|g| named.contains(&g.name)).collect()
     }
 
     /// [option] A call that instantiates a `T?` of its callee's signature at an optional
@@ -2107,7 +2137,18 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [throw] `throw(m)`.
         if let Some(CalleeKind::Throw) = callee_kind {
-            let m = args.first().map(|a| self.expr(a));
+            let m = args.first().map(|a| {
+                let mut m = self.expr(a);
+                // [throw-row] A whole union of one arm is thrown as that member, marked as a row's member is
+                // (`erase_message`), though its value is its payload.
+                if let Some(t) = self.ctx.checked.ty_of(self.file_idx, a.span()) {
+                    let marked = crate::ir::build::erased::erase_message(t);
+                    if marked != m.ty && crate::types::same_repr(marked.strip_quals(), m.ty.strip_quals()) {
+                        m.ty = marked.qualify(m.ty.quals().to_vec());
+                    }
+                }
+                m
+            });
             return match m {
                 Some(m) => Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(m) } },
                 None => unsupported(ty, span, "throw without a message"),
