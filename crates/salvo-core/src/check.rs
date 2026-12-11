@@ -11126,6 +11126,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // `return Set()`), or an earlier call of it missing the
                     // same implicit (`Mut Set<Bytes>()`, then `add(s, b)`),
                     // has said it already.
+                    // An argument whose type could not be inferred was reported where it was
+                    // written: a fill wanted at it (a generic it bound) says nothing more.
+                    if mentions_unknown(&want) && (subst.values().any(|t| t.is_unknown()) || matches!(why, ImplicitMiss::Unfilled(_))) {
+                        self.silenced_miss = true;
+                        return None;
+                    }
                     let miss_key = (self.own_fn, Self::slot_miss_key(&imp.name, &want));
                     if self.reported_slot_misses.contains(&miss_key) {
                         self.silenced_miss = true;
@@ -31058,16 +31064,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
             let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
             let mut used: Vec<usize> = Vec::new();
+            let arm_ty = |i: usize| crate::union_model::unfold_self(&info.arm_ty(i, &vars), &info);
             // An arm that is a bare type variable takes any value: the other arms are tried first.
             let mut order: Vec<usize> = (0..info.arms.len()).collect();
             order.sort_by_key(|&i| matches!(info.arm_ty(i, &vars).untag(), Ty::Var(_)));
             let holds = arms.iter().all(|a| {
                 order.iter().copied().any(|i| {
                     let mut trial = bound.clone();
-                    let fits = !used.contains(&i) && crate::union_model::bind_params(&info.arm_ty(i, &vars), a, &info.params, &mut trial);
+                    // [union-recursive] An arm naming its own union reads it as the union, as a value's type does.
+                    // [union-nominal] Where this union is the type written for the value, several
+                    // values may enter one arm that is a named union (`Int` and `Long` into the
+                    // `Number` of `Text Str | Number | Null`).
+                    let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && is_subtype(a, arm);
+                    let fits = (!used.contains(&i) || (expects_it && arm_ty(i).is_set()))
+                        && (crate::union_model::bind_params(&arm_ty(i), a, &info.params, &mut trial) || nested(&arm_ty(i)));
                     if fits {
                         bound = trial;
-                        used.push(i);
+                        if !used.contains(&i) {
+                            used.push(i);
+                        }
                     }
                     fits
                 })
@@ -31081,6 +31096,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
         if let Some(Ty::Subset { ceiling, .. }) = self.value_expected.as_ref().map(|e| e.strip_quals().clone()) {
             if let Some((_, set)) = found.iter().find(|(_, t)| matches!(t, Ty::Subset { ceiling: c, .. } if c.key == ceiling.key && c.args == ceiling.args)) {
+                // [union-recursive] The expected type's own ceiling: the one looked up here may
+                // be another reading of a union that names itself.
+                if let Ty::Subset { arms, .. } = set {
+                    return Ty::subset(ceiling.clone(), arms.clone());
+                }
                 return set.clone();
             }
         }
@@ -35232,7 +35252,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// when `id` is no declared tag.
     fn tag_value(&mut self, id: &Ident, expected: Option<&Ty>) -> Option<Ty> {
         let unions = self.unions?;
-        if !self.symbols.union_tags.contains(id.name.as_str()) {
+        let bare = id.name.rsplit_once('.').map_or(id.name.as_str(), |(_, t)| t);
+        if !self.symbols.union_tags.contains(bare) {
             return None;
         }
         let writer = crate::ceiling::Writer { module: self.writer_module() };
@@ -35245,7 +35266,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(id.span, messages::union_tag_apply_payload_missing(&id.name));
                     return Some(Ty::Unknown);
                 }
-                Some(Ty::tagged(id.name.clone(), Ty::unit_payload()))
+                Some(Ty::tagged(bare.to_string(), Ty::unit_payload()))
             }
             crate::ceiling::Looked::Ambiguous(candidates) => {
                 let names: Vec<String> = candidates.into_iter().map(|(n, _)| n).collect();
@@ -35254,6 +35275,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
         }
+    }
+
+    /// [union-tag-scope] `Json.Null` read as a field: the payload-less tag `Null` of the union
+    /// `Json`, when `Json` is no value here and names a union in scope with that tag. `None`
+    /// otherwise, for the field read to go on.
+    fn qualified_tag_value(&mut self, base: &'p Expr, field: &Ident, span: Span, expected: Option<&Ty>) -> Option<Ty> {
+        let Expr::Ident(union) = base else { return None };
+        if self.lookup(&union.name).is_some() || !self.symbols.union_tags.contains(field.name.as_str()) {
+            return None;
+        }
+        let unions = self.unions?;
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        let qualified = format!("{}.{}", union.name, field.name);
+        if !matches!(unions.any_tag(self.scope, &writer, &qualified), crate::ceiling::Looked::Hit(_)) {
+            return None;
+        }
+        self.record_def_ref(union.span, &union.name);
+        let ty = self.tag_value(&Ident { name: qualified, span }, expected)?;
+        self.record_def_ref(field.span, &field.name);
+        Some(ty)
     }
 
     /// [free-widen] A one-arm subset of the tag applied, of the union the application is expected
@@ -37957,6 +37998,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.fn_value_by_name(&name.name, name.span, Some(Selector::Module(module)), expected)
             }
             Expr::Field { base, field, span, .. } => {
+                // [union-tag-scope] `Json.Null`: a payload-less tag written with its union is a
+                // value, as the bare `Null` is.
+                if let Some(ty) = self.qualified_tag_value(base, field, *span, expected) {
+                    return ty;
+                }
                 // [union-unwrap] A field of a tagged value is the payload's.
                 let base_ty = self.check_expr(base, None).untag().clone();
                 self.note_payload_read(base);
@@ -42823,7 +42869,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             p.narrowable() && self.lookup(&p.root).is_some()
         });
         let binding = binding.as_ref().map(|b| {
-            let bty = if matched.is_union_like() {
+            // [union-narrow-arm] One arm whose payload is a named union (`is Number n` on `Text Str
+            // | Number`) binds that payload: one type, though the arm reads as the union's arms.
+            let bty = if matched.is_union_like() && binding_payload(&matched).is_none() {
                 self.error(b.span, messages::is_binding_several_types());
                 matched.clone()
             } else {
@@ -44065,7 +44113,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let mut bindings = Vec::new();
             if let Some(b) = &branch.binding {
-                if strip_proj_union(&narrow_ty).is_union_like() {
+                // [union-narrow-arm] One arm whose payload is a named union binds that payload.
+                if strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
                     self.error(b.span, messages::when_bind_several_types());
                 }
                 // [union-narrow-arm] A binding names the payload of the one arm it matched.
@@ -45098,6 +45147,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // into an `Int | Str` parameter, were both rewrapped from the
             // declared union a second time, which rustc and kotlinc refused.
             logical.clone()
+        } else if repr.is_bare_option() && repr.option_payload().is_some_and(|p| p == logical) {
+            // [option-arms] [union-recursive] An optional narrowed to its payload is read through
+            // the narrowing binding, a union's too, whether or not the optional reads flat
+            // (`W?` of a union naming itself is `Some W | None`).
+            logical.clone()
         } else {
             repr.clone()
         };
@@ -45226,6 +45280,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
             let arms = expected.value_arms();
+            // [type-unknown-lenient] A value nothing could type fits every arm: it was reported
+            // where it was written.
+            if effective.is_unknown() || logical.is_unknown() {
+                return;
+            }
             // [type-unknown-lenient] An arm nothing could type (a branch's
             // mistake, reported there) takes no value that another arm
             // takes, and a value no other arm takes is let through: one
@@ -45414,6 +45473,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             // over another payload type: the payload converts first.
             let mut steps = match (&effective, expected.without_none()) {
                 (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) if *ta == tb => self.payload_steps(span, pa, &pb, site),
+                // [option-arms] [union-recursive] An optional that reads as `Some U | None` (`U` a
+                // union that names itself) takes a value of one of `U`'s arms into `U` first.
+                (_, payload) if payload.is_wrapper_union() && effective != payload => {
+                    let key = self.key(span);
+                    let before = self.out.converts.remove(&key);
+                    self.coerce_repr(span, &effective, &effective, &payload, site);
+                    let steps = self.out.converts.remove(&key).map(|c| c.steps).unwrap_or_default();
+                    if let Some(b) = before {
+                        self.out.converts.insert(key, b);
+                    }
+                    steps
+                }
                 _ => Vec::new(),
             };
             steps.push(ConvertStep::WrapOption { target: expected.clone() });
@@ -45516,6 +45587,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let msg = match fault {
                     Fault::NoTarget { arm } => messages::union_arm_entry_no_arm(&arm, from, to),
                     Fault::Several { arm, targets } => {
+                        // [type-unknown-lenient] An arm nothing could type was reported already.
+                        if arm.is_unknown() {
+                            return None;
+                        }
                         let fitting: Vec<String> = targets.iter().map(|t| format!("`{t}`")).collect();
                         messages::union_arm_entry_several(&arm, to, &fitting.join(", "))
                     }
@@ -45650,6 +45725,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     map.push(Some(j));
                 }
                 Err(cands) => {
+                    // [type-unknown-lenient] An arm nothing could type was reported already.
+                    if f.is_unknown() {
+                        return None;
+                    }
                     let fitting: Vec<String> = cands.iter().map(|&j| format!("`{}`", ta[j])).collect();
                     self.error(span, messages::union_arm_entry_several(f, to, &fitting.join(", ")));
                     return None;
@@ -46685,6 +46764,10 @@ fn has_unbound_ceiling_var(ty: &Ty, subst: &HashMap<String, Ty>, generics: &Hash
 }
 
 fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
+    crate::types::across_recursive_unions("unify", param, arg, false, || unify_inner(param, arg, subst))
+}
+
+fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     // [union-subset-arguments] A generic the function declares for an argument of the union's
     // ceiling (`fn f<C>(t: Tri<Int, Str, C>.(X | Y))`) is bound from the argument's ceiling: the
     // arms the subset holds need not mention it.
@@ -47626,7 +47709,16 @@ fn over_part_as_union(arg: &Ty, param: &Ty) -> bool {
 /// is the arm's payload type.
 fn over_part_as_payload(arg: &Ty, param: &Ty) -> bool {
     let (a, p) = (arg.strip_quals(), param.strip_quals());
-    a.is_one_arm_subset() && !p.is_set() && !p.is_unknown() && a.union_view().untag() == p
+    // A keyed container's identities (`Map<K, V>(?hash, ?eq)`, trailing type arguments the
+    // payload's own type does not carry) are no part of the payload's type.
+    let (a, p) = (a.union_view().untag(), p);
+    let p = match (a, p) {
+        (Ty::Named { name: an, args: aa, .. }, Ty::Named { name: pn, roots, args: pa }) if an == pn && pa.len() > aa.len() && pa[aa.len()..].iter().all(|t| matches!(t, Ty::FnName(_))) => {
+            Ty::Named { name: pn.clone(), roots: roots.clone(), args: pa[..aa.len()].to_vec() }
+        }
+        _ => p.clone(),
+    };
+    arg.strip_quals().is_one_arm_subset() && !p.is_set() && !p.is_unknown() && *a == p
 }
 
 /// [union-narrow-arm] An argument as the stamp's copy for one arm wrote it, without the unwrap
@@ -48184,7 +48276,8 @@ fn tys_match_renamed(
                 .zip(ys)
                 .all(|(x, y)| tys_match_renamed(x, y, fwd, rev))
     };
-    match (a.union_form(), b.union_form()) {
+    // [union-recursive] A walker: a union naming itself is matched with that reference as its name.
+    match (a.walk_form(), b.walk_form()) {
         // [proj-type-var] A rooted variable matches as its variable.
         (UnionForm::One(Ty::Var(x) | Ty::RootedVar { name: x, .. }), UnionForm::One(Ty::Var(y) | Ty::RootedVar { name: y, .. })) => {
             let f = fwd.entry(x.clone()).or_insert_with(|| y.clone());
@@ -55000,8 +55093,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
             // [union-recursive] A name narrowed to a tagged arm is the arm's payload, another
-            // value (`is Neg` on an `Expr` reads the `Expr` it holds).
-            if matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !a.transparent))) {
+            // value (`is Neg` on an `Expr` reads the `Expr` it holds); a payload-less arm has
+            // none, so it is the same value (`is Null` handed back to `Json`'s own `eq`).
+            let unit = local.narrowed.strip_quals().is_unit_tag() || local.narrowed.strip_quals().is_one_arm_subset() && local.narrowed.strip_quals().union_view().is_unit_tag();
+            if !unit && (matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !a.transparent)))) {
                 return;
             }
             let Some(k) = own_params.iter().position(|q| q.name.span == local.decl_span) else { return };
@@ -57073,6 +57168,14 @@ fn computes_new_value(e: &Expr) -> bool {
 /// diagnostic only), or a callback's parameter the expected type roots.
 /// `None` where the two differ in shape.
 fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
+    // [union-recursive] Two sets of one ceiling are filled by its arguments: the set is kept,
+    // and a union naming itself is not unfolded without end.
+    if let (Ty::Subset { ceiling: hc, arms, .. }, Ty::Subset { ceiling: fc, .. }) = (have, from) {
+        if hc.key == fc.key && hc.args.len() == fc.args.len() {
+            let args = hc.args.iter().zip(&fc.args).map(|(a, f)| fill_unsaid_from(a, f)).collect::<Option<Vec<Ty>>>()?;
+            return Some(Ty::subset(crate::types::Ceiling::new(hc.info.clone(), args), arms.clone()));
+        }
+    }
     match (have.union_form(), from.union_form()) {
         // One arm of a union, narrowed (`if p is Mut ListIter<Int>`), is
         // filled from the arm of its shape.

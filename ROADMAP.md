@@ -544,6 +544,30 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   ([type-unknown-lenient] holds elsewhere). Since N8d a tag argument the parameter's type refuses (`ByA 3` there) reaches the call
   as such an unknown argument, so `check/flow/joins.sv` annotates both errors. Loud; no owner.
 
+### 0ds — Left by the recursive-union crash fix (2026-12-31)
+
+- With `type Json = … | Null : Eq<self> { fn eq(a: Json, b: Json) -> Bool { … eq(a, b) over * … } }` and a second union that
+  also has a `Null` arm and an `eq` (`type J2 = … | Null : Eq<self> by auto`), the `Null` leaf is `fn-overload-ambiguous:call`
+  between `eq(Json, Json)` and `eq(J2, J2)`: a `Json.Null` fits `J2` through its unit tag ([union-nominal] lets a one-arm
+  value into another union's arm of that tag), and nothing ranks the value's own union first. Refused, never miscompiled;
+  repro: the two declarations above in one file. Whether the value's own ceiling should outrank another
+  union's, or a unit tag should not cross unions, is a language question for the user.
+
+- A written subset of a union that names itself in the arm written is `union-set:none`: with `type W = Arr List<W> | Text Str
+  | Nothing`, `let y: W.(Arr List<W> | Nothing) = Nothing` is refused ("no union in scope has the arms"), where `V.(Arr2
+  List<Int> | Nothing2)` of a union that does not name itself is accepted. The value a join gives (`if c { Arr(List<W>()) }
+  else { Nothing }`) is that subset and works; only the spelling is refused, so `type?` of it cannot be annotated. Loud; found
+  by the same fix, not looked into.
+
+### 0dr — Not built from Q58: a candidate whose own implicit only it answers (2026-12-31)
+
+- Q58 (a) lets a function declared for a type fill an implicit for that type, from inside its own body. Built where the function
+  takes no implicits of its own (a recursive union's `to_str`, `eq`, `by auto`; check data `named_unions/recursive_self_fill.sv`).
+  A candidate whose own implicit needs itself at the same type (`fn show(x: Foo, ?show: (Foo) -> Str)` filling `shout`'s
+  `?show`) is still `implicit-resolve:no-fit` "needs itself there, a cycle": tying that knot needs a self-referential fill
+  (`ImplicitArg::Resolved::nested` pointing back at itself) that neither emitter builds. Whether Q58 covers this case is for
+  the user to confirm before it is built.
+
 ### 0dm — Left by N17b-3 S4a: `qual-retype:arms-merge` has no test (2026-12-31)
 
 - A re-typing that merges two arms by dropping a claim (`o :: Good` on `Good Surname Person | Good Person`) was its only test, and

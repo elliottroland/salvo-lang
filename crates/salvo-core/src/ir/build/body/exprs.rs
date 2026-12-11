@@ -383,6 +383,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Char { value, .. } => self.lit(span, ExprKind::Char(*value)),
             AExpr::Str { parts, .. } => self.string(parts, span),
             AExpr::Ident(id) => self.ident(id),
+            // [tag-ir] `Json.Null`: a payload-less tag written with its union.
+            AExpr::Field { base, field, .. }
+                if matches!(&**base, AExpr::Ident(u) if self.lookup(&u.name).is_none())
+                    && self.ctx.symbols.unit_tag_structs.contains_key(field.name.as_str())
+                    && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) =>
+            {
+                Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } }
+            }
             AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
             AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => {
                 // [effect-member-overload] An effect's member as a value (R10 D3).

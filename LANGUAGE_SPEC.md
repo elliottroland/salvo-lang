@@ -805,7 +805,16 @@ Conventions:
   [type-no-cycle]. A walk over a union's *view* (which unfolds a level per step)
   stops at a recursive union it is already inside: `repr_agrees` on two equal
   types, a host boundary's check plan (`boundary_plan`, as for a recursive
-  struct) and the IR's struct collection (`structs_named`). Not built: a
+  struct) and the IR's struct collection (`structs_named`). Two *different*
+  unions, one of them recursive, are related by `unify`, `is_subtype`,
+  `compatible`, `spec_cmp` and `same_type` at most once per walk
+  (`types::across_recursive_unions`): meeting the pair again inside their arms
+  (`Array List<Json>` against `Array List<J2>`) answers "no", so the walk ends
+  and the two stay two types [union-nominal]. A holder found for a join reads
+  its arms with the union unfolded (`unfold_self`), as a value's type does, and
+  an optional of a recursive union, which reads as `Some U | None` rather than
+  flat, takes a value of one of `U`'s arms into `U` first and reads its kept
+  side through the narrowing. Not built: a
   recursive union with a row parameter, roots or `?` arms that build no ceiling
   (`union-decl:not-yet`).
 * [tag-claims] **A claim is written inside a tag, and the claim predicates
@@ -1015,7 +1024,9 @@ Conventions:
   `ceiling::UnionTable::resolve_tag`; the checker uses it (`declared_tag`, among the
   tags a union declares as its own) for a tag applied to a payload
   [union-tag-apply], for a payload-less tag as a value and for a tag written in a type
-  [union-tag-type]. Several unions may declare one payload-less name, which is the same
+  [union-tag-type]. A payload-less tag written with its union (`Json.Null`) is that value
+  too (`Checker::qualified_tag_value`; it parses as a field read of a name that is no
+  value). Several unions may declare one payload-less name, which is the same
   unit type whichever union is meant. **A one-arm union may name its tag as itself**
   (`type Code = Code Int`, the spelling that wraps an `Int` as a free-union member): the
   name is the union's type where a type is written (a parameter, a result, an `is` test)
@@ -1182,7 +1193,10 @@ Conventions:
   two or more arms is a subset. What names the payload:
   * **A binding**: `is Neg child`, `is Good n` in a `when` arm, is the arm's payload with its
     claims (`binding_payload`); a payload-less arm, `Option`'s `Some` (already its payload) and a
-    row arm (`Fail ...E`, whose payload is handed on whole) keep their type.
+    row arm (`Fail ...E`, whose payload is handed on whole) keep their type. An arm whose payload
+    is a named union binds that union (`is Number n` on a `Text Str | Number | Null` is a
+    `Number`), though the arm reads as the union's arms elsewhere (`is-binding:several-types`
+    and `when-bind:several-types` are for a check of several arms).
   * **The value a `?:` keeps is the arm** (forty-first batch, 46d, replacing the thirty-sixth
     batch (4)), as every narrowing to one arm: `let v = r ?: return 0` is a `Result<Int, Str>.Ok`,
     read as `Int` where only `Int` fits, and `"${v}"` with `to_str(Result)` and `to_str(Int)` both
@@ -1611,7 +1625,10 @@ Conventions:
   join there is not lifted: its branches carry the tags, or the join a `::`. Otherwise the join of an `if`, a `when`, a `?:` or a loop's exits whose branch types no
   declared union holds yet takes the one declared union in scope that holds them all
   (arms match by type, tag included, as [union-set]'s do): `1` and `1L` join to `Int |
-  Long` of `Number`. The type written for the value (`let x: Number = …`, a returned
+  Long` of `Number`. Where that union is the type written for the value, several values may
+  enter one arm that is itself a named union (`x ?: Null` for an `x: (Text Str | Number |
+  Null)?` reads `x` as `Text Str`, `Int`, `Long`, `Double`, `Float` and the `Null` arm: the
+  four numbers enter `Number`). The type written for the value (`let x: Number = …`, a returned
   value's) decides among several; with no such type **several** are
   `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
   (`join_in_ceiling`). With no type written for the value (user decision 2026-12,
@@ -7295,6 +7312,11 @@ Conventions:
   `fn f(x: Int) -> Int { if x > 0 { return f(x) } return 0 }` warns; `f(x - 1)`,
   `gcd(b, a)`, `drain(xs: Mut List<Int>)`, `repl() [Console]` and
   `loop_until(f)` passing its own `f` do not.
+  * A name narrowed to a tagged arm reads as the arm's payload, another value
+    (`is Neg` on an `Expr` recursing on the `Expr` it holds), so it is not
+    the same value; a payload-less arm has no payload, so a name narrowed to
+    it is (`Null`'s leaf of `eq(a, b) over *` in `Json`'s own `eq`, which no
+    `eq` of its own takes, warns).
   * Calls only: an operator and an interpolated part are calls; a send,
     an effect member, a spawn, a call inside a lambda and a call of or in
     an `iter fn` (which builds a lazy iterator) are not. A call the checker
@@ -7437,7 +7459,9 @@ Conventions:
     `f(v) over *`, the copy for `Verdict.Good` takes `f(Verdict.Good)` over `f(Int)` over
     `f(Verdict)` (the arm's own, then the payload's, then the union's, which is the call being
     carved up), and an implicit filled inside the expansion takes the payload's over the
-    union's (`over_part_as_union` / `over_part_as_payload`, `Checker::over_depth`). Outside an
+    union's (`over_part_as_union` / `over_part_as_payload`, `Checker::over_depth`). A keyed
+    container's identities are no part of the payload's type there (`Map<K, V>(?hash, ?eq)`
+    takes an `Object Map<Str, Json>` arm as its payload). Outside an
     `over` the two readings are ambiguous [union-narrow-ambiguous] (thirty-ninth batch,
     replacing N9b's "the payload's function wins"). Tests:
     `check/named_unions/over_arm_rank.sv`.
@@ -8738,6 +8762,20 @@ Conventions:
     `?eq: …` needs implicits of its own) ``), kept (user, 2026-10-14), and a
     chain that needs itself is refused at once as a cycle (`` the `eq` for
     `?eq: …` needs itself, a cycle ``); both name `eq = …` as the remedy.
+  * **A function declared for a type fills an implicit for that type, from
+    inside its own body too** (user, forty-sixth batch, Q58 (a)): a recursive
+    union's `to_str` calling `List<Json>`'s `to_str` fills its `?to_str: (Json)
+    -> Str` with itself, ordinary recursion at run time; likewise `eq` (also
+    `eq(a, b) over *` and `by auto`), `hash`, `cmp`, and a generic reached for
+    the type (`to_json<T>(T?, ?to_json: (T) -> Json)`). Such a fill opens no
+    nested level when the function takes no implicits of its own. A candidate
+    whose own implicit needs itself at the same type
+    (`fn show(x: Foo, ?show: (Foo) -> Str)`) stays the cycle refusal: tying that
+    knot needs a self-referential fill no backend builds yet (ROADMAP 0dr).
+    Walks over a recursive union's view (`same_type`, `tys_match_renamed`,
+    `nested_fn_names`, `fill_unsaid_from`) stop at its recursive positions
+    [union-recursive], and an implicit wanted at a type that could not be
+    inferred is not reported again [type-unknown-lenient].
   * std's `List` and tuple `eq`/`cmp`/`hash`/`to_str` are Salvo on it
     (`eq`/`cmp`/`to_str` beside the types in `std.core.list` and
     `std.core.basic` [op-unique-shape], `hash` in `std.core.compare`); the host's structural comparisons are
@@ -10385,7 +10423,10 @@ Conventions:
     is `StrOrInt`'s and no other union's. A written set is read arm by arm
     unless an arm names its union (`StrOrInt.(Str | Int)`); one the lookup gives
     the union without such a qualifier is still refused here, which only
-    errs towards refusing.
+    errs towards refusing. A recursive union is one too (`type J = Arr List<J> | Str`):
+    its reference to itself is taken as holding while its arms are tested
+    (`unique_shape::Ctx::nominal`), so an `eq` in its body is at home there; it
+    was refused, the test running out of depth on the reference.
   * **A stamp is a declaration too**: a `by` clause on a named union stamps
     its members as fns declared in the union's file before resolution, so
     `type Key = Json | Str : Hashed<self> by auto` is refused at its `by`

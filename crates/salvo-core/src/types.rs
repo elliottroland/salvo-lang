@@ -2783,8 +2783,9 @@ pub fn subst_root_params(t: &Ty, f: &mut dyn FnMut(usize) -> Vec<Ty>) -> Ty {
 /// [fn-type-roots] The first of `names` (a fn type's own parameters) that
 /// a fn type nested in `t`'s parameters or result names as a root.
 pub fn nested_fn_names(t: &Ty, names: &[Option<&str>]) -> Option<String> {
+    // [union-recursive] A walker: a union naming itself is read with that reference as its name.
     fn nested(t: &Ty, out: &mut Vec<Ty>) {
-        match t.union_form() {
+        match t.walk_form() {
             UnionForm::One(Ty::Fn { params, ret, .. }) => {
                 for p in params.iter().chain(std::iter::once(&**ret)) {
                     out.extend(p.roots_of());
@@ -3058,6 +3059,38 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     }
 }
 
+/// [union-recursive] Runs `walk` over two different sets, one of them of a recursive ceiling,
+/// unless the same walker (`which`) is already relating that exact pair (ceilings, arguments and
+/// arms) further up: then the answer is `on_cycle`. Two named unions are two types
+/// ([union-nominal]), and two instances of one are related by their arguments, so a walk that
+/// relates one's arms to the other's (`Array List<Json>` against `Array List<J2>`, `Node
+/// List<Tree<Int>>` against `Node List<Tree<Long>>`) would otherwise meet the pair again inside
+/// the arms, without end. The answer is the least one: the pair does not relate through itself.
+/// Recursion is regular [union-recursive], so a walk meets the same pair again, never a growing
+/// one.
+pub fn across_recursive_unions<R>(which: &'static str, a: &Ty, b: &Ty, on_cycle: R, walk: impl FnOnce() -> R) -> R {
+    thread_local! {
+        static RELATING: std::cell::RefCell<Vec<(&'static str, Ty, Ty)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let (sa @ Ty::Subset { ceiling: ca, .. }, sb @ Ty::Subset { ceiling: cb, .. }) = (a.strip_quals(), b.strip_quals()) else { return walk() };
+    if sa == sb || !(ca.info.is_recursive() || cb.info.is_recursive()) {
+        return walk();
+    }
+    let pair = (which, sa.clone(), sb.clone());
+    if RELATING.with(|r| r.borrow().contains(&pair)) {
+        return on_cycle;
+    }
+    RELATING.with(|r| r.borrow_mut().push(pair));
+    struct Pop;
+    impl Drop for Pop {
+        fn drop(&mut self) {
+            RELATING.with(|r| r.borrow_mut().pop());
+        }
+    }
+    let _pop = Pop;
+    walk()
+}
+
 /// [type-assert] Whether two types are **the same type exactly**: the same
 /// base and the same set of qualifiers, in whatever order, down through type
 /// arguments, qualifier arguments, union arms (in any order), tuple
@@ -3084,6 +3117,10 @@ pub fn same_shape(a: &Ty, b: &Ty) -> bool {
 }
 
 fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
+    across_recursive_unions(if links { "same_type" } else { "same_shape" }, a, b, false, || same_type_with_inner(a, b, links))
+}
+
+fn same_type_with_inner(a: &Ty, b: &Ty, links: bool) -> bool {
     let all = |a: &[Ty], b: &[Ty]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_type_with(x, y, links));
     fn same_set<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
         a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| same(x, y))) && b.iter().all(|y| a.iter().any(|x| same(x, y)))
@@ -3091,7 +3128,9 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
     let same_qual = |a: &Qual, b: &Qual| {
         a.name == b.name && a.effect == b.effect && all(&a.args, &b.args) && (!links || !is_proj_name(&a.name) || chain_same(&a.links, &b.links))
     };
-    match (a.union_form(), b.union_form()) {
+    // [union-recursive] A walker: a union naming itself is compared with that reference as its
+    // name, so two uses of one recursive union end.
+    match (a.walk_form(), b.walk_form()) {
         (UnionForm::One(Ty::Qualified { quals: qa, base: ba }), UnionForm::One(Ty::Qualified { quals: qb, base: bb })) => same_set(qa, qb, same_qual) && same_type_with(ba, bb, links),
         (UnionForm::One(Ty::Named { name: na, args: aa, roots: ra }), UnionForm::One(Ty::Named { name: nb, args: ab, roots: rb })) => {
             na == nb && all(aa, ab) && (!links || (struct_roots_fit(ra, rb) && struct_roots_fit(rb, ra)))
@@ -3142,6 +3181,10 @@ pub fn converts_by_arms(a: &Ty, b: &Ty) -> bool {
 }
 
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
+    across_recursive_unions("is_subtype", a, b, false, || is_subtype_inner(a, b))
+}
+
+fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
     }
@@ -3928,6 +3971,10 @@ pub fn moves_for_free(ty: &Ty) -> bool {
 }
 
 pub fn compatible(a: &Ty, b: &Ty) -> bool {
+    across_recursive_unions("compatible", a, b, false, || compatible_inner(a, b))
+}
+
+fn compatible_inner(a: &Ty, b: &Ty) -> bool {
     // [effect-var] Two effect rows (a struct's effect argument) are one when
     // they hold the same effects, in whatever order they were found.
     if let (Some(x), Some(y)) = (a.as_effect_row(), b.as_effect_row()) {
@@ -4139,6 +4186,10 @@ pub fn strip_erased_quals(t: &Ty) -> Ty {
 /// opposite directions is unrankable too (a more specific base with a
 /// smaller qualifier set), for the same reason.
 pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
+    across_recursive_unions("spec_cmp", a, b, None, || spec_cmp_inner(a, b))
+}
+
+fn spec_cmp_inner(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering::*;
     if a == b {
         return Some(Equal);

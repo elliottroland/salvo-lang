@@ -219,6 +219,26 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
+- **A function declared for a type fills an implicit wanted for that type,
+  inside its own body too.** A recursive union's `to_str` that prints a
+  `List<Json>` fills that list's `?to_str: (Json) -> Str` with itself, which is
+  ordinary recursion at run time (as Rust's `impl Display for Json` formats a
+  `Vec<Json>` through itself); so do `eq` (written out, over `over *`, or
+  derived with `by auto`), `hash` and `cmp`:
+
+  ```salvo
+  type Json = Array List<Json> | Str : ToStr<self> {
+      fn to_str(json: Json) -> Str {
+          return when json {
+              is Array a { a.to_str() }   // `List<Json>`'s `to_str`, filled with this one
+              is Str s { s }
+          }
+      }
+  }
+  ```
+
+  A candidate whose *own* implicit could only be filled by itself at the same
+  type (`fn show(x: Foo, ?show: (Foo) -> Str)`) is still the cycle above.
 - **A position over a union is filled by a function that takes it whole.**
   A named union's own `to_str` (declared in its body, `: ToStr<self> by
   auto` included) fills it. When none does, the call is refused, as any call

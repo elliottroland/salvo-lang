@@ -168,6 +168,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A recursive union no longer overflows the checker, and its own functions fill its implicits ([union-recursive] [implicit-recursive] [union-arm-home] [type-unknown-lenient])
+
+User priority (the demo's `Json` crashed `salvo analyze` and the LSP) and user decision Q58 (a), forty-sixth batch. **The
+crash:** walkers read a recursive union through `union_form`/`union_view`, which unfolds each self-reference into the union
+again, without end. Over one union: `types::same_type_with`, `check::tys_match_renamed`, `types::nested_fn_names` now read
+`walk_form` (a self-reference is the union's name), and `check::fill_unsaid_from` keeps two sets of one ceiling as that set with
+its arguments filled (it also rebuilt a set as a structural `Ty::Union`, losing the subset). Over two (two recursive unions of one
+shape, or two instances `Tree<Int>`/`Tree<Long>`): `check::unify` ↔ `unify_union_arms`, `is_subtype`, `spec_cmp`, `compatible`
+and `same_type` met the pair again inside the arms; `types::across_recursive_unions` relates an exact pair once per walker and
+answers "no" when it meets it again (the least answer: the two stay two types). Found with temporary stack probes (a depth
+counter in the walkers, then a stack-address check in `union_view` printing `std::backtrace`; lldb's unwinding stopped at 24
+frames). **The home rule:** `unique_shape::Ctx::nominal` ran out of depth on a union naming itself and called it non-nominal, so
+an `eq` in `J`'s own body was `union-arm-home:foreign-arm`; the reference is now taken as holding while the arms are tested.
+**Q58:** with the walks fixed, a function declared for the type fills an implicit for it from its own body as an ordinary
+candidate (no nested level when it takes no implicits): `to_str`, `eq` (written, over `over *`, `by auto`), `hash` and `cmp`
+derived. A candidate whose own implicit only it answers stays the cycle (ROADMAP 0dr).
+
+**What the demo's three shapes needed besides** (each a defect against rules already decided, found by running them on both
+backends): `Json.Null`, a payload-less tag written with its union, is a value ([union-tag-scope] says `Union.Tag` always; it
+parsed as a field read and was "`Json` is a type, not a value"; `Checker::qualified_tag_value`, and the IR builds it as the
+tag's empty struct). The join of a kept `Json` and `Null` found no holder: `join_in_ceiling` read a recursive holder's arms
+without unfolding them, and gave every joined value its own arm, so `Int`, `Long`, `Double`, `Float` could not all enter
+`Number`; now, where the union is the type written for the value, several may enter one arm that is a named union, and the
+result is that type's own ceiling. `eq(a, b) over *` on the `Object Map<Str, Json>` arm was ambiguous: `over_part_as_payload`
+compared the payload with `Map`'s parameter, which carries the keyed container's identities as trailing type arguments.
+`is Number n` was `when-bind:several-types` (an arm whose payload is a named union reads as its arms; the binding is one type).
+On Rust, `x ?: Null2` over a `W?` of a recursive `W` (which reads `Some W | None`, not flat) rewrapped the kept value from the
+declared optional (rustc refused it), and `let s: W? = Arr(…)` dropped the `Arr` wrap on both backends (kotlinc and rustc
+refused it): a value into such an optional now enters `W` first, and the narrowed kept side is read through its narrowing.
+**Warnings and leniency:** `Null`'s leaf of `eq(a, b) over *` in `Json`'s own `eq` hands `a` and `b` back to that `eq` (it has no
+`eq` of its own), which never ends; [fn-recursion-same] now sees it (a name narrowed to a payload-less arm is the same value; the
+user decided 2026-12-02 that this is a warning, not a resolution rule). An implicit wanted at an un-inferred type is not reported
+again when an argument bound a generic to the unknown, or the miss is a cycle (the demo's `v.to_str()` after a failed `o.value`
+said "needs itself, a cycle"); the first version silenced every such miss, which hid `iter_fn.sv`'s expected `no-fit`.
+`union-arm-entry:several` on an unknown value is not reported.
+
+Tests: check data `named_unions/recursive_self_fill.sv` (14 programs: the three repros, derived `eq`/`hash`/`cmp`/`to_str`, the demo
+`Json`'s derived `eq`, a body `eq` at home, a refused cycle, two recursive unions and two instances of one, an unannotated join, the
+uninferred-type leniency), run data `named_unions/recursive_self_fill.sv` (3 programs on both backends: the demo `Json` compared
+over its arms and folded from optionals with `Json.Null`; `is Number n`; `?:` over a recursive union's optional). Left: ROADMAP
+0ds (two unions sharing a payload-less tag are ambiguous at an `over` leaf; a written subset of a recursive union is
+`union-set:none`), 0dr.
+
 ### 2026-12-31 — A provenance qualifier is always a claim, and a set of claimed arms needs a holder (N17b-3 S4a; [union-claim-arm] [union-set] [union-decl])
 
 User decisions Q52 (a) and Q57 (forty-fifth batch). **Built:** a provenance qualifier leading a union arm is never a tag: in a

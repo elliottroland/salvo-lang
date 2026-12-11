@@ -235,6 +235,9 @@ struct Ctx<'a, 'p> {
     scopes: &'a [ModuleScope<'p>],
     decls: &'a crate::decl_id::DeclIndex,
     homes: StdHomes,
+    /// [union-recursive] The declarations [`Ctx::nominal`] is testing: a union that names
+    /// itself (`Arr List<J>`) is nominal if its arms are, the reference taken as holding.
+    nominal_testing: std::cell::RefCell<Vec<usize>>,
 }
 
 impl Ctx<'_, '_> {
@@ -361,8 +364,15 @@ impl Ctx<'_, '_> {
         if t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_))) {
             return true;
         }
+        let addr = t as *const TypeDecl as usize;
+        if self.nominal_testing.borrow().contains(&addr) {
+            return true;
+        }
+        self.nominal_testing.borrow_mut().push(addr);
         let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
-        arms.iter().all(|a| self.plain_top(a, file, &generics, false, depth))
+        let nominal = arms.iter().all(|a| self.plain_top(a, file, &generics, false, depth));
+        self.nominal_testing.borrow_mut().pop();
+        nominal
     }
 
     /// [union-claim] [`Ctx::nominal`]'s test of one arm at its top, where `Mut` stays in the
@@ -735,6 +745,7 @@ pub fn check_program<'p>(
         files,
         scopes,
         decls,
+        nominal_testing: std::cell::RefCell::new(Vec::new()),
         homes: StdHomes {
             basic: home_of(ModulePath::std(&["core", "basic"])),
             array: home_of(ModulePath::std(&["core", "array"])),
