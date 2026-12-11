@@ -168,6 +168,16 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A literal beside another type is held by no union (N17b-3 S4b; Q54; [union-set])
+
+User answer to Q54 (a): a written set mixing a literal with a type that is not a literal (`"a" | Int`) is `union-set:none`;
+declare it (`type Found = Int | "missing"`). A set of literals alone stays as it was (S4d). Built in `check_written_arms`
+(a variable arm keeps `union-set:untagged-variable`; a union-like arm is left to S4d). Swept: `over/subjects.sv`,
+`when_union_heads.sv` (`Level?`), the golden `a_when_head_with_none_tests_its_other_arms_too` (snapshot gains `union Level`),
+`host_values.sv`, `union_text.sv`, `arm_map.sv`, and `platform_tests.rs`. A literal-bodied declaration is still the structural
+union (M-c, S4d), so the generated code of the swept programs is unchanged. New check data
+`named_unions/mixed_literal_set.sv`. Nextest 1042/1042 (3m58 warm); aws, analyze, docs green.
+
 ### 2027-01-01 — A declaration with a `None` arm has a ceiling (N17b-3 S4m2; [option-arms] [union-ceiling])
 
 `type Source = Manual | Imported | None` is `Option<ceiling(Manual | Imported)>`, built by `whole_ceiling`

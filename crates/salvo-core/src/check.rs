@@ -29905,6 +29905,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::union_set_untagged_variable(&set_text, name));
             return;
         }
+        // [union-set] A literal beside a type that is not a literal (`"a" | Int`) is held by no
+        // union: a set of literals alone is a subset of its base, a mixed one is declared.
+        if lowered.iter().any(|a| matches!(a, Ty::Lit(_)))
+            && lowered.iter().any(|a| !a.is_none_ty() && !a.is_unknown() && !a.is_union_like() && !matches!(a, Ty::Lit(_)))
+        {
+            self.error(span, messages::union_set_none(&set_text));
+            return;
+        }
         // The claims that tell two arms apart, a dependent one (`Idx(a.str) Int`) included.
         let claim = |a: &Ty| match a {
             Ty::Qualified { quals, base } if quals.iter().all(|q| q.args.is_empty() || q.args.iter().all(|x| matches!(x, Ty::ValueRef { .. }))) => Some((**base).clone()),

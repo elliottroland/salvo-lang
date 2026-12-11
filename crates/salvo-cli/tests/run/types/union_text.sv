@@ -63,8 +63,8 @@ type POrInt = P | Int : ToStr<self> by auto
 
 //--- a_named_union_s_own_to_str_wins
 // Its arms are this file's own, so the union may have a `to_str`
-// [union-arm-home], and it wins over the arms' own. A free union
-// (`"a" | Int`) prints per arm only through `over`.
+// [union-arm-home], and it wins over the arms' own. A union with
+// no `to_str` of its own (`Coded`) prints per arm only through `over`.
 struct Circle { r: Int }
 struct Square { side: Int }
 
@@ -82,7 +82,10 @@ fn to_str(s: Shape) [] -> Str => s {
     return "shape"
 }
 
-fn code(b: Bool) [] -> "a" | Bool {
+type Code = "a" | Bool
+type Coded = "a" | Int
+
+fn code(b: Bool) [] -> Code {
     if b { return "a" }
     return false
 }
@@ -94,7 +97,7 @@ fn main() [use] {
     println("${s}")
     println("${to_str(code(true)) over *} ${to_str(code(false)) over *}")
     println(code(false)) over *
-    let c: "a" | Int = 4
+    let c: Coded = 4
     println("${to_str(c) over *}")
 }
 //= stdout

@@ -98,7 +98,9 @@ type AnyAStrInt = A | Str | Int
 //= a
 
 //--- a literal arm and None
-fn level(x: "debug" | "info" | None | Int) -> Str {
+type Level = "debug" | "info" | Int
+
+fn level(x: Level?) -> Str {
     return when x {
         is "debug" | None { "quiet" }
         is "info" { "info" }

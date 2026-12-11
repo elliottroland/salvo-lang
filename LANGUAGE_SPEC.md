@@ -1137,6 +1137,9 @@ Conventions:
   arms of one type told apart only by a claim (`NonEmpty Str | Str`, `P Str | Q Str`)
   are `union-set:claim-only`; each asks for a declared union with tags
   (`type Either<T> = Left T | Right Str`, `type Text = Full NonEmpty Str | Plain Str`).
+  **A literal beside a type that is not a literal** (`"a" | Int`) is held by no union, so it is
+  `union-set:none`; declare it (`type Found = Int | "missing"`). A set of literals alone stays a set
+  (N17b-3 S4b, Q54).
   **A written set with a projection arm** (`Str in xs | Str`, `(A in ?r) | (B in
   ?r)`) is `union-set:projection-arm`, and **two arms of one type told apart only
   by what their claims are about** (`Idx(a.str) Int | Idx(b.str) Int`) are

@@ -98,7 +98,9 @@ fn main() [use] -> None {
 
 //--- literal_arms_enter_their_base
 // A literal arm enters the arm of its base, at its runtime position.
-fn lit(b: Bool) -> "a" | Int {
+type Lit = "a" | Int
+
+fn lit(b: Bool) -> Lit {
     if b { return "a" }
     return 4
 }

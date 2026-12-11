@@ -22,6 +22,8 @@ fn kind@main(lent x: (Str | Int)?) -> Str {
   }
 }
 
+union Level = Str | Int
+
 fn level@main(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or lit 0 [Str("debug")]) {
@@ -37,7 +39,7 @@ fn level@main(lent x: (Str | Int)?) -> Str {
       value "n"
     }
     arm#3 (else) {
-      unreachable("unhandled union arm") at main:11:12
+      unreachable("unhandled union arm") at main:13:12
     }
   }
 }

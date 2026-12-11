@@ -117,8 +117,10 @@ type Problem = NotFound | Denied
 
 platform fn open(p: Str) [] -> Result<Str, Problem> => p
 
+type Found = Int | "missing"
+
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 
@@ -271,8 +273,10 @@ type Problem = NotFound | Denied
 
 platform fn open(p: Str) [] -> Result<Str, Problem> => p
 
+type Found = Int | "missing"
+
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 
@@ -425,8 +429,10 @@ type Problem = NotFound | Denied
 
 platform fn open(p: Str) [] -> Result<Str, Problem> => p
 
+type Found = Int | "missing"
+
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 

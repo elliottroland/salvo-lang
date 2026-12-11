@@ -699,7 +699,7 @@ fn kind(x: Str | None | Int) -> Str {
     }
 }
 
-fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
+type Level = \"debug\" | \"info\" | Int\n\nfn level(x: Level?) -> Str {
     return when x {
         is None | \"debug\" { \"quiet\" }
         is \"info\" { \"info\" }

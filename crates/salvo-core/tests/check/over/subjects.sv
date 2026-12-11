@@ -79,7 +79,9 @@ fn computed() [] -> Str {
 }
 
 // A literal-arm union.
-fn literals(s: "a" | "b" | Int) [] -> Int {
+type Lit = "a" | "b" | Int
+
+fn literals(s: Lit) [] -> Int {
     return lit(s) over "a" | "b" | Int
 }
 
