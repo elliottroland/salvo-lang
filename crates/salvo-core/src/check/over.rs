@@ -4,6 +4,7 @@
 //! as the hand-written code it stands for.
 
 use super::*;
+use crate::types::UnionForm;
 use salvo_syntax::desugar;
 
 /// [call-over] One union position of an `over` call: the operand
@@ -558,20 +559,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(Position { operand, ty: t.clone(), arms, opaque: false })
         };
         let opaque = || Some(Position { operand, ty: t.clone(), arms: vec![t.clone()], opaque: true });
-        match t.union_view() {
-            Ty::Union(arms) => union(arms),
+        match t.union_form() {
+            UnionForm::Arms(arms) => union(arms),
             // [free-union] Narrowed to the row arm (`r is Err`), the value keeps its union's
             // subset, and a call on it splits by member.
-            a @ Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Free { .. }) => union(&vec![a.clone()]),
+            UnionForm::One(a @ Ty::Tagged { payload, .. }) if matches!(&**payload, Ty::Free { .. }) => union(&vec![a.clone()]),
             // A union read through `proj`/`ref` alone tests as its union
             // (`is_info`, `strip_proj_union`); any other qualified union has
             // no test that narrows it, so it is not carved.
-            Ty::Qualified { quals, base } if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => match base.as_ref().union_view() {
-                Ty::Union(arms) => union(arms),
+            UnionForm::One(Ty::Qualified { quals, base }) if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => match base.as_ref().union_form() {
+                UnionForm::Arms(arms) => union(arms),
                 _ => None,
             },
-            Ty::Any => opaque(),
-            Ty::Var(name) | Ty::RootedVar { name, .. } => {
+            UnionForm::One(Ty::Any) => opaque(),
+            UnionForm::One(Ty::Var(name) | Ty::RootedVar { name, .. }) => {
                 let bounded = self
                     .own_decl
                     .and_then(|f| f.compfn.as_ref())
@@ -593,8 +594,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn over_part_selects(&self, all: &[Ty], a: usize, part: &Ty) -> bool {
         let arm = &all[a];
         let refs: Vec<&Ty> = all.iter().collect();
-        let parts: Vec<Ty> = match part.union_view() {
-            Ty::Union(arms) if arms.iter().any(|x| x.is_none_ty()) => {
+        let parts: Vec<Ty> = match part.union_form() {
+            UnionForm::Arms(arms) if arms.iter().any(|x| x.is_none_ty()) => {
                 let rest: Vec<Ty> = arms.iter().filter(|x| !x.is_none_ty()).cloned().collect();
                 let mut v = vec![Ty::none()];
                 if !rest.is_empty() {
@@ -602,7 +603,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 v
             }
-            t => vec![t.clone()],
+            UnionForm::Arms(_) => vec![part.union_view().clone()],
+            UnionForm::One(t) => vec![t.clone()],
         };
         parts.iter().any(|p| {
             let pat = if p.is_none_ty() {
@@ -948,12 +950,12 @@ pub(super) fn lambda_like(e: &Expr) -> bool {
 /// `known` (the enclosing declaration's): a callee's variable no argument
 /// has bound yet.
 fn mentions_unknown_var(t: &Ty, known: &HashSet<String>) -> bool {
-    match t.walk_view() {
-        Ty::Var(name) | Ty::RootedVar { name, .. } => !known.contains(name),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_unknown_var(a, known)),
-        Ty::Qualified { base, .. } => mentions_unknown_var(base, known),
-        Ty::Array(e) => mentions_unknown_var(e, known),
-        Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions_unknown_var(p, known)) || mentions_unknown_var(ret, known),
+    match t.walk_form() {
+        UnionForm::One(Ty::Var(name) | Ty::RootedVar { name, .. }) => !known.contains(name),
+        UnionForm::One(Ty::Named { args, .. }) | UnionForm::Arms(args) | UnionForm::One(Ty::Tuple(args)) => args.iter().any(|a| mentions_unknown_var(a, known)),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions_unknown_var(base, known),
+        UnionForm::One(Ty::Array(e)) => mentions_unknown_var(e, known),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => params.iter().any(|p| mentions_unknown_var(p, known)) || mentions_unknown_var(ret, known),
         _ => false,
     }
 }

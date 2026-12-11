@@ -13,6 +13,7 @@ use salvo_syntax::known;
 
 use crate::program::Symbols;
 use crate::types::{Qual, Ty};
+use crate::types::UnionForm;
 
 /// How one type's values are copied.
 #[derive(Clone, Debug, PartialEq)]
@@ -167,14 +168,14 @@ fn mut_platform_value(symbols: &Symbols<'_>, name: &str) -> bool {
 /// anything unknown is mutable. `visiting` breaks cycles (a cycle through
 /// immutable spines stays immutable).
 pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> bool {
-    match ty.walk_view() {
+    match ty.walk_form() {
         // [union-model] `union_view` never returns a set; the arm keeps the match total.
-        Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. } => immutable(symbols, ty.walk_view(), visiting),
-        Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) => true,
-        Ty::Qualified { quals, base } => !quals.iter().any(|q| q.name == "Mut") && immutable(symbols, base, visiting),
+        UnionForm::One(Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. }) => immutable(symbols, ty.walk_view(), visiting),
+        UnionForm::One(Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_)) => true,
+        UnionForm::One(Ty::Qualified { quals, base }) => !quals.iter().any(|q| q.name == "Mut") && immutable(symbols, base, visiting),
         // [union-tag-type] A tag is its payload at run time.
-        Ty::Tagged { payload, .. } => immutable(symbols, payload, visiting),
-        Ty::Named { name, args, .. } => match name.as_str() {
+        UnionForm::One(Ty::Tagged { payload, .. }) => immutable(symbols, payload, visiting),
+        UnionForm::One(Ty::Named { name, args, .. }) => match name.as_str() {
             "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Bool" | "Str" | "None" => true,
             // [actor-types] An addr or a pool is a scheduler index: copying
             // one is the reference itself.
@@ -214,21 +215,22 @@ pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> 
                 ok
             }
         },
-        Ty::Union(arms) => arms.iter().all(|a| immutable(symbols, a, visiting)),
-        Ty::Tuple(elems) => elems.iter().all(|e| immutable(symbols, e, visiting)),
+        UnionForm::Arms(arms) => arms.iter().all(|a| immutable(symbols, a, visiting)),
+        UnionForm::One(Ty::Tuple(elems)) => elems.iter().all(|e| immutable(symbols, e, visiting)),
         // Arrays are index-assignable without `Mut`.
-        Ty::Array(_) => false,
+        UnionForm::One(Ty::Array(_)) => false,
         // Function values are opaque and immutable.
-        Ty::Fn { .. } => true,
+        UnionForm::One(Ty::Fn { .. }) => true,
         // [cmp-carry] A fn slot's identity (the hash or ordering a map
         // holds) is not a value, and nothing can change which fn it names:
         // it leaves its holder as immutable as its other arguments make it
         // (before 2026-10-30 it made every `Map` and `Set` mutable, and the
         // Kotlin backend had no plan for a plain map's copy, ROADMAP 0m).
-        Ty::FnName(_) => true,
+        UnionForm::One(Ty::FnName(_)) => true,
         // [proj-type] A root reference names where a value lives; it is not
         // a value.
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => true,
-        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Never | Ty::Unknown => false,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => true,
+        UnionForm::One(Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Never | Ty::Unknown) => false,
+        UnionForm::One(_) => unreachable!("[union-model] a union is read as its arms"),
     }
 }

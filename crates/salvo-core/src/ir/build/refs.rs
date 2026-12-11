@@ -20,25 +20,26 @@
 use std::collections::HashMap;
 
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 use crate::ir::*;
 
 /// Whether `ty` carries a `ref` qualifier at its top or in a union arm.
 pub fn has_ref(ty: &Ty) -> bool {
-    match ty.walk_view() {
-        Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
-        Ty::Union(arms) => arms.iter().any(has_ref),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().any(|q| q.name == "ref") || has_ref(base),
+        UnionForm::Arms(arms) => arms.iter().any(has_ref),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }
 
 /// The container a handle type names (its `ref` qualifier's argument).
 pub fn ref_container(ty: &Ty) -> Option<&Ty> {
-    match ty.walk_view() {
-        Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
-        Ty::Union(arms) => arms.iter().find_map(ref_container),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
+        UnionForm::Arms(arms) => arms.iter().find_map(ref_container),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => None,
         _ => None,
     }
 }
@@ -47,10 +48,10 @@ pub fn ref_container(ty: &Ty) -> Option<&Ty> {
 pub fn storage(ty: &Ty) -> Ty {
     let mut t = ty.strip_quals().clone();
     loop {
-        let next = match t.union_view() {
-            Ty::Union(_) => t.without_none(),
-            Ty::Qualified { .. } => t.strip_quals().clone(),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
+        let next = match t.union_form() {
+            UnionForm::Arms(_) => t.without_none(),
+            UnionForm::One(Ty::Qualified { .. }) => t.strip_quals().clone(),
+            UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => return t,
             _ => return t,
         };
         if crate::types::same_repr(&next, &t) {
@@ -126,8 +127,8 @@ type Lends = HashMap<DeclId, (Option<usize>, bool)>;
 
 /// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
 fn top_slots(ty: &Ty) -> Vec<String> {
-    match ty.walk_view() {
-        Ty::Qualified { quals, .. } => quals
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, .. }) => quals
             .iter()
             .filter(|q| crate::types::is_proj_name(&q.name))
             .flat_map(|q| q.links.iter())
@@ -136,7 +137,7 @@ fn top_slots(ty: &Ty) -> Vec<String> {
                 _ => Vec::new(),
             })
             .collect(),
-        Ty::Union(arms) => arms.iter().flat_map(top_slots).collect(),
+        UnionForm::Arms(arms) => arms.iter().flat_map(top_slots).collect(),
         _ => Vec::new(),
     }
 }

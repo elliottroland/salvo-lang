@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use crate::check::type_mentions_generic;
 use crate::program::Symbols;
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 /// [linear-group] A declaration is **linear** when it carries the `linear`
 /// modifier: a `linear struct`, or (the opaque half) a `linear intrinsic
@@ -86,8 +87,8 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
     if depth > 8 {
         return false;
     }
-    match ty.shape().walk_view() {
-        Ty::Named { name, args, .. } => {
+    match ty.shape().walk_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             if has_auto_linear(symbols, name) {
                 return true;
             }
@@ -99,17 +100,17 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
                 .filter_map(|i| args.get(i))
                 .any(|arg| ty_own_linear_guarded(symbols, own, arg, depth + 1))
         }
-        Ty::Union(arms) => arms.iter().any(|a| ty_own_linear_guarded(symbols, own, a, depth + 1)),
+        UnionForm::Arms(arms) => arms.iter().any(|a| ty_own_linear_guarded(symbols, own, a, depth + 1)),
         // [linear-container] An array holds its elements as a list does: it
         // is linear exactly when they are (user decision 2026-10-30), and is
         // emptied by `drain` or `append`.
-        Ty::Array(elem) => ty_own_linear_guarded(symbols, own, elem, depth + 1),
+        UnionForm::One(Ty::Array(elem)) => ty_own_linear_guarded(symbols, own, elem, depth + 1),
         // [linear-container] A tuple owes when any component does (user
         // decision 2026-10-30): it is one value, ended whole, by
         // destructuring, or by moving its linear components out.
-        Ty::Tuple(elems) => elems.iter().any(|e| ty_own_linear_guarded(symbols, own, e, depth + 1)),
-        Ty::Var(name) | Ty::RootedVar { name, .. } => own.contains(name),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
+        UnionForm::One(Ty::Tuple(elems)) => elems.iter().any(|e| ty_own_linear_guarded(symbols, own, e, depth + 1)),
+        UnionForm::One(Ty::Var(name) | Ty::RootedVar { name, .. }) => own.contains(name),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => false,
         _ => false,
     }
 }
@@ -313,14 +314,14 @@ pub fn discharge_hint(
     deductions: &dyn Contracts,
     ty: &Ty,
 ) -> String {
-    let name = match ty.shape().union_view() {
-        Ty::Named { name, .. } => Some(name.clone()),
-        Ty::Union(arms) => arms.iter().find_map(|a| match a.shape() {
+    let name = match ty.shape().union_form() {
+        UnionForm::One(Ty::Named { name, .. }) => Some(name.clone()),
+        UnionForm::Arms(arms) => arms.iter().find_map(|a| match a.shape() {
             Ty::Named { name, .. } if has_auto_linear(symbols, name) => Some(name.clone()),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => None,
         _ => None,
     };
     let set = name.as_deref().map(|n| discharge_set(symbols, resolution, scope, deductions, n)).unwrap_or_default();
@@ -376,14 +377,14 @@ fn member_consumes_type(member: &salvo_syntax::ast::FnDecl, type_name: &str) -> 
 /// `None` when none applies.
 pub fn linear_type_name(symbols: &Symbols, _own: &HashSet<String>, ty: &Ty) -> Option<String> {
     let names_linear = |name: &str| has_auto_linear(symbols, name) || !linear_opt_in_positions(symbols, name).is_empty();
-    match ty.shape().union_view() {
-        Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),
-        Ty::Union(arms) => arms.iter().find_map(|a| match a.shape() {
+    match ty.shape().union_form() {
+        UnionForm::One(Ty::Named { name, .. }) if names_linear(name) => Some(name.clone()),
+        UnionForm::Arms(arms) => arms.iter().find_map(|a| match a.shape() {
             Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => None,
         _ => None,
     }
 }

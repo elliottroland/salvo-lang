@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 use salvo_core::{ModulePath, Program};
 use salvo_syntax::messages::Message;
 use salvo_core::ir::{
@@ -1930,13 +1930,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::DropMut { value } => {
                 let v = self.expr(value, indent);
-                match value.ty.strip_quals().union_view() {
-                    Ty::Named { name, .. } => match crate::intrinsics::drop_mut_suffix(name) {
+                match value.ty.strip_quals().union_form() {
+                    UnionForm::One(Ty::Named { name, .. }) => match crate::intrinsics::drop_mut_suffix(name) {
                         Some(suffix) => format!("{v}{suffix}"),
                         None => v,
                     },
                     // [proj-opt-slot] An optional drops `Mut` on its present arm.
-                    Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => {
+                    UnionForm::Arms(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => {
                         let arm = arms.iter().find(|a| !a.is_none_ty()).map(|a| a.strip_quals());
                         match arm {
                             Some(Ty::Named { name, .. }) => match crate::intrinsics::drop_mut_suffix(name) {
@@ -1946,7 +1946,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             _ => v,
                         }
                     }
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => v,
+                    UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => v,
                     _ => v,
                 }
             }
@@ -2675,7 +2675,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if name == "copy" {
             let v = self.expr(&args[0], indent);
             // [proj-opt-slot] A union copies arm by arm.
-            if let Ty::Union(arms) = args[0].ty.union_view() {
+            if let UnionForm::Arms(arms) = args[0].ty.union_form() {
                 let values: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
                 if values.len() >= 2 {
                     let mut out = Vec::new();
@@ -2734,7 +2734,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return format!("({v}).let {{ when (it) {{ {} }} }}", out.join("; "));
                 }
             }
-            if let Ty::Union(arms) = args[0].ty.union_view() {
+            if let UnionForm::Arms(arms) = args[0].ty.union_form() {
                 if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) {
                     let arm = arms.iter().find(|a| !a.is_none_ty()).cloned().unwrap_or(Ty::Unknown);
                     return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
@@ -3037,7 +3037,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// raw (never flattens), so the nested shape is preserved.
     fn span_nested_slot(&self, declared: &Ty, subst: &std::collections::HashMap<String, Ty>) -> Option<Ty> {
         let d = declared.strip_quals();
-        let Ty::Union(arms) = d.union_view() else { return None };
+        let UnionForm::Arms(arms) = d.union_form() else { return None };
         let nests = arms.iter().any(|arm| {
             matches!(arm, Ty::Var(g) if subst.get(g).is_some_and(|b| b.strip_quals().value_arms().len() >= 2))
         });

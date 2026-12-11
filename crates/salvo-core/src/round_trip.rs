@@ -46,6 +46,7 @@ use salvo_syntax::Span;
 use crate::check::{Callee, Checked, ConvertStep, FnValue, ImplicitArg, Key, NarrowBy};
 use crate::program::Symbols;
 use crate::types::Ty;
+use crate::types::UnionForm;
 use crate::Program;
 
 /// One file written back with its choices spelled out, and what the
@@ -172,17 +173,17 @@ fn collect_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
 /// types (a `Mut` one too), unions, tuples and arrays of them, with no other
 /// qualifier, borrow, identity or unknown part.
 fn spellable(t: &Ty) -> bool {
-    match t.walk_view() {
+    match t.walk_form() {
         // [dump-spelling] A keyed type is written `Name@module`, as the
         // dumps spell it; an internal name (`_`) has no spelling.
-        Ty::Named { name, args, .. } => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
-        Ty::Qualified { quals, base } => {
+        UnionForm::One(Ty::Named { name, args, .. }) => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
+        UnionForm::One(Ty::Qualified { quals, base }) => {
             quals.iter().all(|q| q.name == "Mut" && q.args.is_empty() && !q.effect) && matches!(**base, Ty::Named { .. }) && spellable(base)
         }
-        Ty::Union(arms) => arms.iter().all(spellable),
-        Ty::Tuple(elems) => !elems.is_empty() && elems.iter().all(spellable),
-        Ty::Array(e) => spellable(e),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+        UnionForm::Arms(arms) => arms.iter().all(spellable),
+        UnionForm::One(Ty::Tuple(elems)) => !elems.is_empty() && elems.iter().all(spellable),
+        UnionForm::One(Ty::Array(e)) => spellable(e),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }

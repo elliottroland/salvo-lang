@@ -6,6 +6,7 @@
 
 use crate::naming::msg_variant_name;
 use crate::types::{same_repr_tys, Ty};
+use crate::types::UnionForm;
 use salvo_syntax::Span;
 use salvo_syntax::known;
 
@@ -192,10 +193,10 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 let rparam = declared_params(receive)[0].clone();
                 let union_ty = rparam.ty.clone();
                 // The arms the parameter holds, by name, in its order.
-                let held: Vec<String> = match union_ty.strip_quals().union_view() {
-                    Ty::Union(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None, _ => None }).collect(),
-                    Ty::Named { name, .. } => vec![name.clone()],
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
+                let held: Vec<String> = match union_ty.strip_quals().union_form() {
+                    UnionForm::Arms(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None, _ => None }).collect(),
+                    UnionForm::One(Ty::Named { name, .. }) => vec![name.clone()],
+                    UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Vec::new(),
                     _ => Vec::new(),
                 };
                 let single = !union_ty.strip_quals().is_union_like();
@@ -501,10 +502,10 @@ pub(crate) fn forward_stmts(
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     };
-    let present: Vec<usize> = match union_ty.strip_quals().union_view() {
-        Ty::Union(xs) => xs.iter().map(|x| arm_of(x).ok_or("`send` of a value that is not a message of its protocol")).collect::<Result<_, _>>()?,
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
-        other => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
+    let present: Vec<usize> = match union_ty.strip_quals().union_form() {
+        UnionForm::Arms(xs) => xs.iter().map(|x| arm_of(x).ok_or("`send` of a value that is not a message of its protocol")).collect::<Result<_, _>>()?,
+        UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
+        UnionForm::One(other) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
     };
     if let [k] = present.as_slice() {
         stmts.push(Stmt::Expr(send_of(*k, &msg_l).ok_or("`send` of an unknown message")?));
@@ -568,22 +569,22 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
 
 /// [actor-sent] Calls `f` on every named type in `t`, at any depth.
 fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
-    match t.union_view() {
-        Ty::Named { name, args, .. } => {
+    match t.union_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             f(name, args);
             for a in args {
                 each_named(a, f);
             }
         }
-        Ty::Qualified { base, .. } => each_named(base, f),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| each_named(x, f)),
-        Ty::Array(e) => each_named(e, f),
-        Ty::Fn { params, ret, effects, .. } => {
+        UnionForm::One(Ty::Qualified { base, .. }) => each_named(base, f),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().for_each(|x| each_named(x, f)),
+        UnionForm::One(Ty::Array(e)) => each_named(e, f),
+        UnionForm::One(Ty::Fn { params, ret, effects, .. }) => {
             params.iter().for_each(|x| each_named(x, f));
             each_named(ret, f);
             effects.iter().for_each(|x| each_named(x, f));
         }
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {}
         _ => {}
     }
 }
@@ -594,28 +595,28 @@ fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn
     if let Some(set) = t.map_set(|a| subst_ty(a, map, rename)) {
         return set;
     }
-    let out = match t.union_view() {
-        Ty::Var(v) | Ty::RootedVar { name: v, .. } => map.get(v).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Named { name, roots, args } => {
+    let out = match t.union_form() {
+        UnionForm::One(Ty::Var(v) | Ty::RootedVar { name: v, .. }) => map.get(v).cloned().unwrap_or_else(|| t.clone()),
+        UnionForm::One(Ty::Named { name, roots, args }) => {
             let args: Vec<Ty> = args.iter().map(|a| subst_ty(a, map, rename)).collect();
             match rename(name, &args) {
                 Some(new) => Ty::named_plain(new, Vec::new()),
                 None => Ty::Named { name: name.clone(), roots: roots.iter().map(|a| subst_ty(a, map, rename)).collect(), args },
             }
         }
-        Ty::Qualified { base, quals } => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::Array(e) => Ty::Array(Box::new(subst_ty(e, map, rename))),
-        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+        UnionForm::One(Ty::Qualified { base, quals }) => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
+        UnionForm::Arms(xs) => Ty::Union(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_ty(e, map, rename))),
+        UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {
             params: params.iter().map(|x| subst_ty(x, map, rename)).collect(),
             ret: Box::new(subst_ty(ret, map, rename)),
             contract: contract.clone(),
             effects: effects.iter().map(|x| subst_ty(x, map, rename)).collect(),
         },
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
-        other => other.clone(),
+        UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_)) => t.clone(),
+        UnionForm::One(other) => other.clone(),
     };
     out
 }

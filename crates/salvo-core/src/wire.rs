@@ -41,6 +41,7 @@ use salvo_syntax::known;
 
 use crate::program::Symbols;
 use crate::types::{Qual, Ty};
+use crate::types::UnionForm;
 
 /// Why a type has no wire form. `Later` is step ②'s own cut: the type *will*
 /// have one, but not until the step that gives it a routable identity.
@@ -107,18 +108,18 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
     if depth > 8 {
         return None;
     }
-    match ty.union_view() {
-        Ty::Fn { .. } => Some(WireBlock::FnValue),
-        Ty::Var(name) | Ty::RootedVar { name, .. } => Some(WireBlock::Generic(name.clone())),
-        Ty::Qualified { quals, base } => {
+    match ty.union_form() {
+        UnionForm::One(Ty::Fn { .. }) => Some(WireBlock::FnValue),
+        UnionForm::One(Ty::Var(name) | Ty::RootedVar { name, .. }) => Some(WireBlock::Generic(name.clone())),
+        UnionForm::One(Ty::Qualified { quals, base }) => {
             if quals.iter().any(|q: &Qual| crate::types::is_proj_name(&q.name)) {
                 return Some(WireBlock::Proj);
             }
             wire_blocker_at(symbols, base, depth + 1)
         }
         // [union-tag-type] A tag travels as its payload, so it blocks as it does.
-        Ty::Tagged { payload, .. } => wire_blocker_at(symbols, payload, depth + 1),
-        Ty::Union(arms) => {
+        UnionForm::One(Ty::Tagged { payload, .. }) => wire_blocker_at(symbols, payload, depth + 1),
+        UnionForm::Arms(arms) => {
             if let Some(b) = arms.iter().find_map(|a| wire_blocker_at(symbols, a, depth + 1)) {
                 return Some(b);
             }
@@ -132,11 +133,11 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             }
             None
         }
-        Ty::Tuple(arms) => arms
+        UnionForm::One(Ty::Tuple(arms)) => arms
             .iter()
             .find_map(|a| wire_blocker_at(symbols, a, depth + 1)),
-        Ty::Array(elem) => wire_blocker_at(symbols, elem, depth + 1),
-        Ty::Named { name, args, .. } => {
+        UnionForm::One(Ty::Array(elem)) => wire_blocker_at(symbols, elem, depth + 1),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             match name.as_str() {
                 "Bool" | "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Str"
                 | "Bytes" | "None" => return None,
@@ -213,7 +214,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             };
             struct_blocker(symbols, decl, args, depth)
         }
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => None,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => None,
         _ => None,
     }
 }
@@ -416,10 +417,10 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
         out.push_str("...");
         return;
     }
-    match ty.union_view() {
-        Ty::Qualified { base, .. } => canonical_ty(symbols, base, out, depth),
+    match ty.union_form() {
+        UnionForm::One(Ty::Qualified { base, .. }) => canonical_ty(symbols, base, out, depth),
         // [union-wire] A tag is part of what crosses the wire: the arm's name, then its payload.
-        Ty::Tagged { tag, payload } => {
+        UnionForm::One(Ty::Tagged { tag, payload }) => {
             out.push_str(tag);
             if !ty.is_unit_tag() {
                 out.push(':');
@@ -428,7 +429,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
         }
         // [union-wire] The arms by name, in sorted order. A struct arm is its key
         // (the member's name on the wire) and then its fields.
-        Ty::Union(arms) => {
+        UnionForm::Arms(arms) => {
             let mut parts: Vec<String> = arms
                 .iter()
                 .map(|a| {
@@ -448,7 +449,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
             out.push_str(&parts.join("|"));
             out.push(')');
         }
-        Ty::Tuple(elems) => {
+        UnionForm::One(Ty::Tuple(elems)) => {
             out.push('<');
             for (i, e) in elems.iter().enumerate() {
                 if i > 0 {
@@ -458,17 +459,17 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
             }
             out.push('>');
         }
-        Ty::Array(elem) => {
+        UnionForm::One(Ty::Array(elem)) => {
             out.push('[');
             canonical_ty(symbols, elem, out, depth + 1);
             out.push(']');
         }
-        Ty::Fn { .. } => out.push_str("fn"),
-        Ty::Var(v) | Ty::RootedVar { name: v, .. } => out.push_str(v),
+        UnionForm::One(Ty::Fn { .. }) => out.push_str("fn"),
+        UnionForm::One(Ty::Var(v) | Ty::RootedVar { name: v, .. }) => out.push_str(v),
         // [type-literal] A literal is part of a protocol's meaning even though
         // it travels as its base: `"A" | "B"` and `"A" | "C"` hash apart.
-        Ty::Lit(l) => out.push_str(&l.to_string()),
-        Ty::Named { name, args, .. } => {
+        UnionForm::One(Ty::Lit(l)) => out.push_str(&l.to_string()),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             if let Some(decl) = symbols.structs.get(name.as_str()) {
                 let subst: HashMap<String, Ty> = decl
                     .generics
@@ -517,8 +518,8 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
                 out.push('>');
             }
         }
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => out.push_str(&format!("{other}")),
-        other => out.push_str(&format!("{other}")),
+        UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_))) => out.push_str(&format!("{other}")),
+        UnionForm::One(other) => out.push_str(&format!("{other}")),
     }
 }
 

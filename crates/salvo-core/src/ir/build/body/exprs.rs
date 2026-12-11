@@ -4,6 +4,7 @@
 use crate::check::{Binder, Callee as CalleeKind, Constructed, EffectSlot, EffectsPassed, FnValue, ImplicitArg, Instance, Move, NarrowBy, UnionTest};
 use crate::param_mode::PassMode;
 use crate::types::Ty;
+use crate::types::UnionForm;
 use salvo_syntax::ast::{self, BinaryOp, Expr as AExpr, LambdaBody, Pattern, StrExprPart, UnaryOp};
 use salvo_syntax::messages;
 use salvo_syntax::Span;
@@ -3119,12 +3120,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         if test.match_none {
             let rest = UnionTest { match_none: false, ..test.clone() };
             let arms = self.narrowed_ty_of_test(subject, &rest)?;
-            let picked = match arms.union_view() {
-                Ty::Union(v) => v.clone(),
-                one => vec![one.clone()],
+            let picked = match arms.union_form() {
+                UnionForm::Arms(v) => v.clone(),
+                UnionForm::One(one) => vec![one.clone()],
             };
-            let ordered: Vec<Ty> = match subject.strip_quals().union_view() {
-                Ty::Union(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
+            let ordered: Vec<Ty> = match subject.strip_quals().union_form() {
+                UnionForm::Arms(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
                 _ => Vec::new(),
             };
             let parts = if ordered.iter().filter(|a| !a.is_none_ty()).count() == picked.len() && ordered.iter().any(|a| a.is_none_ty()) {
@@ -4624,18 +4625,18 @@ pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
     if let Some(set) = t.map_set(|a| subst_vars(a, generics, args)) {
         return set;
     }
-    match t.union_view() {
-        Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
+    match t.union_form() {
+        UnionForm::One(Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. }) if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
         }
-        Ty::Named { .. } => t.map_named(|x| subst_vars(x, generics, args)),
-        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
-        Ty::Union(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::Tuple(v) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::Array(e) => Ty::Array(Box::new(subst_vars(e, generics, args))),
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.clone(),
-        other => other.clone(),
+        UnionForm::One(Ty::Named { .. }) => t.map_named(|x| subst_vars(x, generics, args)),
+        UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
+        UnionForm::Arms(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::One(Ty::Tuple(v)) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_vars(e, generics, args))),
+        UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => t.clone(),
+        UnionForm::One(other) => other.clone(),
     }
 }
 
@@ -4892,8 +4893,8 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             .collect()
     };
     let has_slot = |l: &Ty| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::RootSlot(_))));
-    match ty.union_view() {
-        Ty::Qualified { quals, base } => {
+    match ty.union_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => {
             let mut kept = Vec::new();
             for q in quals {
                 let mut q = q.map_tys(|a| bind_slots(a, bindings));
@@ -4912,7 +4913,7 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
                 base.qualify(kept)
             }
         }
-        Ty::Named { name, roots, args } => Ty::Named {
+        UnionForm::One(Ty::Named { name, roots, args }) => Ty::Named {
             name: name.clone(),
             roots: if roots.iter().any(has_slot) {
                 let rs: Vec<Ty> = roots.iter().map(|l| Ty::Link(roots_of(l))).collect();
@@ -4922,10 +4923,10 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             },
             args: args.iter().map(|a| bind_slots(a, bindings)).collect(),
         },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
-        Ty::Array(x) => Ty::Array(Box::new(bind_slots(x, bindings))),
-        other => other.clone(),
+        UnionForm::Arms(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        UnionForm::One(Ty::Array(x)) => Ty::Array(Box::new(bind_slots(x, bindings))),
+        UnionForm::One(other) => other.clone(),
     }
 }
 

@@ -124,6 +124,7 @@
 //! field the ledger does not track.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::types::UnionForm;
 
 use salvo_syntax::messages::{self, Message};
 
@@ -2489,13 +2490,13 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
 /// holds one in a field), or a type variable, which may be one.
 fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag().walk_view() {
-        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
-        Ty::Named { name, args, .. } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
-        Ty::Array(e) => holds_proj(e, views),
-        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown => true,
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
+    match t.untag().walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
+        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| holds_proj(a, views)),
+        UnionForm::One(Ty::Named { name, args, .. }) => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
+        UnionForm::One(Ty::Array(e)) => holds_proj(e, views),
+        UnionForm::One(Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown) => true,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => false,
         _ => false,
     }
 }
@@ -2503,9 +2504,9 @@ fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
 /// [fate-mixed-arm] A mixed type: a union with an arm that might be a
 /// projection beside a value arm that holds none (`Str in xs | Str`).
 fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
-    match t.union_view() {
-        Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match t.union_form() {
+        UnionForm::Arms(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }

@@ -32,6 +32,7 @@
 //!    no error checks every declaration, as before gating.
 
 use std::collections::HashSet;
+use crate::types::UnionForm;
 
 use salvo_syntax::ast::Item;
 use salvo_syntax::Span;
@@ -338,13 +339,13 @@ fn mentions(t: &Ty, keys: &HashSet<String>) -> bool {
     if keys.is_empty() {
         return false;
     }
-    match t.walk_view() {
-        Ty::Named { name, args, .. } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
-        Ty::Qualified { base, .. } => mentions(base, keys),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, keys)),
-        Ty::Array(e) => mentions(e, keys),
-        Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match t.walk_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions(base, keys),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|a| mentions(a, keys)),
+        UnionForm::One(Ty::Array(e)) => mentions(e, keys),
+        UnionForm::One(Ty::Fn { params, ret, effects, .. }) => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }

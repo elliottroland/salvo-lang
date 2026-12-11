@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 use salvo_core::ir::{Decl, ExprKind, FnDecl, FnKind, ImplDecl, InterfaceDecl, Param, PassMode, Stmt, StructDecl, TypeParam};
 
 use super::{is_copy_ty, is_mut, is_proj, ModuleEmitter};
@@ -764,14 +764,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let declared = self.s.enums.declared(self.s.ir, key).unwrap_or_default();
             return u.type_params.len() == args.len() && args.iter().all(|a| self.wire_capable(a, depth + 1)) && declared.iter().all(|a| self.wire_capable(a, depth + 1));
         }
-        match t.walk_view() {
-            Ty::Var(_) => true,
-            Ty::Fn { .. } => false,
-            Ty::Qualified { quals, base } => !quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && self.wire_capable(base, depth + 1),
-            Ty::Tagged { payload, .. } => self.wire_capable(payload, depth + 1),
-            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|a| self.wire_capable(a, depth + 1)),
-            Ty::Array(e) => self.wire_capable(e, depth + 1),
-            Ty::Named { name, args, .. } => match self.s.struct_decl(name) {
+        match t.walk_form() {
+            UnionForm::One(Ty::Var(_)) => true,
+            UnionForm::One(Ty::Fn { .. }) => false,
+            UnionForm::One(Ty::Qualified { quals, base }) => !quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && self.wire_capable(base, depth + 1),
+            UnionForm::One(Ty::Tagged { payload, .. }) => self.wire_capable(payload, depth + 1),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().all(|a| self.wire_capable(a, depth + 1)),
+            UnionForm::One(Ty::Array(e)) => self.wire_capable(e, depth + 1),
+            UnionForm::One(Ty::Named { name, args, .. }) => match self.s.struct_decl(name) {
                 Some(sd) => sd.has_wire_form && args.iter().all(|a| self.wire_capable(a, depth + 1)),
                 None if name == "List" => args.iter().all(|a| self.wire_capable(a, depth + 1)),
                 None => salvo_core::wire::wire_blocker(self.s.symbols, t).is_none(),

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::types::{same_repr, Ty};
+use crate::types::UnionForm;
 use crate::DeclId;
 use salvo_syntax::ast::{self, Expr as AExpr, Pattern, Stmt as AStmt};
 use salvo_syntax::messages::{self, Message};
@@ -1179,9 +1180,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut_free = |t: &Ty| -> Ty {
             let m: std::collections::HashSet<String> = ["Mut".to_string()].into_iter().collect();
-            match t.union_view() {
-                Ty::Union(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
-                other => other.clone().remove_quals(&m),
+            match t.union_form() {
+                UnionForm::Arms(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
+                UnionForm::One(other) => other.clone().remove_quals(&m),
             }
         };
         let rebinds = |from: &Ty| !from.is_unknown() && !same_repr(&mut_free(from), &mut_free(&view));

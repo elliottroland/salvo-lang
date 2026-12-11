@@ -12,6 +12,7 @@
 //! emits exactly these, plus the runtime files they need.
 
 use std::collections::BTreeSet;
+use crate::types::UnionForm;
 
 use salvo_syntax::ast::{EffectRef, FnDecl, Item, Type};
 
@@ -335,12 +336,12 @@ fn holds_subset(ty: &crate::types::Ty, depth: usize) -> Option<crate::types::Ty>
         }
         return ceiling.args.iter().find_map(|a| holds_subset(a, depth + 1));
     }
-    match ty.union_view() {
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().find_map(|x| holds_subset(x, depth + 1)),
-        Ty::Qualified { base, .. } => holds_subset(base, depth + 1),
-        Ty::Tagged { payload, .. } => holds_subset(payload, depth + 1),
-        Ty::Array(x) => holds_subset(x, depth + 1),
-        Ty::Named { args, .. } => args.iter().find_map(|a| holds_subset(a, depth + 1)),
+    match ty.union_form() {
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().find_map(|x| holds_subset(x, depth + 1)),
+        UnionForm::One(Ty::Qualified { base, .. }) => holds_subset(base, depth + 1),
+        UnionForm::One(Ty::Tagged { payload, .. }) => holds_subset(payload, depth + 1),
+        UnionForm::One(Ty::Array(x)) => holds_subset(x, depth + 1),
+        UnionForm::One(Ty::Named { args, .. }) => args.iter().find_map(|a| holds_subset(a, depth + 1)),
         _ => None,
     }
 }
@@ -401,8 +402,8 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) 
         }
         return Ok(None);
     }
-    match base.union_view() {
-        Ty::Union(xs) => {
+    match base.union_form() {
+        UnionForm::Arms(xs) => {
             let values: Vec<&Ty> = xs.iter().filter(|a| !a.is_none_ty()).collect();
             // [type-literal] A union of literals (closed): the value is one of them.
             let lits: Vec<salvo_syntax::ast::TypeLit> = values.iter().filter_map(|a| crate::literal::arm_lit(a).cloned()).collect();
@@ -425,7 +426,7 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) 
                 None => Ok(None),
             }
         }
-        Ty::Tuple(xs) => {
+        UnionForm::One(Ty::Tuple(xs)) => {
             let mut out = Vec::new();
             for (i, x) in xs.iter().enumerate() {
                 if let Some(a) = wire_allow_in(x, depth + 1, fields)? {
@@ -434,11 +435,11 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) 
             }
             Ok(if out.is_empty() { None } else { Some(Allow::Tuple(out)) })
         }
-        Ty::Tagged { payload, .. } => wire_allow_in(payload, depth + 1, fields),
-        Ty::Lit(l) => Ok(Some(Allow::Lits(vec![l.clone()]))),
-        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
-        Ty::Array(x) => Ok(wire_allow_in(x, depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
-        Ty::Named { name, args, .. } => {
+        UnionForm::One(Ty::Tagged { payload, .. }) => wire_allow_in(payload, depth + 1, fields),
+        UnionForm::One(Ty::Lit(l)) => Ok(Some(Allow::Lits(vec![l.clone()]))),
+        UnionForm::One(Ty::Named { name, args, .. }) if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        UnionForm::One(Ty::Array(x)) => Ok(wire_allow_in(x, depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             let Some(found) = args.iter().find_map(|a| holds_subset(a, depth + 1)) else { return Ok(None) };
             // A struct is looked into at its arguments; anything else holding a subset is not placed.
             let Some(own) = fields(name, args) else { return Err(found) };

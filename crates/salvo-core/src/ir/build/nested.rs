@@ -11,6 +11,7 @@ use salvo_syntax::visit::{self, Visitor};
 use super::Ctx;
 use crate::check::Callee as CalleeKind;
 use crate::types::Ty;
+use crate::types::UnionForm;
 use crate::DeclId;
 
 /// The memo of [`Ctx::option_vars`] and [`Ctx::struct_option_params`]. A fn or struct being
@@ -284,9 +285,9 @@ fn bind_walk(declared: &Ty, given: &Ty, held: &HashSet<String>, out: &mut HashMa
     }
     if d.is_option() {
         // An erased optional is the flat union with `None` it reads as.
-        let given_payload = match g.walk_view() {
+        let given_payload = match g.walk_form() {
             _ if g.is_option() => g.option_payload().cloned(),
-            Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => Some(Ty::union_of_legacy(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
+            UnionForm::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Some(Ty::union_of_legacy(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
             _ => None,
         };
         return match (d.option_payload(), given_payload) {

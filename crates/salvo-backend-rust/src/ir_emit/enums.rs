@@ -14,7 +14,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use salvo_core::ir::unions::{IrUnion, UnionTables};
 use salvo_core::ir::{walk, Program as IrProgram};
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 
 /// The keys of the named unions represented as enums, with their tags in
 /// arm order.
@@ -535,15 +535,15 @@ fn representable(u: &IrUnion) -> bool {
 /// tuple, an optional or a struct's arguments; not behind a container's or a function's
 /// indirection, which already has a size.
 fn mentions_key(t: &Ty, key: &str) -> bool {
-    match t.union_view() {
-        Ty::Inst { key: k, args, view } => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(view, key)),
-        Ty::Named { name, args, .. } => {
+    match t.union_form() {
+        UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(view, key)),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             let container = matches!(salvo_core::typekey::plain(name), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
             name == key || (!container && args.iter().any(|a| mentions_key(a, key)))
         }
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
-        Ty::Qualified { base, .. } => mentions_key(base, key),
-        Ty::Tagged { payload, .. } => mentions_key(payload, key),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|a| mentions_key(a, key)),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions_key(base, key),
+        UnionForm::One(Ty::Tagged { payload, .. }) => mentions_key(payload, key),
         _ => false,
     }
 }

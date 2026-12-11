@@ -7,6 +7,7 @@ use crate::param_mode::PassMode;
 use crate::source::SourceFile;
 use crate::check::{Binder, Instance};
 use crate::types::{is_proj_name, Ty};
+use crate::types::UnionForm;
 use crate::decl_id::{DeclKind, DeclPath};
 use crate::DeclId;
 use salvo_syntax::ast::{self, Item};
@@ -360,16 +361,16 @@ fn structs_named_in(t: &Ty, out: &mut Vec<String>, seen: &mut Vec<Ty>) {
             seen.push(t.strip_quals().clone());
         }
     }
-    match t.union_view() {
-        Ty::Named { name, args, .. } => {
+    match t.union_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             out.push(name.clone());
             args.iter().for_each(|a| structs_named_in(a, out, seen));
         }
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| structs_named_in(a, out, seen)),
-        Ty::Qualified { base, .. } => structs_named_in(base, out, seen),
-        Ty::Tagged { payload, .. } => structs_named_in(payload, out, seen),
-        Ty::Array(e) => structs_named_in(e, out, seen),
-        Ty::Fn { params, ret, .. } => {
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().for_each(|a| structs_named_in(a, out, seen)),
+        UnionForm::One(Ty::Qualified { base, .. }) => structs_named_in(base, out, seen),
+        UnionForm::One(Ty::Tagged { payload, .. }) => structs_named_in(payload, out, seen),
+        UnionForm::One(Ty::Array(e)) => structs_named_in(e, out, seen),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => {
             params.iter().for_each(|a| structs_named_in(a, out, seen));
             structs_named_in(ret, out, seen);
         }

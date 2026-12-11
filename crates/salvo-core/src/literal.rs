@@ -21,6 +21,7 @@
 use salvo_syntax::ast::{self, TypeLit};
 
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 /// How one declared value arm (non-`None`) maps into the runtime union.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,15 +140,15 @@ fn layout(value_arms: &[&Ty]) -> Layout {
 /// Whether a type mentions a literal anywhere (the cheap test that lets
 /// every other type through [`collapse_ty`] untouched).
 pub fn mentions_lit(ty: &Ty) -> bool {
-    match ty.walk_view() {
-        Ty::Lit(_) => true,
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_lit),
-        Ty::Named { args, .. } => args.iter().any(mentions_lit),
-        Ty::Qualified { base, .. } => mentions_lit(base),
-        Ty::Tagged { payload, .. } => mentions_lit(payload),
-        Ty::Array(e) => mentions_lit(e),
-        Ty::Fn { params, ret, .. } => params.iter().any(mentions_lit) || mentions_lit(ret),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match ty.walk_form() {
+        UnionForm::One(Ty::Lit(_)) => true,
+        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(mentions_lit),
+        UnionForm::One(Ty::Named { args, .. }) => args.iter().any(mentions_lit),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions_lit(base),
+        UnionForm::One(Ty::Tagged { payload, .. }) => mentions_lit(payload),
+        UnionForm::One(Ty::Array(e)) => mentions_lit(e),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => params.iter().any(mentions_lit) || mentions_lit(ret),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }
@@ -164,9 +165,9 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
     if !mentions_lit(ty) {
         return ty.clone();
     }
-    match ty.union_view() {
-        Ty::Lit(l) => Ty::named(l.base()),
-        Ty::Union(arms) => {
+    match ty.union_form() {
+        UnionForm::One(Ty::Lit(l)) => Ty::named(l.base()),
+        UnionForm::Arms(arms) => {
             let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
             let has_none = values.len() < arms.len();
             let lay = layout(&values);
@@ -176,20 +177,20 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
             }
             Ty::union_of(out)
         }
-        Ty::Named { .. } => ty.map_named(collapse_ty),
-        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(collapse_ty(base)) },
+        UnionForm::One(Ty::Named { .. }) => ty.map_named(collapse_ty),
+        UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(collapse_ty(base)) },
         // [tag-erasure] The payload's literals collapse inside the tag.
-        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), collapse_ty(payload)),
-        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(collapse_ty).collect()),
-        Ty::Array(e) => Ty::Array(Box::new(collapse_ty(e))),
-        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+        UnionForm::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag.clone(), collapse_ty(payload)),
+        UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(collapse_ty).collect()),
+        UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(collapse_ty(e))),
+        UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {
             params: params.iter().map(collapse_ty).collect(),
             ret: Box::new(collapse_ty(ret)),
             contract: contract.clone(),
             effects: effects.clone(),
         },
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
-        other => other.clone(),
+        UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
+        UnionForm::One(other) => other.clone(),
     }
 }
 
@@ -202,9 +203,9 @@ pub fn widen(ty: &Ty) -> Ty {
     if !mentions_lit(ty) {
         return ty.clone();
     }
-    match ty.union_view() {
-        Ty::Lit(l) => Ty::named(l.base()),
-        Ty::Union(arms) => {
+    match ty.union_form() {
+        UnionForm::One(Ty::Lit(l)) => Ty::named(l.base()),
+        UnionForm::Arms(arms) => {
             let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
             let has_none = values.len() < arms.len();
             let lay = layout(&values);
@@ -229,8 +230,8 @@ pub fn widen(ty: &Ty) -> Ty {
             }
             Ty::union_of(out)
         }
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => collapse_ty(other),
-        other => collapse_ty(other),
+        UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => collapse_ty(other),
+        UnionForm::One(other) => collapse_ty(other),
     }
 }
 
@@ -240,8 +241,8 @@ pub fn widen(ty: &Ty) -> Ty {
 /// collapses with its neighbours.
 pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
     fn expand(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>, depth: usize) -> Ty {
-        match ty.union_view() {
-            Ty::Union(arms) if depth < 16 => Ty::union_of(
+        match ty.union_form() {
+            UnionForm::Arms(arms) if depth < 16 => Ty::union_of(
                 arms.iter()
                     .map(|a| match a {
                         Ty::Named { name, args, .. } if args.is_empty() => match alias(name) {
@@ -253,8 +254,9 @@ pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
                     })
                     .collect(),
             ),
-            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
-            other => other.clone(),
+            UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
+            UnionForm::Arms(_) => ty.union_view().clone(),
+            UnionForm::One(other) => other.clone(),
         }
     }
     let top = match ty {

@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ir::walk;
 use crate::ir::*;
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 /// Whether a value of `ty` holds a field declared `Mut` that is the value's
 /// own (not a view's projection field), at any depth through fields, type
@@ -28,11 +29,11 @@ pub fn holds_mut_field(ty: &Ty, fields: &dyn Fn(&str) -> Option<Vec<Ty>>) -> boo
 
 fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag().walk_view() {
-        Ty::Qualified { base, .. } => holds(base, structs, seen),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds(a, structs, seen)),
-        Ty::Array(e) => holds(e, structs, seen),
-        Ty::Named { name, args, .. } => {
+    match ty.untag().walk_form() {
+        UnionForm::One(Ty::Qualified { base, .. }) => holds(base, structs, seen),
+        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| holds(a, structs, seen)),
+        UnionForm::One(Ty::Array(e)) => holds(e, structs, seen),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             if args.iter().any(|a| holds(a, structs, seen)) {
                 return true;
             }
