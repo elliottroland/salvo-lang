@@ -168,6 +168,18 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Messages print a list of arms without building a union (N17b-3 S3b; [union-model])
+
+Class N of `notes/NU-N17b-3.md`: the over-call message (`check/over.rs`) and the round-trip table (`round_trip.rs`) built a
+`Ty::Union` only to print arms they had gathered. `types::Arms(&[Ty])` is now the printer of an arm list (the `Ty` printer's union
+branch calls it, so the text is the same byte for byte), and the optional-of-the-rest case inside the printer no longer builds one
+either. Class M (a declared union's body lowered to `Ty::union_of_arms`, check.rs `lower_type_subst`) is not built: besides
+`ceiling_info`, the body's lowered type is read as a type by `whole_ceiling` (the bridge check), `result_of`,
+`lower_recursive_union` and the use-site expansion, and for a declaration that keeps the structural expansion ([union-ceiling]:
+an arm with a claim below its top, a root or projection, a literal or a bare variable) it is the value's type itself. Literal
+declarations are R-Lit's (S4d); the claim-below-top and rooted declarations have no slice in the plan yet, which the orchestrator
+is told. compare-generated against fbf634e5d: no program differs.
+
 ### 2026-12-31 — A written set with a `Mut` or a claim below a tag is its holder's subset (N17b-3 S3a; [union-set] [union-ceiling])
 
 Class B of `notes/NU-N17b-3.md`: `written_subset` no longer keeps the structural union for every arm `plain_union_arm` refuses. A

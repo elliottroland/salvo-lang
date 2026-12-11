@@ -687,7 +687,7 @@ impl<'a, 'p> Writer<'a, 'p> {
                 let at = Some(self.key(call_span.in_copy(plan.first as u32 + j as u32)));
                 let callee = at.and_then(|k| self.checked.call(k)).and_then(|c| self.callee_text(&c.callee));
                 let result = at.and_then(|k| self.checked.expr_ty.get(&k)).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
-                let cell = cells.iter().map(|arms| if arms.len() == 1 { arms[0].to_string() } else { Ty::Union(arms.clone()).to_string() }).collect::<Vec<_>>().join(", ");
+                let cell = cells.iter().map(|arms| if arms.len() == 1 { arms[0].to_string() } else { crate::types::Arms(arms).to_string() }).collect::<Vec<_>>().join(", ");
                 leaves.push(match callee {
                     Some(c) => format!("({cell}) {c}: {result}"),
                     None => format!("({cell}): {result}"),

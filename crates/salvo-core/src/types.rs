@@ -4454,6 +4454,47 @@ fn prints_as_atom(t: &Ty) -> bool {
     matches!(t, Ty::Subset { ceiling, arms, .. } if (arms.len() == ceiling.info.arms.len() || arms.len() >= 2) && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)))
 }
 
+/// A list of union arms printed as the union of them reads (`Int | Str`,
+/// `T?` for `T | None`, `(A | B)?` for `A | B | None`), without a type
+/// holding them: what a message prints for arms it gathered.
+pub struct Arms<'a>(pub &'a [Ty]);
+
+impl fmt::Display for Arms<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let arms = self.0;
+        // `T | None` prints as `T?`.
+        let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+        if value.len() == 1 && arms.len() == 2 {
+            // [proj-type] An optional projection is bracketed: `(T in list)?`.
+            if value[0].is_proj() && !LINKS_HIDDEN.with(|s| s.get()) {
+                return write!(f, "({})?", value[0]);
+            }
+            // [option-arms] A union arm (an erased named union) is bracketed too.
+            if matches!(value[0], Ty::Union(xs) if xs.len() > 1) {
+                return write!(f, "({})?", value[0]);
+            }
+            return write!(f, "{}?", value[0]);
+        }
+        // [option-arms] A union with `None` is the `Option` of the rest: `(A | B)?`.
+        if value.len() > 1 && value.len() + 1 == arms.len() {
+            let rest: Vec<Ty> = value.into_iter().cloned().collect();
+            return write!(f, "({})?", Arms(&rest));
+        }
+        for (i, arm) in arms.iter().enumerate() {
+            if i > 0 {
+                write!(f, " | ")?;
+            }
+            // [union-nominal] A named union that is one arm, erased, keeps its bracket.
+            if arm.is_union_like() && !arm.is_set() {
+                write!(f, "({arm})")?;
+            } else {
+                write!(f, "{arm}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // [union-model] A named union reads as its name and arguments, a
@@ -4642,38 +4683,7 @@ impl fmt::Display for Ty {
                     write!(f, "{tag} {payload}")
                 }
             }
-            UnionForm::Arms(arms) => {
-                // `T | None` prints as `T?`.
-                let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
-                if value.len() == 1 && arms.len() == 2 {
-                    // [proj-type] An optional projection is bracketed: `(T in list)?`.
-                    if value[0].is_proj() && !LINKS_HIDDEN.with(|s| s.get()) {
-                        return write!(f, "({})?", value[0]);
-                    }
-                    // [option-arms] A union arm (an erased named union) is bracketed too.
-                    if matches!(value[0], Ty::Union(xs) if xs.len() > 1) {
-                        return write!(f, "({})?", value[0]);
-                    }
-                    return write!(f, "{}?", value[0]);
-                }
-                // [option-arms] A union with `None` is the `Option` of the rest: `(A | B)?`.
-                if value.len() > 1 && value.len() + 1 == arms.len() {
-                    let rest = Ty::Union(value.into_iter().cloned().collect());
-                    return write!(f, "({rest})?");
-                }
-                for (i, arm) in arms.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, " | ")?;
-                    }
-                    // [union-nominal] A named union that is one arm, erased, keeps its bracket.
-                    if arm.is_union_like() && !arm.is_set() {
-                        write!(f, "({arm})")?;
-                    } else {
-                        write!(f, "{arm}")?;
-                    }
-                }
-                Ok(())
-            }
+            UnionForm::Arms(arms) => write!(f, "{}", Arms(arms)),
             UnionForm::One(Ty::Tuple(elems)) => {
                 write!(f, "(")?;
                 for (i, e) in elems.iter().enumerate() {

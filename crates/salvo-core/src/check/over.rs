@@ -652,7 +652,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .zip(sets)
             .map(|(p, s)| {
                 let arms: Vec<Ty> = s.iter().map(|&a| p.arms[a].clone()).collect();
-                if arms.len() == 1 { arms[0].to_string() } else { Ty::Union(arms).to_string() }
+                if arms.len() == 1 { arms[0].to_string() } else { crate::types::Arms(&arms).to_string() }
             })
             .collect();
         if parts.len() == 1 {
