@@ -15,6 +15,7 @@ fn number(arms: &[usize]) -> Ty {
         key: "Number".to_string(),
         params: Vec::new(),
         arms: vec![arm("Int", Ty::named("Int")), arm("Long", Ty::named("Long")), arm("Double", Ty::named("Double"))],
+        none_arm: false,
     });
     Ty::subset(Ceiling::new(info, Vec::new()), ArmSet::of(arms.to_vec()))
 }

@@ -39,6 +39,8 @@ pub struct UnionInfo {
     pub key: String,
     pub params: Vec<String>,
     pub arms: Vec<ArmDecl>,
+    /// The declaration also has a `None` arm, which is not among `arms`: a use is the optional of the ceiling.
+    pub none_arm: bool,
 }
 
 impl UnionInfo {
@@ -69,6 +71,7 @@ pub fn option_info() -> Arc<UnionInfo> {
                 ArmDecl { tag: salvo_syntax::known::SOME_TAG.to_string(), payload: Ty::Var("T".to_string()), marked: false, auto_tagged: false, home: home.clone(), transparent: true },
                 ArmDecl { tag: "None".to_string(), payload: Ty::none(), marked: true, auto_tagged: false, home, transparent: true },
             ],
+            none_arm: false,
         })
     })
     .clone()

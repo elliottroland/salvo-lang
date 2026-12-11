@@ -1705,6 +1705,12 @@ Conventions:
   its union as any written set does ([union-set]: `union-set:none`, `union-set:ambiguous`;
   `Work.RunActor | RunTask | None`). Over a named union it is an `Option` of it, never flat:
   `Number?` is `Option<Number>`, `Key?` with `Key = Json | Str` keeps `Json` one arm.
+  - **A declaration with a `None` arm** beside two or more others (`type Source = Manual | Imported
+    | None`, `None` at any position) is the `Option` of the ceiling of the others: the ceiling
+    leaves `None` out (`UnionInfo::none_arm`), a written set's arm positions are the declaration's
+    with the arms after `None` moved down one, and the type reads by its name (`Source`) while
+    it holds every arm; a proper subset reads in the group form (`Source.(Manual | Imported)`,
+    `Source.Manual?`). A declaration with one other arm (`Shape = Circle | None`) stays `Circle?`.
   - **Built:** a union of arms with `None` (`Ty::union_of`, so every join) is `Option` of the
     rest; an `Option` arm gives its payload, so `Int?` and `None` join to `Int?` (never
     `Int??`) and `Double?` and `Int?` to `(Double | Int)?`, joined in the payloads' ceiling

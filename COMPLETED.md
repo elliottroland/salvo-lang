@@ -168,6 +168,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A declaration with a `None` arm has a ceiling (N17b-3 S4m2; [option-arms] [union-ceiling])
+
+`type Source = Manual | Imported | None` is `Option<ceiling(Manual | Imported)>`, built by `whole_ceiling`
+from a ceiling that leaves the `None` arm out (`UnionInfo::none_arm`; `ceiling_info` reads the rest from the
+option's payload). Written sets keep working through `ceiling_index`, which moves the arms after `None` down
+one. The printer reads the whole as `Source`, a proper subset in the group form. **No IR change was needed**:
+the earlier probe kept `None` in the ceiling, which the IR then optioned twice; leaving it out reuses the
+optional-of-a-named-union path both backends already had, so generated code is the same enum under `Option`.
+Tests: check data `named_unions/none_arm_ceiling.sv` (3 cases), run data `named_unions/none_arm_ceiling.sv`.
+Still open for the user (ROADMAP): whether `Num Int | None` (one other arm) should be its own type.
+
 ### 2027-01-01 — A union of claimed arms has a ceiling (N17b-3 S4m1; [union-ceiling] [union-claim-arm] [union-set] [union-convert])
 
 Class M-a of `notes/NU-N17b-3.md` (a declared union's body is still a `Ty::Union` where no ceiling is built for it). After the

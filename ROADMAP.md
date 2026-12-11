@@ -66,6 +66,12 @@ the import splitter's `trailing_upper > 2` cap in `resolve_import` — only
 exercised. Relax the cap if a case needs importing a nested namespace as a
 unit.
 
+### 0dn — A one-other-arm `None` declaration (recorded 2026-12, N17b-3 S4m2)
+
+**DECISION.** `type K = Num Int | None` is `Option` of its one arm's payload, so it reads as `Int?` and `Num` is
+no arm of a type of its own, where `Count = Num Int` is its own type ([union-nominal]). Whether the `None` form
+should be its own type too is the user's call; nothing changed in S4m2.
+
 ### 0 — What the runtime in Salvo left (built 2026-10-03)
 
 Built: see COMPLETED.md's decision log and its "Design record: the runtime in

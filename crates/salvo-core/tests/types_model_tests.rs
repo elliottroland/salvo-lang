@@ -23,7 +23,7 @@ fn arm(tag: &str, payload: Ty, auto_tagged: bool) -> ArmDecl {
 
 /// `type Number = Int | Long | Double`, auto-tagged.
 fn number_info() -> Arc<UnionInfo> {
-    Arc::new(UnionInfo { key: "Number".to_string(), params: Vec::new(), arms: vec![arm("Int", int(), true), arm("Long", long(), true), arm("Double", Ty::named("Double"), true)] })
+    Arc::new(UnionInfo { key: "Number".to_string(), params: Vec::new(), arms: vec![arm("Int", int(), true), arm("Long", long(), true), arm("Double", Ty::named("Double"), true)], none_arm: false })
 }
 
 fn number(arms: &[usize]) -> Ty {
@@ -36,6 +36,7 @@ fn result_info() -> Arc<UnionInfo> {
         key: "Result".to_string(),
         params: vec!["T".to_string(), "E".to_string()],
         arms: vec![arm("Ok", Ty::Var("T".to_string()), false), arm("Err", Ty::Var("E".to_string()), false)],
+        none_arm: false,
     })
 }
 
@@ -46,7 +47,7 @@ fn result_of(t: Ty, e: Ty, arms: &[usize]) -> Ty {
 /// `type Expr = Num Int | Add (Expr, Expr)`: a payload that names the union.
 fn expr_info() -> Arc<UnionInfo> {
     let me = Ty::named("Expr");
-    Arc::new(UnionInfo { key: "Expr".to_string(), params: Vec::new(), arms: vec![arm("Num", int(), false), arm("Add", Ty::Tuple(vec![me.clone(), me]), false)] })
+    Arc::new(UnionInfo { key: "Expr".to_string(), params: Vec::new(), arms: vec![arm("Num", int(), false), arm("Add", Ty::Tuple(vec![me.clone(), me]), false)], none_arm: false })
 }
 
 fn hash_of(t: &Ty) -> u64 {
@@ -201,7 +202,7 @@ fn a_literal_arm_of_the_ceiling_collapses_in_the_erased_union_of_a_proper_subset
     use salvo_syntax::ast::TypeLit;
     // `type Mode = "a" | "b" | Int`: the two literals share one runtime arm.
     let lit = |v: &str| Ty::Lit(TypeLit::Str(v.to_string()));
-    let info = Arc::new(UnionInfo { key: "Mode".to_string(), params: Vec::new(), arms: vec![arm("a", lit("a"), true), arm("b", lit("b"), true), arm("Int", int(), true)] });
+    let info = Arc::new(UnionInfo { key: "Mode".to_string(), params: Vec::new(), arms: vec![arm("a", lit("a"), true), arm("b", lit("b"), true), arm("Int", int(), true)], none_arm: false });
     let mode = |arms: &[usize]| Ty::subset(Ceiling::new(info.clone(), Vec::new()), ArmSet::of(arms.to_vec()));
     let whole = Ty::Union(vec![Ty::named("Str"), int()]);
     assert_eq!(erase(&mode(&[0, 1, 2])), whole);
@@ -292,6 +293,7 @@ fn a_rewritten_ceiling_is_never_another_instantiation_by_accident() {
         key: "Foo".to_string(),
         params: vec!["A".to_string(), "B".to_string()],
         arms: vec![arm("X", Ty::Var("B".to_string()), false), arm("Y", Ty::Var("A".to_string()), false)],
+        none_arm: false,
     });
     let foo = |a: Ty, b: Ty| Ty::subset(Ceiling::new(info.clone(), vec![a, b]), ArmSet::all(2));
     let marked = |t: Ty| Ty::Tuple(vec![t]);

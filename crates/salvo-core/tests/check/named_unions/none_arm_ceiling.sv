@@ -1,0 +1,95 @@
+// [option-arms] [union-ceiling] A declaration with a `None` arm beside two or more others is the
+// optional of the ceiling of the others, and reads by its name.
+
+//--- a_none_arm_declaration_reads_by_its_name
+type Source = Manual | Imported | None
+
+fn take(s: Source) [] -> Int {
+    //~ type[Source]
+    type?(s)
+    return 1
+}
+
+fn is_none(s: Source) [] -> Int {
+    if s is None {
+        return 0
+    }
+    //~ type[Source.(Manual | Imported)]
+    type?(s)
+    return 1
+}
+
+fn by_arm(s: Source) [] -> Int {
+    if s is Manual {
+        //~ type[Source.Manual]
+        type?(s)
+        return 2
+    }
+    return 3
+}
+
+//--- a_none_arm_in_the_middle_keeps_its_arm_names
+type Pick = Two | None | Tag Int
+
+fn by_tag(p: Pick) [] -> Int {
+    if p is Tag {
+        //~ type[Pick.Tag Int]
+        type?(p)
+        return 1
+    }
+    return 0
+}
+
+//--- one_other_arm_is_still_its_optional
+type Shape = Circle | None
+
+fn one(s: Shape) [] -> Int {
+    //~ type[Circle?]
+    type?(s)
+    return 1
+}
+
+//--- an_arm_after_none_is_written_as_a_type
+type Pick = Two | None | Tag Int | Three
+
+fn tagged(p: Pick.Tag Int) [] -> Int {
+    //~ type[Pick.Tag Int]
+    type?(p)
+    return 1
+}
+
+fn pair(p: Pick.(Two | Three)) [] -> Int {
+    //~ type[Pick.(Two | Three)]
+    type?(p)
+    return 2
+}
+
+fn whole(p: Pick) [] -> Int {
+    if p is Tag {
+        return tagged(p)
+    }
+    return 0
+}
+
+//--- a_generic_declaration_with_a_none_arm
+type Slot<T> = Full T | Spare Str | Lost Int | None
+
+fn slot(s: Slot<Int>) [] -> Int {
+    //~ type[Slot<Int>]
+    type?(s)
+    return 1
+}
+
+//--- none_first
+type Lead = None | Left Int | Right Str
+
+fn lead(l: Lead) [] -> Int {
+    //~ type[Lead]
+    type?(l)
+    if l is Right {
+        //~ type[Lead.Right Str]
+        type?(l)
+        return 1
+    }
+    return 0
+}

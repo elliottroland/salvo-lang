@@ -29778,6 +29778,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             let whole = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(1));
             return (whole.union_view() == lowered).then_some(whole);
         }
+        // [option-arms] A `None` arm beside two or more others: the optional of the ceiling of the
+        // others (`type Source = Manual | Imported | None`).
+        if lowered.is_bare_option() && alias_roots(alias).is_empty() && row_position(alias).is_none() && args.len() == alias.generics.len() {
+            let info = self.ceiling_info_for(alias, key, depth).filter(|i| i.none_arm)?;
+            let n = info.arms.len();
+            let whole = Ty::optional(Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n)));
+            return (whole.union_arms() == lowered.union_arms()).then_some(whole);
+        }
         let arms = lowered.union_arms()?;
         // A named-union arm flattens into the expansion, so the arm counts differ;
         // the guard that the subset is the expansion is the comparison below.
@@ -29804,7 +29812,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 payloads.push(payload);
                 decls.push(crate::types::ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() });
             }
-            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls });
+            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm: false });
             let n = info.arms.len();
             let whole = Ty::subset(crate::types::Ceiling::new(info, payloads), crate::types::ArmSet::all(n));
             return (whole.union_arms() == Some(arms)).then_some(whole);
@@ -30098,7 +30106,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Some(info) => {
                         let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
                         let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
-                        idx.iter().zip(lowered).all(|(arm, actual)| crate::union_model::bind_params(&info.arm_ty(*arm, &vars), actual, &info.params, &mut bound))
+                        idx.iter().zip(lowered).all(|(arm, actual)| crate::union_model::bind_params(&info.arm_ty(ceiling_index(&d.info, &info, *arm), &vars), actual, &info.params, &mut bound))
                     }
                     _ => true,
                 })
@@ -30129,6 +30137,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let (decl, key) = (declared.decl, declared.key);
         let info = self.ceiling_info_for(decl, key, depth)?;
+        let indices: Vec<usize> = indices.iter().map(|i| ceiling_index(&declared.info, &info, *i)).collect();
         let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
         let full = format!("{}<{}>", crate::typekey::plain(key), info.params.join(", "));
         // [union-set] A set qualified with its union names each arm as the union declares it,
@@ -30247,6 +30256,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let (decl, key, arm) = (hit.declared.decl, hit.declared.key, hit.arm);
         let info = self.ceiling_info_for(decl, key, depth)?;
+        let arm = ceiling_index(&hit.declared.info, &info, arm);
         let span = ty.span();
         let args: Vec<Ty> = info.params.iter().map(|_| Ty::Unknown).collect();
         if let Some(param) = info.params.first() {
@@ -30341,17 +30351,29 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.refusals.truncate(refused);
         // [union-nominal] A one-arm union's template is its one tagged arm.
         let one = [template.clone()];
-        let arms: &[Ty] = match template.union_arms() {
-            Some(arms) => arms,
-            None if matches!(template, Ty::Tagged { .. }) => &one,
-            None => return None,
+        // [option-arms] A declaration with a `None` arm and two or more others: the ceiling holds
+        // the others, a use is its optional.
+        let (arms, none_arm): (&[Ty], bool) = match template.option_payload().filter(|_| template.is_bare_option()) {
+            Some(rest) => match rest.union_arms() {
+                Some(rest) if rest.len() >= 2 => (rest, true),
+                _ => return None,
+            },
+            None => match template.union_arms() {
+                Some(arms) => (arms, false),
+                None if matches!(template, Ty::Tagged { .. }) => (&one, false),
+                None => return None,
+            },
         };
         if arms.iter().any(|a| !self.ceiling_arm_ok(a)) {
             return None;
         }
         // [arm-marked] The marks are the declaration's, arm by arm.
+        let declared_marks: Vec<bool> = match self.unions.and_then(|u| u.declared(alias)) {
+            Some(d) => d.info.arms.iter().filter(|a| !a.payload.is_none_ty()).map(|a| a.marked).collect(),
+            None => Vec::new(),
+        };
         let marks: Vec<bool> = match self.unions.and_then(|u| u.declared(alias)) {
-            Some(d) if d.info.arms.len() == arms.len() => d.info.arms.iter().map(|a| a.marked).collect(),
+            Some(_) if declared_marks.len() == arms.len() => declared_marks,
             Some(d) if d.info.arms.iter().any(|a| a.marked) => return None,
             _ => vec![false; arms.len()],
         };
@@ -30363,7 +30385,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
             })
             .collect();
-        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls }))
+        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm }))
     }
 
     fn lower_base_ref_inner(&mut self, base: &TypeRef, subst: &HashMap<String, Ty>, depth: usize) -> Ty {
@@ -35314,8 +35336,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         // is the value read as that one-arm subset, as `true :: Json.Bool` is.
         if !hit.arm().declared && name.contains('.') && hit.arm().auto_tagged && !hit.arm().unit && hit.declared.info.params.is_empty() {
             self.record_def_ref(at, &bare);
-            let ceiling = crate::types::Ceiling::new(hit.declared.info.clone(), Vec::new());
-            self.auto_arm_subset = Some(Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![hit.arm])));
+            // [option-arms] A declaration with a `None` arm has the ceiling that leaves it out.
+            let (info, at_arm) = match self.ceiling_info_for(hit.declared.decl, hit.declared.key, 0).filter(|i| i.none_arm) {
+                Some(info) => {
+                    let at_arm = ceiling_index(&hit.declared.info, &info, hit.arm);
+                    (info, at_arm)
+                }
+                None => (hit.declared.info.clone(), hit.arm),
+            };
+            let ceiling = crate::types::Ceiling::new(info, Vec::new());
+            self.auto_arm_subset = Some(Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![at_arm])));
             let payload = hit.declared.info.arms[hit.arm].payload.clone();
             return Some(Some((bare, Some(payload))));
         }
@@ -58505,6 +58535,15 @@ fn bare_row_refs(ty: &ast::Type, row: &str, out: &mut Vec<Span>) {
         },
         ast::Type::Marked { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } => rec(inner, out),
         ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
+    }
+}
+
+/// [option-arms] Arm `i` of a declaration, as a position in its ceiling: a ceiling leaves the
+/// declaration's `None` arm out, so the arms after it move down one.
+fn ceiling_index(declared: &crate::types::UnionInfo, ceiling: &crate::types::UnionInfo, i: usize) -> usize {
+    match declared.arms.iter().position(|a| a.payload.is_none_ty()) {
+        Some(none) if ceiling.none_arm && i > none => i - 1,
+        _ => i,
     }
 }
 

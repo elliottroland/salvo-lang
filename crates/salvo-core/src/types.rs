@@ -1556,7 +1556,7 @@ impl Ty {
                         ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() }
                     })
                     .collect();
-                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls });
+                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls, none_arm: info.none_arm });
                 Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
             }
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
@@ -4564,6 +4564,13 @@ impl fmt::Display for Ty {
         // [option-arms] `Option<T>` reads as `T?`, bracketed where `T` is a union, a fn type or
         // a projection: `(Int | Long)?`, `(Str in xs)?`.
         if let (Ty::Subset { .. }, Some(payload)) = (self, self.option_payload()) {
+            // A declaration with a `None` arm reads by its name when it holds every arm.
+            if let Ty::Subset { ceiling, arms, .. } = payload {
+                if ceiling.info.none_arm && arms.len() == ceiling.info.arms.len() {
+                    let name = Ty::Named { name: ceiling.key.clone(), roots: Vec::new(), args: ceiling.args.clone() };
+                    return write!(f, "{name}");
+                }
+            }
             let named = payload.is_option() || prints_as_atom(payload);
             // [tag-optional-payload] A tag application too: `Good Int?` is the tag over `Int?`.
             let tagged = matches!(payload.strip_quals(), Ty::Tagged { .. }) && !payload.strip_quals().is_unit_tag();
