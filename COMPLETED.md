@@ -168,6 +168,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A written set with a `Mut` or a claim below a tag is its holder's subset (N17b-3 S3a; [union-set] [union-ceiling])
+
+Class B of `notes/NU-N17b-3.md`: `written_subset` no longer keeps the structural union for every arm `plain_union_arm` refuses. A
+tagged or `Mut` arm (a `Mut` or a claim below the tag, a root, a projection, a dependent claim) now reaches `UnionTable::locate`,
+and a set a union holds is that union's subset: `fn bump(v: Good List<Mut P> | Bad Str)` is `Verdict<List<Mut P>>` (the
+parameter is lent `&mut Enum` on Rust since S3-pre; Kotlin's `Union2` becomes the `Verdict` sealed class). A set that reached the
+lookup only through this change and is not held, or would be reported (partly qualified, mixed, ambiguous, open), keeps its
+structural type with no diagnostic (`quiet`), so no program is newly accepted or refused. Literal and type-variable arms (class E,
+S4d) and untagged arms with a claim other than `Mut` (an untagged provenance qualifier among them, class C, S4a) still bail before
+the lookup; a claim below a tag, provenance included, is class B and is looked up.
+compare-generated against 2eea964d2: four Kotlin programs differ, each such a held set. Found: a dependent-claim set (`ByA
+Idx(a.str) Int | ByB Idx(b.str) Int`) is held by no union (the declared payload `Int` is not the written one, and a generic
+`Which<T>` would fix `T` two ways), and a projection arm written before its tag (`Good Str in xs` parses as `proj(xs)` then `Good`)
+gives `locate` no tag; both stay structural, which S9's deletion of the variant must answer. Tests: check
+`named_unions/held_claim_arms.sv` (5 cases), run `named_unions/held_claim_arms.sv` (2 cases).
+
 ### 2026-12-31 — A declared union's parameter with `Mut` elements below its tag is lent `&mut Enum` (N17b-3 S3-pre; [rs-mut-field] [fn-param-mode])
 
 Pulled forward from S3 of `notes/NU-N17b-3.md`: S3 types a held written set (`Good List<Mut P> | Bad Str`) as its union's subset,

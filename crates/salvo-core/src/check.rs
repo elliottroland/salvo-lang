@@ -30024,9 +30024,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// holds: a [`Ty::Subset`] of that union, with the written arms (the whole
     /// ceiling when the set names every arm). `None` keeps the structural
     /// union: the set is no body of a declaration, has an arm the model does
-    /// not carry yet (a `None`, a claim, a `Mut`, a literal, a variable, a
-    /// named union, a provenance qualifier) or no union holds it, which is
-    /// reported where the set is written.
+    /// not carry yet (a `None`, a literal, a variable, a named union, an
+    /// untagged arm with a claim other than `Mut`, a provenance qualifier
+    /// among them) or no union holds it, which is reported where the set is
+    /// written, except for a set with a tagged arm, or an untagged one whose
+    /// only claim is `Mut`, that the structural union kept before the model
+    /// carried it (a `Mut` or a claim below a
+    /// tag, a root, a projection, a dependent claim): that one is not
+    /// reported.
     fn written_subset(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
         let unions = self.unions?;
         if !self.structural_sets && !unions.is_body(ty) && lowered.len() == written.len() && !written.iter().any(|a| matches!(a, ast::Type::Spread { .. })) {
@@ -30036,10 +30041,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             || unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
-            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || !plain_union_arm(a))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut"))))
         {
             return None;
         }
+        // [union-ceiling] A tagged arm, or an untagged one whose only claim is `Mut`, that the
+        // structural union used to keep (a `Mut` or a claim below a tag, a root, a projection, a
+        // dependent claim) takes its holder's subset
+        // when a union holds the set; a set no union holds keeps the structural union, unreported,
+        // as it did.
+        let quiet = lowered.iter().any(|a| !plain_union_arm(a));
         // Two arms of one tag are reported as the conflict they are.
         let tags: Vec<&str> = lowered.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag.as_str()) } else { None }).collect();
         if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
@@ -30055,7 +30066,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let span = ty.span();
         // Reported once per written set: a lowering whose errors were rolled back (a speculative
         // fit) reports it again.
-        let own = !self.judging_annotation
+        let own = !quiet
+            && !self.judging_annotation
             && span.is_written()
             && self.out.decls.file_of(span).is_none_or(|f| f == self.file_idx)
             && !self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:") || id.starts_with("union-subset:")));

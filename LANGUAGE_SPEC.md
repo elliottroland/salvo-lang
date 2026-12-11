@@ -1100,8 +1100,14 @@ Conventions:
   a spread arm; a set's arms are the declared arms, claims included
   [union-claim]. A claim on a tagged arm's payload is part of the argument the payload
   infers: `Ok Long | Err Checked<StreamError>` is `Result<Long, Checked<StreamError>>`
-  (`named_unions/result_claim_payload.sv`). A generic union that the payloads fix two ways does
-  not hold the set when another union does. **A lone type names no ceiling**
+  (`named_unions/result_claim_payload.sv`). A `Mut` or a claim below a tag's
+  top (`Good List<Mut P> | Bad Str`, `Good List<NonEmpty Str> | Bad Str`) is
+  held as any other payload is (`Verdict<List<Mut P>>`); a set with such an
+  arm, a projection's payload or a dependent claim's that no union holds keeps
+  its structural type and is not reported, and an untagged arm with a claim
+  other than `Mut` is not looked up (`named_unions/held_claim_arms.sv`). A
+  generic union that the payloads fix two ways does not hold the set when
+  another union does. **A lone type names no ceiling**
   (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
   (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
   not fix every argument leaves the others open only in a `let`'s annotation
