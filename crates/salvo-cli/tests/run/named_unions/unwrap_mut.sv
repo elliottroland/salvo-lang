@@ -166,3 +166,103 @@ fn main() [use] -> None {
 //= stdout
 //= 21
 //= 25
+
+//--- a_written_through_enum_parameter_with_mut_elements_is_lent_mutably
+// A declared union's parameter whose arm holds `Mut` elements and is
+// written through (here, and by a callee it is handed to) is lent mutably, so
+// every write reaches the caller; a reading walk of the same shape is lent
+// mutably too, as a list of `Mut` elements is.
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn bump(v: Verdict<List<Mut P>>) -> None {
+    if v is Good {
+        for p in v { p.n += 10 }
+    }
+}
+
+fn bump_twice(v: Verdict<List<Mut P>>) -> None {
+    bump(v)
+    bump(v)
+}
+
+fn total(v: Verdict<List<Mut P>>) -> Int {
+    if v is Good {
+        let s = 0
+        for p in v { s += p.n }
+        return s
+    }
+    return -1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let v: Verdict<List<Mut P>> = Good(Mut List(Mut P { n: 1 }, Mut P { n: 5 }))
+    bump(v)
+    bump_twice(v)
+    println(total(v))
+    if v is Good {
+        for p in v { println(p.n) }
+    }
+    let bad: Verdict<List<Mut P>> = Bad "no"
+    bump(bad)
+    println(total(bad))
+}
+//= stdout
+//= 66
+//= 31
+//= 35
+//= -1
+
+//--- writes_through_an_alias_an_arm_a_nested_arm_and_an_optional_reach_the_caller
+// The same lending through a binding handed to a writer, a narrowed arm
+// handed to a list's writer, an arm of a nested union and an optional of the
+// union: each write is read back in the caller.
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn bump(v: Verdict<List<Mut P>>) -> None {
+    if v is Good { for p in v { p.n += 10 } }
+}
+fn inc_all(xs: List<Mut P>) -> None {
+    for p in xs { p.n += 100 }
+}
+fn via_alias(v: Verdict<List<Mut P>>) -> None {
+    let w = v
+    bump(w)
+}
+fn via_arm(v: Verdict<List<Mut P>>) -> None {
+    if v is Good { inc_all(v) }
+}
+fn via_nested(v: Verdict<Verdict<List<Mut P>>>) -> None {
+    if v is Good inner { bump(inner) }
+}
+fn via_optional(v: Verdict<List<Mut P>>?) -> None {
+    if v is Good { for p in v { p.n += 1000 } }
+}
+fn show(v: Verdict<List<Mut P>>) [Console] -> None {
+    if v is Good { for p in v { println(p.n) } }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let v: Verdict<List<Mut P>> = Good(Mut List(Mut P { n: 1 }))
+    via_alias(v)
+    via_arm(v)
+    show(v)
+    let u: Verdict<List<Mut P>> = Good(Mut List(Mut P { n: 2 }))
+    let w = u
+    bump(w)
+    show(u)
+    let nested: Verdict<Verdict<List<Mut P>>> = Good(Good(Mut List(Mut P { n: 3 })))
+    via_nested(nested)
+    if nested is Good inner { show(inner) }
+    let o: Verdict<List<Mut P>>? = Good(Mut List(Mut P { n: 4 }))
+    via_optional(o)
+    if o is Good { for p in o { println(p.n) } }
+}
+//= stdout
+//= 111
+//= 12
+//= 13
+//= 1004

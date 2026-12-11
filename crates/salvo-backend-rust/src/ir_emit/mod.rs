@@ -620,9 +620,11 @@ impl<'p> Shared<'p> {
     /// declared `Mut` (not a view's projection field), at any depth through
     /// fields, type arguments, optionals, unions, tuples and arrays: what a
     /// write through a read-only value of it may reach, so it is borrowed
-    /// mutably.
+    /// mutably. So does a declared union whose arm holds `Mut` elements
+    /// below its tag.
     pub fn holds_mut_field(&self, t: &Ty) -> bool {
         salvo_core::ir::mut_fields::holds_mut_field(t, &|n| self.struct_decl(n).map(|s| s.fields.iter().map(|f| f.ty.clone()).collect()))
+            || salvo_core::ir::mut_fields::holds_mut_below_arm(t)
     }
 
     /// Whether a value of this type holds a borrow (`proj`/`ref` anywhere

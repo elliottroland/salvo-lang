@@ -1269,6 +1269,15 @@ the blanket rule:
     (`struct ArrayList<T> { items: Mut Array<T>, … }`) is read through most
     of its fns, and lending those `&mut` would make every read a mutable
     borrow.
+  * **A declared union whose arm holds `Mut` elements below its tag**
+    (`Verdict<List<Mut P>>`, also nested in another union's arm or under an
+    optional) counts as holding such a field: its parameter is lent `&mut
+    Enum` when the fn writes into an arm or walks the arm's `Mut` elements,
+    itself or through a callee, and its callers lend `&mut`; a binding of it
+    handed to a writer is the place (`let w = v` is `&mut *v`), or refused
+    (`rs-mut-field:copied-binding`) where it cannot be; a fn value of it
+    under a read-only fn type is `rs-mut-field:fn-value`. A structural
+    union keeps its own lent form [rs-union-enum].
   * **A `for` over a list** whose elements hold such a field and are written
     into (`for t in ts { t.p.hp = 5 }`, or handed to a writer) walks it
     `iter_mut()`; where the body names the list too (`t.p.hp = size(ts)`),

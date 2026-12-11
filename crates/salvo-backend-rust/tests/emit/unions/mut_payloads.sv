@@ -88,14 +88,16 @@ fn main() -> None {
 
 //--- a_union_arm_from_a_place_written_later_is_refused
 // [rs-mut-field] A write into the place after the union is built would miss
-// the copy. (Reading the union after the write is the checker's
-// `fate-poison`; the refusal does not depend on it.)
+// the copy, and `_v` itself would be a copy of the arm's elements. (Reading
+// the union after the write is the checker's `fate-poison`; the refusal does
+// not depend on it.)
 struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn main() -> None {
     let ps: Mut List<Mut P> = Mut List(Mut P { n: 1 })
     //~ refused[rs-mut-field:copied-union]
+    //~ refused[rs-mut-field:copied-binding]
     let _v: Verdict<List<Mut P>> = Good ps
     for p in ps { p.n = 5 }
 }
@@ -109,4 +111,47 @@ fn main() -> None {
     let ps: Mut List<Mut P> = Mut List(Mut P { n: 1 })
     //~ emits: crate::Verdict::Good(ps.clone());
     let _v: Verdict<List<Mut P>> = Good ps
+}
+
+//--- an_enum_parameter_with_mut_elements_below_a_tag_is_lent_mutably
+// [rs-mut-field] A declared union's parameter whose arm holds `Mut` elements
+// and is written through is `&mut Enum`, and so is a binding of it handed to
+// a writer: a copy would write a value of its own.
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+//~ emits: pub fn bump(v: &mut crate::Verdict<Vec<crate::P>>) {
+fn bump(v: Verdict<List<Mut P>>) -> None {
+    if v is Good { for p in v { p.n += 10 } }
+}
+
+fn via_alias(v: Verdict<List<Mut P>>) -> None {
+    //~ emits: let mut w = &mut *v;
+    let w = v
+    bump(w)
+}
+
+fn main() -> None {
+    let v: Verdict<List<Mut P>> = Good(Mut List(Mut P { n: 1 }))
+    //~ emits: crate::via_alias(&mut v);
+    via_alias(v)
+}
+
+//--- an_enum_parameter_with_mut_elements_below_a_tag_as_a_read_only_fn_value_is_refused
+// [rs-mut-field] The fn takes the parameter mutably and the fn type read-only.
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn bump(v: Verdict<List<Mut P>>) -> None {
+    if v is Good { for p in v { p.n += 10 } }
+}
+
+fn apply(f: (v: Verdict<List<Mut P>>) -> None, v: Verdict<List<Mut P>>) -> None {
+    f(v)
+}
+
+fn main() -> None {
+    let v: Verdict<List<Mut P>> = Good(Mut List(Mut P { n: 1 }))
+    //~ refused[rs-mut-field:fn-value]
+    apply(bump, v)
 }

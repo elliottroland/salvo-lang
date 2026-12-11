@@ -168,6 +168,23 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A declared union's parameter with `Mut` elements below its tag is lent `&mut Enum` (N17b-3 S3-pre; [rs-mut-field] [fn-param-mode])
+
+Pulled forward from S3 of `notes/NU-N17b-3.md`: S3 types a held written set (`Good List<Mut P> | Bad Str`) as its union's subset,
+and the Rust emitter then lent it `&Enum` while the walk's `iter_mut()` needs `&mut` (E0596). Core's `ir::mut_fields::promote` also
+takes a lent parameter that is a declared union's instance (or its optional) with a `Mut` below an arm's tag (`holds_mut_below_arm`),
+and for such a parameter counts a loop over `Mut` elements as a write to what it walks, since the loop needs `&mut` to them. The
+Rust emitter's `holds_mut_field` answers yes for the shape too, so its binding rules apply: `let w = v; bump(w)` is `&mut *v`
+(the reviewer's catch: it was `v.clone()`, a silent copy, once the parameter compiled), a binding that cannot be the place is
+`rs-mut-field:copied-binding`, a fn value under a read-only fn type `rs-mut-field:fn-value`. Kotlin is unchanged; structural unions
+keep N13b's lent form. compare-generated against 87e726ee8: only the new run cases differ. Tests: run
+`named_unions/unwrap_mut.sv#a_written_through_enum_parameter_with_mut_elements_is_lent_mutably` and
+`#writes_through_an_alias_an_arm_a_nested_arm_and_an_optional_reach_the_caller`; Rust emit `unions/mut_payloads.sv`
+`#an_enum_parameter_with_mut_elements_below_a_tag_is_lent_mutably` and the fn-value refusal beside it, and
+`#a_union_arm_from_a_place_written_later_is_refused` now also reports `copied-binding`. Found and left (ROADMAP 0dl): a plain
+`List<Mut P>` parameter bound by `let w = v` and handed to a writer is still a silent copy on Rust.
+ROADMAP 0dl's first item is closed.
+
 ### 2026-12-31 — A one-arm member and its payload's type are two members of a free union ([union-nominal] [free-union] [union-lift-one-arm])
 
 Fixes the silently wrong defect left by the member-names change (ROADMAP 0dh): `struct Timeout`, `type W = Wr Timeout`, a

@@ -52,6 +52,41 @@ fn carries_mut(ty: &Ty) -> bool {
     ty.is_mut()
 }
 
+/// Whether `ty` (or its optional's payload) is a declared union's instance
+/// with an arm whose payload holds `Mut` elements below its top (`Good
+/// List<Mut P> | Bad Str`): writes through a narrowed arm reach the
+/// caller's value, as writes through a `Mut` field do. A `Mut` at an arm's
+/// top is the lent enum's business, and a structural union keeps its own
+/// lent form.
+pub fn holds_mut_below_arm(ty: &Ty) -> bool {
+    fn mentions_mut(t: &Ty) -> bool {
+        if t.is_mut() {
+            return true;
+        }
+        match t.walk_form() {
+            UnionForm::One(Ty::Qualified { base, .. }) | UnionForm::One(Ty::Tagged { payload: base, .. }) | UnionForm::One(Ty::Array(base)) => mentions_mut(base),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Named { args: xs, .. }) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(mentions_mut),
+            _ => false,
+        }
+    }
+    fn below_top(t: &Ty) -> bool {
+        match t.untag().walk_form() {
+            UnionForm::One(Ty::Qualified { base, .. }) => below_top(base),
+            UnionForm::One(Ty::Array(e)) => mentions_mut(e),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Named { args: xs, .. }) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(mentions_mut),
+            _ => false,
+        }
+    }
+    let t = ty.untag().without_none();
+    if t.instance().is_none() {
+        return false;
+    }
+    match t.walk_form() {
+        UnionForm::Arms(arms) => arms.iter().any(below_top),
+        _ => false,
+    }
+}
+
 /// The parameter modes a body's calls are read against: the program's fns
 /// by id, and the effects' members by (effect, index).
 struct Modes {
@@ -107,7 +142,7 @@ pub fn promote(program: &mut Program, key_of: &dyn Fn(&StructDecl) -> String) {
                 continue;
             }
             for (pi, p) in f.params.iter().enumerate() {
-                if p.mode == PassMode::Lent && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && holds_mut_field(&p.ty, &find) {
+                if p.mode == PassMode::Lent && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && (holds_mut_field(&p.ty, &find) || holds_mut_below_arm(&p.ty)) {
                     candidates.push((mi, di, pi));
                 }
             }
@@ -122,7 +157,8 @@ pub fn promote(program: &mut Program, key_of: &dyn Fn(&StructDecl) -> String) {
                 continue;
             }
             let root = f.params[pi].local.0.clone();
-            if written_locals(f, &modes).contains(&root) {
+            let walks = holds_mut_below_arm(&f.params[pi].ty);
+            if written_locals_in(f, &modes, walks).contains(&root) {
                 f.params[pi].mode = PassMode::LentMut;
                 changed = true;
             }
@@ -161,6 +197,12 @@ fn record_writes(f: &mut FnDecl, modes: &Modes) {
 /// narrowing, a local assigned whole), every local one of those was bound
 /// from. Every lambda body counts, wherever the lambda is.
 fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
+    written_locals_in(f, modes, false)
+}
+
+/// [`written_locals`]; with `walks`, a loop over `Mut` elements needs `&mut`
+/// to them, so it counts as a write to what it walks.
+fn written_locals_in(f: &mut FnDecl, modes: &Modes, walks: bool) -> HashSet<String> {
     fn peel(mut e: &Expr) -> &Expr {
         while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } = &e.kind {
             e = value;
@@ -185,8 +227,11 @@ fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
                         bound_from.push((local.0.clone(), r));
                     }
                 }
-                Stmt::ForEach { local, iterable, .. } => {
+                Stmt::ForEach { local, ty, iterable, .. } => {
                     if let Some(r) = root_of(iterable) {
+                        if walks && ty.is_mut() {
+                            written.insert(r.clone());
+                        }
                         bound_from.push((local.0.clone(), r));
                     }
                 }
