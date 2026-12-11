@@ -198,8 +198,8 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
         // shares its tag (`Count` into `Count | Other`, both `Num Int`).
         let own: Vec<usize> = ta.iter().enumerate().filter(|(_, (g, h))| *h && g.strip_quals().is_set() && key(g) == key(f)).map(|(j, _)| j).collect();
         let same = if own.len() == 1 { own } else { same };
-        let (j, want) = match same[..] {
-            [j] => (j, payload(&ta[j].0)),
+        let (j, have, want) = match same[..] {
+            [j] => (j, payload(f), payload(&ta[j].0)),
             [_, _, ..] => return Err(Fault::Several { arm: f.clone(), targets: same.iter().map(|&j| ta[j].0.clone()).collect() }),
             [] if is_tagged(f) => return Err(Fault::NoTarget { arm: f.clone() }),
             [] => {
@@ -229,7 +229,17 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
                 // arm of that union itself, and one that nothing else there tells apart only
                 // by its tag.
                 let held = &ta[picked].0;
-                if held.strip_quals().is_set() && key(held) != key(f) {
+                // [union-claim-arm] A claimed arm entering an arm of the same claims over another
+                // type rebuilds its payload, as a tagged arm does (`Good A` into `Good AnyABC`).
+                let claims = |t: &Ty| {
+                    let mut names: Vec<String> = key(t).quals().iter().map(|q| q.name.clone()).collect();
+                    names.sort();
+                    names
+                };
+                let claimed = |t: &Ty| !key(t).quals().is_empty() && !is_tagged(t.strip_quals());
+                if claimed(f) && claimed(held) && claims(f) == claims(held) && key(held) != key(f) {
+                    (picked, f.strip_quals(), held.strip_quals())
+                } else if held.strip_quals().is_set() && key(held) != key(f) {
                     let inner: Vec<Ty> = held.strip_quals().value_arms().into_iter().cloned().collect();
                     let alike = |a: &Ty| !a.is_unit_tag() && !f.is_unit_tag() && a.untag() == f.untag();
                     if !inner.iter().any(|a| key(a) == key(f)) || inner.iter().filter(|a| alike(a)).count() > 1 {
@@ -238,11 +248,11 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
                     arms.push(None);
                     inner_conv.push(None);
                     continue;
+                } else {
+                    (picked, payload(f), payload(&ta[picked].0))
                 }
-                (picked, payload(&ta[picked].0))
             }
         };
-        let have = payload(f);
         let converted = if is_subtype(have, want) && no_rebuild(have, want) {
             None
         } else if want.is_union_like() && (have.is_union_like() || is_subtype(have, want)) {

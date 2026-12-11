@@ -26,8 +26,7 @@ fn maybe(v: (A | B)?) [] -> Int { return 2 }
 // Provenance claims are claims on a type, never tags: each set is held by a declaration of its arms.
 type Calls = Good A | Good B | Bad Str
 type Grouped = Good AnyABC | Bad Str
-// Two `Int` arms: `Good Int | Bad Int` would differ only by claims, which needs tags; `Other` is one.
-type GoodBadInt = Good Int | Other Int
+type GoodBad = Good Int | Bad Str
 fn grouped(v: Grouped) [] -> Int { return 3 }
 fn pick(v: A | B | C) [] -> Int { return 4 }
 fn pick(v: Str) [] -> Int { return 5 }
@@ -36,30 +35,32 @@ fn spread(v: A | B | C) [] -> Int { return 6 }
 fn spread(v: A) [] -> Int { return 7 }
 fn spread(v: B) [] -> Int { return 8 }
 
-fn calls(u: A | B, o: Calls) [] -> Int {
+fn calls(u: A | B, o: Calls) [] -> Int => !o {
     // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
     let _w = wide(u)
     // Into its `Option` it is lifted into `Some`: no `::`.
     let _n = maybe(u)
-    //~ error[type-widen:explicit]
+    // Another union's arms regrouped (`Good A` into `Good AnyABC`) are a rebuild, as for tags.
+    //~ error[call-resolve:no-overload]
     let _g = grouped(o)
     let _p = pick(u)
     let _s = spread(u)
     return wide(u ::) + maybe(u ::) + grouped(o ::) + pick(u ::) + spread(u ::)
 }
 
-// Arms merged and added at once, and a written type that is not the
+// Claims dropped and an arm added at once, and a written type that is not the
 // parameter's, are changes too; so is a call through a fn value.
-fn read() [] -> GoodBadInt { return good(1) }
-fn either(v: Int | Str) [] -> Int { return 9 }
+fn read() [] -> GoodBad { return good(1) }
+fn either(v: Int | Str | Bool) [] -> Int { return 9 }
 fn takes(n: Int) [] -> Int { return n }
 
 fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
-    //~ error[type-widen:explicit]
+    // A declared union into another is a rebuild, as at `grouped` above.
+    //~ error[call-resolve:no-overload]
     let _e = either(read())
     let _a = wide(u :: A | B)
-    //~ error[type-union:no-whole]
-    let _t = takes(read() :: GoodBadInt)
+    //~ error[call-resolve:no-overload]
+    let _t = takes(read() :: GoodBad)
     let _f = f(u)
     return either(read() ::) + wide(u :: A | B | C) + f(u ::)
 }
@@ -76,7 +77,7 @@ fn lifts(a: A, u: A | B | C) [] -> Int {
 }
 
 type AnyABC = A | B | C
-type IntOrStr = Int | Str
+type IntStrBool = Int | Str | Bool
 
 //--- handler_construction_and_send_payload
 struct A { n: Int }
@@ -200,8 +201,10 @@ fn argument() [] -> Int {
 fn texts(u: GoodBadInt) [] -> Str {
     //~ error[interp-to-str:no-text]
     let _a = "${u}"
-    // `Number`'s `to_str` takes the union only by widening it.
+    // `Number`'s `to_str` takes the union only by widening it, and its tagged `Other Int` arm
+    // has no arm of `Number`'s to go into.
     //~ error[type-widen:explicit]
+    //~ error[union-arm-entry:no-arm]
     let _b = to_str(u)
     // (`u :: Int` merged two arms by dropping their claims; a tagged arm has no such conversion.)
     let c = to_str(u) over *

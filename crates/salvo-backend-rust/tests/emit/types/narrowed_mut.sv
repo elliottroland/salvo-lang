@@ -148,7 +148,7 @@ handler Holder for Bag {
 
     fn stash(n: Int) -> None {
         // A handler state field peels through `self`.
-        //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        //~ emits: let mut held__1_ = match &mut self.held { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
         if held is Good {
             held ::= -Good
             add(held, n)
@@ -195,7 +195,7 @@ fn main() [use] {
 
     let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // The arm's shadow: a borrow into the storage.
-    //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut c__9_ = match &mut c { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
     if c is Good {
@@ -209,7 +209,7 @@ fn main() [use] {
 
     let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
-    //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut d__11_ = match &mut d { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
     when d { is Good { add(d, 9) } is Bad { } }
     if d is Good {
         d ::= -Good
@@ -217,7 +217,7 @@ fn main() [use] {
     }
 
     let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
-    //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
+    //~ emits: let mut e__14_ = match &mut e { Some(crate::GoodList::List(__v_)) => __v_, _ => unreachable!() };
     if e is Good {
         e ::= -Good
         add(e, 9)
@@ -241,11 +241,11 @@ fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 type GoodList = Good Mut List<Int> | Bad Str
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
-// is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
+// is lent mutably, arm by arm (`GoodList__Lent<&mut Vec<i32>, &str>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
-//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
+//~ emits: o: crate::GoodList__Lent<&mut Vec<i32>, &str>
 fn bump(o: Good Mut List<Int> | Bad Str) [] -> None {
     if o is Good {
         o ::= -Good

@@ -24,6 +24,16 @@ fn built(n: Int) [] -> Good Int | Bad Str {
 //--- a_tag_beside_a_provenance_arm_is_ambiguous
 provenance qualifier Good<T> for T
 
+type Flat = Good Int | Lost Int | Str
+
+fn flat(n: Int) [] -> Flat {
+    //~ error[type-union:ambiguous-arm]
+    return n
+}
+
+//--- a_tag_inside_a_named_arm_beside_a_provenance_arm_is_ambiguous
+provenance qualifier Good<T> for T
+
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 
 type Picked = Lost Int | Str

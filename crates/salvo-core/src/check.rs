@@ -30346,7 +30346,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             None if matches!(template, Ty::Tagged { .. }) => &one,
             None => return None,
         };
-        if arms.iter().any(|a| !plain_union_arm(a)) {
+        if arms.iter().any(|a| !self.ceiling_arm_ok(a)) {
             return None;
         }
         // [arm-marked] The marks are the declaration's, arm by arm.
@@ -32921,6 +32921,20 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn provenance_arm(&self, arm: &Ty) -> bool {
         matches!(arm, Ty::Qualified { quals, .. }
             if quals.iter().any(|q| self.is_provenance_qual(&q.name)) && quals.iter().all(|q| q.name == "Mut" || self.is_provenance_qual(&q.name)))
+    }
+
+    /// [union-ceiling] [union-claim-arm] Whether a declaration's arm is one its ceiling carries:
+    /// a plain arm ([`plain_union_arm`]), or an untagged arm whose claims are provenance claims
+    /// (and `Mut`) with no arguments, links or drop block, over a plain type that is no literal or
+    /// bare variable (`Good Int`, `Good Mut List<Int>`). An arm with another claim too (`Good
+    /// NonEmpty Str`) keeps the structural union.
+    fn ceiling_arm_ok(&self, arm: &Ty) -> bool {
+        plain_union_arm(arm)
+            || (self.provenance_arm(arm)
+                && matches!(arm, Ty::Qualified { quals, base }
+                    if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
+                        && plain(base)
+                        && !matches!(**base, Ty::Lit(_) | Ty::Var(_))))
     }
 
     fn is_provenance_qual(&self, name: &str) -> bool {
@@ -45506,8 +45520,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-lift] A provenance-tagged arm whose payload takes the value too
                     // (`Good Int` beside `Bad Int`) makes the lift ambiguous: a bare value is
                     // never wrapped into a provenance arm, and choosing the tagged arm over it
-                    // would be a guess. `good(n)` or `Bad(n)` says which.
-                    if !tagged.is_empty() && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| is_subtype(&effective, &p))) {
+                    // would be a guess. `good(n)` or `Bad(n)` says which. A tag of a named union
+                    // held as an arm (`Good Int | Picked`, `Picked = Lost Int | Str`) is such a
+                    // tag too: it takes no bare value, but beside a provenance arm the value is
+                    // still ambiguous, and `good(n)` or `Lost(n)` says which.
+                    let inner_tagged = || {
+                        arms.iter().any(|a| {
+                            let s = a.strip_quals();
+                            s.is_set() && !self.tagged_payload_arms(&effective, &s.value_arms()).is_empty()
+                        })
+                    };
+                    if (!tagged.is_empty() || (!nested && inner_tagged())) && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| is_subtype(&effective, &p))) {
                         self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
                         return;
                     }
@@ -56853,24 +56876,27 @@ fn plain_union_arm(arm: &Ty) -> bool {
         Ty::Qualified { quals, base } if quals.iter().all(|q| kept(q, tagged)) => plain(base) && (tagged || !matches!(**base, Ty::Var(_))),
         other => plain(other),
     };
-    fn plain(t: &Ty) -> bool {
-        match t {
-            Ty::Qualified { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. } | Ty::Const(_) => false,
-            Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(plain),
-            Ty::Tagged { payload, .. } => plain(payload),
-            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(plain),
-            Ty::Array(x) => plain(x),
-            Ty::Fn { params, ret, effects, .. } => params.iter().all(plain) && plain(ret) && effects.iter().all(plain),
-            Ty::Subset { ceiling, .. } => ceiling.args.iter().all(plain),
-            Ty::Free { members, .. } => members.iter().all(plain),
-            _ => true,
-        }
-    }
     let shaped = match arm {
         Ty::Tagged { payload, .. } => top(payload, true),
         other => top(other, false),
     };
     shaped && !matches!(arm, Ty::Lit(_) | Ty::Var(_))
+}
+
+/// [union-ceiling] A type the model carries below an arm's top: no claim, root, projection
+/// link or value anywhere in it.
+fn plain(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. } | Ty::Const(_) => false,
+        Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(plain),
+        Ty::Tagged { payload, .. } => plain(payload),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(plain),
+        Ty::Array(x) => plain(x),
+        Ty::Fn { params, ret, effects, .. } => params.iter().all(plain) && plain(ret) && effects.iter().all(plain),
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().all(plain),
+        Ty::Free { members, .. } => members.iter().all(plain),
+        _ => true,
+    }
 }
 
 /// [union-set] A type-named arm `actual` written with no claim of its own, with the claims the

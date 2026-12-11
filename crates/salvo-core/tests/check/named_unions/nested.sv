@@ -180,7 +180,7 @@ fn g(x: Graded?) [] -> Str => x {
         return "none"
     }
     //~ error[union-nominal:nested-rewrap]
-    return f(x)
+    return f(x ::)
 }
 
 //--- two_unions_of_the_same_arms_are_two_arms

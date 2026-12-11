@@ -289,6 +289,10 @@ pub fn bind_params(template: &Ty, actual: &Ty, params: &[String], bound: &mut [O
         },
         (Ty::Named { name: a, roots: ra, args: xs }, Ty::Named { name: b, roots: rb, args: ys }) => a == b && ra == rb && each(xs, ys, bound),
         (Ty::Tagged { tag: a, payload: x }, Ty::Tagged { tag: b, payload: y }) => a == b && bind_params(x, y, params, bound),
+        // [union-set] A claimed arm and an arm whose payload is a union instance bind through
+        // their claims and the instance's arguments (`Good Both<T, S>` from `Good Both<Int, Str>`).
+        (Ty::Qualified { quals: qa, base: x }, Ty::Qualified { quals: qb, base: y }) => qa == qb && bind_params(x, y, params, bound),
+        (Ty::Subset { ceiling: a, arms: sa, .. }, Ty::Subset { ceiling: b, arms: sb, .. }) => a.key == b.key && sa == sb && each(&a.args, &b.args, bound),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys, bound),
         (Ty::Array(x), Ty::Array(y)) => bind_params(x, y, params, bound),
         (Ty::Fn { params: ps, ret: r, .. }, Ty::Fn { params: qs, ret: s, .. }) => each(ps, qs, bound) && bind_params(r, s, params, bound),

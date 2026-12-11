@@ -117,3 +117,15 @@ fn a_subset_is_hashed_as_the_arms_it_holds() {
     assert_ne!(subset, narrower, "a subset is the arms it holds");
     assert_eq!(subset, other_ceiling, "the ceiling's other arms and their order are not what is accepted");
 }
+
+/// [actor-protocol-hash] [union-wire] [union-claim-arm] A message field of a union whose arms carry
+/// provenance claims is hashed as that union: the written set it holds hashes the same.
+#[test]
+fn a_claimed_union_field_is_its_declaration_on_the_wire() {
+    let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
+    let decls = "provenance qualifier Good<T> for T\nprovenance qualifier Bad<T> for T\ntype Verdict = Good Int | Bad Str\n";
+    let with = |param: &str| ledger(&format!("{decls}actor effect Ledger {{ send fn put(v: {param}) => !v }}\n"));
+    let named = with("Verdict");
+    eprintln!("claimed union protocol hash: {named}");
+    assert_eq!(named, with("Good Int | Bad Str"), "the written set is the declaration");
+}

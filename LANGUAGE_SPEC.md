@@ -1025,6 +1025,12 @@ Conventions:
   type that differ only by their claims need tags (`union-decl:claim-only-arms`,
   Q12: `type Graded = GoodInt (Good Int) | BadInt (Bad Int)`), and so does a
   claimed type variable (`Wrap (Good T)`, `union-decl:untagged-variable`).
+  **A claimed arm is a ceiling arm** (N17b-3 S4m1): `type Verdict = Good Int | Bad Str`
+  has a ceiling whose arms are `Good Int` and `Bad Str` (tags `Int` and `Str`), so a use and
+  a held written set are its subset, it is its own type as any declared union is
+  [union-nominal], and it erases to its declaration's enum or sealed interface. A claimed arm
+  entering an arm of the same claims over another type (`Good A` into `Good AnyABC`) rebuilds
+  its payload, as a tagged arm does (`union_convert::rebuild`).
   Regrouping `Good A | Good B | Bad Str` as `Good (A | B) | Bad Str` is a
   re-wrap (`::`); `Good (A | B)` is the claim on a value of the written set `A |
   B`, which a named union in scope must hold. A provenance qualifier's name is
@@ -1068,10 +1074,11 @@ Conventions:
   positional union, so no generated code changes. A written arm list is not
   touched there: the written set is [union-set]'s.
   Declarations that keep the structural expansion: one with a `None` arm or an
-  optional body (`Number?`, `type K = A | None`), an arm with a claim below its top or
-  without a tag, a root or a projection, a literal or a bare type-variable arm (a `Mut` at
-  an arm's top and a claim at a tagged arm's top stay in the payload, [union-claim]); one with a row
-  or a recursive payload stays `union-decl:not-yet`.
+  optional body (`Number?`, `type K = A | None`), an arm with a claim below its top, a
+  claim other than a provenance claim on an untagged arm, a root or a projection, a literal
+  or a bare type-variable arm (a `Mut` at an arm's top, a claim at a tagged arm's top and the
+  provenance claims of an untagged arm stay in the payload, [union-claim] [union-claim-arm],
+  `Checker::ceiling_arm_ok`); one with a row or a recursive payload stays `union-decl:not-yet`.
 * [union-subset-spelling] **A set of arms of one union is written through its union**
   (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
   `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the

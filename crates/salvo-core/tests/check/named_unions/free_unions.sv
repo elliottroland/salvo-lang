@@ -331,9 +331,8 @@ fn nested(r: Outcome<Int, Code | Big>) [] -> Int => r { return 1 }
 
 //--- a_union_with_no_ceiling_is_no_member
 struct Circle { r: Int }
-// `Old` is a provenance claim, so this union has no ceiling yet.
-provenance qualifier Old<T> for T
-type Legacy = Held Circle | Old Int
+// A claim below an arm's payload (`List<NonEmpty Str>`) keeps this union without a ceiling yet.
+type Legacy = Held Circle | Words List<NonEmpty Str>
 type Outcome<T, ...E> = Done T | ?Fail ...E
 
 //~ error[free-union:member]

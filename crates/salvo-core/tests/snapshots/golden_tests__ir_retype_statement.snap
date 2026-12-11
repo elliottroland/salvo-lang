@@ -24,7 +24,7 @@ fn read@main(lent p: Person@main) -> None {
 }
 
 fn nested@main() -> (Int | Str) | Str {
-  return make_union[(Int | Str) | Str]#1(call bad@main<Str>("e"))
+  return make_union[(Int | Str) | Str]#1=Nested§main.Str(call bad@main<Str>("e"))
 }
 
 fn main@main() -> None {
@@ -36,6 +36,10 @@ fn main@main() -> None {
     retype#6 h.result: (Int | Str) | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
   }
 }
+
+union Nested§main
+  0 Result Int | Str
+  1 Str Str
 
 union Result<Int, Str>
   0 Ok Int

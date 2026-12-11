@@ -632,7 +632,9 @@ In any declaration, two arms may not share a tag (`union-decl:duplicate-tag`), m
 once their claims are erased (`union-decl:claim-only-arms`), and may not need a tag they lack
 (`union-decl:untagged-arm`, `union-decl:untagged-variable`). A provenance qualifier leading an arm is
 always a claim, never a tag: `Good Int` is the arm `Int` with the claim `Good`, and `Good A | Good B | Bad
-Str` is three claimed arms of three types. So arms that differ only by a claim are
+Str` is three claimed arms of three types. Such a union is a type of its own like any other: its
+values are tested by claim (`v is Good`) or by type (`v is Int`), and `v :: -Good` drops the claim once
+`v` is narrowed to that arm. Arms that differ only by a claim are
 written with tags, and the tag, not what was proved about a value, says which arm it is in:
 
 ```salvo

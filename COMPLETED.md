@@ -168,6 +168,43 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A union of claimed arms has a ceiling (N17b-3 S4m1; [union-ceiling] [union-claim-arm] [union-set] [union-convert])
+
+Class M-a of `notes/NU-N17b-3.md` (a declared union's body is still a `Ty::Union` where no ceiling is built for it). After the
+forty-fifth batch a provenance qualifier leading an arm is a claim, so `type Verdict = Good Int | Bad Str` is two auto-tagged
+arms carrying claims, and `ceiling_info` refused every such arm (`plain_union_arm` keeps no claim on an untagged arm but
+`Mut`): every use was the structural `Good Int | Bad Str`, emitted as `Union2<i32, String>`. `Checker::ceiling_arm_ok` now also
+takes an untagged arm whose claims are provenance claims (and `Mut`) with no arguments, links or drop block, over a plain type
+that is no literal or variable; `Good NonEmpty Str` still keeps the structural union. A use of such a union is its subset, a
+held written set is the same subset, and it emits as its declaration's enum (Rust) and sealed interface (Kotlin). **What fell
+out.** (1) A claimed arm entering an arm of the same claims over another type (`Calls = Good A | Good B | Bad Str` into
+`Grouped = Good AnyABC | Bad Str` with `::`, the regrouping Q57 keeps) was `union-nominal:nested-rewrap` once both were
+ceilings: `union_convert::rebuild` now rebuilds the payload, as for a tagged arm (run data `claimed_arms.sv`). (2) The
+arguments of a generic union were not inferred from a written set whose arm's payload is another union's instance or carries a
+claim (`fn f<T, S>(x: Lft Both<T, S> | Nul)` over `type F<T, S> = Lft Both<T, S> | Nul` was `union-subset:open-argument`
+although `T` and `S` are the function's; `unique_shape/union_homes.sv`'s `Good Both<T, S> | Nul` over `GoodBoth<T, S>` is the
+case that found it): `union_model::bind_params` walks a subset's arguments and a claim's base. (3) Claimed
+unions now convert as tagged ones do, so tests written against the structural union moved: a call passing one declared
+union where another is the parameter is `call-resolve:no-overload` with the `::` hint (was `type-widen:explicit`), and a tagged
+`Other Int` arm does not merge into `Int` (`union-arm-entry:no-arm`); `explicit_conversion.sv` uses `GoodBad = Good Int | Bad
+Str` for the claims-dropped case, and `nested.sv`'s `Graded` into `K` is written `f(x ::)` (without `::` it is
+`call-resolve:no-overload`, as for tagged unions). A value of one declared union entering another of the same arms at an
+annotated `let` converts arm by arm, for claimed arms as for tags. (4) Q51's example (`return n` into `Good Int | Picked`, with
+`Picked = Lost Int | Str`) stays `type-union:ambiguous-arm`: `Lost` sits inside the named arm `Picked`, where no bare value is
+lifted, so the ambiguity test now also looks at the tags of a named arm (`provenance_arms.sv`, with the flat `Good Int | Lost Int
+| Str` beside it). `free_unions.sv`'s union with no ceiling is now one with a claim below an arm's payload. On Rust,
+`emit/types/narrowed_mut.sv`'s `GoodList = Good Mut List<Int> | Bad Str` is its enum `GoodList` (owned) and `GoodList__Lent`
+(lent mutably), no longer `Union2`. The protocol
+hash of a message field of a claimed union is unchanged (`cc07663136a36db3`, `wire_tests::a_claimed_union_field_is_its_declaration_on_the_wire`).
+The re-measure found one fall-through of a new kind, `Box<>` over `type Box<...E> = Kept Outcome<Int, ...E> | Empty` (an
+empty row in an arm's payload, unreported), left for S4m3. Tests: check data `named_unions/claimed_arm_ceiling.sv`, run data
+`named_unions/claimed_arms.sv` (three programs, both backends: building, narrowing, dropping a claim, `::= -Good` on a `Mut`
+arm, regrouping, and an encode/decode round trip of a field), the wire test above; the IR golden `ir_retype_statement` now
+lists `Nested§main`. **Measured.** Warm `cargo nextest run --no-fail-fast`: 1042 tests, 1040 passed in 5m57 (wall 5m57); the two
+failures were the IR golden above and the wiki (`salvo docs` not yet run), both rerun green. `compare-generated` against
+3605acc24: 1112 programs, 8 differing, all the claimed unions' `Union2` replaced by their declaration's enum and sealed interface
+(`implicit_parameters` #15, #18, #21; `provenance_groups` #0; `retype_expected` #0; the three new `claimed_arms` cases).
+
 ### 2027-01-01 — The demo's JSON TODOs: a tag's payload is one primary expression, and unit arms answer for themselves (N17d; [union-tag-payload-primary] [union-tag-auto-apply] [union-lift-nested] [union-lift-tuple] [call-over-unit] [union-nominal] [union-arm-home] [union-arm-entry] [union-subset-spelling])
 
 User decisions Q59 (forty-seventh batch: a tag's payload is one primary expression) and the forty-eighth batch (items 10
