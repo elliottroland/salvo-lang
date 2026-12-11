@@ -4989,10 +4989,6 @@ struct Checker<'p, 'r> {
     /// [option-arms] The text of a written set with `None` without its `None`, while that set
     /// is looked up (`A | B` of `A | B | None`): what a diagnostic about the lookup names.
     set_without_none: Option<String>,
-    /// [union-tag-scope] Set while a written set that a declared union holds, or the body of a
-    /// union that declares tags, is lowered: a provenance qualifier's name that is also a
-    /// declared tag, leading an arm there, is that union's tag. Off, the name is the claim.
-    provenance_tags: bool,
     /// [union-subset] The arm of a written set being lowered: `Number.Int` there is the arm
     /// type the set is looked up by, no subset of its own.
     set_arm: Option<Span>,
@@ -5761,7 +5757,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             recursive_expanding: Vec::new(),
             structural_sets: false,
             set_without_none: None,
-            provenance_tags: false,
             set_arm: None,
             let_pattern: false,
             silenced_miss: false,
@@ -7841,51 +7836,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             let key = self.key(ty.span());
             self.out.ceilings.insert(key, answer);
         }
-    }
-
-    /// [union-tag-scope] Whether a declared union holds the written set `arms`: a set naming
-    /// `Ok` as a tag is then read as the union's, and as a claim otherwise. Several
-    /// holders make it a set of tags too, which `written_subset` then reports as ambiguous
-    /// [union-set]; so does an arm led by a tag no qualifier answers to (`Err`): beside it
-    /// `Ok` is a tag, and a set no union holds is `union-set:none`.
-    fn written_set_is_held(&self, arms: &[ast::Type]) -> bool {
-        let Some(unions) = self.unions else { return false };
-        if !arms.iter().any(|a| self.leads_with_provenance(a)) {
-            return false;
-        }
-        if arms.iter().any(|a| self.leads_with_plain_tag(a)) {
-            return true;
-        }
-        let (scope, module) = self.written_site(arms);
-        let refs: Vec<&ast::Type> = arms.iter().collect();
-        matches!(unions.locate(scope, &crate::ceiling::Writer { module }, &refs), Some(crate::ceiling::Held::By(found)) if !found.is_empty() && found[0].0.new_style)
-    }
-
-    /// [union-tag-scope] Whether a written arm's first name is a declared tag that no qualifier
-    /// in scope answers to (`Err Str`).
-    fn leads_with_plain_tag(&self, arm: &ast::Type) -> bool {
-        let inner = match arm {
-            ast::Type::Marked { inner, .. } => inner.as_ref(),
-            other => other,
-        };
-        let lead = match inner {
-            ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers.first(),
-            _ => None,
-        };
-        lead.is_some_and(|q| !q.name.name.contains('.') && self.symbols.union_tags.contains(q.name.name.as_str()) && self.qualifier_named(&q.name.name).is_none())
-    }
-
-    /// [union-tag-scope] Whether a written arm's first qualifier is a provenance qualifier's name.
-    fn leads_with_provenance(&self, arm: &ast::Type) -> bool {
-        let inner = match arm {
-            ast::Type::Marked { inner, .. } => inner.as_ref(),
-            other => other,
-        };
-        let lead = match inner {
-            ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers.first(),
-            _ => None,
-        };
-        lead.is_some_and(|q| !q.name.name.contains('.') && self.is_provenance_qual(&q.name.name))
     }
 
     /// [union-tag-scope] The module whose scope a written set or tag
@@ -17246,9 +17196,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !self.symbols.union_tags.contains(bare) {
             return None;
         }
-        // [union-tag-scope] A provenance qualifier's name is its claim unless the set or body
-        // being lowered reads it as a tag.
-        if bare == name && !self.provenance_tags && self.is_provenance_qual(name) {
+        // [union-claim-arm] A provenance qualifier's name is its claim, never a tag.
+        if bare == name && self.is_provenance_qual(name) {
             return None;
         }
         let module = at.and_then(|r| self.resolution.file_of(r)).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
@@ -25709,9 +25658,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst: HashMap<String, Ty> = alias.generics.iter().zip(&args).map(|(g, a)| (g.name.clone(), a.clone())).collect();
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-        let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
         let lowered = self.lower_type_subst(target, &subst, 1);
-        self.provenance_tags = saved_tags;
         self.own_alias_namespace = saved_ns;
         self.whole_ceiling(alias, key, &args, &lowered, 1).unwrap_or(Ty::Unknown)
     }
@@ -28329,10 +28276,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     crate::nu_list::site(&self.nu_cx(), ty);
                 }
                 self.record_ceilings(ty, &arms.iter().collect::<Vec<_>>());
-                let saved_tags = self.provenance_tags;
-                if !self.unions.is_some_and(|u| u.is_body(ty)) {
-                    self.provenance_tags = self.written_set_is_held(arms);
-                }
                 let lowered: Vec<Ty> = arms
                     .iter()
                     .map(|a| {
@@ -28342,7 +28285,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         lowered
                     })
                     .collect();
-                self.provenance_tags = saved_tags;
                 if let Some(set) = self.written_subset(ty, arms, &lowered, depth) {
                     return set;
                 }
@@ -29830,9 +29772,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let target = alias.alias.as_ref().expect("a union declaration has a body");
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-        let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
         let lowered = self.lower_type_subst(target, alias_subst, depth + 1);
-        self.provenance_tags = saved_tags;
         self.own_alias_namespace = saved_ns;
         if row_position(alias).is_none() && alias_roots(alias).is_empty() {
             if let (Some(info), Some(arms)) = (self.ceiling_info_for(alias, key, depth), lowered.union_arms()) {
@@ -30025,8 +29965,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// ceiling when the set names every arm). `None` keeps the structural
     /// union: the set is no body of a declaration, has an arm the model does
     /// not carry yet (a `None`, a literal, a variable, a named union, an
-    /// untagged arm with a claim other than `Mut`, a provenance qualifier
-    /// among them) or no union holds it, which is reported where the set is
+    /// untagged arm with a claim other than `Mut` or provenance claims
+    /// [union-claim-arm]) or no union holds it, which is reported where the set is
     /// written, except for a set with a tagged arm, or an untagged one whose
     /// only claim is `Mut`, that the structural union kept before the model
     /// carried it (a `Mut` or a claim below a
@@ -30041,7 +29981,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             || unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
-            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut"))))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.provenance_arm(a)))
         {
             return None;
         }
@@ -30050,7 +29990,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // dependent claim) takes its holder's subset
         // when a union holds the set; a set no union holds keeps the structural union, unreported,
         // as it did.
-        let quiet = lowered.iter().any(|a| !plain_union_arm(a));
+        // [union-set] A provenance-claimed arm (`Good Int | Bad Str` over `provenance qualifier
+        // Good`) is a set like any other: held, it is its union's subset; unheld, `union-set:none`.
+        let quiet = lowered.iter().any(|a| !plain_union_arm(a) && !self.provenance_arm(a));
         // Two arms of one tag are reported as the conflict they are.
         let tags: Vec<&str> = lowered.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag.as_str()) } else { None }).collect();
         if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
@@ -30338,12 +30280,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (mark, refused) = (self.out.errors.len(), self.refusals.len());
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-        let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
         let addr = alias as *const ast::TypeDecl as usize;
         self.recursive_expanding.push((addr, params.iter().map(|p| Ty::Var(p.clone())).collect()));
         let template = self.lower_type_subst(target, &vars, depth + 1);
         self.recursive_expanding.pop();
-        self.provenance_tags = saved_tags;
         self.own_alias_namespace = saved_ns;
         self.out.errors.truncate(mark);
         self.refusals.truncate(refused);
@@ -30690,9 +30630,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
                 // The declaration's own node, not a copy: its references are
                 // resolved in the alias's file [type-identity].
-                let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
                 let lowered = self.lower_type_subst(target, &alias_subst, depth + 1);
-                self.provenance_tags = saved_tags;
                 self.own_alias_namespace = saved_ns;
                 // [union-root] A named union's roots (`type Text(l) = View (Str in l) | Owned
                 // Str`) stand for what the use writes (`Text(xs)`): the places its
@@ -32908,6 +32846,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// say what the value *is*), and `Disjoint` (identity, not contents).
     fn survives_calls(&self, name: &str) -> bool {
         self.is_provenance_qual(name) || crate::types::is_proj_name(name) || name == DISJOINT
+    }
+
+    /// [union-claim-arm] Whether `arm` carries a provenance claim and nothing but provenance claims
+    /// and `Mut` (`Good Int`, `Good Mut List<Int>` over `provenance qualifier Good<T> for T`): a
+    /// claimed arm the written set's lookup matches with its claim [union-set]. An arm with
+    /// another claim too (`Good NonEmpty Str`) keeps the structural union for now.
+    fn provenance_arm(&self, arm: &Ty) -> bool {
+        matches!(arm, Ty::Qualified { quals, .. }
+            if quals.iter().any(|q| self.is_provenance_qual(&q.name)) && quals.iter().all(|q| q.name == "Mut" || self.is_provenance_qual(&q.name)))
     }
 
     fn is_provenance_qual(&self, name: &str) -> bool {
@@ -43210,13 +43157,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// diagnostics downstream (an unresolved name matches nothing, and
     /// "this check can never succeed" would only mislead).
     fn parse_check(&mut self, check: &[TypeRef], expected: Option<&Ty>) -> CheckPat {
-        // [union-tag-scope] On a subject of a union that declares tags, a name that is both one of
-        // its tags and a provenance qualifier is the tag; elsewhere it is the claim.
-        let saved = self.provenance_tags;
-        self.provenance_tags = saved || expected.is_some_and(crate::types::holds_declared_tags);
-        let pat = self.parse_check_heads(check, expected);
-        self.provenance_tags = saved;
-        pat
+        self.parse_check_heads(check, expected)
     }
 
     fn parse_check_heads(&mut self, check: &[TypeRef], expected: Option<&Ty>) -> CheckPat {

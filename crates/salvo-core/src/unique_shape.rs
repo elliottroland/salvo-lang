@@ -571,12 +571,11 @@ impl Ctx<'_, '_> {
     }
 
     /// [union-arm-home] Whether an arm's leading name in a declaration that declares tags is
-    /// one of its tags: not the language's, and no qualifier but a provenance one (`Ok`) answers
-    /// to it (`Err`).
+    /// one of its tags: not the language's, and no qualifier answers to it (a provenance
+    /// qualifier is a claim, never a tag [union-claim-arm]).
     fn leads_a_tag(&self, q: &salvo_syntax::ast::TypeRef, env: &Env) -> bool {
         let name = q.name.name.as_str();
-        !LANGUAGE_QUALIFIERS.contains(&name)
-            && self.scopes[env.file].qualifiers.get(name).is_none_or(|ds| ds.iter().all(|d| d.subject == salvo_syntax::ast::QualSubject::Provenance))
+        !LANGUAGE_QUALIFIERS.contains(&name) && !self.scopes[env.file].qualifiers.contains_key(name)
     }
 
     /// [union-arm-home] An arm built from type variables (`Ok T`, `Ok

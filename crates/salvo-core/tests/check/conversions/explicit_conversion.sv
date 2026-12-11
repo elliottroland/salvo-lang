@@ -23,7 +23,12 @@ struct C {}
 
 fn wide(v: A | B | C) [] -> Int { return 1 }
 fn maybe(v: (A | B)?) [] -> Int { return 2 }
-fn grouped(v: Good (A | B) | Bad Str) [] -> Int { return 3 }
+// Provenance claims are claims on a type, never tags: each set is held by a declaration of its arms.
+type Calls = Good A | Good B | Bad Str
+type Grouped = Good AnyABC | Bad Str
+// Two `Int` arms: `Good Int | Bad Int` would differ only by claims, which needs tags; `Other` is one.
+type GoodBadInt = Good Int | Other Int
+fn grouped(v: Grouped) [] -> Int { return 3 }
 fn pick(v: A | B | C) [] -> Int { return 4 }
 fn pick(v: Str) [] -> Int { return 5 }
 // Per-arm candidates do not make the widening a dispatch.
@@ -31,7 +36,7 @@ fn spread(v: A | B | C) [] -> Int { return 6 }
 fn spread(v: A) [] -> Int { return 7 }
 fn spread(v: B) [] -> Int { return 8 }
 
-fn calls(u: A | B, o: Good A | Good B | Bad Str) [] -> Int {
+fn calls(u: A | B, o: Calls) [] -> Int {
     // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
     let _w = wide(u)
     // Into its `Option` it is lifted into `Some`: no `::`.
@@ -45,7 +50,7 @@ fn calls(u: A | B, o: Good A | Good B | Bad Str) [] -> Int {
 
 // Arms merged and added at once, and a written type that is not the
 // parameter's, are changes too; so is a call through a fn value.
-fn read() [] -> Good Int | Bad Int { return good(1) }
+fn read() [] -> GoodBadInt { return good(1) }
 fn either(v: Int | Str) [] -> Int { return 9 }
 fn takes(n: Int) [] -> Int { return n }
 
@@ -54,7 +59,7 @@ fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
     let _e = either(read())
     let _a = wide(u :: A | B)
     //~ error[type-union:no-whole]
-    let _t = takes(read() :: Good Int | Bad Int)
+    let _t = takes(read() :: GoodBadInt)
     let _f = f(u)
     return either(read() ::) + wide(u :: A | B | C) + f(u ::)
 }
@@ -170,7 +175,9 @@ provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
-fn read() [] -> Good Int | Bad Int { return good(1) }
+// Two `Int` arms: `Good Int | Bad Int` would differ only by claims, which needs tags; `Other` is one.
+type GoodBadInt = Good Int | Other Int
+fn read() [] -> GoodBadInt { return good(1) }
 fn takes(n: Int) [] -> Int { return n }
 
 fn argument() [] -> Int {
@@ -190,15 +197,15 @@ fn argument() [] -> Int {
 }
 
 // An interpolation and an explicit call need `over`.
-fn texts(u: Good Int | Bad Int) [] -> Str {
+fn texts(u: GoodBadInt) [] -> Str {
     //~ error[interp-to-str:no-text]
     let _a = "${u}"
     // `Number`'s `to_str` takes the union only by widening it.
     //~ error[type-widen:explicit]
     let _b = to_str(u)
+    // (`u :: Int` merged two arms by dropping their claims; a tagged arm has no such conversion.)
     let c = to_str(u) over *
-    let d = to_str(u :: Int)
-    return "${c}${d}"
+    return "${c}"
 }
 
 //--- through_a_fn_value_and_own_implicits

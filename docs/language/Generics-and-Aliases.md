@@ -151,6 +151,7 @@ provenance qualifier is declared once, generic over what it qualifies:
 ```salvo
 provenance qualifier Valid<T> for T
 provenance qualifier Rejected<T> for T
+type AgeCheck = Valid Int | Rejected Str   // the union that holds the claimed arms
 
 let verdict: Valid Int | Rejected Str = check_age()
 
@@ -167,8 +168,11 @@ A value is tagged `Valid` by `Valid(x)` and `Rejected` by `Rejected(e)` where
 the qualifiers are declared, so a function that answers `Valid Int | Rejected
 Str` hands back one arm or the other, and `is` tells them apart. Qualifiers
 compose freely ([Qualifiers](Qualifiers.md)), so nothing in the type system
-forbids a value carrying both tags; the arms stay apart because each function
-mints one.
+forbids a value carrying both claims; the arms stay apart because each function
+mints one. A claim is never a tag: the arms are `Int` and `Str`, each with its
+claim, so a set of claimed arms is held by a union declaring them (`AgeCheck`
+here), and two arms of one type that differ only by a claim (`Valid Int |
+Rejected Int`) need tags of their own.
 
 The success and failure of a function that can fail is not written this way: it
 is std's [`Result`](../../lib/std/core/result.sv#type-result), whose `Ok` and
@@ -179,6 +183,9 @@ Because the qualifier's type is generic, the type it qualifies can itself be a
 qualified type:
 
 ```salvo
+type Inner = Valid Str | Rejected Int
+type Outer = Valid (Valid Str | Rejected Int) | Rejected Bool
+
 let verdict: Valid (Valid Str | Rejected Int) | Rejected Bool = some_function()
 ```
 
@@ -188,7 +195,9 @@ There is nothing wrong with having several qualifiers over various types,
 though:
 
 ```salvo
-let verdict: Valid Str | Rejected Str | Rejected Bool = some_function()
+type Verdict = Valid Str | Rejected Int | Rejected Bool
+
+let verdict: Valid Str | Rejected Int | Rejected Bool = some_function()
 ```
 
 This lets code accumulate failure modes and handle them at a higher level.
@@ -196,14 +205,14 @@ Because the qualifiers are generic, Salvo also supports more precise checks on
 such unions:
 
 ```salvo
-let verdict: Valid Str | Rejected Str | Rejected Bool = some_function()
+let verdict: Valid Str | Rejected Int | Rejected Bool = some_function()
 
-if verdict is Rejected Str {
-    // `verdict` is of type `Rejected Str`
+if verdict is Rejected Int {
+    // `verdict` is of type `Rejected Int`
 }
 
 if verdict is Rejected {
-    // `verdict` is of type `Rejected Str | Rejected Bool`
+    // `verdict` is of type `Rejected Int | Rejected Bool`
 }
 ```
 

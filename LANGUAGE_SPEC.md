@@ -950,14 +950,9 @@ Conventions:
   payload type with different tags are legal (`Good Int | Bad Int`). A payload
   that names the union itself, directly or through an argument, is recorded as
   recursive (no check uses it yet).
-  *Which declarations the rules apply to: all of them* (the plan's N5b). A
-  declaration is **new-style** when it uses a tag no qualifier or Phase 1 tag
-  answers to, a `?` arm, a row parameter or a payload-less arm; a provenance
-  qualifier (`Ok`, `Err`) leading an arm is then a tag, and a user declaration
-  shadows the std name in its module (U17). In any other declaration a
-  provenance qualifier leading an arm is a claim on its payload, so two arms it
-  leads are told apart by their payloads (`Short Port | Short "verbose"`), and
-  two it leads over one payload type are `union-decl:claim-only-arms`. A bare
+  *Which declarations the rules apply to: all of them* (the plan's N5b). **A
+  provenance qualifier leading an arm is a claim, never a tag** [union-claim-arm].
+  A user declaration of a std name shadows it in its module (U17). A bare
   name that resolves to no type is a payload-less tag in any declaration, so a
   misspelled type there is a unit tag; a declared tag whose name is close to a
   type, qualifier or claim in scope is the warning `union-decl:tag-like-type`:
@@ -993,6 +988,20 @@ Conventions:
   tuple, a function type, a projection) must be written with a tag
   (`union-decl:untagged-arm`), and so must two arms whose constructors collide
   (`union-decl:duplicate-tag`).
+* [union-claim-arm] **A provenance qualifier is always a claim, never a tag**
+  (user, forty-fifth batch, Q57). A union arm `Good Int` is the bare-type arm
+  `Int` carrying the claim `Good`, auto-tagged by its type (`Int`); arms are
+  matched by their type, claims included (`ceiling::claimed_text`), so `Good (A
+  | B) | Bad Str` and `Good Int | Bad Int` are different sets, and a written set
+  of claimed arms is held by a declaration of those arms (`type Calls = Good A |
+  Good B | Bad Str`) or is `union-set:none` [union-set]. Two arms of one bare
+  type that differ only by their claims need tags (`union-decl:claim-only-arms`,
+  Q12: `type Graded = GoodInt (Good Int) | BadInt (Bad Int)`), and so does a
+  claimed type variable (`Wrap (Good T)`, `union-decl:untagged-variable`).
+  Regrouping `Good A | Good B | Bad Str` as `Good (A | B) | Bad Str` is a
+  re-wrap (`::`); `Good (A | B)` is the claim on a value of the written set `A |
+  B`, which a named union in scope must hold. A provenance qualifier's name is
+  never looked up as a tag, in a set, a body, an `is` test or an `over` part.
 * [union-tag-scope] **A tag is a name wherever its union is in scope** (user
   decisions 2026-12, NAMED_UNIONS.md 4.2, U10, U17): bare when one union in
   scope declares it, `Union.Tag` always. A bare tag two unions declare is

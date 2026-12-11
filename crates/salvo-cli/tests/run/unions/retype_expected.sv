@@ -11,6 +11,7 @@ provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 struct Timeout {}
+type Waited = Good Int | Bad Str | Timeout
 
 fn read(n: Int) -> Good Int | Bad Str {
     if n > 0 { return good(n) }

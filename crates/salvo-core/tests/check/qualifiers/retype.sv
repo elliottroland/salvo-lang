@@ -27,6 +27,8 @@ fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
 // [qual-retype] The motivating case: after the arm test, dropping the claim
 // opens the qualified union inside the arm.
+// Each set of claimed arms here is held by a declaration of those arms.
+type Nested = Good (Result<Int, Str>) | Bad Str
 fn nested() [] -> Good (Result<Int, Str>) | Bad Str { return bad("e") }
 
 fn a_dropped_claim_opens_a_nested_union() [] -> None {
@@ -75,7 +77,9 @@ fn a_kept_list_names_the_base(p: Mut Person) [] -> None => p: Mut {
 
 // [qual-retype] Several arms at once, after the test that leaves them: each
 // arm drops the claim.
-fn three() [] -> Good Int | Good Str | Bad Str { return bad("e") }
+// `Bad Bool`, not `Bad Str`: `Good Str | Bad Str` would differ only by claims, which needs tags.
+type Three = Good Int | Good Str | Bad Bool
+fn three() [] -> Good Int | Good Str | Bad Bool { return bad(false) }
 
 fn several_arms_drop_together() [] -> None {
     let o = three()
@@ -107,6 +111,8 @@ provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
+// Holds the set `two` answers.
+type Two = Good Int | Bad Str
 fn two() [] -> Good Int | Bad Str { return bad("e") }
 fn made() [] -> Mut Person { return Mut Person { name: "a" } }
 
@@ -141,13 +147,6 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // [qual-retype] `::=` is an assignment, to a place.
     //~ error[op-assign:not-a-place]
     made() ::= -Mut
-}
-
-// [qual-retype] A re-typing that would merge two arms changes the value's
-// runtime shape: refused.
-fn merged(o: Good Surname Person | Good Person) [] -> None => o {
-    //~ error[qual-retype:arms-merge]
-    let _m = o :: Good
 }
 
 //--- a_plus_is_a_parse_error

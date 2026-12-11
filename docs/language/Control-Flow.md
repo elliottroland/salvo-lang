@@ -842,6 +842,8 @@ Its main use is the qualified union. `Valid (Int | Str)` is a claim
 type. Drop the claim, then take it apart:
 
 ```salvo
+type IntOrStr = Int | Str              // `Int | Str` is a written set: a union must hold it
+
 fn show(v: Valid (Int | Str)) [Console] -> None => !v {
     v ::= -Valid                       // `v` reads as `Int | Str`
     when v {
@@ -857,8 +859,9 @@ The rules:
   error, not a false test: a re-typing drops a known claim, it does not test
   for one (that is `is Q`). It tests nothing at all; the arm test is `is`'s.
 - **On a union**, every arm must carry what it drops, and it drops it from
-  each. So after `if outcome is Good`, with `outcome: Good Int | Good Str | Bad Str`
-  (`Good` and `Bad` provenance qualifiers the program declares),
+  each. So after `if outcome is Good`, with `outcome: Good Int | Good Str | Bad Bool`
+  (`Good` and `Bad` provenance qualifiers the program declares, and the set held
+  by `type Outcome = Good Int | Good Str | Bad Bool`),
   `let value = outcome :: -Good` is an `Int | Str`. Before the test it would be an
   error, since the `Bad` arm has no `Good`.
 - **Some qualifiers can never be dropped**: `once` (it restricts rather than

@@ -7,6 +7,7 @@
 // rustc and kotlinc refused it.
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
+type Nested = Good (Result<Int, Str>) | Bad Str
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 

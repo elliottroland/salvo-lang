@@ -168,6 +168,33 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A provenance qualifier is always a claim, and a set of claimed arms needs a holder (N17b-3 S4a; [union-claim-arm] [union-set] [union-decl])
+
+User decisions Q52 (a) and Q57 (forty-fifth batch). **Built:** a provenance qualifier leading a union arm is never a tag: in a
+declaration (`ceiling::build_arms`, `tag_symbols`), in a written set (`written_arm`), in a body, an `is` head and an `over` part
+(the `Checker::provenance_tags` flag, `written_set_is_held`, `leads_with_*` and `types::holds_declared_tags` are gone, which also
+closes ROADMAP 0da). `Good Int` is the arm `Int` carrying `Good`, auto-tagged `Int`; arms are matched by their type with its
+provenance claims (`ceiling::claimed_text`), and a claimed group `Good (A | B)` is matched as `Good AB` where one union holds `A |
+B` (`UnionTable::group_text`). The transitional "new-style declarations read a provenance lead as a tag" rule is removed from
+LANGUAGE_SPEC.md; `[union-claim-arm]` states the rule. `written_subset` sends a set with a provenance-claimed arm to the lookup
+(`Checker::provenance_arm`), so an unheld one is `union-set:none` (Q52) instead of the structural union it was. In a declaration,
+two auto-tagged arms of one bare type that differ only by claims are `union-decl:claim-only-arms` (`Good Int | Bad Int`), a claimed
+type variable is `union-decl:untagged-variable` (`Good T | Nul`; write `Wrap (Good T)`), and a literal listed under two claim sets
+stays `type-literal-qualified:listed-twice`'s alone.
+
+**What fell out:** the sweep was 13 check-data cases (9 files), 5 run-data cases (3 files), 2 Rust emit cases, 1 golden test, and
+docs (Qualifiers.md "Tagging union arms" rewritten to point to real tags, Unions.md, Control-Flow.md, Generics-and-Aliases.md,
+README); each program gained a declaration of its claimed arms (`type Waited = Good Int | Bad Str | Timeout`), or tags where two
+arms differed only by a claim. No std or example program used such a set. **Removed, not rewritten:** check
+`qualifiers/retype.sv`'s `merged(o: Good Surname Person | Good Person)` (`qual-retype:arms-merge`): two arms of one type that
+differ only by claims now need tags, so a declared union cannot merge arms by dropping a claim and the diagnostic has no test left
+(ROADMAP 0dm). Written sets of claimed **type-variable** arms
+(`Good T | Bad S`, `Good List<T> | Nul`, `Good T | Valid T` in `unique_shape/union_homes.sv`) are now `union-set:none`, since a
+declaration needs tags for them and tagged arms do not hold an untagged written set; the cases annotate it. The "doubled"
+`union-set:none` S4a's notes reported in `union_homes.sv` was one per parameter (`eq(a: S, b: S)`), not a duplicate: nothing to
+dedupe. A claimed group whose inner set two unions hold (`A | B` under `AB` and `ABC`) is that set's `union-set:ambiguous`
+and names no union. New check data `named_unions/provenance_set_refused.sv` (6 cases).
+
 ### 2026-12-31 — A binding of a value holding `Mut` elements is the place, not a copy, on Rust ([rs-mut-field] [struct-field-canbe-mut])
 
 Closes ROADMAP 0dl's silently wrong case: `fn via(v: List<Mut P>) { let w = v; inc_all(w) }` emitted `let mut w = v.clone()`, so

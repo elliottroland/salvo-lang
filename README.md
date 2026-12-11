@@ -173,7 +173,7 @@ fn main() [use] {
   value), flow-sensitive narrowing via `is` — of variables and of field
   chains (`p.address.city`) — and exhaustive `when`.
 - **Qualifiers**: type-level annotations (`NonEmpty List<T>`, `Surname Person`) enabling
-  overloading, union tagging, and precise checks; `Mut` opts structs and
+  overloading and precise checks (a claim is never a union's tag); `Mut` opts structs and
   types (`canbe Mut`) into mutability. `is` narrows a value to a more
   specific type, and `::` drops qualifiers from it as a deduction clause
   spells them (`read(p :: -Mut)` for one use, `o ::= -Valid` for the rest of its

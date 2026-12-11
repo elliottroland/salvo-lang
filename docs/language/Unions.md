@@ -509,8 +509,9 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 ```
 
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
-carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int`), a literal,
-or a provenance qualifier (`Good Int | Str`). A written set with a projection arm (`Str in xs | Str`)
+carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int`), or a literal.
+A set whose arms carry provenance claims (`Good Int | Bad Str`, over `provenance qualifier Good<T> for T`)
+is held like any other: by a union declaring those claimed arms, or it is `union-set:none`. A written set with a projection arm (`Str in xs | Str`)
 is an error (`union-set:projection-arm`), and so is one whose arms are one type told apart only by what
 their claims are about (`Idx(a) Int | Idx(b) Int`, `union-set:dependent-claims`): each asks for a declared
 union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms are the declared arms, claims included
@@ -623,11 +624,9 @@ dotted type takes its last segment (`AttributeValue.S` is the arm `S`).
 
 In any declaration, two arms may not share a tag (`union-decl:duplicate-tag`), may not be one type
 once their claims are erased (`union-decl:claim-only-arms`), and may not need a tag they lack
-(`union-decl:untagged-arm`, `union-decl:untagged-variable`). One exception remains until the
-provenance qualifiers are replaced by tags: in a declaration with no tag, `?` arm, row or payload-less
-arm of its own, a provenance qualifier leading an arm (`Short Port | Short "verbose"`) is a claim on its
-payload, so two arms it leads are told apart by their payloads, and over one payload they are the
-claim-only error. So arms that differ only by a claim are
+(`union-decl:untagged-arm`, `union-decl:untagged-variable`). A provenance qualifier leading an arm is
+always a claim, never a tag: `Good Int` is the arm `Int` with the claim `Good`, and `Good A | Good B | Bad
+Str` is three claimed arms of three types. So arms that differ only by a claim are
 written with tags, and the tag, not what was proved about a value, says which arm it is in:
 
 ```salvo
@@ -721,8 +720,7 @@ A union may mark several arms, and `_` on the right of `?:` is the subset of the
 no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0` where `x` is an `Int | Str | Bool`,
 or where `x` was narrowed to an arm that is not marked), and so is one where every arm is marked
 (`arm-marked:all`), which would leave nothing for the other side. `?.` applies its link to the unmarked arms and
-`?>` replaces them. The unions that have no declaration (a provenance set such as
-`Good Int | Bad Str` over a provenance qualifier, a literal union) keep the old rule, the `None` arm or else the last.
+`?>` replaces them. The unions that have no declaration (a literal union) keep the old rule, the `None` arm or else the last.
 
 ### Rows and free unions *(new)*
 

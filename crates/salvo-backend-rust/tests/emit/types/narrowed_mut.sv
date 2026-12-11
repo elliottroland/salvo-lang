@@ -105,6 +105,7 @@ provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type GoodList = Good Mut List<Int> | Bad Str
 // [rs-narrow-mut] The other two halves of the same rule, found 2026-09-20
 // while designing `?.` and silently wrong until then: the **intrinsic**
 // argument path and the **branch shadow** of a dropped claim [rs-widen-shadow].
@@ -238,6 +239,7 @@ provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type GoodList = Good Mut List<Int> | Bad Str
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
 // is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on

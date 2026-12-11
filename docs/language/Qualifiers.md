@@ -522,9 +522,25 @@ function.
 
 ### Tagging union arms
 
-Constructors are also how union arms are tagged in practice: a generic
-constructor applies the tag, and the tagged value then coerces into the
-union.
+A qualifier never tags a union arm: a provenance qualifier leading an arm is a
+claim on that arm's type. `Good Int` in a union is the arm `Int`, carrying the
+claim `Good`. Arms are told apart by their types, claims included, so `Good Int
+| Bad Str` has two arms, and two arms of one type that differ only by a claim
+(`Good Int | Bad Int`) need tags of their own. Tags are declared with the
+union, as described in [Unions](Unions.md):
+
+```salvo
+type Age = Valid Int | Invalid Str
+
+fn parse_age(input: Int) -> Age {
+    if input >= 0 {
+        return Valid(input)
+    }
+    return Invalid("negative age")
+}
+```
+
+A set of claimed arms, like any written set, must be held by a union in scope:
 
 ```salvo
 provenance qualifier Good<T> for T
@@ -534,23 +550,17 @@ fn good<T>(value: T) -> +Good T {
     return value
 }
 
-fn bad<T>(value: T) -> +Bad T {
-    return value
-}
+type Checked = Good Int | Bad Str
 
-fn parse_age(input: Int) -> Good Int | Bad Str {
-    if input >= 0 {
-        return good(input)
-    }
-    return bad("negative age")
+fn check(input: Int) -> Good Int | Bad Str {
+    return good(input)
 }
 ```
 
-There is nothing privileged about these declarations: any domain-specific pair
-of tags is declared the same way. (`provenance` is explained in [State and
-provenance](#state-and-provenance). The standard library's `Result`, with its
-`Ok` and `Err` arms, is a [named union](Unions.md), not a pair of
-qualifiers.)
+Without the declaration of `Checked`, `Good Int | Bad Str` is refused. (`provenance` is
+explained in [State and provenance](#state-and-provenance). The standard
+library's `Result`, with its `Ok` and `Err` arms, is a [named union](Unions.md)
+whose `Ok` and `Err` are tags, not qualifiers.)
 
 Constructive qualifiers can also be handled entirely by a backend's
 implementation; see [Backends](Backends.md).
@@ -559,8 +569,8 @@ implementation; see [Backends](Backends.md).
 
 A qualifier cannot apply to a tuple, only to the types that make it up. In an
 un-parenthesized union type, a qualifier binds to the single arm it is
-written on, never to the union as a whole. That makes qualifiers a natural
-way to *tag* the arms of a union:
+written on, never to the union as a whole, so it claims something of that
+one arm (it is no tag: see [Tagging union arms](#tagging-union-arms)):
 
 ```salvo
 // Because the qualifier cannot apply to the union as a whole, there is no

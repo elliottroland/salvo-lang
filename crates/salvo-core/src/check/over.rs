@@ -208,16 +208,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let mut lowered: Vec<Option<Ty>> = Vec::new();
-            let saved_tags = self.provenance_tags;
-            for (k, part) in alt.parts.iter().enumerate() {
-                // [union-tag-scope] A part over a position of a union that declares tags reads a
-                // name that is one of them as the tag.
-                let over_result = if alt.tuple {
-                    positions.get(k).is_some_and(|p| crate::types::holds_declared_tags(&p.ty))
-                } else {
-                    positions.iter().any(|p| crate::types::holds_declared_tags(&p.ty))
-                };
-                self.provenance_tags = saved_tags || over_result;
+            for part in alt.parts.iter() {
                 lowered.push(match part {
                     OverPart::Star(_) => None,
                     // A list's types are its declaration's to report on.
@@ -242,7 +233,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 });
             }
-            self.provenance_tags = saved_tags;
             let mut sels = Vec::new();
             let mut star = false;
             for (n, pos) in positions.iter().enumerate() {

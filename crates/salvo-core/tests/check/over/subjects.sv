@@ -237,11 +237,12 @@ fn exits_not(p: Int | Str, u: Int | Str) [] -> Int {
 type IntOrStr = Int | Str
 
 //--- a_result_position_beside_a_legacy_position
-// [union-tag-scope] In a tuple `over`, a part over a `Result` position reads `Ok` as its tag, and
-// a part over a set of claims reads a provenance qualifier as the claim.
+// [union-claim-arm] In a tuple `over`, a part over a `Result` position reads `Ok` as its tag, and
+// a provenance qualifier is always the claim.
 struct Eof {}
 
 provenance qualifier Valid<T> for T
+type ValidOrEof = Valid Int | Eof
 
 fn pairing<E>(a: Result<Int, E>.Ok, b: Valid Int) [] -> Int { return 1 }
 fn pairing<E>(a: Result<Int, E>.Ok, b: Eof) [] -> Int { return 2 }

@@ -6,8 +6,8 @@
 //! template), the problems a declaration has, whether it is recursive, and
 //! whether it is **new-style** (it uses a tag, a `?` arm, a row parameter or a
 //! unit arm) [union-decl]. The checker reports the problems of every declaration
-//! at the declaration; new-style says whether a provenance qualifier leading an
-//! arm is a tag and whether a use of the union is built yet.
+//! at the declaration; new-style says whether a use of the union is built yet. A
+//! provenance qualifier leading an arm is always a claim [union-claim-arm].
 //!
 //! [`UnionTable::resolve_tag`] says what a written tag names in a scope
 //! [union-tag-scope]; [`UnionTable::ceilings`] says which declared unions
@@ -139,15 +139,15 @@ enum Lead {
     /// A qualifier with a meaning of its own (a claim, a Phase 1 tag, a
     /// builtin, one with arguments).
     Known,
-    /// A std or user provenance qualifier: a tag when the declaration is
-    /// new-style (a user declaration of a prelude name shadows it).
+    /// A std or user provenance qualifier: always a claim, never a tag
+    /// [union-claim-arm].
     Provenance,
     /// A name no qualifier or tag answers to: a tag this declaration declares.
     Fresh,
 }
 
-/// [union-tag-scope] Whether a declaration is new-style by what it writes: a row parameter or a
-/// `?`-marked arm. A provenance qualifier's name leading an arm there is a tag it declares.
+/// [union-decl] Whether a declaration declares tags by what it writes: a row parameter or a
+/// `?`-marked arm.
 pub fn declares_tags(t: &TypeDecl) -> bool {
     t.row.is_some() || matches!(&t.alias, Some(Type::Marked { .. })) || matches!(&t.alias, Some(Type::Union { arms, .. }) if arms.iter().any(|a| matches!(a, Type::Marked { .. })))
 }
@@ -216,11 +216,7 @@ pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
         for item in &unit.ast.items {
             let Item::Type(t) = item else { continue };
             let Some(alias) = t.alias.as_ref() else { continue };
-            let tagged = declares_tags(t);
-            let lead = |q: &TypeRef| match lead_by(q, |n| qualifiers.get(n).copied()) {
-                Lead::Provenance if tagged => Lead::Fresh,
-                other => other,
-            };
+            let lead = |q: &TypeRef| lead_by(q, |n| qualifiers.get(n).copied());
             let single = |ty: &Type| matches!(split_lead(marked(ty).0).0, Some(q) if matches!(lead(q), Lead::Fresh));
             let nodes: Vec<&'p Type> = match alias {
                 Type::Union { arms, .. } => arms.iter().collect(),
@@ -271,6 +267,19 @@ fn peel(arm: &Type) -> (&[TypeRef], &Type) {
         Type::Named { qualifiers, .. } => (qualifiers, arm),
         other => (&[], other),
     }
+}
+
+/// [union-claim-arm] The text arms are matched by: `ty` without its qualifiers, led by the
+/// provenance claims it carries (`Good Int`), so `Good Int` and `Int` are different arms.
+fn claimed_text(ty: &Type, scope: &ModuleScope<'_>) -> String {
+    let claims = claims_of(ty, scope);
+    let bare = type_text(&bare(ty));
+    if claims.is_empty() { bare } else { format!("{} {}", claims.join(" "), bare) }
+}
+
+/// The provenance claims `ty` carries, as written.
+fn claims_of<'t>(ty: &'t Type, scope: &ModuleScope<'_>) -> Vec<&'t str> {
+    peel(ty).0.iter().filter(|q| matches!(lead_of(q, scope), Lead::Provenance)).map(|q| q.name.name.as_str()).collect()
 }
 
 /// `ty` without its qualifiers.
@@ -404,7 +413,7 @@ fn analyze<'p>(
     let key = symbols.key_of(t).unwrap_or(&t.name.name);
     let built = build_arms(&arm_nodes, t, scope, &params, &subst, symbols);
     let mut problems = Vec::new();
-    check_arms(&built.arms, built.new_style, t, scope, &mut problems);
+    check_arms(&built.arms, t, scope, &mut problems);
     check_tag_names(&built.arms, scope, &params, &mut problems);
     let recursive = built.arms.iter().any(|a| a.payload.as_ref().is_some_and(|p| mentions(p, &t.name.name)));
     let info = UnionInfo {
@@ -472,19 +481,15 @@ fn build_arms<'p>(
         payload: Type,
     }
     let mut raws: Vec<Raw<'p>> = Vec::new();
-    let tagged = declares_tags(t);
     for node in nodes {
         let (inner, is_marked) = marked(node);
         let (lead, payload) = split_lead(inner);
         let (written, fresh) = match lead {
             Some(q) => match lead_of(q, scope) {
                 Lead::Fresh => (Some(q.name.name.clone()), true),
-                // [union-tag-scope] A provenance qualifier's name leading an arm of a declaration
-                // that declares tags (a row or a `?` arm) is that tag: std's `Result`.
-                Lead::Provenance if tagged => (Some(q.name.name.clone()), true),
-                // A provenance name is a claim in an old declaration; its tag for lookups.
-                Lead::Provenance => (Some(q.name.name.clone()), false),
-                Lead::Known => (None, false),
+                // [union-claim-arm] A provenance qualifier leading an arm is a claim on its type,
+                // never a tag: the arm is the claimed bare type.
+                Lead::Provenance | Lead::Known => (None, false),
             },
             None => (None, false),
         };
@@ -509,7 +514,7 @@ fn build_arms<'p>(
             },
         };
         let payload_ty = if r.unit { Ty::unit_payload() } else { crate::wire::approx_ty(&r.payload, subst, symbols).unwrap_or(Ty::Unknown) };
-        let erased = if r.unit { String::new() } else { type_text(&bare(&r.payload)) };
+        let erased = if r.unit { String::new() } else { claimed_text(&r.payload, scope) };
         let payload = (!r.unit).then(|| r.payload.clone());
         arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, declared: r.unit || r.fresh, erased, payload, span: r.ty.span() });
         payloads.push(payload_ty);
@@ -517,10 +522,9 @@ fn build_arms<'p>(
     Built { arms, payloads, new_style }
 }
 
-fn check_arms(arms: &[ArmSrc<'_>], new_style: bool, t: &TypeDecl, scope: &ModuleScope<'_>, problems: &mut Vec<Problem>) {
+fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, problems: &mut Vec<Problem>) {
     let params: Vec<String> = t.generics.iter().map(|g| g.name.clone()).collect();
     let mut seen: HashMap<&str, &ArmSrc<'_>> = HashMap::new();
-    let mut claim_led: HashSet<(&str, &str)> = HashSet::new();
     for a in arms {
         let (inner, _) = marked(a.ty);
         if a.auto_tagged {
@@ -530,15 +534,16 @@ fn check_arms(arms: &[ArmSrc<'_>], new_style: bool, t: &TypeDecl, scope: &Module
                 Derived::Tag(_) => {}
             }
         }
-        // A provenance name leading an arm of an old declaration is a claim on its payload, so
-        // two such arms are told apart by their payloads (`Short Port | Short "verbose"`).
-        let claim_lead = !new_style && !a.auto_tagged && !a.declared;
-        if claim_lead {
-            if !claim_led.insert((a.tag.as_str(), a.erased.as_str())) {
-                problems.push(Problem::ClaimOnly { span: a.span, tag: a.tag.clone() });
-            }
-        } else if let Some(first) = seen.get(a.tag.as_str()) {
-            if a.auto_tagged && first.auto_tagged && a.erased == first.erased {
+        // [union-claim-arm] Two auto-tagged arms of one bare type that differ only by their
+        // claims (`Good Int | Bad Int`) need tags.
+        if let Some(first) = seen.get(a.tag.as_str()) {
+            let same_bare = type_text(&bare(first.payload.as_ref().unwrap_or(first.ty))) == type_text(&bare(a.payload.as_ref().unwrap_or(a.ty)));
+            // A literal listed under two claim sets is `type-literal-qualified:listed-twice`'s.
+            let literal = literal_arm(inner, scope, 0);
+            let auto = a.auto_tagged && first.auto_tagged;
+            if auto && literal && a.erased != first.erased {
+                // reported by the literal rules
+            } else if auto && (same_bare || a.erased == first.erased) {
                 problems.push(Problem::ClaimOnly { span: a.span, tag: a.tag.clone() });
             } else {
                 problems.push(Problem::DuplicateTag { span: a.span, tag: a.tag.clone() });
@@ -552,6 +557,21 @@ fn check_arms(arms: &[ArmSrc<'_>], new_style: bool, t: &TypeDecl, scope: &Module
         if !own && !a.unit && type_in_scope(&dotted, scope, &[]) {
             problems.push(Problem::AmbiguousQualified { span: a.span, tag: a.tag.clone(), written: dotted });
         }
+    }
+}
+
+/// Whether an arm's type is a literal, through aliases of one (`Short Port`, `type Port = "port"`).
+fn literal_arm(ty: &Type, scope: &ModuleScope<'_>, depth: u32) -> bool {
+    match ty {
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => true,
+        Type::QualifiedGroup { base, .. } => literal_arm(base, scope, depth),
+        Type::Named { base, .. } if base.args.is_empty() && depth < 8 => scope
+            .type_aliases
+            .get(base.name.name.as_str())
+            .filter(|a| a.generics.is_empty())
+            .and_then(|a| a.alias.as_ref())
+            .is_some_and(|body| literal_arm(body, scope, depth + 1)),
+        _ => false,
     }
 }
 
@@ -824,6 +844,45 @@ impl<'p> UnionTable<'p> {
         }
     }
 
+    /// The visible unions whose arms the written arms are, each with the declared arm every
+    /// written arm is, in written order; only `qualifier`'s when the set names one.
+    fn holders<'a>(visible: Vec<(String, &'a Declared<'p>)>, written: &[WrittenArm], qualifier: Option<&str>) -> Vec<(&'a Declared<'p>, Vec<usize>)> {
+        let mut found = Vec::new();
+        for (vis, d) in visible {
+            if qualifier.is_some_and(|q| q != vis) {
+                continue;
+            }
+            let mut used: Vec<usize> = Vec::new();
+            let holds = written.iter().all(|w| match d.match_arm(w) {
+                Some(i) if !used.contains(&i) => {
+                    used.push(i);
+                    true
+                }
+                _ => false,
+            });
+            if holds {
+                found.push((d, used));
+            }
+        }
+        found
+    }
+
+    /// [union-claim-arm] The text a claimed group of a written set is matched by: `Good (A |
+    /// B)` is the claim on the set `A | B`, so it is `Good AB` where one union `AB` holds `A | B`.
+    fn group_text(&self, inner: &Type, scope: &ModuleScope<'p>, visible: &[(String, &Declared<'p>)]) -> Option<String> {
+        let Type::QualifiedGroup { base, .. } = inner else { return None };
+        let Type::Union { arms, .. } = base.as_ref() else { return None };
+        let claims = claims_of(inner, scope);
+        if claims.is_empty() {
+            return None;
+        }
+        let written: Vec<WrittenArm> = arms.iter().map(|a| self.written_arm(a, scope, visible)).filter(|w| !w.none).collect();
+        let found = Self::holders(visible.to_vec(), &written, None);
+        let [(d, _)] = found.as_slice() else { return None };
+        let name = visible.iter().find(|(_, v)| std::ptr::eq(*v, *d)).map(|(n, _)| n.clone())?;
+        Some(format!("{} {name}", claims.join(" ")))
+    }
+
     fn written_arm(&self, arm: &Type, scope: &ModuleScope<'p>, visible: &[(String, &Declared<'p>)]) -> WrittenArm {
         let (inner, _) = marked(arm);
         let (quals, node) = peel(inner);
@@ -835,7 +894,7 @@ impl<'p> UnionTable<'p> {
             if let Some((u, t)) = q.name.name.rsplit_once('.').filter(|(u, _)| is_union(u)) {
                 return WrittenArm { none: false, qualifier: Some(u.to_string()), tag: Some(t.to_string()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
-            if matches!(lead_of(q, scope), Lead::Fresh | Lead::Provenance) {
+            if matches!(lead_of(q, scope), Lead::Fresh) {
                 return WrittenArm { none: false, qualifier: None, tag: Some(q.name.name.clone()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
         }
@@ -852,7 +911,8 @@ impl<'p> UnionTable<'p> {
             Type::Named { base, .. } if quals.is_empty() && base.args.is_empty() => Some(base.name.name.clone()),
             _ => None,
         };
-        WrittenArm { none, qualifier: None, tag: None, erased: type_text(&bare(node)), name }
+        let erased = self.group_text(inner, scope, visible).unwrap_or_else(|| claimed_text(inner, scope));
+        WrittenArm { none, qualifier: None, tag: None, erased, name }
     }
 
     /// The declared unions in `scope` that hold the written set `arms`
@@ -904,30 +964,7 @@ impl<'p> UnionTable<'p> {
         if qualifiers.len() > 1 {
             return Some(Held::Mixed(qualifiers.into_iter().cloned().collect()));
         }
-        let mut found: Vec<(&'a Declared<'p>, Vec<usize>)> = Vec::new();
-        for (vis, d) in visible {
-            if qualifiers.first().is_some_and(|q| **q != vis) {
-                continue;
-            }
-            let mut used: Vec<usize> = Vec::new();
-            let holds = written.iter().all(|w| match d.match_arm(w) {
-                Some(i) if !used.contains(&i) => {
-                    used.push(i);
-                    true
-                }
-                _ => false,
-            });
-            if holds {
-                found.push((d, used));
-            }
-        }
-        // [union-tag-scope] An old declaration whose arms a provenance name leads holds them as
-        // claims (`Received = Ok Packet | End | Err …`): where a union declares those names as
-        // tags (std's `Result`), the written set is that union's.
-        if found.iter().any(|(d, _)| d.new_style) {
-            found.retain(|(d, used)| d.new_style || !used.iter().any(|&i| !d.arms[i].declared && !d.arms[i].auto_tagged));
-        }
-        Some(Held::By(found))
+        Some(Held::By(Self::holders(visible, &written, qualifiers.first().map(|q| q.as_str()))))
     }
 }
 

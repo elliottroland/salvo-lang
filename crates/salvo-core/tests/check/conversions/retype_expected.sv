@@ -13,9 +13,13 @@ provenance qualifier Bad<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 struct Timeout {}
+// Claimed arms are bare-type arms; the sets are held by declarations of those arms
+// (`Good Int | Bad Str` as a subset of `Waited`).
+type Waited = Good Int | Bad Str | Timeout
+type Both = GoodInt (Good Int) | BadInt (Bad Int)
 
 fn read() [] -> Good Int | Bad Str { return good(1) }
-fn both() [] -> Good Int | Bad Int { return good(1) }
+fn both() [] -> Both { return GoodInt(good(1)) }
 
 fn wide(x: Good Int | Bad Str | Timeout) [] -> Int { return 1 }
 fn takes(n: Int) [] -> Int { return n }
@@ -106,6 +110,7 @@ type IntOrStr = Int | Str
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 struct Timeout {}
+type Waited = Good Int | Bad Str | Timeout
 
 fn read() [] -> Result<Int, Str> { return Ok(1) }
 

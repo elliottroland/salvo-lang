@@ -28,25 +28,27 @@ export fn to_str(j: Json) [] -> Str => j { return "json" }
 export fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 // An optional of the file's own type: `None` is neutral.
 export fn eq(a: Json?, b: Json?) [] -> Bool => a, b { return true }
-// A concrete base is its own file's, whatever its qualifiers (`Good` and
-// `Bad` here).
+// A set of claimed arms is held by a declaration of those arms, whatever its
+// claims (`Good` and `Bad` here), and is that union's.
+export type Parsed = Good Parse.Number | Bad Parse.ParseError
+// (A set of claimed type-variable arms, `Good T | Bad S`, has no holder: a declaration tags such
+// arms, and a tagged arm holds no untagged written one. `refused_where_an_arm_is_another_files`
+// shows it refused.)
 export fn eq(a: Good Parse.Number | Bad Parse.ParseError, b: Good Parse.Number | Bad Parse.ParseError) [] -> Bool => a, b { return true }
-// Arms built from type variables are their qualifiers'.
-export fn eq<T, S>(a: Good T | Bad S, b: Good T | Bad S) [] -> Bool => a, b { return true }
-export fn to_str<T>(a: Good List<T> | Bad T) [] -> Str => a { return "g" }
 // Qualifiers over a group of type parameters (a tagged union of them), alone or as an arm.
 export type Both<T, S> = Left T | Right S
 export fn cmp<T, S>(a: Good Both<T, S>, b: Good Both<T, S>) [] -> Int => a, b { return 0 }
+export type GoodBoth<T, S> = Good Both<T, S> | Nul
 export fn cmp<T, S>(a: Good Both<T, S> | Nul, b: Good Both<T, S> | Nul) [] -> Int => a, b { return 0 }
 // A generic alias's parameters are the arguments written at the use, through
-// aliases of aliases: `Wrapped<V>` is `Good V | Nul`, `Twice<Num>` is
-// `Num | Nul | Txt`.
-export type Wrapped<T> = Good T | Nul
+// aliases of aliases: `Wrapped<V>` is `Wrap (Good V) | Nul` (a claimed type
+// variable names no tag), `Twice<Num>` is `Num | Nul | Txt`.
+export type Wrapped<T> = Wrap (Good T) | Nul
 export fn to_str<V>(w: Wrapped<V>) [] -> Str => w { return "w" }
 export type Either<T> = Some T | Nul
 export type Twice<U> = Either<U> | Txt
 export fn eq(a: Twice<Num>, b: Twice<Num>) [] -> Bool => a, b { return true }
-// An alias of an alias keeps its argument: `Alias<V>` is `Good V | Nul`.
+// An alias of an alias keeps its argument: `Alias<V>` is `Wrapped<V>`.
 export type Alias<T> = Wrapped<T>
 export fn eq<V>(a: Alias<V>, b: Alias<V>) [] -> Bool => a, b { return true }
 // A named union is its own home, a named union among its arms too: `Pair`
@@ -72,6 +74,7 @@ export type Json = Num | Txt | Nul
 
 export provenance qualifier Good<T> for T
 export provenance qualifier Bad<T> for T
+export type Parsed = Good Parse.Number | Bad Parse.ParseError
 
 export fn eq(a: Json, b: Json) [] -> Bool => a, b { return true }
 export fn hash(j: Json) [] -> Long => j { return 0L }
@@ -90,8 +93,9 @@ export fn eq(a: Plain, b: Plain) [] -> Bool => a, b by auto
 // `Good Str`, `std.core.string`'s).
 export type Okish<T> = Valid T
 //~ error[union-arm-home:foreign-arm]
+//~ error[union-set:none]
 export fn to_str<V>(a: Okish<V> | Nul) [] -> Str => a { return "o" }
-export type Wrapped<T> = Good T | Nul
+export type Wrapped<T> = Wrap (Good T) | Nul
 export type Twice<U> = Wrapped<U> | Txt
 //~ error[union-arm-home:foreign-arm]
 export fn cmp(a: Twice<Str>, b: Twice<Str>) [] -> Int => a, b { return 0 }
@@ -110,6 +114,7 @@ export fn to_str(g: G<Str>) [] -> Str => g { return "g" }
 export type Opt<T> = T | Nul : Eq<self> by auto
 // `Valid T` is `claims`'.
 //~ error[union-arm-home:foreign-arm]
+//~ error[union-set:none]
 export fn to_str<T>(a: Good T | Valid T) [] -> Str => a { return "m" }
 // A bare type variable arm has no home.
 //~ error[union-set:untagged-variable]
@@ -119,6 +124,8 @@ export fn cmp<T>(a: T | Nul, b: T | Nul) [] -> Int => a, b { return 0 }
 // Nor has an arm whose qualifiers are declared in two files (`Good` here,
 // `Valid` in `claims`), or only the language's own (`Mut`).
 //~ error[union-arm-home:no-home]
+//~ error[union-set:none]
+//~ error[union-set:none]
 export fn cmp<T>(a: Good Valid T | Nul, b: Good Valid T | Nul) [] -> Int => a, b { return 0 }
 //~ error[union-arm-home:no-home]
 export fn to_str<T>(a: Mut T | Nul) [] -> Str => a { return "m" }
@@ -148,8 +155,10 @@ fn cmp(a: Num | Txt, b: Num | Txt) [] -> Int => a, b { return 0 }
 //~ error[union-arm-home:foreign-arm]
 fn eq(a: Good Parse.Number | Bad Parse.ParseError, b: Good Parse.Number | Bad Parse.ParseError) [] -> Bool => a, b { return true }
 //~ error[union-arm-home:foreign-arm]
+//~ error[union-set:none]
 fn to_str<T, S>(a: Good T | Bad S) [] -> Str => a { return "g" }
 //~ error[union-arm-home:foreign-arm]
+//~ error[union-set:none]
 fn to_str<T>(a: Good List<T> | Nul) [] -> Str => a { return "l" }
 // A generic alias at a concrete argument is the argument's
 // (`Same<Int>` is `Result<Int, Int>`), and an alias of one type is it.

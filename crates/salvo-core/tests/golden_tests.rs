@@ -659,6 +659,7 @@ struct Person canbe Mut {
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type Nested = Good (Result<Int, Str>) | Bad Str
 
 struct H {
     result: Good (Result<Int, Str>) | Bad Str

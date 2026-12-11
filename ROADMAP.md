@@ -544,12 +544,13 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   ([type-unknown-lenient] holds elsewhere). Since N8d a tag argument the parameter's type refuses (`ByA 3` there) reaches the call
   as such an unknown argument, so `check/flow/joins.sv` annotates both errors. Loud; no owner.
 
-### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
+### 0dm — Left by N17b-3 S4a: `qual-retype:arms-merge` has no test (2026-12-31)
 
-- **The `is` head's tag-or-claim reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
-  subject is a union that declares tags): a name that is both a provenance qualifier and a declared tag, nested in the head's type
-  arguments, reads as a tag too. `over` sets it per position (N9a). Since N10b removed the `Ok` qualifier, only a program that
-  declares a provenance qualifier named like one of its tags reaches it; untested.
+- A re-typing that merges two arms by dropping a claim (`o :: Good` on `Good Surname Person | Good Person`) was its only test, and
+  that set is no longer writable: two arms of one type that differ only by claims need tags, and a written set of claimed arms needs
+  a declaration of them [union-claim-arm]. The diagnostic (`messages.rs`, LANGUAGE_SPEC [qual-retype]) may now be reachable only
+  through a free union, none of which carries claims yet. Decide at S9 (the variant deleted): prove it unreachable and remove it, or
+  write the free-union test.
 
 ### 0dl — Left by N13b: Rust lends of unions holding `Mut` below an arm (2026-12-31)
 

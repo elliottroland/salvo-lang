@@ -5752,20 +5752,6 @@ pub fn narrowed_into_payload(stored: &Ty, logical: &Ty) -> bool {
         }
 }
 
-/// [union-tag-scope] Whether a value of `ty` is of a union that declares tags (or a union one of
-/// whose arms is one): a name that is one of them reads as the tag there.
-pub fn holds_declared_tags(ty: &Ty) -> bool {
-    let bare = ty.strip_quals();
-    let bare = bare.option_payload().unwrap_or(bare);
-    if let Ty::Subset { ceiling, .. } = bare.strip_quals() {
-        return ceiling.info.arms.iter().any(|a| !a.auto_tagged);
-    }
-    match bare.strip_quals().walk_form() {
-        UnionForm::Arms(arms) => arms.iter().any(holds_declared_tags),
-        _ => false,
-    }
-}
-
 thread_local! {
     /// [union-recursive] The ceilings whose arms [`Ty::rebuild_set`] is rewriting.
     static REBUILDING: std::cell::RefCell<Vec<Ceiling>> = const { std::cell::RefCell::new(Vec::new()) };

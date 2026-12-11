@@ -23,6 +23,7 @@ fn texts(n: Int) [] -> Text { return Unproved "" }
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type Nested = Good (Result<Int, Str>) | Bad Str
 fn nested() [] -> Good (Result<Int, Str>) | Bad Str { return bad("e") }
 fn pick() [] -> Int | Str { return 1 }
 

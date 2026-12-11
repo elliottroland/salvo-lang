@@ -8,6 +8,9 @@ provenance qualifier Bad<T> for T
 
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 
+// A set of claimed arms is held by a declaration of those arms.
+type Classified = Good Int | Bad Str
+
 fn classify(n: Int) [] -> Good Int | Bad Str {
     //~ error[type-union:no-arm]
     //~ error[fn-syntax:return-mismatch]
@@ -24,6 +27,7 @@ provenance qualifier Good<T> for T
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 
 type Picked = Lost Int | Str
+type Mixed = Good Int | Picked
 
 fn mixed(n: Int) [] -> Good Int | Picked {
     //~ error[type-union:ambiguous-arm]

@@ -50,6 +50,8 @@ fn a_negative_literal_type(i: Int) [] -> None => i {
 // `assert!(x is Q)` is unchanged: a run-time assertion, whose condition may
 // be a re-typing (`(o :: -Good) is Int`).
 provenance qualifier Good<T> for T
+// Holds the parameter's set of claimed arms.
+type GoodIntOrStr = Good Int | Str
 
 fn the_runtime_assertion_is_unchanged(o: Good Int | Str) [] -> None => o {
     if o is Good {

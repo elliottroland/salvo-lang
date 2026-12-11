@@ -770,6 +770,7 @@ fn main() [use] {
 // whose `Ok` and `Err` are tags, not claims.
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
+type GoodBad = Good Int | Bad Str
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
@@ -923,6 +924,7 @@ type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 // whose `Ok` and `Err` are tags, not claims.
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
+type GoodList = Good Mut List<Int> | Bad Str
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
@@ -1140,6 +1142,7 @@ fn main() [use] {
 // whose `Ok` and `Err` are tags, not claims.
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
+type GoodList = Good Mut List<Int> | Bad Str
 fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
 fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 

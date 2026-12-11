@@ -14,6 +14,8 @@ fn bad@main<T canbe linear>(moved value: T) -> T {
   return !read value
 }
 
+union Nested = (Int | Str) | Str
+
 struct H wire {
   result: (Int | Str) | Str
 }

@@ -173,8 +173,9 @@ fn f(k: K) [] -> Str => k {
 
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
+type Graded = Good Int | Bad Long | Str
 
-fn g(x: Good Int | Bad Int | Str | None) [] -> Str => x {
+fn g(x: Graded?) [] -> Str => x {
     if x is None {
         return "none"
     }
