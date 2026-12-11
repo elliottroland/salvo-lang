@@ -6914,7 +6914,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if matches!(ty.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() < ceiling.info.arms.len()) {
             return;
         }
-        let Ty::Union(arms) = ty.strip_quals().union_view() else { return };
+        let Some(arms) = ty.strip_quals().union_arms() else { return };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
         let nullable = values.len() < arms.len();
         let groups = crate::literal::runtime_groups(&values);
@@ -11295,8 +11295,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let collapsed = crate::literal::collapse_ty(p);
         // [union-tag-type] A tagged union (`Bad (Str | Bool)`) is read as the union
         // it holds.
-        let Ty::Union(arms) = collapsed.shape().union_view() else { return None };
-        (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.clone())
+        let Some(arms) = collapsed.shape().union_arms() else { return None };
+        (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.to_vec())
     }
 
     /// [interp-union] Whether `want`'s one parameter is a mixed value: a union
@@ -18400,7 +18400,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // elements are projections whose roots are known, and the
                 // result is a projection.
                 let result_proj = self.out.ty_of(self.file_idx, *span).is_some_and(|t| {
-                    t.is_proj() || matches!(crate::types::spread_union_quals(t).union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))
+                    t.is_proj() || crate::types::spread_union_quals(t).union_arms().is_some_and(|arms| arms.iter().any(|a| a.is_proj()))
                 });
                 for (k, idx) in borrow.from.iter().copied().enumerate() {
                     let Some(arg) = call_args.get(idx).copied() else { continue };
@@ -18755,7 +18755,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // them, and both backends reach the payload (Kotlin through the
         // wrapper's `.value`, Rust through the arm accessor). `None` arms are
         // already refused before this [interp-no-none].
-        if let Ty::Union(arms) = ty.strip_quals().union_view() {
+        if let Some(arms) = ty.strip_quals().union_arms() {
             return arms.iter().all(Self::interp_native);
         }
         matches!(
@@ -19962,7 +19962,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // An arm that is `Mut`, or holds a field declared `Mut`, stays as it
         // is: an optional writable view has no rendering yet.
-        let optional = matches!(declared.union_view(), Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
+        let optional = declared.union_arms().is_some_and(|arms| arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
             && !self.holds_declared_mut(declared, &mut Vec::new());
         if !optional && !viewable(declared) {
             return None;
@@ -26177,7 +26177,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => false,
                 };
                 let one = |t: &Ty| t.is_ref() && (Self::carries_mut(t) || generic(t));
-                one(t) || matches!(t.union_view(), Ty::Union(arms) if arms.iter().any(one))
+                one(t) || t.union_arms().is_some_and(|arms| arms.iter().any(one))
             };
             // (A write through a handle the IR flow pass sees poisoned is its
             // use there [flow-use-after-move]: the flow pass reports it, so
@@ -26428,7 +26428,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(set) = t.rebuild_set(|a| self.elem_state_dropped(a, removed)) {
             return set;
         }
-        if let Ty::Union(arms) = t.union_view() {
+        if let Some(arms) = t.union_arms() {
             return crate::union_probe::built("check-rebuild", Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect()));
         }
         let t = if t.is_mut() {
@@ -28009,7 +28009,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// At the head's type the next walk makes the same error again, where it
     /// is the last walk's.
     fn keep_known(back: &NarrowSnapshot, head: &NarrowSnapshot) -> NarrowSnapshot {
-        let unknown = |t: &Ty| t.is_unknown() || matches!(t.union_view(), Ty::Union(arms) if arms.iter().any(Ty::is_unknown));
+        let unknown = |t: &Ty| t.is_unknown() || t.union_arms().is_some_and(|arms| arms.iter().any(Ty::is_unknown));
         let mut back = back.clone();
         for (b, h) in back.iter_mut().zip(head) {
             for (name, state) in b.iter_mut() {
@@ -28206,7 +28206,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Record (k) of the listing hook: a `T?` whose `T` is optional.
     fn nu_nested(&self, ty: &ast::Type, inner_ast: &ast::Type, inner: &Ty, subst: &HashMap<String, Ty>) {
-        let optional = |t: &Ty| matches!(t.strip_quals().union_view(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+        let optional = |t: &Ty| t.strip_quals().union_arms().is_some_and(|arms| arms.iter().any(|a| *a == Ty::none()));
         if !optional(inner) {
             return;
         }
@@ -32332,7 +32332,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let whole = self.lower_type_subst(ty, &HashMap::new(), 0);
                     self.out.errors.truncate(mark);
                     self.refusals.truncate(refused);
-                    if let Ty::Union(arms) = whole.union_view() {
+                    if let Some(arms) = whole.union_arms() {
                         if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
                             self.error(ty.span(), messages::type_union_tag_payload_conflict(&tag, &first, &second));
                         }
@@ -35629,7 +35629,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::qual_retype_place_union(from));
             return false;
         }
-        if let Ty::Union(_) = from.union_view() {
+        if let Some(_) = from.union_arms() {
             // [union-convert] Across two ceilings (or between tagged arms) each arm enters the
             // arm of its tag, rebuilding the value: by value only.
             if crate::union_convert::rebuilds(from, to) {
@@ -40633,7 +40633,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let ty =
                 p.ty.as_ref()
                     .map(|t| self.lower_type(t))
-                    .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || matches!(l.union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))).cloned())
+                    .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || l.union_arms().is_some_and(|arms| arms.iter().any(|a| a.is_proj()))).cloned())
                     .or_else(|| exp_params.as_ref().and_then(|ps| ps.get(i).cloned()))
                     .unwrap_or(Ty::Unknown);
             // [fn-lambda] A parameter's type is written or comes from the
@@ -42780,7 +42780,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // element of a `List<P?>` — narrows like the union, each side
             // keeping the qualifier: the matched arm is still a view.
             Ty::Qualified { quals, base } if base.as_ref().is_union_like() && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => {
-                let Ty::Union(arms) = base.as_ref().union_view() else { unreachable!() };
+                let Some(arms) = base.as_ref().union_arms() else { unreachable!() };
                 let all: Vec<&Ty> = arms.iter().collect();
                 let (m, r): (Vec<Ty>, Vec<Ty>) = arms
                     .iter()
@@ -43056,7 +43056,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [type-literal] `is "json"` on a `Str` arm tests the value, which the structural
         // narrowing below knows how to say.
-        if let Ty::Union(view) = subj.union_view() {
+        if let Some(view) = subj.union_arms() {
             if Self::literal_on_base_arm(view, pat) {
                 return None;
             }
@@ -43092,8 +43092,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Qualified { .. } => return None,
             _ => Vec::new(),
         };
-        let Ty::Union(flat) = subj.strip_quals().union_view() else { return None };
-        let flat = flat.clone();
+        let Some(flat) = subj.strip_quals().union_arms() else { return None };
+        let flat = flat.to_vec();
         if Self::literal_on_base_arm(&flat, pat) {
             return None;
         }
@@ -43148,7 +43148,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             levels.push(next);
         }
         for level in levels.into_iter().rev() {
-            let Ty::Union(flat) = level.union_view() else { return None };
+            let Some(flat) = level.union_arms() else { return None };
             let some_arm = flat.iter().find(|a| !a.is_none_ty())?.clone();
             let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![some_arm]), roots: Vec::new(), some: false, tag_of: None };
             let outer = self.union_test_for(&level, &whole)?;
@@ -43164,8 +43164,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the flat test answers.
     fn nested_option_test(&mut self, subj: &Ty, pat: &CheckPat) -> Option<UnionTest> {
         let payload = subj.option_payload().filter(|p| p.is_bare_option())?.clone();
-        let Ty::Union(flat) = subj.strip_quals().union_view() else { return None };
-        let flat = flat.clone();
+        let Some(flat) = subj.strip_quals().union_arms() else { return None };
+        let flat = flat.to_vec();
         // The rest of `is Some …` is about the payload; a `Some` it still names is the payload's
         // own (`is Some Some None`), and a `None` it ends on is the payload's `None`.
         let inner = pat.some.then(|| {
@@ -43473,7 +43473,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// The runtime lowering of a check against a union representation.
     fn union_test_for(&mut self, repr: &Ty, pat: &CheckPat) -> Option<UnionTest> {
-        let Ty::Union(_) = repr.union_view() else { return None };
+        let Some(_) = repr.union_arms() else { return None };
         // [when-lowered] A hole holding `None` tests it as well as its value
         // arms.
         if pat.exact.as_ref().is_some_and(|e| e.iter().any(|a| a.is_none_ty())) {
@@ -43947,10 +43947,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => Vec::new(),
         };
         let (all_arms, borrow) = match subj_ty.union_view() {
-            _ if !zero_row_arm.is_empty() => (&zero_row_arm, Vec::new()),
-            Ty::Union(arms) => (arms, Vec::new()),
+            _ if !zero_row_arm.is_empty() => (zero_row_arm.as_slice(), Vec::new()),
+            Ty::Union(arms) => (arms.as_slice(), Vec::new()),
             Ty::Qualified { quals, base } if Self::is_borrowed_union(subj_ty) => {
-                let Ty::Union(arms) = (**base).union_view() else { unreachable!() };
+                let Some(arms) = (**base).union_arms() else { unreachable!() };
                 (arms, quals.clone())
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _ => {
@@ -44002,7 +44002,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let test_repr = strip_proj_union(&repr).clone();
 
-        let mut remaining: Vec<Ty> = all_arms.clone();
+        let mut remaining: Vec<Ty> = all_arms.to_vec();
         let mut branch_tys = Vec::new();
         let mut tails: Vec<Option<TailInfo>> = Vec::new();
         let mut fallthrough: Vec<NarrowSnapshot> = Vec::new();
@@ -44179,7 +44179,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let through: Vec<&Ty> = through_arms.iter().collect();
             let joined = match Self::arms_as_set(&subj_ty, all_arms, &through_arms) {
                 Some(set) if borrow.is_empty() => set,
-                _ => self.join_on_paths(&through, &Ty::union_of(all_arms.clone())),
+                _ => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
             };
             let narrowed = borrowed(self, vec![joined]);
             if narrowed != repr {
@@ -45222,7 +45222,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
-            if let Ty::Union(_) = effective.union_view() {
+            if let Some(_) = effective.union_arms() {
                 // [union-convert] Two ceilings are two types, so the value is rebuilt (and
                 // consumed) even where the arms sit alike at run time: the backend that
                 // gives each union its own type builds it.
@@ -52656,8 +52656,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [proj-opt-slot] A union is judged by its arms: a
                         // borrowed arm against the parameter's `Mut` one.
                         let union_arm_mut = kept && crate::types::has_borrowed_arm(&arg_tys[i])
-                            && matches!(crate::types::spread_union_quals(&sp).union_view(), Ty::Union(arms) if arms.iter().any(Self::carries_mut));
-                        let union_arm_handle = matches!(crate::types::spread_union_quals(&arg_tys[i]).union_view(), Ty::Union(arms) if arms.iter().filter(|a| a.is_proj()).all(|a| a.is_ref()));
+                            && crate::types::spread_union_quals(&sp).union_arms().is_some_and(|arms| arms.iter().any(Self::carries_mut));
+                        let union_arm_handle = crate::types::spread_union_quals(&arg_tys[i]).union_arms().is_some_and(|arms| arms.iter().filter(|a| a.is_proj()).all(|a| a.is_ref()));
                         // [proj-root-slot] A writable list of positions the
                         // call's slot joined with a place in another root
                         // (`add(hurt, o)`, `o` in `other`): the owner rule.
@@ -53513,7 +53513,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
         if crate::nu_list::enabled() {
-            let optional = |t: &Ty| matches!(t.strip_quals().union_view(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+            let optional = |t: &Ty| t.strip_quals().union_arms().is_some_and(|arms| arms.iter().any(|a| *a == Ty::none()));
             let bound = decl.generics.iter().filter_map(|g| subst.get(&g.name).map(|t| (&g.name, optional(t), t.to_string())));
             crate::nu_list::instantiation(&self.nu_cx(), span, name, decl, bound);
         }
@@ -58708,7 +58708,7 @@ fn option_part_of(narrowed: &Ty, declared: &Ty) -> Ty {
     if !narrowed.is_union_like() || narrowed.is_set() || narrowed.is_bare_option() {
         return narrowed.clone();
     }
-    let Ty::Union(view) = declared.strip_quals().union_view() else { return narrowed.clone() };
+    let Some(view) = declared.strip_quals().union_arms() else { return narrowed.clone() };
     let arms = narrowed.arms().to_vec();
     if arms.iter().all(|a| view.contains(a)) {
         option_side(payload, arms)

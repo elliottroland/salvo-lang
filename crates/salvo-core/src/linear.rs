@@ -122,12 +122,12 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
 pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<Vec<usize>> {
     let stripped = ty.shape().runtime_view();
     let stripped = &*stripped;
-    let Ty::Union(_) = stripped.union_view() else { return None };
+    let Some(_) = stripped.union_arms() else { return None };
     // Runtime arm layout collapses a base's literals into one arm
     // [type-literal] and is positional over the non-`None` value arms
     // [type-union-arm-identity]; `literal::layout` is the one definition.
     let collapsed = crate::literal::collapse_ty(stripped);
-    let Ty::Union(arms) = collapsed.shape().union_view() else { return None };
+    let Some(arms) = collapsed.shape().union_arms() else { return None };
     let value_arms: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
     let linear: Vec<usize> = value_arms
         .iter()
@@ -146,9 +146,9 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
 pub fn linear_arm_names(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Vec<(usize, String)> {
     let stripped = ty.shape().runtime_view();
     let stripped = &*stripped;
-    let Ty::Union(_) = stripped.union_view() else { return Vec::new() };
+    let Some(_) = stripped.union_arms() else { return Vec::new() };
     let collapsed = crate::literal::collapse_ty(stripped);
-    let Ty::Union(arms) = collapsed.shape().union_view() else { return Vec::new() };
+    let Some(arms) = collapsed.shape().union_arms() else { return Vec::new() };
     let value_arms: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
     value_arms
         .iter()

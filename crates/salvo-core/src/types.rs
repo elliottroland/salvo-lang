@@ -1711,7 +1711,15 @@ impl Ty {
     /// [union-model] Whether this is a union of two or more arms, whatever
     /// its representation. A one-arm subset is its arm's payload, not a union.
     pub fn is_union_like(&self) -> bool {
-        matches!(self.union_view(), Ty::Union(_))
+        self.union_arms().is_some()
+    }
+
+    /// [union-recursive] [`Ty::union_arms`] as a walker reads them ([`Ty::walk_view`]).
+    pub fn walk_arms(&self) -> Option<&[Ty]> {
+        match self.walk_view() {
+            Ty::Union(arms) => Some(arms),
+            _ => None,
+        }
     }
 
     /// [union-model] The tag of an arm type: a written tag, or the last
@@ -2813,7 +2821,7 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
             base.rebuild_set(|a| if a.is_none_ty() { a.clone() } else { a.clone().qualify(quals.clone()) }).unwrap_or_else(|| t.clone())
         }
         Ty::Qualified { quals, base } if (**base).is_union_like() => {
-            let Ty::Union(arms) = (**base).union_view() else { unreachable!() };
+            let Some(arms) = (**base).union_arms() else { unreachable!() };
             Ty::Union(
                 arms.iter()
                     .map(|a| if a.is_none_ty() { a.clone() } else { a.clone().qualify(quals.clone()) })
@@ -2859,7 +2867,7 @@ pub fn mentions_var(t: &Ty) -> bool {
 
 /// [proj-opt-slot] Whether a union has a borrowed (`proj`/`ref`) value arm.
 pub fn has_borrowed_arm(t: &Ty) -> bool {
-    matches!(spread_union_quals(t).union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))
+    spread_union_quals(t).union_arms().is_some_and(|arms| arms.iter().any(|a| a.is_proj()))
 }
 
 /// [proj-opt-slot] How a value with borrowed arms is borrowed as an owned
@@ -3173,7 +3181,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // rule below, which would compare the whole group against arms)
         // [qual-group].
         (Ty::Qualified { quals, base }, _) if (**base).is_union_like() => {
-            if let Ty::Union(arms) = b.union_view() {
+            if let Some(arms) = b.union_arms() {
                 if arms.iter().any(|arm| a == arm && links_fit(a, arm)) {
                     return true;
                 }
@@ -5649,7 +5657,7 @@ pub fn drop_mut_ty(from: &Ty) -> Ty {
 /// that is a conversion rather than a narrowing [ir-coerce].
 pub fn drops_only_mut(from: &Ty, to: &Ty) -> bool {
     let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
-    let has_mut = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut") || matches!(t.union_view(), Ty::Union(arms) if arms.iter().any(|a| a.quals().iter().any(|q| q.name == "Mut")));
+    let has_mut = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut") || t.union_arms().is_some_and(|arms| arms.iter().any(|a| a.quals().iter().any(|q| q.name == "Mut")));
     if from == to || !has_mut(from) {
         return false;
     }
