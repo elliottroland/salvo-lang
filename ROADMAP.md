@@ -553,16 +553,12 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dl — Left by N13b: Rust lends of unions holding `Mut` below an arm (2026-12-31)
 
-- **Silently wrong on Rust: a binding of a `List<Mut P>` parameter handed to a writer is a copy** (found by N17b-3 S3-pre's
-  review, predates it): `fn via(v: List<Mut P>) { let w = v; inc_all(w) }` emits `let mut w = v.clone()`, so the caller reads
-  `1` on Rust and `101` on Kotlin (`inc_all` adds 100 to each element). `Shared::holds_mut_field` sees `Mut` fields, not `Mut`
-  elements; the fix is the one built for the enum shape (the binding is the place, or `rs-mut-field:copied-binding`), but it
-  moves every such `List<Mut T>` binding's output, so it was left out of S3-pre. Repro: the program above with
-  `fn inc_all(xs: List<Mut P>) { for p in xs { p.n += 100 } }` and `struct P canbe Mut { n: Int }`.
+(A binding of a `List<Mut P>` or a struct field of the enum shape handed to a writer: fixed, COMPLETED.md 2026-12-31 "A binding
+of a value holding `Mut` elements is the place".)
 
-- **Loud on Rust: a struct field of the enum shape bound and written through** (`struct H { v: Verdict<List<Mut P>> }`,
-  `fn bump(h: H) { let v = h.v; if v is Good { for p in v { p.n += 10 } } }`) is `rs-mut-field:copied-binding`; Kotlin runs it.
-  `holds_mut_field`'s walk over struct fields does not ask `holds_mut_below_arm`, so `h` is not lent mutably.
+- **Loud on Rust: an optional holding `Mut` elements written through its narrowed arm** (`fn f(o: List<Mut P>?) { if o is
+  List<Mut P> { for p in o { p.n += 1 } } }`, and the same on a local) is `rs-mut-field:shared-borrow`: the arm of an optional
+  is bound by `as_ref().unwrap()`; Kotlin runs it. Needs the arm bound from `as_mut()` when the walk writes.
 
 Loud (rustc), Kotlin runs it:
 - **A `Mut`-armed union with a fn arm** (`type Af = Mut A | F ((n: Int) -> Int)`): `poke(F((n: Int) -> n + 1) ::)`

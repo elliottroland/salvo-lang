@@ -1278,6 +1278,16 @@ the blanket rule:
     (`rs-mut-field:copied-binding`) where it cannot be; a fn value of it
     under a read-only fn type is `rs-mut-field:fn-value`. A structural
     union keeps its own lent form [rs-union-enum].
+  * **`Mut` elements a value owns** count as such a field too: a `List<Mut
+    P>` (any type argument of a container std declares no struct for), a
+    tuple or array position `Mut P`, and a struct's type argument where a
+    field the struct owns holds that type variable (`Box<Mut P>` for
+    `struct Box<E> { item: E }`; not `Window<Mut Cell>(d)`, whose only
+    field of `T` is a view). So `fn via(v: List<Mut P>) { let w = v;
+    inc_all(w) }` lends `v` mutably and binds `let mut w = &mut *v;`, where
+    it once cloned the list and the write missed the caller. A struct field
+    of such a union (`struct H { v: Verdict<List<Mut P>> }`) is reached the
+    same way.
   * **A `for` over a list** whose elements hold such a field and are written
     into (`for t in ts { t.p.hp = 5 }`, or handed to a writer) walks it
     `iter_mut()`; where the body names the list too (`t.p.hp = size(ts)`),

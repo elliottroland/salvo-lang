@@ -168,6 +168,29 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A binding of a value holding `Mut` elements is the place, not a copy, on Rust ([rs-mut-field] [struct-field-canbe-mut])
+
+Closes ROADMAP 0dl's silently wrong case: `fn via(v: List<Mut P>) { let w = v; inc_all(w) }` emitted `let mut w = v.clone()`, so
+the caller read `1` on Rust and `101` on Kotlin. Cause: `ir::mut_fields::holds_mut_field` (core; the Rust emitter's
+`Shared::holds_mut_field` and `promote` both ask it) looked for `Mut` *fields* only, so a `Mut` element a value owns was not
+"something a write through reaches", and the `[rs-mut-field]` binding rules (bind as the place, else `copied-binding`) never ran;
+the generic `let` path cloned. Now a `Mut` type argument of a container std declares no struct for (`List<Mut P>`), a `Mut` tuple
+or array position, and a struct's `Mut` type argument where a field the struct owns holds that variable (`keeps_args` /
+`owns_var`: `Box<Mut P>` yes, `Window<Mut Cell>(d)` no, its `T` is behind a view) count too. Audited in one pass, all now
+`&mut *v` and reading every write back in the caller on both backends (run `handles/mut_element_aliases.sv`): an alias of
+`List<Mut P>`, of `Mut List<Mut P>`, of a struct with a `Mut` field, of a struct holding a `List<Mut P>`, of a tuple holding one,
+of a generic `Box<Mut P>`, of `(Mut P, Int)`, of `Array<Mut P>`, of a nested generic `Wrap<Mut P>` (holding a `Box<E>`), of a
+recursive `Node<Mut P>`, passed on twice, in a loop, read after the write, and a caller-side `let ys = xs`. A `Map<Str, Mut P>`
+written through `values(m)` is the existing iterator refusal on Rust (loud), so its alias is not run. The tuple and
+`H { items: List<Mut P> }` writers were rustc E0596 before (loud); 0dl's second bullet (a struct field of the enum shape,
+`struct H { v: Verdict<List<Mut P>> }`, was `copied-binding`) now runs. Where the binding cannot be the place (one of two places,
+a whole assignment, a capture by a lambda that writes it) it is `rs-mut-field:copied-binding`, as for `Mut` fields (emit
+`qualifiers/mut_fields.sv`, 2 cases). Not
+covered: an alias returned is the checker's refusal (`v` is kept; a bound alias shares its fate); an optional `List<Mut P>?`
+written through its narrowed arm is `rs-mut-field:shared-borrow` (it was E0596; ROADMAP 0dl). compare-generated against
+01a2cc020: 1103 programs, the two new run cases differ (base: the clones above, and `copied-binding` for the struct field), nothing
+else. Warm nextest 1041/1041 (5m42); `modules/aws/check.sh` green; `salvo analyze` in lib/ clean.
+
 ### 2026-12-31 — Messages print a list of arms without building a union (N17b-3 S3b; [union-model])
 
 Class N of `notes/NU-N17b-3.md`: the over-call message (`check/over.rs`) and the round-trip table (`round_trip.rs`) built a

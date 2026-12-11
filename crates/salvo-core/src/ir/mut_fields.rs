@@ -21,7 +21,9 @@ use crate::types::UnionForm;
 
 /// Whether a value of `ty` holds a field declared `Mut` that is the value's
 /// own (not a view's projection field), at any depth through fields, type
-/// arguments, optionals, unions, tuples and arrays. `fields` answers a
+/// arguments, optionals, unions, tuples and arrays; or `Mut` elements it
+/// owns (`List<Mut P>`, `(Mut P, Int)`), which a write through reaches in
+/// the same way. `fields` answers a
 /// struct's declared field types, by the name a type spells it with.
 pub fn holds_mut_field(ty: &Ty, fields: &dyn Fn(&str) -> Option<Vec<Ty>>) -> bool {
     holds(ty, fields, &mut Vec::new())
@@ -31,10 +33,15 @@ fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<Stri
     // [tag-claims] A tag holds its payload's claims.
     match ty.untag().walk_form() {
         UnionForm::One(Ty::Qualified { base, .. }) => holds(base, structs, seen),
-        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| holds(a, structs, seen)),
-        UnionForm::One(Ty::Array(e)) => holds(e, structs, seen),
+        UnionForm::Arms(arms) => arms.iter().any(|a| holds(a, structs, seen)),
+        UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| own_mut(a) || holds(a, structs, seen)),
+        UnionForm::One(Ty::Array(e)) => own_mut(e) || holds(e, structs, seen),
         UnionForm::One(Ty::Named { name, args, .. }) => {
-            if args.iter().any(|a| holds(a, structs, seen)) {
+            // A `Mut` type argument is the value's own element where the
+            // type keeps it: always for a container std declares no struct
+            // for (`List<Mut P>`), and for a struct where a field it owns
+            // (not a view's) holds that type variable ([`keeps_args`]).
+            if args.iter().any(|a| holds(a, structs, seen)) || (args.iter().any(own_mut) && keeps_args(name, structs, &mut Vec::new())) {
                 return true;
             }
             if seen.contains(name) {
@@ -50,6 +57,38 @@ fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<Stri
 
 fn carries_mut(ty: &Ty) -> bool {
     ty.is_mut()
+}
+
+/// Whether a value of the named type owns values of its type arguments: a
+/// type std declares no struct for (`List`, `Map`) does, and a struct does
+/// where a field it owns (not a view's) holds one of its type variables
+/// that way. `Window<T>(d) { deque: Mut Deque<T> in d }` does not.
+fn keeps_args(name: &str, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
+    if seen.iter().any(|s| s == name) {
+        return false;
+    }
+    seen.push(name.to_string());
+    let Some(fs) = structs(name) else { return true };
+    fs.iter().any(|f| !f.is_proj() && owns_var(f, structs, seen))
+}
+
+fn owns_var(t: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
+    if t.is_proj() {
+        return false;
+    }
+    match t.untag().walk_form() {
+        UnionForm::One(Ty::Var(_)) | UnionForm::One(Ty::RootedVar { .. }) => true,
+        UnionForm::One(Ty::Qualified { base, .. }) | UnionForm::One(Ty::Array(base)) => owns_var(base, structs, seen),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|x| owns_var(x, structs, seen)),
+        UnionForm::One(Ty::Named { name, args, .. }) => args.iter().any(|a| owns_var(a, structs, seen)) && keeps_args(name, structs, seen),
+        _ => false,
+    }
+}
+
+/// A `Mut` element of a container (`List<Mut P>`, `Array<Mut P>`, a
+/// tuple's `Mut` position) that is the value's own, not a view's.
+fn own_mut(ty: &Ty) -> bool {
+    ty.is_mut() && !ty.is_proj()
 }
 
 /// Whether `ty` (or its optional's payload) is a declared union's instance
