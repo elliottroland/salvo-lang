@@ -2964,6 +2964,7 @@ fn check_program_walk<'p>(
     check_cache: Option<&mut crate::check_cache::CheckCache>,
     type_annotations: Option<&crate::diag::TypeAnnotations>,
 ) -> Checked {
+    let _probe = crate::union_probe::PhaseGuard::enter(crate::union_probe::Phase::Check, program);
     // [deduce-syntax] Parameters whose data the body mutates, published for
     // the backends' pass modes (`param_mode`); they never feed back into
     // checking.
@@ -26428,7 +26429,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return set;
         }
         if let Ty::Union(arms) = t.union_view() {
-            return Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect());
+            return crate::union_probe::built("check-rebuild", Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect()));
         }
         let t = if t.is_mut() {
             let have: Vec<String> = t.claims().iter().map(|q| q.name.clone()).collect();
@@ -58386,7 +58387,7 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
                 if eargs.is_empty() {
                     if let Some(arms) = symbols.message_arms.get(effect.as_str()) {
                         let arms: Vec<Ty> = arms.iter().map(|k| Ty::named_plain((*k).to_string(), Vec::new())).collect();
-                        return if arms.len() == 1 { arms.into_iter().next().unwrap() } else { Ty::Union(arms) };
+                        return if arms.len() == 1 { arms.into_iter().next().unwrap() } else { crate::union_probe::built("check-rebuild", Ty::Union(arms)) };
                     }
                 }
             }

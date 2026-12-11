@@ -289,6 +289,7 @@ pub fn build_files_gated<'p>(
     want: &dyn Fn(usize, &crate::source::SourceFile) -> bool,
     gate: &'p super::gate::Gate,
 ) -> (Program, Vec<String>, HashSet<(usize, usize)>) {
+    let _probe = crate::union_probe::PhaseGuard::enter(crate::union_probe::Phase::Ir, program);
     let _t = crate::timing::phase("ir build");
     super::unions::begin();
     let mut facts_by_decl: HashMap<DeclId, Vec<&crate::check::BindFact>> = HashMap::new();

@@ -598,7 +598,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let rest: Vec<Ty> = arms.iter().filter(|x| !x.is_none_ty()).cloned().collect();
                 let mut v = vec![Ty::none()];
                 if !rest.is_empty() {
-                    v.push(if rest.len() == 1 { rest[0].clone() } else { Ty::Union(rest) });
+                    v.push(if rest.len() == 1 { rest[0].clone() } else { crate::union_probe::built("over", Ty::Union(rest)) });
                 }
                 v
             }

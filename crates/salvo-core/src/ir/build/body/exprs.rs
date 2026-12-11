@@ -3132,7 +3132,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             } else {
                 picked.into_iter().chain(std::iter::once(Ty::none())).collect()
             };
-            return Some(Ty::Union(parts));
+            return Some(crate::union_probe::built("ir-pick", Ty::Union(parts)));
         }
         let arms: Vec<&Ty> = subject.strip_quals().value_arms();
         if test.size <= 1 && !subject.strip_quals().is_wrapper_union() {

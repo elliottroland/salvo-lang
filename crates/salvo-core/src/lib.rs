@@ -2,6 +2,7 @@
 //! checking, and (later) IR lowering.
 
 pub mod features;
+pub mod union_probe;
 pub mod copyplan;
 pub mod param_mode;
 pub mod partition;

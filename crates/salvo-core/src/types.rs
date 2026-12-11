@@ -1113,6 +1113,7 @@ impl Ty {
     /// when they are one type spelled two ways (`same_but_spelling`): a
     /// claim spelled `Idx(str) Int` and `Idx(a.str) Int` about one value is
     /// one arm.
+    #[track_caller]
     pub fn union_of(arms: Vec<Ty>) -> Ty {
         Ty::union_of_in(arms, false)
     }
@@ -1121,10 +1122,12 @@ impl Ty {
     /// (a named union used as an arm of another) stays the one arm it is, where
     /// [`Ty::union_of`] reads it as the arms it holds. A declaration's body and
     /// a ceiling's view are built so.
+    #[track_caller]
     pub fn union_of_arms(arms: Vec<Ty>) -> Ty {
         Ty::union_of_in(arms, true)
     }
 
+    #[track_caller]
     fn union_of_in(arms: Vec<Ty>, keep_named: bool) -> Ty {
         // [option-arms] [union-join] A union with `None` among its arms is `Option` of the rest:
         // an `Option` arm gives its payload and its `None`, so `Int?` and `None` are `Int?`
@@ -1154,10 +1157,12 @@ impl Ty {
 
     /// [option-arms] [`Ty::union_of`] without reading `None` as `Option`'s: the flat legacy
     /// union an `Option` reads as and erases to.
+    #[track_caller]
     pub fn union_of_legacy(arms: Vec<Ty>) -> Ty {
         Ty::union_of_flat(arms, false)
     }
 
+    #[track_caller]
     fn union_of_flat(arms: Vec<Ty>, keep_named: bool) -> Ty {
         let mut flat: Vec<Ty> = Vec::new();
         let push = |ty: Ty, flat: &mut Vec<Ty>| {
@@ -1210,7 +1215,7 @@ impl Ty {
         match flat.len() {
             0 => Ty::Never,
             1 => flat.pop().unwrap(),
-            _ => Ty::Union(flat),
+            _ => crate::union_probe::built_at(std::panic::Location::caller(), Ty::Union(flat)),
         }
     }
 
@@ -1392,7 +1397,7 @@ impl Ty {
     pub fn walk_view(&self) -> &Ty {
         match self {
             Ty::Subset { ceiling, arms, view } if !ceiling.info.arms.iter().any(|a| a.transparent) => view
-                .walk_or_init(|| ceiling.info.is_recursive().then(|| Ty::union_of_arms(arms.iter().map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect())))
+                .walk_or_init(|| crate::union_probe::in_view(|| ceiling.info.is_recursive().then(|| Ty::union_of_arms(arms.iter().map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect()))))
                 .unwrap_or_else(|| self.union_view()),
             _ => self.union_view(),
         }
@@ -1408,14 +1413,14 @@ impl Ty {
         match self {
             // [option-arms] An `Option` reads as the legacy optional it replaces, flat: `Number?`
             // as `Int | Long | Double | None`, which is also what it erases to.
-            Ty::Subset { ceiling, arms, view } if ceiling.info.arms.iter().all(|a| a.transparent) => view.get_or_init(|| option_view(ceiling, arms)),
-            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
+            Ty::Subset { ceiling, arms, view } if ceiling.info.arms.iter().all(|a| a.transparent) => view.get_or_init(|| crate::union_probe::in_view(|| option_view(ceiling, arms))),
+            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| crate::union_probe::in_view(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
                 // [union-nominal] A one-arm set holding a named union reads as that union's arms.
                 one @ Ty::Subset { .. } => one.union_view().clone(),
                 other => other,
-            }),
+            })),
             // [free-union] A member that is a named union stays one arm, so two members that share an arm stay two.
-            Ty::Free { members, view } => view.get_or_init(|| Ty::union_of_arms(members.clone())),
+            Ty::Free { members, view } => view.get_or_init(|| crate::union_probe::in_view(|| Ty::union_of_arms(members.clone()))),
             // [ir-union-instance] The positional union the instance erased to.
             Ty::Inst { view, .. } => view,
             other => other,
@@ -1569,14 +1574,15 @@ impl Ty {
                 let quals = ceiling.args[0].quals().to_vec();
                 let payload = ceiling.args[0].strip_quals().runtime_union();
                 if !quals.is_empty() {
-                    return std::borrow::Cow::Owned(Ty::Union(vec![payload.qualify(quals), Ty::none()]));
+                    return std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", Ty::Union(vec![payload.qualify(quals), Ty::none()])));
                 }
                 let mut arms: Vec<Ty> = payload.union_arms().map(|a| a.to_vec()).unwrap_or_else(|| vec![payload.clone()]);
                 arms.push(Ty::none());
-                std::borrow::Cow::Owned(Ty::Union(arms))
+                std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", Ty::Union(arms)))
             }
-            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))),
-            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
+            // The flat optional an `Option` erases to is recorded: it is a construction the IR keeps, not a reader's cache.
+            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", crate::union_probe::in_view(|| option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))))),
+            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(crate::union_probe::in_view(|| Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect()))),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
     }
@@ -1760,7 +1766,7 @@ impl Ty {
         // [ir-union-instance] An optional instance without its `None` is the instance.
         if let Ty::Inst { key, args, view } = self {
             return match view.union_arms() {
-                Some(arms) if arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 => Ty::inst(key.clone(), args.clone(), Ty::Union(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
+                Some(arms) if arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 => Ty::inst(key.clone(), args.clone(), crate::union_probe::built("inst-view", Ty::Union(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect()))),
                 _ => view.without_none(),
             };
         }

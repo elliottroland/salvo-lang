@@ -253,7 +253,7 @@ pub fn optional_of(ty: &Ty) -> Ty {
     match ty {
         Ty::Inst { key, args, view } if !view.has_none_arm() && view.union_arms().is_some() => {
             let arms = view.union_arms().unwrap_or_default().iter().cloned().chain(std::iter::once(Ty::none())).collect();
-            Ty::inst(key.clone(), args.clone(), Ty::Union(arms))
+            Ty::inst(key.clone(), args.clone(), crate::union_probe::built("inst-view", Ty::Union(arms)))
         }
         _ => Ty::union_of(vec![ty.clone(), Ty::none()]),
     }
@@ -370,7 +370,7 @@ fn note_named(ceiling: &Ceiling) {
 fn note_free(members: &[Ty]) {
     // Erased every time: a member that is a named union takes the lent flag and the parent edge of this occurrence.
     // [free-union] As the union's view spells them: a one-arm member keeps its declaration there.
-    let view = super::build::erased::erase(&Ty::Union(members.to_vec()));
+    let view = super::build::erased::erase(&crate::union_probe::built("note-free", Ty::Union(members.to_vec())));
     let erased: Vec<Ty> = match view.union_arms() {
         Some(arms) if arms.len() == members.len() => arms.to_vec(),
         _ => members.iter().map(super::build::erased::erase).collect(),

@@ -330,7 +330,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
         }
         Type::Union { arms, .. } => {
             let arms: Option<Vec<Ty>> = arms.iter().map(|a| approx_ty(a, subst, symbols)).collect();
-            Some(Ty::Union(arms?))
+            Some(crate::union_probe::built("approx", Ty::Union(arms?)))
         }
         Type::Tuple { elems, .. } => {
             let elems: Option<Vec<Ty>> = elems.iter().map(|e| approx_ty(e, subst, symbols)).collect();
@@ -338,7 +338,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
         }
         Type::Array { elem, .. } => Some(Ty::Array(Box::new(approx_ty(elem, subst, symbols)?))),
         Type::Nullable { inner, .. } => {
-            Some(Ty::Union(vec![approx_ty(inner, subst, symbols)?, Ty::none()]))
+            Some(crate::union_probe::built("approx", Ty::Union(vec![approx_ty(inner, subst, symbols)?, Ty::none()])))
         }
         Type::Spread { inner, .. } => approx_ty(inner, subst, symbols),
         Type::Marked { inner, .. } => approx_ty(inner, subst, symbols),
