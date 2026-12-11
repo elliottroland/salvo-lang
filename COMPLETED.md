@@ -168,6 +168,32 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — A one-arm member and its payload's type are two members of a free union ([union-nominal] [free-union] [union-lift-one-arm])
+
+Fixes the silently wrong defect left by the member-names change (ROADMAP 0dh): `struct Timeout`, `type W = Wr Timeout`, a
+`[Throw<W | Timeout>]` that throws a `Timeout`, then `r is W`: Rust took the `W` branch, Kotlin did not compile
+(`Union2<Timeout, Timeout>` expected, `Any` found), and `Fail(Timeout { .. })` was `union-arm-entry:several`.
+Built on the orchestrator's reading of the standing decisions (unions are nominal; a one-arm subset belongs to its union; a
+written subset is its union at run time), pending the user's confirmation: **a `Timeout` is never a `W`**.
+
+**Cause.** `is_subtype` lets a value that fits the payload of a one-arm subset fit the subset [union-lift-one-arm], and a
+one-arm subset fits its payload's type. `arm_matches` used that reading, so in `W | Timeout` each member passed the other's
+test: `is W` tested both members, and `is Timeout` took the whole `Fail` arm (so the remainder after it was `Done` alone).
+
+**Built (`check.rs`).** `Checker::arm_matches_with` knows the arms beside the one tested; `members_fit_nominally` rejects a
+test for `base` on a whole one-arm union beside a member of its payload's type (and the reverse), through a row arm's tag
+and into each member of a free set. A set without such a pair (`Count | Other`, `is Int`) is tested as before. The lift's
+nominal filter (`coerce`) takes the arm that is the value's own type when a one-arm member also takes it as its payload.
+`is_subtype` itself is unchanged: `"x"` still fits a `Text.Plain`. Throw, rethrow into a wider row, wire and `when` needed
+no change once the test and the lift were right.
+
+**Tests.** `run/named_unions/member_payload.sv`, six programs on both backends: throw and catch each member with `is W` /
+`is Timeout` in either order, a `when`, a lift at a return and at a `let`, encode and decode of each (`W§main` and
+`Timeout§main`), a narrower row widened and rethrown, three members, a failed test's `else`, a named union `W | Timeout`, and
+`Count | Other` with `is Int` unchanged. Warm nextest 1041/1041 (5m37); `modules/aws/check.sh` green; `salvo analyze` in
+`lib/` clean; `compare-generated.py 0f94d4607`: 1097 programs, the six new cases differ and nothing else (the base refuses
+or miscompiles them).
+
 ### 2026-12-31 — A free union's one-arm member is its declaration on the wire and in a throw ([union-wire] [throw-row] [free-union] [rs-free-enum] [kt-throw-tag])
 
 No language decision: [union-wire] already named a free union's member by its qualified name, and a one-arm named

@@ -1386,6 +1386,17 @@ Conventions:
     [union-wire] and in a throw [throw-row], and two sets that differ only in such a member
     (`Count | Timeout`, `Code | Timeout`) are two IR types. A payload either would take is
     `union-arm-entry:several`.
+  * **A one-arm member and its payload's type are two members** (2026-12-31): with `struct Timeout`
+    and `type W = Wr Timeout`, the free union `W | Timeout` has two members and no value is both. A
+    `Timeout` is never a `W` there, whatever lifts a bare payload into a one-arm union elsewhere
+    [union-lift-one-arm]: it lifts into the `Timeout` member, never the ambiguity
+    `union-arm-entry:several` (`Checker::coerce`, the arm that is the value's own type); `is W` tests
+    the `W` member only, built as `W.Wr t` or `Wr(t)`; `is Timeout` the `Timeout` member only, through
+    a row arm's tag as at the top of a set (`members_fit_nominally`, `Checker::arm_matches`). Throw,
+    catch, a narrower row rethrown through a wider one and the wire (`W§main`, `Timeout§main`) follow.
+    The rule is for a one-arm member whose payload's type is a member beside it; a set with no such
+    pair (`Count | Other`, `is Int`) is tested as before, and a free set's members are each tested
+    (`members_fit_nominally` asks every member of a row arm's set).
   * **Reaching through**: an `is` check no arm passes, whose type or tag the
     arms of exactly one named-union arm hold, tests that arm and then its
     payload (`c is UnexpectedEnd` on a `Code`; `Checker::reach_through`,

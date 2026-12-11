@@ -715,14 +715,6 @@ All are loud (a refusal or a toolchain error), none silently wrong.
   `rs-wire:positional-member`); the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
   the lent forms. N17b-3 gives them an erased form or an enum.
 
-- **Open, silently wrong on Rust (found 2026-12 fixing member names, present before): a one-arm member whose payload is
-  another member.** `struct Timeout { ms: Int }`, `type W = Wr Timeout`, `fn th(n: Int) [Throw<W | Timeout>]` with
-  `throw(Timeout { ms: 1 })`, then `let r = try { th(2) }` and `if r is W { "w" } …`: Rust prints `w`. The checker reads a
-  `Timeout` as fitting `W` (a one-arm union takes its payload), so `is W` tests both arms (`is arms [0, 1]` in the IR) and
-  the throw picks arm 0; a lift of the same value (`let o: Outcome<Int, W | Timeout> = Fail(Timeout { ms: 1 })`) is
-  `union-arm-entry:several`. Kotlin is loud (kotlinc: `Union2<Timeout, Timeout>` expected, `Any` found). The wire is
-  right (`W§main` and `Timeout§main`). A language question: whether `free-union:overlap` should refuse a member that is
-  another member's payload, or `is W` should not take a bare `Timeout`. Owner: unassigned.
 - **Loud on Rust (2026-12, member names): a free set with a one-arm member that two named unions also spell.** `type
   Both = Count | Other`, `type Also = Count | Other` and a wire struct holding the free `Count | Other`: the two
   instances share the arms, so `Enums::expand_others` leaves the free set a positional `UnionN`, whose codec would name

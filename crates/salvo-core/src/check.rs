@@ -43393,6 +43393,12 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Whether a union arm matches an `is` check pattern.
     fn arm_matches(&self, arm: &Ty, pat: &CheckPat) -> bool {
+        self.arm_matches_with(arm, pat, &[])
+    }
+
+    /// As [`Self::arm_matches`], knowing the arms beside `arm` (`all`): a one-arm member and the
+    /// type of its payload, both there, are two arms [union-nominal].
+    fn arm_matches_with(&self, arm: &Ty, pat: &CheckPat, all: &[&Ty]) -> bool {
         if let Some(exact) = &pat.exact {
             return exact.contains(arm);
         }
@@ -43416,7 +43422,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if rest.base.is_none() && rest.quals.is_empty() && rest.roots.is_empty() {
                 return true;
             }
-            return self.arm_matches(payload, &rest);
+            return self.arm_matches_with(payload, &rest, all);
         }
         if let Some(base) = &pat.base {
             if !is_subtype(arm.strip_quals(), base) {
@@ -43424,10 +43430,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-nominal] Two one-arm unions are two types though each is the other's
             // payload at run time: `is Other` is no test for a `Count`.
-            if let (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) = (arm.strip_quals(), base.strip_quals()) {
-                if a.key != b.key && a.info.arms.len() == 1 && b.info.arms.len() == 1 {
-                    return false;
-                }
+            if !members_fit_nominally(arm, base, all) {
+                return false;
             }
         }
         let arm_quals: Vec<&str> = arm.quals().iter().map(|q| q.name.as_str()).collect();
@@ -43456,7 +43460,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// a projection arm still matches the bare test (`is Str` on `Str in _ |
     /// Int`).
     fn arm_matches_among(&self, arm: &Ty, all: &[&Ty], pat: &CheckPat) -> bool {
-        if !self.arm_matches(arm, pat) {
+        if !self.arm_matches_with(arm, pat, all) {
             return false;
         }
         if !arm.is_proj() || pat.exact.is_some() || pat.quals.iter().any(|q| crate::types::is_proj_name(q)) {
@@ -45292,6 +45296,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             let matches: Vec<usize> = match matches.len() {
                 n if n > 1 => {
                     let own: Vec<usize> = matches.iter().copied().filter(|&i| same_ceiling(&arms[i], &effective)).collect();
+                    // A value that is the type of one arm, beside a one-arm member that takes it as
+                    // its payload (`Timeout` into `W | Timeout`), is that arm.
+                    let own: Vec<usize> = if own.len() == 1 {
+                        own
+                    } else {
+                        matches.iter().copied().filter(|&i| arms[i].strip_quals() == effective.strip_quals() && matches.iter().any(|&j| one_arm_member_vs_payload(arms[j], arms[i]))).collect()
+                    };
                     if own.len() == 1 { own } else { matches }
                 }
                 _ => matches,
@@ -58149,6 +58160,44 @@ fn one_arm_union(t: &Ty) -> Option<&str> {
         s @ Ty::Subset { ceiling, .. } if ceiling.info.arms.len() == 1 && !s.is_option() => Some(&ceiling.key),
         _ => None,
     }
+}
+
+/// [union-nominal] [free-union] Whether a test for `base` takes `arm` member by member: through a
+/// tag and into a free set's members, no member a one-arm named union that `base` is only the
+/// payload of while a member of that payload's type stands beside it (`is Timeout` is no test for a
+/// `W = Wr Timeout` in `W | Timeout`, nor `is W` for the bare `Timeout`), and no two one-arm
+/// unions of different declarations. `all` is the arms beside `arm`.
+fn members_fit_nominally(arm: &Ty, base: &Ty, all: &[&Ty]) -> bool {
+    match arm.strip_quals() {
+        Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Free { .. }) => members_fit_nominally(payload, base, all),
+        // The whole row arm passes only if every member does; a test one member passes is reached
+        // through the arm by `reach_through`, member by member.
+        Ty::Free { members, .. } => {
+            let beside: Vec<&Ty> = members.iter().collect();
+            members.iter().all(|m| members_fit_nominally(m, base, &beside))
+        }
+        leaf => {
+            if let (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) = (leaf, base.strip_quals()) {
+                if a.key != b.key && a.info.arms.len() == 1 && b.info.arms.len() == 1 {
+                    return false;
+                }
+            }
+            let paired = all.iter().any(|o| *o != leaf && one_arm_member_vs_payload(leaf, o) && (is_subtype(leaf, o) || is_subtype(o, leaf)));
+            !(paired && one_arm_member_vs_payload(leaf, base))
+        }
+    }
+}
+
+/// [union-nominal] [free-union] Whether one of `a`, `b` is a whole one-arm named union and the
+/// other a plain type (no set, union, tag or variable): the pair a one-arm union reads as its
+/// payload when its payload's type stands beside it.
+fn one_arm_member_vs_payload(a: &Ty, b: &Ty) -> bool {
+    let whole = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling, arms, .. } if ceiling.info.arms.len() == 1 && arms.len() == 1);
+    let plain = |t: &Ty| {
+        let t = t.strip_quals();
+        !t.is_set() && !t.is_union_like() && !matches!(t, Ty::Tagged { .. } | Ty::Var(_) | Ty::Any | Ty::Unknown | Ty::Never)
+    };
+    (whole(a) && plain(b)) || (whole(b) && plain(a))
 }
 
 /// [union-nominal] Whether `a` and `b` are sets of one named union (`Count` and `Count`, never
