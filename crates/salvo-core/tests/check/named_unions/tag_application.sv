@@ -89,12 +89,14 @@ fn main() -> None {
     let _g = Good
 }
 
-//--- a_tag_named_through_an_auto_tagged_arm_waits
+//--- a_tag_named_through_an_auto_tagged_arm_applies
+// [union-tag-auto-apply]
 type Count = Int | Long | Gone
 
 fn main() -> None {
-    //~ error[union-decl:not-yet]
     let _n = Count.Int 3
+    //~ type[Count.Int]
+    type?(_n)
 }
 
 //--- a_name_that_is_no_tag_is_refused

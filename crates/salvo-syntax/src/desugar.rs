@@ -2323,6 +2323,23 @@ pub fn over_subject_name(over: Span, pos: usize) -> String {
 /// deductions, the typed dump and the IR builder each build it with this
 /// one definition.
 pub fn over_when(over: &Expr, first: u32, leaves: u32, tested: &[usize], bound: Option<usize>, trap: bool) -> Option<Expr> {
+    over_when_answering(over, first, leaves, tested, bound, trap, &[])
+}
+
+/// [call-over-unit] What a leaf whose operands are all in one payload-less arm is, in place of
+/// its call: the tag answers for itself. `Bool` and `Int` are literals (`eq` of two `Null`s is
+/// `true`, `cmp` is `0`), `Str` the tag's name (`to_str`), and `OnName` the call with its one
+/// operand replaced by the tag's name (`hash("Null")`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum OverAnswer {
+    Bool(bool),
+    Int(i64),
+    Str(String),
+    OnName(String),
+}
+
+/// [`over_when`] with some leaves answered by their tag ([`OverAnswer`], by leaf).
+pub fn over_when_answering(over: &Expr, first: u32, leaves: u32, tested: &[usize], bound: Option<usize>, trap: bool, answers: &[Option<OverAnswer>]) -> Option<Expr> {
     struct Mark(u32);
     impl crate::visit_mut::MutVisitor for Mark {
         fn visit_span(&mut self, span: &mut Span) {
@@ -2351,6 +2368,17 @@ pub fn over_when(over: &Expr, first: u32, leaves: u32, tested: &[usize], bound: 
         let mut copy = marked(call, &[n]);
         if let Some((b, operand, name)) = &bound {
             *over_operand_mut(&mut copy, *b)? = read(operand.span().in_copy(n), name);
+        }
+        let text = |s: &str, span: Span| Expr::Str { parts: vec![StrExprPart::Text { text: s.to_string(), spelling: None }], span };
+        match answers.get(j as usize).cloned().flatten() {
+            None => {}
+            Some(OverAnswer::Bool(value)) => copy = Expr::Bool { value, span: call_span.in_copy(n) },
+            Some(OverAnswer::Int(value)) => copy = Expr::Int { value, long: false, spelling: None, span: call_span.in_copy(n) },
+            Some(OverAnswer::Str(s)) => copy = text(&s, call_span.in_copy(n)),
+            Some(OverAnswer::OnName(s)) => {
+                let operand = over_operand_mut(&mut copy, 0)?;
+                *operand = text(&s, operand.span());
+            }
         }
         if k == 0 {
             return (leaves == 1 && bound.is_none()).then_some(copy);

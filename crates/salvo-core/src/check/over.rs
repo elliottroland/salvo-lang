@@ -43,6 +43,45 @@ struct PartNames {
     unknown: Vec<(Span, String)>,
 }
 
+/// [call-over-unit] A leaf whose every operand is in one and the same payload-less arm, of a
+/// call of `eq` or `cmp` (two operands) or `to_str` or `hash` (one), is answered by the tag:
+/// two values of one unit tag are equal and compare `0`, its text is its name, and its hash is
+/// its name's. A function in scope declared for that tag (`fn to_str(n: Null)`) is called
+/// instead: `declared(name, tag)` says whether one is. Anything else is called.
+fn unit_answer(call: &Expr, operands: usize, cell: &[Vec<Ty>], declared: &dyn Fn(&str, &str) -> bool) -> Option<desugar::OverAnswer> {
+    let Expr::Call { callee, .. } = call else { return None };
+    let name = match callee.as_ref() {
+        Expr::Ident(id) => id.name.as_str(),
+        Expr::Field { field, grouped: false, .. } => field.name.as_str(),
+        _ => return None,
+    };
+    let arity = match name {
+        "eq" | "cmp" => 2,
+        "to_str" | "hash" => 1,
+        _ => return None,
+    };
+    if operands != arity || cell.len() != arity {
+        return None;
+    }
+    let mut tags = cell.iter().map(|arms| match arms.as_slice() {
+        [arm] => match arm.strip_quals() {
+            t @ Ty::Tagged { tag, .. } if t.is_unit_tag() => Some(tag.clone()),
+            _ => None,
+        },
+        _ => None,
+    });
+    let tag = tags.next()??;
+    if !tags.all(|t| t.as_ref() == Some(&tag)) || declared(name, &tag) {
+        return None;
+    }
+    Some(match name {
+        "eq" => desugar::OverAnswer::Bool(true),
+        "cmp" => desugar::OverAnswer::Int(0),
+        "to_str" => desugar::OverAnswer::Str(tag),
+        _ => desugar::OverAnswer::OnName(tag),
+    })
+}
+
 /// [call-over] Whether an undeclared name is spelled as a type parameter
 /// is: one capital letter, digits after it (`T`, `K2`).
 fn looks_generic(name: &str) -> bool {
@@ -392,6 +431,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let cells: Vec<Vec<Vec<Ty>>> = leaves.iter().map(|sets| tested.iter().map(|&p| sets[p].iter().map(|&a| positions[p].arms[a].clone()).collect()).collect()).collect();
+        let declared = |name: &str, tag: &str| self.declared_for_tag(name, tag);
+        let answers: Vec<Option<desugar::OverAnswer>> = cells.iter().map(|cell| unit_answer(call, operands.len(), cell, &declared)).collect();
         let plan = OverPlan {
             first: first as u8,
             leaves: leaves.len() as u8,
@@ -399,6 +440,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             bound: bound.map(|b| b as u8),
             trap,
             cells,
+            answers,
         };
         let Some(expansion) = plan.when_of(over) else {
             debug_assert!(false, "[call-over-cells] no expansion for a checked plan");
@@ -503,6 +545,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.over_plans.insert(self.key(span), plan);
         ty
+    }
+
+    /// [call-over-unit] Whether a function `name` in scope is declared for the payload-less tag
+    /// `tag`: its first explicit parameter is written as the tag (`n: Null`) or as the arm
+    /// through its union (`n: Json.Null`).
+    fn declared_for_tag(&self, name: &str, tag: &str) -> bool {
+        let Some(entries) = self.scope.fns.get(name) else { return false };
+        entries.iter().any(|e| {
+            e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| match &p.ty {
+                ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => {
+                    base.name.name.rsplit('.').next() == Some(tag)
+                }
+                _ => false,
+            })
+        })
     }
 
     /// [call-over] What is left to check of a refused `over` call: the

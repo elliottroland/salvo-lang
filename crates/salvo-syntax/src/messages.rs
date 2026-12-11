@@ -5712,7 +5712,7 @@ messages! {
     /// [union-decl] A declaration with a `?`-marked arm or a row parameter,
     /// until the checker builds named-union declarations.
     union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(
-        "{what} is not supported yet: named-union declarations are not built"
+        "{what} is not supported yet"
     );
     /// [union-decl] An arm that has no named type constructor and no written
     /// tag (a tuple, a function type, a projection, an alias of one).
@@ -6653,8 +6653,9 @@ messages! {
     );
     /// An arm of a union re-wrapped into another that no arm of the target
     /// accepts.
-    union_arm_entry_no_arm = "union-arm-entry:no-arm" (arm: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "the `{arm}` arm of `{from}` has no arm of `{expected}` to go into"
+    union_arm_entry_no_arm = "union-arm-entry:no-arm" (arm: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, suggest: &str) => format!(
+        "the `{arm}` arm of `{from}` has no arm of `{expected}` to go into{}",
+        if suggest.is_empty() { String::new() } else { format!("; to keep it, convert to `{suggest}` (`:: {suggest}`)") }
     );
     /// Two arms of a union that share one runtime arm (literals and the
     /// arm of their base) entering different arms of the target.

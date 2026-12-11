@@ -759,13 +759,16 @@ pub struct OverPlan {
     pub bound: Option<u8>,
     pub trap: bool,
     pub cells: Vec<Vec<Vec<Ty>>>,
+    /// [call-over-unit] Per leaf, what answers it in place of its call: a leaf of `eq`, `cmp`,
+    /// `to_str` or `hash` whose operands are all in one payload-less arm.
+    pub answers: Vec<Option<salvo_syntax::desugar::OverAnswer>>,
 }
 
 impl OverPlan {
     /// The expansion the `over` node `e` (the one this row is at) stands for.
     pub fn when_of(&self, e: &Expr) -> Option<Expr> {
         let tested: Vec<usize> = self.tested.iter().map(|&i| i as usize).collect();
-        salvo_syntax::desugar::over_when(e, self.first as u32, self.leaves as u32, &tested, self.bound.map(|b| b as usize), self.trap)
+        salvo_syntax::desugar::over_when_answering(e, self.first as u32, self.leaves as u32, &tested, self.bound.map(|b| b as usize), self.trap, &self.answers)
     }
 
     /// The highest copy number the expansion uses.
@@ -4969,6 +4972,8 @@ struct Checker<'p, 'r> {
     /// [union-nominal] The one-arm union whose tag `find_tag` found, taken by its caller
     /// at once, for `tag_applied` to type the application as that union, not as its tag.
     one_arm_tag: Option<(&'p ast::TypeDecl, String)>,
+    /// [union-tag-auto-apply] The one-arm subset a qualified auto-tagged arm applied to a value is.
+    auto_arm_subset: Option<Ty>,
     /// [union-join] The union whose tag `find_tag` found last, taken by its caller at once.
     found_tag_union: Option<String>,
     /// [union-join] The union each tag application typed as its tag names (`Two.Num 1` is
@@ -5751,6 +5756,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             unions: None,
             declaring_union: None,
             one_arm_tag: None,
+            auto_arm_subset: None,
             found_tag_union: None,
             tag_app_unions: HashMap::new(),
             ceiling_infos: HashMap::new(),
@@ -13081,6 +13087,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // `T in _` with `T` bound to an owned union (`copy`'s): the
             // borrow reads each value arm.
             || (kept && param.is_proj() && Self::union_proj_fits(arg, param))
+            // [union-lift-nested] A tagged value enters the arm whose payload union holds its tag.
+            || (matches!(arg.strip_quals(), Ty::Tagged { .. }) && param.is_union_like() && self.nested_tag_arms(arg, &param.value_arms()).len() == 1)
     }
 
     /// [proj-root-const] For a local whose type the program did not write
@@ -13465,6 +13473,44 @@ impl<'p, 'r> Checker<'p, 'r> {
             });
         }
         pool
+    }
+
+    /// [union-lift-tuple] The tuple type every candidate of a call with written type arguments
+    /// takes at argument `i` (a fixed parameter, or a variadic tail's element), when they agree
+    /// and it is concrete: what a tuple literal there is checked against when no lead types it
+    /// (an overload set with a variadic member, `List<(Str, Json)>(…)`).
+    fn tuple_arg_expected(&mut self, candidates: &[CallCand<'p>], i: usize, arity: usize, width: usize, type_args: &'p [ast::Type]) -> Option<Ty> {
+        let mut agreed: Option<Ty> = None;
+        let mut any = false;
+        for cand in candidates {
+            let decl = cand.decl();
+            let fixed: Vec<&Param> = decl.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
+            let tail = decl.params.iter().find(|p| p.variadic);
+            if arity < fixed.iter().filter(|p| p.default.is_none()).count() || (tail.is_none() && arity > fixed.len()) {
+                continue;
+            }
+            let saved = self.enter_cand_generics(cand);
+            let at = match fixed.get(i) {
+                Some(p) => Some(self.lower_type(&p.ty)),
+                None => tail.map(|p| self.lower_type(&p.ty)).map(|t| match t.strip_quals() {
+                    Ty::Array(elem) => (**elem).clone(),
+                    other => other.clone(),
+                }),
+            };
+            self.generics = saved;
+            let Some(at) = at else { continue };
+            let subst = self.cand_seed(cand, type_args);
+            let at = substitute_vars(&at, &subst, &cand.generic_names());
+            if !matches!(&at, Ty::Tuple(ts) if ts.len() == width) || ty_mentions_unknown(&at) || crate::types::mentions_var(&at) {
+                return None;
+            }
+            if agreed.as_ref().is_some_and(|t| *t != at) {
+                return None;
+            }
+            agreed = Some(at);
+            any = true;
+        }
+        agreed.filter(|_| any)
     }
 
     /// [effect-member-generics] Enters a candidate's type variables for
@@ -32929,6 +32975,26 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [union-lift-nested] A tagged value whose tag no arm of the union carries enters the tagged
+    /// arm whose payload, a union, takes it: lifting composes through nested unions (`return
+    /// UnexpectedEnd` for `-> Result<Json, ParseError>` is `Err UnexpectedEnd`, as `Number? = 1`
+    /// is `Some (Int 1)`). Several such arms are the ambiguity the outer tag resolves.
+    fn nested_tag_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
+        let Ty::Tagged { tag, .. } = value.strip_quals() else { return Vec::new() };
+        let carries = |a: &Ty| match a.strip_quals() {
+            Ty::Tagged { tag: t, .. } => t == tag,
+            other => other.tagged_arm().is_none() && other.arm_tag() == Some(tag.as_str()),
+        };
+        if arms.iter().any(|a| carries(a)) {
+            return Vec::new();
+        }
+        arms.iter()
+            .enumerate()
+            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if payload.is_union_like() && payload.value_arms().iter().any(|a| carries(a)) && is_subtype(value, payload)))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     /// [union-lift] Whether the coercion of the value at `span` (of type `value`) into the
     /// union `expected` settled a lift into its tagged arms: it lifted the bare value into the
     /// one arm that takes it (`n` into `Result<Int, Str>` is `Ok n`), or it reported that
@@ -32940,7 +33006,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.out.errors.iter().any(|d| d.span == span && d.id == Some("type-union:ambiguous-arm")) {
             return true;
         }
-        match self.tagged_payload_arms(value, &expected.value_arms()).len() {
+        let arms = expected.value_arms();
+        let found = match value.strip_quals() {
+            Ty::Tagged { .. } => self.nested_tag_arms(value, &arms),
+            _ => self.tagged_payload_arms(value, &arms),
+        };
+        match found.len() {
             0 => false,
             1 => self.out.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| !matches!(s, ConvertStep::UnwrapArm { .. } | ConvertStep::WrapArm { .. }))),
             _ => self.out.errors.iter().any(|d| d.span == span && d.id == Some("type-union:ambiguous-arm")),
@@ -35100,11 +35171,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         // Taken now: checking the payload may look up other tags.
         let one_arm = self.one_arm_tag.take();
         let tag_union = self.found_tag_union.take();
+        let auto_arm = self.auto_arm_subset.take();
         let want = match &found {
             Some(Some((_, Some(arm)))) => Some(arm.clone()),
             _ => None,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
+        if let Some(subset) = auto_arm {
+            if payload_ty.is_unknown() || matches!(payload_ty, Ty::Never) {
+                return Ty::Unknown;
+            }
+            if !self.retype_converts(span, &payload_ty, &subset) {
+                return Ty::Unknown;
+            }
+            let at = payload.span();
+            let repr = self.repr_of(payload, &payload_ty);
+            self.maybe_coerce(at, &payload_ty, &repr, &subset, CoerceSite::Retype);
+            return subset;
+        }
         // [union-arm-reading] A value of one arm held as its union is read as its payload where
         // the tag's payload is wanted (`Ok(r)` with `r` narrowed to `Ok`).
         if let Some(Some((bare, _))) = &found {
@@ -35187,6 +35271,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// declare the name, and says what a generic union's other arguments are.
     fn find_tag(&mut self, name: &str, at: Span, expected: Option<&Ty>) -> Option<Option<(String, Option<Ty>)>> {
         self.one_arm_tag = None;
+        self.auto_arm_subset = None;
         let unions = self.unions?;
         if !name.contains('.') && !self.symbols.union_tags.contains(name) {
             return None;
@@ -35210,6 +35295,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.record_def_ref(at, &bare);
             let payload = expected.and_then(Ty::option_payload).cloned();
             return Some(Some((OPTION_SOME.to_string(), payload)));
+        }
+        // [union-tag-auto-apply] `Json.Bool true`: a qualified auto-tagged arm applied to a value
+        // is the value read as that one-arm subset, as `true :: Json.Bool` is.
+        if !hit.arm().declared && name.contains('.') && hit.arm().auto_tagged && !hit.arm().unit && hit.declared.info.params.is_empty() {
+            self.record_def_ref(at, &bare);
+            let ceiling = crate::types::Ceiling::new(hit.declared.info.clone(), Vec::new());
+            self.auto_arm_subset = Some(Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![hit.arm])));
+            let payload = hit.declared.info.arms[hit.arm].payload.clone();
+            return Some(Some((bare, Some(payload))));
         }
         if !hit.arm().declared {
             let what = format!("using the tag `{name}` of the union `{}`", hit.visible);
@@ -45407,7 +45501,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // it enters that arm (`return n` for `-> Result<Int, Str>` is `Ok n`).
                     // Two such arms are the ambiguity the tag resolves.
                     // A tagged value's tag was dropped above [union-unwrap]: it is no bare value.
-                    let tagged = if matches!(logical.strip_quals(), Ty::Tagged { .. }) { Vec::new() } else { self.tagged_payload_arms(&effective, &arms) };
+                    let nested = matches!(logical.strip_quals(), Ty::Tagged { .. });
+                    let tagged = if nested { self.nested_tag_arms(logical, &arms) } else { self.tagged_payload_arms(&effective, &arms) };
                     // [union-lift] A provenance-tagged arm whose payload takes the value too
                     // (`Good Int` beside `Bad Int`) makes the lift ambiguous: a bare value is
                     // never wrapped into a provenance arm, and choosing the tagged arm over it
@@ -45420,7 +45515,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         [] => {}
                         [i] => {
                             let Ty::Tagged { payload, .. } = arms[i] else { unreachable!("a tagged arm") };
-                            let mut steps = self.payload_steps(span, &effective, payload, site);
+                            let from = if nested { logical.clone() } else { effective.clone() };
+                            let mut steps = self.payload_steps(span, &from, payload, site);
                             steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) });
                             self.out.converts.insert(self.key(span), Convert { steps });
                             return;
@@ -45585,7 +45681,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ok(r) => Some(r),
             Err(fault) => {
                 let msg = match fault {
-                    Fault::NoTarget { arm } => messages::union_arm_entry_no_arm(&arm, from, to),
+                    Fault::NoTarget { arm } => {
+                        let (named, suggest) = crate::union_convert::homeless_arm(from, to, &arm);
+                        messages::union_arm_entry_no_arm(&named, from, to, &suggest.map(|t| t.to_string()).unwrap_or_default())
+                    }
                     Fault::Several { arm, targets } => {
                         // [type-unknown-lenient] An arm nothing could type was reported already.
                         if arm.is_unknown() {
@@ -45668,7 +45767,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A value the slot refuses is reported where it is
                     // refused: one mistake, one diagnostic.
                     if is_subtype(logical, to) {
-                        self.error(span, messages::union_arm_entry_no_arm(f, from, to));
+                        self.error(span, messages::union_arm_entry_no_arm(f, from, to, ""));
                     }
                     return None;
                 }
@@ -52252,6 +52351,30 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let t = self.check_expr(a, agreed);
                     if agreed.is_some() && self.out.errors.len() > before { Ty::Unknown } else { t }
                 }
+                // [union-lift-tuple] A tuple literal takes the parameter's tuple type as its
+                // expected type when every candidate still in the running agrees on it, so each
+                // element lifts into its union where it is written (`List<(Str, Json)>(("t",
+                // true))`), as it does in an annotated `let`.
+                Expr::Tuple { elems, .. } => {
+                    let at: Vec<Ty> = pool
+                        .iter()
+                        .filter_map(|c| c.rank.patterns.get(i).map(|p| substitute_vars(p, &c.subst, &c.generics)))
+                        .collect();
+                    let agreed = at.first().filter(|t| {
+                        at.len() == pool.len()
+                            && at.iter().all(|u| u == *t)
+                            && matches!(t, Ty::Tuple(ts) if ts.len() == elems.len())
+                            && !ty_mentions_unknown(t)
+                            && !crate::types::mentions_var(t)
+                    });
+                    let fallback = if pool.is_empty() && !type_args.is_empty() { self.tuple_arg_expected(&candidates, i, args.len(), elems.len(), type_args) } else { None };
+                    let want = agreed.or(fallback.as_ref());
+                    // One mistake, one diagnostic: an element the tuple type refuses is reported
+                    // there, and the call does not report it again [type-unknown-lenient].
+                    let before = self.out.errors.len();
+                    let t = self.check_expr(a, want);
+                    if want.is_some() && self.out.errors[before..].iter().any(|d| d.is_error()) { Ty::Unknown } else { t }
+                }
                 // [type-lit-adopt] A numeric literal adopts the numeric type its
                 // *parameter* expects — the rule's own `f(1)` into a `Long`
                 // parameter, which until 2026-09-18 only worked for annotated
@@ -52587,6 +52710,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             && crate::types::converts_by_arms(a.strip_quals(), p.strip_quals()))
                         // [union-lift] A free union's row widens by itself: a rebuild, not a re-wrap.
                         || (!crate::types::mentions_var(p) && crate::union_convert::row_widening(a, p))
+                        // [union-lift-nested] A tagged value enters the arm whose payload union holds its tag.
+                        || (!crate::types::mentions_var(p) && matches!(a.strip_quals(), Ty::Tagged { .. }) && p.is_union_like() && self.nested_tag_arms(a, &p.value_arms()).len() == 1)
                 }
             });
             // What the occurrences other than the bare projections bound.

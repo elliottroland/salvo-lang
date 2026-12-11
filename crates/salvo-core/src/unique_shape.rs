@@ -249,6 +249,12 @@ impl Ctx<'_, '_> {
             Some(f) => Home::File(f, what.to_string(), false),
             None => Home::Unknown,
         };
+        // [union-arm-home] An arm of a named union written as a type, by its tag (`Object
+        // Map<Str, Json>`) or through its union (`Json.Object`), is one type: the arm, at home
+        // where the union that declares the tag is.
+        if let Some(home) = self.tag_arm_home(ty, file) {
+            return home;
+        }
         match ty {
             Type::Named { base, .. } => {
                 let name = base.name.name.as_str();
@@ -578,6 +584,56 @@ impl Ctx<'_, '_> {
             Home::Unknown => return false,
         }
         true
+    }
+
+    /// [union-arm-home] The home of a type that is one arm of a named union in scope: `Tag
+    /// Payload` with `Tag` a tag a union declares (no qualifier answering to it), or
+    /// `Union.Tag`. The union's file; `None` for any other type.
+    fn tag_arm_home(&self, ty: &Type, file: usize) -> Option<Home> {
+        let scope = &self.scopes[file];
+        let (union, tag): (Option<&str>, &str) = match ty {
+            Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.value_args.is_empty() => {
+                let (u, t) = base.name.name.rsplit_once('.')?;
+                (Some(u), t)
+            }
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => {
+                let q = qualifiers.first()?;
+                let name = q.name.name.as_str();
+                if LANGUAGE_QUALIFIERS.contains(&name) || name == "ref" || scope.qualifiers.contains_key(name) || !q.args.is_empty() || !q.value_args.is_empty() || name.contains('.') {
+                    return None;
+                }
+                (None, name)
+            }
+            _ => return None,
+        };
+        let declares = |t: &TypeDecl| -> bool {
+            let arms: Vec<&Type> = match &t.alias {
+                Some(Type::Union { arms, .. }) => arms.iter().collect(),
+                Some(other) => vec![other],
+                None => return false,
+            };
+            arms.iter().any(|a| {
+                let a = match a {
+                    Type::Marked { inner, .. } => &**inner,
+                    other => *other,
+                };
+                match a {
+                    Type::Named { qualifiers, base } => match qualifiers.first() {
+                        Some(q) => q.name.name == tag,
+                        None => union.is_some() && base.name.name == tag && base.args.is_empty(),
+                    },
+                    Type::QualifiedGroup { qualifiers, .. } => qualifiers.first().is_some_and(|q| q.name.name == tag),
+                    _ => false,
+                }
+            })
+        };
+        let found: Vec<&TypeDecl> = match union {
+            Some(u) => scope.type_aliases.get(u).copied().filter(|t| declares(t)).into_iter().collect(),
+            None => scope.type_aliases.values().copied().filter(|t| declares(t)).collect(),
+        };
+        let [decl] = found[..] else { return None };
+        let home = self.decls.file_of(decl.name.span)?;
+        Some(Home::File(home, format!("the `{tag}` arm of `{}`", decl.name.name), true))
     }
 
     /// [union-arm-home] Whether an arm's leading name in a declaration that declares tags is

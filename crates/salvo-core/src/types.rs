@@ -3221,7 +3221,17 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
                 if ca.info.arms.len() == 1 && cb.info.arms.len() == 1 {
                     return false;
                 }
-                return is_subtype(&ca.arm_ty(i), b);
+                // [union-nominal] A payload-less arm is its union's alone: it has no payload
+                // another union could hold, so `Json.Null` is no `J2` that also lists `Null`. It
+                // enters another union only inside an arm that holds its own (`Json | Int`).
+                let arm = ca.arm_ty(i);
+                if arm.is_unit_tag() {
+                    return want.iter().any(|j| {
+                        let held = cb.arm_ty(j);
+                        matches!(held, Ty::Subset { .. }) && is_subtype(a, &held)
+                    });
+                }
+                return is_subtype(&arm, b);
             }
             return want.iter().any(|i| is_subtype(a, &cb.arm_ty(i)));
         }

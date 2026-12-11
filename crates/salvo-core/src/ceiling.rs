@@ -17,7 +17,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use salvo_syntax::ast::{Item, QualSubject, Type, TypeDecl, TypeRef};
+use salvo_syntax::ast::{Item, Module, QualSubject, Type, TypeDecl, TypeRef};
 use salvo_syntax::print::type_text;
 use salvo_syntax::span::Span;
 
@@ -186,10 +186,17 @@ pub struct TagSym<'p> {
 /// no qualifier of the program answers to, and a bare name no type of the
 /// program answers to [union-decl].
 pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
+    let units: Vec<(&'p ModulePath, &'p Module)> = program.units().map(|u| (&u.file.module, u.ast)).collect();
+    declared_tags_over(&units)
+}
+
+/// [`declared_tags`] over modules not yet gathered into a [`Program`]: the pre-checker passes
+/// that must know which names are tags.
+pub fn declared_tags_over<'p>(units: &[(&'p ModulePath, &'p Module)]) -> Vec<TagSym<'p>> {
     let mut types: HashSet<&str> = HashSet::new();
     let mut qualifiers: HashMap<&str, bool> = HashMap::new();
-    for unit in program.units() {
-        for item in &unit.ast.items {
+    for (_, ast) in units {
+        for item in &ast.items {
             match item {
                 Item::Struct(s) => {
                     types.insert(&s.name.name);
@@ -212,8 +219,8 @@ pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
         }
     }
     let mut out = Vec::new();
-    for unit in program.units() {
-        for item in &unit.ast.items {
+    for (module, ast) in units {
+        for item in &ast.items {
             let Item::Type(t) = item else { continue };
             let Some(alias) = t.alias.as_ref() else { continue };
             let lead = |q: &TypeRef| lead_by(q, |n| qualifiers.get(n).copied());
@@ -229,7 +236,7 @@ pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
                 let (inner, _) = marked(node);
                 let (lead_q, _) = split_lead(inner);
                 match lead_q {
-                    Some(q) if matches!(lead(q), Lead::Fresh) => out.push(TagSym { name: &q.name, unit: false, decl: t, module: &unit.file.module }),
+                    Some(q) if matches!(lead(q), Lead::Fresh) => out.push(TagSym { name: &q.name, unit: false, decl: t, module }),
                     Some(_) => {}
                     None => {
                         if let Type::Named { base, .. } = inner {
@@ -237,7 +244,7 @@ pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
                             let bare = base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && !n.contains('.');
                             let is_type = matches!(n, "None" | "Never" | "Any" | "Eff") || crate::types::BASIC_TYPES.contains(&n) || params.contains(&n) || types.contains(n);
                             if bare && !is_type {
-                                out.push(TagSym { name: &base.name, unit: true, decl: t, module: &unit.file.module });
+                                out.push(TagSym { name: &base.name, unit: true, decl: t, module });
                             }
                         }
                     }

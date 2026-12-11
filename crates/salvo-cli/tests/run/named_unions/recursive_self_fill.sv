@@ -55,10 +55,7 @@ fn main() [use] {
 // an optional whose missing value is `Json.Null`.
 type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self>, ToStr<self> {
     fn eq(a: Json, b: Json) -> Bool {
-        // `Null` has no `eq` of its own: an `over` leaf for it would reach this `eq` again.
-        if a is Null {
-            return b is Null
-        }
+        // `Null` has no payload: its `over` leaf is answered by the tag, two `Null`s being equal.
         return eq(a, b) over * else { false }
     }
     fn to_str(json: Json) -> Str {

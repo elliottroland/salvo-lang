@@ -286,7 +286,12 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   no union enters the most specific arm that takes it. An arm with a tag (`Done Int`) takes a value
   that carries the tag (`Done 3`), and a bare value that fits its payload when no other arm takes it as
   well: `return n` for `-> Result<Int, Str>` is `Ok n`, and `return "odd"` is `Err "odd"`. Where two
-  arms take it alike, `let r: Outcome<Int, Int> = 3` is an error asking for the tag.
+  arms take it alike, `let r: Outcome<Int, Int> = 3` is an error asking for the tag. Lifting goes
+  through a union nested in an arm: with `type ParseError = Empty | UnexpectedEnd | Invalid Diagnostic`,
+  `return UnexpectedEnd` for `-> Result<Json, ParseError>` is `Err UnexpectedEnd`, as `let n: Number? = 1`
+  is `Some (Int 1)`. A value of a union is not lifted this way: `return j` for a `j: Json` there is
+  written `Ok j`. A tuple written at a call lifts element by element where the parameter's tuple type is
+  known: `List<(Str, Json)>(("true", true), ("null", Null))` holds two `(Str, Json)`s.
 - **Widening.** A subset of a union passes anywhere a wider subset, or the whole union, is expected: a
   call, an assignment, a return. A `::` there does nothing and is not an error. What does not widen by
   itself is a value somebody may write through: under `Mut`, and a union of `Mut` or borrowed arms, which
@@ -485,7 +490,8 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
 - **A set is written through its union, in one group.** `Number.(Int | Long)` is the subset of `Number` holding those
   arms, an arm with a payload written as in the declaration (`Result.(Ok Int | Err Str)`), a literal arm as itself
   (`Method.("GET" | "POST")`), and a `Mut` claim before the tag (`Shapes.(Mut Circle | Mut Square)`). A single arm needs no
-  parentheses, `Result.Ok Int` is `Result.(Ok Int)`. `x is Number.(Int | Long)` tests the same set. Qualifying only some
+  parentheses, `Result.Ok Int` is `Result.(Ok Int)`. A group may stand under a tag, as a payload is: `-> Ok
+  Json.(Bool | Null) | Err E`. `x is Number.(Int | Long)` tests the same set. Qualifying only some
   arms (`Number.Int | Long`) is an error (`union-set:partly-qualified`): write the group. A generic union's arguments and
   a rooted union's roots go on the union's name, before the arms ([Writing a subset](#writing-a-subset)).
 - **A lone type names no ceiling.** `Int` is an `Int`; only a set (or a tag) finds a union.
@@ -1197,6 +1203,13 @@ the whole union](#when-a-function-takes-the-whole-union) cannot occur inside an 
 about overloading changes, and a call without `over` is resolved as written, so a union that no
 function takes whole is refused.
 
+An arm with no payload (`Null`, `Timeout`) has no value to call anything with, so a branch of `eq`, `cmp`,
+`to_str` or `hash` where every argument is in one such arm is answered by the tag, with no call: two
+`Null`s are equal (`eq` is `true`, `cmp` is `0`), `to_str` is the tag's name, `"Null"`, and `hash` hashes
+that name, unless a function is declared for that arm (`fn to_str(n: Json.Null)`), which is called. So a
+union's own `eq` written as `return eq(a, b) over * else { false }` never reaches itself for two `Null`s. Such an arm belongs to its union: `Json.Null` is no value of another union that also has a
+`Null` arm, so only `Json`'s functions take it.
+
 ### Positions
 
 The **positions** of an `over` call are its arguments whose type is a union, receiver of a dot call
@@ -1583,7 +1596,9 @@ per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, 
 writing the set through a named union (`StrOrInt.(Str | Int)`) makes the set that union's. An arm is defined in a file when its
 base type is declared there, or when its base is built from type variables and its qualifier is
 declared there (`Ok T` and `Ok List<T>` are `Ok`'s, so `std.core.result`'s). A bare type variable arm is
-defined nowhere, and neither is an arm carrying qualifiers from several files.
+defined nowhere, and neither is an arm carrying qualifiers from several files. One arm of a named union
+written as a type, by its tag (`Object Map<Str, Json>`) or through its union (`Json.Object`), is defined
+where the union is, so `to_str(json: Json.Object)` belongs in `json.sv` however it is spelled.
 
 **`None` is neutral**: it neither makes nor breaks a home, so `eq(a: Json?, b: Json?)` belongs in
 `json.sv`. The one operator it rules out is one taking nothing but `None`. `std.core.union` is the one
@@ -1899,7 +1914,11 @@ declares `Good` and `Bad` over one payload each, and a bare arm no type answers 
 none. There is no separate `tag` declaration. A tag is a name in scope wherever its union is; two unions may declare one name,
 and then it is written with its union (`First.Slow 3`) or picked by the expected type.
 `Good x` applies a tag to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a type, so a tag can be
-an arm of a written set: `Good Int | Bad Str`. A tag is its own type. `Good (Good Int)` is a
+an arm of a written set: `Good Int | Bad Str`. The value after a tag is one primary expression: a literal, a
+name, a call, a struct literal, a bracketed expression or another tag application, so `Err Invalid Diagnostic
+{ pos, message }` is `Err(Invalid(Diagnostic { pos, message }))`, and `Err(Invalid Diagnostic { … })` and `Err
+Invalid(Diagnostic { … })` mean the same. Anything longer is bracketed: `Ok(a + b)`. An arm with no tag of its
+own is applied through its union, `Json.Bool true`, which is `true` as the one arm `Json.Bool`. A tag is its own type. `Good (Good Int)` is a
 different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`, and a union holds one payload type
 per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags over one payload type,
 `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments the payload fixes:

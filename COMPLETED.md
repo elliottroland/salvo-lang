@@ -168,6 +168,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — The demo's JSON TODOs: a tag's payload is one primary expression, and unit arms answer for themselves (N17d; [union-tag-payload-primary] [union-tag-auto-apply] [union-lift-nested] [union-lift-tuple] [call-over-unit] [union-nominal] [union-arm-home] [union-arm-entry] [union-subset-spelling])
+
+User decisions Q59 (forty-seventh batch: a tag's payload is one primary expression) and the forty-eighth batch (items 10
+and 11; Q62 confirmed the join into an arm that is itself a union as built, already in [union-join]). **The payload**: the
+parser cannot tell a tag from a qualifier, so `Err Invalid Diagnostic { .. }` reached the checker as a struct literal of
+the qualified type `Err Invalid Diagnostic` and `Err Invalid(d)` as the joined call `Err_Invalid`, both refused
+(`union-tag-apply:joined`). A program pass after comptime (`tag_payload::apply`, over every file but std's) splits a
+leading name the program's unions declare as a tag off such a literal or call, as a tag application, and renumbers the
+file; it reads the declared tags with `ceiling::declared_tags_over` (the symbol tables' reading, over modules not yet a
+`Program`). Nothing accepted changed meaning: only refused forms are rewritten, `Ok x + 1` stays `(Ok x) + 1` and `Some
+f(x)` was already a call payload. **A subset group under a tag** (`-> Ok Json.(Bool | Null) | Err E`) parses as a
+qualified group (`parse_type_postfix`). **`Json.Bool true`**: a qualified auto-tagged arm applied to a value is the value
+read as that one-arm subset (`find_tag` sets `auto_arm_subset`; `check_tag_application` converts the payload as `::`
+would), and the stale "named-union declarations are not built" suffix is gone from `union-decl:not-yet`. **Tuples at a
+call** take the parameter's tuple type when every candidate agrees, and, for an overload set with a variadic member
+(`List<(Str, Json)>(…)`, which no lead types), the type every candidate of fitting arity takes under the written type
+arguments (`tuple_arg_expected`). **`return UnexpectedEnd`** into `Result<Json, ParseError>` lifts through the nested
+union (`nested_tag_arms`, read by `lifts_into_tagged_arm`, `coerce_repr_inner`, `arg_fits_param` and the call's first
+pass), at returns, lets, fields and calls. **`x :: Json`** for `x: Result<Json.Number, E>` names the `Err` arm, the one
+with nowhere to go, and suggests `:: Result<Json, E>` where that converts (`union_convert::homeless_arm`).
+**`to_str(json: Object Map<Str, Json>)` and `to_str(json: Json.Object)`** are one type with one home, the union's file
+(`unique_shape::Ctx::tag_arm_home`); the first was refused in `Json`'s own file as a `Map` shape and the second accepted
+anywhere. **Unit arms** (forty-eighth batch): an `over` leaf of `eq`, `cmp`, `to_str` or `hash` whose operands are all in
+one payload-less arm is answered by the tag (`true`, `0`, the name, `hash` of the name; `OverPlan::answers`,
+`desugar::over_when_answering`), so the demo `Json`'s `eq` no longer reaches itself for two `Null`s and
+`fn-recursion-same` no longer fires there; a function declared for the tag (`fn to_str(n: Json.Null)`) is called
+instead (a review finding: answering regardless would skip it silently; the user to confirm, ROADMAP 0dt). And
+`Json.Null` is no value of another union with a `Null` arm (`is_subtype` across two ceilings; it still enters a union
+holding `Json` as an arm), which closes ROADMAP 0ds's ambiguity.
+
+**Already answered** (tests only): `value?.to_json()` over an implicit `?to_json: (T) -> Json` is a `Json?` (item 5), and
+`put(map, key, value)` with a `key` kept from `Result<Json.Str, E>` by `?:` reads it as its `Str` (item 8; the demo's
+`json.sv:183` passes a `Json`, since its `next_str` answers `Ok Json`). **Found and left** (ROADMAP 0dt): a value of a
+named union into a tagged arm whose payload is that union (`return j` for `Result<Json, E>`) is refused as [union-lift]
+says, a DECISION; a join of tag applications whose payload is a bare tag (`if c { Ok 1 } else { Err Empty }`) fails to
+rebuild into `Err JsonError`.
+
+Tests: check data `named_unions/demo_json.sv` (17 programs: one per item, a declared `to_str` for the unit arm, a unit arm
+into a union holding its own, the exact overload over a nested lift, a wrong tuple element reported once, and forms the
+payload pass leaves alone), `syntax/tag_application.sv` (a call and a struct
+literal after a tag are its payload), `named_unions/tag_application.sv` (`Count.Int 3` applies),
+`named_unions/recursive_self_fill.sv` (no `fn-recursion-same` on the demo `eq`); run data `named_unions/demo_json.sv` (a
+JSON module over every item, and a declared unit-arm `to_str`, both backends) and `named_unions/recursive_self_fill.sv` without its `if a is Null` workaround.
+
 ### 2026-12-31 — A recursive union no longer overflows the checker, and its own functions fill its implicits ([union-recursive] [implicit-recursive] [union-arm-home] [type-unknown-lenient])
 
 User priority (the demo's `Json` crashed `salvo analyze` and the LSP) and user decision Q58 (a), forty-sixth batch. **The

@@ -37,11 +37,10 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Nul
 
 //--- an_eq_over_every_arm_of_the_demo_json
 // The `Object` arm reaches `Map`'s `eq` (its identities are no part of the payload's type) and
-// the `Number` arm `Number`'s; `Null` has no `eq` of its own, so its leaf hands `a` and `b`
-// back to this `eq`, which never ends if it is reached.
+// the `Number` arm `Number`'s; `Null` has no payload, so its leaf is answered by the tag (two
+// `Null`s are equal) and never reaches this `eq` again [call-over-unit].
 type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self> {
     fn eq(a: Json, b: Json) -> Bool {
-        //~ warning[fn-recursion-same:same-values]
         return eq(a, b) over * else { false }
     }
 }

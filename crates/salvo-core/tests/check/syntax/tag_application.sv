@@ -35,9 +35,9 @@ fn main() -> None {
     Good x
 }
 
-//--- a_run_that_is_not_one_payload
-// A type-named call and a qualified struct literal after a tag: bracket the
-// payload.
+//--- a_call_or_struct_literal_is_one_payload
+// [union-tag-payload-primary] A type-named call and a struct literal after a tag are its payload, as
+// the bracketed spelling is.
 type Verdict<T> = Good T
 
 struct P {
@@ -45,10 +45,12 @@ struct P {
 }
 
 fn main() -> None {
-    //~ error[union-tag-apply:joined]
     let _h = Good List(1, 2)
-    //~ error[union-tag-apply:joined]
+    //~ type[Good NonEmpty List<Int>]
+    type?(_h)
     let _i = Good P { y: 3 }
+    //~ type[Good P]
+    type?(_i)
     let _j = Good(List(1, 2))
     let _k = Good(P { y: 3 })
 }

@@ -79,6 +79,44 @@ fn is_tagged(arm: &Ty) -> bool {
     matches!(arm.strip_quals(), Ty::Tagged { .. })
 }
 
+/// [union-arm-entry] For a rebuild of `from` into `to` that left `arm` with nowhere to go: the
+/// arm to name instead, and the type to suggest. A tagged arm whose payload `to` takes (`Ok
+/// Json.Number` into `Json`) is not the one in the way when another arm has neither a tag nor a
+/// payload `to` takes (`Err E`); that arm is named, and where `from` is an instance of a
+/// generic union whose argument is that payload, the instance over `to` is suggested
+/// (`Result<Json, E>`).
+pub fn homeless_arm(from: &Ty, to: &Ty, arm: &Ty) -> (Ty, Option<Ty>) {
+    let fits = |a: &Ty| is_tagged(a) && is_subtype(payload(a), to);
+    if !fits(arm) {
+        return (arm.clone(), None);
+    }
+    let fa = runtime_arms(from);
+    let ta = runtime_arms(to);
+    let homeless = fa.iter().filter(|(_, held)| *held).map(|(f, _)| f).find(|f| {
+        let tag = f.arm_tag();
+        let by_tag = tag.is_some() && ta.iter().any(|(g, h)| *h && g.arm_tag() == tag);
+        !by_tag && !fits(f) && !ta.iter().any(|(g, h)| *h && is_subtype(f, g))
+    });
+    let Some(named) = homeless else { return (arm.clone(), None) };
+    let suggest = match from.strip_quals() {
+        Ty::Subset { ceiling, .. } => {
+            let have = payload(arm).strip_quals();
+            let positions: Vec<usize> = ceiling.args.iter().enumerate().filter(|(_, a)| a.strip_quals() == have).map(|(i, _)| i).collect();
+            match positions[..] {
+                [i] => {
+                    let mut args = ceiling.args.clone();
+                    args[i] = to.clone();
+                    Some(Ty::subset(crate::types::Ceiling::new(ceiling.info.clone(), args), crate::union_model::ArmSet::all(ceiling.info.arms.len())))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let suggest = suggest.filter(|t| is_subtype(from, t) || rebuild(from, t).is_ok());
+    (named.clone(), suggest)
+}
+
 /// Whether two types are sets of different ceilings: the conversion this module owns.
 pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
     if row_widening(a, b) {

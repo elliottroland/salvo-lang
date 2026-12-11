@@ -46,6 +46,7 @@ pub mod round_trip;
 pub mod scope_ids;
 pub mod source;
 pub mod timing;
+pub mod tag_payload;
 pub mod typekey;
 pub mod types;
 pub mod union_model;

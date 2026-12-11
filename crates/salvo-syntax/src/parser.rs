@@ -4983,6 +4983,16 @@ impl<'s> Parser<'s> {
                 });
             }
         }
+        // [union-subset-spelling] A subset group under qualifiers or a tag:
+        // `Ok Json.(Bool | Null)`. The last ref names the union, the ones
+        // before it are the qualifiers of the set.
+        if refs.len() > 1 && self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::LParen) {
+            let union = refs.pop().unwrap();
+            let group = self.parse_subset_group(union)?;
+            let start = refs.first().unwrap().span;
+            let span = start.to(group.span());
+            return Some(Type::QualifiedGroup { qualifiers: refs, base: Box::new(group), span });
+        }
         let base = refs.pop().unwrap();
         if base.name.name == crate::known::ARRAY_TYPE {
             return Some(self.array_type(refs, base));

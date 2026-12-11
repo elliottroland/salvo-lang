@@ -531,6 +531,11 @@ Conventions:
     (`union-arm-entry:several`), an arm of its tag whose payload does not convert
     (`union-convert:payload`, `Ok1 Int` into `Ok1 Long`), an arm entering a named-union
     arm of the target where it is no arm of that union (`union-nominal:nested-rewrap`).
+    The arm `no-arm` names is the one with nowhere to go at all (N17d): for `x :: Json` with
+    `x: Result<Json.Number, E>`, the `Ok` arm's payload fits `Json`, so the message names the
+    `Err` arm, and, where the source is an instance of a generic union whose argument is that
+    payload, suggests the instance over the target (`:: Result<Json, E>`;
+    `union_convert::homeless_arm`).
   * **Where**: implicit at a return, an annotated `let`, a struct field (a literal's, an
     assigned one) and a default, as Phase 1 made it; written `::` at a call argument
     where the arms of one declared union are mapped onto another's (without it the call does
@@ -664,21 +669,31 @@ Conventions:
     the same concrete type there (N8d): `take(Err "x")` into `fn take(r:
     Result<Int, Str>)`; candidates that disagree give none (`union-tag-apply:no-expected`).
     Tests: `check/named_unions/rank_union_over_option.sv`.
-  * **Transitional**: the tags of an arm that is no tag of its own (the arm of a
-    provenance qualifier such as `Ok`, an auto-tagged arm such as `Number.Int`), and
-    every tag of a union with a row or a recursive payload, wait for
-    their packages (`union-decl:not-yet`).
-  * **What is a payload** (provisional, the parser's reading of "the next
-    postfix expression", for the user to confirm): a name, a literal or a
-    further tag on the tag's line. A `(` after the tag is the call form, a `{` a qualified struct
-    literal (`Good P { .. }`), and a run of capitalized names before a `(`
-    a type-named call (`Mut List(1, 2)`), as before; a word that continues
-    an expression (`over`, `by`, `replyto`, `on`) or an operator is not a
-    payload, so `Timeout - 1` is a subtraction. `f Good x` is two
-    expressions on one line, not a call. The parser cannot tell a tag from
-    a qualifier, so `Good List(1, 2)` is read as the type-named call
-    `Good_List` and `Good P { .. }` as a qualified struct literal; the
-    checker refuses both as applications of `Good`.
+  * **Transitional**: the tag of an arm that is no tag of its own and not an
+    auto-tagged arm (the arm of a provenance qualifier such as `Ok`), and every tag of
+    a union with a row or a recursive payload, wait for their packages
+    (`union-decl:not-yet`). An auto-tagged arm applies through its union
+    [union-tag-auto-apply].
+  * [union-tag-payload-primary] **What is a payload** (user decision 2026-12,
+    NAMED_UNIONS.md forty-seventh batch, Q59): **one primary expression** after the
+    tag on its line: a literal, a name, a call, a struct literal `Name { … }`, a
+    bracketed expression, or another tag application, chains associating to the right.
+    `Err Invalid Diagnostic { pos, message }` is `Err(Invalid(Diagnostic { pos, message
+    }))`, and `Err(Invalid Diagnostic { … })` and `Err Invalid(Diagnostic { … })` mean
+    the same; `Good List(1, 2)` is `Good(List(1, 2))`. A `(` right after the tag is the
+    call form. A longer payload (an operator expression, a lambda) is bracketed: `Good x
+    + 1` is `(Good x) + 1`, so `Timeout - 1` is a subtraction; a word that continues an
+    expression (`over`, `by`, `replyto`, `on`) is not a payload, and `f Good x` is two
+    expressions on one line, not a call. *How it is read*: the parser cannot tell a tag
+    from a qualifier, so it reads a run of capitalized names before `{` as a qualified
+    struct literal (`Err Invalid Diagnostic { .. }`) and before `(` as a type-named
+    call it joins to one key (`Err_Invalid(..)`); after comptime stamping, the program
+    pass `tag_payload::apply` splits each leading name the program's unions declare as
+    a tag (and no qualifier answers to, `ceiling::declared_tags_over`) off the literal or
+    call as a tag application, and renumbers the file. It runs over every file that is
+    not std's. A literal or call led by a tag was refused before
+    (`union-tag-apply:joined`, which now fires only where the pass does not run), so no
+    accepted program changed meaning.
   * **Typed**: `Good 3` is a `Good Int`, `Good (Bad 4)` a `Good (Bad Int)`
     [union-tag-type]; the payload is checked against the arm's payload type where the union is not generic, and the
     conversion of the whole into a union wraps it where it enters an inner
@@ -690,12 +705,14 @@ Conventions:
     written without it is `union-tag-apply:payload-missing`. A name before
     a payload that no union in scope declares (`Mut x`) is
     `union-tag-apply:not-a-tag`.
-  * **A run that is not one payload**: `Good List(1, 2)` (a type-named call
-    the parser joined to `Good_List`) and `Good P { .. }` (a qualified
-    struct literal) read the tag's payload as something other than the one
-    value after it, and are `union-tag-apply:joined`, whose hint brackets
-    the payload (`Good(List(1, 2))`). A tag takes no type arguments
-    (`Good<Int> Int` is `union-tag-apply:arguments`).
+  * A tag takes no type arguments (`Good<Int> Int` is `union-tag-apply:arguments`).
+  * [union-tag-auto-apply] **A qualified auto-tagged arm applies to a value** (the
+    named-unions plan's N17d): `Json.Bool true` is `true` read as the one-arm subset
+    `Json.Bool`, as `true :: Json.Bool` is, and `Count.Int 3` likewise. Only through its
+    union (`Union.Arm`, of a union with no type parameters), since a bare type name before
+    a value is no tag. The payload is checked against the arm's type, and a payload no
+    conversion takes is `qual-retype:no-conversion` (`Checker::find_tag`, `auto_arm_subset`,
+    `check_tag_application`).
 * [union-tag-type] **A tag is a type** (user decisions 2026-12): `Good Int` is the
   tag `Good` over a payload type, written before it as a qualifier is, and
   `Ty::Tagged { tag, payload }` in the checker. It is its own type, not a
@@ -983,7 +1000,8 @@ Conventions:
   the union's tags lower in a written type as Phase 1's tags did [union-tag-type].
   Naming a union that has a recursive payload in
   a type, and applying a tag that is no declared tag of its own (a provenance
-  qualifier leading an arm, an auto-tagged arm), is `union-decl:not-yet`
+  qualifier leading an arm; an auto-tagged arm applies through its union,
+  [union-tag-auto-apply]), is `union-decl:not-yet`
   (transitional: types N4a1; N7b built the `?` arms, [arm-marked], and refuses
   a use of a union with `?` arms whose type cannot be a ceiling). A union with a row
   parameter is used as any other is [union-row]; a row parameter on a
@@ -1061,7 +1079,9 @@ Conventions:
   `Verdict.(Good Int | Bad Str)`), or a literal (`Method.("GET" | "POST")`); a claim before the tag
   stays in front of it (`MAB.(Mut A | Mut B)`; only the built-in claims `Mut`, `once`, `linear`, `proj`, `ref` are told from a tag by the parser, so
   a group does not spell another claim before an untagged arm). The printer drops the union's name from an arm's head only, never from its payload. **One arm needs no parentheses**: `Result.Ok Int` is
-  `Result.(Ok Int)`, and `Number.Int` is `Number.(Int)`. The parser reads the group as the arms written out
+  `Result.(Ok Int)`, and `Number.Int` is `Number.(Int)`. **A group may stand under a tag or claims**
+  (N17d): `-> Ok Json.(Bool | Null) | Err E` is the `Ok` arm over that subset (a qualified group,
+  `Parser::parse_type_postfix`). The parser reads the group as the arms written out
   in full (`Number.Int | Number.Long`, `Parser::parse_subset_group`, `qualify_group_arm`), so
   everything after it sees qualified arms, and a printer, hover or message writes the group back
   (`print.rs`, `Ty`'s `Display`: a proper subset of several arms is one unbracketed unit, `Number.(Int | Long)?`).
@@ -1402,6 +1422,13 @@ Conventions:
   type, a backend wrapping or spreading the named arm from the shapes (a
   `Rewrap` arm entry of `None`, `rewrap_arms`), which is no narrowing
   (`union_widening`).
+  * **A payload-less arm is its own union's** (user decision 2026-12, forty-eighth batch, item
+    11; thirty-fifth batch): `Json.Null` (the narrowing of a `Json` to `Null`, a one-arm subset)
+    is no value of another union that also lists `Null` (`type J2 = Int | Null`): it has no
+    payload another union could hold, so only `Json`'s functions take it (`is_subtype`'s two
+    ceilings). It enters another union only through an arm holding its own (`Json | Int`). A
+    bare `Null`, of no union yet, still fits either, and is ambiguous where both are wanted
+    alike.
   * **A one-arm union is a named union too** (2026-12-31): `type Count = Num Int` lowers
     to the one-arm subset of its own ceiling (`Checker::whole_ceiling`), which reads and
     erases as its tag over the payload, so `type Other = Num Int` is another type. Two
@@ -1567,6 +1594,23 @@ Conventions:
   `type-union:ambiguous-arm`, and the tag is written. A tagged value, a union or a set is
   no bare value, and a union listing a literal keeps its open arm behind the tag
   [type-literal]. Checker: `tagged_payload_arms`, `lifts_into_tagged_arm`.
+  * [union-lift-nested] **Lifting composes through nested unions** (the named-unions plan's
+    N17d; NAMED_UNIONS.md 4.4: `Number? = 1` is `Some (Int 1)`): a tagged value whose tag no
+    arm of the expected union carries enters the tagged arm whose payload is a union holding
+    an arm of that tag (`return UnexpectedEnd` for `-> Result<Json, ParseError>` with `type
+    ParseError = Empty | UnexpectedEnd | …` is `Err UnexpectedEnd`; `Invalid d` likewise).
+    Two such arms are `type-union:ambiguous-arm`. The payload converts into the inner union
+    first, then the whole enters the arm (`Checker::nested_tag_arms`, read by
+    `lifts_into_tagged_arm` and `coerce_repr_inner`). A value of a named union or a set is
+    still no bare value: `return j` for a `j: Json` into `Result<Json, E>` is written `Ok j`.
+  * [union-lift-tuple] **A tuple literal at a call lifts element by element** (N17d): where
+    every candidate still in the running takes one concrete tuple type at the argument, or,
+    for a call with written type arguments that no lead types (an overload set with a variadic
+    member, `List<(Str, Json)>(…)`), every candidate whose arity fits takes the same tuple type
+    there, the literal is checked against it, so each element lifts into its union as it does
+    in an annotated `let` (`List<(Str, Json)>(("true", Json.Bool true), ("null", Null))`).
+    Candidates that disagree give none, and the call ranks the literal as written
+    (`Checker::tuple_arg_expected`).
   **Everything but a re-wrap is implicit, at a call, a function or an operator alike**
   (user decision 2026-12, NAMED_UNIONS.md 2, thirtieth batch, replacing the fifteenth batch's
   call rule): wrapping a value into an arm of the union a parameter takes (`f(3)` for `fn f(u:
@@ -8129,6 +8173,19 @@ Conventions:
     again [union-refusal]; one that resolves nothing is reported once, as
     `call-over:no-call` naming the leaf, and a diagnostic every leaf's copy
     of a node raises alike once.
+  * [call-over-unit] **A leaf of a payload-less arm is answered by the tag** (user decision
+    2026-12, forty-eighth batch, item 10): a leaf of `eq` or `cmp` (two operands) or of
+    `to_str` or `hash` (one) whose every operand is in one and the same payload-less arm has
+    no call: `eq` is `true` (two values of one unit tag are equal), `cmp` is `0` (`Equal`),
+    `to_str` the tag's name (`"Null"`), and `hash` the hash of the name (`hash("Null")`). So
+    `fn eq(a: Json, b: Json) -> Bool { return eq(a, b) over * else { false } }` over a `Json`
+    with a `Null` arm no longer reaches itself for two `Null`s, and `fn-recursion-same` does
+    not fire there. The plan records the answers (`OverPlan::answers`, `over::unit_answer`)
+    and `desugar::over_when_answering` writes each in place of its leaf's call, at the call's
+    node; every builder reads the same expansion. A function in scope declared for that tag
+    (`fn to_str(n: Json.Null)`, its first parameter written as the tag or the arm) is called
+    instead (`Checker::declared_for_tag`; built so, the user to confirm, ROADMAP 0dt). A leaf of
+    two different unit tags, or of any other function, is called as before.
   * **Keys**: leaf `j`'s call is the written call at copy `first + j`
     (`first` past the copies a dispatch or `over` inside the call numbered,
     `copies_used_in`); the `p`-th test at the call's span in copy `(first +
@@ -10409,6 +10466,13 @@ Conventions:
     depth of aliases (`R<Int>` with `type R<T> = Ok T | Err T` is `Ok Int |
     Err Int`; `Id<Str>` with `type Id<T> = T` is `Str`). An arm whose
     qualifier does not resolve is the resolver's error, and not judged.
+  * **An arm of a named union written as a type has one home** (N17d): `Object Map<Str,
+    Json>` (the arm by its tag) and `Json.Object` (through its union) are one type, the arm,
+    at home in the file of the union that declares the tag, so `to_str(json: Object Map<Str,
+    Json>)` and `to_str(json: Json.Object)` are accepted alike in `Json`'s file and refused
+    alike elsewhere (`op-unique-shape:outside-home`, naming "the `Object` arm of `Json`";
+    `Ctx::tag_arm_home`). A provenance qualifier leading a type is a claim [union-claim-arm],
+    so `Ok Int` is no arm read this way.
   * **`None` is neutral** (user, 2026-11-29): it neither gives nor denies a
     home, so `eq(a: Json?, b: Json?)` belongs with `Json`'s arms; the one
     declaration it cannot support is an operator taking nothing but `None`

@@ -546,18 +546,33 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0ds — Left by the recursive-union crash fix (2026-12-31)
 
-- With `type Json = … | Null : Eq<self> { fn eq(a: Json, b: Json) -> Bool { … eq(a, b) over * … } }` and a second union that
-  also has a `Null` arm and an `eq` (`type J2 = … | Null : Eq<self> by auto`), the `Null` leaf is `fn-overload-ambiguous:call`
-  between `eq(Json, Json)` and `eq(J2, J2)`: a `Json.Null` fits `J2` through its unit tag ([union-nominal] lets a one-arm
-  value into another union's arm of that tag), and nothing ranks the value's own union first. Refused, never miscompiled;
-  repro: the two declarations above in one file. Whether the value's own ceiling should outrank another
-  union's, or a unit tag should not cross unions, is a language question for the user.
-
 - A written subset of a union that names itself in the arm written is `union-set:none`: with `type W = Arr List<W> | Text Str
   | Nothing`, `let y: W.(Arr List<W> | Nothing) = Nothing` is refused ("no union in scope has the arms"), where `V.(Arr2
   List<Int> | Nothing2)` of a union that does not name itself is accepted. The value a join gives (`if c { Arr(List<W>()) }
   else { Nothing }`) is that subset and works; only the spelling is refused, so `type?` of it cannot be annotated. Loud; found
   by the same fix, not looked into.
+
+### 0dt — Left by N17d, the demo's JSON TODOs (2027-01-01)
+
+- **DECISION: a value of a named union, or a one-arm subset of one, entering a tagged arm whose payload is that union.** `return j`
+  for a `j: Json` (or a `Json.Str`) where `Result<Json, E>` is wanted is refused (`union-arm-entry:no-arm` naming `Json`'s first
+  arm, or `fn-syntax:return-mismatch`); `return Ok j` works. [union-lift] says a union or a set is no bare value, so this is as
+  decided, but it is the same composition N17d built for a tagged value (`return UnexpectedEnd` is `Err UnexpectedEnd`), and the
+  demo's `next_str` would want it once its result is `Ok Json.Str`. Options: (a) as now; (b) a value of a named union lifts into
+  the one tagged arm whose payload is that union (or holds its arm), as a tagged value does. Recommendation (b): the arm is
+  unambiguous where one tagged arm holds the union, and `Result<Json, Json>` stays the ambiguity it is.
+- **A join of tag applications into a union whose arm's payload is another union fails**: `return if c { Ok 1 } else { Err Empty }`
+  for `-> Ok Int | Err JsonError` with `type JsonError = Empty | UnexpectedEnd` is `union-convert:payload` ("the `Err (Empty)` arm
+  would enter `Err JsonError` … its payload does not convert"): the join `Ok Int | Err (Empty)` is rebuilt into the return type and
+  the bare tag `Empty` is not lifted into `JsonError` inside the rebuild (`union_convert::rebuild`). Statement-form returns work.
+  Loud; no owner.
+- **Confirm: a function declared for a unit arm wins over the tag's answer in an `over` leaf.** Built so (review finding):
+  with `fn to_str(n: Json.Null) -> Str { "null" }` in scope, `to_str(j) over *` calls it for `Null` rather than answering
+  `"Null"`; the forty-eighth batch said the leaf is answered "with no call" and did not say whether a declared function wins.
+  The alternative is to answer always, which would silently skip the declared function.
+- **The demo's `json.sv:183` is the demo's own**: `next_str` answers `Ok Json`, so `key` is a `Json`, and `put` over a
+  `Map<Str, Json>` wants a `Str`. With `next_str` answering `Ok Json.Str`, `put(map, key, value)` reads `key` as its `Str` (check
+  data `named_unions/demo_json.sv`).
 
 ### 0dr — Not built from Q58: a candidate whose own implicit only it answers (2026-12-31)
 
