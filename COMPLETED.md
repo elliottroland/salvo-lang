@@ -168,6 +168,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A set of literals is a subset of a ceiling made for its bases (N17b-3 S4d-1; R-Lit (b); [lit-subset])
+
+User answer R-Lit (b). A set whose arms are only literals (qualified or not, with at most one open `Other B` arm) is
+no structural union any more: `Ty::union_of` builds it as `Ty::lit_set`, the whole of a ceiling `#literals<Str>`
+(`union_model::literal_info`, one record per key and size) whose arms are the literals in the order written, as the
+ceiling's arguments. So it compares, hashes and prints by its literals, keeps its order, and every reader that read the
+structural union reads the same arms through the view. It is no declared union: `is_set`, `arm_tag`, the union tables,
+`join_across_ceilings`, `same_ceiling`, `expected_ceiling_key`, `own_row_union`, `fill_unsaid_from`, `unify_inner` and
+`slot_takes_arm_with` leave it out, and `Ty::subset` rebuilds a smaller selection of it as the union of what is left. The
+IR erases it to its bases (`erase`), never as an instance. **Built on the choke point**: every construction goes through
+`union_of_flat`, so written sets, declaration bodies, joins, narrowing remainders and substitutions all got the form at
+once, with no change to `literal.rs`'s layout readers (they read the view). **Found by compare-generated**: a declaration
+body (`union_of_arms`, which keeps a named union as one arm) kept a literal alias as one arm (`Code = Kms | "Q" | Other
+Str`), so `Code` stopped being a literal set and Kotlin met a rewrap of `Str` into `Str`; a literal set is now spelled out
+among other arms. **Found by review**: two literal sets of different base lists (`"a" | "b"` and `"a" | "b" | 1`) have
+two keys, so the nominal branch of `is_subtype` refused the narrower into the wider; relations now read a literal set by its
+literals (`lit_view` in `is_subtype`, `same_but_spelling`, `widening_only`, `no_rebuild`; `row_widening` and
+`across_ceilings` skip it). The ceiling is keyed by the base list and its arguments are the literals, so it is one record
+per key and size; a single growing per-base arm table was rejected, since its arm order would follow interning across
+threads rather than writing. Proof of no change: compare-generated vs 634c770cd 0 differing programs (1113); the diagnostics of every check
+data, corpus and run-data file (695) are byte-identical between the two compilers (an `analyze` A/B). New: check data
+`literals/literal_subset_form.sv`, Rust test `literal_tests::a_set_of_literals_is_a_subset_of_its_bases_ceiling`. Not
+changed: a declared union mixing literals with other arms (`Mixed = "x" | Fst Int`) is still the structural union
+(class M-c's rest, S4m3). Nextest 1043/1043 (5m22 warm, machine loaded); aws, docs, analyze green.
+
 ### 2027-01-01 — A join of claimed values no union holds is refused (N17b-3 S4c; Q55; [union-join])
 
 User answer to Q55 (a). `join_in_ceiling` now looks claimed provenance arms up in a union too (`ceiling_arm_ok`, as S4m1

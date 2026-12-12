@@ -154,7 +154,8 @@ pub fn erase(ty: &Ty) -> Ty {
     // [union-model] A named or a free union is the positional union of its
     // ceiling's arms (or its members) at this boundary, whatever its own arms
     // are: lowered first, since a literal arm of the ceiling collapses there.
-    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+    // [lit-subset] A set of literals is no union instance: it collapses into its bases below.
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) && !ty.is_lit_set() {
         // [union-recursive] A union whose payload names it: inside its own erasure the
         // reference is the instance with its name for a view (finite), which equality and
         // hashing read as the instance whole (`Ty::is_recursive_ref`).
@@ -182,6 +183,7 @@ pub fn erase(ty: &Ty) -> Ty {
         return erase(&crate::literal::collapse_ty(ty));
     }
     match ty {
+        s @ Ty::Subset { .. } if s.is_lit_set() => erase(s.union_view()),
         Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
         // [ir-union-instance] Erased already.
         Ty::Inst { .. } => ty.clone(),

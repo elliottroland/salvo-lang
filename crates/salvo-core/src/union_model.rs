@@ -77,6 +77,25 @@ pub fn option_info() -> Arc<UnionInfo> {
     .clone()
 }
 
+/// [lit-subset] The record of the ceiling `key` made for a set of `n` literals: arm `i` is its
+/// parameter `#arm<i>`, the `i`th literal its argument, so the arguments say which literals the
+/// ceiling has. One record per key and size, shared.
+pub fn literal_info(key: String, n: usize) -> Arc<UnionInfo> {
+    static INFOS: OnceLock<std::sync::Mutex<std::collections::HashMap<(String, usize), Arc<UnionInfo>>>> = OnceLock::new();
+    let mut infos = INFOS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    infos
+        .entry((key.clone(), n))
+        .or_insert_with(|| {
+            let params: Vec<String> = (0..n).map(|i| format!("{}{i}", crate::types::REWRITTEN_PARAM)).collect();
+            let arms = params
+                .iter()
+                .map(|p| ArmDecl { tag: String::new(), payload: Ty::Var(p.clone()), marked: false, auto_tagged: true, home: String::new(), transparent: false })
+                .collect();
+            Arc::new(UnionInfo { key, params, arms, none_arm: false })
+        })
+        .clone()
+}
+
 /// A named union with its arguments: the ceiling every subset of it keeps.
 /// Equal by key, parameters and arguments, never by the record's address, so
 /// a type held across an edit (the LSP's `CheckCache`) still compares. The

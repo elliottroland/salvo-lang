@@ -126,7 +126,8 @@ pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
         // A value of a named union that is an arm of the target enters that arm whole: a lift,
         // not a rebuild.
         // [option-arms] An `Option` converts as the flat optional it erases to.
-        (sa @ Ty::Subset { ceiling: x, arms: ha, .. }, sb @ Ty::Subset { ceiling: y, arms: hb, .. }) if !sa.is_option() && !sb.is_option() => {
+        // [lit-subset] A set of literals is no named union: it converts by its literals.
+        (sa @ Ty::Subset { ceiling: x, arms: ha, .. }, sb @ Ty::Subset { ceiling: y, arms: hb, .. }) if !sa.is_option() && !sb.is_option() && !sa.is_lit_set() && !sb.is_lit_set() => {
             x.key != y.key && ha.len() >= 2 && hb.len() >= 2 && !b.value_arms().iter().any(|t| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.key == x.key))
         }
         _ => false,
@@ -141,6 +142,10 @@ pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
 /// arm only is not rebuilt as a whole: its arm's payload is (`Ty::Subset` of one arm lifts as a tag).
 pub fn row_widening(a: &Ty, b: &Ty) -> bool {
     let (Ty::Subset { ceiling: x, arms: held, .. }, Ty::Subset { ceiling: y, .. }) = (a.strip_quals(), b.strip_quals()) else { return false };
+    // [lit-subset] A set of literals has no row.
+    if a.strip_quals().is_lit_set() || b.strip_quals().is_lit_set() {
+        return false;
+    }
     if x.key != y.key || x.args.len() != y.args.len() || held.len() < 2 || x == y || a.strip_quals().is_option() {
         return false;
     }

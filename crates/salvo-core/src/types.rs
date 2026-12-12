@@ -13,6 +13,10 @@ use std::sync::Arc;
 /// no written name starts so.
 pub(crate) const REWRITTEN_PARAM: &str = "#arm";
 
+/// [lit-subset] The key every ceiling made for a set of literals starts with, followed by the
+/// set's base types (`#literals<Str>`): no written name starts so.
+pub(crate) const LITERAL_CEILING: &str = "#literals";
+
 pub use crate::union_model::{ArmDecl, ArmSet, Ceiling, UnionInfo, ViewCell};
 
 /// [type-basic] The basic types: the scalar `intrinsic type`s of
@@ -1219,6 +1223,13 @@ impl Ty {
             match arm {
                 // [union-model] A subset or a free union joins as the arms it
                 // holds: a set with `None` in it is a legacy union.
+                // [lit-subset] A set of literals is its literals among other arms, as the
+                // structural union it replaces was.
+                s @ Ty::Subset { .. } if s.is_lit_set() => {
+                    for a in s.union_view().union_arms().unwrap_or_default().to_vec() {
+                        push(a, &mut flat);
+                    }
+                }
                 Ty::Subset { .. } if keep_named => push(arm, &mut flat),
                 // [union-nominal] Spelled out wholly, a named union among its arms too: a
                 // join, or a set with `None` in it, is a flat legacy union (T3).
@@ -1239,8 +1250,42 @@ impl Ty {
         match flat.len() {
             0 => Ty::Never,
             1 => flat.pop().unwrap(),
+            // [lit-subset] A set of only literals is a subset of the ceiling made for its bases.
+            _ if Ty::is_literal_list(&flat) => Ty::lit_set(flat),
             _ => crate::union_probe::built_at(std::panic::Location::caller(), Ty::Union(flat)),
         }
+    }
+
+    /// [lit-subset] Whether a union's arms (two or more, `None` taken out) are a set of only
+    /// literals: each arm a literal, qualified or not, except at most one open arm (`Other Str`
+    /// beside literals of `Str`) [literal-other].
+    pub fn is_literal_list(arms: &[Ty]) -> bool {
+        if arms.len() < 2 {
+            return false;
+        }
+        let others: Vec<&Ty> = arms.iter().filter(|a| crate::literal::arm_lit(a).is_none()).collect();
+        match others.as_slice() {
+            [] => true,
+            [open] => crate::literal::open_payload(open).is_some() && crate::literal::open_arm(&arms.iter().collect::<Vec<_>>()).is_some(),
+            _ => false,
+        }
+    }
+
+    /// [lit-subset] The set of literals `arms` (as [`Ty::is_literal_list`] has it): the whole of a
+    /// ceiling made for its base types, whose arm `i` is the literal written `i`th, so the set
+    /// keeps its arms in the order they were written, compares by them, and reads as them
+    /// ([`Ty::union_view`]). Two literal sets are related by their arms, as any two unions are.
+    pub fn lit_set(arms: Vec<Ty>) -> Ty {
+        debug_assert!(Ty::is_literal_list(&arms));
+        let key = literal_key(&arms);
+        let info = crate::union_model::literal_info(key, arms.len());
+        let n = arms.len();
+        Ty::Subset { ceiling: Ceiling::new(info, arms), arms: ArmSet::all(n), view: ViewCell::default() }
+    }
+
+    /// [lit-subset] Whether this is a set of only literals ([`Ty::lit_set`]).
+    pub fn is_lit_set(&self) -> bool {
+        matches!(self, Ty::Subset { ceiling, .. } if ceiling.key.starts_with(LITERAL_CEILING))
     }
 
     /// [union-nominal] The arms of this type with every named union among them spelled
@@ -1261,6 +1306,11 @@ impl Ty {
     /// [union-model] A named union (or a subset of one) over `ceiling`
     /// holding `arms`.
     pub fn subset(ceiling: Ceiling, arms: ArmSet) -> Ty {
+        // [lit-subset] A set of literals is always the whole of its ceiling: fewer arms, or arms
+        // a walker made into something else, are the union of what is left.
+        if ceiling.key.starts_with(LITERAL_CEILING) && (arms.len() != ceiling.args.len() || !Ty::is_literal_list(&ceiling.args) || literal_key(&ceiling.args) != ceiling.key) {
+            return Ty::union_of(arms.iter().filter_map(|i| ceiling.args.get(i).cloned()).collect());
+        }
         Ty::Subset { ceiling, arms, view: ViewCell::default() }
     }
 
@@ -1438,6 +1488,8 @@ impl Ty {
             // [option-arms] An `Option` reads as the legacy optional it replaces, flat: `Number?`
             // as `Int | Long | Double | None`, which is also what it erases to.
             Ty::Subset { ceiling, arms, view } if ceiling.info.arms.iter().all(|a| a.transparent) => view.get_or_init(|| crate::union_probe::in_view(|| option_view(ceiling, arms))),
+            // [lit-subset] A set of literals reads as its literals, in the order written.
+            Ty::Subset { ceiling, view, .. } if ceiling.key.starts_with(LITERAL_CEILING) => view.get_or_init(|| crate::union_probe::in_view(|| Ty::Union(ceiling.args.clone()))),
             Ty::Subset { ceiling, arms, view } => view.get_or_init(|| crate::union_probe::in_view(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
                 // [union-nominal] A one-arm set holding a named union reads as that union's arms.
                 one @ Ty::Subset { .. } => one.union_view().clone(),
@@ -1591,6 +1643,8 @@ impl Ty {
             // case below), except where `tagged_arm` says it is its payload (`Option`'s `Some`,
             // a payload-less arm, a row arm, a union of one arm).
             Ty::Subset { arms, .. } if arms.len() == 1 && self.tagged_arm().is_none() => std::borrow::Cow::Borrowed(self.union_view()),
+            // [lit-subset] A set of literals is its literals at run time, collapsed by `literal`.
+            s @ Ty::Subset { .. } if s.is_lit_set() => std::borrow::Cow::Borrowed(self.union_view()),
             // [option-arms] An `Option` erases to the flat legacy optional.
             // A payload that is a proper subset of a wider union is held in that union's runtime
             // form (`Number` for an `(Int | Long)?`), as a value of the subset is: one arm.
@@ -1720,7 +1774,7 @@ impl Ty {
     /// optional (`T | None`) it replaces, and only its own readers ([`Ty::is_option`]) give it
     /// the meaning of a named union.
     pub fn is_set(&self) -> bool {
-        matches!(self, Ty::Subset { .. } | Ty::Free { .. }) && !self.is_option()
+        matches!(self, Ty::Subset { .. } | Ty::Free { .. }) && !self.is_option() && !self.is_lit_set()
     }
 
     /// [union-model] This type as a reader that tells a union from any other type sees it:
@@ -1782,7 +1836,7 @@ impl Ty {
             Ty::Named { name, .. } => Some(crate::typekey::plain(name).rsplit('.').next().unwrap_or(name)),
             Ty::Qualified { base, .. } => base.arm_tag(),
             // [union-nominal] A named union used as an arm is tagged with its name.
-            Ty::Subset { ceiling, .. } => Some(crate::typekey::plain(&ceiling.key).rsplit('.').next().unwrap_or(&ceiling.key)),
+            Ty::Subset { ceiling, .. } if !ceiling.key.starts_with(LITERAL_CEILING) => Some(crate::typekey::plain(&ceiling.key).rsplit('.').next().unwrap_or(&ceiling.key)),
             _ => None,
         }
     }
@@ -3029,6 +3083,9 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     fn all(a: &[Ty], b: &[Ty]) -> bool {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_but_spelling(x, y))
     }
+    if a.is_lit_set() || b.is_lit_set() {
+        return same_but_spelling(lit_view(a), lit_view(b));
+    }
     // [union-nominal] Two named unions are one only when they are one union: never by
     // their arms.
     match (a, b) {
@@ -3056,6 +3113,37 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
             UnionForm::One(Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb }),
         ) => all(pa, pb) && same_but_spelling(ra, rb) && ca == cb && all(ea, eb),
         _ => a == b,
+    }
+}
+
+/// [lit-subset] The key of the ceiling made for the literals `arms`: their base types, in the
+/// order their first literal was written (`#literals<Str, Int>`).
+fn literal_key(arms: &[Ty]) -> String {
+    let mut bases: Vec<&str> = Vec::new();
+    for a in arms {
+        let base = match crate::literal::arm_lit(a) {
+            Some(l) => l.base(),
+            None => crate::literal::open_payload(a)
+                .and_then(|p| match p.strip_quals() {
+                    Ty::Named { name, .. } => Some(name.as_str()),
+                    _ => None,
+                })
+                .unwrap_or(""),
+        };
+        if !bases.contains(&base) {
+            bases.push(base);
+        }
+    }
+    format!("{LITERAL_CEILING}<{}>", bases.join(", "))
+}
+
+/// [lit-subset] A set of literals as the union of its literals, which every relation reads it
+/// as; any other type is itself.
+fn lit_view(t: &Ty) -> &Ty {
+    if t.is_lit_set() {
+        t.union_view()
+    } else {
+        t
     }
 }
 
@@ -3210,6 +3298,10 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
     }
     if a == b {
         return links_fit(a, b);
+    }
+    // [lit-subset] A set of literals is related by its literals, as any union of them.
+    if a.is_lit_set() || b.is_lit_set() {
+        return is_subtype(lit_view(a), lit_view(b));
     }
     // [union-nominal] Two named unions are two types whatever their arms: a set fits a set of
     // another union only as a value of one of its arms, or as the payload a one-arm set is.
@@ -3665,6 +3757,9 @@ fn widening_only(x: &Ty, y: &Ty) -> bool {
     if x == y {
         return true;
     }
+    if x.is_lit_set() || y.is_lit_set() {
+        return widening_only(lit_view(x), lit_view(y));
+    }
     match (x, y) {
         (Ty::Subset { .. }, Ty::Subset { .. }) => true,
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => qa == qb && widening_only(ba, bb),
@@ -3708,6 +3803,9 @@ pub fn no_rebuild(x: &Ty, y: &Ty) -> bool {
     // [option-arms] An `Option` is the flat optional it erases to.
     if x.strip_quals().is_bare_option() || y.strip_quals().is_bare_option() {
         return no_rebuild(x.strip_quals().union_view(), y.strip_quals().union_view());
+    }
+    if x.strip_quals().is_lit_set() || y.strip_quals().is_lit_set() {
+        return no_rebuild(lit_view(x.strip_quals()), lit_view(y.strip_quals()));
     }
     match (x.strip_quals(), y.strip_quals()) {
         (Ty::Unknown | Ty::Never, _) | (_, Ty::Unknown | Ty::Never) => true,

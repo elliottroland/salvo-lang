@@ -2131,6 +2131,22 @@ Conventions:
     is a comparison — Kotlin a subject-less `when`/`==`, Rust a guarded
     pattern (`ref __v_ if *__v_ == "A"`, the last `when` branch the `_` rustc
     needs).
+* [lit-subset] **A set of only literals is a subset of a ceiling made for its
+  base types** (user decision 2026-12, R-Lit (b)): a written or declared set
+  whose arms are literals (qualified or not), with at most one open arm
+  `Other B` beside literals of `B` [literal-other], is the whole of a ceiling
+  `#literals<B, …>` made for its base types, whose arms are the literals in the
+  order written (`Ty::lit_set`, built by `union_of` wherever it would have built
+  that union). It compares, hashes and prints by those literals, so `"a" | "b"`
+  and `Level = "a" | "b"` are one type and `"b" | "a"` keeps its order; it is
+  no declared union (`is_set` is false, no tag names it, no union table
+  records it), and every relation reads it by its literals, as the structural
+  union it replaces was read. A smaller set of its arms is the set of what is
+  left (`Ty::subset` rebuilds it), so a literal set always holds its whole
+  ceiling. `None` beside literals is the optional of the set. At run time it is
+  its bases, collapsed by [type-literal] (`literal::collapse_ty`); the IR
+  erases it there (`erase`), never as an instance. Checker: `Ty::is_lit_set`,
+  `Ty::is_literal_list`, `union_model::literal_info`.
 * [type-literal-qualified] **A qualified literal is its literal** (user
   decision 2026-10-20, the CLI design record round 2 Q1): `Short "port" | Short
   "verbose" | "host"` collapses into one `Str` at run time like any literal

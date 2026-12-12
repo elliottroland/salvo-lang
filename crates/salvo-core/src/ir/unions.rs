@@ -275,7 +275,7 @@ pub struct ArmRef {
 /// named union whose runtime arms are its ceiling's. Records the instance.
 pub fn arm_ref(ty: &Ty, arm: usize) -> Option<ArmRef> {
     let Ty::Subset { ceiling, .. } = ty else { return None };
-    if ceiling.info.arms.iter().any(|a| a.transparent) || ceiling.info.arms.len() != ty.runtime_union().union_arms().map_or(0, <[Ty]>::len) {
+    if ty.is_lit_set() || ceiling.info.arms.iter().any(|a| a.transparent) || ceiling.info.arms.len() != ty.runtime_union().union_arms().map_or(0, <[Ty]>::len) {
         return None;
     }
     // The runtime arm must be the ceiling's arm at that position, not merely as many arms.
@@ -294,6 +294,7 @@ pub fn arm_ref(ty: &Ty, arm: usize) -> Option<ArmRef> {
 /// Records `ty`, a `Ty::Subset` or `Ty::Free`, as `erase` lowers it.
 pub fn note(ty: &Ty) {
     match ty {
+        s @ Ty::Subset { .. } if s.is_lit_set() => {}
         Ty::Subset { ceiling, .. } => note_named(ceiling),
         Ty::Free { members, .. } => note_free(members),
         _ => {}

@@ -6269,7 +6269,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let bare = ty.strip_quals();
         let bare = bare.option_payload().unwrap_or(bare);
         match bare.strip_quals() {
-            Ty::Subset { ceiling, .. } => !self.symbols.key_modules.get(ceiling.key.as_str()).is_some_and(|m| m.to_string() == "std" || m.to_string().starts_with("std.")),
+            s @ Ty::Subset { ceiling, .. } if !s.is_lit_set() => !self.symbols.key_modules.get(ceiling.key.as_str()).is_some_and(|m| m.to_string() == "std" || m.to_string().starts_with("std.")),
             _ => false,
         }
     }
@@ -31023,8 +31023,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let sets: Vec<&Ty> = arms.iter().map(Ty::strip_quals).filter(|a| !matches!(a, Ty::Never)).collect();
         let mut keys: Vec<&str> = Vec::new();
         for a in &sets {
+            // [lit-subset] A set of literals is no declared union: it joins by its literals.
             if let Ty::Subset { ceiling, .. } = a {
-                if ceiling.info.arms.iter().any(|x| x.transparent) {
+                if ceiling.info.arms.iter().any(|x| x.transparent) || a.is_lit_set() {
                     return None;
                 }
                 if !keys.contains(&ceiling.key.as_str()) {
@@ -45201,7 +45202,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let keeps_tag = |tagged: &Ty| {
                     let Ty::Tagged { tag, .. } = tagged else { return false };
                     match (logical.strip_quals(), expected.strip_quals()) {
-                        (Ty::Subset { ceiling, .. }, Ty::Subset { ceiling: c, .. }) if c.info.key == ceiling.info.key => true,
+                        (Ty::Subset { ceiling, .. }, Ty::Subset { ceiling: c, .. }) if c.info.key == ceiling.info.key && !logical.strip_quals().is_lit_set() => true,
                         (_, e) => e.is_union_like() && e.value_arms().iter().any(|a| matches!(a, Ty::Tagged { tag: t, .. } if t == tag)),
                     }
                 };
@@ -46960,7 +46961,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     // ceiling (`fn f<C>(t: Tri<Int, Str, C>.(X | Y))`) is bound from the argument's ceiling: the
     // arms the subset holds need not mention it.
     if let (Ty::Subset { ceiling: pc, .. }, Ty::Subset { ceiling: ac, .. }) = (param.strip_quals(), arg.strip_quals()) {
-        if pc.key == ac.key && pc.args.len() == ac.args.len() {
+        if pc.key == ac.key && pc.args.len() == ac.args.len() && !arg.strip_quals().is_lit_set() {
             for (p, a) in pc.args.iter().zip(&ac.args) {
                 let Ty::Var(g) = p else { continue };
                 // An argument of no type (`Result<Int>`'s `Never`) or of an unknown one binds the
@@ -47975,7 +47976,7 @@ fn arm_reading(arg: &Ty, pattern: &Ty, param: &Ty) -> Option<ArmReading> {
     if p.is_unknown() || payload.is_unknown() || matches!(pat, Ty::Var(_)) || matches!(payload.strip_quals(), Ty::Var(_)) {
         return None;
     }
-    let of_ceiling = |t: &Ty| matches!(t, Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key);
+    let of_ceiling = |t: &Ty| matches!(t, Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key && !t.is_lit_set());
     // A union whose arms hold this one, by its declaration (`Read` holds `Result`'s `Ok`).
     // An arm without a written tag is its type's, in every union that holds the type.
     let same_arm = |d: &crate::union_model::ArmDecl| !decl.auto_tagged && d.tag == decl.tag && d.home == decl.home;
@@ -55926,6 +55927,9 @@ pub(crate) fn slot_takes_arm(value: &Ty, slot: &Ty) -> bool {
 /// another union, not a parameter the value binds.
 pub(crate) fn slot_takes_arm_with(value: &Ty, slot: &Ty, rigid: &HashSet<String>) -> bool {
     let Ty::Subset { ceiling, .. } = value.strip_quals() else { return false };
+    if value.strip_quals().is_lit_set() {
+        return false;
+    }
     // A root argument says where the value borrows from, not which union it is.
     let open = |t: &Ty| (crate::types::mentions_var(t) && !ty_mentions_vars(t, rigid)) || t.is_unknown() || matches!(t, Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. });
     // The value's own union: the same instance (`Result<Int, Str>.Ok` into another `Result`'s
@@ -57388,7 +57392,7 @@ fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
     // [union-recursive] Two sets of one ceiling are filled by its arguments: the set is kept,
     // and a union naming itself is not unfolded without end.
     if let (Ty::Subset { ceiling: hc, arms, .. }, Ty::Subset { ceiling: fc, .. }) = (have, from) {
-        if hc.key == fc.key && hc.args.len() == fc.args.len() {
+        if hc.key == fc.key && hc.args.len() == fc.args.len() && (!have.is_lit_set() || hc == fc) {
             let args = hc.args.iter().zip(&fc.args).map(|(a, f)| fill_unsaid_from(a, f)).collect::<Option<Vec<Ty>>>()?;
             return Some(Ty::subset(crate::types::Ceiling::new(hc.info.clone(), args), arms.clone()));
         }
@@ -58422,7 +58426,7 @@ pub fn view_struct_names(symbols: &Symbols) -> HashSet<String> {
 fn erasure_class(t: &Ty) -> Option<&str> {
     match t {
         Ty::Named { name, .. } => Some(name),
-        Ty::Subset { ceiling, .. } => Some(&ceiling.key),
+        s @ Ty::Subset { ceiling, .. } if !s.is_lit_set() => Some(&ceiling.key),
         // A one-arm named union is its tag over the payload.
         Ty::Tagged { tag, .. } => Some(tag),
         _ => None,
@@ -58479,7 +58483,7 @@ fn one_arm_member_vs_payload(a: &Ty, b: &Ty) -> bool {
 /// [union-nominal] Whether `a` and `b` are sets of one named union (`Count` and `Count`, never
 /// `Count` and `Other`, whatever their arms).
 fn same_ceiling(a: &Ty, b: &Ty) -> bool {
-    matches!((a.strip_quals(), b.strip_quals()), (Ty::Subset { ceiling: x, .. }, Ty::Subset { ceiling: y, .. }) if x.key == y.key)
+    !a.strip_quals().is_lit_set() && matches!((a.strip_quals(), b.strip_quals()), (Ty::Subset { ceiling: x, .. }, Ty::Subset { ceiling: y, .. }) if x.key == y.key)
 }
 
 /// [free-union] Whether `member` is itself one of the arms of the named union `whole`
@@ -58835,7 +58839,7 @@ fn expected_ceiling_key(expected: Option<&Ty>) -> Option<&str> {
     let e = expected?.strip_quals();
     let e = if e.is_bare_option() { e.option_payload()?.strip_quals() } else { e };
     match e {
-        Ty::Subset { ceiling, .. } => Some(ceiling.key.as_str()),
+        s @ Ty::Subset { ceiling, .. } if !s.is_lit_set() => Some(ceiling.key.as_str()),
         _ => None,
     }
 }
