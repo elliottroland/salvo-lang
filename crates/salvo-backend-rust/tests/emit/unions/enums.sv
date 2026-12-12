@@ -102,21 +102,21 @@ fn main() [use] -> None {
     // [col-no-literal] A variadic constructor does not yet coerce
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
-    //~ emits: crate::unions::Union2::U2(crate::tag_err::<String>(String::from("a")))
+    //~ emits: crate::Outcome::Str(crate::tag_err::<String>(String::from("a")))
     let second: Outcome = tag_err("a")
-    //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(1i32))
+    //~ emits: crate::Outcome::Int(crate::tag_ok::<i32>(1i32))
     let arr: List<Outcome> = List<Outcome>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
-    //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(2i32))
+    //~ emits: crate::Outcome::Int(crate::tag_ok::<i32>(2i32))
     let tup: (Str, Outcome) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
     // The fn-type let annotation is dropped.
     //~ emits: let mut make = 
     let make: (flag: Bool) -> Outcome = (flag: Bool) -> {
-        //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(3i32))
+        //~ emits: crate::Outcome::Int(crate::tag_ok::<i32>(3i32))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }
     println(describe(make(true)))

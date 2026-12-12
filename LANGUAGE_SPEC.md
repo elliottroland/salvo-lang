@@ -1016,7 +1016,10 @@ Conventions:
   (`union-decl:untagged-arm`), and so must two arms whose constructors collide
   (`union-decl:duplicate-tag`).
 * [union-claim-arm] **A provenance qualifier is always a claim, never a tag**
-  (user, forty-fifth batch, Q57). A union arm `Good Int` is the bare-type arm
+  (user, forty-fifth batch, Q57; Q71 extends it to a label qualifier: a plain qualifier with no
+  body, slot, refinement or field override, `qualifier Okay<T> for T`, which is a normal payload
+  of an arm and is kept by the ceiling the same way; a refinement such as `NonEmpty` keeps the structural
+  union). A union arm `Good Int` is the bare-type arm
   `Int` carrying the claim `Good`, auto-tagged by its type (`Int`); arms are
   matched by their type, claims included (`ceiling::claimed_text`), so `Good (A
   | B) | Bad Str` and `Good Int | Bad Int` are different sets, and a written set
@@ -1084,9 +1087,9 @@ Conventions:
   `Problem::is_error`: `type Opt<T> = T | Nul`) gives its uses `Ty::Unknown`
   [type-unknown-lenient]; a warning (`union-decl:tag-like-type`) keeps the type.
   Declarations that keep the structural expansion (recorded by the union probe as
-  `decl-fallthrough`): an arm with a claim below its top, a claim other than a provenance claim
-  on an untagged arm, a root or a projection, or a bare type-variable arm (a `Mut` at an arm's
-  top, a claim at a tagged arm's top and the provenance claims of an untagged arm stay in the
+  `decl-fallthrough`): an arm with a claim below its top, a root or a projection, or a bare type-variable arm (a `Mut` at an arm's
+  top, a claim at a tagged arm's top and the claims of an untagged arm, provenance or plain
+  (`Okay Int`, Q71), stay in the
   payload, [union-claim] [union-claim-arm], `Checker::ceiling_arm_ok`); a `None` arm beside one
   other arm or an optional body (`type K = A | None`, `type M = A?`) is that optional; a row of
   no types below an arm (`Box<...E> = Kept Outcome<Int, ...E> | Empty` at `Box<>`); one with

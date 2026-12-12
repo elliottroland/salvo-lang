@@ -142,22 +142,22 @@ fn main() [use] -> None {
     // [col-no-literal] A variadic constructor does not yet coerce
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
-    //~ emits: salvo.Union2.U2<Int, String>(salvo.main.tagErr("a"))
+    //~ emits: Outcome.Str(salvo.main.tagErr("a"))
     let second: Outcome = tag_err("a")
     // [col-no-literal] `List<Outcome>(…)` is a call to the constructor, with the
     // coercion wrapper on the argument; the second arm is wrapped at its
     // own binding.
-    //~ emits: salvo.std.core.list.List__T_TArray_(salvo.Union2.U1<Int, String>(salvo.main.tagOk(1)), mutableListOf<salvo.Union2<Int, String>>(second))
+    //~ emits: salvo.std.core.list.List__T_TArray_(Outcome.Int(salvo.main.tagOk(1)), mutableListOf<Outcome>(second))
     let arr: List<Outcome> = List<Outcome>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
-    //~ emits: kotlin.Pair("t", salvo.Union2.U1<Int, String>(salvo.main.tagOk(2)))
+    //~ emits: kotlin.Pair("t", Outcome.Int(salvo.main.tagOk(2)))
     let tup: (Str, Outcome) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
     let make: (flag: Bool) -> Outcome = (flag: Bool) -> {
-        //~ emits: salvo.Union2.U1<Int, String>(salvo.main.tagOk(3))
+        //~ emits: Outcome.Int(salvo.main.tagOk(3))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }
     println(describe(make(true)))

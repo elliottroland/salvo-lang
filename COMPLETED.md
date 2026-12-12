@@ -240,6 +240,15 @@ Rejected while building: keeping the chain `Str in (xs | None) & ms` for an elem
 values (and merging `ms` into the root set): the fate links of a deduced call (`second(ms) => xs`) do not
 reach `ms`, so the debug coverage check refused it on both backends; reverted to the collapse.
 
+### 2027-01-04 — A plain qualifier on an untagged arm is a normal payload (N17b-3 Q71; [union-claim-arm] [union-ceiling])
+
+User decision (fifty-second batch, Q71): a qualified arm (`Okay Int`, `qualifier Okay<T> for T`) is a normal payload, kept by the
+ceiling as a provenance claim is. Built as `Checker::claimed_arm` (`Mut`, provenance qualifiers and *label* qualifiers: no body, slots, refinements or field overrides, so `NonEmpty` and `Idx` stay structural) behind
+`ceiling_arm_ok` and `written_subset`, which now agree; check data `named_unions/plain_claimed_arm_ceiling.sv` (held set, an unheld label set left structural, `NonEmpty` kept structural, a body-less std qualifier such as `Distinct` taken as a label). `type Outcome = Okay Int | Error Str` is now an enum on
+both backends: the emit cases `union_coercion_in_array_tuple_lambda` and `lent_tests` (which used it to get a positional `Union2`;
+it now uses `Wrap List<Okay Int> | Error Str`, a claim below an arm's top) moved. `copy(x)` of such a value still round-trips through a
+positional `Union2` in Rust (the copy plan reads the approximated type, S4e).
+
 ### 2027-01-02 — A declaration with one arm and `None` is its own type (N17b-3 Q68; [option-arms])
 
 User decision (fifty-second batch, Q68 (a)): `type Shape = Circle | None` is the `Option` of the one-arm union `Shape.Circle`, not

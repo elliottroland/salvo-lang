@@ -30052,7 +30052,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// ceiling when the set names every arm). `None` keeps the structural
     /// union: the set is no body of a declaration, has an arm the model does
     /// not carry yet (a `None`, a literal, a variable, a named union, an
-    /// untagged arm with a claim other than `Mut` or provenance claims
+    /// untagged arm with a claim other than `Mut`, provenance or label claims
     /// [union-claim-arm]) or no union holds it, which is reported where the set is
     /// written, except for a set with a tagged arm, or an untagged one whose
     /// only claim is `Mut`, that the structural union kept before the model
@@ -30068,7 +30068,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             || unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
-            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.provenance_arm(a)))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.claimed_arm(a)))
         {
             return None;
         }
@@ -30079,7 +30079,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // as it did.
         // [union-set] A provenance-claimed arm (`Good Int | Bad Str` over `provenance qualifier
         // Good`) is a set like any other: held, it is its union's subset; unheld, `union-set:none`.
-        let quiet = lowered.iter().any(|a| !plain_union_arm(a) && !self.provenance_arm(a));
+        // A label-qualified arm (`Okay Int`) is held when a union holds it and otherwise stays
+        // the structural set, unreported: Q52's refusal is for provenance claims only.
+        let quiet = lowered.iter().any(|a| !plain_union_arm(a) && !self.provenance_claimed_arm(a));
         // Two arms of one tag are reported as the conflict they are.
         let tags: Vec<&str> = lowered.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag.as_str()) } else { None }).collect();
         if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
@@ -30783,7 +30785,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         return Ty::Unknown;
                     }
                     // A use that is still the structural expansion: a declaration the model does not
-                    // carry yet (claims below an arm's top, a plain qualifier as a claimed arm).
+                    // carry yet (a claim below an arm's top).
                     if lowered.union_arms().is_some() && !matches!(lowered, Ty::Subset { .. } | Ty::Free { .. }) {
                         crate::union_probe::site("decl-fallthrough", &lowered);
                     }
@@ -32998,23 +33000,45 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.is_provenance_qual(name) || crate::types::is_proj_name(name) || name == DISJOINT
     }
 
-    /// [union-claim-arm] Whether `arm` carries a provenance claim and nothing but provenance claims
-    /// and `Mut` (`Good Int`, `Good Mut List<Int>` over `provenance qualifier Good<T> for T`): a
-    /// claimed arm the written set's lookup matches with its claim [union-set]. An arm with
-    /// another claim too (`Good NonEmpty Str`) keeps the structural union for now.
-    fn provenance_arm(&self, arm: &Ty) -> bool {
+    /// [union-claim-arm] An untagged arm whose claims are `Mut`, provenance qualifiers and label
+    /// qualifiers (`Good Int`, `Okay Int` over `qualifier Okay<T> for T`): a label has no body,
+    /// slot, value slot, refinement or field override, so it says nothing a ceiling would have to
+    /// re-establish. A refinement such as `NonEmpty` keeps the structural union.
+    fn claimed_arm(&self, arm: &Ty) -> bool {
+        matches!(arm, Ty::Qualified { quals, .. }
+            if quals.iter().any(|q| q.name != "Mut")
+                && quals.iter().all(|q| q.name == "Mut" || self.is_provenance_qual(&q.name) || self.is_label_qual(&q.name)))
+    }
+
+    /// An untagged arm carrying a provenance claim and nothing but provenance claims and `Mut`.
+    fn provenance_claimed_arm(&self, arm: &Ty) -> bool {
         matches!(arm, Ty::Qualified { quals, .. }
             if quals.iter().any(|q| self.is_provenance_qual(&q.name)) && quals.iter().all(|q| q.name == "Mut" || self.is_provenance_qual(&q.name)))
     }
 
+    /// A plain qualifier that adds no body, slots, refinements or overrides.
+    fn is_label_qual(&self, name: &str) -> bool {
+        self.qualifier_named(name).is_some_and(|d| {
+            d.subject != QualSubject::Provenance
+                && !d.has_body
+                && !d.comptime
+                && d.fn_slots.is_empty()
+                && d.value_slots.is_empty()
+                && d.field_overrides.is_empty()
+                && d.refns.is_empty()
+                && d.fns.is_empty()
+                && d.generic_canbe.is_empty()
+        })
+    }
+
     /// [union-ceiling] [union-claim-arm] Whether a declaration's arm is one its ceiling carries:
-    /// a plain arm ([`plain_union_arm`]), or an untagged arm whose claims are provenance claims
-    /// (and `Mut`) with no arguments, links or drop block, over a plain type that is no literal or
+    /// a plain arm ([`plain_union_arm`]), or an untagged arm whose claims are provenance or label claims
+    /// (and `Mut`, [`Checker::claimed_arm`]) with no arguments, links or drop block, over a plain type that is no literal or
     /// bare variable (`Good Int`, `Good Mut List<Int>`). An arm with another claim too (`Good
     /// NonEmpty Str`) keeps the structural union.
     fn ceiling_arm_ok(&self, arm: &Ty) -> bool {
         plain_union_arm(arm)
-            || (self.provenance_arm(arm)
+            || (self.claimed_arm(arm)
                 && matches!(arm, Ty::Qualified { quals, base }
                     if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
                         && plain(base)

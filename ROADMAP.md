@@ -74,12 +74,9 @@ should be its own type too is the user's call; nothing changed in S4m2.
 
 ### 0du — Left by N17b-3 S4m3: declarations still structural, and a printed part that does not read back (2027-01-01)
 
-- **Still the structural expansion** (the union probe's `decl-fallthrough` kind lists each use): a plain
-  (non-provenance) qualifier as an untagged arm's claim (`qualifier Okay<T> for T`, `type Outcome = Okay Int |
-  Error Str`, run `collections/union_coercion_inside_arrays_tuples_lambda_retur.sv`), and a claim below an arm's
+- **Still the structural expansion** (the union probe's `decl-fallthrough` kind lists each use): a claim below an arm's
   top (`type Legacy = Held Circle | Words List<NonEmpty Str>`, check `named_unions/free_unions.sv`; `Good NonEmpty
-  Str | Int`). Each needs a form before `Ty::Union` can go (S9); a plain qualifier as an arm may be a language
-  question (is it a claim the ceiling keeps, as a provenance claim is?).
+  Str | Int`). Each needs a form before `Ty::Union` can go (S9).
 - **An empty row below an arm** (`type Box<...E> = Kept Outcome<Int, ...E> | Empty`, check `named_unions/rows.sv`
   `zero`): `Box<>` stays structural. Taking the whole ceiling needs `UnionInfo::arm_ty` to drop the arms of a
   payload's row bound to `Never` (`Kept`'s payload must read `Outcome.Done Int`, not `Outcome<Int, Never>` with
