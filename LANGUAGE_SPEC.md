@@ -16095,8 +16095,10 @@ between endpoints and delivers what arrives into the scheduler.
     is **a projection owned on some path**, `Str in (xs | None)`
     [proj-mixed] (`get(xs, i) ?: label(n)`, an `if`/`when` joining the two,
     a named value too: a join sees types only). A position (writable)
-    never absorbs a value (`fold_owned_into_proj` in `join_union`, given
-    the tails that are no literal; `Ty::joins_owned`). A join of paths is
+    absorbs a value only where one position meets owned values of its type,
+    the join then `Mut X in (c | None)` (`join_union_arms`; below); a
+    literal never folds into one (`fold_owned_into_proj` in `join_union`,
+    given the tails that are no literal; `Ty::joins_owned`). A join of paths is
     the same (`join_narrowed`, through `Ty::union_of`).
   * [proj-mixed] **A slot typed `T in xs` holds only projections**
     (user decision K4 (C), 2026-11-18). An owned value enters a read-only
@@ -16144,15 +16146,31 @@ between endpoints and delivers what arrives into the scheduler.
       `proj-type:root-mismatch`. An owned value given where only a
       projection of `xs` may stand is refused by the owner checks
       (`owned_needs_owner`, `owned_answered_as_place`), as it always was.
-    * **Read-only only**: a writable projection is a place, so `None`
-      among its roots is refused where it is written in a fn's signature
-      or body, a struct's field, a declared union's body or a handler's
-      state, `proj-mixed:writable` (`roots.rs` `report_writable_owned`; no
-      owned value fits one anyway, since `is_subtype` asks
-      `Ty::joins_owned`), and the join never makes one
-      (`Ty::joins_owned`). On Rust a named value entering it is copied into
-      the `Cow` ([rs-proj-mixed]), since the checker leaves the name where
-      it is.
+    * **Writable ones too** (user, 2026-12, fifty-fifth batch Q81 (b)): a
+      writable projection may hold `None` among its roots, `Mut Player in
+      (squad | None)`, a place in `squad` on the path that borrowed and a
+      value of its own on the path that owned; a write lands where the
+      value lives. A join of one position and owned values of its type
+      infers it (`join_union_arms` keeps the `ref`, `Ty::joins_owned`
+      admits a `ref`; a read-only borrow of a `Mut` element, a `for`'s,
+      still joins as two arms), and an owned value fits it
+      (`is_subtype`), returned too (`check_derived_return_value`'s
+      `free_arm`). A named value an owned path gives a local of this type
+      is **moved in** (`Checker::move_owned_tails`): the write would
+      otherwise land in a value two names hold. Fate is a projection's:
+      a change to `squad`'s shape poisons it whole. On Rust it is a
+      `crate::seq::Held` ([rs-proj-held]); a struct's field or a list's
+      element of this type is Kotlin-only there.
+    * **A named value owned on some path is its own root at a call that
+      names it** (2026-12, N17b-4): given to a bare `T` beside an argument
+      whose type names it as a root (`add(named, e)` into a `Mut
+      List<Str in (xs | e)>`, `e: Str in (xs | None)`), it is `Str in (xs
+      | e)` there (`named_owned_path`, in the call's `lit_tys`), so both
+      its paths fit; it is lent, and stays where it is (`note_stored`).
+    * **`v is T` on a `T in (xs | None)` is always true** and warns,
+      `proj-mixed:always-true` (fifty-fifth batch Q82): it says nothing of
+      which path the value took; the warning names a declared union over
+      the root (`type Text(l) = View (Str in l) | Owned Str`).
     * **Printed** as written: `Str in (xs | None)`, in hover, `type?` and
       every diagnostic; `proj!(u: xs None)` asserts it (the refusal
       `proj-assert:none-with-roots` is lifted), `proj!(u: xs)` of it is a

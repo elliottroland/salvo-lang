@@ -189,6 +189,7 @@ fn main() -> None {
     //~ proj[xs at [?] poisoned by `add(xs, …)` at line 12]
     proj?(m)
     proj!(m: None)
+    //~ warning[proj-mixed:always-true]
     if m is Str { }
 }
 

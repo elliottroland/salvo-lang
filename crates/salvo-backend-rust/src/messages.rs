@@ -161,6 +161,19 @@ salvo_syntax::messages! {
         "`for` over `{subject}`, which has no rust iteration"
     );
 
+    // [rs-proj-held]
+    /// A writable projection owned on some path where a position is wanted.
+    rs_proj_held_position = "rs-proj-held:position" () =>
+        "a writable projection that may own its value (`Mut T in (c | None)`) is used where a \
+         position in `c` is wanted (answered by a function that answers a place, or kept \
+         where only positions are): on rust its owned case is no place in `c`. Hold it in a \
+         local or answer it from a function declared `-> Mut T in (c | None)`";
+    /// A writable projection owned on some path in a shape rust does not hold.
+    rs_proj_held_shape = "rs-proj-held:shape" (what: &str) => format!(
+        "a writable projection that may own its value (`Mut T in (c | None)`) {what}: rust \
+         holds one only in a local, or answers it from a function"
+    );
+
     // [rs-loc]
     /// A locator answering a handle into something other than its anchor.
     rs_loc_handle_outside_anchor = "rs-loc:handle-outside-anchor" () =>

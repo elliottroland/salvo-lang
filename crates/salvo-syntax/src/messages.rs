@@ -1494,11 +1494,6 @@ messages! {
          it, so write the parameter `{}` rather than `{path}`",
         path.split('.').next().unwrap_or(path)
     );
-    /// [proj-mixed] `None` among a writable projection's roots.
-    proj_mixed_writable = "proj-mixed:writable" () =>
-        "a writable projection is a place in its root, never a value of its own, so `None` \
-         cannot be one of its roots: drop the `Mut` for a value that may be owned \
-         (`T in (xs | None)`), or name only the containers the place is in";
     /// [proj-mixed] An `is` test of a projection's roots on a value that is no
     /// union (`v is Str in xs` with `v: Str in (xs | None)`).
     proj_mixed_is_path = "proj-mixed:is-path" (ty: &dyn std::fmt::Display) => format!(
@@ -1506,6 +1501,14 @@ messages! {
          is in is not known at run time and cannot be tested: to branch on it, declare a \
          union over the root with an arm for each case (`type Text(l) = View (Str in l) | \
          Owned Str`) and give the value that type"
+    );
+    /// [proj-mixed] An `is` test of the type a value owned on some path has
+    /// on either path (`v is Str` with `v: Str in (xs | None)`).
+    proj_mixed_always_true = "proj-mixed:always-true" (ty: &dyn std::fmt::Display, base: &dyn std::fmt::Display) => format!(
+        "this test is always true: a `{ty}` is a `{base}` whether it was borrowed or owned, so the \
+         test says nothing of which path it took. To branch on that, declare a union over the \
+         root with an arm for each case (`type Text(l) = View (Str in l) | Owned Str`) and give the \
+         value that type"
     );
     /// [proj-mixed] An `is` test naming a root that is no local in scope.
     proj_mixed_unknown_root = "proj-mixed:unknown-root" (name: &str) => format!(

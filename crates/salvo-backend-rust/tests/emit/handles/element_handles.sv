@@ -237,9 +237,10 @@ fn main() -> None {
 }
 
 //--- an_element_picked_with_a_default_is_held_shared
-// [rs-pick-handle] With an owned default the pick is a union, whose
-// projection arm is a shared borrow: the element is borrowed shared, so a
-// read of the list beside it compiles.
+// [rs-pick-handle] [rs-proj-held] With an owned default the pick is a
+// writable projection owned on some path (`Mut P in (squad | None)`), held
+// as its position or the moved-in default: no borrow is held, so a read of
+// the list beside it compiles.
 struct P canbe Mut { name: Str, hp: Int }
 
 fn hp(p: P) -> Int {
@@ -248,10 +249,11 @@ fn hp(p: P) -> Int {
 
 fn read(squad: Mut List<Mut P>) -> Int => squad: Mut {
     let d = Mut P { name: "d", hp: 50 }
-    //~ emits: crate::unions::Union2::U1(&squad[__h2__])
+    //~ emits: crate::seq::Held::At(__h2__)
+    //~ emits: crate::seq::Held::Own(d)
     let p = get(squad, 5) ?: d
     let n = size(squad)
-    let h = hp(p) over *
+    let h = hp(p)
     return h + n
 }
 

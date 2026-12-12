@@ -88,7 +88,6 @@ fn is_proj_qual(q: &TypeRef) -> bool {
 /// signature as written (see the module doc).
 pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    report_writable_owned(module, &mut diags);
     let mut written = Vec::new();
     for item in &mut module.items {
         for f in fns_mut(item) {
@@ -471,48 +470,6 @@ const SIG_ROOT: &str = "write `T in r` for a parameter `r` (or a struct root), a
 const FIELD_ROOT: &str = "a struct's field writes `T in r` for one of the struct's roots, declared after its type parameters (`struct Holder(r) { elem: Str in r }`)";
 const ASSERT_ROOT: &str = "a type assertion is exact on roots: write the roots the value has (`type!(s: Str in xs)`)";
 const STATE_ROOT: &str = "a handler's state field writes `T in x` for the value it projects";
-
-/// [proj-mixed] A writable projection is a place: `None` among its roots
-/// (`Mut Player in (squad | None)`) is refused, `proj-mixed:writable`.
-fn report_writable_owned(module: &mut Module, diags: &mut Vec<Diagnostic>) {
-    struct Find<'a>(&'a mut Vec<Diagnostic>);
-    impl crate::visit::Visitor for Find<'_> {
-        fn visit_type(&mut self, t: &Type) {
-            if let Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } = t {
-                let writable = qualifiers.iter().any(|q| q.name.name == "Mut");
-                for q in qualifiers.iter().filter(|q| is_proj_qual(q)) {
-                    if writable && q.from.iter().any(is_none_root) && !q.from.iter().all(is_none_root) {
-                        self.0.push(Diagnostic::error(messages::proj_mixed_writable(), q.span));
-                    }
-                }
-            }
-        }
-    }
-    let mut find = Find(diags);
-    for item in &mut module.items {
-        match &*item {
-            Item::Struct(s) => {
-                for fd in &s.fields {
-                    crate::visit::walk_field_decl(&mut find, fd);
-                }
-            }
-            Item::Handler(h) => {
-                for fd in &h.state {
-                    crate::visit::walk_field_decl(&mut find, fd);
-                }
-            }
-            Item::Type(t) => {
-                if let Some(body) = &t.alias {
-                    crate::visit::walk_type(&mut find, body);
-                }
-            }
-            _ => {}
-        }
-        for f in fns_mut(item).into_iter().filter(|f| f.stamped.is_none()) {
-            crate::visit::walk_fn(&mut find, f);
-        }
-    }
-}
 
 fn drop_rootless(t: &mut Type) {
     struct Drop;

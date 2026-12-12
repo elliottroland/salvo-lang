@@ -289,6 +289,12 @@ pub(crate) struct FnState {
     pub placed_path: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
+    /// [rs-proj-held] The container a `Held` being built holds its positions
+    /// in, once a borrowed path names it.
+    pub held_prefix: Option<super::paths::Handle>,
+    /// [rs-proj-held] Set while a locator's answer is rendered: a held local
+    /// read there is moved out, the fn leaving.
+    pub held_answer: bool,
     /// [rs-pos-list] Lists of positions (`List<Mut X in xs>`, a
     /// `Vec<usize>`): the handle of the root each element resolves against.
     pub pos_lists: HashMap<String, super::paths::Handle>,
@@ -2422,6 +2428,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return out;
             }
         }
+        // [rs-proj-held] A writable projection owned on some path: a position
+        // or a value of its own, re-resolved at every use. Held inside
+        // another value, it has no spelling.
+        if holds_held_mixed(ty) || holds_held_mixed(&value.ty) {
+            self.error(messages::rs_proj_held_shape("is held inside another value (a tag, a union's arm, a tuple or a container)"));
+            return String::new();
+        }
+        if held_mixed(ty) {
+            return self.held_let(local, ty, value, indent);
+        }
         // [rs-elem-mut] A mutable handle on an element is its position, the
         // element re-rendered at every use [rs-loc].
         if salvo_core::ir::build::refs::has_ref(ty) {
@@ -3187,6 +3203,57 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let v = self.value_into(e, &inner, indent);
             return format!("Some({v})");
         }
+        // [rs-proj-held] Into a writable projection owned on some path: a
+        // position is the `Held`'s borrowed case, an owned value its own.
+        // A call answering one: the `Held` it answers.
+        if held_mixed(slot) && held_mixed(&e.ty) && matches!(e.kind, ExprKind::Call { .. }) {
+            let Some(m) = self.held_locator(e, indent) else {
+                self.error(messages::rs_proj_held_shape("is answered by a call that names no container"));
+                return "unreachable!()".to_string();
+            };
+            if !self.note_held_container(m.prefix.clone()) {
+                self.error(messages::rs_proj_held_shape("is given a place of another container"));
+            }
+            return if m.pre.is_empty() { m.code } else { format!("{{ {} {} }}", m.pre.join(" "), m.code) };
+        }
+        // A held local moved on (`return p`): its `Held`, moved.
+        if held_mixed(slot) && held_mixed(&e.ty) && matches!(e.kind, ExprKind::Read { .. }) {
+            let held = bare(e).and_then(|r| self.handle_of(&r.0)).and_then(|b| match b {
+                super::paths::HandleBinding::Total(h) => match h.steps.split_last() {
+                    Some((super::paths::SStep::Held(_, var), rest)) => Some((super::paths::Handle { root: h.root.clone(), steps: rest.to_vec() }, var.clone())),
+                    _ => None,
+                },
+                super::paths::HandleBinding::Optional { .. } => None,
+            });
+            let moved = self.f.held_answer || matches!(e.kind, ExprKind::Read { moved: true, .. });
+            let Some((prefix, var)) = held.filter(|_| moved) else {
+                self.error(messages::rs_proj_held_shape("is given to another holder while its name stays in use"));
+                return "unreachable!()".to_string();
+            };
+            if !self.note_held_container(prefix) {
+                self.error(messages::rs_proj_held_shape("is given a place of another container"));
+            }
+            return var;
+        }
+        if held_mixed(slot) && !held_mixed(&e.ty) && !matches!(e.kind, ExprKind::MakeNone) && !matches!(e.ty, Ty::Never) && !diverges(e) {
+            if salvo_core::ir::build::refs::has_ref(&e.ty) || is_proj(&e.ty) {
+                return match self.held_position(e, slot, indent) {
+                    Some(code) => format!("crate::seq::Held::At({code})"),
+                    None => {
+                        self.error(messages::rs_proj_held_shape("is given a place of another container, or one no position names"));
+                        "unreachable!()".to_string()
+                    }
+                };
+            }
+            // A place the program goes on using would be copied, and a write
+            // through the `Held` would land in the copy.
+            if matches!(e.kind, ExprKind::Read { consume: false, .. }) && !is_copy_ty(&e.ty) {
+                self.error(messages::rs_proj_held_shape("is given a named value the program goes on using"));
+                return "unreachable!()".to_string();
+            }
+            let v = self.value(e, indent);
+            return format!("crate::seq::Held::Own({v})");
+        }
         // [rs-proj-mixed] Into a projection owned on some path: a view is the
         // `Cow`'s borrowed case, an owned value its owned case.
         // [rs-proj-mixed] A `Cow` where a view is wanted: the `&T` it holds.
@@ -3273,6 +3340,113 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.value(e, indent)
     }
 
+    /// [rs-proj-held] A local holding a writable projection owned on some
+    /// path: `let mut __h_: crate::seq::Held<P, T> = …;`, bound as a handle
+    /// whose last step is the `Held` (each use matches it, a position read
+    /// in the container as it is then, or the value the local owns).
+    fn held_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
+        let pad = Self::pad(indent);
+        if self.f.reassigned.contains(&local.0) {
+            self.error(messages::rs_proj_held_shape("is assigned whole"));
+        } else if self.f.captured.contains(&local.0) {
+            self.error(messages::rs_proj_held_shape("is captured by a lambda"));
+        }
+        // Another name for a held local: the same binding.
+        if let Some(b) = bare(value).and_then(|r| self.handle_of(&r.0)) {
+            self.bind_handle(&local.0, b);
+            return String::new();
+        }
+        let Some(pt) = self.handle_path_ty(ty) else { return String::new() };
+        let saved = self.f.held_prefix.take();
+        let code = self.value_into(value, ty, indent);
+        let prefix = std::mem::replace(&mut self.f.held_prefix, saved);
+        let Some(prefix) = prefix.or_else(|| self.held_container(ty, indent)) else {
+            self.error(messages::rs_proj_held_shape("names no container"));
+            return String::new();
+        };
+        let p = self.fresh("h");
+        let pt_text = self.path_rust(&pt);
+        let elem = self.ty(&salvo_core::ir::build::refs::storage(ty));
+        let mut steps = prefix.steps.clone();
+        steps.push(super::paths::SStep::Held(pt, p.clone()));
+        self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: prefix.root, steps }));
+        format!("{pad}let mut {p}: crate::seq::Held<{pt_text}, {elem}> = {code};\n")
+    }
+
+    /// [rs-proj-held] A writable projection owned on some path that no local
+    /// holds, lent for this one use: `&mut (*match (Held…) { … })`, the
+    /// `Held` a temporary of the statement.
+    fn held_temp(&mut self, e: &Expr, mutable: bool, indent: usize) -> Option<String> {
+        if !held_mixed(&e.ty) || bare(peel_wrappers(e)).is_some_and(|r| self.handle_of(&r.0).is_some()) {
+            return None;
+        }
+        let pt = self.handle_path_ty(&e.ty)?;
+        let saved = self.f.held_prefix.take();
+        let code = self.value_into(e, &e.ty.clone(), indent);
+        let prefix = std::mem::replace(&mut self.f.held_prefix, saved);
+        let Some(prefix) = prefix.or_else(|| self.held_container(&e.ty, indent)) else {
+            self.error(messages::rs_proj_held_shape("names no container"));
+            return Some("unreachable!()".to_string());
+        };
+        let mut steps = prefix.steps.clone();
+        steps.push(super::paths::SStep::Held(pt, format!("({code})")));
+        let place = self.render_path(&prefix.root, &steps, mutable);
+        Some(if mutable { format!("&mut {place}") } else { format!("&{place}") })
+    }
+
+    /// [rs-proj-held] The container a writable projection owned on some path
+    /// names, when no borrowed path of its value said (`let p: Mut P in
+    /// (squad | None) = Mut P { … }`): its one place root.
+    fn held_container(&mut self, ty: &Ty, indent: usize) -> Option<super::paths::Handle> {
+        let q = ty.claims().iter().find(|q| q.name == "ref").cloned()?;
+        let [link] = q.links.as_slice() else { return None };
+        let [Ty::ValueRef { path, .. }] = salvo_core::types::link_roots(link) else { return None };
+        if path.contains('.') {
+            return None;
+        }
+        let (root, _) = self.place_text(&Place { root: Local(path.clone()), steps: Vec::new() }, indent);
+        Some(super::paths::Handle { root, steps: Vec::new() })
+    }
+
+    /// [rs-proj-held] A borrowed path's value entering a `Held`: its position
+    /// in the container, which is recorded (every borrowed path of one value
+    /// names the same).
+    fn held_position(&mut self, e: &Expr, slot: &Ty, indent: usize) -> Option<String> {
+        let pt = self.handle_path_ty(slot)?;
+        let n = if pt.enum_name.is_some() || pt.generic.is_some() { 1 } else { pt.shapes[0].len() };
+        let (prefix, code) = match bare(peel_wrappers(e)).and_then(|r| self.handle_of(&r.0)) {
+            Some(super::paths::HandleBinding::Total(h)) if h.steps.len() >= n => {
+                let k = h.steps.len() - n;
+                let code = self.path_value(&h.steps[k..], &pt)?;
+                (super::paths::Handle { root: h.root, steps: h.steps[..k].to_vec() }, code)
+            }
+            Some(_) => return None,
+            None => {
+                let m = self.locator(e, indent).filter(|m| !m.opt)?;
+                if self.path_rust(&m.pt) != self.path_rust(&pt) {
+                    return None;
+                }
+                let code = if m.pre.is_empty() { m.code } else { format!("{{ {} {} }}", m.pre.join(" "), m.code) };
+                (m.prefix, code)
+            }
+        };
+        self.note_held_container(prefix).then_some(code)
+    }
+
+    /// [rs-proj-held] Records the container a `Held` being built holds its
+    /// positions in, or checks a later path names the same one (the same
+    /// root, the same steps): positions of two containers never meet in one
+    /// `Held`. Answers whether it is the same.
+    fn note_held_container(&mut self, prefix: super::paths::Handle) -> bool {
+        match self.f.held_prefix.clone() {
+            Some(h) => h.root == prefix.root && h.steps.len() == prefix.steps.len() && self.strip_prefix(&h, &prefix).is_some_and(|rest| rest.is_empty()),
+            None => {
+                self.f.held_prefix = Some(prefix);
+                true
+            }
+        }
+    }
+
     /// [rs-proj-mixed] The owned value a `Cow::Owned` holds: a place the
     /// program goes on using (a named value, not moved) is copied, as the
     /// checker leaves it where it is.
@@ -3293,6 +3467,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(m) = mixed_source(e) {
             let v = self.value(m, indent);
             return format!("&*{v}");
+        }
+        if !diverges(e) {
+            if let Some(code) = self.held_temp(e, false, indent) {
+                return code;
+            }
         }
         if let Some(h) = self.f.bound_anchors.get(&(e as *const Expr as usize)).cloned() {
             return format!("&{}", self.render_path(&h.root, &h.steps, false));
@@ -3370,6 +3549,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if diverges(e) {
             return self.value(e, indent);
+        }
+        if let Some(code) = self.held_temp(e, true, indent) {
+            return code;
         }
         // [rs-opt-borrow] A union of borrows cannot be lent mutably as the
         // owned union its IR type is: a copy would leave the writes behind.
@@ -7783,6 +7965,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-loc] [rs-path] A returned handle, as the path this locator
     /// answers: a path in its anchor parameter, of the locator's path type.
     fn loc_expr(&mut self, e: &Expr, opt: bool, indent: usize) -> String {
+        // [rs-proj-held] A locator answering a writable projection owned on
+        // some path answers the `Held`: a position in its anchor, or a value.
+        if let Some(ret) = self.f.ret.clone().filter(held_mixed) {
+            if self.f.placed.is_some() {
+                self.error(messages::rs_proj_held_shape("is answered for a type parameter's places"));
+                return "unreachable!()".to_string();
+            }
+            let anchor_root = match self.f.loc.clone() {
+                Some((a, _)) => self.place_text(&Place { root: Local(a), steps: Vec::new() }, indent).0,
+                None => String::new(),
+            };
+            let saved = self.f.held_prefix.replace(super::paths::Handle { root: anchor_root, steps: Vec::new() });
+            let answer = std::mem::replace(&mut self.f.held_answer, true);
+            let code = self.value_into(e, &ret, indent);
+            self.f.held_answer = answer;
+            self.f.held_prefix = saved;
+            return code;
+        }
         let wrap = |code: String, is_opt: bool| -> String {
             match (opt, is_opt) {
                 (true, false) => format!("Some({code})"),
@@ -9582,7 +9782,34 @@ fn has_var(t: &Ty) -> bool {
 /// [rs-proj-mixed] Whether `t` is a read-only projection owned on some path
 /// (`Str in (xs | None)`), rendered `Cow`.
 pub(crate) fn mixed_proj(t: &Ty) -> bool {
-    t.may_own() && t.joins_owned() && !is_copy_ty(t.strip_quals())
+    t.may_own() && t.joins_owned() && !is_copy_ty(t.strip_quals()) && !held_mixed(t)
+}
+
+/// [rs-proj-held] Whether `t` is a writable projection owned on some path
+/// (`Mut P in (squad | None)`), held as a `crate::seq::Held`: a position in
+/// its container, or a value of its own.
+pub(crate) fn held_mixed(t: &Ty) -> bool {
+    matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "ref" && q.links.iter().any(salvo_core::types::link_owns))) && is_mut(t)
+}
+
+/// [rs-proj-held] Whether `t` holds a writable projection owned on some path
+/// below its top (a tag's payload, a union's arm, a type argument, a tuple's
+/// element): a shape no `Held` local spells.
+pub(crate) fn holds_held_mixed(t: &Ty) -> bool {
+    fn inner(t: &Ty) -> bool {
+        if held_mixed(t) {
+            return true;
+        }
+        match t {
+            Ty::Qualified { base, .. } => inner(base),
+            Ty::Tagged { payload, .. } => inner(payload),
+            Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(inner),
+            Ty::Array(e) => inner(e),
+            Ty::Subset { .. } | Ty::Free { .. } => t.union_view().value_arms().iter().any(|a| inner(a)),
+            _ => false,
+        }
+    }
+    !held_mixed(t) && inner(t)
 }
 
 /// [rs-proj-mixed] The expression holding a `Cow` that `e` reads as a view:

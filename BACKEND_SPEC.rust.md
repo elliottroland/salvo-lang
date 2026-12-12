@@ -945,6 +945,40 @@ the blanket rule:
   union named into a field of borrowed arms (`Maybe { v: f }` for `v:
   (Str in a)?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
   Held as positions where a read needs it [rs-proj-partial].
+* [rs-proj-held] **A writable projection owned on some path is a
+  `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),
+  [proj-mixed]; N17b-4): `Mut Player in (squad | None)` held in a local is
+  `crate::seq::Held<P, Player>` (`runtime/seq.rs`), `At(p)` a position of
+  the container's path type `P` and `Own(v)` a value of its own. A borrowed
+  path's value enters it as `Held::At(position)`, an owned one as
+  `Held::Own(value)` (`value_into`, `held_position`), each path's position
+  in the same container (`FnState::held_prefix`). The local is bound as a
+  handle whose last step is `SStep::Held` (`held_let`), so **every use
+  matches it**: `(*match __h_ { crate::seq::Held::At(__p_) => &mut
+  squad[__p_].hp, crate::seq::Held::Own(ref mut __v_) => &mut (*__v_).hp
+  })` (`render_path`), the position resolved against the container as it is
+  at that use (a change to the container's shape poisons the value, so the
+  position never meets a moved element) and the owned value written in
+  place, never copied. Not held, it is a `&mut` (or `&`) borrow of the same
+  match over a temporary `Held` of the statement (`held_temp`): `heal(&mut
+  (*match (…) { … }))`. A locator declared `-> Mut T in (c | None)` answers
+  the `Held` (`loc_expr`, its result `crate::seq::Held<P, T>` in
+  `decls.rs`), a held local returned moved; its caller binds the answer as
+  a held local, or binds it for one use (`anchor_handle`). Another name for
+  a held local is the same binding.
+  * **Refused** (`rs-proj-held:shape`): a held local assigned whole or
+    captured by a lambda, one given to another holder while its name stays
+    in use, an owned path that reads a named value the program goes on
+    using (a call's argument, a field path: the `Held` would own a copy and
+    the write would land in it; ROADMAP §0dw), one held inside another
+    value (a tag's payload, a union's arm, a tuple), a struct's field of this type (its root is a slot of the
+    struct, whose container type the declaration does not know, so there is
+    no position type), a `Placed` locator answering one, a value whose
+    borrowed paths name different containers. A list of them is refused as
+    every list of writable projections built by `add` is
+    ([rs-pos-list]). `rs-proj-held:position`: one used where a position
+    is wanted (a locator call read as a plain position). Kotlin runs all of
+    them (run data `types/mixed_writable.sv`, emit data `types/held.sv`).
 * [rs-proj-named] **A named value a read-only projection slot holds is
   borrowed where it is** (2026-11-18, R3, [proj-mixed]: the name is a root
   of the slot): `add(views, d)` is `add_platform_(&mut views, &(&d)[..])`

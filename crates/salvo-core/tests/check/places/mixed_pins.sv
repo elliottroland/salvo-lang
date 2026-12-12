@@ -57,18 +57,18 @@ fn main() [] -> None {
     add(views, get(xs, 0) ?: label(4))
 }
 
-//--- a_writable_projection_never_holds_none
-// [proj-mixed] A writable projection is a place: `None` among its roots is
-// refused in a parameter, a result, an annotation, a struct's field, a
-// union's arm and a handler's state.
+//--- a_writable_projection_may_hold_none
+// [proj-mixed] A writable projection's roots may hold `None`: a position on
+// the path that borrowed, a value of its own on the path that owned. It is
+// written in a parameter, a result, an annotation, a struct's field, a
+// union's arm and a handler's state, and a join of a position and an owned
+// value of its type infers it.
 struct Player canbe Mut { hp: Int }
 
-struct Slot(r) {
-    //~ error[proj-mixed:writable]
+struct Slot(r) canbe Mut {
     at: Mut Player in (r | None)
 }
 
-//~ error[proj-mixed:writable]
 type Spot(r) = At (Mut Player in (r | None)) | Gone
 
 effect Keep {
@@ -77,27 +77,107 @@ effect Keep {
 
 handler Keeper(squad: Mut List<Mut Player>) for Keep {
     state {
-        //~ error[proj-mixed:writable]
         //~ error[proj-field:source-named]
         p: Mut Player in (squad | None) = get(squad, 0) ?: unreachable!()
     }
     fn keep() -> Int { return 1 }
 }
 
-//~ error[proj-mixed:writable]
-fn hit(p: Mut Player in (squad | None), squad: Mut List<Mut Player>) [] -> None => squad: Mut {
+fn hit(p: Mut Player in (squad | None), squad: Mut List<Mut Player>) [] -> None => p: Mut {
     p.hp = 1
 }
 
-//~ error[proj-mixed:writable]
 fn first(squad: Mut List<Mut Player>) [] -> Mut Player in (squad | None) => squad: Mut {
-    return get(squad, 0) ?: unreachable!()
+    return get(squad, 0) ?: Mut Player { hp: 0 }
 }
 
 fn main() [] -> None {
     let squad = Mut List(Mut Player { hp: 3 })
-    //~ error[proj-mixed:writable]
-    let _q: Mut Player in (squad | None) = get(squad, 0) ?: unreachable!()
+    let q: Mut Player in (squad | None) = get(squad, 0) ?: unreachable!()
+    q.hp = 4
+    let w = get(squad, 0) ?: Mut Player { hp: 9 }
+    //~ type[Mut Player in (squad | None)]
+    type?(w)
+    w.hp = 5
+    let c = size(squad) > 1
+    let j = if c { get(squad, 0) ?: unreachable!() } else { Mut Player { hp: 1 } }
+    //~ type[Mut Player in (squad | None)]
+    type?(j)
+    j.hp = 6
+    let f = first(squad)
+    f.hp = 7
+}
+
+//--- a_named_value_moves_into_a_writable_projection_owned_on_some_path
+// [proj-mixed] A named value an owned path gives a writable projection is
+// moved in: the write lands in a value no other name holds.
+struct Player canbe Mut { hp: Int }
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 3 })
+    let o = Mut Player { hp: 7 }
+    let a = get(squad, 9) ?: o
+    a.hp = 5
+    //~ error[flow-use-after-move:consumed]
+    println(o.hp)
+    let o2 = Mut Player { hp: 8 }
+    let b = get(squad, 0) ?: Mut Player { hp: 1 }
+    b = get(squad, 9) ?: o2
+    b.hp = 6
+    //~ error[flow-use-after-move:consumed]
+    println(o2.hp)
+}
+
+//--- a_test_of_the_type_a_value_owned_on_some_path_always_has
+// [proj-mixed] `v is Str` on a `Str in (xs | None)` is always true: it
+// says nothing of which path the value took.
+struct Player canbe Mut { hp: Int }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "b")
+    let u = get(xs, 0) ?: label(1)
+    //~ warning[proj-mixed:always-true]
+    if u is Str {
+        println(u)
+    }
+    let squad = Mut List(Mut Player { hp: 3 })
+    let p = get(squad, 0) ?: Mut Player { hp: 1 }
+    //~ warning[proj-mixed:always-true]
+    if p is Player {
+        p.hp = 2
+    }
+    //~ error[proj-mixed:is-path]
+    if u is Str in xs {
+        println(u)
+    }
+}
+
+//--- a_named_value_owned_on_some_path_is_stored_where_its_name_is_a_root
+// [proj-mixed] A named value borrowed on one path and owned on the other
+// is in its roots or its own name: it fits a slot naming both.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "b")
+    let e = get(xs, 9) ?: label(4)
+    let named: Mut List<Str in (xs | e)> = Mut List()
+    add(named, e)
+    let views: Mut List<Str in xs> = Mut List()
+    //~ error[proj-type:root-mismatch]
+    add(views, e)
+    for s in named {
+        println(s)
+    }
+    println(e)
 }
 
 //--- proj_assert_lists_none_among_the_roots

@@ -1074,7 +1074,7 @@ impl Ty {
                 quals: quals
                     .iter()
                     .map(|q| {
-                        if q.name != "proj" || q.links.is_empty() {
+                        if !is_proj_name(&q.name) || q.links.is_empty() {
                             return q.clone();
                         }
                         let links = q.links.iter().map(|l| {
@@ -1091,11 +1091,13 @@ impl Ty {
         }
     }
 
-    /// [proj-mixed] Whether this is a read-only projection a value owned on
-    /// another path joins: `proj` with roots, no `Mut` (a position never
-    /// absorbs a value).
+    /// [proj-mixed] Whether this is a projection a value owned on another
+    /// path joins: a read-only `proj` with roots and no `Mut`, or a writable
+    /// position (`Mut T in c`, a `ref`), which becomes `Mut T in (c | None)`.
+    /// A read-only borrow of a `Mut` element (a `for` element) joins none.
     pub fn joins_owned(&self) -> bool {
-        matches!(self, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "proj" && !q.links.is_empty()) && !quals.iter().any(|q| q.name == "ref" || q.name == "Mut"))
+        matches!(self, Ty::Qualified { quals, .. } if quals.iter().any(|q| is_proj_name(&q.name) && !q.links.is_empty())
+            && (quals.iter().any(|q| q.name == "ref") || !quals.iter().any(|q| q.name == "Mut")))
     }
 
     /// [proj-type] [proj-handle] Whether the type is a projection at its top
@@ -3457,8 +3459,9 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         return links_fit(a, b);
     }
     // [proj-mixed] An owned value fits a projection whose roots hold `None`:
-    // it is the value on the path that owns it.
-    // A writable projection is a place, whatever its roots say: it takes none.
+    // it is the value on the path that owns it, a writable position's
+    // (`Mut T in (c | None)`) too. A read-only borrow of a `Mut` element
+    // takes none (`joins_owned`).
     if b.may_own() && b.joins_owned() && !a.is_proj() && !matches!(a, Ty::Never) && !a.is_union_like() {
         return is_subtype(a, &b.strip_top_proj());
     }

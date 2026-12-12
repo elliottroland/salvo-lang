@@ -331,10 +331,30 @@ let views: Mut List<Str in xs> = Mut List()
 add(views, get(xs, 5) ?: label(5))      // error: it may be owned
 ```
 
-Only a read-only projection may be owned on some path: a writable `Mut T in
-c` is a place in `c`, so `Mut T in (c | None)` is an error. Which path the
-value took is not known at run time, so it cannot be tested: `v is Str in
-xs` is an error. A program that needs to branch on it
+A writable projection may be owned on some path too: `Mut T in (c | None)`
+is a place in `c` on the path that borrowed and a value of its own on the
+path that owned, and a write through it lands where the value lives, in `c`
+or in the binding. A join of a position and an owned value of its type
+infers it, and a named value an owned path gives it is moved in (`let a =
+get(squad, 9) ?: o` moves `o`, as `let b = o` does), so no other name sees
+the write:
+
+```salvo
+let a = get(squad, 0) ?: Mut Player { hp: 50 }   // Mut Player in (squad | None)
+a.hp = 10                                        // squad[0] on one path, `a`'s own value on the other
+fn pick(squad: Mut List<Mut Player>, i: Int) -> Mut Player in (squad | None) => squad: Mut {
+    return get(squad, i) ?: Mut Player { hp: 100 }
+}
+```
+
+A named value that may be owned is a root of its own wherever a slot names
+it: given to a list whose roots name both its roots and its name, it is in
+one or the other (`add(named, e)` into a `Mut List<Str in (xs | e)>`, for `e`
+a `Str in (xs | None)`), and it stays where it is.
+
+Which path the value took is not known at run time, so it cannot be tested:
+`v is Str in xs` is an error, and `v is Str`, true on either path, is a
+warning that says so. A program that needs to branch on it
 declares a union whose arms are tagged and which is generic over the root
 the projection arm views, and names it with that root, as a struct with
 roots is named:

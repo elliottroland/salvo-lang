@@ -27,7 +27,7 @@ fn defaulted(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
     let d = Mut P { name: "d", hp: 50 }
     let p = get(squad, i) ?: d
     let n = size(squad)
-    let h = hp_of(p) over *
+    let h = hp_of(p)
     return h + n
 }
 

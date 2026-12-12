@@ -111,18 +111,43 @@ should be its own type too is the user's call; nothing changed in S4m2.
   Kotlin is right regardless (the element is an immutable object); Rust's borrow of `ms` makes rustc refuse a
   program that changes `ms` while it lives. Keeping the chain needs the fate links of a deduced call
   (`second(ms) => xs`) to reach `ms` (`add_joined_root_links` does not), which was tried and reverted.
-- **`v is Str` on a value owned on some path is decided true** (it is a `Str`): a program written against the
-  old arms, where it tested the owned arm, now always takes the branch. Whether such a test should warn is the
-  user's call (related: §0cl).
-- **A named value owned on some path no longer enters a list that names it as a root**
-  (`let e = get(xs, 9) ?: label(4)`, then `add(named, e)` into a `Mut List<Str in (xs | e)>`): a call binds
-  `T` from `e`'s type, `Str in (xs | None)`, which fits no `Str in (xs | e)`, so it is
-  `proj-type:root-mismatch`. An owned `d` still enters as its root. Whether `e` should be lent as `Str in (xs
-  | e)` there is the user's call.
+- *(Closed by N17b-4: `v is Str` on a value owned on some path warns, `proj-mixed:always-true`; a named
+  value owned on some path enters a list that names it as a root, `add(named, e)`. COMPLETED.md.)*
 - **`ROADMAP.md` entries older than this one still spell the old union** (`Str in xs | Str`: §0ct's `by auto`
   note, and the entries near "`let s = second(ms)`", "`get(xs, i) ?: d`", "`List<Str in xs | Str>` after
   `add(xs, …)`" and the Kotlin "`let t = second(ms)`" defect). Each describes the arm-by-arm reading; re-read
   each against `Str in (xs | None)` and close or rewrite it.
+
+### 0dw — Left by N17b-4: writable projections owned on some path (`Mut T in (c | None)`, 2027-01)
+
+- **Rust holds one only in a local or a fn's answer** ([rs-proj-held]): a struct field of this type is
+  refused (`rs-proj-held:shape`: its root is a slot of the struct, whose container type the declaration does
+  not know, so no position type exists; a field would need the struct generic over its container's path
+  type, or the view machinery carrying a `Held` beside its root slot), and a list of them is refused with every
+  list of writable projections built by `add` ([rs-pos-list]). Run data `types/mixed_writable.sv`
+  `a_struct_field_writes_through_each_path`, `a_list_element_writes_through_each_path` are Kotlin-only.
+  Also refused there: a held local assigned whole or captured by a lambda.
+- **Open defect (Rust, found here, not caused by it): a locator that writes through its own answer before
+  returning it** (`fn pick(squad: Mut List<Mut Player>, i: Int) -> Mut Player in squad => squad: Mut { let p =
+  get(squad, i) ?: unreachable!(); p.hp = p.hp + 1; return p }`) lends its anchor `&Vec` (`decls.rs`: a
+  locator's anchor is always `PassMode::Lent`), so the write is rustc's E0596. Plain positions and `Held`
+  answers alike; never wrong output.
+- **A named value an owned path gives a writable one is moved in** (`let a = get(squad, 9) ?: o`, `a = …`,
+  `return …`: `move_owned_tails`): the reading of Q81 (b)'s "the binding's own value" this package built.
+  **Not covered, for the user:** a call's argument (`heal(get(squad, 9) ?: o)`), a field path (`let a =
+  get(squad, 9) ?: s.p`), a call that stores one (`add(held, get(squad, 9) ?: o)` into a `Mut List<Mut Player
+  in (squad | None)>`) and a struct literal's field (`Slot { at: o }` for `at: Mut Player in (r | None)`, which
+  makes `o` the root `r`, as for a `Mut Player in r` field). There the checker leaves `o` usable and Kotlin's
+  owned path is `o` itself, so a write through the projection shows in `o`; Rust refuses each
+  (`rs-proj-held:shape`: a `Held` would hold a copy). Options: move the name in each case as at a `let`;
+  refuse such a join outside a `let`, an assignment and a `return`; or keep the sharing and give Rust a
+  shared owned case. Repro: `let o = Mut Player { hp: 7 }; heal(get(squad, 9) ?: o); println(o.hp)` prints
+  107 on Kotlin.
+- **A declared union's arm loses a `None` root** (found here, read-only too): `type View2(r) = At (Player in
+  (r | None)) | Gone` used as `View2(squad)` is `At Player in squad | Gone` (`type?`), so an owned value is
+  refused where the declaration accepts one. Not wrong output (the owner checks refuse), but the declaration's
+  meaning is lost at substitution; `Spot(r) = At (Mut Player in (r | None)) | Gone` likewise, and its IR body
+  is `?`. Rust refuses such an arm if it ever arrives (`rs-proj-held:shape`).
 
 ### 0 — What the runtime in Salvo left (built 2026-10-03)
 

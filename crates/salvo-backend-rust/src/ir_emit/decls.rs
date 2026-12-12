@@ -542,6 +542,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its declaration has {} arms, its instances {}", u.name, arms.len(), tags.len())));
             return;
         }
+        // [rs-proj-held] An arm holding a writable projection owned on some
+        // path: its root is the declaration's slot, whose container type is
+        // not known here, so there is no position type.
+        if arms.iter().any(|a| super::body::held_mixed(a) || super::body::holds_held_mixed(a)) {
+            self.error(messages::rs_proj_held_shape("is held in a union's arm"));
+            return;
+        }
         let declared_ps: Vec<String> = self.s.enums.declared_params(self.s.ir, &key).map(<[String]>::to_vec).unwrap_or_default();
         // A root-generic union is generic over its arms' types.
         let arm_generic = declared_ps.iter().any(|p| p.starts_with('#'));
@@ -836,6 +843,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // refused rather than a struct whose lifetime nothing uses.
         if s.fields.iter().any(|f| holds_pos_list(&f.ty)) {
             self.error_at(s.span, messages::rs_pos_list_unsupported("held in a struct field"));
+        }
+        // [rs-proj-held] A field's root is a slot of the struct, whose
+        // container type the declaration does not know: no position type.
+        if s.fields.iter().any(|f| f.ty.may_own() && super::is_mut(&f.ty) && super::is_proj(&f.ty)) {
+            self.error_at(s.span, messages::rs_proj_held_shape("is held in a struct field"));
         }
         for f in &s.fields {
             if let Some((_, pt)) = view_fields.iter().find(|(n, _)| *n == f.name) {
@@ -2186,6 +2198,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let loc_ret = match &self.f.placed {
             Some(var) => format!("{var}::Place<{loc_ret}>"),
             None => loc_ret,
+        };
+        // [rs-proj-held] A locator that may answer a value of its own.
+        let loc_ret = if super::body::held_mixed(&f.ret) {
+            let elem = self.ty(&salvo_core::ir::build::refs::storage(&f.ret));
+            format!("crate::seq::Held<{loc_ret}, {elem}>")
+        } else {
+            loc_ret
         };
         let ret = match &self.f.loc {
             Some((_, true)) => format!(" -> Option<{loc_ret}>"),

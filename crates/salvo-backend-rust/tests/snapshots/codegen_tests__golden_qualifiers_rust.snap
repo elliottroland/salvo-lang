@@ -2316,6 +2316,15 @@ impl<B: ?Sized + 'static> std::fmt::Debug for At<B> {
     }
 }
 
+/// [rs-proj-held] A writable projection owned on some path (`Mut P in
+/// (squad | None)`): a position in its container, resolved against the
+/// container at each use, or a value of its own. A write lands where the
+/// value lives: in the container on the borrowed path, here on the owned.
+pub enum Held<P, V> {
+    At(P),
+    Own(V),
+}
+
 /// [rs-proj-partial] The position in its list root of the element a borrow
 /// of the element's own type points at: its index, from the two addresses
 /// (no element is read). Traps when it points outside the root.
