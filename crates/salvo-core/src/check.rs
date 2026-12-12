@@ -58674,8 +58674,9 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
             if let Ty::Named { name: effect, args: eargs, .. } = arg.strip_quals() {
                 if eargs.is_empty() {
                     if let Some(arms) = symbols.message_arms.get(effect.as_str()) {
-                        let arms: Vec<Ty> = arms.iter().map(|k| Ty::named_plain((*k).to_string(), Vec::new())).collect();
-                        return if arms.len() == 1 { arms.into_iter().next().unwrap() } else { crate::union_probe::built("check-rebuild", Ty::Union(arms)) };
+                        // [actor-message] The arms are a free union's members: a set of
+                        // several protocols' messages (`message[A, B]`) is one set of them.
+                        return Ty::free_of(arms.iter().map(|k| Ty::named_plain((*k).to_string(), Vec::new())).collect());
                     }
                 }
             }
@@ -58687,7 +58688,14 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
             args: args.into_iter().map(|a| expand_message_in(symbols, a)).collect(),
         },
         UnionFormOwned::One(Ty::Qualified { base, quals }) => Ty::Qualified { base: Box::new(expand_message_in(symbols, *base)), quals },
-        UnionFormOwned::Arms(arms) => Ty::Union(arms.into_iter().map(|a| expand_message_in(symbols, a)).collect()),
+        UnionFormOwned::Arms(arms) => {
+            let arms: Vec<Ty> = arms.into_iter().map(|a| expand_message_in(symbols, a)).collect();
+            // [actor-message] The list form `message[A, B]`: every arm a message, one free union.
+            if arms.iter().all(|a| is_message_member(symbols, a)) {
+                return Ty::free_of(arms);
+            }
+            Ty::Union(arms)
+        }
         UnionFormOwned::One(Ty::Tuple(elems)) => Ty::Tuple(elems.into_iter().map(|a| expand_message_in(symbols, a)).collect()),
         UnionFormOwned::One(Ty::Array(e)) => Ty::Array(Box::new(expand_message_in(symbols, *e))),
         UnionFormOwned::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag, expand_message_in(symbols, *payload)),
@@ -58699,6 +58707,16 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
         },
         UnionFormOwned::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other,
         UnionFormOwned::One(other) => other,
+    }
+}
+
+/// [actor-message] Whether `t` holds only actor messages: a protocol's message struct, or a
+/// free union of them.
+fn is_message_member(symbols: &Symbols, t: &Ty) -> bool {
+    match t {
+        Ty::Free { members, .. } => members.iter().all(|m| is_message_member(symbols, m)),
+        Ty::Named { name, args, .. } => args.is_empty() && symbols.message_arms.values().any(|arms| arms.iter().any(|a| *a == name.as_str())),
+        _ => false,
     }
 }
 

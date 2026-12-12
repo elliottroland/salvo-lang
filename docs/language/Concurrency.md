@@ -557,8 +557,8 @@ host; and two `eff[E]` compare with
 A `send fn` is shorthand for a message. `reserve(sku, 1, out)` sends the
 message `Inventory.Reserve { sku: sku, qty: 1, out: out }`, and
 [`message[E]`](../../lib/std/core/actor.sv#type-message) is every message of
-`E` as a value: a union with one arm per send member, each arm a struct of
-the member's parameters. The arms live in a namespace named after the
+`E` as a value: a free union with one member per send member, each member a
+struct of the member's parameters (one send member is its struct itself). The arms live in a namespace named after the
 effect, one per member, named after it in CamelCase, so they are reached as
 any namespace's types are: `Inventory.Reserve`, `.Reserve` where the type is
 known, and `import shop.Inventory` brings them with the effect. Because each
@@ -625,8 +625,9 @@ handler Front(back: eff[Inventory]) for Inventory {
   }
   ```
 
-  `message[Inventory, Payments]` is the messages of both protocols, the
-  union of `message[Inventory]` and `message[Payments]`. Each face is taken
+  `message[Inventory, Payments]` is the messages of both protocols: one
+  free union of every message struct of both, the same type however the
+  protocols are listed. Each face is taken
   by one `sent`, which takes all of its messages.
 - **[`send(to, m)`](../../lib/std/core/actor.sv#fn-send)** sends `m` to
   `to` as its member would be called there, and moves it. It is the

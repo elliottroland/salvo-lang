@@ -472,7 +472,7 @@ pub(crate) fn forward_stmts(
     };
     let interface = DeclId::intern(crate::decl_id::DeclPath { module: (*module).clone(), kind: crate::decl_id::DeclKind::Effect, path: vec![decl.name.name.clone()], sig: None, ordinal: 0 });
     let sends: Vec<usize> = decl.fns.iter().enumerate().filter(|(_, f)| f.is_send).map(|(i, _)| i).collect();
-    let union_ty = crate::check::expand_message_in(symbols, m.ty.clone());
+    let union_ty = super::erased::erase(&crate::check::expand_message_in(symbols, m.ty.clone()));
     let to_ty = to.ty.clone();
     let to_l = fresh("__fwd_to");
     let msg_l = fresh("__fwd_msg");
@@ -705,7 +705,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
         inst.id = DeclId::generated(&program.modules[at].path, &[name.as_str()]);
         inst.type_params = Vec::new();
         crate::ir::walk::impl_tys(&mut inst, &mut |t: &mut Ty| {
-            *t = crate::check::expand_message_in(ctx.symbols, subst_ty(t, &map, &rename));
+            *t = super::erased::erase(&crate::check::expand_message_in(ctx.symbols, subst_ty(t, &map, &rename)));
         });
         for fd in inst.members.iter_mut().chain(inst.init.iter_mut()) {
             lower_forwards(ctx, fd);

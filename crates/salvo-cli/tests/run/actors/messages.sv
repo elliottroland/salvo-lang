@@ -278,3 +278,39 @@ fn main() [use, spawn] {
 //= restock 5; restock 2; 
 //= 50
 
+//--- a_message_set_inside_a_larger_union
+// [actor-message] [free-union] A message set as one arm of a larger union or an
+// optional: its members join the other arms, and each is narrowed by its struct.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+fn f(m: message[Inventory] | Int) [] -> Int => !m {
+    if m is Inventory.Restock {
+        return m.qty
+    }
+    if m is Int {
+        return m
+    }
+    return 0
+}
+
+fn g(m: message[Inventory]?) [] -> Int => m {
+    if m is Inventory.Restock {
+        return m.qty
+    }
+    if m is None {
+        return -1
+    }
+    return 0
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println("${f(Inventory.Restock { qty: 4 })} ${f(7)} ${f(Inventory.Clear {})}")
+    println("${g(Inventory.Restock { qty: 5 })} ${g(None)} ${g(Inventory.Clear {})}")
+}
+//= stdout
+//= 4 7 0
+//= 5 -1 0

@@ -3384,8 +3384,10 @@ the blanket rule:
   ```
   * **Which sets.** `ir_emit/enums.rs` reads the IR's free-union table
     (`Program::unions.free`): a set of two or more members that are concrete, owned and spelled
-    with no lifetime (no type variable, `Mut` or projection, fn, literal, `Eff` or `Reply`,
+    with no lifetime (no type variable, `Mut` or projection, fn, literal or `Eff`,
     and no struct holding one) is an enum; every other set stays the positional `UnionN`.
+    A `Reply` (an actor message's answer, so every `message[E]` whose arm takes one) is an
+    owned value and may be held: the enum then derives what `Reply` allows ([rs-host-fields]).
     `Enums::expand_others` writes a free union instance, and a structural union with exactly a
     set's members, as `Ty::Inst` of the enum's name, unless a named union instance has the same
     arms (that instance is what they are spelled as); a host's bodiless fn is spelled the same.

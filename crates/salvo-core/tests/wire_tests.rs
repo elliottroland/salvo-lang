@@ -129,3 +129,13 @@ fn a_claimed_union_field_is_its_declaration_on_the_wire() {
     eprintln!("claimed union protocol hash: {named}");
     assert_eq!(named, with("Good Int | Bad Str"), "the written set is the declaration");
 }
+
+/// [actor-protocol-hash] [actor-message] A protocol that carries another's messages hashes as it
+/// did when `message[E]` was a positional union: the hash is over the written shape, and the
+/// set's members moving to a free union changes no byte (pinned; the same at the commit before).
+#[test]
+fn a_message_set_in_a_protocol_keeps_its_hash() {
+    let src = "actor effect Inventory {\n    send fn restock(qty: Int)\n    send fn clear()\n}\n\nactor effect Payments {\n    send fn charge(cents: Long)\n}\n\nactor effect Relay {\n    send fn pass(m: message[Inventory, Payments]) => !m\n    send fn one(m: message[Inventory]) => !m\n}\n";
+    let hash = hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Relay", "main"));
+    assert_eq!(hash, "8208111708353177", "the pinned hash");
+}

@@ -180,6 +180,58 @@ handler Written() for Inventory, Payments {
     send fn charge(cents: Long) {}
 }
 
+//--- several protocols' messages are one free union
+// [actor-message] [free-union] `message[A, B]` is one set of every arm of both,
+// in canonical order: the same type however the protocols are listed.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+actor effect Payments {
+    send fn charge(cents: Long)
+}
+
+fn both(m: message[Inventory, Payments]) [] -> message[Payments, Inventory] => !m {
+    //~ type[Inventory.Clear | Inventory.Restock | Payments.Charge]
+    type?(m)
+    return m
+}
+
+fn one(m: message[Inventory]) [] -> message[Payments, Inventory] => !m {
+    return m
+}
+
+fn widen() [] -> message[Inventory, Payments] {
+    return Payments.Charge { cents: 3 }
+}
+
+fn arm(m: message[Inventory, Payments]) [] -> Int => m {
+    return when m {
+        is Inventory.Restock { m.qty }
+        is .Clear { 0 }
+        is Payments.Charge { 1 }
+    }
+}
+
+//--- a message set inside a larger union
+// [actor-message] A message set as an arm of a larger union or an optional: its
+// members join the other arms.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+fn f(m: message[Inventory] | Int) [] -> None => m {
+    //~ type[Inventory.Clear | Inventory.Restock | Int]
+    type?(m)
+}
+
+fn g(m: message[Inventory]?) [] -> None => m {
+    //~ type[(Inventory.Clear | Inventory.Restock)?]
+    type?(m)
+}
+
 //--- the old spelling
 // [actor-message] `message[E]` is the spelling; `Message<E>` is the
 // compiler's internal name, refused as written (no compatibility form).

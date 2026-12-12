@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — An actor's messages are a free union of its arm structs (N17b-3 S4d-3; R-Msg; [actor-message] [free-union] [rs-free-enum])
+
+User answer R-Msg (c): a written set of message faces merges the protocols' messages into one table entry. `message[E]`
+(`check::expand_message_in`) is now `Ty::free_of` of `E`'s arm structs, and the list form `message[A, B]` (the parser's
+`message[A] | message[B]`) is one free union of every arm of both (`is_message_member`), so it is one member set in the
+IR's free-union table, the same type in either order. **Why a free union and no synthetic ceiling**: the arms are named
+types (structs), which is what a free union's members are (§6.1), so the merged set needs no declaration, no invented
+name in the language and no tags; the free table *is* the one table entry, and each backend already names it from the
+canonical set in one shared place. A synthetic ceiling (`#message<…>` beside `#literals<…>`) was built first and dropped:
+it needed a home module and a declaration-less enum/sealed emitter on both backends, plus tags that two protocols' arms
+could share. **Emitted**: Rust, a free enum in `free_unions.rs` (`Free_Inventory_Reserve_Inventory_Restock_600d756a`),
+which needed [rs-free-enum] to accept a member holding `Reply` (owned, held as any field; the enum derives what `Reply`
+allows, [rs-host-fields]); Kotlin, the member's own object (`Any`, `is Inventory.Reserve`) [kt-free-union], not a sealed
+interface, since the arms are classes already. No `UnionN` for a message set on either backend. **Wire**: both free
+codecs write the member's own name then the member, as the positional codec did, so no byte moves; the protocol hash is
+over the written AST and is pinned (`wire_tests::a_message_set_in_a_protocol_keeps_its_hash`, the same value at
+cb4989f31). **Found on the way**: the IR builder's generic-relay instantiation and the message `send` lowering
+(`ir/build/actors.rs`) put checker types into the IR unerased; they now `erase`, so the instance is recorded. Proof:
+compare-generated vs cb4989f31, 1113 programs, 6 differing, all message sets (run `actors/claims` 0, `actors/messages`
+0-4: Kotlin `salvo.Union2/3` to `Any` + `is`, Rust `Union2/3` to the free enum), and the IR dump of `lib/` gains the
+free-table lines of std's message doc example. New: check data `actors/messages.sv` cases "several protocols' messages
+are one free union" and "a message set inside a larger union" (its members join the other arms, as before), run data
+`actors/messages.sv#a_message_set_inside_a_larger_union` (both backends), the wire test above.
+
 ### 2027-01-01 — A set of literals is a subset of a ceiling made for its bases (N17b-3 S4d-1; R-Lit (b); [lit-subset])
 
 User answer R-Lit (b). A set whose arms are only literals (qualified or not, with at most one open `Other B` arm) is

@@ -14390,14 +14390,19 @@ between endpoints and delivers what arrives into the scheduler.
   `message[E]` (user decision 2026-11-05: written as the compiler form it is,
   beside `eff[…]`; internally std.core.actor's `@compilerknown` `intrinsic
   type Message<E>`, whose written `Message<…>` is `actor-message:old-spelling`,
-  as `Eff<…>` is refused for `eff[…]`) lowers to the union of `E`'s arms
-  in send order — the one arm itself for a protocol of one send — so a
-  message is narrowed, matched and built as any union of structs is: `is
-  .Reserve`, `is Inventory.Reserve`, `Inventory.Restock { qty: 2 }`. Over a
+  as `Eff<…>` is refused for `eff[…]`) lowers to the free union of `E`'s arms
+  ([free-union]; NAMED_UNIONS.md R-Msg, 2026-12: the arms are named types, so
+  the set needs no declaration) — the one arm itself for a protocol of one
+  send — so a message is narrowed, matched and built as any free union of
+  structs is: `is .Reserve`, `is Inventory.Reserve`, `Inventory.Restock {
+  qty: 2 }`. Its members are in canonical order, and a backend spells it as
+  any free union (one enum per member set on Rust, [rs-free-enum]; the
+  member's own object on Kotlin, [kt-free-union]): never a positional union. Over a
   type parameter it stays `message[E]` until an instantiation names `E`.
   **The list form** `message[A, B]` is the parser's union `message[A] |
-  message[B]` — the messages of both protocols — and is displayed back as the
-  list; a claim inside (`actor-message:claim`) and `message[]`
+  message[B]` — the messages of both protocols, merged into one free union of
+  every arm of both (one member set, so `message[A, B]` and `message[B, A]` are
+  one type) — and is displayed back as the list; a claim inside (`actor-message:claim`) and `message[]`
   (`actor-message:empty`) are refused
   (`expand_message_in`, also applied to a substituted parameter type in
   `arg_fits_param`, and `unify` defers `message[E]` to the call's other

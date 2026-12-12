@@ -403,7 +403,7 @@ fn free_member_ok(t: &Ty, bad: &HashSet<String>) -> bool {
     match t {
         Ty::Named { name, args, .. } => {
             let plain = salvo_core::typekey::plain(name);
-            !matches!(plain, "Eff" | "Reply") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad))
+            !matches!(plain, "Eff") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad))
         }
         Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad)) && free_member_ok(view, bad),
         Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad)),
