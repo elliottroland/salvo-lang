@@ -40,13 +40,22 @@ fn by_tag(p: Pick) [] -> Int {
     return 0
 }
 
-//--- one_other_arm_is_still_its_optional
+//--- one_other_arm_is_its_own_type
 type Shape = Circle | None
 
 fn one(s: Shape) [] -> Int {
-    //~ type[Circle?]
+    //~ type[Shape]
     type?(s)
     return 1
+}
+
+fn narrow(s: Shape) [] -> Int {
+    if s is Circle {
+        //~ type[Shape.Circle]
+        type?(s)
+        return 2
+    }
+    return 0
 }
 
 //--- an_arm_after_none_is_written_as_a_type

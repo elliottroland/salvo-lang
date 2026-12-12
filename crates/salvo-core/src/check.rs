@@ -29783,8 +29783,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         if lowered.is_bare_option() && alias_roots(alias).is_empty() && row_position(alias).is_none() && args.len() == alias.generics.len() {
             let info = self.ceiling_info_for(alias, key, depth).filter(|i| i.none_arm)?;
             let n = info.arms.len();
-            let whole = Ty::optional(Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n)));
-            return (whole.union_arms() == lowered.union_arms()).then_some(whole);
+            let set = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n));
+            let rest = lowered.option_payload()?;
+            // [option-arms] One other arm: the optional of the one-arm union, its own type.
+            let reads_back = if n == 1 { *set.union_view() == *rest } else { set.union_arms() == rest.union_arms() };
+            return reads_back.then(|| Ty::optional(set));
         }
         let arms = lowered.union_arms()?;
         // A named-union arm flattens into the expansion, so the arm counts differ;
@@ -30364,7 +30367,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (arms, none_arm): (&[Ty], bool) = match template.option_payload().filter(|_| template.is_bare_option()) {
             Some(rest) => match rest.union_arms() {
                 Some(rest) if rest.len() >= 2 => (rest, true),
-                _ => return None,
+                Some(_) => return None,
+                None => (std::slice::from_ref(rest), true),
             },
             None => match template.union_arms() {
                 Some(arms) => (arms, false),

@@ -168,6 +168,13 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-02 — A declaration with one arm and `None` is its own type (N17b-3 Q68; [option-arms])
+
+User decision (fifty-second batch, Q68 (a)): `type Shape = Circle | None` is the `Option` of the one-arm union `Shape.Circle`, not
+`Circle?`. Built in `whole_ceiling` and `ceiling_info` beside S4m2's code: the ceiling's one arm, read back through the one-arm subset's
+view. Generated code is unchanged (compare-generated 1115 programs, 0 differing); `a_one_arm_none_union_runs_as_its_own_type` runs on
+both backends. Nextest 1044/1044 5m33; aws, docs, analyze green.
+
 ### 2027-01-01 — A literal beside other arms is an arm of its declaration's ceiling (N17b-3 S4m3; [lit-subset] [union-ceiling] [type-unknown-lenient])
 
 Class M's rest. **Literal arms**: `ceiling_info` takes a declaration whose arms mix literals with others

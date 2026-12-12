@@ -46,3 +46,25 @@ fn main() [use] -> None {
 //= two
 //= no
 //= tag 4
+
+//--- a_one_arm_none_union_runs_as_its_own_type
+struct Circle { r: Int }
+type Shape = Circle | None
+
+fn area(s: Shape) -> Int {
+    if s is Circle {
+        return s.r * 3
+    }
+    return 0
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Shape = Circle { r: 2 }
+    let b: Shape = None
+    println(area(a))
+    println(area(b))
+}
+//= stdout
+//= 6
+//= 0

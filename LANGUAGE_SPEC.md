@@ -1726,7 +1726,7 @@ Conventions:
     leaves `None` out (`UnionInfo::none_arm`), a written set's arm positions are the declaration's
     with the arms after `None` moved down one, and the type reads by its name (`Source`) while
     it holds every arm; a proper subset reads in the group form (`Source.(Manual | Imported)`,
-    `Source.Manual?`). A declaration with one other arm (`Shape = Circle | None`) stays `Circle?`.
+    `Source.Manual?`). A declaration with one other arm (`Shape = Circle | None`) is its own type too: the `Option` of the one-arm union `Shape.Circle`, not `Circle?`.
   - **Built:** a union of arms with `None` (`Ty::union_of`, so every join) is `Option` of the
     rest; an `Option` arm gives its payload, so `Int?` and `None` join to `Int?` (never
     `Int??`) and `Double?` and `Int?` to `(Double | Int)?`, joined in the payloads' ceiling
