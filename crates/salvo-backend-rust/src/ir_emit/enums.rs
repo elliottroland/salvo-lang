@@ -524,6 +524,9 @@ fn representable(u: &IrUnion) -> bool {
         && u.arms.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
         && u.decl_payloads.len() == u.arms.len()
         && u.decl_payloads.iter().all(|p| !salvo_core::literal::mentions_lit(p))
+        // [lit-subset] A declaration's literal arms share their base's run-time arm: the enum of
+        // such a union is not built, it stays positional ([rs-union-enum]).
+        && !u.arms.iter().any(|a| a.literal)
         // A declaration with `Mut` arms holds them owned and is lent as its
         // lent enum of its arms' borrows (`Enums::mut_armed`), which needs
         // every arm to have a borrow of its own: an arm the declaration

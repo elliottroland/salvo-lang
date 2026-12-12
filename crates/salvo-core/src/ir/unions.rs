@@ -21,6 +21,10 @@ pub struct IrArm {
     pub marked: bool,
     /// The payload is `None` (a tag with no value).
     pub unit: bool,
+    /// [lit-subset] The arm is an untagged literal of the declaration (`"x"` in `Mixed = "x" | Fst
+    /// Int`), tagged by its value: at run time it is its base's arm, shared with that base's other
+    /// literals. A tag over a literal (`Good "a"`) is no such arm.
+    pub literal: bool,
 }
 
 /// A named union instance: the declaration under its arguments. A subset
@@ -335,7 +339,7 @@ fn note_named(ceiling: &Ceiling) {
         .enumerate()
         .map(|(k, a)| {
             let payload = super::build::erased::erase(&ceiling.arm_ty(k));
-            IrArm { tag: a.tag.clone(), unit: a.payload.is_none_ty() || payload.strip_quals().is_none_ty(), payload, marked: a.marked }
+            IrArm { tag: a.tag.clone(), unit: a.payload.is_none_ty() || payload.strip_quals().is_none_ty(), payload, marked: a.marked, literal: a.auto_tagged && matches!(ceiling.arm_ty(k).strip_quals(), Ty::Lit(_)) }
         })
         .collect();
     let params = ceiling.info.params.clone();

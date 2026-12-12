@@ -3299,7 +3299,13 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
     if a == b {
         return links_fit(a, b);
     }
-    // [lit-subset] A set of literals is related by its literals, as any union of them.
+    // [lit-subset] A set of literals is related by its literals, as any union of them; a part of a
+    // declared union that holds only its literals (`Mixed."x"`) is those literals to it.
+    // The part is its literals' values to anything but a named union: they widen to their base.
+    let literals = matches!(a, Ty::Subset { ceiling, arms, .. } if !a.is_lit_set() && arms.iter().all(|i| matches!(ceiling.arm_ty(i), Ty::Lit(_))));
+    if literals && !(matches!(b, Ty::Subset { .. }) && !b.is_lit_set()) {
+        return is_subtype(a.union_view(), lit_view(b));
+    }
     if a.is_lit_set() || b.is_lit_set() {
         return is_subtype(lit_view(a), lit_view(b));
     }

@@ -102,7 +102,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ok &= u.key != salvo_syntax::known::OPTION_TYPE
                 && u.arms.len() >= 2
                 && !u.decl_payloads.iter().any(salvo_core::literal::mentions_lit)
-                && !u.arms.iter().any(|a| salvo_core::literal::mentions_lit(&a.payload));
+                && !u.arms.iter().any(|a| a.literal || salvo_core::literal::mentions_lit(&a.payload));
         }
         // [kt-union-namespaced] A union declared in a namespace (`Shapes.Shape`) is refused:
         // the namespace is an `object`, and nesting the sealed interface in it is not built.

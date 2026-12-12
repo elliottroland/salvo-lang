@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A literal beside other arms is an arm of its declaration's ceiling (N17b-3 S4m3; [lit-subset] [union-ceiling] [type-unknown-lenient])
+
+Class M's rest. **Literal arms**: `ceiling_info` takes a declaration whose arms mix literals with others
+(`Mixed = "x" | "y" | Fst Int`, `Found = Int | "missing"`, `Wider = "a" | Other Str | Valid Str`): each literal is
+an arm, auto-tagged by its value, as `ceiling::Declared` already lists it; a declaration of only literals is still a
+literal set (S4d-1). **Deviation from NAMED_UNIONS.md 4.7's "one arm per base"**: built first (the literals of a base
+as one `lit_set` arm) and dropped, since `is "x"` and `over "a" | "b" | Int` then met an arm that is itself a set and
+no narrowing reached inside it; one arm per literal keeps narrowing, `when` and `over` as they were, and the run time
+still has one arm per base. A part holding only literals is those literals to anything but a named union
+(`types::is_subtype`: `Mixed."x"` fits a set of literals and `Str`, which `over` needs). The IR marks a literal arm
+(`IrArm::literal`) and both backends keep such a union positional (Rust `representable`, Kotlin `is_sealed_decl`):
+no generated code moved, and the IR dump's union tables gain the declarations (golden `ir_when_union_head_with_none`).
+**Refused declarations**: a use of a declaration whose arms were refused with an error (`Declared::problems`,
+`Problem::is_error`; `type Opt<T> = T | Nul`) is `Ty::Unknown`; a warning (`union-decl:tag-like-type`) keeps the type,
+so a wrong use is still an error (found by review). A `when` over an `Unknown` subject no longer reports
+`when-union-subject:not-a-union` (it cascaded from a stamped `eq` over such a union, check
+`unique_shape/union_homes.sv`). **Not built: an empty row below an arm** (`Box<...E> = Kept Outcome<Int, ...E> |
+Empty` at `Box<>`). Built and withdrawn on review: taking the whole ceiling there makes `Kept`'s payload the whole
+`Outcome<Int, Never>`, both arms held, where the use reads `Outcome.Done Int`, so `is Fail` on it would be accepted
+and a `when` with only `is Done` refused; it needs the payload's empty row dropped where `arm_ty` substitutes it
+(ROADMAP 0du). **Still structural**, recorded by the probe as `decl-fallthrough` and in ROADMAP 0du: that, a plain
+qualifier as an untagged arm's claim, and a claim below an arm's top. New: check data
+`named_unions/literal_arm_ceiling.sv` (3 cases).
+
 ### 2027-01-01 — An actor's messages are a free union of its arm structs (N17b-3 S4d-3; R-Msg; [actor-message] [free-union] [rs-free-enum])
 
 User answer R-Msg (c): a written set of message faces merges the protocols' messages into one table entry. `message[E]`

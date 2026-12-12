@@ -30372,7 +30372,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 None => return None,
             },
         };
-        if arms.iter().any(|a| !self.ceiling_arm_ok(a)) {
+        // [lit-subset] [union-ceiling] Beside other arms, a literal is an arm of a declaration, tagged
+        // by its value (`Mixed = "x" | Fst Int`), as the declaration's own arms are; a set of only
+        // literals (and an open `Other` arm) is a literal set, which has no ceiling of its own.
+        let lit_arm = |a: &Ty| matches!(a, Ty::Lit(_));
+        if Ty::is_literal_list(arms) || arms.iter().any(|a| !lit_arm(a) && !self.ceiling_arm_ok(a)) {
             return None;
         }
         // [arm-marked] The marks are the declaration's, arm by arm.
@@ -30390,6 +30394,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .zip(marks)
             .map(|(a, marked)| match a {
                 Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked, auto_tagged: false, home: String::new(), transparent: false },
+                Ty::Lit(lit) => crate::types::ArmDecl { tag: lit.to_string(), payload: a.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
                 other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
             })
             .collect();
@@ -30751,6 +30756,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.error(base.span, messages::union_decl_not_yet(&what));
                         }
                         return Ty::Unknown;
+                    }
+                    // [type-unknown-lenient] A declaration whose own arms were refused has no
+                    // type to give its uses: they are `Unknown`, so its one mistake is one diagnostic.
+                    if lowered.union_arms().is_some() && self.unions.and_then(|u| u.declared(alias)).is_some_and(|d| d.problems.iter().any(crate::ceiling::Problem::is_error)) {
+                        return Ty::Unknown;
+                    }
+                    // A use that is still the structural expansion: a declaration the model does not
+                    // carry yet (claims below an arm's top, a plain qualifier as a claimed arm).
+                    if lowered.union_arms().is_some() && !matches!(lowered, Ty::Subset { .. } | Ty::Free { .. }) {
+                        crate::union_probe::site("decl-fallthrough", &lowered);
                     }
                 }
                 return lowered;
@@ -44157,7 +44172,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => messages::when_union_subject_not_a_union(&subj_ty),
                     _ => messages::when_union_subject_not_a_union(&subj_ty),
                 };
-                self.error(span, message);
+                // [type-unknown-lenient] A subject nothing could type was reported where it went wrong.
+                if !subj_ty.is_unknown() {
+                    self.error(span, message);
+                }
                 // [type-unknown-lenient] A branch's binding is in scope at
                 // a type nothing could infer: one mistake, one diagnostic.
                 for b in branches {

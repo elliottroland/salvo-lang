@@ -1073,12 +1073,24 @@ Conventions:
   a name). It reads as the union it used to expand to and erases to the same
   positional union, so no generated code changes. A written arm list is not
   touched there: the written set is [union-set]'s.
-  Declarations that keep the structural expansion: one with a `None` arm or an
-  optional body (`Number?`, `type K = A | None`), an arm with a claim below its top, a
-  claim other than a provenance claim on an untagged arm, a root or a projection, a literal
-  or a bare type-variable arm (a `Mut` at an arm's top, a claim at a tagged arm's top and the
-  provenance claims of an untagged arm stay in the payload, [union-claim] [union-claim-arm],
-  `Checker::ceiling_arm_ok`); one with a row or a recursive payload stays `union-decl:not-yet`.
+  **A literal beside other arms is an arm of the ceiling** [lit-subset] (N17b-3 S4m3):
+  `Mixed = "x" | "y" | Fst Int` has the arms `"x"`, `"y"` and `Fst Int`, each literal tagged
+  by its value, as the declaration's own arm list has them; a part holding only literals
+  (`Mixed."x"`) is those literals to anything but a named union (it fits `"x" | "y"` and
+  `Str`, `types::is_subtype`). At run time a base's literals are still one arm, so the IR
+  marks a literal arm (`IrArm::literal`) and both backends keep such a union positional. A
+  declaration of only literals (with an open `Other` arm) is a literal set, no ceiling. **A
+  declaration whose own arms were refused with an error** (`Declared::problems`,
+  `Problem::is_error`: `type Opt<T> = T | Nul`) gives its uses `Ty::Unknown`
+  [type-unknown-lenient]; a warning (`union-decl:tag-like-type`) keeps the type.
+  Declarations that keep the structural expansion (recorded by the union probe as
+  `decl-fallthrough`): an arm with a claim below its top, a claim other than a provenance claim
+  on an untagged arm, a root or a projection, or a bare type-variable arm (a `Mut` at an arm's
+  top, a claim at a tagged arm's top and the provenance claims of an untagged arm stay in the
+  payload, [union-claim] [union-claim-arm], `Checker::ceiling_arm_ok`); a `None` arm beside one
+  other arm or an optional body (`type K = A | None`, `type M = A?`) is that optional; a row of
+  no types below an arm (`Box<...E> = Kept Outcome<Int, ...E> | Empty` at `Box<>`); one with
+  a recursive payload and a row stays `union-decl:not-yet`.
 * [union-subset-spelling] **A set of arms of one union is written through its union**
   (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
   `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the

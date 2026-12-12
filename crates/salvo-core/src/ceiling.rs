@@ -47,6 +47,13 @@ pub enum Problem {
     TagLikeType { span: Span, tag: String, near: String, what: &'static str },
 }
 
+impl Problem {
+    /// Whether the problem is reported as an error (every one but [`Problem::TagLikeType`]).
+    pub fn is_error(&self) -> bool {
+        !matches!(self, Problem::TagLikeType { .. })
+    }
+}
+
 /// One arm of a declaration, as written.
 #[derive(Clone, Debug)]
 pub struct ArmSrc<'p> {

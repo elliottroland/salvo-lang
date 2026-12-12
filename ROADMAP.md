@@ -72,6 +72,25 @@ unit.
 no arm of a type of its own, where `Count = Num Int` is its own type ([union-nominal]). Whether the `None` form
 should be its own type too is the user's call; nothing changed in S4m2.
 
+### 0du — Left by N17b-3 S4m3: declarations still structural, and a printed part that does not read back (2027-01-01)
+
+- **Still the structural expansion** (the union probe's `decl-fallthrough` kind lists each use): a plain
+  (non-provenance) qualifier as an untagged arm's claim (`qualifier Okay<T> for T`, `type Outcome = Okay Int |
+  Error Str`, run `collections/union_coercion_inside_arrays_tuples_lambda_retur.sv`), and a claim below an arm's
+  top (`type Legacy = Held Circle | Words List<NonEmpty Str>`, check `named_unions/free_unions.sv`; `Good NonEmpty
+  Str | Int`). Each needs a form before `Ty::Union` can go (S9); a plain qualifier as an arm may be a language
+  question (is it a claim the ceiling keeps, as a provenance claim is?).
+- **An empty row below an arm** (`type Box<...E> = Kept Outcome<Int, ...E> | Empty`, check `named_unions/rows.sv`
+  `zero`): `Box<>` stays structural. Taking the whole ceiling needs `UnionInfo::arm_ty` to drop the arms of a
+  payload's row bound to `Never` (`Kept`'s payload must read `Outcome.Done Int`, not `Outcome<Int, Never>` with
+  `Fail` held), with check cases on the payload (`when` with only `is Done`, `is Fail` refused, the payload passed
+  to `Outcome<Int>`), and the whole printed `Box<>`.
+- **`Mixed."x"` does not read back.** `type?` of a `Mixed = "x" | "y" | Fst Int` narrowed by `is "x"` prints
+  `Mixed."x"`, but the written annotation `Mixed."x"` lowers to another type (check data `named_unions/
+  literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
+- **Literal arms stay positional on both backends** (`IrArm::literal`): S7/S8 give a union with literal arms its
+  enum (one variant per base, the literals tested by value), or keep it positional with a reason.
+
 ### 0 — What the runtime in Salvo left (built 2026-10-03)
 
 Built: see COMPLETED.md's decision log and its "Design record: the runtime in
