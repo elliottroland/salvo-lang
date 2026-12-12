@@ -31101,8 +31101,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(unions) = self.unions else { return joined };
         if arms.len() < 2
             || self.structural_sets
-            || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !plain_union_arm(a))
+            || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !self.ceiling_arm_ok(a))
         {
+            // [union-join] Values told apart by a claim (`NonEmpty List<Int>` beside `List<Int>`)
+            // join in no union and no type is written for the value: the join asks for one.
+            if arms.len() >= 2
+                && self.value_expected.is_none()
+                && !self.structural_sets
+                && at.is_written()
+                && !self.judging_annotation
+                && arms.iter().all(|a| !a.is_none_ty() && !a.is_unknown() && !a.is_set() && !matches!(a, Ty::Never) && (self.ceiling_arm_ok(a) || self.claim_only_arm(a)))
+                && !self.out.errors.iter().any(|e| e.span == at)
+            {
+                self.report_join_none(&arms, at);
+            }
             return joined;
         }
         // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
@@ -31184,10 +31196,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             1 => found.remove(0).1,
             0 => {
                 if at.is_written() && !self.judging_annotation {
-                    if crate::nu_list::enabled() {
-                        crate::nu_list::join(&self.nu_cx(), at, "none", &text);
-                    }
-                    self.error(at, messages::union_join_none(&text));
+                    self.report_join_none(arms, at);
                 }
                 joined
             }
@@ -31202,6 +31211,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 joined
             }
         }
+    }
+
+    /// [union-join] `union-join:none` for values no union holds, naming their types.
+    fn report_join_none(&mut self, arms: &[Ty], at: Span) {
+        let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
+        if crate::nu_list::enabled() {
+            crate::nu_list::join(&self.nu_cx(), at, "none", &text);
+        }
+        self.error(at, messages::union_join_none(&text));
     }
 
     fn join_union_arms(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
@@ -32965,6 +32983,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
                         && plain(base)
                         && !matches!(**base, Ty::Lit(_) | Ty::Var(_))))
+    }
+
+    /// An arm that is a plain type carrying only claims no union arm can carry here (`NonEmpty
+    /// List<Int>`, `Idx(a.str) Int`): not a `Mut`, a projection, a link or an effect.
+    fn claim_only_arm(&self, arm: &Ty) -> bool {
+        matches!(arm, Ty::Qualified { quals, base }
+            if quals.iter().all(|q| q.name != "Mut" && q.links.is_empty() && !q.effect && !crate::types::is_proj_name(&q.name) && !self.is_provenance_qual(&q.name))
+                && plain(base)
+                && !ty_mentions_proj(base)
+                && !matches!(**base, Ty::Lit(_) | Ty::Var(_)))
     }
 
     fn is_provenance_qual(&self, name: &str) -> bool {

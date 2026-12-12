@@ -168,6 +168,15 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-01 — A join of claimed values no union holds is refused (N17b-3 S4c; Q55; [union-join])
+
+User answer to Q55 (a). `join_in_ceiling` now looks claimed provenance arms up in a union too (`ceiling_arm_ok`, as S4m1
+made them ceiling arms), and values told apart by another claim alone (`NonEmpty List<Int>` beside `List<Int>`,
+`claim_only_arm`) are `union-join:none` when no type is written for the value. The probe over the suite (a temporary
+`join-left` kind, removed) found the sites: two check cases (`flow/joins.sv`, `tags/arms.sv`) rewritten, nothing else; the
+`Good NonEmpty List<Int>` beside `Good List<Int>` is refused by the join of the payloads under the tag. The other joins left structural are `Str in xs | Str` and `Mut`/projection arms (S4d, Q56). New check data
+`named_unions/join_no_ceiling.sv`.
+
 ### 2027-01-01 — A literal beside another type is held by no union (N17b-3 S4b; Q54; [union-set])
 
 User answer to Q54 (a): a written set mixing a literal with a type that is not a literal (`"a" | Int`) is `union-set:none`;

@@ -1685,7 +1685,8 @@ Conventions:
   four numbers enter `Number`). The type written for the value (`let x: Number = …`, a returned
   value's) decides among several; with no such type **several** are
   `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
-  (`join_in_ceiling`). With no type written for the value (user decision 2026-12,
+  (`join_in_ceiling`). Values told apart by a claim alone (`NonEmpty List<Int>` beside `List<Int>`) are
+  no exception: with no type written they are `union-join:none` (N17b-3 S4c, Q55). With no type written for the value (user decision 2026-12,
   NAMED_UNIONS.md thirty-second batch (3), N14e), values of two declared unions are
   `union-join:none` naming them (`Count`, `Other`; `join_across_ceilings`), and two tags
   over one payload type are looked for like any arms (`Many 1` and `Few 1` of two unions:

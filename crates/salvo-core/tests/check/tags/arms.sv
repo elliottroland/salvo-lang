@@ -53,9 +53,8 @@ fn join(c: Bool) [] -> Int {
 }
 
 fn claims(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>) -> Int {
+    //~ error[union-join:none]
     let _g = if c { a } else { b }
-    //~ type[Good (NonEmpty List<Int> | List<Int>)]
-    type?(_g)
     return 0
 }
 

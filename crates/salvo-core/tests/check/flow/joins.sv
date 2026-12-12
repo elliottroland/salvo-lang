@@ -503,12 +503,8 @@ fn three_paths_one_claim(a: Cursor(?r), c: Bool, d: Bool) [] -> Char => a {
     return at(a.str, p)
 }
 
-// Arms of different shapes are not compared: the lone `Int` arm keeps its
-// claim beside a `Str`.
+// A value and `None` are not compared: the `Int` arm keeps its claim.
 fn different_shapes_keep(a: Cursor(?r), c: Bool) [] -> Int => a {
-    let _p = if c { a.pos } else { "none" }
-    //~ type[Idx(a.str) Int | Str]
-    type?(_p)
     let _q = if c { a.pos } else { None }
     //~ type[(Idx(a.str) Int)?]
     type?(_q)
