@@ -87,12 +87,13 @@ impl UnionTables {
 
 #[derive(Default)]
 struct Collector {
-    index: HashMap<Ceiling, usize>,
+    /// By [`instance_key`]: ceilings one but for their roots are one instance.
+    index: HashMap<String, usize>,
     unions: Vec<IrUnion>,
     edges: Vec<(usize, usize)>,
     flagged: HashSet<usize>,
     free: Vec<IrFreeUnion>,
-    free_seen: HashSet<Vec<Ty>>,
+    free_seen: HashSet<Vec<String>>,
     parents: Vec<usize>,
     lent: u32,
 }
@@ -305,11 +306,20 @@ pub fn note(ty: &Ty) {
     }
 }
 
+/// [proj-type] A ceiling's identity as an instance: its key, parameters and
+/// arguments with their roots set aside (equality reads a projection's roots;
+/// an instance is one representation whatever roots its arguments name).
+fn instance_key(ceiling: &Ceiling) -> String {
+    let args: Vec<String> = ceiling.args.iter().map(Ty::key_display).collect();
+    format!("{}<{}>({})", ceiling.key, ceiling.info.params.join(","), args.join(", "))
+}
+
 fn note_named(ceiling: &Ceiling) {
     let step = COLLECT.with(|c| {
         let mut guard = c.borrow_mut();
         let c = guard.as_mut()?;
-        if let Some(&i) = c.index.get(ceiling) {
+        let key = instance_key(ceiling);
+        if let Some(&i) = c.index.get(&key) {
             if let Some(&p) = c.parents.last() {
                 c.edges.push((p, i));
             }
@@ -319,7 +329,7 @@ fn note_named(ceiling: &Ceiling) {
             return Some(None);
         }
         let i = c.unions.len();
-        c.index.insert(ceiling.clone(), i);
+        c.index.insert(key, i);
         c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), params: Vec::new(), decl_payloads: Vec::new(), recursive: false, positional_only: false, borrowed: false, option: false, decl_borrowed: false });
         if let Some(&p) = c.parents.last() {
             c.edges.push((p, i));
@@ -382,7 +392,7 @@ fn note_free(members: &[Ty]) {
     };
     COLLECT.with(|c| {
         if let Some(c) = c.borrow_mut().as_mut() {
-            if c.free_seen.insert(members.to_vec()) {
+            if c.free_seen.insert(members.iter().map(Ty::key_display).collect()) {
                 c.free.push(IrFreeUnion { members: erased });
             }
         }

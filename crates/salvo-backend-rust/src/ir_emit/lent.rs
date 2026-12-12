@@ -496,6 +496,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if mode == PassMode::LentMut && !is_proj(inst) {
             return (format!("&mut {t}"), PassMode::LentMut, Arrival::Plain);
         }
+        // [rs-proj-mixed] A `Cow` arrives as the `&T` it holds.
+        if super::body::mixed_proj(inst) {
+            let saved = self.f.lt.take();
+            let u = self.unsized_ty(inst.strip_top_proj().strip_quals());
+            self.f.lt = saved;
+            return (format!("&{u}"), PassMode::Lent, Arrival::Plain);
+        }
         if is_copy_ty(inst) || is_proj(inst) {
             return (t, PassMode::Moved, Arrival::Plain);
         }
@@ -947,6 +954,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     fn lent_arg_at(&mut self, a: &Expr, p: &Param, inst: &Ty, mode: PassMode, fn_pos: FnPos, indent: usize) -> String {
         let inst = inst.clone();
+        // [rs-proj-mixed] An optional `Cow` is lent as the optional `&T` it holds.
+        if mode == PassMode::Lent && inst.strip_quals().has_none_arm() && inst.strip_quals().value_arms().len() == 1 && super::body::mixed_proj(inst.strip_quals().value_arms()[0]) && super::body::mixed_proj(&a.ty.strip_quals().without_none()) {
+            let b = self.borrow(a, indent);
+            return format!("({b}).as_deref()");
+        }
+        // [rs-proj-mixed] A variable bound to a `Cow` is lent the `&T` it
+        // holds; a view or an owned value at it, as that.
+        if mode == PassMode::Lent && super::body::mixed_proj(&inst) && self.lent_storage(a).is_none() {
+            if super::is_str(&inst) {
+                if let ExprKind::Str(lit) = &super::body::peel_wrappers(a).kind {
+                    return format!("\"{}\"", crate::emit::escape_string(lit));
+                }
+            }
+            return self.borrow(a, indent);
+        }
         // A variable bound to a read-only borrow (`T = Str in _`): its lent
         // form is the borrow itself, `&str` for a string (a literal is one).
         if mode == PassMode::Lent && is_proj(&inst) && !inst.is_ref() && self.lent_storage(a).is_none() {

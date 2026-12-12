@@ -1054,6 +1054,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// named value lent to the slot is borrowed where it is (the name is a
     /// root of the slot, so it outlives the slot) [rs-proj-named].
     fn held(&mut self, value: &Expr, ty: &Ty, indent: usize) -> String {
+        // [rs-proj-mixed] An owned value entering a projection owned on some
+        // path is the `Cow`'s owned case.
+        if mixed_proj(ty) && !is_proj(&value.ty) {
+            let v = self.cow_owned(value, indent);
+            return format!("std::borrow::Cow::Owned({v})");
+        }
         let str_slot = matches!(ty.strip_top_proj().strip_quals(), Ty::Named { name, .. } if name == "Str");
         if let (ExprKind::Str(s), true) = (&value.kind, str_slot) {
             return format!("{s:?}");
@@ -3181,6 +3187,45 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let v = self.value_into(e, &inner, indent);
             return format!("Some({v})");
         }
+        // [rs-proj-mixed] Into a projection owned on some path: a view is the
+        // `Cow`'s borrowed case, an owned value its owned case.
+        // [rs-proj-mixed] A `Cow` where a view is wanted: the `&T` it holds.
+        if is_proj(slot) && !mixed_proj(slot) && !is_mut(slot) {
+            if let Some(m) = mixed_source(e) {
+                let v = self.value(m, indent);
+                return format!("&*{v}");
+            }
+        }
+        let inst_slot = super::decls::subst_ty(slot, &self.f.call_subst);
+        // A call's own answer: what its declaration renders (a borrow where
+        // its slot is bound to a value owned on some path).
+        let decl_ret = match &e.kind {
+            ExprKind::Call { target: FnRef::Decl(id), .. } => self.s.fn_decl(id).map(|f| f.ret.clone()).filter(|r| is_proj(r) && !mixed_proj(r) && !r.has_none_arm()),
+            _ => None,
+        };
+        let answer = match &decl_ret {
+            Some(r) => r,
+            None if matches!(e.kind, ExprKind::Call { .. }) && !mixed_proj(&ety) => &ety,
+            None => &e.ty,
+        };
+        if mixed_proj(&inst_slot) && !mixed_proj(answer) && !matches!(e.kind, ExprKind::MakeNone | ExprKind::Held { .. }) && !matches!(e.ty, Ty::Never) && !diverges(e) {
+            if is_proj(answer) {
+                let v = self.value(e, indent);
+                return format!("std::borrow::Cow::Borrowed({v})");
+            }
+            let v = self.cow_owned(e, indent);
+            return format!("std::borrow::Cow::Owned({v})");
+        }
+        // [rs-proj-mixed] A named `Cow` the program goes on using, given to
+        // another: the checker leaves the name where it is, so it is copied
+        // (a borrowed case copies the reference).
+        if mixed_proj(&inst_slot) && mixed_proj(answer) && matches!(e.kind, ExprKind::Read { moved: false, .. }) {
+            let v = self.value(e, indent);
+            if !v.ends_with(".clone()") {
+                return format!("({v}).clone()");
+            }
+            return v;
+        }
         if is_proj(slot) && !is_proj(&e.ty) && !matches!(e.kind, ExprKind::MakeNone) {
             return if is_mut(slot) { self.borrow_mut(e, indent) } else { self.borrow(e, indent) };
         }
@@ -3228,10 +3273,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.value(e, indent)
     }
 
+    /// [rs-proj-mixed] The owned value a `Cow::Owned` holds: a place the
+    /// program goes on using (a named value, not moved) is copied, as the
+    /// checker leaves it where it is.
+    fn cow_owned(&mut self, e: &Expr, indent: usize) -> String {
+        let v = self.value(e, indent);
+        match &e.kind {
+            ExprKind::Read { moved: false, .. } if !is_copy_ty(&e.ty) && !v.ends_with(".clone()") => format!("({v}).clone()"),
+            _ => v,
+        }
+    }
+
     /// `&T` of `e`.
     pub fn borrow(&mut self, e: &Expr, indent: usize) -> String {
         if let ExprKind::DropMut { value } = &e.kind {
             return self.borrow(value, indent);
+        }
+        // [rs-proj-mixed] A `Cow` lent as the `&T` it holds.
+        if let Some(m) = mixed_source(e) {
+            let v = self.value(m, indent);
+            return format!("&*{v}");
         }
         if let Some(h) = self.f.bound_anchors.get(&(e as *const Expr as usize)).cloned() {
             return format!("&{}", self.render_path(&h.root, &h.steps, false));
@@ -9515,5 +9576,21 @@ fn has_var(t: &Ty) -> bool {
         Ty::Qualified { base, .. } => has_var(base),
         Ty::Array(e) => has_var(e),
         _ => false,
+    }
+}
+
+/// [rs-proj-mixed] Whether `t` is a read-only projection owned on some path
+/// (`Str in (xs | None)`), rendered `Cow`.
+pub(crate) fn mixed_proj(t: &Ty) -> bool {
+    t.may_own() && t.joins_owned() && !is_copy_ty(t.strip_quals())
+}
+
+/// [rs-proj-mixed] The expression holding a `Cow` that `e` reads as a view:
+/// `e` itself, or the value a `BorrowAs` or a `DropMut` lends.
+fn mixed_source(e: &Expr) -> Option<&Expr> {
+    match &e.kind {
+        ExprKind::BorrowAs { value, .. } | ExprKind::DropMut { value } => mixed_source(value),
+        _ if mixed_proj(&e.ty) => Some(e),
+        _ => None,
     }
 }

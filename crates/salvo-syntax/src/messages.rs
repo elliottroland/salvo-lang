@@ -1494,6 +1494,19 @@ messages! {
          it, so write the parameter `{}` rather than `{path}`",
         path.split('.').next().unwrap_or(path)
     );
+    /// [proj-mixed] `None` among a writable projection's roots.
+    proj_mixed_writable = "proj-mixed:writable" () =>
+        "a writable projection is a place in its root, never a value of its own, so `None` \
+         cannot be one of its roots: drop the `Mut` for a value that may be owned \
+         (`T in (xs | None)`), or name only the containers the place is in";
+    /// [proj-mixed] An `is` test of a projection's roots on a value that is no
+    /// union (`v is Str in xs` with `v: Str in (xs | None)`).
+    proj_mixed_is_path = "proj-mixed:is-path" (ty: &dyn std::fmt::Display) => format!(
+        "this value is a `{ty}`, one value whatever path it came by, so which of its roots it \
+         is in is not known at run time and cannot be tested: to branch on it, declare a \
+         union over the root with an arm for each case (`type Text(l) = View (Str in l) | \
+         Owned Str`) and give the value that type"
+    );
     /// [proj-mixed] An `is` test naming a root that is no local in scope.
     proj_mixed_unknown_root = "proj-mixed:unknown-root" (name: &str) => format!(
         "`{name}` names no local here, so it cannot be a root: `is T in {name}` tests \
@@ -1561,9 +1574,6 @@ messages! {
         "`{name}` names no local here, so it cannot be a root: `proj!(x: roots)` lists \
          the locals the value is a projection of"
     );
-    /// A root assertion listing `None` beside roots.
-    proj_assert_none_with_roots = "proj-assert:none-with-roots" () =>
-        "`None` says the value has no live roots, so it stands alone: `proj!(x: None)`";
     /// A root assertion on a value that is gone (moved, taken, moved out of).
     proj_assert_gone = "proj-assert:gone" (place: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
         "`{place}` is gone here ({report}), so it has no roots to assert: `proj?({place})` shows \
@@ -5365,7 +5375,7 @@ messages! {
     // [proj-type]
     /// [proj-mixed] A computed owned value given to a read-only projection
     /// slot or result: it has no owner.
-    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
+    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, owned: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
         // An owned value answered where the type says a place is: a result
         // typed by a type variable's own slot, or a fn value's result the
         // call has bound to a root.
@@ -5379,9 +5389,9 @@ messages! {
             "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
              projections, and this value is neither a literal nor a named value. {}",
             if result {
-                format!("Give the result an owned arm: `{slot} | {value_ty}`")
+                format!("Give the result a type that may be owned: `{owned}`")
             } else {
-                format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
+                format!("Bind it with `let` and give the name, or write a type that may be owned: `{owned}`")
             }
         )
     };

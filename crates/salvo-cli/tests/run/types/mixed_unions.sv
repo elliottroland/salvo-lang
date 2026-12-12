@@ -89,8 +89,10 @@ fn main() [use] {
 //= false
 
 //--- a_slot_over_the_union_answers_and_shows_it
-// A callee whose fn value is over the union (`?to_str` filled arm by arm)
-// or that answers the slot holds `T` as the union.
+// [proj-mixed] A callee whose fn value is over the mixed value (`?to_str`)
+// or that answers the slot holds `T` as `Str in (xs | None)`.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -112,7 +114,7 @@ fn main() [use] {
     println(twin(u, label(4), to_str = (x) -> "${x}"))
     println(twin(u, get(xs, 0) ?: unreachable!(), to_str = (x) -> "${x}"))
     let k = pick(u, w)
-    println(k) over *
+    println(k)
 }
 //= stdout
 //= #3/#3
@@ -182,8 +184,10 @@ fn main() [use] {
 //= 2
 
 //--- a_place_in_a_list_of_mixed_values_is_the_element
-// [rs-place] `second`'s place of an element of a list of mixed values
-// is a path into the list (`Owned`), read as the union it holds.
+// [proj-mixed] `second`'s place of an element of a list of mixed values
+// is read as the `Str in (xs | None)` it holds.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -245,7 +249,10 @@ fn main() [use] {
 //= true
 //= false
 
-//--- an_optional_mixed_value_compares_arm_by_arm
+//--- an_optional_mixed_value_compares_by_value
+// [proj-mixed-eq] An optional mixed value compares by the value it holds.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -266,3 +273,55 @@ fn main() [use] {
 //= false
 //= true
 //= true
+
+//--- a_named_value_enters_a_value_owned_on_some_path_and_stays
+// [proj-mixed] [rs-proj-mixed] A named value given to a `Str in (xs |
+// None)` stays where it is: the name is read after it (on Rust, the `Cow`
+// owns a copy).
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let d = label(1)
+    let w: Str in (xs | None) = d
+    println(d)
+    println(w)
+    let c = size(xs) > 1
+    let j = if c { get(xs, 0) ?: unreachable!() } else { d }
+    println(j)
+    println(d)
+}
+//= stdout
+//= #1
+//= #1
+//= a
+//= #1
+
+//--- a_mixed_value_interpolates_and_is_given_to_a_call
+// [proj-mixed] A value borrowed on one path and owned on another (`Str in
+// (xs | None)`) is a `Str`: an interpolation prints it and a call taking a
+// `Str` takes it.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn take(s: Str) [] -> Int {
+    return size(s)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("abc", "d")
+    let u = get(xs, 0) ?: label(1)
+    let w = get(xs, 5) ?: label(22)
+    println("${u} ${w}")
+    println(take(u))
+    println(take(w))
+}
+//= stdout
+//= abc #22
+//= 3
+//= 3

@@ -1086,7 +1086,7 @@ fn main() [use] {
     let owned = List(Fighter { hp: 5 }, Fighter { hp: 2 })
     let so = sort(owned)
     let top = get(so, 0) ?: Fighter { hp: 0 }
-    println("${hp_read(top) over *} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
+    println("${hp_read(top)} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
     let hurt = filter(squad, (f) -> f.hp < 5)
     let live = mut_sort(hurt)
     for f in live {

@@ -7416,13 +7416,11 @@ impl<'s> Parser<'s> {
             let next = self.ident()?;
             names.push(self.parse_root_path(next));
         }
+        // [proj-mixed] `None` alone is no live root; beside roots it says the
+        // value may be owned (`proj!(u: xs None)`).
         let roots = match names.iter().position(|n| n.name == "None") {
             Some(_) if names.len() == 1 => Some(Vec::new()),
-            Some(i) => {
-                self.error(messages::proj_assert_none_with_roots(), names[i].span);
-                None
-            }
-            None => Some(names),
+            _ => Some(names),
         };
         if let Some(comma) = self.eat(&TokenKind::Comma) {
             // A name after the comma, ending the form or followed by another

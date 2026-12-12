@@ -1,9 +1,9 @@
 // Owned values held by read-only projection slots, and mixed values.
 
-//--- a_computed_default_keeps_its_own_arm
-// [proj-mixed] A pick of a projection and a literal is the projection, the
-// literal a `&'static str`; with a computed default it is the mixed union,
-// an ordinary union enum whose projection arm is a borrow.
+//--- a_computed_default_is_owned_on_some_path
+// [proj-mixed] [rs-proj-mixed] A pick of a projection and a literal is the
+// projection, the literal a `&'static str`; with a computed default it is a
+// projection owned on some path, `Str in (xs | None)`, a `Cow`.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -13,12 +13,9 @@ fn show(xs: List<Str>) [Console] -> None {
     let lit = get(xs, 1) ?: "anonymous"
     //~ emits: "anonymous"
     let made = get(xs, 5) ?: label(size(xs))
-    //~ emits: let mut made: crate::unions::Union2<&str, String> = {
-    //~ emits: crate::unions::Union2::U2(crate::label(crate::std_core_list::size_platform_::<String>(xs)))
-    if made is Str {
-        //~ emits: let mut made__3_ = match &made { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        println("${lit} ${made}")
-    }
+    //~ emits: let mut made: std::borrow::Cow<'_, str> = {
+    //~ emits: std::borrow::Cow::Owned(crate::label(crate::std_core_list::size_platform_::<String>(xs)))
+    println("${lit} ${made}")
 }
 
 fn main() [use] {
@@ -121,28 +118,6 @@ fn main() [use] {
         is Owned { println(r) }
         is View { println(r) }
     }
-}
-
-//--- a_mixed_value_read_after_a_change_to_its_root_is_held_as_positions
-// [rs-proj-partial] [fate-mixed-arm] A mixed value narrowed to its owned arm
-// is readable after a shape change of its root: it is held as positions, its
-// projection arm the element's index, read in the root when narrowed to it.
-fn label(n: Int) -> Str {
-    return "#${n}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let xs = Mut List("a")
-    //~ emits: let mut p: crate::unions::Union2<crate::seq::At<str>, String> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&xs, 5i32) { Some(__l1__) => crate::unions::Union2::U1(crate::seq::At::Ix(__l1__)), None => {
-    let p = get(xs, 5) ?: label(3)
-    when p {
-        //~ emits: crate::unions::Union2::U1(__v_) => __v_.of(&xs)
-        is Str in _ { println(p) }
-        is Str { println("own") }
-    }
-    add(xs, "b")
-    if p is Str { println(p) }
 }
 
 //--- a_string_pick_in_a_generic_field_is_refused

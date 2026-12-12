@@ -2811,7 +2811,10 @@ Conventions:
 * [proj-assert] **`proj!(place: r1 r2 …)` checks, when compiling, that the
   value's live roots are exactly the ones listed** (user decision
   2026-11-20: exhaustive, like `type!` [type-assert]); `proj!(place: None)`
-  says it has none. The parser reads `proj` `!` `(` as `type!(` is
+  says it has none, and `None` beside roots (`proj!(u: xs None)`) says the
+  value may be owned, as its type `Str in (xs | None)` does [proj-mixed]
+  (user, 2026-12, fifty-second batch Q69: the old refusal
+  `proj-assert:none-with-roots` is lifted). The parser reads `proj` `!` `(` as `type!(` is
   (`Expr::ProjAssert`), then the place, the `:` and the roots, names
   written like qualifiers (space-separated).
   * **Exact over the live roots**, by written name and in any order: a
@@ -2828,8 +2831,7 @@ Conventions:
   * **Refused**: live roots other than the listed ones,
     `proj-assert:mismatch` (showing both and `proj?`'s report); a listed
     name that is no local in scope, `proj-assert:unknown-root` (the
-    checker's); `None` beside roots, `proj-assert:none-with-roots`; roots
-    separated by commas, `proj-assert:comma`; a message,
+    checker's); roots separated by commas, `proj-assert:comma`; a message,
     `proj-assert:message`; a non-place,
     `proj-assert:not-a-place`; no `:` or no root, a parse error.
   * **It changes nothing** and emits nothing, as `proj?`.
@@ -7993,7 +7995,12 @@ Conventions:
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
 * [interp-union] **A mixed value is the one union an interpolation applies to
-  its arms with no `over`** (user decision 2026-11-14; narrowed to mixed values
+  its arms with no `over`** (since N17b-3's S4d-2 no union of a view and an
+  owned value of one type is built: a value owned on some path is a `T`,
+  `Str in (xs | None)` [proj-mixed], printed by `T`'s `to_str` as any `T`;
+  what follows is the path for a union whose arms are still one type but
+  for a projection, which only a declared rooted union's arms could give,
+  and is kept as its guard) (user decision 2026-11-14; narrowed to mixed values
   2026-12 by N14e under the thirty-second batch (5), the mixed-value exception being
   N14e's reading, put to the user): a union whose arms
   but `None` are one type, viewed or owned (`Str in xs | Str` from `get(xs, i)
@@ -15417,8 +15424,9 @@ between endpoints and delivers what arrives into the scheduler.
   poisoning on values which might be projections"). An event that would
   poison a local wholly poisons it **on its projection arms** when its
   declared type is mixed (a union with an arm that may hold a projection
-  beside a value arm holding none: `Str in xs | Str`, `Str in xs |
-  Int`; an arm may hold one when its type spells a `proj`, is a view struct
+  beside a value arm holding none: `Str in xs | Int`; a value owned on
+  some path, `Str in (xs | None)`, is no union and is poisoned whole
+  [proj-mixed]; an arm may hold one when its type spells a `proj`, is a view struct
   (`FateFacts::view_structs`, the structs with roots or a `proj` field), or
   is a type variable) and every link the event reaches is a view's, not a
   borrow a value holds (`!held`: a struct literal's field, a lending
@@ -15436,7 +15444,7 @@ between endpoints and delivers what arrives into the scheduler.
     read (`Decision::spared`, `spared_locals`), as [fate-position]'s are:
     Rust holds such a local as positions ([rs-proj-partial]).
   * Not built (ROADMAP §0ce, "R2 left"): through containers and fields by
-    type. A `List<Str in xs | Str>` after `add(xs, …)` cannot be used
+    type. A `List<Str in xs | Int>` after `add(xs, …)` cannot be used
     whole (it is linked to `xs` [proj-local]), and so cannot be walked
     either; a struct whose mixed field holds a projection is poisoned
     whole, its tag test included.
@@ -15932,7 +15940,8 @@ between endpoints and delivers what arrives into the scheduler.
   * **A union's arms one but for their links are one arm**, joined link by
     link (`Ty::union_of`, before its spelling dedup): `Str in a | Str in b` is `Str in (a | b)`, in type arguments and struct roots too; chains
     of different lengths line up at their inner end; a rootless arm keeps
-    the join rootless. A mixed `Str in xs | Str` stays two arms.
+    the join rootless. A projection and an owned value of its type join as
+    one projection owned on some path, `Str in (xs | None)` [proj-mixed].
   * **Roots print** (`Display`): `Mut Player in squad`, `Str in (a | b)`, a chain `T in ?r & list`, a struct's roots leading its
     value block (`ListIter<Mut Player in squad>(hurt)`). A call's
     result names the caller's places [proj-root-subst]: `get(squad, 0)`
@@ -15942,11 +15951,16 @@ between endpoints and delivers what arrives into the scheduler.
     generated names, a default's failure text in emitted code), so a
     type's roots never change one; the round trip writes types out with
     their roots, and hover shows them.
-  * **Equality is link-blind; the relations read links**: `==` and `Hash`
-    on `Ty` and `Qual` read neither links nor struct roots, so a map or a
-    set keyed by a type, a union arm's identity and every representation
-    decision (IR builder, flow, backends: `types::same_repr`) ignore them;
-    `Ty::same_with_links` is the exact comparison. The type relations read
+  * **Equality reads a projection's links; the relations read them by
+    variance** (user, 2026-12, fifty-third batch, Q72: "equality and hashing
+    of a projection include its roots", so `Str in (xs | None)` is not
+    `Str in xs`): `==` and `Hash` on `Qual` read its links (a struct's
+    roots, `Ty::Named.roots`, stay unread). What compares types but for
+    their roots says so: `types::same_but_links` (`==` with every
+    qualifier's links set aside, a scoped flag `Qual::eq` reads), and every
+    representation decision (`types::same_repr`, an IR instance's key,
+    `ir::unions::instance_key`, a free union's members by `key_display`)
+    reads that form; `Ty::same_with_links` is the exact comparison. The type relations read
     them through named helpers (design §3.9, C2's third part): `is_subtype`
     (`types::links_fit`, `chain_fits`: `X in a <: X in (a | b)` and
     nothing else, a struct's roots alike; a type argument, an array's
@@ -15973,7 +15987,7 @@ between endpoints and delivers what arrives into the scheduler.
     value's, which the lead typed knowing them. Chains of different lengths
     (only a generic body's own slot keeps one from collapsing) compare on
     the links they share. **Overloads do not rank on links**: `spec_cmp`
-    and `arms_cmp` read `==`, so two overloads differing only in a
+    and `arms_cmp` read the shapes, so two overloads differing only in a
     parameter's roots are one signature
     (`fn-overload-return:duplicate-fn`). A joined narrowing names every
     path's roots (`join_path_links`); a loop's fixpoint (`settled`) stays
@@ -16074,28 +16088,77 @@ between endpoints and delivers what arrives into the scheduler.
     only.
   * **A join of `X in _` and a literal of `X` is `X in _`** (defect 9b,
     2026-11-17; narrowed to literals by K4 (C), 2026-11-18): `get(xs, i) ?:
-    "default"` and `substr(s, a, b) ?: ""` are a `Str in xs` / `Str in s`. A join of a projection and any other owned value keeps both arms
-    (`get(xs, i) ?: label(n)` is `Str in xs | Str`, and so is an
-    `if`/`when` joining the two); a named value too (agent's call, ROADMAP
-    §0ce "R2's agent's calls": it is no `Str in (xs | d)`, since a join sees
-    types only). A position (writable) never absorbs a value
-    (`fold_owned_into_proj` in `join_union`, given the tails that are no
-    literal). A join of paths keeps the two arms too: `join_narrowed` never
-    drops `proj` from one path's type to meet another's.
+    "default"` and `substr(s, a, b) ?: ""` are a `Str in xs` / `Str in s`. A join of a read-only projection and any other owned value of its type
+    is **a projection owned on some path**, `Str in (xs | None)`
+    [proj-mixed] (`get(xs, i) ?: label(n)`, an `if`/`when` joining the two,
+    a named value too: a join sees types only). A position (writable)
+    never absorbs a value (`fold_owned_into_proj` in `join_union`, given
+    the tails that are no literal; `Ty::joins_owned`). A join of paths is
+    the same (`join_narrowed`, through `Ty::union_of`).
   * [proj-mixed] **A slot typed `T in xs` holds only projections**
     (user decision K4 (C), 2026-11-18). An owned value enters a read-only
     projection local, assignment, field, list element or result only
     through an **owner**: a **literal** (a constant place: `let v: Str in xs = "literal"`, `add(views, "extra")`, `return "none"`), or, except in
     a result, a **named value** (a variable or a field of one: `let d =
     label(n)` then `add(views, d)` or `Holder { elem: d }`). Otherwise the
-    type must say it is **mixed**:
-    `Str in xs | Str`, an ordinary union whose two arms are distinct, which a
-    pick or a join infers; written, a mixed type is a union over the root with
-    tagged arms (`Text(xs)` of `type Text(l) = View (Str in l) | Owned Str`,
-    [union-root]; a written `Str in xs | Str` is `union-set:projection-arm`). A
+    type must say the value **may be owned**: `Str in (xs | None)`.
+    * **A value borrowed on one path and owned on another is a projection
+      whose root set holds `None`** (user, 2026-12, forty-fourth batch Q56,
+      fifty-second batch Q69, fifty-third batch Q72 (b)): `Str in (xs |
+      None)`, the existing one-of roots with the existing `None` root, no
+      union. A pick or a join infers it (`Ty::union_of_flat`,
+      `Ty::with_owned_path`); written, it is an ordinary type (a parameter,
+      a result, an annotation; `roots.rs` keeps a `None` beside a root, the
+      checker's `written_links` stores it). Every operation of `T` applies
+      to it (`take(u)` with `take(s: Str)`, an interpolation, `==`): it is
+      no union, so `over` has nothing to carve and `when` no arms. Moving
+      it into an owned `T` is refused as for any projection
+      (`proj-local:owned-annotation`, `proj-consume:moved`; `copy(u)` is
+      the owned `T`, Q73 (a)). Its roots are kept: a change to `xs`
+      poisons it whole [fate-poison]. A test of its roots (`u is Str in
+      xs`) is `proj-mixed:is-path`, since which path it took is not known
+      at run time; a program that branches on it declares a union over
+      the root (`type Text(l) = View (Str in l) | Owned Str`,
+      [union-root]).
+    * **Representation**: the `None` root is a `Ty::ValueRef` named
+      `None`, stored **last** in its `Ty::Link` (`types::none_root`,
+      `link_owns`); `types::link_roots` answers a link's places and leaves
+      it out, so a reader of places never meets it. `normalize_chain`
+      keeps it beside a place (alone it is no projection) and
+      `union_link` carries it into a join; a root slot bound from such a
+      value carries it too (`slot_entry`, `slot_entry_owns`,
+      `subst_slot_links`). `Ty::may_own` asks for it.
+    * **Subtyping**: `T in xs <: T in (xs | None)` (`link_fits`), and an
+      owned `T <: T in (xs | None)` (`is_subtype`); never the reverse: a
+      link whose roots hold `None` fits only a link whose roots hold it
+      (`link_fits`), so `T in (xs | None)` fits no `T in xs`, and
+      `List<T in (xs | None)>` is no `List<T in xs>` (an invariant
+      position, and a local's widening, `widens_nested_proj`). A struct
+      whose root a value owned on some path fills is in that root
+      (`View(xs | None)`) and fits no `View(xs)`. A call binding `T` from a
+      view and from a value owned on some path binds the latter, so
+      `add(views, u)` into a `Mut List<Str in xs>` is
+      `proj-type:root-mismatch`. An owned value given where only a
+      projection of `xs` may stand is refused by the owner checks
+      (`owned_needs_owner`, `owned_answered_as_place`), as it always was.
+    * **Read-only only**: a writable projection is a place, so `None`
+      among its roots is refused where it is written in a fn's signature
+      or body, a struct's field, a declared union's body or a handler's
+      state, `proj-mixed:writable` (`roots.rs` `report_writable_owned`; no
+      owned value fits one anyway, since `is_subtype` asks
+      `Ty::joins_owned`), and the join never makes one
+      (`Ty::joins_owned`). On Rust a named value entering it is copied into
+      the `Cow` ([rs-proj-mixed]), since the checker leaves the name where
+      it is.
+    * **Printed** as written: `Str in (xs | None)`, in hover, `type?` and
+      every diagnostic; `proj!(u: xs None)` asserts it (the refusal
+      `proj-assert:none-with-roots` is lifted), `proj!(u: xs)` of it is a
+      mismatch.
+
+    A
     computed owned value given to a `T in xs` slot or result is
     `proj-type:owned-value`, naming the remedies (bind it with `let`, or
-    write the mixed type); so is a mixed value no name holds (`add(views,
+    write a type that may be owned, `T in (xs | None)`); so is a value owned on some path no name holds (`add(views,
     get(xs, i) ?: label(n))` into a `Mut List<Str in xs>`), and a mixed
     value returned where only the projection is answered (`let v = get(xs,
     0) ?: label(n); return v` from `-> Str in xs`: a local dies with the
@@ -16134,24 +16197,18 @@ between endpoints and delivers what arrives into the scheduler.
       `refuse_owned_answer` (from `check_lambda` and `Expr::Return`),
       `result_is_bound`, `refuse_owned_fn_answers` (from
       `resolve_named_call`, after the slots are bound).
-    * [proj-mixed-eq] **A mixed value compares as the value its arm holds**
-      (WP-KT, 2026-11-24; implied by J6's Rust rendering, Kotlin's
-      wrapper comparison recorded as a defect): which arm holds it, the
-      view or the owned value, takes no part, so with `u` a view of `"#3"`
-      and `w` an owned `"#3"`, `u == w`, `eq(u, w)` (`eq<Str>`, its slot
-      binding `T` to the element), a generic `same(u, w)` whose `?eq` is
-      filled with std's `eq`, and `contains(ms, w)` over a `List<Str in xs | Str>` are all `true`; a struct's arms compare by its `eq`. Each
-      backend passes a mixed value at a variable bound to the element as
-      the arm's value ([rs-mixed-arg], [kt-mixed-arg] in the backend
-      specs). Run data `types/mixed_unions.sv`.
-    * **A copy of a mixed value is one owned type** (Q-G8, C2's second
-      part, 2026-11-21): `copy`'s `T in ?root` binds a mixed union arm
-      by arm, and arms alike but for the borrow are one owned arm, so
-      `copy(get(xs, i) ?: w)` (`Str in xs | Str`) is a `Str` (`copy`'s
-      type argument merged with `Ty::union_of`; only `copy`'s, since a `T`
-      another parameter shares keeps the arms the value has at run time);
-      each backend's `copy` lands every arm in the result's arm it is
-      alike to.
+    * [proj-mixed-eq] **A value owned on some path compares as its value**
+      (WP-KT, 2026-11-24; restated by N17b-3's S4d-2): whether it is the
+      view or the owned value takes no part, so with `u` a view of `"#3"`
+      and `w` an owned `"#3"`, `u == w`, `eq(u, w)`, a generic `same(u, w)`
+      whose `?eq` is filled with std's `eq`, and `contains(ms, w)` over a
+      `List<Str in (xs | None)>` are all `true`; a struct's values compare
+      by its `eq`. It is a `T`, so each backend passes it as one (Kotlin
+      the value, Rust a `Cow` lent as `&T`, [rs-proj-mixed]). Run data
+      `types/mixed_unions.sv`.
+    * **A copy of a value owned on some path is the owned type** (Q-G8,
+      2026-11-21; Q73 (a)): `copy(get(xs, i) ?: w)` (`Str in (xs | None)`)
+      is a `Str`, as `copy` of any projection is.
     * **A named value is a root of the slot** (2026-11-18, R3, tightening
       R2's "moved in"): the slot projects the name, which stays where it is.
       A call that stores it (`add(views, d)`, a consumed parameter at a
@@ -16163,14 +16220,17 @@ between endpoints and delivers what arrives into the scheduler.
       type names its roots (`let views: Mut List<Str in xs>`, `let v:
       Str in xs = d`), they must name it (`Str in (xs | d)`), else
       `proj-local:root-mismatch`; where they are inferred, the name is one
-      of them. A named mixed value lent to a slot of its projection arm is
-      the projection its arm holds, either arm (`Checker::note_lent`,
-      `note_stored`, `written_lends`).
+      of them (`Checker::note_lent`, `note_stored`, `written_lends`). A
+      named value owned on some path is a `T in (xs | None)`: it fits a
+      slot whose roots hold `None`, and no `Mut List<Str in (xs | e)>`
+      (its type, not its name, is what a call binds).
     * **Arguments keep lending**: an owned argument to a read-only kept
       `T in _` / bare `T` parameter is fine, and overload ranking (an owned
       position beats a projected one) is unchanged.
-    * **The arms stay apart**: union dedupe compares by `same_but_spelling`,
-      which keeps `Str in _` and `Str` two arms, and arm identity is
+    * **The arms stay apart** in a declared union over a root
+      (`type Text(l) = View (Str in l) | Owned Str`, [union-root]); a join or
+      a written set of a view and an owned value of one type is the one
+      projection `T in (xs | None)` instead. Arm identity is
       positional over them [type-union-arm-identity]. An owned value
       converts into the owned arm and a projection into the projection arm
       (`maybe_coerce` breaks the tie by projectness); a join's arm lands on
@@ -17553,10 +17613,11 @@ between endpoints and delivers what arrives into the scheduler.
     nothing. `It(?i)` binds the
     type's **own** roots (a struct's declared roots, a projection's
     outermost link): `iter(hurt)` binds `{hurt}`, not `{squad}`. A slot
-    pattern against a **mixed union** (`Str in xs | Str`) binds **arm
-    by arm** (`^r@T`), so `remove_first` over a list of mixed values
-    keeps both arms and `map(ms, (v) -> v)` collects them; a callback
-    lent such an element is lent each arm as it is. A callback's bare `T`
+    pattern against a **value owned on some path** (`Str in (xs | None)`)
+    binds its roots with the `None` root (`slot_entry_owns`), so
+    `remove_first` over a list of such values keeps them as they are and
+    `map(ms, (v) -> v)` collects them; a callback lent such an element is
+    lent it as it is. A callback's bare `T`
     over a walk the call's other bindings hold (`each_mut(filtering(iter(squad),
     …), (p) -> …)`) is lent a borrow in the roots the walk hands its
     elements from (`element_roots`): every root of a view holding only

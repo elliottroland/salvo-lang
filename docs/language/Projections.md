@@ -70,10 +70,10 @@ The two kinds mean different things:
   read, and that is usable only while `c` keeps its shape. It reads like a
   copy taken when it was made: it cannot be written, moved or compared by
   identity, and anything that could change what it shows poisons it first.
-  Only a value whose type says it may be either (a mixed value,
-  `View (T in c) | Owned T` of a union generic over the root, see
-  [Owned values in a projection's place](#owned-values-in-a-projections-place))
-  lets a test tell the two apart.
+  A value may be a projection on one path and owned on another (`T in (c |
+  None)`, see [Owned values in a projection's
+  place](#owned-values-in-a-projections-place)); only a union generic over
+  the root (`View (T in c) | Owned T`) lets a test tell the two apart.
 - A **writable projection** `Mut T in c` is a *place* in `c`: a write
   through it shows up in `c`. That is what an owned `Mut T` cannot be, so
   the two are never interchangeable as stored values; they meet where a
@@ -309,17 +309,35 @@ fn tag(xs: List<Str>, i: Int) -> Str in xs {
 }
 ```
 
-The second way is a **mixed** value, one that may be a projection or an
-owned value, whose two arms are kept apart. A pick or a branch that joins a
-projection with a computed value is one (a literal default still gives the
-projection), and `type?` shows it as `Str in xs | Str`; a test tells the
-arms apart: `v is Str` is the owned arm, `v is Str in _` the projection.
-The test names an arm of the value's own type, so its root is not repeated
-there: the type already names it.
+The second way is a **mixed** value, one that is a projection on one path
+and owned on another. A pick or a branch that joins a projection with a
+computed value is one (a literal default still gives the projection). It is
+not a union: it is one `Str` whose roots are `xs` or none, written and shown
+`Str in (xs | None)`, with the `None` root projections already have for "no
+place". Everything a `Str` does it does (`take(v)` for `take(s: Str)`, an
+interpolation, `==`), its roots are kept (a change to `xs` while it lives is
+refused, as for any projection of `xs`), and moving it into an owned `Str`
+is refused as for any projection: `copy(v)` is the owned value. The type
+can be written where any type can:
 
-To *write* a mixed type, in a signature, a field or a `let`, declare a union
-whose arms are tagged and which is generic over the root the projection arm
-views, and name it with that root, as a struct with roots is named:
+```salvo
+fn pick(xs: List<Str>, i: Int) -> Str in (xs | None) => xs {
+    return get(xs, i) ?: to_str(i)
+}
+
+let v = get(xs, 5) ?: label(5)          // Str in (xs | None), inferred
+println(take(v))                        // fine: a Str
+let views: Mut List<Str in xs> = Mut List()
+add(views, get(xs, 5) ?: label(5))      // error: it may be owned
+```
+
+Only a read-only projection may be owned on some path: a writable `Mut T in
+c` is a place in `c`, so `Mut T in (c | None)` is an error. Which path the
+value took is not known at run time, so it cannot be tested: `v is Str in
+xs` is an error. A program that needs to branch on it
+declares a union whose arms are tagged and which is generic over the root
+the projection arm views, and names it with that root, as a struct with
+roots is named:
 
 ```salvo
 type Text(l) = View (Str in l) | Owned Str
@@ -331,11 +349,6 @@ fn tag(xs: List<Str>, i: Int) -> Text(xs) {
     return Owned to_str(i)              // fine: the owned arm
 }
 
-let v = get(xs, 5) ?: label(5)          // Str in xs | Str, inferred
-when v {
-    is Str in _ { println("a view: ${v}") }
-    is Str { println("our own: ${v}") }
-}
 let t = tag(xs, 7)                      // Text(xs)
 when t {
     is View { println("a view: ${t}") }
@@ -346,9 +359,8 @@ add(mixed, Owned label(6))              // fine: the owned arm
 ```
 
 The tags are needed because two arms of one type could not otherwise be
-told apart by a reader of the type: `Str in xs | Str` written out is an
-error that says so, and so is any written union with a projection arm
-(`A in xs | B`). A value of `Text(xs)` is tied to `xs` as a projection is:
+told apart by a reader of the type: a written union with a projection arm
+(`A in xs | B`) is an error that says so. A value of `Text(xs)` is tied to `xs` as a projection is:
 a change to `xs` poisons its `View` arm (see [Mixed values and changes to
 the root](#mixed-values-and-changes-to-the-root)), it cannot be returned
 out of the call that owns `xs`, and an arm that views another root than the
@@ -358,10 +370,9 @@ may view several roots, `type Two(a, b) = A (Str in a) | B (Str in b)`.
 A named mixed value is an owner too: after `let e = get(xs, 9) ?:
 label(4)`, `add(views, e)` puts `e` in a `Mut List<Str in (xs | e)>`.
 
-A mixed value compares as the value it holds, whichever arm holds it: a
-view of `"#3"` equals an owned `"#3"`, through `==`, `eq`, `contains` or a
-generic function's `?eq` alike. Only a test (`is Str in _`) tells the two
-arms apart.
+A mixed value compares as the value it holds: a view of `"#3"` equals an
+owned `"#3"`, through `==`, `eq`, `contains` or a generic function's `?eq`
+alike.
 
 A result over a root slot answers a place in what the call's arguments
 are in, so an owned value there is refused however it is made: a copy, a
@@ -390,9 +401,9 @@ value must be used, and nothing may consume a projection.
 
 This is where Salvo differs from a language with references. In Rust a
 `&str` and a `String` are different types and a `Cow<str>` holds either;
-in Salvo the mixed union is that `Cow` (`type Text(l) = View (Str in l) |
-Owned Str` is `Cow<'l, str>`, written out), and the plain `Str in xs` is
-the `&str`.
+in Salvo `Str in (xs | None)` is that `Cow` (and on Rust it is one), the
+plain `Str in xs` is the `&str`, and a union like `type Text(l) = View (Str
+in l) | Owned Str` is the `Cow` whose case a program can test.
 
 ## Writing through a projection
 
@@ -1296,20 +1307,20 @@ for p in squad {
 ### Mixed values and changes to the root
 
 A change poisons only what might be a projection. A mixed value
-(`Str in xs | Str`, or a `Text(xs)`) that a test has shown to hold its owned arm is not
-a view of anything, so a change to `xs` leaves it readable; the test itself
-stays legal after the change, because which arm a value holds does not
-depend on the root.
+(`Str in (xs | None)`) might be one, so a change to `xs` poisons it whole.
+A value of a union over the root (a `Text(xs)`) that a test has shown to
+hold its owned arm is not a view of anything, so a change to `xs` leaves it
+readable; the test itself stays legal after the change, because which arm a
+value holds does not depend on the root.
 
 ```salvo
-let v = get(xs, 5) ?: label(5)          // Str in xs | Str
-add(xs, "c")                            // poisons v's projection arm
-if v is Str {
-    println(v)                          // fine: the owned arm
-} else {
-    println(v)                          // error: v was poisoned by the add
+let v = get(xs, 5) ?: label(5)          // Str in (xs | None)
+let t: Text(xs) = Owned label(6)
+add(xs, "c")                            // poisons v, and t's View arm
+println(v)                              // error: v was poisoned by the add
+if t is Owned {
+    println(t)                          // fine: the owned arm
 }
-let w = v                               // error: v might still be a view
 ```
 
 The value may be narrowed before the change or after it. A value whose
@@ -2618,8 +2629,8 @@ lent for the call, and `T` is the projected type: `same(get(xs, 0) ?: "",
 "a")` compares two `Str`s, and `add(owned, get(xs, 0) ?: "")` into a `Mut
 List<Str>` gives a projection away, which is refused (`copy` it). At a
 parameter the function keeps, the projection is read: a writable place
-given there binds a read-only borrow of it. A mixed value's place (a
-borrowed union, `Str in xs | Str`) is lent its element, and a place
+given there binds a read-only borrow of it. A borrowed union's place (`(Str
+| Int) in xs`) is lent its element, and a place
 holding a copyable scalar (an `Int` variable) counts as a value of no
 place, since it stands for its value.
 
@@ -3171,10 +3182,8 @@ element and a projection are both the element reference. A slice is the
 array or list with a start and an end. Where one call takes two writable
 projections that a `Disjoint` claim let through, Kotlin checks at the call
 that they are two places, so a wrong `disjoint` stops the program as it
-does on Rust. A mixed value keeps one wrapper per arm, so a test can tell
-the view from the owned value; where a function's `T` is the element
-(`eq(u, w)`), each mixed argument is passed as its arm's value, so the
-comparison is of the values, not of the wrappers.
+does on Rust. A mixed value (`Str in (xs | None)`) is the value itself, as
+any projection is.
 
 **Rust** has borrows, and a read-only projection with one root is a
 borrow: a `Str in xs` is a `&str` (an optional or union one
@@ -3182,8 +3191,10 @@ borrow: a `Str in xs` is a `&str` (an optional or union one
 `Vec<&str>`, a read-only parameter is `&T`, and a read-only view struct
 outside generic code carries a lifetime (`Enumerated<'s, T>`) that a lent
 parameter ties where elision cannot. An iterator is the exception, below.
-A mixed value, `Str in xs | Str` (or `Text(xs)`), is an ordinary union
-enum, `Union2<&str, String>`: one arm a borrow, the other owned. A literal held
+A mixed value, `Str in (xs | None)`, is a `std::borrow::Cow<'_, str>`:
+borrowed where the path gave a view, owned where it gave a value, lent as
+the `&str` it holds. A union over the root (`Text(xs)`) is its enum, one arm
+a borrow, the other owned. A literal held
 by a projection is a `&'static str`, and a named value a slot views is
 borrowed where it is.
 
@@ -3271,10 +3282,9 @@ trait `Placed<M>`, the marker spelled at each call: over owned elements
 the place is the position in `xs`, and over a list of positions it is the
 stored position itself, so `second(hurt)` answers a place in `squad`.
 
-A mixed value given to a generic function over top-level projections
-(`eq(u, w)` with `u, w: Str in xs | Str`) is lent as a borrow of each
-arm's value, so the function sees `&str` for both; where the function
-keeps `T` in a container, writes, consumes or answers it, `T` is the union.
+A mixed value given to a generic function (`eq(u, w)` with `u, w: Str in
+(xs | None)`) is lent as the `&str` it holds; where the function keeps `T`
+in a container, `T` is the `Cow`.
 
 A borrow carries one lifetime for everything it holds, so a value holding
 borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs, ys)`), or a

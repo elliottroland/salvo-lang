@@ -71,39 +71,6 @@ fn main() [use] {
 //= 2
 //= 40
 
-//--- mixed_values_read_on_their_owned_arm_after_a_change
-// [proj-mixed] A mixed pick read on its owned arm after a change to its
-// root, narrowed before the change and after it; its projection arm read
-// before the change.
-fn label(n: Int) [] -> Str {
-    return "#${n}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let xs = Mut List("a", "b")
-    let hit = get(xs, 1) ?: label(1)
-    let miss = get(xs, 7) ?: label(7)
-    when hit {
-        is Str in _ { println("view ${hit}") }
-        is Str { println("own ${hit}") }
-    }
-    if miss is Str {
-        add(xs, "c")
-        println("before ${miss}")
-    }
-    add(xs, "d")
-    if miss is Str { println("after ${miss}") }
-    if hit is Str in _ { println("hit was a view") }
-    println(size(xs))
-}
-//= stdout
-//= view b
-//= before #7
-//= after #7
-//= hit was a view
-//= 4
-
 //--- a_named_value_lent_to_a_list_in_a_loop_body
 // [proj-mixed] A named value is a root of the list that holds it: the list
 // is declared where the name is, inside the loop's body, so each turn's

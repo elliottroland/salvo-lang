@@ -952,6 +952,9 @@ pub struct ProjProbe {
     /// (a projection of unsaid roots, a root slot of a generic body): the
     /// fate links' roots are reported then.
     pub roots: Option<Vec<String>>,
+    /// [proj-mixed] The place's type is a projection owned on some path
+    /// (`Str in (xs | None)`): `None` is one of its roots.
+    pub owns: bool,
 }
 
 /// What a [`ExprKind::HandlerCall`] calls.

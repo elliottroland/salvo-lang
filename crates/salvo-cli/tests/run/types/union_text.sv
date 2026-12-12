@@ -108,8 +108,8 @@ fn main() [use] {
 //= 4
 
 //--- a_mixed_value_prints
-// A mixed value (`Str in xs | Str`) is one type, viewed or owned: it prints
-// as that type, with no `over`.
+// [proj-mixed] A value borrowed on one path and owned on another (`Str in
+// (xs | None)`) is a `Str`: it prints as one.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -118,11 +118,11 @@ fn main() [use] {
     use StdConsole()
     let xs = List("ada", "bo")
     let computed = get(xs, 7) ?: label(size(xs))
-    println(computed) over *
+    println(computed)
     println("[${computed}]")
     let view = get(xs, 0) ?: label(1)
     println("[${view}]")
-    println(view) over *
+    println(view)
 }
 //= stdout
 //= #2

@@ -924,13 +924,24 @@ the blanket rule:
     of the shapes above (a tuple of projection locals, `(a, b)`; a pick
     straight out of a call's list; a value of a reader that answers no
     list element) leaves its fn refused ([rs-proj-position]).
-* [rs-proj-mixed] **A mixed union is an ordinary union enum** (user
-  decision K4 (C), 2026-11-18, [proj-mixed]): `Str in xs | Str` is
-  `crate::unions::Union2<&str, String>`, its projection arm a borrow and
-  its owned arm owned, in declared arm order; a field of that type
-  `Union2<&'s_ str, String>`. A kept parameter of the type lends both arms
-  (`Union2<&str, &str>`, the owned arm through `String::as_str`; arms of
-  one erased type pair in order, `read_arm_map`). An owned optional or
+* [rs-proj-mixed] **A projection owned on some path is a `Cow`** (user,
+  2026-12, fifty-third batch Q72 (b), [proj-mixed]): `Str in (xs | None)`
+  is `std::borrow::Cow<'_, str>` (`decls.rs` `ty`, `body.rs`
+  `mixed_proj`), `Cow<'_, P>` over a struct. A view entering it is
+  `Cow::Borrowed(v)` and an owned value `Cow::Owned(v)` (`value_into`,
+  `held`, a call answering a borrow included; a named place the program
+  goes on using is cloned into it, `cow_owned`, since the checker leaves
+  the name where it is; so is a named `Cow` given to another `Cow`, a
+  field written `T in (r | None)` among them, `value_into`); where a view is wanted it
+  is lent as `&*v` (`borrow`, `value_into`, `mixed_source`). A type
+  variable bound to it is lent as the `&T` it holds (`lent_arrival`,
+  `lent_arg_at`; the runtime's `LentAt`/`Lent`/`Own` impls for
+  `Cow<'x, X>` in `runtime/lent.rs`, `Own::own` the `Cow::Owned` copy), an
+  optional one as `(&o).as_deref()`. Generated code for these values
+  changed from the old `Union2<&str, String>` (behaviour unchanged, run
+  data `types/mixed_unions.sv`, emit data `types/mixed_cow.sv`). Four
+  shapes rustc still refuses are ROADMAP's open defect "`Cow` shapes rustc
+  refuses"; their run cases are Kotlin-only. An owned optional or
   union named into a field of borrowed arms (`Maybe { v: f }` for `v:
   (Str in a)?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
   Held as positions where a read needs it [rs-proj-partial].
@@ -2319,7 +2330,9 @@ the blanket rule:
     above.
   * A `Placed` locator over a list of positions spells `Stored`, and its
     result is a handle into the positions' root [rs-place].
-* [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose
+* [rs-mixed-arg] (**Unreachable since [rs-proj-mixed]'s `Cow`**: no
+  union has arms alike but for a projection any more, so `is_mixed` never
+  holds; the code is ROADMAP's leftover to delete.) **A slot bound arm by arm over a mixed union whose
   variable occurs only at top-level lent parameters is passed as a borrow
   of each arm's value, the variable rendered as the borrowed element**
   (WP-J6 of the roots-in-types build, the Rust rendering record §6; [proj-root-slot]
@@ -2470,10 +2483,12 @@ the blanket rule:
     -> T in ?s) -> T in ?s`, written or read only: the fn value is
     built at the call over the representation). A consumed `T` (std's
     `emitted`) is rendered as before.
-  * **`copy` of a mixed value** (`Str in xs | Str`, [proj-mixed]) whose
-    result collapses the arms (a `Str`) lands each arm's copy in the
-    result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm
-    matching none is `rs-ir:unsupported-node`.
+  * **`copy` of a union whose arms are one type but for a projection**
+    whose result collapses the arms lands each arm's copy in the result's
+    arm it is alike to (`intrinsic_call`'s `copy`); a result arm matching
+    none is `rs-ir:unsupported-node`. A value owned on some path (`Str in
+    (xs | None)`, [proj-mixed]) is no union: its copy is the `Cow`'s owned
+    value ([rs-proj-mixed]).
   * **A `for` element of a type parameter handed to a writing position**
     (`f(x)` with `f: (x: Mut T)`, or a parameter lent mutably) walks the
     list with `iter_mut()`, so a `Mut` element is `&mut` and a position

@@ -250,14 +250,9 @@ effects and ignores them.
   interpolation is the same call, `to_str(u)`, so `"${u}"` is refused too,
   and `"${to_str(u) over *}"` carves it. `println(xs)` and `"${xs}"` with
   `xs: List<Int | Point>` are refused, and a union inside a type cannot be
-  carved with `over`: declare the union's `to_str`. The one exception is a
-  mixed value (`Str in xs | Str`, one type viewed or owned): inside an
-  interpolation, it and what it needs below it are filled arm by arm, with
-  the lambda
-
-  ```salvo
-  (x) -> when x { is Str in xs { to_str(x) } is Str { to_str(x) } }
-  ```
+  carved with `over`: declare the union's `to_str`. A mixed value (`Str in
+  (xs | None)`, viewed on one path and owned on another) is no union: it is
+  a `Str`, filled as one.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the

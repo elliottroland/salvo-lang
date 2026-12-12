@@ -210,6 +210,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [proj-type] A plain read-only `proj` renders as a borrow
                 // of its base, `Mut` riding along as part of the element
                 // type (never `&mut`): `Mut T in _` is `&T`, not a handle.
+                // [rs-proj-mixed] A projection owned on some path (`Str in (xs |
+                // None)`) is a `Cow`: borrowed where it is a view, owned where
+                // the path owned it, read as a `&T` either way.
+                if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) && super::body::mixed_proj(t) {
+                    let lt = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
+                    let saved = self.f.lt.take();
+                    let inner = self.unsized_ty(base);
+                    self.f.lt = saved;
+                    return format!("std::borrow::Cow<{lt}, {inner}>");
+                }
                 if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let saved = self.f.lt.take();

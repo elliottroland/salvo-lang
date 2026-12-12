@@ -91,6 +91,42 @@ should be its own type too is the user's call; nothing changed in S4m2.
 - **Literal arms stay positional on both backends** (`IrArm::literal`): S7/S8 give a union with literal arms its
   enum (one variant per base, the literals tested by value), or keep it positional with a reason.
 
+### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
+
+- **Open defect: `Cow` shapes rustc refuses.** Four run cases are Kotlin-only (`// BACKENDS: kotlin`) until
+  the Rust emitter spells them: run `types/mixed_unions.sv` `a_slot_over_the_union_answers_and_shows_it` (a
+  slot-answering generic `pick(u, w)` over mixed arguments answers the `&str` its top-level slot renders; the
+  `let k` is a `Cow`, E0308), `a_place_in_a_list_of_mixed_values_is_the_element` (`second(ms)` over a
+  `List<Str in (xs | None)>` materializes `Some(&ms[i])`, a `&Cow`, where the optional `Cow` is wanted, E0308),
+  `an_optional_mixed_value_compares_by_value` (std's `eq` over `(Str in (xs | None))?` is given `o.clone()`
+  where its lent `Option<&str>` is wanted: the `as_deref` lend in `lent_arg_at` is not reached), and run
+  `types/root_slots.sv` `a_map_collects_mixed_values` (`map(ms, (v) -> v)` answers `&*v` from a closure whose
+  lifetime rustc cannot tie, "lifetime may not live long enough"). All are rustc errors, never wrong output
+  (each checked by hand on 2027-01-02: three E0308, one lifetime error); no test pins the refusal yet, which a
+  Rust emitter diagnostic for these shapes would replace.
+- **Dead backend code.** `[rs-mixed-arg]` (Rust `ir_emit/mixed.rs`, its three call sites in `body.rs`'s call
+  emission, `RootBinding.arms` where only mixed values set it) and `[kt-mixed-arg]` (Kotlin `mixed_elem_args`,
+  `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`) read unions whose arms are alike but for a projection, which no
+  longer exist. Delete them with their rules and emit data.
+- **A list's place of a value owned on some path collapses to the value's roots.** `normalize_chain` drops the
+  outer link of `Str in (xs | None) & ms`, so an element read off a `List<Str in (xs | None)>` is `Str in (xs |
+  None)`, not in `ms` where the element was owned; a change to `ms` therefore does not poison it in the checker.
+  Kotlin is right regardless (the element is an immutable object); Rust's borrow of `ms` makes rustc refuse a
+  program that changes `ms` while it lives. Keeping the chain needs the fate links of a deduced call
+  (`second(ms) => xs`) to reach `ms` (`add_joined_root_links` does not), which was tried and reverted.
+- **`v is Str` on a value owned on some path is decided true** (it is a `Str`): a program written against the
+  old arms, where it tested the owned arm, now always takes the branch. Whether such a test should warn is the
+  user's call (related: §0cl).
+- **A named value owned on some path no longer enters a list that names it as a root**
+  (`let e = get(xs, 9) ?: label(4)`, then `add(named, e)` into a `Mut List<Str in (xs | e)>`): a call binds
+  `T` from `e`'s type, `Str in (xs | None)`, which fits no `Str in (xs | e)`, so it is
+  `proj-type:root-mismatch`. An owned `d` still enters as its root. Whether `e` should be lent as `Str in (xs
+  | e)` there is the user's call.
+- **`ROADMAP.md` entries older than this one still spell the old union** (`Str in xs | Str`: §0ct's `by auto`
+  note, and the entries near "`let s = second(ms)`", "`get(xs, i) ?: d`", "`List<Str in xs | Str>` after
+  `add(xs, …)`" and the Kotlin "`let t = second(ms)`" defect). Each describes the arm-by-arm reading; re-read
+  each against `Str in (xs | None)` and close or rewrite it.
+
 ### 0 — What the runtime in Salvo left (built 2026-10-03)
 
 Built: see COMPLETED.md's decision log and its "Design record: the runtime in

@@ -211,10 +211,10 @@ fn explicit(u: A | B) [] -> None {
 
 type AOrB = A | B
 
-//--- a_mixed_value_is_filled_per_arm_only_in_an_interpolation
-// A mixed value (`Str in xs | Str`) is one type, viewed or owned: an
-// interpolation prints it by that type's `to_str`, filling arm by arm;
-// anywhere else the union is carved with `over`.
+//--- a_mixed_value_is_filled_as_its_type
+// [proj-mixed] A value borrowed on one path and owned on another (`Str in
+// (xs | None)`) is a `Str`: an interpolation and a call take it as one, and
+// there is nothing for `over` to carve.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -222,7 +222,7 @@ fn label(n: Int) [] -> Str {
 fn mixed(xs: List<Str>) [Console] -> None {
     let u = get(xs, 0) ?: label(1)
     let _a = "${u}"
-    //~ error[implicit-fit:no-fill]
     println(u)
+    //~ error[call-over:no-subjects]
     println(u) over *
 }

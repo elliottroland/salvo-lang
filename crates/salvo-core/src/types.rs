@@ -79,8 +79,45 @@ pub struct Qual {
 
 impl PartialEq for Qual {
     fn eq(&self, other: &Qual) -> bool {
-        self.name == other.name && self.args == other.args && self.effect == other.effect
+        self.name == other.name && self.args == other.args && (eq_links_blind() || links_eq(&self.links, &other.links)) && self.effect == other.effect
     }
+}
+
+/// [proj-type] Two chains of links one link by link, each link's roots as a
+/// set (`in (a | b)` is `in (b | a)`).
+fn links_eq(a: &[Ty], b: &[Ty]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| match (x, y) {
+            (Ty::Link(xs), Ty::Link(ys)) => xs.len() == ys.len() && xs.iter().all(|r| ys.contains(r)) && ys.iter().all(|r| xs.contains(r)),
+            _ => x == y,
+        })
+}
+
+thread_local! {
+    /// [proj-type] Set while [`same_but_links`] compares: `==` on a
+    /// qualifier then sets its links aside. `Hash` still reads them, so
+    /// nothing may hash a type or look one up in a hashed container while
+    /// it is set: [`same_but_links`] only compares.
+    static EQ_LINKS_BLIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn eq_links_blind() -> bool {
+    EQ_LINKS_BLIND.with(|b| b.get())
+}
+
+/// [proj-type] Whether two types are one but for their projections' links
+/// (`Str in a` and `Str in (a | None)`): `==` with every qualifier's links set
+/// aside. Equality and hashing include the links; a relation that reads the
+/// links by variance ([`chain_fits`]) compares the rest this way first.
+pub fn same_but_links(a: &Ty, b: &Ty) -> bool {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            EQ_LINKS_BLIND.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(EQ_LINKS_BLIND.with(|c| c.replace(true)));
+    a == b
 }
 
 impl Eq for Qual {}
@@ -89,11 +126,33 @@ impl std::hash::Hash for Qual {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.name.hash(state);
         self.args.hash(state);
+        // [proj-type] Each link's roots as a set, as `links_eq` compares them.
+        for l in &self.links {
+            match l {
+                Ty::Link(rs) => {
+                    use std::hash::Hasher;
+                    let sum = rs.iter().fold(0u64, |acc, r| {
+                        let mut h = std::collections::hash_map::DefaultHasher::new();
+                        r.hash(&mut h);
+                        acc.wrapping_add(h.finish())
+                    });
+                    (rs.len(), sum).hash(state);
+                }
+                other => other.hash(state),
+            }
+        }
         self.effect.hash(state);
     }
 }
 
 impl Qual {
+    /// [proj-type] Whether two qualifiers are one but for their links: what a
+    /// relation compares before it reads the links by variance
+    /// ([`chain_fits`]). `==` includes the links.
+    pub fn same_but_links(&self, other: &Qual) -> bool {
+        self.name == other.name && self.effect == other.effect && self.args == other.args
+    }
+
     pub fn plain(name: impl Into<String>, args: Vec<Ty>) -> Self {
         Qual {
             name: name.into(),
@@ -383,9 +442,11 @@ pub enum Ty {
     Named { name: String, roots: Vec<Ty>, args: Vec<Ty> },
     /// [proj-type] A **link**: a set of root references, "one of"
     /// (`in (a | b)` is one link of two roots). Its elements are a place
-    /// ([`Ty::ValueRef`]), a [`Ty::RootSlot`] or a [`Ty::RootParam`]; `None`
-    /// is never stored. Only inside a projection qualifier's `links` or a
-    /// `Named`'s `roots`.
+    /// ([`Ty::ValueRef`]), a [`Ty::RootSlot`] or a [`Ty::RootParam`];
+    /// [proj-mixed] `None` (no place: the value is owned on some path,
+    /// [`none_root`]) is stored only beside a place, and last
+    /// ([`link_owns`]), which [`link_roots`] leaves out. Only inside a
+    /// projection qualifier's `links` or a `Named`'s `roots`.
     Link(Vec<Ty>),
     /// [proj-type] A root slot `?r` of a signature, by name.
     RootSlot(String),
@@ -633,7 +694,7 @@ impl std::hash::Hash for Ty {
 /// value is stored, passed or rendered, and a type's roots do not change
 /// that yet.
 pub fn same_repr(a: &Ty, b: &Ty) -> bool {
-    a == b
+    same_but_links(a, b)
 }
 
 /// [proj-type] Whether two lists of types are one representation, element
@@ -997,6 +1058,46 @@ impl Ty {
         self.clone().remove_quals(&proj_names())
     }
 
+    /// [proj-mixed] Whether this is a projection that may hold an owned value:
+    /// a root set of its top projection holds `None` (`Str in (xs | None)`).
+    /// Seen through tags, as [`Ty::is_proj`].
+    pub fn may_own(&self) -> bool {
+        self.claims().iter().any(|q| is_proj_name(&q.name) && q.links.iter().any(link_owns))
+    }
+
+    /// [proj-mixed] This read-only projection, owned on some path too: `None`
+    /// added to each of its top projection's links (`Str in xs` is `Str in
+    /// (xs | None)`). A type with no such projection is itself.
+    pub fn with_owned_path(&self) -> Ty {
+        match self {
+            Ty::Qualified { quals, base } => Ty::Qualified {
+                quals: quals
+                    .iter()
+                    .map(|q| {
+                        if q.name != "proj" || q.links.is_empty() {
+                            return q.clone();
+                        }
+                        let links = q.links.iter().map(|l| {
+                            let mut rs = link_roots(l).to_vec();
+                            rs.push(none_root());
+                            Ty::Link(rs)
+                        });
+                        Qual { links: links.collect(), ..q.clone() }
+                    })
+                    .collect(),
+                base: base.clone(),
+            },
+            other => other.clone(),
+        }
+    }
+
+    /// [proj-mixed] Whether this is a read-only projection a value owned on
+    /// another path joins: `proj` with roots, no `Mut` (a position never
+    /// absorbs a value).
+    pub fn joins_owned(&self) -> bool {
+        matches!(self, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "proj" && !q.links.is_empty()) && !quals.iter().any(|q| q.name == "ref" || q.name == "Mut"))
+    }
+
     /// [proj-type] [proj-handle] Whether the type is a projection at its top
     /// level — either flavour: read-only `proj`, or the container-named
     /// mutable handle `ref`. Most of the compiler asks only "is this a
@@ -1199,10 +1300,23 @@ impl Ty {
             }
             // [proj-type] Arms one but for their links are one arm, their
             // links joined: `Str in a | Str in b` is `Str in (a | b)`.
-            // A mixed `Str in xs | Str` stays two arms.
             if let Some(f) = flat.iter_mut().find(|f| same_but_spelling(f, &ty)) {
                 *f = join_links(f, &ty);
                 return;
+            }
+            // [proj-mixed] A read-only projection and an owned value of its
+            // type are one projection whose roots hold `None`: `Str in xs`
+            // joined with a `Str` is `Str in (xs | None)`.
+            // An optional's `None` is no value of the projection's type.
+            if let Some(f) = flat.iter_mut().find(|f| f.joins_owned() && !ty.is_proj() && !ty.is_none_ty() && same_but_spelling(&f.strip_top_proj(), &ty)) {
+                *f = f.with_owned_path();
+                return;
+            }
+            if ty.joins_owned() && !ty.strip_top_proj().is_none_ty() {
+                if let Some(i) = flat.iter().position(|f| !f.is_proj() && !f.is_none_ty() && same_but_spelling(&ty.strip_top_proj(), f)) {
+                    flat[i] = ty.with_owned_path();
+                    return;
+                }
             }
             flat.push(ty);
         };
@@ -1932,10 +2046,17 @@ fn option_view(ceiling: &Ceiling, arms: &ArmSet) -> Ty {
     Ty::union_of_flat(flat, true)
 }
 
-/// [proj-type] Whether a root reference is `None`: never stored, a link
-/// holding only `None` disappears.
-fn is_none_root(r: &Ty) -> bool {
+/// [proj-type] [proj-mixed] Whether a root reference is `None`, "no place":
+/// a link holding only `None` disappears (`T in None` is no projection);
+/// beside other roots it stays, the value owned on some path (`Str in (xs |
+/// None)`).
+pub fn is_none_root(r: &Ty) -> bool {
     matches!(r, Ty::ValueRef { path, .. } if path == "None")
+}
+
+/// [proj-mixed] The `None` root: no place, what a value owned on some path is in.
+pub fn none_root() -> Ty {
+    Ty::ValueRef { path: "None".to_string(), roots: Vec::new(), at: Vec::new() }
 }
 
 /// [proj-root-temp] The first binding id a temporary's root takes: a
@@ -2046,12 +2167,34 @@ pub fn link_variables(link: &Ty) -> usize {
     seen.len()
 }
 
-/// [proj-type] The roots of a link, "one of".
-pub(crate) fn link_roots(link: &Ty) -> &[Ty] {
+/// [proj-type] A link's roots, "one of", as places: [proj-mixed] a link's `None` root
+/// (stored last, the value owned on some path, [`link_owns`]) is no place
+/// and is left out.
+pub fn link_roots(link: &Ty) -> &[Ty] {
     match link {
+        Ty::Link(roots) if roots.last().is_some_and(is_none_root) => &roots[..roots.len() - 1],
         Ty::Link(roots) => roots,
         other => std::slice::from_ref(other),
     }
+}
+
+/// [proj-mixed] Whether a link's root set holds `None`: the value is owned on
+/// some path (`Str in (xs | None)`).
+pub fn link_owns(link: &Ty) -> bool {
+    matches!(link, Ty::Link(roots) if roots.last().is_some_and(is_none_root))
+}
+
+/// [proj-mixed] A link's roots with its `None` root, if it has one (last).
+pub fn link_roots_with_none(link: &Ty) -> Vec<Ty> {
+    match link {
+        Ty::Link(roots) => roots.clone(),
+        other => vec![other.clone()],
+    }
+}
+
+/// [proj-mixed] A link's roots that are places ([`link_roots`]), owned.
+pub fn place_roots(link: &Ty) -> Vec<Ty> {
+    link_roots(link).to_vec()
 }
 
 thread_local! {
@@ -2087,6 +2230,11 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
     // while its fields are checked) passes, as an unknown type does.
     if link_roots(have).iter().chain(link_roots(want)).any(|r| r.is_unknown()) {
         return true;
+    }
+    // [proj-mixed] A value owned on some path is no place: it fits where
+    // `None` is among the roots, and nowhere else.
+    if link_owns(have) && !link_owns(want) {
+        return false;
     }
     // [proj-root-const] The constant root lives as long as any root, so a
     // view into it fits wherever a root is asked.
@@ -2234,7 +2382,7 @@ pub fn has_rootless_proj(t: &Ty) -> bool {
 /// [proj-type] Whether the qualifier `have` is the qualifier `want`, its
 /// links fitting ([`chain_fits`]) where it is a projection's.
 fn qual_fits(have: &Qual, want: &Qual) -> bool {
-    have == want && (!is_proj_name(&want.name) || chain_fits(&have.links, &want.links))
+    have.same_but_links(want) && (!is_proj_name(&want.name) || chain_fits(&have.links, &want.links))
 }
 
 /// [proj-type] The union of two links' roots (`in a` and `in b` join to
@@ -2245,6 +2393,10 @@ fn union_link(a: &Ty, b: &Ty) -> Ty {
         if !roots.iter().any(|x| same_root(x, r)) {
             roots.push(r.clone());
         }
+    }
+    // [proj-mixed] Owned on some path of either, owned on some path of the join.
+    if link_owns(a) || link_owns(b) {
+        roots.push(none_root());
     }
     Ty::Link(roots)
 }
@@ -2261,6 +2413,11 @@ pub fn normalize_chain(links: Vec<Ty>) -> Vec<Ty> {
             if !is_none_root(r) && !roots.iter().any(|x| same_root(x, r)) {
                 roots.push(r.clone());
             }
+        }
+        // [proj-mixed] `None` beside a place stays, last: the value is owned
+        // on some path.
+        if !roots.is_empty() && (link_owns(&link) || matches!(&link, Ty::Link(rs) if rs.iter().any(is_none_root))) {
+            roots.push(none_root());
         }
         if !roots.is_empty() {
             out.push(Ty::Link(roots));
@@ -2425,14 +2582,14 @@ impl Ty {
             UnionForm::One(Ty::Qualified { quals, base }) => match quals.iter().find(|q| is_proj_name(&q.name)) {
                 Some(q) => {
                     if let Some(l) = q.links.first() {
-                        add(link_roots(l), &mut out);
+                        add(&place_roots(l), &mut out);
                     }
                 }
                 None => return base.own_roots(),
             },
             UnionForm::One(Ty::Named { roots, .. }) => {
                 for l in roots {
-                    add(link_roots(l), &mut out);
+                    add(&place_roots(l), &mut out);
                 }
             }
             UnionForm::Arms(arms) => {
@@ -3285,7 +3442,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         if crate::union_convert::row_widening(pa, pb) {
             return false;
         }
-        if pa != pb && a == b {
+        if !same_but_links(pa, pb) && same_but_links(a, b) {
             return is_subtype(pa, pb);
         }
         // [option] With a nested optional on either side the flat view would lose a level
@@ -3296,8 +3453,14 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
             return is_subtype(pa, pb) || is_subtype(a, pb);
         }
     }
-    if a == b {
+    if same_but_links(a, b) {
         return links_fit(a, b);
+    }
+    // [proj-mixed] An owned value fits a projection whose roots hold `None`:
+    // it is the value on the path that owns it.
+    // A writable projection is a place, whatever its roots say: it takes none.
+    if b.may_own() && b.joins_owned() && !a.is_proj() && !matches!(a, Ty::Never) && !a.is_union_like() {
+        return is_subtype(a, &b.strip_top_proj());
     }
     // [lit-subset] A set of literals is related by its literals, as any union of them; a part of a
     // declared union that holds only its literals (`Mixed."x"`) is those literals to it.
@@ -3385,7 +3548,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         // [qual-group].
         (UnionForm::One(Ty::Qualified { quals, base }), _) if (**base).is_union_like() => {
             if let Some(arms) = b.union_arms() {
-                if arms.iter().any(|arm| a == arm && links_fit(a, arm)) {
+                if arms.iter().any(|arm| same_but_links(a, arm) && links_fit(a, arm)) {
                     return true;
                 }
                 // [when-proj-subject] A borrow of a union is a borrow of
@@ -3417,7 +3580,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
                         && quals
                             .iter()
                             .filter(|q| q.drop_block().is_some())
-                            .all(|q| qb.contains(q))
+                            .all(|q| qb.iter().any(|x| x.same_but_links(q)))
                 }
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
@@ -3460,7 +3623,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         // positions is one type.
         (UnionForm::One(Ty::Qualified { quals: qa, base: ba }), UnionForm::One(Ty::Qualified { quals: qb, base: bb }))
             if matches!(**ba, Ty::Var(_))
-                && ba == bb
+                && same_but_links(ba, bb)
                 && qa.iter().any(|q| q.name == "proj")
                 && !qa.iter().any(|q| q.name == "ref")
                 && qb.iter().any(|q| q.name == "ref")
@@ -3527,7 +3690,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
                     .iter()
                     .filter(|q| !q.effect && q.drop_block().is_some() && q.name != "once")
                     .filter(|q| !(is_proj_name(&q.name) && is_copy_scalar(ba)))
-                    .all(|q| qb.contains(q))
+                    .all(|q| qb.iter().any(|x| x.same_but_links(q)))
                 // [fn-effects] An effect claim runs the *other* way, like
                 // [fn-effects] on a fn type: every effect the supplied
                 // producer performs must be one the position expects, and a
@@ -3535,7 +3698,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
                 && qa
                     .iter()
                     .filter(|q| q.effect)
-                    .all(|q| qb.contains(q))
+                    .all(|q| qb.iter().any(|x| x.same_but_links(q)))
         }
         // [fn-once] INVERTED subtyping, flagged for future review
         // (user decision 2026-09-02): `once` *restricts* (usable at
@@ -3760,7 +3923,7 @@ pub fn covariant_fits(x: &Ty, y: &Ty) -> bool {
 /// covariant position changes the union an element is, never its claims or
 /// its type.
 fn widening_only(x: &Ty, y: &Ty) -> bool {
-    if x == y {
+    if same_but_links(x, y) {
         return true;
     }
     if x.is_lit_set() || y.is_lit_set() {
@@ -3768,7 +3931,7 @@ fn widening_only(x: &Ty, y: &Ty) -> bool {
     }
     match (x, y) {
         (Ty::Subset { .. }, Ty::Subset { .. }) => true,
-        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => qa == qb && widening_only(ba, bb),
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => qa.len() == qb.len() && qa.iter().zip(qb).all(|(p, q)| p.same_but_links(q)) && widening_only(ba, bb),
         (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
             na == nb && aa.len() == ab.len() && aa.iter().zip(ab).all(|(p, q)| p == q || widening_only(p, q))
         }
@@ -3800,7 +3963,7 @@ fn mentions_mut(t: &Ty) -> bool {
 /// result) refuses them. Within one ceiling a subset of two or more arms is
 /// the ceiling's own run-time union and changes for free.
 pub fn no_rebuild(x: &Ty, y: &Ty) -> bool {
-    if x == y {
+    if same_but_links(x, y) {
         return true;
     }
     fn all(xs: &[Ty], ys: &[Ty]) -> bool {
@@ -4109,7 +4272,7 @@ pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
     }
     // [union-recursive] One type is one representation; a recursive union's view
     // unfolds a level per step, so comparing it with itself would not end.
-    if a == b {
+    if same_but_links(a, b) {
         return true;
     }
     // [union-unwrap] A one-arm subset is its payload at run time, but only at the top of a
@@ -5690,18 +5853,20 @@ mod tests {
         t.quals().iter().find(|q| is_proj_name(&q.name)).map(|q| q.links.clone()).unwrap_or_default()
     }
 
-    /// [proj-type] `==` and `Hash` do not read links or a struct's roots;
-    /// `same_with_links` does.
+    /// [proj-type] `==` and `Hash` read a projection's links
+    /// (`Str in a` is not `Str in b`, nor `Str in (a | None)`);
+    /// [`same_but_links`] sets them aside.
     #[test]
-    fn equality_is_link_blind() {
+    fn equality_reads_a_projections_links() {
         use std::collections::HashSet;
         let a = proj_over(Ty::named("Str"), "proj", &["a"]);
         let b = proj_over(Ty::named("Str"), "proj", &["b"]);
-        assert_eq!(a, b);
+        assert_ne!(a, b);
+        assert!(same_but_links(&a, &b));
         assert!(!a.same_with_links(&b));
         assert!(a.same_with_links(&a.clone()));
-        let set: HashSet<Ty> = [a.clone(), b.clone()].into_iter().collect();
-        assert_eq!(set.len(), 1);
+        let set: HashSet<Ty> = [a.clone(), b.clone(), a.clone()].into_iter().collect();
+        assert_eq!(set.len(), 2);
         assert_eq!(window(Ty::named("Int")), Ty::named_plain("Window", vec![Ty::named("Int")]));
         assert!(same_repr(&a, &b));
     }
@@ -5724,9 +5889,14 @@ mod tests {
         let chain = proj_over(slotted, "proj", &["list"]);
         assert_eq!(chain.to_string(), "T in ?r & list");
         assert!(chain.one_proj_qual());
-        // `None` is no root; a projection of `None` alone is no projection.
+        // `None` is no place: a projection of `None` alone is no projection;
+        // beside a place it stays, last, the value owned on some path
+        // [proj-mixed], and no reader of the link's places sees it.
         assert_eq!(proj_over(Ty::named("Str"), "proj", &["None"]), Ty::named("Str"));
-        assert_eq!(links_of(&proj_over(Ty::named("Str"), "proj", &["xs", "None", "xs"])), vec![Ty::Link(vec![place("xs")])]);
+        let mixed = proj_over(Ty::named("Str"), "proj", &["None", "xs", "xs"]);
+        assert_eq!(links_of(&mixed), vec![Ty::Link(vec![place("xs"), none_root()])]);
+        assert_eq!(link_roots(&links_of(&mixed)[0]), &[place("xs")]);
+        assert!(mixed.may_own() && mixed.to_string() == "Str in (xs | None)");
         // A rootless projection stays one, and a merge with one is rootless.
         assert!(proj_over(Ty::named("Str"), "proj", &[]).is_proj());
         let over_rootless = proj_over(proj_over(Ty::named("Str"), "proj", &[]), "proj", &["list"]);
@@ -5744,8 +5914,14 @@ mod tests {
         assert_eq!(joined.to_string(), "Str in (a | b)");
         let optional = Ty::union_of(vec![a.clone(), Ty::none(), b]);
         assert_eq!(optional.to_string(), "(Str in (a | b))?");
+        // [proj-mixed] A projection joined with an owned value of its type is
+        // one projection whose roots hold `None`, either order.
         let mixed = Ty::union_of(vec![a.clone(), Ty::named("Str")]);
-        assert_eq!(mixed.arms().len(), 2);
+        assert_eq!(mixed.to_string(), "Str in (a | None)");
+        assert_eq!(Ty::union_of(vec![Ty::named("Str"), a.clone()]), mixed);
+        assert!(is_subtype(&Ty::named("Str"), &mixed) && is_subtype(&a, &mixed));
+        assert!(!is_subtype(&mixed, &a) && !is_subtype(&mixed, &Ty::named("Str")));
+        assert_eq!(Ty::union_of(vec![mixed.clone(), proj_over(Ty::named("Str"), "proj", &["b"])]).to_string(), "Str in (a | b | None)");
         // Nested, in a type argument and a struct's roots.
         let la = Ty::named_plain("List", vec![a]);
         let lb = Ty::named_plain("List", vec![proj_over(Ty::named("Str"), "proj", &["c"])]);

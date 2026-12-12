@@ -3413,6 +3413,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let Some(p) = self.stored_place_of(place) else { return unit };
         // [proj-query] The roots come from the place's type, where it names
         // them and every one of them.
+        let owns = self.ctx.ty_of(self.file_idx, place.span()).is_some_and(|t| t.may_own());
         let roots = self.ctx.ty_of(self.file_idx, place.span()).filter(|t| !crate::types::has_rootless_proj(t)).and_then(|t| {
             let t = self.local_links(t);
             let mut names: Vec<String> = Vec::new();
@@ -3431,7 +3432,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             // projection is typed by its field.
             (!names.is_empty()).then_some(names)
         });
-        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect, roots })) }
+        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect, roots, owns })) }
     }
 
     /// [qual-whynot] `whynot?(x is Q(…))`: `None` when the value qualifies,

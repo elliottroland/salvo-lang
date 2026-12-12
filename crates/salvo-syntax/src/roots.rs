@@ -88,6 +88,7 @@ fn is_proj_qual(q: &TypeRef) -> bool {
 /// signature as written (see the module doc).
 pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
+    report_writable_owned(module, &mut diags);
     let mut written = Vec::new();
     for item in &mut module.items {
         for f in fns_mut(item) {
@@ -471,6 +472,48 @@ const FIELD_ROOT: &str = "a struct's field writes `T in r` for one of the struct
 const ASSERT_ROOT: &str = "a type assertion is exact on roots: write the roots the value has (`type!(s: Str in xs)`)";
 const STATE_ROOT: &str = "a handler's state field writes `T in x` for the value it projects";
 
+/// [proj-mixed] A writable projection is a place: `None` among its roots
+/// (`Mut Player in (squad | None)`) is refused, `proj-mixed:writable`.
+fn report_writable_owned(module: &mut Module, diags: &mut Vec<Diagnostic>) {
+    struct Find<'a>(&'a mut Vec<Diagnostic>);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type(&mut self, t: &Type) {
+            if let Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } = t {
+                let writable = qualifiers.iter().any(|q| q.name.name == "Mut");
+                for q in qualifiers.iter().filter(|q| is_proj_qual(q)) {
+                    if writable && q.from.iter().any(is_none_root) && !q.from.iter().all(is_none_root) {
+                        self.0.push(Diagnostic::error(messages::proj_mixed_writable(), q.span));
+                    }
+                }
+            }
+        }
+    }
+    let mut find = Find(diags);
+    for item in &mut module.items {
+        match &*item {
+            Item::Struct(s) => {
+                for fd in &s.fields {
+                    crate::visit::walk_field_decl(&mut find, fd);
+                }
+            }
+            Item::Handler(h) => {
+                for fd in &h.state {
+                    crate::visit::walk_field_decl(&mut find, fd);
+                }
+            }
+            Item::Type(t) => {
+                if let Some(body) = &t.alias {
+                    crate::visit::walk_type(&mut find, body);
+                }
+            }
+            _ => {}
+        }
+        for f in fns_mut(item).into_iter().filter(|f| f.stamped.is_none()) {
+            crate::visit::walk_fn(&mut find, f);
+        }
+    }
+}
+
 fn drop_rootless(t: &mut Type) {
     struct Drop;
     impl MutVisitor for Drop {
@@ -480,8 +523,9 @@ fn drop_rootless(t: &mut Type) {
                     if !is_proj_qual(q) {
                         return true;
                     }
-                    q.from.retain(|f| !is_none_root(f));
-                    !q.from.is_empty()
+                    // `in None` alone is no projection; beside a root it says the
+                    // value may be owned [proj-mixed].
+                    !q.from.iter().all(is_none_root)
                 });
             }
         }
@@ -540,7 +584,9 @@ impl MutVisitor for Rest<'_> {
             if had_slot {
                 self.refused.push(q.span);
             }
-            q.from.retain(|f| !is_slot(f) && !is_none_root(f));
+            // [proj-mixed] `None` beside a root stays: the value may be owned.
+            let only_none = q.from.iter().filter(|f| !is_slot(f)).all(is_none_root);
+            q.from.retain(|f| !is_slot(f) && !(only_none && is_none_root(f)));
             !q.from.is_empty() || had_slot
         });
     }

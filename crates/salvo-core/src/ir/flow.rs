@@ -172,6 +172,8 @@ pub struct Probe {
     pub roots: Vec<ProbeRoot>,
     pub gone: Option<(String, Span)>,
     pub expect: Option<Vec<String>>,
+    /// [proj-mixed] The value is owned on some path: `None` is one of its roots.
+    pub owns: bool,
 }
 
 /// [proj-query] One root of a probed value: its name as written, where the
@@ -272,7 +274,12 @@ impl Probe {
         let mut want: Vec<String> = expect.clone();
         want.sort();
         want.dedup();
-        let live = self.live();
+        let mut live = self.live();
+        // [proj-mixed] A value owned on some path has `None` among its roots.
+        if self.owns && !live.is_empty() {
+            live.push("None".to_string());
+            live.sort();
+        }
         if live == want {
             return None;
         }
@@ -1133,7 +1140,7 @@ impl<'f> Walker<'f> {
     /// moved or taken.
     fn probe(&self, p: &ProjProbe, moved: &Moved) -> Probe {
         let local = p.place.root.0.as_str();
-        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone() };
+        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone(), owns: p.owns };
         if let Some((_, gone)) = self.moved_use(local, moved) {
             match &gone.why {
                 Why::Moved => out.gone = Some(("moved".to_string(), gone.span)),

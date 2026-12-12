@@ -41,13 +41,14 @@ fn spellings(squad: Mut List<Mut Player>, xs: List<Str>, ys: List<Str>) -> None 
 
 //--- is_tests_name_roots_exactly
 // [proj-mixed] `is Str in xs` names the arm's roots exactly; `is Str in _`
-// is the projection arm in any root; a test naming no `in` is the owned arm.
+// is the projection arm in any root. A value borrowed on one path and
+// owned on another is one value, not a union: its roots are not tested.
 fn label() -> Str {
     return "owned"
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
-    let v = get(xs, 0) ?: label()
+    let v = get(xs, 0) ?: 7
     let n = 0
     if v is Str in xs {
         n++
@@ -59,7 +60,12 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     if v is Str in _ {
         n++
     }
-    if v is Str {
+    if v is Int {
+        n++
+    }
+    let m = get(xs, 0) ?: label()
+    //~ error[proj-mixed:is-path]
+    if m is Str in xs {
         n++
     }
     //~ error[proj-mixed:unknown-root]
@@ -128,16 +134,17 @@ fn either(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? => a, b {
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
-    let v = get(xs, 0) ?: label()
+    let v = get(xs, 0) ?: 7
     let n = 0
     if v is Str in xs s {
         //~ type[Str in xs]
         type?(s)
         n = n + size(s)
     }
-    if v is Str in None {
+    let w = if n > 2 { label() } else { None }
+    if w is Str in None {
         //~ type[Str]
-        type?(v)
+        type?(w)
         n++
     }
     //~ error[proj-mixed:unknown-root]

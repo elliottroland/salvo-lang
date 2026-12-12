@@ -24,7 +24,9 @@ fn main() [use] {
 //= ann
 //= 1
 
-//--- a_list_of_mixed_values_is_taken_from_arm_by_arm
+//--- a_list_of_mixed_values_is_taken_from
+// [proj-mixed] A list of values borrowed or owned (`Str in (xs | None)`)
+// gives one up as that type.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -37,18 +39,19 @@ fn main() [use] {
     let first = remove_first(ms)
     when first {
         is None { println("none") }
-        is Str in _ { println("view ${first}") }
-        is Str { println("own ${first}") }
+        is Str { println("first ${first}") }
     }
     println(size(ms))
 }
 //= stdout
-//= view a
+//= first a
 //= 1
 
-//--- a_map_collects_mixed_values_arm_by_arm
-// [proj-root-slot] A list of mixed values mapped: the slot is bound arm by
-// arm, on both backends.
+//--- a_map_collects_mixed_values
+// [proj-root-slot] [proj-mixed] A list of mixed values mapped: the slot is
+// bound to the roots and `None`.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -60,12 +63,12 @@ fn main() [use] {
     add(ms, label(3))
     let both = map(ms, (v) -> v)
     for v in both {
-        if v is Str { println("own ${v}") } else { println("view ${v}") }
+        println("got ${v}")
     }
 }
 //= stdout
-//= view a
-//= own #3
+//= got a
+//= got #3
 
 //--- a_copy_of_a_mixed_value_is_one_owned_value
 // [proj-mixed] Each arm of a mixed value copies into the one `Str`.

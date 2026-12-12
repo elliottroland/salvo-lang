@@ -240,13 +240,16 @@ fn main() -> None {
     add(views, "extra")
     //~ error[proj-type:owned-value]
     add(views, label(3))
-    //~ error[proj-type:owned-value]
+    // A value owned on some path is no place of `xs`: the list is not in
+    // its roots.
+    //~ error[proj-type:root-mismatch]
     add(views, get(xs, 9) ?: label(4))
     let e = get(xs, 9) ?: label(4)
-    //~ error[proj-local:root-mismatch]
+    //~ error[proj-type:root-mismatch]
     add(views, e)
-    let named: Mut List<Str in (xs | e)> = Mut List()
-    add(named, e)
+    let d = label(4)
+    let named: Mut List<Str in (xs | d)> = Mut List()
+    add(named, d)
     add(named, get(xs, 0) ?: unreachable!())
     let _n = show_all(views) + show_all(named)
     let mixed: Mut List<Text(xs)> = Mut List()
@@ -267,9 +270,13 @@ fn main() -> None {
     let _o = Owner { elem: get(xs, 0) ?: unreachable!() }
 }
 
-//--- a_mixed_value_is_tested_arm_by_arm
-// [proj-mixed] [is-union] A mixed union keeps its two arms apart: `is Str`
-// tests the owned arm, `is Str in _` the projection arm, as `when` heads too.
+//--- a_mixed_value_is_one_value_whose_path_is_not_tested
+// [proj-mixed] A value borrowed on one path and owned on another is one
+// `Str in (xs | None)`, no union: which path it took is not known at run
+// time, so a test of its roots is refused and `when` has no arms to take.
+// A program that branches on it declares a union over the root.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -278,31 +285,27 @@ fn main() -> None {
     let xs = List("a", "b")
     let _size = size(xs)
     let m = get(xs, 5) ?: label(1)
-    if m is Str {
-        //~ type[Str]
-        type?(m)
-    }
+    //~ type[Str in (xs | None)]
+    type?(m)
+    //~ error[proj-mixed:is-path]
     if m is Str in _ {
-        //~ type[Str in xs]
-        type?(m)
+        let _k = m
     }
+    //~ error[when-union-subject:not-a-union]
     let _n = when m {
-        is Str in _ { 1 }
         is Str { 2 }
     }
-    let _o = when m {
-        is Str { 1 }
-        is Str in _ { 2 }
+    let t: Text(xs) = if size(xs) > 5 { View(get(xs, 0) ?: unreachable!()) } else { Owned label(2) }
+    let _o = when t {
+        is View { 1 }
+        is Owned { 2 }
     }
 }
 
-//--- a_change_to_the_root_poisons_only_the_projection_arms
-// [fate-mixed-arm] A shape change of `xs` poisons only the arms of a mixed
-// value that might be projections of it: the tag test stays legal after
-// the change, a value narrowed to the owned arm reads (narrowed before the
-// change or after it), one narrowed to the projection arm is poisoned, and
-// an un-narrowed read is refused. A join and a pick are linked to their
-// roots.
+//--- a_change_to_the_root_poisons_a_mixed_value
+// [proj-mixed] A shape change of `xs` poisons a value borrowed from it on
+// one path and owned on another (`Str in (xs | None)`): it may be the
+// borrow. A join and a pick are linked to their roots.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -346,21 +349,11 @@ fn main() -> None {
     let q = get(xs, 0) ?: "x"
     let c = size(xs) > 1
     let j = if c { get(xs, 0) ?: unreachable!() } else { label(2) }
-    if early is Str {
-        add(xs, "z")
-        let _e = early
-    }
+    let _k = copy(early)
+    add(xs, "z")
+    //~ error[fate-poison:shared-root]
+    let _e = early
     add(xs, "c")
-    if p is Str {
-        let _s = p
-    }
-    let _t = when p {
-        is Str in _ {
-            //~ error[fate-poison:shared-root]
-            take(p)
-        }
-        is Str { 2 }
-    }
     //~ error[fate-poison:shared-root]
     let _whole = take(p)
     //~ error[fate-poison:shared-root]

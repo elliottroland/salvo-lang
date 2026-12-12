@@ -250,10 +250,11 @@ Conventions:
   * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
     union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
-    [proj-opt-slot]. A mixed value (`Str in xs | Str`, [proj-mixed]) whose copy is
-    one owned type lands each arm's copy in the result's arm it is alike to
+    [proj-opt-slot]. A union whose arms are one type but for a projection, whose copy is
+    one owned type, lands each arm's copy in the result's arm it is alike to
     (`(m).let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as
-    String); … } }` for a `Str`), WP-C2's second part (2026-11-21).
+    String); … } }` for a `Str`), WP-C2's second part (2026-11-21). A value owned on
+    some path (`Str in (xs | None)`, [proj-mixed]) is the value itself, and so is its copy.
   * A `BorrowAs` [proj-opt-slot] is the value itself — objects alias —
     except an arm whose `Mut` drop is a conversion (`Mut Str`), which
     converts, and an arm at another position in the target, which moves
@@ -643,7 +644,7 @@ Conventions:
     unchecked).
 * [kt-union-wrappers] Unions that are neither named nor free (the anonymous unions core's `erase`
   still writes as `Ty::Union`: a structural `A | B` outside a row argument, a tagged or claimed
-  set such as `Ok Int | Err Str`, a mixed or lent set `Str in xs | Str`, an actor's message set,
+  set such as `Ok Int | Err Str`, a lent set, an actor's message set,
   a named union core erases with no key: one with a `None` arm, which is its flat optional, or
   with a literal arm beside others) emit as generated sealed hierarchies,
   **one file per arity** (`unions/UnionN.kt`, its codec in
@@ -704,7 +705,10 @@ Conventions:
   * A `T?`-subject `when` lowers to a subject-less Kotlin `when` whose
     last branch becomes `else` (kotlinc demands one on expression `when`;
     sound because the checker proved exhaustiveness).
-* [kt-mixed-arg] [proj-mixed] [proj-mixed-eq] **A mixed value given where the
+* [kt-mixed-arg] (**Unreachable since a value borrowed on one path and
+  owned on another became `Str in (xs | None)`**, [proj-mixed]: a
+  projection, so the value itself on the JVM; no union has arms alike but
+  for a projection any more. The code is ROADMAP's leftover to delete.) [proj-mixed] [proj-mixed-eq] **A mixed value given where the
   call binds its type variable to the element is passed as its arm's
   value** (WP-KT of the roots-in-types build; `ModuleEmitter::mixed_elem_args`,
   `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed

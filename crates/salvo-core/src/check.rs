@@ -2503,7 +2503,7 @@ fn same_base_under_tags(a: &Ty, b: &Ty) -> bool {
 /// through: agreeing states win; `Never` on any path is `Never`; otherwise
 /// only the qualifiers every path keeps survive.
 fn join_narrowed(states: &[&Ty]) -> Ty {
-    if states.iter().all(|t| **t == *states[0]) {
+    if states.iter().all(|t| crate::types::same_but_links(t, states[0])) {
         join_path_links(states[0].clone(), states)
     } else if states.iter().any(|t| matches!(t, Ty::Never)) {
         Ty::Never
@@ -2579,7 +2579,7 @@ fn meet_quals_deep(states: &[&Ty]) -> Option<Ty> {
             _ => None,
         })?),
         other => {
-            if !bases.iter().all(|b| *b == other) {
+            if !bases.iter().all(|b| crate::types::same_but_links(b, other)) {
                 return None;
             }
             other.clone()
@@ -2628,7 +2628,7 @@ fn join_path_links(joined: Ty, states: &[&Ty]) -> Ty {
         let keep: HashSet<&str> = out.claims().iter().map(|q| q.name.as_str()).collect();
         let extra: HashSet<String> = t.claims().iter().filter(|q| !keep.contains(q.name.as_str())).map(|q| q.name.clone()).collect();
         let t = (*t).clone().remove_quals(&extra);
-        if t == out {
+        if crate::types::same_but_links(&t, &out) {
             out = crate::types::join_links(&out, &t);
         }
     }
@@ -2643,7 +2643,7 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
     let held: Vec<&Ty> = states.iter().copied().filter(|t| !matches!(t, Ty::Never)).collect();
     let states: &[&Ty] = if held.is_empty() { states } else { &held };
     let Some(first) = states.first() else { return declared.clone() };
-    if states.iter().all(|t| *t == *first) {
+    if states.iter().all(|t| crate::types::same_but_links(t, first)) {
         return join_path_links((*first).clone(), states);
     }
     if states.iter().any(|t| t.is_unknown()) {
@@ -14322,6 +14322,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         continue;
                     }
+                    // [proj-mixed] `None` beside a root: owned on some path.
+                    if from.name == "None" {
+                        continue;
+                    }
                     let is_param = f.params.iter().any(|p| p.name.name == root_head(from))
                         || extra_params.iter().any(|p| p.name.name == root_head(from));
                     if !is_param {
@@ -14428,8 +14432,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => continue,
             };
             for r in quals.iter().filter(|q| q.name.name == "ref") {
-                // A slot (`Mut X in ?r`) is the caller's root, no anchor.
-                for from in r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f)) {
+                // A slot (`Mut X in ?r`) is the caller's root, no anchor;
+                // `None` is `proj-mixed:writable`'s.
+                for from in r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f) && f.name != "None") {
                     let ok = root_head(from) != p.name.name
                         && (f.params.iter().any(|q| q.name.name == root_head(from))
                             || extra_params.iter().any(|q| q.name.name == root_head(from)));
@@ -20710,7 +20715,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         fn top_slots(a: &Ty) -> Option<Vec<&str>> {
             let q = a.claims().iter().find(|q| crate::types::is_proj_name(&q.name))?;
-            let Some(Ty::Link(rs)) = q.links.first() else { return None };
+            let rs = crate::types::link_roots(q.links.first()?);
             let slots: Vec<&str> = rs.iter().filter_map(|r| match r { Ty::RootSlot(s) => Some(s.as_str()), _ => None }).collect();
             (!rs.is_empty() && slots.len() == rs.len()).then_some(slots)
         }
@@ -20772,7 +20777,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // result type.
         if let Some(t) = self.out.expr_ty.get(&self.key(value.span())).cloned() {
             if holds_top_borrow(&t) && expr_literal(value).is_none() && self.owned_needs_owner(&t, result) {
-                self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
+                self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), &owned_path_of(result), true, false));
                 return;
             }
         }
@@ -20810,7 +20815,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // read-only result; another owned value needs an owned arm
                 // (`-> Str in xs | Str`).
                 if expr_literal(value).is_none() && self.owned_needs_owner(&t, result) {
-                    self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
+                    self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), &owned_path_of(result), true, false));
                 } else {
                     self.note_held(value.span(), &t, result);
                 }
@@ -22008,14 +22013,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-mixed] A computed owned value has no owner the slot
                 // could borrow: refused, naming the remedies (bind it, or the
                 // mixed element type).
-                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
+                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), &owned_path_of(slot), false, false));
                 return;
             }
             self.note_held_in(value.span(), value_ty, slot, true);
         } else if !self.is_owner(value) && self.owned_needs_owner(value_ty, slot) {
             // [proj-mixed] A mixed value no name holds (`get(xs, i) ?:
             // label(n)`): its owned arm has no owner the slot could borrow.
-            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
+            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), &owned_path_of(slot), false, false));
         }
     }
 
@@ -22111,15 +22116,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         if value.is_unknown() || !holds_top_borrow(slot) {
             return false;
         }
-        let read_only = |t: &Ty| t.is_proj() && !t.is_ref();
-        let covers = |p: &Ty, o: &Ty| crate::types::same_but_spelling(&p.strip_top_proj(), &crate::literal::widen(o));
+        let read_only = |t: &Ty| t.is_proj() && !t.is_ref() && !t.may_own();
+        let covers = |p: &Ty, o: &Ty| crate::types::same_but_spelling(&p.strip_top_proj(), &crate::literal::widen(&o.strip_top_proj()));
+        // [proj-mixed] An owned value, or a projection owned on some path
+        // (`Str in (xs | None)`), is owned where the slot holds only places.
         value.arms().iter().any(|a| {
             !a.is_none_ty()
-                && !a.is_proj()
+                && (!a.is_proj() || a.may_own())
                 && !matches!(a, Ty::Never | Ty::Unknown)
                 && !matches!(a.shape(), Ty::Lit(_))
                 && !crate::types::is_copy_scalar(a.shape())
-                && !slot.arms().iter().any(|s| !s.is_proj() && !s.is_none_ty() && is_subtype(a, s))
+                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && is_subtype(a, s))
                 && slot.arms().iter().any(|s| read_only(s) && covers(s, a))
         })
     }
@@ -22136,16 +22143,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let covers = |p: &Ty, o: &Ty| {
             let bare = p.strip_top_proj();
-            crate::types::same_but_spelling(&bare, &crate::literal::widen(o)) || is_subtype(o, &bare)
+            let o = o.strip_top_proj();
+            crate::types::same_but_spelling(&bare, &crate::literal::widen(&o)) || is_subtype(&o, &bare)
         };
         value.arms().iter().any(|a| {
             !a.is_none_ty()
-                && !a.is_proj()
+                && (!a.is_proj() || a.may_own())
                 && !matches!(a, Ty::Never | Ty::Unknown)
                 && !matches!(a.shape(), Ty::Lit(_))
                 && !crate::types::is_copy_scalar(a.shape())
-                && !slot.arms().iter().any(|s| !s.is_proj() && !s.is_none_ty() && is_subtype(a, s))
-                && slot.arms().iter().any(|s| s.is_proj() && covers(s, a))
+                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && is_subtype(a, s))
+                && slot.arms().iter().any(|s| s.is_proj() && !s.may_own() && covers(s, a))
         })
     }
 
@@ -22157,7 +22165,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         for a in result.arms() {
             for q in a.claims().iter().filter(|q| crate::types::is_proj_name(&q.name)) {
                 for l in &q.links {
-                    let Ty::Link(rs) = l else { return false };
+                    if !matches!(l, Ty::Link(_)) {
+                        return false;
+                    }
+                    let rs = crate::types::link_roots(l);
                     if rs.is_empty() || !rs.iter().all(|r| matches!(r, Ty::RootSlot(_))) {
                         return false;
                     }
@@ -22240,7 +22251,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if expr_literal(value).is_some() || (writable && holds_top_borrow(value_ty)) || !self.owned_answered_as_place(value_ty, want) {
             return false;
         }
-        self.error(value.span(), messages::proj_type_owned_value(want, &owned_part(value_ty), true, true));
+        self.error(value.span(), messages::proj_type_owned_value(want, &owned_part(value_ty), &owned_path_of(want), true, true));
         true
     }
 
@@ -22289,7 +22300,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 other => other.span(),
             };
-            self.error(at, messages::proj_type_owned_value(want_ret, &owned_part(&got_ret), true, true));
+            self.error(at, messages::proj_type_owned_value(want_ret, &owned_part(&got_ret), &owned_path_of(want_ret), true, true));
         }
     }
 
@@ -22310,7 +22321,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         want.arms().iter().any(|a| {
             let writable = a.is_ref() || (a.is_proj() && Self::carries_mut(a));
             a.claims().iter().filter(|q| crate::types::is_proj_name(&q.name)).any(|q| {
-                q.links.iter().any(|l| matches!(l, Ty::Link(rs) if rs.iter().any(|r| named(r, !writable))))
+                q.links.iter().any(|l| matches!(l, Ty::Link(_)) && crate::types::link_roots(l).iter().any(|r| named(r, !writable)))
             })
         })
     }
@@ -22335,7 +22346,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// or a named one is refused, naming both remedies. Whether it reported.
     fn refuse_ownerless(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty) -> bool {
         if self.owned_needs_owner(value_ty, slot) && !self.is_owner(value) {
-            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
+            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), &owned_path_of(slot), false, false));
             return true;
         }
         false
@@ -27542,7 +27553,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_proj_probe(&mut self, place: &'p Expr, roots: Option<Option<&'p [ast::Ident]>>) -> Ty {
         let not_a_place = if roots.is_some() { messages::proj_assert_not_a_place() } else { messages::proj_query_not_a_place() };
         self.place_type_unread(place, not_a_place);
-        for r in roots.flatten().unwrap_or_default() {
+        for r in roots.flatten().unwrap_or_default().iter().filter(|r| r.name != "None") {
             match self.lookup(root_head(r)).map(|v| v.narrowed.clone()) {
                 None => self.error(r.span, messages::proj_assert_unknown_root(&r.name)),
                 Some(head) if r.name.contains('.') => {
@@ -29700,7 +29711,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if q.from.iter().any(|r| salvo_syntax::roots::is_slot(r) && !slotted(r)) {
             return Vec::new();
         }
-        let roots: Vec<Ty> = q
+        let mut roots: Vec<Ty> = q
             .from
             .iter()
             .filter(|r| r.name != "None")
@@ -29717,6 +29728,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             })
             .collect();
+        // [proj-mixed] `None` beside a root: the value is owned on some path
+        // (`Str in (xs | None)`); alone it is no projection.
+        if !roots.is_empty() && q.from.iter().any(|r| r.name == "None") {
+            roots.push(crate::types::none_root());
+        }
         if roots.is_empty() {
             Vec::new()
         } else {
@@ -32129,7 +32145,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(field_ty) = &field.ty else { return };
         // [proj-root-slot] A field may name one of its struct's roots.
         for r in proj_refs(field_ty) {
-            if let Some(from) = r.from.iter().find(|f| !roots.iter().any(|r| r.name == f.name)) {
+            if let Some(from) = r.from.iter().find(|f| f.name != "None" && !roots.iter().any(|r| r.name == f.name)) {
                 self.error(from.span, messages::proj_field_source_named(&owner, &field.name.name, &from.name));
             }
         }
@@ -36684,6 +36700,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // value's derivatives are poisoned by the flow pass,
                     // which sees the reassignment.)
                     let root_var_id = self.lookup(&id.name).map(|var| var.id);
+                    let named_owner = (holds_top_borrow(&target_ty) && !target_ty.is_ref() && !value_ty.is_proj() && !value_ty.is_unknown() && !value_ty.is_union_like() && !crate::types::is_copy_scalar(value_ty.shape()))
+                        .then(|| Place::of_expr(value))
+                        .flatten()
+                        .and_then(|p| self.lookup(&p.root).map(|v| (p.root.clone(), v.id)));
                     self.record_fate_bind(id.span, &links);
                     // [qual-depend] The old value is gone, so every
                     // dependent claim bound to it describes a value that no
@@ -36699,6 +36719,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     if let Some(var) = self.lookup_mut(&id.name) {
                         var.narrowed = if widened_fit { target_ty.clone() } else { value_ty };
+                        // [proj-mixed] A named owned value a read-only
+                        // projection local took is a root of it: the local
+                        // projects the name, so a join with a projection on
+                        // another path is no value owned on some path.
+                        if let Some((root, rid)) = named_owner {
+                            var.narrowed = var.narrowed.clone().qualify(vec![Qual { links: vec![Ty::Link(vec![Self::local_root(&root, rid)])], ..Qual::plain("proj", Vec::new()) }]);
+                        }
                         var.links = links;
                         // The old value is gone: every fact about its
                         // parts falls with it [flow-place-invalidate].
@@ -37432,7 +37459,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                     None if self.owned_needs_owner(value_ty, target_ty) => {
-                        self.error(at, messages::proj_type_owned_value(target_ty, &owned_part(value_ty), false, false));
+                        self.error(at, messages::proj_type_owned_value(target_ty, &owned_part(value_ty), &owned_path_of(target_ty), false, false));
                     }
                     None => {}
                 }
@@ -38824,7 +38851,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // call's other occurrences of `?s` bind: an owned
                             // value (`copy(x)`, a fn value's `T`, a consumed
                             // `d: T`) is in none of them.
-                            self.error(v.span(), messages::proj_type_owned_value(&expected, &owned_part(&vty), true, true));
+                            self.error(v.span(), messages::proj_type_owned_value(&expected, &owned_part(&vty), &owned_path_of(&expected), true, true));
                             owned_refused = true;
                         }
                         // [proj-handle] The mint: a function declared to
@@ -41583,6 +41610,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // roots (`elem: T in l`) is in the roots the
                             // literal's type gives (`Split<T>(xs)`), or, unsaid,
                             // in roots still to learn: a rootless projection.
+                            let field_owns = fty.may_own();
                             let fty = if Self::has_links(&fty) {
                                 let lmap = self.struct_root_link_args(&struct_ty, None);
                                 Self::substitute_links(&fty, &lmap)
@@ -41593,8 +41621,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.check_expr(value, Some(&fty));
                             let vty = self.out.expr_ty[&self.key(value.span())].clone();
                             // [proj-type] A `T in _` field given an owned
-                            // value owns it.
-                            self.note_stored(value, &vty, &fty, None, false);
+                            // value owns it. [proj-mixed] A field written
+                            // `T in (r | None)` owns a computed value too, one
+                            // no place and no name holds.
+                            if !(field_owns && !self.is_owner(value) && self.owned_needs_owner(&vty, &fty)) {
+                                self.note_stored(value, &vty, &fty, None, false);
+                            }
                             let claim_missing = Self::ty_has_value_ref(&fty) && !vty.is_unknown() && !Self::dependent_demands_met(&fty, &vty);
                             // [struct-literal-arg] What this field says about an
                             // **undetermined** type argument. `Box { value: 7 }`
@@ -41965,6 +41997,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Some(rs) => rs,
                     None => Self::own_link_roots(&vty),
                 };
+                // [proj-mixed] A field whose type owns on some path (`Str in
+                // (r | None)`) takes the value's `None` root itself: the
+                // struct's root holds only the places.
+                let own: Vec<Ty> = if fty.may_own() { own.into_iter().filter(|r| !crate::types::is_none_root(r)).collect() } else { own };
                 // [proj-root-none] A branch or a block puts in the root what
                 // each of its tails does: a local yielded is a place there
                 // (`elem: if c { s } else { t }` is `Holder(s | t)`), an owned
@@ -42919,6 +42955,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             // recorded for a subject that is not a union, so the check is
             // refused rather than read as decided true.
             self.error(*span, messages::is_union_no_arm_matches());
+        } else if subj_ty.may_own() && !subj_ty.is_union_like() && pat.quals.iter().any(|q| crate::types::is_proj_name(q)) && !pat.unresolved {
+            // [proj-mixed] A value borrowed on one path and owned on another
+            // is one value: which path it took is not known at run time.
+            self.error(*span, messages::proj_mixed_is_path(&subj_ty));
         } else if !pat.quals.is_empty() && !subj_ty.is_union_like() && !pat.unresolved {
             // [qual-constructive] no runtime test exists for constructive
             // qualifiers on non-union values.
@@ -46340,7 +46380,9 @@ fn widens_nested_proj(a: &Ty, p: &Ty, nested: bool) -> bool {
                     y.name == "proj"
                         && x.links.len() == y.links.len()
                         && x.links.iter().zip(&y.links).all(|(lx, ly)| {
-                            crate::types::link_roots(lx).iter().all(|r| crate::types::link_roots(ly).iter().any(|s| crate::types::same_root(r, s)))
+                            // [proj-mixed] A value owned on some path is no place.
+                            (!crate::types::link_owns(lx) || crate::types::link_owns(ly))
+                                && crate::types::link_roots(lx).iter().all(|r| crate::types::link_roots(ly).iter().any(|s| crate::types::same_root(r, s)))
                         })
                 }
                 (None, None) => true,
@@ -46468,6 +46510,12 @@ pub(crate) fn slot_key(slot: &str) -> String {
 /// nothing (`Unknown`), its one link the roots; a second qualifier `exact`
 /// marks a binding an invariant occurrence fixed ([`bind_slot`]).
 fn slot_entry(kind: Option<&str>, roots: Vec<Ty>, exact: bool) -> Ty {
+    // [proj-mixed] `None` (an occurrence owned on some path) stays last.
+    let owns = roots.iter().any(crate::types::is_none_root);
+    let mut roots: Vec<Ty> = roots.into_iter().filter(|r| !crate::types::is_none_root(r)).collect();
+    if owns {
+        roots.push(crate::types::none_root());
+    }
     let mut quals = vec![Qual { name: kind.unwrap_or("None").to_string(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }];
     if exact {
         quals.push(Qual::plain(SLOT_EXACT, Vec::new()));
@@ -46496,6 +46544,12 @@ pub(crate) fn slot_entry_parts(entry: &Ty) -> (Option<String>, Vec<Ty>) {
         },
         _ => (None, Vec::new()),
     }
+}
+
+/// [proj-mixed] Whether a slot entry's roots hold `None`: an occurrence
+/// bound it from a value owned on some path (`Str in (xs | None)`).
+fn slot_entry_owns(entry: &Ty) -> bool {
+    matches!(entry, Ty::Qualified { quals, .. } if quals.first().is_some_and(|q| q.links.iter().any(crate::types::link_owns)))
 }
 
 fn slot_entry_exact(entry: &Ty) -> bool {
@@ -46541,6 +46595,9 @@ fn bind_slot(subst: &mut HashMap<String, Ty>, slot: &str, kind: Option<&str>, ro
     if kind.is_some() && SLOT_NESTED.with(|c| c.get()) {
         let nkey = slot_nested_key(slot);
         let (_, mut have) = subst.get(&nkey).map(slot_entry_parts).unwrap_or((None, Vec::new()));
+        if subst.get(&nkey).is_some_and(slot_entry_owns) {
+            have.push(crate::types::none_root());
+        }
         for r in roots {
             if !have.iter().any(|h| crate::types::same_root(h, r)) {
                 have.push(r.clone());
@@ -46549,6 +46606,9 @@ fn bind_slot(subst: &mut HashMap<String, Ty>, slot: &str, kind: Option<&str>, ro
         subst.insert(nkey, slot_entry(kind, have, false));
     }
     let (mut have_kind, mut have) = held.as_ref().map(slot_entry_parts).unwrap_or((None, Vec::new()));
+    if held.as_ref().is_some_and(slot_entry_owns) {
+        have.push(crate::types::none_root());
+    }
     if let Some(k) = kind {
         for r in roots {
             if !have.iter().any(|h| crate::types::same_root(h, r)) {
@@ -46735,7 +46795,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
             let n = pattern.len();
             for (pl, al) in pattern.iter().zip(&q.links) {
                 for s in slots_of(pl) {
-                    bind_slot(subst, &s, Some(&q.name), crate::types::link_roots(al));
+                    bind_slot(subst, &s, Some(&q.name), &crate::types::link_roots_with_none(al));
                 }
             }
             for s in slots_of(&pattern[n - 1]) {
@@ -46763,7 +46823,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
         }
         for (pl, al) in pattern.iter().rev().zip(links.iter().rev()) {
             for s in slots_of(pl) {
-                bind_slot(subst, &s, Some(&q.name), crate::types::link_roots(al));
+                bind_slot(subst, &s, Some(&q.name), &crate::types::link_roots_with_none(al));
             }
         }
     }
@@ -47147,7 +47207,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // `T` invariant, or sends it out, is checked against it after.
                         subst.insert(g.clone(), joined);
                         true
-                    } else if bound == *arg {
+                    } else if crate::types::same_but_links(&bound, arg) {
                         // [proj-type] Two occurrences one type but for their
                         // links bind the join (design §3.4, §5.2: `pick(a, b)`
                         // over `Str in xs` and `Str in ys` binds
@@ -48320,6 +48380,9 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
                             slot_ref |= kind.as_deref() == Some("ref");
                             rootless |= kind.is_some() && bound.is_empty();
                             roots.extend(bound);
+                            if slot_entry_owns(entry) {
+                                roots.push(crate::types::none_root());
+                            }
                             if let Some(Ty::Tuple(t)) = subst.get(&slot_tail_key(name)) {
                                 if tail.is_empty() {
                                     tail = t.clone();
@@ -51125,6 +51188,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             let at_root = Ty::Link(vec![root.clone()]);
             let stray = match bound.iter().chain(&places).find(|r| !crate::types::link_fits(r, &at_root)) {
                 Some(r) => Some(format!("in `{r}`")),
+                // [proj-mixed] A value owned on some path is in no root there.
+                None if entry.as_ref().is_some_and(slot_entry_owns) => Some("owned on some path".to_string()),
                 None if kind.is_none() && entry.as_ref().is_some_and(slot_entry_exact) => Some("owned".to_string()),
                 None => None,
             };
@@ -57775,7 +57840,8 @@ fn owned_part(ty: &Ty) -> Ty {
     if ty.is_set() {
         return ty.clone();
     }
-    let arms: Vec<Ty> = ty.arms().iter().filter(|a| !a.is_proj() && !a.is_none_ty()).cloned().collect();
+    // [proj-mixed] A projection owned on some path is owned there as its type.
+    let arms: Vec<Ty> = ty.arms().iter().filter(|a| (!a.is_proj() || a.may_own()) && !a.is_none_ty()).map(|a| if a.may_own() { a.strip_top_proj() } else { a.clone() }).collect();
     if arms.is_empty() {
         return ty.clone();
     }
@@ -59123,4 +59189,15 @@ fn option_some_test(pat: CheckPat, subj: &Ty) -> CheckPat {
     // (`Some None` is the inner `None`), which no arm of the flat view is.
     let nested = subj.option_payload().is_some_and(Ty::is_bare_option);
     CheckPat { tags, some: nested, ..pat }
+}
+
+/// [proj-mixed] `slot` with each read-only projection arm owned on some path
+/// too (`Str in xs` is `Str in (xs | None)`): the type a diagnostic names for
+/// a value that may be owned.
+fn owned_path_of(slot: &Ty) -> Ty {
+    match slot.union_form() {
+        UnionForm::Arms(arms) => Ty::union_of(arms.iter().map(|a| if a.joins_owned() { a.with_owned_path() } else { a.clone() }).collect()),
+        UnionForm::One(one) if one.joins_owned() => one.with_owned_path(),
+        UnionForm::One(one) => one.clone(),
+    }
 }

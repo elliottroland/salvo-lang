@@ -517,7 +517,7 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
 carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int`), or a literal.
 A set whose arms carry provenance claims (`Good Int | Bad Str`, over `provenance qualifier Good<T> for T`)
-is held like any other: by a union declaring those claimed arms, or it is `union-set:none`. A written set with a projection arm (`Str in xs | Str`)
+is held like any other: by a union declaring those claimed arms, or it is `union-set:none`. A written set with a projection arm (`Str in xs | Int`)
 is an error (`union-set:projection-arm`), and so is one whose arms are one type told apart only by what
 their claims are about (`Idx(a) Int | Idx(b) Int`, `union-set:dependent-claims`): each asks for a declared
 union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms are the declared arms, claims included

@@ -182,7 +182,9 @@ fn set_own_slots(f: &mut FnDecl, own: &[crate::span::Span], to: &str) {
 /// places in that one root.
 fn root_count(q: &TypeRef) -> usize {
     let mut heads: Vec<&str> = Vec::new();
-    for r in q.from.iter().filter(|r| !crate::roots::is_slot(r)) {
+    // [proj-mixed] `None` is no container (refused on a writable projection,
+    // `proj-mixed:writable`).
+    for r in q.from.iter().filter(|r| !crate::roots::is_slot(r) && r.name != "None") {
         let h = crate::roots::root_head(&r.name);
         if !heads.contains(&h) {
             heads.push(h);

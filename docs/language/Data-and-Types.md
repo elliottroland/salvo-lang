@@ -370,10 +370,9 @@ a free union) is printed per arm by carving the call
 ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)):
 `"${to_str(r) over *}"`, `println(r) over *`. A union nested in a type
 (`"${xs}"` with `xs: List<Int | Str>`) needs the union's own `to_str`, since a
-nested union cannot be carved with `over`. The one value an interpolation
-prints arm by arm is a **mixed** one, `Str in xs | Str` (one type, viewed in
-one arm and owned in the other, as `get(xs, i) ?: label(i)` makes): it prints
-as that type. A value that may be `None` is refused in an interpolation, and
+nested union cannot be carved with `over`. A **mixed** value, `Str in (xs |
+None)` (a view on one path and owned on the other, as `get(xs, i) ?:
+label(i)` makes), is no union: it prints as the `Str` it is. A value that may be `None` is refused in an interpolation, and
 `println` of one finds nothing for its `None` arm: narrow it first, or default
 it with `?:`.
 

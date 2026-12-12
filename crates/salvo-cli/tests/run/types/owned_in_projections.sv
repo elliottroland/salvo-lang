@@ -19,74 +19,31 @@ fn main() [use] {
     let missing = get(xs, 5) ?: "anonymous"
     println("${name} ${missing}")
     let computed = get(xs, 7) ?: label(size(xs))
-    when computed {
-        is Str in _ { println("view ${computed}") }
-        is Str { println("own ${computed}") }
-    }
+    println("got ${computed}")
     let text = "hello"
     let part = substr(text, 1, 3) ?: ""
     let none = substr(text, 4, 9) ?: label(size(text))
     println("${part} [${substr(text, 9, 2) ?: ""}]")
-    when none {
-        is Str in _ { println("view ${none}") }
-        is Str { println("own ${none}") }
-    }
+    println("got ${none}")
     let c = size(xs) > 1
     let joined = if c { label(3) } else { get(xs, 0) ?: unreachable!() }
-    when joined {
-        is Str in _ { println("view ${joined}") }
-        is Str { println("own ${joined}") }
-    }
+    println("got ${joined}")
     let i = 0
     while i < 3 {
         let e = get(xs, i) ?: label(i)
-        when e {
-            is Str in _ { println("view ${e}") }
-            is Str { println("own ${e}") }
-        }
+        println("got ${e}")
         i = i + 1
     }
 }
 //= stdout
 //= bo anonymous
-//= own #2
+//= got #2
 //= el []
-//= own #5
-//= own #3
-//= view ada
-//= view bo
-//= own #2
-
-// [proj-mixed] [fate-mixed-arm] [rs-proj-partial] A change to the root
-// poisons only the arms that might be projections: the tag test stays legal
-// after it, and a value narrowed to the owned arm reads, narrowed before the
-// change or after it. On Rust the value is held as positions (its
-// projection arm an index into the root).
-//--- a_mixed_value_reads_its_owned_arm_after_a_change_to_the_root
-fn label(n: Int) [] -> Str {
-    return "#${n}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let xs = Mut List("a", "b")
-    let p = get(xs, 0) ?: label(3)
-    let q = get(xs, 9) ?: label(4)
-    if q is Str {
-        add(xs, "c")
-        println("early ${q}")
-    }
-    add(xs, "d")
-    if p is Str { println("own ${p}") } else { println("p was a view") }
-    when q {
-        is Str in _ { println("q was a view") }
-        is Str { println("own ${q}") }
-    }
-}
-//= stdout
-//= early #4
-//= p was a view
-//= own #4
+//= got #5
+//= got #3
+//= got ada
+//= got bo
+//= got #2
 
 //--- a_projection_local_is_assigned_a_literal_or_a_mixed_value
 fn up(s: Str) [] -> Str? {
@@ -252,14 +209,14 @@ fn main() [use] {
     add(views, label(3))
     add(views, get(xs, 9) ?: label(4))
     for v in views {
-        if v is Str { println("own ${v}") } else { println("view ${v}") }
+        println("got ${v}")
     }
     println(size(views))
 }
 //= stdout
-//= view a
-//= own #3
-//= own #4
+//= got a
+//= got #3
+//= got #4
 //= 3
 
 // [proj-type] A parameter that reads a list of projections takes a list

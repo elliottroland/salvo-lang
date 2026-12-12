@@ -2874,6 +2874,25 @@ impl<'x, X: ?Sized> Own for &'x X {
     }
 }
 
+// A type variable bound to a projection owned on some path (`T = A in (xs |
+// None)`, held as a `Cow<'x, A>`): lent as the `&A` it holds, either way.
+impl<'a, 'x, X: ?Sized + ToOwned> LentAt<'a> for std::borrow::Cow<'x, X> {
+    type Ref = &'a X;
+    fn lend(&'a self) -> &'a X {
+        self
+    }
+}
+impl<'x, X: ?Sized + ToOwned> Lent for std::borrow::Cow<'x, X> {
+    fn shorten<'b, 'a: 'b>(r: &'a X) -> &'b X {
+        r
+    }
+}
+impl<'x, X: ?Sized + ToOwned> Own for std::borrow::Cow<'x, X> {
+    fn own(r: &X) -> Self {
+        std::borrow::Cow::Owned(r.to_owned())
+    }
+}
+
 // `T?`: the lent form of the value, or `None`.
 impl<'a, T: LentAt<'a>> LentAt<'a> for Option<T> {
     type Ref = Option<T::Ref>;

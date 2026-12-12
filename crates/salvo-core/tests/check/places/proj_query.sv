@@ -173,8 +173,9 @@ fn main() -> None {
     }
 }
 
-//--- per_arm
-// [fate-mixed-arm] A mixed value is poisoned on its projection arms only.
+//--- a_mixed_value_is_poisoned_whole
+// [proj-mixed] A value borrowed on one path and owned on another may be the
+// borrow, so a change to its root poisons it.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -185,7 +186,7 @@ fn main() -> None {
     //~ proj[xs at [?] live]
     proj?(m)
     add(xs, "c")
-    //~ proj[xs at [?] poisoned on its projection arms by `add(xs, …)` at line 11]
+    //~ proj[xs at [?] poisoned by `add(xs, …)` at line 12]
     proj?(m)
     proj!(m: None)
     if m is Str { }
@@ -225,8 +226,6 @@ fn main() -> None {
     proj!(_k: nobody)
     //~ error[proj-assert:message]
     proj!(_k: xs, "why")
-    //~ error[proj-assert:none-with-roots]
-    proj!(_k: xs None)
     //~ error[proj-assert:comma]
     proj!(_k: xs, ys)
     //~ error[proj-assert:message]

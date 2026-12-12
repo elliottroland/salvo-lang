@@ -56,7 +56,7 @@ fn local(mine: List<Str>) -> Int {
     let h = Mut List<List<Str in mine>>()
     let out = filter(mine, keep)
     add(h, out)
-    return size(h) * 10 + (size(get(h, 0) ?: List<Str in mine>()) over *)
+    return size(h) * 10 + size(get(h, 0) ?: List<Str in mine>())
 }
 
 fn into(mine: List<Str>, h: Mut List<List<Str in mine>>) -> None {
