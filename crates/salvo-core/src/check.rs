@@ -33119,6 +33119,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [union-lift-nested] The tagged arms whose payload is the named union `value` belongs to
+    /// (the union itself, or a subset of it), by index into `arms`: where the target has no arm
+    /// of that union's own and no arm carries a tag of the value's, the value lifts into one.
+    fn union_payload_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
+        let Ty::Subset { ceiling, .. } = value.strip_quals() else { return Vec::new() };
+        if value.strip_quals().is_option() || value.strip_quals().is_lit_set() {
+            return Vec::new();
+        }
+        let same = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.key == ceiling.key);
+        if arms.iter().any(|a| !a.is_unknown() && (is_subtype(value, a) || same(a))) {
+            return Vec::new();
+        }
+        arms.iter()
+            .enumerate()
+            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if same(payload) && is_subtype(value, payload)))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     /// [union-lift-nested] A tagged value whose tag no arm of the union carries enters the tagged
     /// arm whose payload, a union, takes it: lifting composes through nested unions (`return
     /// UnexpectedEnd` for `-> Result<Json, ParseError>` is `Err UnexpectedEnd`, as `Number? = 1`
@@ -33153,6 +33172,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         let arms = expected.value_arms();
         let found = match value.strip_quals() {
             Ty::Tagged { .. } => self.nested_tag_arms(value, &arms),
+            Ty::Subset { .. } => {
+                let held = self.union_payload_arms(value, &arms);
+                if held.len() == 1 {
+                    return true;
+                }
+                held
+            }
             _ => self.tagged_payload_arms(value, &arms),
         };
         match found.len() {
@@ -45546,6 +45572,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
+            // [union-lift-nested] A value of a named union, or a subset of one, enters the one
+            // tagged arm whose payload is that union (`return j` for a `j: Json` into
+            // `Ok Json | Err E` is `Ok j`); two such arms are the ambiguity the tag resolves.
+            let holders = self.union_payload_arms(&effective, &expected.value_arms());
+            match holders[..] {
+                [] => {}
+                [i] => {
+                    let arms = expected.value_arms();
+                    let Ty::Tagged { payload, .. } = arms[i] else { unreachable!("a tagged arm") };
+                    let mut steps = self.payload_steps(span, &effective, payload, site);
+                    steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) });
+                    self.out.converts.insert(self.key(span), Convert { steps });
+                    return;
+                }
+                _ => {
+                    self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
+                    return;
+                }
+            }
             if let Some(_) = effective.union_arms() {
                 // [union-convert] Two ceilings are two types, so the value is rebuilt (and
                 // consumed) even where the arms sit alike at run time: the backend that
@@ -46029,7 +46074,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [union-convert] A tagged arm whose payload changes on the way is rebuilt
                 // inside its arm: the payload by the same rule, or an error.
                 Ok(j) if matches!(f.strip_quals(), Ty::Tagged { .. }) && key(ta[j]) != key(f) => {
-                    let (pf, pt) = (f.strip_quals().untag(), ta[j].strip_quals().untag());
+                    // [union-lift] A payload that is a one-arm subset of a named union stays that
+                    // subset (`Err Empty` holds `JsonError.Empty`), so it lifts into the union.
+                    let (pf, pt) = (f.strip_quals().untag_tags(), ta[j].strip_quals().untag());
                     let rebuilt = if crate::types::no_rebuild(pf, pt) && is_subtype(pf, pt) && !(pf.is_union_like() || pt.is_union_like()) {
                         None
                     // [union-generic] A payload that is no union lifts into the union payload of the

@@ -1,0 +1,86 @@
+// [union-lift-nested] Lifting composes through layers: a value of a named union enters the one
+// tagged arm whose payload is that union, and a join of tag applications is rebuilt with its
+// bare tag lifted into the union its arm holds.
+
+//--- named_union_value_into_a_tagged_arm
+type Json = Num Int | Text Str | Null
+type JsonError = Empty | UnexpectedEnd
+
+fn show(j: Json) -> Str {
+    return when j {
+        is Num { "num ${j}" }
+        is Text { "text ${j}" }
+        is Null { "null" }
+    }
+}
+
+fn pass(j: Json) -> Ok Json | Err JsonError
+=> !j {
+    return j
+}
+
+fn read(n: Int) -> Ok Json | Err JsonError {
+    if n == 0 {
+        return UnexpectedEnd
+    }
+    let j: Json = Num n
+    return j
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    for n in List(0, 4) {
+        let r = read(n)
+        println(when r {
+            is Ok { "ok ${show(r :: -Ok)}" }
+            is Err { "err" }
+        })
+    }
+    let p = pass(Text "x")
+    println(if p is Ok { "ok" } else { "err" })
+}
+//= stdout
+//= err
+//= ok num 4
+//= ok
+
+//--- a_join_of_tag_applications_lifts_the_bare_tag
+type JsonError = Empty | UnexpectedEnd
+
+fn pick(c: Bool) -> Ok Int | Err JsonError {
+    return if c { Ok 1 } else { Err Empty }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    for c in List(true, false) {
+        let r = pick(c)
+        println(when r {
+            is Ok { "ok ${r :: -Ok}" }
+            is Err { "err ${to_str(r :: -Err) over *}" }
+        })
+    }
+}
+//= stdout
+//= ok 1
+//= err Empty
+
+//--- a_narrowed_subset_lifts_too
+type Json = Num Int | Text Str | Null
+
+fn narrow(j: Json) -> Ok Json | Err Str
+=> !j {
+    if j is Null {
+        return j
+    }
+    return Err "not null"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(if narrow(Null) is Ok { "ok" } else { "err" })
+    println(if narrow(Num 1) is Ok { "ok" } else { "err" })
+}
+//= stdout
+//= ok
+//= err

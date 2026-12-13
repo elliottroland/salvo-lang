@@ -974,6 +974,15 @@ impl Ty {
     /// position that wants a plain payload reads (`Good (Bad Int)` is read
     /// as `Int`). Claims inside the payload stay. Tags nested in a union's
     /// arms, a type argument or a tuple are the position's own business.
+    /// The payload one tag holds, as written: a tag or a one-arm subset of a named
+    /// union inside it is kept (`Err Empty` holds the tag `Empty`).
+    pub fn untag_tags(&self) -> &Ty {
+        match self {
+            Ty::Tagged { payload, .. } => payload,
+            other => other,
+        }
+    }
+
     pub fn untag(&self) -> &Ty {
         let mut t = self;
         loop {
