@@ -160,15 +160,13 @@ struct KContainers : Hashed<self> by auto, Ordered<self> by auto {
     pair: (Str, Int)
 }
 
-// [qual-canbe-optin] The `canbe` list is closed — and since 2026-09-21 it
-// holds only `Mut` and `once`: `hashed`/`ordered` were deleted, with a message
-// naming the obligation that replaced them [cmp-auto].
+// [qual-canbe-optin] The `canbe` list is closed: it holds only `Mut` and `once`.
 //~ error[qual-canbe-optin:unknown]
 struct KSorted canbe Sorted {
     v: Int
 }
 
-//~ error[obligation-by:canbe-hashed]
+//~ error[qual-canbe-optin:unknown]
 struct KHashed canbe hashed {
     v: Int
 }

@@ -1320,25 +1320,6 @@ impl<'s> Parser<'s> {
                     }
                 }
             }
-            // The first spelling (2026-09-28), replaced the next day once the
-            // model gained `comptime struct`: one word for the facility.
-            TokenKind::Ident(name) if name == "compfn" => {
-                let span = self.peek().span;
-                self.error(messages::comptime_bound_compfn_keyword(), span);
-                self.bump();
-                self.parse_fn(false).map(Item::Fn)
-            }
-            // [obligation-by] The word this replaced (user decision 2026-09-28): the
-            // structural implementations are `compfn`s in `std.core.auto`, asked
-            // for with `by auto`, so `auto fn` has nothing left to mean.
-            TokenKind::Ident(name)
-                if name == "auto" && matches!(self.peek_at(1).kind, TokenKind::KwFn) =>
-            {
-                let span = self.peek().span;
-                self.error(messages::fn_by_auto_fn(), span);
-                self.bump();
-                self.parse_fn(false).map(Item::Fn)
-            }
             // [test-decl] `test "an empty heap pops nothing" { … }` — a test,
             // named by a string literal. Contextual for the same reason
             // `iter fn` is: `test` is an ordinary name everywhere else (a
@@ -2052,9 +2033,8 @@ impl<'s> Parser<'s> {
                         }
                         // [linear-generics] One `canbe`, its opt-ins
                         // joined by `|`. A second `canbe` is a parse error.
-                        // [proj-type-var] `canbe proj` is no opt-in: a type
-                        // variable binds any type, and a signature sharing a
-                        // place writes it as `T in ?root`.
+                        // [proj-type-var] A type variable binds any type, and a
+                        // signature sharing a place writes it as `T in ?root`.
                         // [generic-canbe-mut] `T !canbe Mut`: the variable
                         // never binds a type carrying `Mut`. Only `Mut`
                         // follows it, and it stands instead of `canbe`.
@@ -2069,19 +2049,9 @@ impl<'s> Parser<'s> {
                             }
                         } else if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
-                                if self.at(&TokenKind::KwProj) {
-                                    let span = self.bump().span;
-                                    self.error(messages::proj_type_var_canbe_proj(&id.name), span);
-                                    // A type written after it (`canbe proj
-                                    // Foo`) is read and dropped.
-                                    if self.at_type_name() && self.same_line() {
-                                        let _ = self.parse_type_ref();
-                                    }
-                                } else {
-                                    match self.parse_type_ref() {
-                                        Some(q) => canbe.push((id.clone(), q)),
-                                        None => break,
-                                    }
+                                match self.parse_type_ref() {
+                                    Some(q) => canbe.push((id.clone(), q)),
+                                    None => break,
                                 }
                                 if self.eat(&TokenKind::Pipe).is_none() {
                                     break;
@@ -2356,12 +2326,6 @@ impl<'s> Parser<'s> {
         if self.at_word(COMPTIME_WORD) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
             return Some(Some(self.parse_compfn()?));
         }
-        // `auto fn` is the old spelling of the generated form, `fn … by auto`.
-        if self.at_word("auto") && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
-            let sp = self.peek().span;
-            self.error(messages::fn_by_auto_fn(), sp);
-            self.bump();
-        }
         if self.at(&TokenKind::KwFn) {
             return Some(Some(self.parse_fn(false)?));
         }
@@ -2378,18 +2342,6 @@ impl<'s> Parser<'s> {
             return Some(obligations);
         }
         loop {
-            // [obligation-by] The pre-comptime spelling, worth its own message: the
-            // word moved to the other side of the group.
-            if self.at_word("auto")
-                && matches!(
-                    &self.peek_at(1).kind,
-                    TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())
-                )
-            {
-                let sp = self.peek().span;
-                self.error(messages::obligation_by_auto_obligation(), sp);
-                self.bump();
-            }
             let group = self.parse_type_ref()?;
             let by = self.parse_by()?;
             obligations.push(Obligation { by, group });
@@ -10068,20 +10020,6 @@ impl<'s> Parser<'s> {
     /// `for` type, the other a `use`/`spawn` handler expression.
     fn parse_with_clause(&mut self) -> Option<Vec<Expr>> {
         let mut items = Vec::new();
-        // The clause's old spelling is a plain parse error naming the new
-        // one (no dual-accepting grammar — the standing invariant).
-        if self.at(&TokenKind::KwUse) && self.same_line() {
-            let span = self.peek().span;
-            self.error(messages::effect_with_clause_use_spelling(), span);
-            self.bump();
-            loop {
-                items.push(self.parse_expr()?);
-                if self.eat(&TokenKind::Comma).is_none() {
-                    break;
-                }
-            }
-            return Some(items);
-        }
         if self.at(&TokenKind::KwWith) && self.same_line() {
             self.bump();
             loop {

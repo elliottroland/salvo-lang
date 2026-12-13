@@ -16981,8 +16981,7 @@ between endpoints and delivers what arrives into the scheduler.
   element's fn, lent the values (`contains(hurt, p)` finds `eq(a: Player,
   b: Player)`; the fit is [platform-proj]'s, `types::read_of_borrow`), and
   a mixed value compares by value ([proj-mixed-eq]).
-  `canbe proj` is no opt-in (`proj-type-var:canbe-proj` at the parse);
-  `canbe linear` stays. A bare `x: T` lends only where another occurrence
+  A type variable binds any type, a projection included; `canbe linear` is the opt-in it takes. A bare `x: T` lends only where another occurrence
   binds `T` owned ([proj-generic-lend], Q-G1). The rules below read "a type variable written with a slot"
   (`salvo_syntax::roots::slotted_vars`: `V(?i)`, or `V in ?r` with the
   slot `V`'s own) where they once read "`canbe proj`"; the tree keeps the

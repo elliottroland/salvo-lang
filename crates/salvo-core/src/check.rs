@@ -8270,26 +8270,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             if matches!(q.name.name.as_str(), "Mut" | "once") {
                 continue;
             }
-            // [obligation-by] `canbe hashed` / `canbe ordered` are **gone** (user
-            // decision 2026-09-21): a type is hashable or orderable exactly when
-            // a `hash`/`cmp` for it exists, so the opt-in became the
-            // implementation — one token where the type wants the structural one.
-            if matches!(q.name.name.as_str(), "hashed" | "ordered") {
-                let group = if q.name.name == "hashed" {
-                    known::HASHED_GROUP
-                } else {
-                    known::ORDERED_GROUP
-                };
-                self.error(
-                    q.span,
-                    messages::obligation_by_canbe_hashed(
-                        &q.name.name,
-                        &group,
-                        &(if q.name.name == "hashed" { "hash" } else { "cmp" }),
-                    ),
-                );
-                continue;
-            }
             // [linear-group] `canbe` grants a *qualifier*; linearity is an
             // **obligation**, and declaring it means supplying the `close`
             // that discharges it. The two were spelled alike until R4; now

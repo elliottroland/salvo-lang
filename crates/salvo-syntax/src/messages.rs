@@ -409,9 +409,6 @@ messages! {
     comptime_bound_after_comptime = "comptime-bound:after-comptime" (found: &str) => format!(
         "expected `fn`, `struct`, `type` or `qualifier` after `comptime`, found {found}"
     );
-    /// The retired `compfn` spelling.
-    comptime_bound_compfn_keyword = "comptime-bound:compfn-keyword" () =>
-        "`compfn` is spelled `comptime fn`";
     /// A `comptime fn` type parameter without a kind bound.
     comptime_bound_unbounded_param = "comptime-bound:unbounded-param" (found: &str) => format!(
         "a `comptime fn`'s type parameter is bound to a kind: write `<T is Struct>`, \
@@ -810,12 +807,6 @@ messages! {
          its handle as `eff[{name}]`, which does not support actor effects yet"
     );
 
-    // [effect-with-clause]
-    /// The retired `use` spelling of a dependency clause.
-    effect_with_clause_use_spelling = "effect-with-clause:use-spelling" () =>
-        "the dependency clause of a `use`/`spawn` is spelled `with` now (`spawn H(args) \
-         with D(), addr on POOL`): `use` is the statement's word";
-
     // [expr-terminal-lambda]
     /// A terminal `(…) -> ...` lambda in a nested or stored position.
     expr_terminal_lambda_nested = "expr-terminal-lambda:nested" () =>
@@ -906,10 +897,6 @@ messages! {
     );
 
     // [fn-by]
-    /// The retired `auto fn` spelling.
-    fn_by_auto_fn = "fn-by:auto-fn" () =>
-        "`auto fn` no longer exists: write `fn cmp(a: T, b: T) -> Int by auto` — the \
-         structural implementation is stamped from `core.auto`'s `compfn`";
     /// A function that says `by` and has a body.
     fn_by_body = "fn-by:body" (name: &str) => format!(
         "`fn {name}` says `by`, so its body is stamped: drop the body, or drop the `by` \
@@ -983,7 +970,7 @@ messages! {
         "a handler declares one `state` block";
     /// A bare field in a handler's body, outside its `state` block.
     handler_state_name_bare_field = "handler-state-name:bare-field" () =>
-        "a handler's state goes in a `state { … }` block now, not as a bare field in the \
+        "a handler's state goes in a `state { … }` block, not as a bare field in the \
          body: wrap it (`state { count: Int = 0 }`, or `state { count = 0 }` to infer the \
          type)";
 
@@ -1289,10 +1276,6 @@ messages! {
          declaration — a function, handler or effect has no wire form to refuse";
 
     // [obligation-by]
-    /// The retired `: auto Group<self>` spelling.
-    obligation_by_auto_obligation = "obligation-by:auto-obligation" () =>
-        "`: auto Group<self>` no longer exists: write `: Group<self> by auto` — the \
-         members are stamped from `core.auto`'s `compfn`s";
     /// `by @x@y`, which says both readings of `by`.
     obligation_by_double_at = "obligation-by:double-at" () =>
         "`by @x@y` says both readings: `by @x` is the module `x`, `by x@y` the comptime \
@@ -1846,7 +1829,7 @@ messages! {
     /// `waitfor` in an effect list.
     waitfor_effect_declared = "waitfor-effect:declared" () =>
         "`waitfor` is not a declarable effect: occupancy is inferred (a wait needs no \
-         capability since 2026-09-19) — delete it from this list";
+         capability): delete it from this list";
 
     // [when-condition]
     /// A `when` branch after its `else`.
@@ -4784,7 +4767,7 @@ messages! {
     );
     /// A type-parameter `with` clause naming something other than `linear`.
     linear_generics_with_clause = "linear-generics:with-clause" (qualifier: &dyn std::fmt::Display) => format!(
-        "a type parameter's `canbe` takes `linear` or `proj` (found `{qualifier}`)"
+        "a type parameter's `canbe` takes `linear` (found `{qualifier}`)"
     );
     /// `copy` of a linear value.
     linear_generics_copy_linear = "linear-generics:copy-linear" (ty: &dyn std::fmt::Display) => format!(
@@ -4805,12 +4788,6 @@ messages! {
          cannot keep a view of a value the caller may change; pass `copy(…)`"
     );
     // [proj-type-var]
-    /// `T canbe proj`, which is no longer an opt-in.
-    proj_type_var_canbe_proj = "proj-type-var:canbe-proj" (var_name: &str) => format!(
-        "`canbe proj` is not an opt-in: a type variable binds any type, a projection \
-         included; where the signature shares `{var_name}`'s place between parameters or \
-         keeps it past the call, write `{var_name} in ?root` (a root slot, bound at each call)"
-    );
     // [proj-root-slot]
     /// A projection type that names no root.
     proj_type_rootless = "proj-type:rootless" (place: &str) =>
@@ -5046,13 +5023,6 @@ messages! {
          hand-written `intrinsic fn`, so declare `{obligation}` without `by` and write \
          the `intrinsic fn`(s) it names"
     );
-    /// The removed `canbe hashed` / `canbe ordered`.
-    obligation_by_canbe_hashed = "obligation-by:canbe-hashed" (qualifier: &dyn std::fmt::Display, group: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`canbe {qualifier}` no longer exists: being hashable or orderable is *having the \
-         function*, so declare it — `: {group}<self> by auto` on the type for the \
-         structural one, or a `{member}` of your own"
-    );
-
     // [op-arith]
 
     // [assign-tuple]

@@ -167,11 +167,3 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     }
     return n
 }
-
-//--- canbe_proj_with_a_type_is_one_error
-// [proj-type-var] `canbe proj` is refused, and a type written after it is
-// read with it: one diagnostic.
-//~ error[proj-type-var:canbe-proj]
-fn keep<T canbe proj Foo>(xs: List<T>) -> Int => xs {
-    return size(xs)
-}
