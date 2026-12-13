@@ -51760,6 +51760,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
             });
         }
+        // [tag-transparent] A tagged argument is its payload where a plain value is wanted, so
+        // the claim its payload carries is the claim the value carries (`Good (Idx(xs) Int)`
+        // for an `Idx(xs) Int`).
+        let arg = if matches!(arg.strip_quals(), Ty::Tagged { .. }) { arg.untag() } else { arg };
         let demanded: Vec<&Qual> = pattern
             .quals()
             .iter()
