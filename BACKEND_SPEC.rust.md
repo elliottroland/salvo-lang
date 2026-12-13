@@ -937,7 +937,13 @@ the blanket rule:
   variable bound to it is lent as the `&T` it holds (`lent_arrival`,
   `lent_arg_at`; the runtime's `LentAt`/`Lent`/`Own` impls for
   `Cow<'x, X>` in `runtime/lent.rs`, `Own::own` the `Cow::Owned` copy), an
-  optional one as `(&o).as_deref()`. Generated code for these values
+  optional one as `(&o).as_deref()`. A read-only join naming a value
+  (`Str in (xs | d)`, [proj-mixed]) is no `Cow` but a plain borrow of
+  either; answered whole where the result is a `Cow` and it names a local
+  of the fn's own, it is typed as the result (`retype_join`), so its named
+  path enters as `Cow::Owned` of the local; held in a local first and then
+  answered, it is `rs-proj-mixed:named-local` (the `&str` says not which
+  root it borrows). Generated code for these values
   changed from the old `Union2<&str, String>` (behaviour unchanged, run
   data `types/mixed_unions.sv`, emit data `types/mixed_cow.sv`). Four
   shapes rustc still refuses are ROADMAP's open defect "`Cow` shapes rustc
@@ -949,28 +955,47 @@ the blanket rule:
   `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),
   [proj-mixed]; N17b-4): `Mut Player in (squad | None)` held in a local is
   `crate::seq::Held<P, Player>` (`runtime/seq.rs`), `At(p)` a position of
-  the container's path type `P` and `Own(v)` a value of its own. A borrowed
-  path's value enters it as `Held::At(position)`, an owned one as
-  `Held::Own(value)` (`value_into`, `held_position`), each path's position
-  in the same container (`FnState::held_prefix`). The local is bound as a
+  the container's path type `P`, `Name(k)` the `k`th named value its holder
+  names, and `Own(v)` a value of its own. A borrowed path's value enters it
+  as `Held::At(position)`, an owned one as `Held::Own(value)`, and a path
+  naming a value (N17b-5, [proj-mixed]: `get(squad, 9) ?: o` is `Mut Player
+  in (squad | o)`, `held_mixed` admits a `ref` link of several roots) as
+  `Held::Name(k)`, the place's code recorded in `FnState::held_names`
+  (`value_into`, `held_position`, `held_name_root`), each path's position
+  in the same container (`FnState::held_prefix`; `held_container` skips the
+  named roots). The local is bound as a
   handle whose last step is `SStep::Held` (`held_let`), so **every use
   matches it**: `(*match __h_ { crate::seq::Held::At(__p_) => &mut
-  squad[__p_].hp, crate::seq::Held::Own(ref mut __v_) => &mut (*__v_).hp
-  })` (`render_path`), the position resolved against the container as it is
-  at that use (a change to the container's shape poisons the value, so the
-  position never meets a moved element) and the owned value written in
-  place, never copied. Not held, it is a `&mut` (or `&`) borrow of the same
+  squad[__p_].hp, crate::seq::Held::Name(0) => &mut o.hp,
+  crate::seq::Held::Name(_) => unreachable!(), crate::seq::Held::Own(ref
+  mut __v_) => &mut (*__v_).hp })` (`render_path`; the named arms come from
+  `SStep::Held`'s list, empty for a `Held` a call answered), the position
+  resolved against the container as it is at that use (a change to the
+  container's shape poisons the value, so the position never meets a moved
+  element), the named value borrowed only for that use, so the program reads
+  `o` between uses and no borrow of it outlives a statement (moving or
+  reassigning `o` poisons the value in the checker), and the owned value
+  written in place, never copied. The named value is "the borrow of a named
+  local" re-resolved as a position is, rather than a `&mut o` stored in the
+  `Held`, which rustc would hold across every read of `o` while the value
+  lives (E0502). Not held, it is a `&mut` (or `&`) borrow of the same
   match over a temporary `Held` of the statement (`held_temp`): `heal(&mut
   (*match (…) { … }))`. A locator declared `-> Mut T in (c | None)` answers
   the `Held` (`loc_expr`, its result `crate::seq::Held<P, T>` in
-  `decls.rs`), a held local returned moved; its caller binds the answer as
-  a held local, or binds it for one use (`anchor_handle`). Another name for
+  `decls.rs`), a held local returned moved, a `Name` of the locator's own
+  local turned into `Own` of it as it leaves (`match __h_ {
+  crate::seq::Held::Name(0) => crate::seq::Held::Own(fallback), __h2_ =>
+  __h2_ }`, `held_names_owned`, for a held local and for a join returned
+  whole; a name that is a parameter or a field path is `rs-proj-held:shape`,
+  as a field of the anchor answered as a value is: no position names it);
+  its caller binds the answer as a held local, or binds it for
+  one use (`anchor_handle`). A temporary `Held` given to a slot parameter
+  the callee writes through (`bump(get(squad, 9) ?: o)` for `p: Mut Player
+  in (?r | None)`) is lent as at a plain `Mut` slot (`arg_rendered`). Another name for
   a held local is the same binding.
   * **Refused** (`rs-proj-held:shape`): a held local assigned whole or
     captured by a lambda, one given to another holder while its name stays
-    in use, an owned path that reads a named value the program goes on
-    using (a call's argument, a field path: the `Held` would own a copy and
-    the write would land in it; ROADMAP §0dw), one held inside another
+    in use (or while it names a value, outside a locator's answer), one held inside another
     value (a tag's payload, a union's arm, a tuple), a struct's field of this type (its root is a slot of the
     struct, whose container type the declaration does not know, so there is
     no position type), a `Placed` locator answering one, a value whose

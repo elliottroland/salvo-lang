@@ -20808,9 +20808,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         // (`-> T in t.members` returns a place of `t.members`, not of
         // `t.bench`).
         let in_source = |l: &FateLink| source_ids.contains(&l.root_id) && sources.iter().any(|w| link_within(l, w));
+        // [proj-mixed] A value of the fn's own a join named, answered where
+        // the result may own one: nobody holds it once the fn returns, so it
+        // is the answer's own value on that path.
+        let owning: Vec<Ty> = result.arms().iter().filter(|a| a.may_own()).map(|a| a.strip_top_proj()).collect();
+        let own_value = |l: &FateLink| {
+            !l.borrowed
+                && l.path.as_ref().is_some_and(|p| p.is_empty())
+                && self.var_by_id(l.root_id).is_some_and(|v| !v.is_param && !v.declared.is_proj() && !holds_top_borrow(&v.declared) && owning.iter().any(|o| crate::types::same_but_spelling(o, &v.declared)))
+        };
         let ok = !links.is_empty()
             && links.iter().all(|l| {
                 in_source(l)
+                    || own_value(l)
                     || self
                         .var_by_id(l.root_id)
                         .is_some_and(|v| v.links.iter().any(|x| in_source(x)))
@@ -31269,7 +31279,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let arms: Vec<Ty> = if values > 1 && !owned_path_only && arms.iter().any(has_ref_arm) { arms.iter().map(demote_positions).collect() } else { arms };
         let arms = fold_owned_into_proj(flat_arms(arms), &computed);
         if !arms.iter().any(has_droppable_claim) {
-            return Ty::union_of(arms);
+            return self.name_owned_paths(Ty::union_of(arms), tails);
         }
         let arms = flat_arms(arms);
         let arms: Vec<Ty> = match arms.iter().any(Self::ty_has_value_ref) {
@@ -31280,7 +31290,67 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             false => arms,
         };
-        Ty::union_of(join_arms(arms))
+        self.name_owned_paths(Ty::union_of(join_arms(arms)), tails)
+    }
+
+    /// [proj-mixed] A join's arms with each owned path that names a value
+    /// read as that value: an arm owned on some path (`Mut P in (squad |
+    /// None)`) has the names its named tails give (`o`, `s.p`) among its
+    /// roots, and keeps `None` only while a tail of its type gives a value
+    /// nobody else holds (a call's answer, a value written in place that is
+    /// no constant).
+    fn name_owned_paths(&self, joined: Ty, tails: &[&TailInfo]) -> Ty {
+        if !joined.arms().iter().any(Ty::may_own) || !tails.iter().any(|t| t.named.is_some()) {
+            return joined;
+        }
+        let one = !joined.is_union_like();
+        let arms: Vec<Ty> = joined.arms().iter().cloned()
+            .map(|a| {
+                if !a.may_own() {
+                    return a;
+                }
+                let of_arm = |t: &Ty| t.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && crate::types::same_but_spelling(&a.strip_top_proj(), &crate::literal::widen(o)));
+                let names: Vec<Ty> = tails.iter().filter(|t| of_arm(&t.logical)).filter_map(|t| t.named.clone()).collect();
+                if names.is_empty() {
+                    return a;
+                }
+                let unheld = tails.iter().any(|t| {
+                    t.named.is_none()
+                        && !self.lit_spans.contains_key(&self.key(t.span))
+                        && t.logical.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && !matches!(o.strip_quals(), Ty::Lit(_)) && crate::types::same_but_spelling(&a.strip_top_proj(), o))
+                }) || tails.iter().any(|t| t.logical.arms().iter().any(|o| o.may_own() && crate::types::same_but_spelling(&a.strip_top_proj(), &o.strip_top_proj())));
+                with_named_roots(&a, &names, unheld)
+            })
+            .collect();
+        match one {
+            true => arms.into_iter().next().unwrap_or(joined),
+            false => Ty::union_of(arms),
+        }
+    }
+
+    /// [proj-mixed] The root `e` is when it names an owned value: a local
+    /// (`o`) or a field path of one (`s.p`). A projection names its own roots,
+    /// and a value of its own (a call's answer, a literal) names none.
+    fn named_value_root(&self, e: &Expr) -> Option<Ty> {
+        let t = self.out.expr_ty.get(&self.key(e.span()))?;
+        if t.is_proj() || holds_top_borrow(t) || t.is_unknown() || t.is_none_ty() || matches!(t, Ty::Never) {
+            return None;
+        }
+        let mut at: Vec<&str> = Vec::new();
+        let mut cur = e;
+        while let Expr::Field { base, field, .. } = cur {
+            if self.out.expr_ty.get(&self.key(base.span())).is_some_and(|b| b.is_proj() || holds_top_borrow(b)) {
+                return None;
+            }
+            at.push(&field.name);
+            cur = base;
+        }
+        let Expr::Ident(id) = cur else { return None };
+        let v = self.lookup(&id.name)?;
+        at.reverse();
+        let at = at.join(".");
+        let path = if at.is_empty() { id.name.clone() } else { format!("{}.{at}", id.name) };
+        Some(Ty::ValueRef { path, roots: vec![v.id], at: vec![at] })
     }
 
     /// [flow-join] The type a variable or a place has where paths meet:
@@ -35024,6 +35094,10 @@ struct TailInfo {
     repr: Ty,
     /// [type-none-unit] The tail is the `None` literal.
     none_lit: bool,
+    /// [proj-mixed] The root the tail's value is, when it names an owned
+    /// value (`o`, `s.p`): on its path the join is that value, not one of
+    /// its own.
+    named: Option<Ty>,
 }
 
 /// Value contributions collected while checking one loop body
@@ -36189,6 +36263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     logical: value.clone(),
                     repr: self.repr_of(e, &value),
                     none_lit: matches!(e, Expr::Ident(id) if id.name == "None"),
+                    named: self.named_value_root(e),
                 }),
                 _ => None,
             };
@@ -36381,16 +36456,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // new variable(s) to the source: they share fate
                 // [fate-link].
                 let links = self.links_for_value(value, *span);
-                // [proj-mixed] A writable projection owned on some path owns
-                // what its owned paths give it: a named value there is moved
-                // in, as `let b = o` moves `o`, so a write through the local
-                // lands in a value no other name holds.
-                let links = if declared.may_own() && declared.is_ref() && declared.is_mut() {
-                    let moved = self.move_owned_tails(value, *span);
-                    links.into_iter().filter(|l| !moved.contains(&l.root_id)).collect()
-                } else {
-                    links
-                };
                 // [proj-local] A written root is checked: every borrow the
                 // value carries must be rooted in one of the names written.
                 // [proj-root-path] A written path is checked as far as the
@@ -36720,11 +36785,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.note_held(value.span(), &value_ty, &target_ty);
                     }
                     self.mark_maybe_owned(&Pattern::Ident(id.clone()), value);
-                    // [proj-mixed] A writable projection owned on some path owns
-                    // what its owned paths give it, as at its `let`.
-                    if target_ty.may_own() && target_ty.is_ref() && target_ty.is_mut() {
-                        self.move_owned_tails(value, *span);
-                    }
                     // [fn-param-const] A parameter is a constant binding.
                     self.reject_param_assignment(&id.name, id.span, "assign to");
                     // [linear-obligation] Overwriting a variable that
@@ -37765,20 +37825,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         if live.is_some_and(|t| self.ty_own_linear(&t)) {
             self.record_move(span, Move::LINEAR);
         }
-    }
-
-    /// [proj-mixed] Moves each named owned value among `value`'s join tails
-    /// into the writable projection owned on some path it is bound to;
-    /// answers the moved variables' ids.
-    fn move_owned_tails(&mut self, value: &Expr, span: Span) -> Vec<u32> {
-        if let Some(tails) = join_tails(value) {
-            return tails.into_iter().flat_map(|t| self.move_owned_tails(t, span)).collect();
-        }
-        let Expr::Ident(id) = value else { return Vec::new() };
-        let owned = self.out.expr_ty.get(&self.key(value.span())).is_some_and(|t| !t.is_proj() && !holds_top_borrow(t) && !t.is_unknown() && !t.is_none_ty());
-        let Some(var) = self.lookup(&id.name).filter(|_| owned).map(|v| v.id) else { return Vec::new() };
-        self.fate_move(value, "store", span);
-        vec![var]
     }
 
     fn fate_move(&mut self, value: &Expr, action: &str, span: Span) {
@@ -39081,6 +39127,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 logical: vty,
                                 repr,
                                 none_lit: matches!(&**v, Expr::Ident(id) if id.name == "None"),
+                                named: None,
                             });
                         }
                     }
@@ -59373,6 +59420,13 @@ fn option_some_test(pat: CheckPat, subj: &Ty) -> CheckPat {
 /// [proj-mixed] `t`, a projection owned on some path, with its `None` root
 /// read as `root`, the name holding the value on that path.
 fn named_owned_path(t: &Ty, root: &Ty) -> Ty {
+    with_named_roots(t, std::slice::from_ref(root), false)
+}
+
+/// [proj-mixed] `t`, a projection owned on some path, with `names` among its
+/// owning links' roots: the values its owned paths name. `None` stays last
+/// when `unheld` (some owned path gives a value nobody else holds).
+fn with_named_roots(t: &Ty, names: &[Ty], unheld: bool) -> Ty {
     match t {
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals
@@ -59386,7 +59440,14 @@ fn named_owned_path(t: &Ty, root: &Ty) -> Ty {
                             return l.clone();
                         }
                         let mut rs = crate::types::link_roots(l).to_vec();
-                        rs.push(root.clone());
+                        for n in names {
+                            if !rs.iter().any(|r| r == n) {
+                                rs.push(n.clone());
+                            }
+                        }
+                        if unheld {
+                            rs.push(crate::types::none_root());
+                        }
                         Ty::Link(rs)
                     });
                     Qual { links: links.collect(), ..q.clone() }

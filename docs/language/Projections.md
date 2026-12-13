@@ -335,9 +335,7 @@ A writable projection may be owned on some path too: `Mut T in (c | None)`
 is a place in `c` on the path that borrowed and a value of its own on the
 path that owned, and a write through it lands where the value lives, in `c`
 or in the binding. A join of a position and an owned value of its type
-infers it, and a named value an owned path gives it is moved in (`let a =
-get(squad, 9) ?: o` moves `o`, as `let b = o` does), so no other name sees
-the write:
+infers it:
 
 ```salvo
 let a = get(squad, 0) ?: Mut Player { hp: 50 }   // Mut Player in (squad | None)
@@ -346,6 +344,34 @@ fn pick(squad: Mut List<Mut Player>, i: Int) -> Mut Player in (squad | None) => 
     return get(squad, i) ?: Mut Player { hp: 100 }
 }
 ```
+
+A join whose path names a value has that value among its roots instead of
+`None`: `get(squad, 9) ?: o` is `Mut Player in (squad | o)`, a projection
+into `squad` or into `o`. A write through it lands in `squad[9]` or in `o`
+itself, and `o` stays usable; the same holds for a field path (`?: t.p`), a
+read-only join (`get(xs, 9) ?: e` is `Str in (xs | e)`), and at every
+position: a `let`, a call's argument, a struct literal's field. `None` stays
+among the roots only while some path gives a value nobody else holds, a
+call's answer or a value written in place. Naming moves nothing, and `o` is a
+root like any other: moving or reassigning it while the projection lives
+makes the projection unusable, reading it does not, and the projection itself
+is never given away (`copy(u)` is a value of your own):
+
+```salvo
+let o = Mut Player { hp: 7 }
+let u = get(squad, 9) ?: o                       // Mut Player in (squad | o)
+heal(u)                                          // heals squad[9], or `o`
+println(o.hp)                                    // 107 when squad has no 9th
+heal(get(squad, 9) ?: o)                         // the same, as an argument
+eat(u)                                           // error: a projection is never given away
+eat(o)                                           // fine, but `u` is unusable after
+```
+
+A local's roots are fixed at its `let`, so a join naming a value the local
+does not name is no new value for it, and a holder takes one only where its
+roots name the value. A function whose result may own its value answers a
+local of its own that a join named as that value, since the local ends with
+the call.
 
 A named value that may be owned is a root of its own wherever a slot names
 it: given to a list whose roots name both its roots and its name, it is in

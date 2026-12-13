@@ -292,6 +292,11 @@ pub(crate) struct FnState {
     /// [rs-proj-held] The container a `Held` being built holds its positions
     /// in, once a borrowed path names it.
     pub held_prefix: Option<super::paths::Handle>,
+    /// [rs-proj-held] The named values a `Held` being built may stand for,
+    /// in the order its `Name` indices count: each its root's spelling in
+    /// the type (`o`, `t.p`), the place's code, and whether it is a whole
+    /// local the fn owns (one its answer may take as it leaves).
+    pub held_names: Vec<(String, String, bool)>,
     /// [rs-proj-held] Set while a locator's answer is rendered: a held local
     /// read there is moved out, the fn leaving.
     pub held_answer: bool,
@@ -3220,20 +3225,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if held_mixed(slot) && held_mixed(&e.ty) && matches!(e.kind, ExprKind::Read { .. }) {
             let held = bare(e).and_then(|r| self.handle_of(&r.0)).and_then(|b| match b {
                 super::paths::HandleBinding::Total(h) => match h.steps.split_last() {
-                    Some((super::paths::SStep::Held(_, var), rest)) => Some((super::paths::Handle { root: h.root.clone(), steps: rest.to_vec() }, var.clone())),
+                    Some((super::paths::SStep::Held(_, var, names), rest)) => Some((super::paths::Handle { root: h.root.clone(), steps: rest.to_vec() }, var.clone(), names.clone())),
                     _ => None,
                 },
                 super::paths::HandleBinding::Optional { .. } => None,
             });
             let moved = self.f.held_answer || matches!(e.kind, ExprKind::Read { moved: true, .. });
-            let Some((prefix, var)) = held.filter(|_| moved) else {
+            let Some((prefix, var, names)) = held.filter(|_| moved) else {
                 self.error(messages::rs_proj_held_shape("is given to another holder while its name stays in use"));
                 return "unreachable!()".to_string();
             };
             if !self.note_held_container(prefix) {
                 self.error(messages::rs_proj_held_shape("is given a place of another container"));
             }
-            return var;
+            if names.is_empty() {
+                return var;
+            }
+            if !self.f.held_answer {
+                self.error(messages::rs_proj_held_shape("is given to another holder while it names a value"));
+                return "unreachable!()".to_string();
+            }
+            return self.held_names_owned(&var, &names);
         }
         if held_mixed(slot) && !held_mixed(&e.ty) && !matches!(e.kind, ExprKind::MakeNone) && !matches!(e.ty, Ty::Never) && !diverges(e) {
             if salvo_core::ir::build::refs::has_ref(&e.ty) || is_proj(&e.ty) {
@@ -3245,11 +3257,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 };
             }
-            // A place the program goes on using would be copied, and a write
-            // through the `Held` would land in the copy.
-            if matches!(e.kind, ExprKind::Read { consume: false, .. }) && !is_copy_ty(&e.ty) {
-                self.error(messages::rs_proj_held_shape("is given a named value the program goes on using"));
-                return "unreachable!()".to_string();
+            // A named value the program goes on using: its index among the
+            // names, the `Held` re-resolving it at each use (a copy would
+            // leave a write behind).
+            if let ExprKind::Read { consume: false, place, .. } = &e.kind {
+                if !is_copy_ty(&e.ty) {
+                    let Some(root) = held_name_root(slot, place) else {
+                        self.error(messages::rs_proj_held_shape("is given a named value its type does not name"));
+                        return "unreachable!()".to_string();
+                    };
+                    let (code, kind) = self.place_text(place, indent);
+                    let lent = matches!(kind, Kind::Ref | Kind::RefMut);
+                    let own = place.steps.is_empty() && !lent && !self.f.param_names.contains(&place.root.0);
+                    let code = if place.steps.is_empty() && lent { format!("(*{code})") } else { code };
+                    let k = match self.f.held_names.iter().position(|(r, _, _)| *r == root) {
+                        Some(k) => k,
+                        None => {
+                            self.f.held_names.push((root, code, own));
+                            self.f.held_names.len() - 1
+                        }
+                    };
+                    return format!("crate::seq::Held::Name({k})");
+                }
             }
             let v = self.value(e, indent);
             return format!("crate::seq::Held::Own({v})");
@@ -3276,6 +3305,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             None => &e.ty,
         };
         if mixed_proj(&inst_slot) && !mixed_proj(answer) && !matches!(e.kind, ExprKind::MakeNone | ExprKind::Held { .. }) && !matches!(e.ty, Ty::Never) && !diverges(e) {
+            // [rs-proj-mixed] A read-only projection naming a local of the
+            // fn's own among its roots (`Str in (xs | d)`), answered: a
+            // `&str` says not which root it borrows, so the local cannot be
+            // moved into the answer.
+            if is_proj(answer) && self.f.ret.as_ref().is_some_and(|r| r == slot) && self.names_own_local(answer) {
+                // A join answered whole: each path enters the `Cow` as it
+                // did when it was typed so, the named local its owned case.
+                if matches!(e.kind, ExprKind::Branch { .. } | ExprKind::Switch { .. }) {
+                    let retyped = retype_join(e, answer, slot);
+                    return self.value(&retyped, indent);
+                }
+                self.error(messages::rs_proj_mixed_named_local());
+                return "unreachable!()".to_string();
+            }
             if is_proj(answer) {
                 let v = self.value(e, indent);
                 return format!("std::borrow::Cow::Borrowed({v})");
@@ -3358,9 +3401,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let Some(pt) = self.handle_path_ty(ty) else { return String::new() };
         let saved = self.f.held_prefix.take();
+        let saved_names = std::mem::take(&mut self.f.held_names);
         let code = self.value_into(value, ty, indent);
         let prefix = std::mem::replace(&mut self.f.held_prefix, saved);
-        let Some(prefix) = prefix.or_else(|| self.held_container(ty, indent)) else {
+        let names = std::mem::replace(&mut self.f.held_names, saved_names);
+        let Some(prefix) = prefix.or_else(|| self.held_container(ty, &names, indent)) else {
             self.error(messages::rs_proj_held_shape("names no container"));
             return String::new();
         };
@@ -3368,7 +3413,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pt_text = self.path_rust(&pt);
         let elem = self.ty(&salvo_core::ir::build::refs::storage(ty));
         let mut steps = prefix.steps.clone();
-        steps.push(super::paths::SStep::Held(pt, p.clone()));
+        steps.push(super::paths::SStep::Held(pt, p.clone(), names.into_iter().map(|(_, c, own)| (c, own)).collect()));
         self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: prefix.root, steps }));
         format!("{pad}let mut {p}: crate::seq::Held<{pt_text}, {elem}> = {code};\n")
     }
@@ -3382,25 +3427,43 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pt = self.handle_path_ty(&e.ty)?;
         let saved = self.f.held_prefix.take();
+        let saved_names = std::mem::take(&mut self.f.held_names);
         let code = self.value_into(e, &e.ty.clone(), indent);
         let prefix = std::mem::replace(&mut self.f.held_prefix, saved);
-        let Some(prefix) = prefix.or_else(|| self.held_container(&e.ty, indent)) else {
+        let names = std::mem::replace(&mut self.f.held_names, saved_names);
+        let Some(prefix) = prefix.or_else(|| self.held_container(&e.ty, &names, indent)) else {
             self.error(messages::rs_proj_held_shape("names no container"));
             return Some("unreachable!()".to_string());
         };
         let mut steps = prefix.steps.clone();
-        steps.push(super::paths::SStep::Held(pt, format!("({code})")));
+        steps.push(super::paths::SStep::Held(pt, format!("({code})"), names.into_iter().map(|(_, c, own)| (c, own)).collect()));
         let place = self.render_path(&prefix.root, &steps, mutable);
         Some(if mutable { format!("&mut {place}") } else { format!("&{place}") })
     }
 
+    /// [rs-proj-held] A locator's answer `held`, a `Held` that may name
+    /// values: each named local the fn owns is moved into it as it leaves
+    /// (`Name(k)` becomes `Own` of it). Any other name (a parameter, a field
+    /// path) outlives no answer as a value of its own: refused.
+    fn held_names_owned(&mut self, held: &str, names: &[(String, bool)]) -> String {
+        if names.iter().any(|(_, own)| !own) {
+            self.error(messages::rs_proj_held_shape("is answered as a value the fn does not own"));
+            return "unreachable!()".to_string();
+        }
+        let h = self.fresh("h");
+        let arms: String = names.iter().enumerate().map(|(k, (code, _))| format!("crate::seq::Held::Name({k}) => crate::seq::Held::Own({code}), ")).collect();
+        format!("match {held} {{ {arms}{h} => {h} }}")
+    }
+
     /// [rs-proj-held] The container a writable projection owned on some path
     /// names, when no borrowed path of its value said (`let p: Mut P in
-    /// (squad | None) = Mut P { … }`): its one place root.
-    fn held_container(&mut self, ty: &Ty, indent: usize) -> Option<super::paths::Handle> {
+    /// (squad | None) = Mut P { … }`): its one place root that is none of
+    /// the named values `names`.
+    fn held_container(&mut self, ty: &Ty, names: &[(String, String, bool)], indent: usize) -> Option<super::paths::Handle> {
         let q = ty.claims().iter().find(|q| q.name == "ref").cloned()?;
         let [link] = q.links.as_slice() else { return None };
-        let [Ty::ValueRef { path, .. }] = salvo_core::types::link_roots(link) else { return None };
+        let roots: Vec<&Ty> = salvo_core::types::link_roots(link).iter().filter(|r| !matches!(r, Ty::ValueRef { path, .. } if names.iter().any(|(n, _, _)| n == path || salvo_syntax::roots::root_head(n) == path))).collect();
+        let [Ty::ValueRef { path, .. }] = roots.as_slice() else { return None };
         if path.contains('.') {
             return None;
         }
@@ -6368,6 +6431,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 PassMode::LentMut => format!("&mut {stored}"),
             };
         }
+        // [rs-proj-held] A writable projection owned on some path no local
+        // holds, at a slot the callee writes through (a root slot's): lent
+        // for the call, as at a plain `Mut` slot.
+        if p.mode == PassMode::LentMut && held_mixed(&a.ty) {
+            if let Some(code) = self.held_temp(a, true, indent) {
+                return code;
+            }
+        }
         if is_copy_ty(&p.ty) || p.variadic || is_proj(&p.ty) {
             return self.value_into(a, &p.ty, indent);
         }
@@ -7977,11 +8048,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => String::new(),
             };
             let saved = self.f.held_prefix.replace(super::paths::Handle { root: anchor_root, steps: Vec::new() });
+            let saved_names = std::mem::take(&mut self.f.held_names);
             let answer = std::mem::replace(&mut self.f.held_answer, true);
             let code = self.value_into(e, &ret, indent);
             self.f.held_answer = answer;
             self.f.held_prefix = saved;
-            return code;
+            let names: Vec<(String, bool)> = std::mem::replace(&mut self.f.held_names, saved_names).into_iter().map(|(_, c, own)| (c, own)).collect();
+            if names.is_empty() {
+                return code;
+            }
+            return self.held_names_owned(&format!("({code})"), &names);
         }
         let wrap = |code: String, is_opt: bool| -> String {
             match (opt, is_opt) {
@@ -9785,11 +9861,64 @@ pub(crate) fn mixed_proj(t: &Ty) -> bool {
     t.may_own() && t.joins_owned() && !is_copy_ty(t.strip_quals()) && !held_mixed(t)
 }
 
-/// [rs-proj-held] Whether `t` is a writable projection owned on some path
-/// (`Mut P in (squad | None)`), held as a `crate::seq::Held`: a position in
-/// its container, or a value of its own.
+/// [rs-proj-held] Whether `t` is a writable projection into its container or
+/// a value (`Mut P in (squad | None)`, `Mut P in (squad | o)`: a position
+/// joins no other place), held as a `crate::seq::Held`: a position in its
+/// container, a named value, or a value of its own.
 pub(crate) fn held_mixed(t: &Ty) -> bool {
-    matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "ref" && q.links.iter().any(salvo_core::types::link_owns))) && is_mut(t)
+    matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "ref" && q.links.iter().any(|l| salvo_core::types::link_owns(l) || salvo_core::types::link_roots(l).len() > 1))) && is_mut(t)
+}
+
+/// [rs-proj-mixed] `e`, a join typed `from`, typed `to` instead, with each
+/// tail of that type (a branch's or a switch's, nested ones included) so.
+fn retype_join(e: &Expr, from: &Ty, to: &Ty) -> Expr {
+    let mut out = e.clone();
+    fn walk(e: &mut Expr, from: &Ty, to: &Ty) {
+        if e.ty != *from {
+            return;
+        }
+        e.ty = to.clone();
+        let blocks: Vec<&mut Block> = match &mut e.kind {
+            ExprKind::Branch { arms, otherwise, .. } => arms.iter_mut().map(|(_, b)| b).chain(otherwise.iter_mut()).collect(),
+            ExprKind::Switch { arms, .. } => arms.iter_mut().map(|a| &mut a.body).collect(),
+            _ => Vec::new(),
+        };
+        for b in blocks {
+            if let Some(v) = b.value.as_deref_mut() {
+                walk(v, from, to);
+            }
+        }
+    }
+    walk(&mut out, from, to);
+    out
+}
+
+impl ModuleEmitter<'_, '_> {
+    /// [rs-proj-mixed] Whether `t`'s top projection names a whole local of
+    /// the fn's own (not a parameter) among its roots.
+    fn names_own_local(&self, t: &Ty) -> bool {
+        t.claims().iter().filter(|q| salvo_core::types::is_proj_name(&q.name)).flat_map(|q| q.links.iter()).flat_map(|l| salvo_core::types::link_roots(l).to_vec()).any(|r| {
+            matches!(&r, Ty::ValueRef { path, .. } if !path.contains('.') && !self.f.param_names.contains(path) && self.f.tys.get(path).is_some_and(|lt| !is_proj(lt)))
+        })
+    }
+}
+
+/// [rs-proj-held] The root `slot` names for the named value at `place` (its
+/// spelling, `o` or `t.p`), when one of its roots is that value.
+fn held_name_root(slot: &Ty, place: &Place) -> Option<String> {
+    let mut path = place.root.0.clone();
+    for st in &place.steps {
+        match st {
+            Step::Field(f) => {
+                path.push('.');
+                path.push_str(f);
+            }
+            _ => return None,
+        }
+    }
+    let q = slot.claims().iter().find(|q| q.name == "ref").cloned()?;
+    let named = |p: &str| p == path || (p == place.root.0 && !place.steps.is_empty());
+    q.links.iter().flat_map(|l| salvo_core::types::link_roots(l).to_vec()).any(|r| matches!(&r, Ty::ValueRef { path: p, .. } if named(p))).then_some(path)
 }
 
 /// [rs-proj-held] Whether `t` holds a writable projection owned on some path

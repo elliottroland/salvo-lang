@@ -174,6 +174,14 @@ salvo_syntax::messages! {
          holds one only in a local, or answers it from a function"
     );
 
+    // [rs-proj-mixed]
+    /// A read-only projection naming a local of the fn's own, answered.
+    rs_proj_mixed_named_local = "rs-proj-mixed:named-local" () =>
+        "a read-only projection that names a local of this function among its roots (`T in \
+         (xs | d)`, a join that gave `d`) is answered where the answer may own its value: on \
+         rust the borrow does not say which root it is in, so `d` cannot be moved into the \
+         answer. Return the join itself (`return get(xs, i) ?: d`), or `copy(…)` it";
+
     // [rs-loc]
     /// A locator answering a handle into something other than its anchor.
     rs_loc_handle_outside_anchor = "rs-loc:handle-outside-anchor" () =>

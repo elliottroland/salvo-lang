@@ -130,9 +130,10 @@ pub enum SStep {
     Proj(String),
     /// [rs-proj-held] A writable projection owned on some path, held in the
     /// named `crate::seq::Held` local: a position of this path type in the
-    /// place rendered so far, or a value of its own. The steps after it
-    /// apply to either.
-    Held(PathTy, String),
+    /// place rendered so far, the index of one of the named values listed
+    /// (each the place's code), or a value of its own. The steps after it
+    /// apply to each.
+    Held(PathTy, String, Vec<(String, bool)>),
 }
 
 /// A handle: the container's root place, and the path from it.
@@ -594,18 +595,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let arg = self.proj_root(&out, mutable);
                     out = if mutable { format!("(*{code}.resolve({arg}))") } else { format!("(*{code}.resolve_ref({arg}))") };
                 }
-                SStep::Held(pt, var) => {
+                SStep::Held(pt, var, names) => {
                     // Re-resolved at each use: the position against the
-                    // root as it is now, or the value the local owns.
-                    let (pt, var) = (pt.clone(), var.clone());
+                    // root as it is now, the named value, or the value the
+                    // local owns.
+                    let (pt, var, names) = (pt.clone(), var.clone(), names.clone());
                     let rest = steps[i + 1..].to_vec();
                     let (m, r) = if mutable { ("&mut ", "ref mut ") } else { ("&", "ref ") };
                     let (p, v) = (self.fresh("p"), self.fresh("v"));
                     let mut at = self.steps_of_value(&pt, &p);
                     at.extend(rest.iter().cloned());
                     let at = self.render_path(&out, &at, mutable);
+                    let mut named = String::new();
+                    for (k, (n, _)) in names.iter().enumerate() {
+                        let place = self.render_path(n, &rest, mutable);
+                        named.push_str(&format!("crate::seq::Held::Name({k}) => {m}{place}, "));
+                    }
                     let own = self.render_path(&format!("(*{v})"), &rest, mutable);
-                    return format!("(*match {var} {{ crate::seq::Held::At({p}) => {m}{at}, crate::seq::Held::Own({r}{v}) => {m}{own} }})");
+                    return format!("(*match {var} {{ crate::seq::Held::At({p}) => {m}{at}, {named}crate::seq::Held::Name(_) => unreachable!(), crate::seq::Held::Own({r}{v}) => {m}{own} }})");
                 }
                 SStep::Opaque(pt, code) => {
                     let pt = pt.clone();
@@ -701,7 +708,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 (SStep::Tuple(x), SStep::Tuple(y)) => x == y,
                 (SStep::Dyn(k, x), SStep::Dyn(l, y)) => k == l && x == y,
                 (SStep::Proj(x), SStep::Proj(y)) => x == y,
-                (SStep::Held(_, x), SStep::Held(_, y)) => x == y,
+                (SStep::Held(_, x, _), SStep::Held(_, y, _)) => x == y,
                 _ => false,
             };
             if !same {
@@ -956,7 +963,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let q = self.fresh("q");
                 pre.push(format!("let mut {q} = {};", m.code));
                 let mut steps = m.prefix.steps.clone();
-                steps.push(SStep::Held(m.pt, q));
+                steps.push(SStep::Held(m.pt, q, Vec::new()));
                 Some(Handle { root: m.prefix.root, steps })
             }
             _ => {

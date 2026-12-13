@@ -118,7 +118,7 @@ should be its own type too is the user's call; nothing changed in S4m2.
   `add(xs, …)`" and the Kotlin "`let t = second(ms)`" defect). Each describes the arm-by-arm reading; re-read
   each against `Str in (xs | None)` and close or rewrite it.
 
-### 0dw — Left by N17b-4: writable projections owned on some path (`Mut T in (c | None)`, 2027-01)
+### 0dw — Left by N17b-4 and N17b-5: writable projections owned on some path or naming a value (`Mut T in (c | None)`, `Mut T in (c | o)`, 2027-01)
 
 - **Rust holds one only in a local or a fn's answer** ([rs-proj-held]): a struct field of this type is
   refused (`rs-proj-held:shape`: its root is a slot of the struct, whose container type the declaration does
@@ -132,17 +132,22 @@ should be its own type too is the user's call; nothing changed in S4m2.
   get(squad, i) ?: unreachable!(); p.hp = p.hp + 1; return p }`) lends its anchor `&Vec` (`decls.rs`: a
   locator's anchor is always `PassMode::Lent`), so the write is rustc's E0596. Plain positions and `Held`
   answers alike; never wrong output.
-- **A named value an owned path gives a writable one is moved in** (`let a = get(squad, 9) ?: o`, `a = …`,
-  `return …`: `move_owned_tails`): the reading of Q81 (b)'s "the binding's own value" this package built.
-  **Not covered, for the user:** a call's argument (`heal(get(squad, 9) ?: o)`), a field path (`let a =
-  get(squad, 9) ?: s.p`), a call that stores one (`add(held, get(squad, 9) ?: o)` into a `Mut List<Mut Player
-  in (squad | None)>`) and a struct literal's field (`Slot { at: o }` for `at: Mut Player in (r | None)`, which
-  makes `o` the root `r`, as for a `Mut Player in r` field). There the checker leaves `o` usable and Kotlin's
-  owned path is `o` itself, so a write through the projection shows in `o`; Rust refuses each
-  (`rs-proj-held:shape`: a `Held` would hold a copy). Options: move the name in each case as at a `let`;
-  refuse such a join outside a `let`, an assignment and a `return`; or keep the sharing and give Rust a
-  shared owned case. Repro: `let o = Mut Player { hp: 7 }; heal(get(squad, 9) ?: o); println(o.hp)` prints
-  107 on Kotlin.
+- **DECISION (found by N17b-5): is a written `Mut T in (c | o)` a position?** A join naming a value is
+  `Mut Player in (squad | o)` and is written through (N17b-5, [proj-mixed]), but the same type *written*
+  (`let a: Mut Player in (squad | o) = …`, a `Mut List<Mut Player in (squad | o)>`'s element) is no
+  position: `positions.rs` decides by spelling, and a written writable projection naming several roots is
+  read as one in several containers, so a write through it is `proj-handle:several-roots`. The inferred
+  and the written type print alike and differ (`type!` says "their claims are about other values"), and a
+  list storing such joins can be read but not written through. Options: (a) leave it (the written form
+  stays read-only; check data states such roots with `proj!`); (b) a root whose local holds the
+  projection's own type is a value, not a container, so a written type with one container and named
+  values is a position (the checker decides, not `positions.rs`; Rust's `Held` already renders it in a
+  local); (c) a spelling of its own for a value root. Recommendation: (b).
+- **Rust answers a join naming a local only whole or held writable** (N17b-5): `let r = get(xs, i) ?: d;
+  return r` from `-> Str in (xs | None)` is `rs-proj-mixed:named-local` (the `&str` does not say whether it
+  borrows `d`; `return get(xs, i) ?: d` works), and a locator answering a field of its anchor as the named path
+  (`get(t.squad, i) ?: t.p` from `-> Mut Player in (t | None)`) is `rs-proj-held:shape`. Kotlin runs both.
+  Repros: emit data `types/held.sv`'s two refusal cases.
 - **A declared union's arm loses a `None` root** (found here, read-only too): `type View2(r) = At (Player in
   (r | None)) | Gone` used as `View2(squad)` is `At Player in squad | Gone` (`type?`), so an owned value is
   refused where the declaration accepts one. Not wrong output (the owner checks refuse), but the declaration's

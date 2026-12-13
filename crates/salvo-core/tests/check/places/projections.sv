@@ -158,8 +158,8 @@ fn roots(xs: List<Str>, ys: List<Str>) -> None {
 // projections: an owned value enters it only through an owner, a literal (a
 // constant place) or a named value; a computed one is refused with the
 // remedies (bind it, or write the mixed type). A pick or a branch joining a
-// projection and a literal is the projection; joining a computed value, or a
-// named one, keeps both arms.
+// projection and a literal is the projection; joining a computed value keeps
+// both arms, and joining a named one has it among the roots.
 type Text(l) = View (Str in l) | Owned Str
 
 fn label(n: Int) -> Str {
@@ -192,7 +192,7 @@ fn main() -> None {
     type?(_other)
     let f = label(6)
     let _named = get(xs, 5) ?: f
-    //~ type[Str in xs | Str]
+    //~ type[Str in (xs | f)]
     type?(_named)
     //~ error[proj-type:owned-value]
     let _y: Str in xs = get(xs, 5) ?: label(7)

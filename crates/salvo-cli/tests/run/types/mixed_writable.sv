@@ -65,8 +65,8 @@ fn main() [use] -> None {
 
 //--- a_function_answers_a_place_or_a_value_of_its_own
 // A locator declared `-> Mut Player in (squad | None)`, its answer held
-// under a second name and written; a named value an owned path gives it is
-// moved in.
+// under a second name and written; a local of its own a join named is the
+// answer's own value, the fn leaving.
 struct Player canbe Mut { hp: Int }
 
 fn pick(squad: Mut List<Mut Player>, i: Int) [] -> Mut Player in (squad | None) => squad: Mut {
@@ -177,6 +177,130 @@ fn main() [use] -> None {
 //= 80
 //= 40
 //= 2
+
+//--- a_named_value_in_a_join_is_written_where_it_lives
+// [proj-mixed] A join naming a value is a projection into the container or
+// that value (`Mut Player in (squad | o)`): a write lands in `o` when the
+// default was taken, at a local, a call's argument, a slot parameter and a
+// field path; `o` stays usable.
+struct Player canbe Mut { hp: Int }
+
+struct Team canbe Mut { p: Mut Player }
+
+fn heal(p: Mut Player) [] -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn bump(p: Mut Player in (?r | None)) [] -> None => p: Mut {
+    p.hp = p.hp + 1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 })
+    let o = Mut Player { hp: 7 }
+    let u = get(squad, 9) ?: o
+    heal(u)
+    println(o.hp)
+    u.hp = u.hp + 1
+    println(o.hp)
+    heal(get(squad, 9) ?: o)
+    println(o.hp)
+    heal(get(squad, 0) ?: o)
+    println(o.hp)
+    bump(get(squad, 9) ?: o)
+    println(o.hp)
+    let t = Mut Team { p: Mut Player { hp: 3 } }
+    let w = get(squad, 9) ?: t.p
+    w.hp = 30
+    println(t.p.hp)
+    let c = size(squad) > 5
+    let j = if c { get(squad, 1) ?: unreachable!() } else { o }
+    j.hp = 0
+    println(o.hp)
+    for q in squad {
+        println(q.hp)
+    }
+}
+//= stdout
+//= 107
+//= 108
+//= 208
+//= 208
+//= 209
+//= 30
+//= 0
+//= 101
+//= 2
+
+//--- a_named_value_in_a_join_held_in_a_struct_field
+// BACKENDS: kotlin
+// Rust holds one only in a local or a fn's answer (`rs-proj-held:shape`).
+struct Player canbe Mut { hp: Int }
+
+struct Slot(r) canbe Mut {
+    at: Mut Player in (r | None)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 })
+    let o = Mut Player { hp: 7 }
+    let s = Mut Slot { at: get(squad, 9) ?: o }
+    s.at.hp = 70
+    println(o.hp)
+    let r = Mut Slot { at: get(squad, 0) ?: o }
+    r.at.hp = 10
+    println(o.hp)
+    for q in squad {
+        println(q.hp)
+    }
+}
+//= stdout
+//= 70
+//= 70
+//= 10
+
+//--- a_join_naming_a_local_is_answered_owning_it
+// A fn whose result may own its value answers a join naming a local of its
+// own, returned whole or through a local: the local is the answer's own
+// value, the fn leaving.
+struct Player canbe Mut { hp: Int }
+
+fn pick(squad: Mut List<Mut Player>, i: Int) [] -> Mut Player in (squad | None) => squad: Mut {
+    let fallback = Mut Player { hp: 100 }
+    return get(squad, i) ?: fallback
+}
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn text(xs: List<Str>, i: Int) [] -> Str in (xs | None) => xs {
+    let d = label(i)
+    return get(xs, i) ?: d
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 })
+    let a = pick(squad, 0)
+    a.hp = a.hp + 1
+    let c = pick(squad, 4)
+    c.hp = c.hp + 1
+    println(c.hp)
+    for q in squad {
+        println(q.hp)
+    }
+    let xs = List("a")
+    println(text(xs, 0))
+    println(text(xs, 3))
+}
+//= stdout
+//= 101
+//= 2
+//= a
+//= #3
 
 //--- a_named_value_owned_on_some_path_is_stored_beside_its_roots
 // A named value borrowed on one path and owned on the other, stored into a

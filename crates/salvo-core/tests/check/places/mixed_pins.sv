@@ -108,25 +108,142 @@ fn main() [] -> None {
     f.hp = 7
 }
 
-//--- a_named_value_moves_into_a_writable_projection_owned_on_some_path
-// [proj-mixed] A named value an owned path gives a writable projection is
-// moved in: the write lands in a value no other name holds.
+//--- a_named_value_in_a_join_is_a_root
+// [proj-mixed] [proj-assert] A join whose path names a value has that value
+// among its roots: `get(squad, 9) ?: o` is a projection into `squad` or `o`,
+// and `o` stays usable. (Its type prints `Mut Player in (squad | o)`;
+// written so, the type is no position, so `proj!` states the roots.) A local's roots are fixed at its `let`, so a join naming a
+// value it does not name is no new value for it.
 struct Player canbe Mut { hp: Int }
+
+struct Team canbe Mut { p: Mut Player }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
 
 fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { hp: 3 })
     let o = Mut Player { hp: 7 }
     let a = get(squad, 9) ?: o
+    proj!(a: squad o)
     a.hp = 5
-    //~ error[flow-use-after-move:consumed]
     println(o.hp)
+    let t = Mut Team { p: Mut Player { hp: 1 } }
+    let w = get(squad, 9) ?: t.p
+    proj!(w: squad t.p)
+    w.hp = 2
+    let c = size(squad) > 1
+    let j = if c { get(squad, 0) ?: unreachable!() } else { o }
+    proj!(j: squad o)
+    j.hp = 6
+    let k = if c { get(squad, 0) ?: Mut Player { hp: 1 } } else { o }
+    proj!(k: squad o None)
+    k.hp = 6
     let o2 = Mut Player { hp: 8 }
     let b = get(squad, 0) ?: Mut Player { hp: 1 }
+    //~ error[var-no-widen:roots]
     b = get(squad, 9) ?: o2
     b.hp = 6
-    //~ error[flow-use-after-move:consumed]
     println(o2.hp)
+    let xs = List("a", "b")
+    let e = label(4)
+    let r = get(xs, 9) ?: e
+    //~ type[Str in (xs | e)]
+    type?(r)
+    let m = if c { get(xs, 0) ?: label(1) } else { e }
+    //~ type[Str in (xs | e | None)]
+    type?(m)
+    println(r)
+    println(m)
+}
+
+//--- a_join_naming_a_value_is_never_given_away
+// [proj-mixed] [proj-consume] A join naming a value is a projection: it is
+// never consumed, and a copy of it is a value of one's own.
+struct Player canbe Mut { hp: Int }
+
+fn eat(p: Mut Player) [] -> None => !p {}
+
+fn main() [] -> None {
+    let squad = Mut List(Mut Player { hp: 3 })
+    let o = Mut Player { hp: 7 }
+    let u = get(squad, 9) ?: o
+    //~ error[proj-consume:moved]
+    eat(u)
+    eat(copy(u))
+}
+
+//--- a_named_root_shares_its_fate
+// [proj-mixed] [fate-link] A named value's root shares fate as any root:
+// moving or reassigning the value (or what holds a field path) while the
+// join lives poisons it; reading it does not.
+struct Player canbe Mut { hp: Int }
+
+struct Team canbe Mut { p: Mut Player }
+
+fn eat(p: Mut Player) [] -> None => !p {}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 3 })
+    let o = Mut Player { hp: 7 }
+    let u = get(squad, 9) ?: o
+    eat(o)
+    //~ error[fate-poison:shared-root]
+    println(u.hp)
+    let o2 = Mut Player { hp: 7 }
+    let u2 = get(squad, 9) ?: o2
+    o2 = Mut Player { hp: 1 }
+    //~ error[fate-poison:shared-root]
+    println(u2.hp)
+    let o3 = Mut Player { hp: 7 }
+    let u3 = get(squad, 9) ?: o3
+    println(o3.hp)
+    u3.hp = 4
+    println(o3.hp)
+    let t = Mut Team { p: Mut Player { hp: 3 } }
+    let w = get(squad, 9) ?: t.p
+    t.p = Mut Player { hp: 9 }
+    //~ error[fate-poison:shared-root]
+    w.hp = 1
+    let t2 = Mut Team { p: Mut Player { hp: 3 } }
+    let w2 = get(squad, 9) ?: t2.p
+    t2 = Mut Team { p: Mut Player { hp: 4 } }
+    //~ error[fate-poison:shared-root]
+    w2.hp = 1
+}
+
+//--- a_named_root_goes_where_its_name_is_a_root
+// [proj-mixed] A join naming a value is stored only where its holder names
+// that value: a list of `(squad | None)` holds no place in `o`, and a
+// struct's root takes both (`Slot(squad | o)`). A writable projection
+// written with several roots is no position, so a write through one read
+// from a list naming `o` is refused.
+struct Player canbe Mut { hp: Int }
+
+struct Slot(r) canbe Mut {
+    at: Mut Player in (r | None)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 })
+    let o = Mut Player { hp: 7 }
+    let held: Mut List<Mut Player in (squad | None)> = Mut List()
+    //~ error[proj-handle:foreign-place]
+    add(held, get(squad, 9) ?: o)
+    let named: Mut List<Mut Player in (squad | o)> = Mut List()
+    add(named, get(squad, 9) ?: o)
+    let h = get(named, 0) ?: unreachable!()
+    //~ error[proj-handle:several-roots]
+    h.hp = 40
+    let s = Mut Slot { at: get(squad, 9) ?: o }
+    //~ type[Mut Slot(squad | o)]
+    type?(s)
+    s.at.hp = 70
+    println(o.hp)
 }
 
 //--- a_test_of_the_type_a_value_owned_on_some_path_always_has

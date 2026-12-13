@@ -5208,6 +5208,29 @@ fn main() [use] {
     assert!(h.starts_with("```salvo\nPair<Str, Int>(xs, ys)\n```"), "{h}");
 }
 
+/// [proj-mixed] A join whose path names a value hovers with that value
+/// among its roots: `get(squad, 9) ?: o` is in `squad` or `o`.
+#[test]
+fn hover_shows_a_named_value_among_a_joins_roots() {
+    let source = "\
+struct Player canbe Mut { hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 })
+    let o = Mut Player { hp: 7 }
+    let u = get(squad, 9) ?: o
+    u.hp = 3
+    println(o.hp)
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_named_root", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    // `u` on line 6.
+    let h = hover(&mut lsp, 2, &uri, 6, 8);
+    assert!(h.contains("Mut Player in (squad | o)"), "{h}");
+}
+
 /// Opens `source` as `main.sv` of a fresh project under the test's scratch
 /// directory `dir`; returns the server, the document's URI and its first
 /// diagnostics.

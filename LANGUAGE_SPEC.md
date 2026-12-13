@@ -16159,18 +16159,45 @@ between endpoints and delivers what arrives into the scheduler.
       admits a `ref`; a read-only borrow of a `Mut` element, a `for`'s,
       still joins as two arms), and an owned value fits it
       (`is_subtype`), returned too (`check_derived_return_value`'s
-      `free_arm`). A named value an owned path gives a local of this type
-      is **moved in** (`Checker::move_owned_tails`): the write would
-      otherwise land in a value two names hold. Fate is a projection's:
-      a change to `squad`'s shape poisons it whole. On Rust it is a
-      `crate::seq::Held` ([rs-proj-held]); a struct's field or a list's
-      element of this type is Kotlin-only there.
-    * **A named value owned on some path is its own root at a call that
-      names it** (2026-12, N17b-4): given to a bare `T` beside an argument
-      whose type names it as a root (`add(named, e)` into a `Mut
-      List<Str in (xs | e)>`, `e: Str in (xs | None)`), it is `Str in (xs
-      | e)` there (`named_owned_path`, in the call's `lit_tys`), so both
-      its paths fit; it is lent, and stays where it is (`note_stored`).
+      `free_arm`). Fate is a projection's: a change to `squad`'s shape
+      poisons it whole. On Rust it is a `crate::seq::Held`
+      ([rs-proj-held]); a struct's field or a list's element of this type
+      is Kotlin-only there.
+    * **A named value in a join is a root** (user, 2026-12, fifty-ninth
+      batch Q89 (d); N17b-5, replacing N17b-4's move of the name): a join
+      whose path names a value (a local or a field path of one, `o`,
+      `t.p`) has that value among its roots, read-only or writable, so
+      `get(squad, 9) ?: o` is `Mut Player in (squad | o)`, a projection
+      into one of two places: a write lands in `squad[9]` or in `o`, and
+      `o` stays usable. `None` stays only while some path gives a value
+      nobody else holds (a call's answer, a value written in place that is
+      no constant): `if c { get(squad, 0) ?: Mut Player { hp: 1 } } else
+      { o }` is `Mut Player in (squad | o | None)`. It holds at every
+      position, a `let`, an assignment, a call's argument, a struct
+      literal's field (`Slot { at: get(squad, 9) ?: o }` is `Slot(squad |
+      o)`). Naming moves nothing; the root shares fate as any root: moving
+      or reassigning `o` while the join lives poisons it
+      (`fate-poison:shared-root`), reading it does not, and the join is
+      never consumed (`proj-consume:moved`; `copy(u)` is a value of one's
+      own). A local's roots are fixed at its `let`, so a join naming a
+      value it does not name is `var-no-widen:roots` at an assignment, and
+      a holder stores it only where its roots name the value (a `Mut
+      List<Mut Player in (squad | None)>` refuses it,
+      `proj-handle:foreign-place`). A fn answering a type that may own
+      (`-> Mut Player in (squad | None)`) answers a local of its own a
+      join named as its own value: the local dies with the call
+      (`check_derived_return_value`'s `own_value`). Implementation:
+      `TailInfo::named` (`Checker::named_value_root`), applied to the join
+      by `Checker::name_owned_paths` (`with_named_roots`); a named value
+      that may be owned given to a bare `T` beside an argument naming it as
+      a root (`add(named, e)` into a `Mut List<Str in (xs | e)>`, `e: Str
+      in (xs | None)`) is `Str in (xs | e)` there by the same function
+      (`named_owned_path`, in the call's `lit_tys`), lent, and stays where
+      it is (`note_stored`). **Left open** (ROADMAP §0dw): a written
+      `Mut T in (c | o)` is no position (`roots.rs`/`positions.rs` decide
+      by spelling, and several roots there are several containers), so it
+      prints as the inferred type but is written through only where
+      inferred; `proj!` states such a join's roots in check data.
     * **`v is T` on a `T in (xs | None)` is always true** and warns,
       `proj-mixed:always-true` (fifty-fifth batch Q82): it says nothing of
       which path the value took; the warning names a declared union over

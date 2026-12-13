@@ -131,12 +131,15 @@ impl<B: ?Sized + 'static> std::fmt::Debug for At<B> {
     }
 }
 
-/// [rs-proj-held] A writable projection owned on some path (`Mut P in
-/// (squad | None)`): a position in its container, resolved against the
-/// container at each use, or a value of its own. A write lands where the
-/// value lives: in the container on the borrowed path, here on the owned.
+/// [rs-proj-held] A writable projection into its container or a value
+/// (`Mut P in (squad | None)`, `Mut P in (squad | o)`): a position in its
+/// container, resolved against the container at each use; the index of a
+/// named value among those its holder names, resolved against that name at
+/// each use; or a value of its own. A write lands where the value lives: in
+/// the container, in the named value, or here.
 pub enum Held<P, V> {
     At(P),
+    Name(usize),
     Own(V),
 }
 
