@@ -56163,9 +56163,6 @@ fn numeric_class(name: &str) -> Option<(bool, u8)> {
     }
 }
 
-/// [union-arm-reading] Whether `ty` is a one-arm subset whose value is one arm of a named
-/// union (`Number.Int`, `Result<Int, Str>.Ok`): read as its payload, a conversion. `Option`'s
-/// `Some` is not one: it stays its payload.
 /// [union-tag-apply] The payload type of the arm of `expected` that carries `tag`, if any.
 fn tag_payload_in(expected: &Ty, tag: &str) -> Option<Ty> {
     expected.value_arms().into_iter().find_map(|a| match a.strip_quals() {
@@ -56174,6 +56171,9 @@ fn tag_payload_in(expected: &Ty, tag: &str) -> Option<Ty> {
     })
 }
 
+/// [union-arm-reading] Whether `ty` is a one-arm subset whose value is one arm of a named
+/// union (`Number.Int`, `Result<Int, Str>.Ok`): read as its payload, a conversion. `Option`'s
+/// `Some` is not one: it stays its payload.
 pub(crate) fn arm_value(ty: &Ty) -> bool {
     let bare = ty.strip_quals();
     bare.is_one_arm_subset() && !bare.is_option()
