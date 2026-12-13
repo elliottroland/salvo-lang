@@ -326,3 +326,28 @@ fn main() [use] -> None {
 //= #4
 //= a
 //= #4
+
+//--- a_written_projection_naming_a_value_is_written_through
+// [proj-mixed] `let p: Mut Player in (squad | o) = get(squad, i) ?: o` is the inferred type
+// written out: a write lands in `squad[i]` or in `o`.
+struct Player canbe Mut { hp: Int }
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 })
+    let o = Mut Player { hp: 7 }
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: o
+    p.hp = 3
+    println(o.hp)
+    let q: Mut Player in (squad | o) = get(squad, 0) ?: o
+    q.hp = 40
+    println(o.hp)
+    for x in squad {
+        println(x.hp)
+    }
+}
+//= stdout
+//= 3
+//= 3
+//= 40
+//= 2

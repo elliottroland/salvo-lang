@@ -27454,11 +27454,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.validate_type(t);
         self.let_pattern = saved;
         let lowered = self.lower_type(t);
-        if Self::ty_has_value_ref(&lowered) {
-            self.root_annotation(&lowered)
-        } else {
-            lowered
-        }
+        let lowered = if Self::ty_has_value_ref(&lowered) { self.root_annotation(&lowered) } else { lowered };
+        // [proj-mixed] A named root is a value here as at a `let`.
+        self.value_roots_place(&lowered).unwrap_or(lowered)
     }
 
     /// [test-data] [type-query] What each checker data annotation naming
@@ -36510,6 +36508,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // rather than a template nothing can satisfy (2026-11-05,
                 // found generating property tests' draws).
                 let annotated = annotated.map(|a| if Self::ty_has_value_ref(&a) { self.root_annotation(&a) } else { a });
+                let annotated = annotated.map(|a| match (self.value_roots_place(&a), ty.as_ref()) {
+                    // The IR reads the binding's type off the written annotation.
+                    (Some(placed), Some(t)) => {
+                        let key = written_type_key(t);
+                        // [lsp-check-cache] Logged as a lowering is, so a cached check writes it too.
+                        if self.record {
+                            self.written_log.push((key, placed.clone(), true));
+                        }
+                        self.out.written_types.insert(key, placed.clone());
+                        placed
+                    }
+                    _ => a,
+                });
                 let ann_refused = self.out.errors.len() > errors_before;
                 let mut struct_roots_mismatch = false;
                 if annotated.is_some() {
@@ -50671,6 +50682,41 @@ impl<'p, 'r> Checker<'p, 'r> {
         pairs.sort();
         pairs.dedup();
         Some(pairs.into_iter().unzip())
+    }
+
+    /// [proj-mixed] A written writable projection over one container and named values
+    /// (`Mut Player in (squad | o)` with `o: Mut Player`) is the position the inferred type of
+    /// `get(squad, 9) ?: o` is: a root whose local holds the projection's own type is that value,
+    /// not a container, so a write through the local lands in the container or in the value. The
+    /// spelling alone counts the roots as containers (`positions.rs`); the locals decide here.
+    fn value_roots_place(&self, ty: &Ty) -> Option<Ty> {
+        let Ty::Qualified { quals, base } = ty else { return None };
+        if !quals.iter().any(|q| q.name == "Mut") {
+            return None;
+        }
+        let at = quals.iter().position(|q| q.name == "proj")?;
+        let link = quals[at].links.first()?;
+        let own = strip_all_proj(ty);
+        let mut containers = 0;
+        let mut values = 0;
+        for r in crate::types::link_roots(link) {
+            let value = match r {
+                // A projection is no value of its own: its roots are where it lives.
+                Ty::ValueRef { path, .. } if !path.contains('.') => self.lookup(path).is_some_and(|v| !v.declared.is_proj() && strip_all_proj(&v.declared) == own),
+                _ => false,
+            };
+            if value {
+                values += 1;
+            } else {
+                containers += 1;
+            }
+        }
+        if values == 0 || containers > 1 {
+            return None;
+        }
+        let mut quals = quals.clone();
+        quals[at].name = salvo_syntax::positions::POSITION.to_string();
+        Some(Ty::Qualified { quals, base: base.clone() })
     }
 
     /// [qual-depend] Fills an annotation's root-free `ValueRef`s naming a

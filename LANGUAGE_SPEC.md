@@ -16250,11 +16250,21 @@ between endpoints and delivers what arrives into the scheduler.
       a root (`add(named, e)` into a `Mut List<Str in (xs | e)>`, `e: Str
       in (xs | None)`) is `Str in (xs | e)` there by the same function
       (`named_owned_path`, in the call's `lit_tys`), lent, and stays where
-      it is (`note_stored`). **Left open** (ROADMAP §0dw): a written
-      `Mut T in (c | o)` is no position (`roots.rs`/`positions.rs` decide
-      by spelling, and several roots there are several containers), so it
-      prints as the inferred type but is written through only where
-      inferred; `proj!` states such a join's roots in check data.
+      it is (`note_stored`). **A written `Mut T in (c | o)` means what the
+      inferred type means** (sixtieth batch (3), N17e): `positions.rs`
+      counts roots by spelling and leaves a writable projection over
+      several roots a borrow; the checker then reads each root's local, and
+      one holding the projection's own type is that value, not a container,
+      so a projection over one container and named values is a position
+      (`Checker::value_roots_place`, at a `let`'s annotation, recorded in
+      `written_types` for the IR, and in `expected_type`, so `type!` and a
+      `//~ type[…]` annotation spell it). Two containers stay a borrow
+      (`proj-handle:several-roots` on a write), and so does a generic slot's join over a
+      container and an owned place (`pick(p, d, c)`, ROADMAP §0dw's DECISION). A field path among the roots
+      (`?: t.p`) is read as a container here. Tests: check
+      `places/mixed_pins.sv` `a_written_projection_naming_a_value_is_the_inferred_one`,
+      run `types/mixed_writable.sv`
+      `a_written_projection_naming_a_value_is_written_through`.
     * **`v is T` on a `T in (xs | None)` is always true** and warns,
       `proj-mixed:always-true` (fifty-fifth batch Q82): it says nothing of
       which path the value took; the warning names a declared union over

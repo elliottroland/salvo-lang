@@ -111,8 +111,8 @@ fn main() [] -> None {
 //--- a_named_value_in_a_join_is_a_root
 // [proj-mixed] [proj-assert] A join whose path names a value has that value
 // among its roots: `get(squad, 9) ?: o` is a projection into `squad` or `o`,
-// and `o` stays usable. (Its type prints `Mut Player in (squad | o)`;
-// written so, the type is no position, so `proj!` states the roots.) A local's roots are fixed at its `let`, so a join naming a
+// and `o` stays usable; its type prints, and is written, `Mut Player in
+// (squad | o)`. A local's roots are fixed at its `let`, so a join naming a
 // value it does not name is no new value for it.
 struct Player canbe Mut { hp: Int }
 
@@ -439,4 +439,62 @@ fn only(xs: List<Str>) [] -> None {
     let s = get(xs, 0) ?: unreachable!()
     //~ error[is-qualifies:unknown-qualifier]
     let _b = s is Str in xs
+}
+
+//--- a_written_projection_naming_a_value_is_the_inferred_one
+// [proj-mixed] A written `Mut T in (c | o)` means what the inferred type means: a root whose local
+// holds the projection's own type is that value, so the local is written through, and the type
+// asserts as written. Two containers stay no position.
+struct Player canbe Mut { hp: Int }
+
+fn main() [] -> None {
+    let squad = Mut List(Mut Player { hp: 3 })
+    let bench = Mut List(Mut Player { hp: 4 })
+    let o = Mut Player { hp: 7 }
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: o
+    p.hp = 5
+    let _u = get(squad, 9) ?: o
+    type!(_u: Mut Player in (squad | o))
+    //~ type[Mut Player in (squad | o)]
+    type?(p)
+    let c = size(squad) > 1
+    let two: Mut Player in (squad | bench) = if c { get(squad, 0) ?: unreachable!() } else { get(bench, 0) ?: unreachable!() }
+    //~ error[proj-handle:several-roots]
+    two.hp = 1
+}
+
+//--- a_written_value_root_is_checked_and_shares_its_fate
+// [proj-mixed] The written value root is checked against the value (another local of the same
+// type is no `o`), a parameter is a value root like a local, a projection local is no value of its
+// own, and the written local's fate is the inferred one's.
+struct Player canbe Mut { hp: Int }
+
+fn eat(p: Player) [] -> Int => !p { return p.hp }
+
+fn other_value(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
+    let o = Mut Player { hp: 7 }
+    let other = Mut Player { hp: 8 }
+    //~ error[proj-local:root-outside]
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: other
+    p.hp = o.hp
+}
+
+fn param_root(squad: Mut List<Mut Player>, o: Mut Player) [] -> None => squad: Mut, o: Mut {
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: o
+    p.hp = 3
+}
+
+fn moved_value(squad: Mut List<Mut Player>) [] -> Int => squad: Mut {
+    let o = Mut Player { hp: 1 }
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: o
+    let k = eat(o)
+    //~ error[fate-poison:shared-root]
+    return p.hp + k
+}
+
+fn mutated_container(squad: Mut List<Mut Player>, o: Mut Player) [] -> Int => squad: Mut, o: Mut {
+    let p: Mut Player in (squad | o) = get(squad, 9) ?: o
+    add(squad, Mut Player { hp: 0 })
+    //~ error[fate-poison:shared-root]
+    return p.hp
 }

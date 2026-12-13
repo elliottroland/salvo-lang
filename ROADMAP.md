@@ -132,17 +132,22 @@ should be its own type too is the user's call; nothing changed in S4m2.
   get(squad, i) ?: unreachable!(); p.hp = p.hp + 1; return p }`) lends its anchor `&Vec` (`decls.rs`: a
   locator's anchor is always `PassMode::Lent`), so the write is rustc's E0596. Plain positions and `Held`
   answers alike; never wrong output.
-- **DECISION (found by N17b-5): is a written `Mut T in (c | o)` a position?** A join naming a value is
-  `Mut Player in (squad | o)` and is written through (N17b-5, [proj-mixed]), but the same type *written*
-  (`let a: Mut Player in (squad | o) = …`, a `Mut List<Mut Player in (squad | o)>`'s element) is no
-  position: `positions.rs` decides by spelling, and a written writable projection naming several roots is
-  read as one in several containers, so a write through it is `proj-handle:several-roots`. The inferred
-  and the written type print alike and differ (`type!` says "their claims are about other values"), and a
-  list storing such joins can be read but not written through. Options: (a) leave it (the written form
-  stays read-only; check data states such roots with `proj!`); (b) a root whose local holds the
-  projection's own type is a value, not a container, so a written type with one container and named
-  values is a position (the checker decides, not `positions.rs`; Rust's `Held` already renders it in a
-  local); (c) a spelling of its own for a value root. Recommendation: (b).
+- **DECISION: a slot's join over a container and an owned place** (found by N17e): `pick(p, d, c)` with `fn
+  pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r`, `p` a position in `squad` and `d: Mut Player` a
+  parameter, is a read-only `Mut Player in (squad | d)` (`unify_inner`'s link join reads `d` as a second
+  container, `handle_as_proj`), while the written `Mut Player in (squad | d)` and the `?:` join `get(squad, 0) ?: d`
+  are positions (sixtieth batch (3)). The two print alike; check data `slots/bind.sv` states the slot join's roots
+  with `proj!`. Options: (a) leave it (a generic's answer over two arguments is read-only); (b) apply the value-root
+  reading to the slot join too, so `pick(p, d, c).hp = 3` writes `squad[0]` or `d` (needs Rust to lend both
+  arguments mutably at once, as it does for `Held`); (c) print the slot join differently. Recommendation: (b),
+  the one meaning per spelling, after checking Rust's rendering.
+- **A written `Mut T in (c | o)` held in a container** (`Mut List<Mut Player in (squad | o)>`): decided (b)
+  (sixtieth batch (3)) and built for a local's top level (N17e, `Checker::value_roots_place`); a list of such
+  joins can be read but its elements are not written through (`for h in held { h.hp = 2 }` is
+  `proj-handle:several-roots`): the element type reaches the loop through a generic binding that joins a
+  `ref` of several roots as a read-only projection (`link_variables > 1`, the `handle_as_proj` in
+  `unify_inner`'s link join), which counts a value root as a container. Making the element a position there
+  was tried and is not enough on its own. Loud.
 - **Rust answers a join naming a local only whole or held writable** (N17b-5): `let r = get(xs, i) ?: d;
   return r` from `-> Str in (xs | None)` is `rs-proj-mixed:named-local` (the `&str` does not say whether it
   borrows `d`; `return get(xs, i) ?: d` works), and a locator answering a field of its anchor as the named path
@@ -532,9 +537,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0dw — Left by N17e's first part (2027-01-08)
 
-- **A written `Mut T in (c | o)`** (sixtieth batch (3)): `let p: Mut P in (squad | o) = get(squad, 9) ?: o` then
-  `p.n = 3` is still refused ("may live in any of these containers"); the decision belongs in the checker, not
-  `positions.rs` (`writes_through_several_roots` reads the written links only).
 - **A fn-typed value's call is not judged by `[call-over-leaf]`** (`select_overload` only): `f(v) over *`
   where `f` is a parameter of fn type taking all of `V` is accepted.
 - **A tag applied as a generic call's argument under an expected one-arm element** (found building narrowed

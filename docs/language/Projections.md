@@ -367,6 +367,11 @@ eat(u)                                           // error: a projection is never
 eat(o)                                           // fine, but `u` is unusable after
 ```
 
+The type can be written as it prints: `let u: Mut Player in (squad | o) = get(squad, 9) ?: o`
+is the same local, written through the same way, since `o` holds a `Mut Player` and is therefore
+that value rather than a second container. A writable projection over two containers (`Mut Player
+in (squad | bench)`) can be read but not written through.
+
 A local's roots are fixed at its `let`, so a join naming a value the local
 does not name is no new value for it, and a holder takes one only where its
 roots name the value. A function whose result may own its value answers a

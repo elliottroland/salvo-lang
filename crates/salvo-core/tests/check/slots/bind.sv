@@ -26,8 +26,9 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = pick(p, d, c)
-    //~ type[Mut Player in (squad | d)]
-    type?(x)
+    // A slot's join over a container and an owned place is read-only, though it prints as the
+    // position a written `Mut Player in (squad | d)` is: `proj!` states its roots.
+    proj!(x: squad d)
     d.hp = 3
     //~ error[fate-poison:shared-root]
     let _hp = x.hp
@@ -210,8 +211,7 @@ effect Pick {
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = both(p, d)
-    //~ type[Mut Player in (squad | d)]
-    type?(x)
+    proj!(x: squad d)
     d.hp = 3
     //~ error[fate-poison:shared-root]
     let _hp = x.hp
