@@ -84,3 +84,32 @@ fn main() [use] -> None {
 //= stdout
 //= ok
 //= err
+
+//--- a_tuple_of_narrowed_arms_reads_their_payloads
+fn both(a: Result<Int, Str>, b: Result<Int, Str>) -> Result<(Int, Int), Str>
+=> !a, !b {
+    if a is Ok {
+        if b is Ok {
+            return Ok((a, b))
+        }
+    }
+    return Err "no"
+}
+
+fn mk(n: Int) -> Result<Int, Str> {
+    if n > 0 {
+        return Ok n
+    }
+    return Err "x"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let r = both(mk(1), mk(2))
+    println(if r is Ok { "ok ${r.0} ${r.1}" } else { "err" })
+    let e = both(mk(1), mk(0))
+    println(if e is Ok { "ok" } else { "err" })
+}
+//= stdout
+//= ok 1 2
+//= err

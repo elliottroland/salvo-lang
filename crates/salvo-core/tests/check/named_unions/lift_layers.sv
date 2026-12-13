@@ -43,3 +43,14 @@ type JsonError = Empty | UnexpectedEnd
 fn pick(c: Bool) -> Ok Int | Err JsonError {
     return if c { Ok 1 } else { Err Empty }
 }
+
+//--- a_tuple_of_narrowed_arms_reads_their_payloads
+fn both(a: Result<Int, Str>, b: Result<Int, Str>) -> Result<(Int, Int), Str>
+=> !a, !b {
+    if a is Ok {
+        if b is Ok {
+            return Ok((a, b))
+        }
+    }
+    return Err "no"
+}

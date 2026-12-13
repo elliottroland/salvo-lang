@@ -35326,6 +35326,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(Some((_, Some(arm)))) => Some(arm.clone()),
             _ => None,
         };
+        // [union-arm-reading] A tuple payload takes its elements' types from the arm of the
+        // expected union that carries this tag (`Ok((a, b))` for `Result<(Int, Int), E>`), so a
+        // narrowed element is read as the payload the position holds.
+        let want = match (&want, &found, expected) {
+            (None, Some(Some((bare, _))), Some(exp)) if matches!(payload, Expr::Tuple { .. }) => {
+                exp.value_arms().into_iter().find_map(|a| match a.strip_quals() {
+                    Ty::Tagged { tag: t, payload } if t == bare => Some((**payload).clone()),
+                    _ => None,
+                })
+            }
+            _ => want,
+        };
         let payload_ty = self.check_expr(payload, want.as_ref());
         if let Some(subset) = auto_arm {
             if payload_ty.is_unknown() || matches!(payload_ty, Ty::Never) {
@@ -38453,6 +38465,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let ty = self.check_expr(e, expected_elems.map(|ts| &ts[i]));
                     // [union-variance] An element written in the literal is converted where it is
                     // written, so the literal holds the type its position expects.
+                    // [union-arm-reading] A value of one arm of a named union (`a` after `is Ok`)
+                    // is its payload where the position takes the payload.
+                    let ty = match expected_elems.map(|ts| &ts[i]) {
+                        Some(want) if arm_value(&ty) && !slot_takes_arm(&ty, want) && is_subtype(ty.untag(), want) => {
+                            self.record_unwrap_arm(e.span(), &ty);
+                            ty.untag().clone()
+                        }
+                        _ => ty,
+                    };
                     let ty = match expected_elems.map(|ts| &ts[i]) {
                         Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && is_subtype(&ty, want) && !want.is_mut() => {
                             want.clone()
@@ -53526,7 +53547,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // 3. Handler constructor.
             let arg_tys: Vec<Ty> = match &pre_typed {
                 Some(tys) => tys.clone(),
-                None => args.iter().map(|a| self.check_expr(a, None)).collect(),
+                None => {
+                    // [union-arm-reading] A tuple payload of a tag call takes its elements' types
+                    // from the arm of the expected union with that tag (`Ok((a, b))` for a
+                    // `Result<(Int, Int), E>`), so a narrowed element reads as the payload.
+                    let arm_payload = match (args, expected) {
+                        ([Expr::Tuple { .. }], Some(exp)) if self.symbols.union_tags.contains(name) => exp.value_arms().into_iter().find_map(|a| match a.strip_quals() {
+                            Ty::Tagged { tag: t, payload } if t == name => Some((**payload).clone()),
+                            _ => None,
+                        }),
+                        _ => None,
+                    };
+                    args.iter().map(|a| self.check_expr(a, arm_payload.as_ref())).collect()
+                }
             };
             if self.scope.handlers.contains_key(name) {
                 // [handler-not-value] A handler instance is produced by
