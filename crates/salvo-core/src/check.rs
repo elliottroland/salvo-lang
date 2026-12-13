@@ -28305,6 +28305,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                         return set;
                     }
                 }
+                // [union-narrow-payload] `Json.Number Int`: the arm `Number` of a declared union with its
+                // payload read as one arm of the payload's own union.
+                // Claims after the tag belong to the payload (`Slot.Got Mut A`).
+                if let Some((q, claims)) = qualifiers.split_first() {
+                    if q.name.name.contains('.') && !lowered.is_unknown() && self.set_arm != Some(ty.span()) && claims.iter().all(|c| !c.name.name.contains('.')) {
+                        let payload = if claims.is_empty() {
+                            lowered.clone()
+                        } else {
+                            self.lower_type_subst(&ast::Type::Named { qualifiers: claims.to_vec(), base: base.clone() }, subst, depth)
+                        };
+                        if let Some(set) = self.narrowed_tag_arm(ty.span(), q, &payload, subst, depth) {
+                            return set;
+                        }
+                    }
+                }
                 // [union-set] R6: `Result.Ok Int`, a lone qualified tag of a generic union, is a one-arm subset of it.
                 if let [q] = qualifiers.as_slice() {
                     if q.name.name.contains('.') && !lowered.is_unknown() && self.set_arm != Some(ty.span()) {
@@ -29971,6 +29986,71 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [union-narrow-payload] The ceiling `ceiling` with arm `idx`'s payload read as `actual` when
+    /// `actual` is a strict part of the declared payload union: a subset of it, or a bare type that is
+    /// one of its arms (`Int` is `Number.Int`). `None` when the payload is the declared one or no part of it.
+    fn narrow_payload(&self, ceiling: &crate::types::Ceiling, idx: usize, actual: &Ty) -> Option<crate::types::Ceiling> {
+        let declared = ceiling.arm_payload(idx);
+        let Ty::Subset { ceiling: dc, arms: dall, .. } = declared.strip_quals() else { return None };
+        if declared.is_option() || declared.is_lit_set() || !declared.quals().is_empty() {
+            return None;
+        }
+        // [union-narrow-payload] A writable payload is invariant: a write could put any arm there.
+        if actual.is_mut() || dall.iter().any(|j| dc.arm_ty(j).is_mut()) {
+            return None;
+        }
+        let narrowed = match actual {
+            Ty::Subset { ceiling: ac, arms, .. } if ac.key == dc.key && ac.args == dc.args && arms.len() < dall.len() => actual.clone(),
+            Ty::Subset { .. } | Ty::Unknown | Ty::Tagged { .. } | Ty::Free { .. } => return None,
+            bare if !bare.is_union_like() => {
+                let held: Vec<usize> = dall.iter().filter(|j| is_subtype(bare, &dc.arm_ty(*j))).collect();
+                if held.is_empty() || held.len() == dall.len() {
+                    return None;
+                }
+                Ty::subset(dc.clone(), crate::types::ArmSet::of(held))
+            }
+            _ => return None,
+        };
+        Some(ceiling.with_narrowed(idx, narrowed))
+    }
+
+    /// [union-narrow-payload] A lone qualified tag with a payload (`Json.Number Int`) whose union
+    /// declares the arm over a payload union: the one-arm subset of the union with that payload
+    /// narrowed. `None` where the tag is no such arm, so the other readings of the type go on.
+    fn narrowed_tag_arm(&mut self, span: Span, q: &TypeRef, payload: &Ty, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
+        let unions = self.unions?;
+        let name = q.name.name.as_str();
+        let (union, tag) = name.rsplit_once('.')?;
+        let module = self.resolution.file_of(q).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let writer = crate::ceiling::Writer { module };
+        let crate::ceiling::Looked::Hit(hit) = unions.any_tag(self.scope_of(q), &writer, name) else { return None };
+        if !hit.declared.decl.generics.is_empty() || hit.arm().unit {
+            return None;
+        }
+        let head = ast::Type::Named {
+            qualifiers: Vec::new(),
+            base: TypeRef { name: Ident { name: union.to_string(), span: q.name.span }, args: Vec::new(), ..q.clone() },
+        };
+        let Ty::Subset { ceiling, .. } = self.lower_type_subst(&head, subst, depth) else { return None };
+        let idx = ceiling.info.arms.iter().position(|a| a.tag == tag)?;
+        let Some(narrowed) = self.narrow_payload(&ceiling, idx, payload) else {
+            // [union-narrow-payload] A payload over a declared payload union that is neither it nor a
+            // part of it that may be narrowed (a `Mut` one is invariant) is no spelling of the arm.
+            let declared = ceiling.arm_payload(idx);
+            let over_union = matches!(declared.strip_quals(), Ty::Subset { .. }) && !declared.is_option() && !declared.is_lit_set();
+            if over_union && !payload.is_unknown() && !(is_subtype(payload, &declared) && is_subtype(&declared, payload)) {
+                let set_text = format!("{name} {payload}");
+                let reported = self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-subset:")));
+                if span.is_written() && !self.judging_annotation && !reported && self.out.decls.file_of(span).is_none_or(|f| f == self.file_idx) {
+                    self.error(span, messages::union_subset_payload(&set_text, &ceiling.arm_ty(idx).to_string()));
+                }
+                return Some(Ty::Unknown);
+            }
+            return None;
+        };
+        Some(Ty::subset(narrowed, crate::types::ArmSet::of(vec![idx])))
+    }
+
     /// [union-subset-spelling] A subset written with its union's arguments or roots
     /// (`Result<Int, Str>.(Ok | Err)`, `Result<Int, Str>.Ok`, `Text(xs).Plain`): the union
     /// as written, then the arms its tags name. A payload written after a tag must be the
@@ -30006,7 +30086,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let saved_scope = std::mem::replace(&mut self.scope, written_in);
         let whole = self.lower_type_subst(&union_head_type(first), subst, depth);
         self.scope = saved_scope;
-        let ceiling = match whole {
+        let mut ceiling = match whole {
             Ty::Subset { ceiling, .. } => ceiling,
             Ty::Unknown => return Ty::Unknown,
             _ => {
@@ -30050,6 +30130,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let actual_arm = if matches!(template, Ty::Tagged { .. }) { Ty::tagged(tag.to_string(), actual.clone()) } else { actual.clone() };
                 let completed = with_declared_top_claims(&template, &actual_arm);
                 if !actual.is_unknown() && completed.as_ref().unwrap_or(&actual_arm) != &template {
+                    // [union-narrow-payload] A payload that is a strict part of the declared payload
+                    // union reads that arm narrowed; under `Mut` the payload is invariant (`narrow_payload`).
+                    if let Some(narrowed) = self.narrow_payload(&ceiling, idx, &actual) {
+                        ceiling = narrowed;
+                        indices.push(idx);
+                        continue;
+                    }
                     if own {
                         self.error(span, messages::union_subset_payload(&set_text, &template.to_string()));
                     }
@@ -30264,7 +30351,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let args: Vec<Ty> = ceiling.args.iter().enumerate().map(|(i, a)| if a.is_unknown() { from.map_or(Ty::Unknown, |v| v.args[i].clone()) } else { a.clone() }).collect();
         match args.iter().position(Ty::is_unknown) {
             None => {
-                let filled = Ty::subset(crate::types::Ceiling::new(ceiling.info.clone(), args), arms.clone());
+                let filled = Ty::subset(ceiling.with_args(args), arms.clone());
                 if let Some(t) = written {
                     self.out.written_types.insert(written_type_key(t), filled.clone());
                 }
@@ -45487,7 +45574,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.record_unwrap_arm(span, logical);
             }
         } else if arm_value(expected) && !arm_slot_holds(logical, expected) {
+            // [union-arm-reading] A tag's payload is the value at run time: it is converted to the
+            // payload the arm holds before it enters the arm (`Number 21` into `Json.Number` wraps
+            // `21` into `Number` first).
+            let held = match expected.strip_quals() {
+                Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => arms.iter().next().map(|i| ceiling.arm_payload(i)),
+                _ => None,
+            };
+            let payload_steps = match (logical.strip_quals(), held) {
+                (Ty::Tagged { payload: have, .. }, Some(want)) if !have.is_unknown() && !want.is_unknown() && **have != want => self.payload_steps(span, have, &want, CoerceSite::TypedLocal),
+                _ => Vec::new(),
+            };
             self.record_wrap_arm(span, expected);
+            if !payload_steps.is_empty() {
+                let c = self.out.converts.entry(self.key(span)).or_default();
+                let at = c.steps.iter().rposition(|s| matches!(s, ConvertStep::WrapArm { .. })).unwrap_or(c.steps.len());
+                for (k, s) in payload_steps.into_iter().enumerate() {
+                    c.steps.insert(at + k, s);
+                }
+            }
         }
     }
 
@@ -45582,7 +45687,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // union wanted is the value's own, which takes the arm ([union-narrow-arm]): an
         // `Expr.Neg` taken as an `Expr` is the `Neg` value, which wraps its payload.
         let unwrapped = match (&effective, expected.strip_quals()) {
-            (Ty::Subset { ceiling, arms, .. }, Ty::Subset { ceiling: want, .. }) if arms.len() == 1 && expected.is_wrapper_union() && ceiling != want => {
+            (Ty::Subset { ceiling, arms, .. }, Ty::Subset { ceiling: want, .. }) if arms.len() == 1 && expected.is_wrapper_union() && ceiling.plain() != want.plain() => {
                 match arms.iter().next().map(|i| ceiling.arm_ty(i)) {
                     Some(arm) if matches!(arm.untag(), Ty::Subset { ceiling: c, .. } if c == want) && crate::types::converts_into(arm.untag(), expected) => Some(arm.untag().clone()),
                     _ => None,
@@ -48131,7 +48236,7 @@ fn rebuild_kept_payload(subject: &Ty, payload: Ty) -> Option<Ty> {
     let Ty::Subset { ceiling, arms, .. } = strip_proj_union(subject) else { return None };
     let mut args = ceiling.args.clone();
     *args.get_mut(at)? = payload;
-    Some(Ty::subset(crate::union_model::Ceiling::new(ceiling.info.clone(), args), arms.clone()))
+    Some(Ty::subset(ceiling.with_args(args), arms.clone()))
 }
 
 /// [fn-overload-exact] Whether passing `arg` where `param` is expected changes the value's type
@@ -57738,7 +57843,7 @@ fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
     if let (Ty::Subset { ceiling: hc, arms, .. }, Ty::Subset { ceiling: fc, .. }) = (have, from) {
         if hc.key == fc.key && hc.args.len() == fc.args.len() && (!have.is_lit_set() || hc == fc) {
             let args = hc.args.iter().zip(&fc.args).map(|(a, f)| fill_unsaid_from(a, f)).collect::<Option<Vec<Ty>>>()?;
-            return Some(Ty::subset(crate::types::Ceiling::new(hc.info.clone(), args), arms.clone()));
+            return Some(Ty::subset(hc.with_args(args), arms.clone()));
         }
     }
     match (have.union_form(), from.union_form()) {

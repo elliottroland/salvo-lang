@@ -106,7 +106,7 @@ pub fn homeless_arm(from: &Ty, to: &Ty, arm: &Ty) -> (Ty, Option<Ty>) {
                 [i] => {
                     let mut args = ceiling.args.clone();
                     args[i] = to.clone();
-                    Some(Ty::subset(crate::types::Ceiling::new(ceiling.info.clone(), args), crate::union_model::ArmSet::all(ceiling.info.arms.len())))
+                    Some(Ty::subset(ceiling.with_args(args), crate::union_model::ArmSet::all(ceiling.info.arms.len())))
                 }
                 _ => None,
             }

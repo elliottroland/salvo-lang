@@ -1336,12 +1336,24 @@ impl Ty {
         // ceiling, so read as its arms it would lose those positions.
         let live: Vec<&Ty> = arms.iter().filter(|a| !matches!(a, Ty::Never)).collect();
         if let Some(Ty::Subset { ceiling, .. }) = live.first() {
-            if live.iter().all(|a| matches!(a, Ty::Subset { ceiling: c, .. } if c == ceiling)) {
+            if live.iter().all(|a| matches!(a, Ty::Subset { ceiling: c, .. } if c.plain() == ceiling.plain())) {
                 let held: Vec<usize> = live.iter().flat_map(|a| match a {
                     Ty::Subset { arms, .. } => arms.iter().collect::<Vec<_>>(),
                     _ => Vec::new(),
                 }).collect();
-                return Ty::subset(ceiling.clone(), ArmSet::of(held));
+                // [union-narrow-payload] An arm stays narrowed where every set holding it
+                // narrows it alike; otherwise it is the arm as declared.
+                let mut joined = ceiling.plain();
+                for (i, p) in &ceiling.narrowed {
+                    let alike = live.iter().all(|a| match a {
+                        Ty::Subset { ceiling: c, arms, .. } => !arms.contains(*i) || c.narrowed.iter().any(|(j, q)| j == i && q == p),
+                        _ => true,
+                    });
+                    if alike {
+                        joined = joined.with_narrowed(*i, p.clone());
+                    }
+                }
+                return Ty::subset(joined, ArmSet::of(held));
             }
         }
         for arm in arms {
@@ -1662,7 +1674,7 @@ impl Ty {
     /// other type. What a substitution does to a type that has a ceiling.
     pub fn map_set(&self, mut f: impl FnMut(&Ty) -> Ty) -> Option<Ty> {
         match self {
-            Ty::Subset { ceiling, arms, .. } => Some(Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(&mut f).collect()), arms.clone())),
+            Ty::Subset { ceiling, arms, .. } => Some(Ty::subset(ceiling.map_args(&mut f), arms.clone())),
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(&mut f).collect())),
             Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: Box::new(f(view)) }),
             _ => None,
@@ -1680,6 +1692,20 @@ impl Ty {
     /// [`Ty::map_set`] instead.)
     pub fn rebuild_set(&self, mut f: impl FnMut(&Ty) -> Ty) -> Option<Ty> {
         match self {
+            // [union-narrow-payload] A narrowed ceiling is rebuilt as declared, its narrowed payloads
+            // rewritten by the walker and kept over the result.
+            Ty::Subset { ceiling, arms, .. } if !ceiling.narrowed.is_empty() => {
+                let rebuilt = Ty::subset(ceiling.plain(), arms.clone()).rebuild_set(&mut f as &mut dyn FnMut(&Ty) -> Ty)?;
+                let Ty::Subset { ceiling: mut out, arms: held, .. } = rebuilt else { return Some(rebuilt) };
+                for (i, _) in &ceiling.narrowed {
+                    let payload = match f(&ceiling.arm_ty(*i)) {
+                        Ty::Tagged { payload, .. } => *payload,
+                        other => other,
+                    };
+                    out = out.with_narrowed(*i, payload);
+                }
+                Some(Ty::subset(out, held))
+            }
             Ty::Subset { ceiling, arms, .. } => {
                 let info = &ceiling.info;
                 // [union-recursive] A recursive position met while its own union's arms are
@@ -1785,6 +1811,8 @@ impl Ty {
             }
             // The flat optional an `Option` erases to is recorded: it is a construction the IR keeps, not a reader's cache.
             Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", crate::union_probe::in_view(|| option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))))),
+            // [union-narrow-payload] A narrowed payload is the declared one at run time.
+            Ty::Subset { ceiling, arms, .. } if !ceiling.narrowed.is_empty() => std::borrow::Cow::Owned(Ty::subset(ceiling.plain(), arms.clone()).runtime_view().into_owned()),
             Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(crate::union_probe::in_view(|| Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect()))),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
@@ -3259,7 +3287,11 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         // [option-arms] An `Option` is spelled as the flat optional it reads as.
         (x, y) if x.is_bare_option() || y.is_bare_option() => return same_but_spelling(x.walk_view(), y.walk_view()),
-        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args),
+        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => {
+            // [union-narrow-payload] A narrowed arm is another type than the arm as declared.
+            let narrowed = ca.narrowed.len() == cb.narrowed.len() && ca.narrowed.iter().zip(&cb.narrowed).all(|((i, x), (j, y))| i == j && same_but_spelling(x, y));
+            return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args) && narrowed;
+        }
         (s @ Ty::Subset { .. }, _) | (_, s @ Ty::Subset { .. }) if !s.is_one_arm_subset() => return false,
         _ => {}
     }
@@ -4038,7 +4070,7 @@ pub fn no_rebuild(x: &Ty, y: &Ty) -> bool {
     }
     match (x.strip_quals(), y.strip_quals()) {
         (Ty::Unknown | Ty::Never, _) | (_, Ty::Unknown | Ty::Never) => true,
-        (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, .. }) => ca == cb && held.len() > 1,
+        (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, .. }) => ca.plain() == cb.plain() && held.len() > 1,
         (Ty::Subset { .. } | Ty::Free { .. }, _) | (_, Ty::Subset { .. } | Ty::Free { .. }) => false,
         (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
             if na != nb || aa.len() != ab.len() {

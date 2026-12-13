@@ -287,6 +287,13 @@ fn g(v: V) [] -> Str {
 fn wide(w: W) [] -> Str { return "w" }
 fn h(v: V) [] -> Str { return wide(v) over * }
 
+// A leaf into `V?` takes the whole of `V` and is refused like a leaf into `V`.
+fn maybe(o: V?) [] -> Str { return "m" }
+fn k(v: V) [] -> Str {
+    //~ error[call-over:whole-union]
+    return maybe(v) over *
+}
+
 // A written-out `when` keeps only the recursion warning.
 fn r(v: V) [] -> Str => v {
     return when v {

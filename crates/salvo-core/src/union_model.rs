@@ -106,24 +106,70 @@ pub struct Ceiling {
     pub key: String,
     pub args: Vec<Ty>,
     pub info: Arc<UnionInfo>,
+    /// [union-narrow-payload] Arms whose payload is written narrower than declared
+    /// (`Json.Number Int` over `Number Number`): the arm index and the payload read there, sorted
+    /// by index. Part of the ceiling's equality and hash; erased with the ceiling, since the run-time
+    /// form of the arm is the declared one.
+    pub narrowed: Vec<(usize, Ty)>,
 }
 
 impl Ceiling {
     pub fn new(info: Arc<UnionInfo>, args: Vec<Ty>) -> Ceiling {
-        Ceiling { key: info.key.clone(), args, info }
+        Ceiling { key: info.key.clone(), args, info, narrowed: Vec::new() }
+    }
+
+    /// [union-narrow-payload] This ceiling with arm `i`'s payload read as `payload`.
+    pub fn with_narrowed(&self, i: usize, payload: Ty) -> Ceiling {
+        let mut narrowed: Vec<(usize, Ty)> = self.narrowed.iter().filter(|(j, _)| *j != i).cloned().collect();
+        narrowed.push((i, payload));
+        narrowed.sort_by_key(|(j, _)| *j);
+        Ceiling { narrowed, ..self.clone() }
+    }
+
+    /// The ceiling as declared, with no arm narrowed: what a backend and the run-time form see.
+    pub fn plain(&self) -> Ceiling {
+        Ceiling { narrowed: Vec::new(), ..self.clone() }
+    }
+
+    /// Arm `i`'s payload as this ceiling reads it: the payload under its tag, or the arm itself
+    /// for an auto-tagged one.
+    pub fn arm_payload(&self, i: usize) -> Ty {
+        match self.arm_ty(i) {
+            Ty::Tagged { payload, .. } => *payload,
+            other => other,
+        }
+    }
+
+    /// This ceiling with `f` applied to each argument and each narrowed payload.
+    pub fn map_args(&self, mut f: impl FnMut(&Ty) -> Ty) -> Ceiling {
+        Ceiling {
+            key: self.key.clone(),
+            args: self.args.iter().map(&mut f).collect(),
+            info: self.info.clone(),
+            narrowed: self.narrowed.iter().map(|(i, p)| (*i, f(p))).collect(),
+        }
+    }
+
+    /// This ceiling's arguments replaced, keeping its narrowed payloads.
+    pub fn with_args(&self, args: Vec<Ty>) -> Ceiling {
+        Ceiling { args, ..self.clone() }
     }
 
     /// Arm `i` as a type under this ceiling's arguments. A recursive
     /// position (the union's own name in its payload) reads as the whole
     /// union at the arguments written there [union-recursive].
     pub fn arm_ty(&self, i: usize) -> Ty {
+        if let Some((_, payload)) = self.narrowed.iter().find(|(j, _)| *j == i) {
+            let decl = &self.info.arms[i];
+            return if decl.auto_tagged || decl.transparent { payload.clone() } else { Ty::tagged(decl.tag.clone(), payload.clone()) };
+        }
         unfold_self(&self.info.arm_ty(i, &self.args), &self.info)
     }
 }
 
 impl PartialEq for Ceiling {
     fn eq(&self, other: &Ceiling) -> bool {
-        self.key == other.key && self.info.params == other.info.params && self.args == other.args
+        self.key == other.key && self.info.params == other.info.params && self.args == other.args && self.narrowed == other.narrowed
     }
 }
 
@@ -134,6 +180,7 @@ impl std::hash::Hash for Ceiling {
         self.key.hash(state);
         self.info.params.hash(state);
         self.args.hash(state);
+        self.narrowed.hash(state);
     }
 }
 
@@ -232,7 +279,7 @@ fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
             contract: contract.clone(),
             effects: effects.iter().map(rec).collect(),
         },
-        Ty::Subset { ceiling, arms, .. } => Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(rec).collect()), arms.clone()),
+        Ty::Subset { ceiling, arms, .. } => Ty::subset(ceiling.map_args(rec), arms.clone()),
         Ty::Free { members, .. } => Ty::free_of(members.iter().map(rec).collect()),
         _ => ty.clone(),
     }
@@ -275,7 +322,7 @@ pub fn unfold_self(ty: &Ty, info: &Arc<UnionInfo>) -> Ty {
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(x) => Ty::Array(Box::new(rec(x))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.iter().map(rec).collect() },
-        Ty::Subset { ceiling, arms, .. } => Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(rec).collect()), arms.clone()),
+        Ty::Subset { ceiling, arms, .. } => Ty::subset(ceiling.map_args(rec), arms.clone()),
         Ty::Free { members, .. } => Ty::free_of(members.iter().map(rec).collect()),
         _ => ty.clone(),
     }

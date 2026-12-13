@@ -532,24 +532,20 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0dw — Left by N17e's first part (2027-01-08)
 
-- **Narrowed arm payloads are not built** (`Json.Number Int` = `Json.Number Number.Int`, fiftieth batch Q65 (a)):
-  `fn f(n: Json.Number Int)` is still "unknown qualifier `Json.Number`". It needs a type-representation change:
-  `Ty::Subset` (or its `Ceiling`) has no per-arm payload, and every reader of an arm's type goes through
-  `Ceiling::arm_ty` (63 sites). The smallest shape found: a `Ceiling` field of payload overrides, read by
-  `arm_ty` and part of its equality and hash, erased to the plain ceiling in `erase` so a backend never sees a
-  second union; then `union-subset:payload` (`head_subset`) becomes a subtype check, invariant under `Mut`,
-  and a written `Union.Tag Payload` qualifier lowers through it (`validate` accepts `qualified_arm` where a
-  qualifier is expected). Stopped per the standing rule on representation changes.
 - **The rows join** (sixtieth batch (1), from 0du below): `if c { a } else { b }` over `Result<Int, ParseError>`
   and `Result<Int, IoError>` still reports "`Err` is over `ParseError` and `IoError`", in a `let` and in a return.
 - **A written `Mut T in (c | o)`** (sixtieth batch (3)): `let p: Mut P in (squad | o) = get(squad, 9) ?: o` then
   `p.n = 3` is still refused ("may live in any of these containers"); the decision belongs in the checker, not
   `positions.rs` (`writes_through_several_roots` reads the written links only).
-- **`over` leaves not judged by `[call-over-leaf]`**: a leaf into a parameter of `U?` (`maybe(v) over *` with
-  `fn maybe(o: V?)`) is accepted; a fn-typed value's call is not checked (`select_overload` only).
-  **Question for the user**: a leaf into a function of another union that takes the arm by converting it
-  (`wide(v) over *` with `fn wide(w: W)`, `W = Pt | Str | Bool`) is accepted as handing nothing back; the
-  batch's "must resolve to a strict subtype of `U` or the payload" would refuse it.
+- **A fn-typed value's call is not judged by `[call-over-leaf]`** (`select_overload` only): `f(v) over *`
+  where `f` is a parameter of fn type taking all of `V` is accepted.
+- **A tag applied as a generic call's argument under an expected one-arm element** (found building narrowed
+  payloads): `let xs: List<Json.Number> = List(Number 1, Number 2)` (with `type Number = Int | Double`, `type Json =
+  Number Number | Text Str | Nul`) is "`Number` is not a tag" at each argument, where `let a: Json.Number = Number 1`
+  is accepted. Loud.
+- **A borrowed one-arm value into its union**: `for x in xs { show(x) }` over a `List<Json.Number>` with `fn show(j:
+  Json)` is "no arm of `Json` accepts a value of type `Json.Number Number in xs`"; a parameter of the arm's own type
+  (`fn tell(n: Json.Number)`) takes it. Loud.
 
 ### 0du — Left by N17c (2027-01-06)
 

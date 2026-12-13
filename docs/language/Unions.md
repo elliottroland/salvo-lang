@@ -1838,7 +1838,8 @@ fn note(s: Slot) -> None {
 An arm named through its union, `U.Tag`, is the arm as `U` declares it, its payload and claims included. A tag
 named through its union alone is that arm as a type: with `type Text = Full NonEmpty Str | Plain Str`, `fn f(t:
 Text.Full)` takes a `Full NonEmpty Str`. A payload written after it must be the declared one (`Text.Full NonEmpty
-Str`; `Text.Full Str` is `union-set:arm-claims`), and for a generic union the payload fixes the type arguments
+Str`; `Text.Full Str` is `union-set:arm-claims`), or a strict part of it when the declared payload is itself a named
+union (below), and for a generic union the payload fixes the type arguments
 (`Result.Ok Int`) while a bare `Result.Ok` leaves them open as a partial set does. In a set named through its
 union, an arm written by its type alone takes the declared claims. With `type AB = A | B` and `type MAB = Mut A |
 Mut B` both in scope:
@@ -1847,6 +1848,27 @@ Mut B` both in scope:
 - `AB.(A | Mut B)` puts a claim on `B` that `AB` does not declare: `union-set:arm-claims`;
 - `Mut A | Mut B` is `MAB`, and `A | B` is `AB`: neither stands for the other;
 - `MAB.Mut A` is not a spelling: the qualifier names a tag, and `Mut` is none.
+
+**A payload may be written narrower than declared.** Where an arm's payload is a named union, the payload written
+after the tag may be one of its arms or a subset of them, and the arm reads that narrower payload:
+
+```salvo
+type Number = Int | Double
+type Json = Number Number | Text Str | Nul
+
+fn whole(j: Json) -> Int { return 1 }
+fn integral(n: Json.Number Int) -> Int { return whole(n) }   // a `Json.Number Int` is a `Json`
+
+fn main() -> None {
+    let n: Json.Number Int = Number 21   // `Json.Number Number.Int`: the payload is `Number`'s `Int` arm
+    let _ = integral(n)
+}
+```
+
+A bare type stands for the payload union's arm (`Json.Number Int` is `Json.Number Number.Int`). The narrowed arm
+passes where the arm as declared or the whole union is wanted, never the other way round, and a value of it is
+the declared arm at run time. A payload written after a `Mut` must be the declared one: a writable payload cannot
+be narrowed.
 
 **No owned value is passed twice to one call.** The parameters of a call are independent of each other, so a value
 holding a `Mut` (a union with a `Mut` arm, a struct with a `Mut` field) given to two parameters that may write it is

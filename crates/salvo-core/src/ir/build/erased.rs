@@ -155,6 +155,12 @@ pub fn erase(ty: &Ty) -> Ty {
     // ceiling's arms (or its members) at this boundary, whatever its own arms
     // are: lowered first, since a literal arm of the ceiling collapses there.
     // [lit-subset] A set of literals is no union instance: it collapses into its bases below.
+    // [union-narrow-payload] A narrowed arm payload is a claim of the checker: the run-time union is the declared one.
+    if let Ty::Subset { ceiling, arms, .. } = ty {
+        if !ceiling.narrowed.is_empty() {
+            return erase(&Ty::subset(ceiling.plain(), arms.clone()));
+        }
+    }
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) && !ty.is_lit_set() {
         // [union-recursive] A union whose payload names it: inside its own erasure the
         // reference is the instance with its name for a view (finite), which equality and

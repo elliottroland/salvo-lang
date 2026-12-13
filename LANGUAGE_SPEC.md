@@ -1117,11 +1117,27 @@ Conventions:
   the union named by the dotted name without its last segment), the printer writes them back after the
   union's name, and `Checker::head_subset` lowers the union as written (its whole ceiling), then holds the arms
   the tags name; a tag the union does not declare is `union-subset:no-tag`, a payload written after a tag that
-  is not the declared one `union-subset:payload`, a name that is no named union `union-subset:not-a-union`;
+  is neither the declared one nor a strict part of it ([union-narrow-payload]) `union-subset:payload`, a name that is no named union `union-subset:not-a-union`;
   claims written before a tag are the declared arm's (`union-set:arm-claims`); arms written with heads that
   name other unions or other arguments (`Result<Int, Str>.Ok | Result<Bool, Str>.Err`) are
   `union-set:mixed-qualifiers`; a group of literals takes no arguments (`union-set:group-literal-head`, a parse
   error). The union is read in the scope of the file that wrote the tag (a stamp's copy, in the template's).
+* [union-narrow-payload] **An arm's payload may be written narrower than declared** (NAMED_UNIONS.md
+  fiftieth batch, Q65 (a); built by N17e): where an arm's declared payload is a named union, a payload written
+  after the tag that is a strict part of it reads the arm narrowed. A bare type is the payload union's arm
+  (`Json.Number Int` is `Json.Number Number.Int`, with `type Json = Number Number | …` and `type Number = Int |
+  Double`), a subset of it is that subset (`Json.Number Number.(Int | Long)`). The narrowed arm is a subtype of the
+  arm as declared and of the union (read-covariant: `fn f(j: Json)` takes a `Json.Number Int`), never the
+  reverse (`call-resolve:no-overload` for a `Json.Number` where a `Json.Number Int` is wanted); under `Mut` the
+  payload is invariant, so a narrower payload after a `Mut` one stays `union-subset:payload`, as does a
+  payload that is no part of the declared one. A narrowed arm is the declared arm at run time: the narrowing
+  is a fact of the checker only. Checker: `Ceiling::narrowed` (per-arm payload overrides, read by
+  `Ceiling::arm_ty`, part of the ceiling's equality and hash), `Checker::narrow_payload`,
+  `Checker::narrowed_tag_arm` (a lone qualified tag, `Json.Number Int`) and `Checker::head_subset` (a tag with
+  its union's arguments, `R<Number>.Good Int`); `Ty::runtime_view` and the IR's `erase` read the plain ceiling
+  (`Ceiling::plain`). A tag applied where one arm is wanted converts its payload into the arm's payload first
+  (`let c: Json.Number = Number 21` wraps `21` into `Number`, `note_arm_slot`). Tests:
+  `check/named_unions/narrowed_payload.sv`, `run/named_unions/narrowed_payload.sv`.
 * [union-subset-arguments] **A subset names every argument and root of its union**
   (the named-union plan's N14f-2a; NAMED_UNIONS.md, thirty-sixth batch, rule 2, and the thirty-eighth, Q39):
   where a subset of a generic union is written in a parameter, a result, a field, an alias or any type but a
@@ -8225,8 +8241,10 @@ Conventions:
   arm `U.Tag P`, and must resolve to a function taking a strict subtype of `U` (the arm, or a
   proper subset of its arms) or the arm's payload. A leaf whose call resolves, as the written
   `when` would, to a function taking all of `U` (the enclosing function handed its own value
-  back; a wider set of its own union; a generic whose variable binds `U`) is `call-over:whole-union`,
-  once for the `over`. With several split operands, one taken as a part is enough. Judged where
+  back; a wider set of its own union; `U?`; a generic whose variable binds `U`) is `call-over:whole-union`,
+  once for the `over`. With several split operands, one taken as a part is enough. A leaf into a function of another
+  union that takes the arm by converting it (`wide(v) over *` with `fn wide(w: W)`, `W = Pt | Str | Bool`) hands
+  nothing back and is accepted (sixty-third batch (1)). Judged where
   a call selects among declared overloads (`select_overload`); a fn-typed value's call is not. A written-out `when` keeps only the `fn-recursion-same` warning:
   `over` is stricter because the compiler writes leaves the user does not see. (The fifty-first
   batch's ambiguity where `f(U.Tag)` and `f(P)` both fit is left to N17f, whose one-overload
