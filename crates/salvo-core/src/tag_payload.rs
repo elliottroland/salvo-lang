@@ -24,9 +24,10 @@ use crate::source::SourceFile;
 /// with one, in the files of the program that are not std's, and renumbers
 /// what it changed.
 pub fn apply<M: ModuleSlot>(files: &[SourceFile], modules: &mut [M]) {
+    // A tag is also written qualified by its union (`Json.Object`), as `Union.Tag`.
     let tags: HashSet<String> = {
         let units: Vec<_> = files.iter().zip(modules.iter()).map(|(f, m)| (&f.module, m.borrow())).collect();
-        crate::ceiling::declared_tags_over(&units).iter().map(|t| t.name.name.clone()).collect()
+        crate::ceiling::declared_tags_over(&units).iter().flat_map(|t| [t.name.name.clone(), format!("{}.{}", t.decl.name.name, t.name.name)]).collect()
     };
     if tags.is_empty() {
         return;
@@ -81,6 +82,12 @@ impl MutVisitor for Splitter<'_> {
                     span,
                 }
             }
+            // `Json.Object(m)`: a qualified tag applied to its payload, as `Object(m)` is.
+            Expr::Call { callee, type_args, mut args, named, span } if matches!(&*callee, Expr::Ident(n) if qualified_tag(&n.name, self.tags)) => {
+                let Expr::Ident(name) = *callee else { unreachable!("matched an identifier") };
+                debug_assert!(type_args.is_empty() && named.is_empty() && args.len() == 1);
+                Expr::Tag { tag: name, payload: Box::new(args.remove(0)), dot: false, span }
+            }
             Expr::Call { callee, type_args, args, named, span } => {
                 let Expr::Ident(name) = *callee else { unreachable!("led_by_tag matched a call by its identifier") };
                 let tag = joined_tag(&name.name, self.tags).expect("led_by_tag found the tag");
@@ -104,8 +111,11 @@ fn led_by_tag(e: &Expr, tags: &HashSet<String>) -> Option<()> {
             let plain = lead.args.is_empty() && lead.value_args.is_empty() && lead.from.is_empty() && lead.at.is_none() && !lead.binder && !lead.name.name.contains('.');
             (plain && tags.contains(&lead.name.name)).then_some(())
         }
-        Expr::Call { callee, .. } => {
+        Expr::Call { callee, type_args, args, named, .. } => {
             let Expr::Ident(name) = &**callee else { return None };
+            if qualified_tag(&name.name, tags) {
+                return (type_args.is_empty() && named.is_empty() && args.len() == 1 && !matches!(args[0], Expr::Spread { .. })).then_some(());
+            }
             joined_tag(&name.name, tags).map(|_| ())
         }
         _ => None,
@@ -118,4 +128,9 @@ fn joined_tag<'a>(key: &str, tags: &'a HashSet<String>) -> Option<&'a String> {
     tags.iter()
         .filter(|t| key.strip_prefix(t.as_str()).is_some_and(|r| r.starts_with('_') && r[1..].starts_with(|c: char| c.is_uppercase())))
         .max_by_key(|t| t.len())
+}
+
+/// Whether a call's name is a tag qualified by its union (`Json.Object`).
+fn qualified_tag(name: &str, tags: &HashSet<String>) -> bool {
+    name.contains('.') && tags.contains(name)
 }

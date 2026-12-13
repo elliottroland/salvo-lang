@@ -539,14 +539,39 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 - **A fn-typed value's call is not judged by `[call-over-leaf]`** (`select_overload` only): `f(v) over *`
   where `f` is a parameter of fn type taking all of `V` is accepted.
-- **A tag applied as a generic call's argument under an expected one-arm element** (found building narrowed
-  payloads): `let xs: List<Json.Number> = List(Number 1, Number 2)` (with `type Number = Int | Double`, `type Json =
-  Number Number | Text Str | Nul`) is "`Number` is not a tag" at each argument, where `let a: Json.Number = Number 1`
-  is accepted. Loud.
-- **A borrowed one-arm value into its union**: `for x in xs { show(x) }` over a `List<Json.Number>` with `fn show(j:
-  Json)` is "no arm of `Json` accepts a value of type `Json.Number Number in xs`"; a parameter of the arm's own type
-  (`fn tell(n: Json.Number)`) takes it. Loud.
+- *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
+  COMPLETED.md, 2027-01-10.)*
 
+### 0dx — Left by N17d-2 (2027-01-10)
+
+- **The sixty-first batch (Q90 (a)) is not built: a test body may throw any error.** The test kinds' body still
+  declares `[Throw<Failure>]`, so a test that calls a throwing function still writes `try` (demo/json.test.sv's line-1
+  TODO). What it needs, found building N17d-2: (1) the body fn's thrown row is the body's own, `Failure` and whatever
+  it throws, which is known only once the body is checked, while the kind's `try { [test.body]() }` reads the body
+  fn's interface first (a lambda infers its row this way, `open_throw` in `check_lambda`, but an actor test's body
+  cannot be a lambda, since a lambda cannot spawn); (2) the kinds' `let why: Failure = outcome` becomes a text per
+  member: `to_str` of each member through `over` for a free union, and the type's name where there is none, which
+  needs a way to name a type's text in generic or template code that std does not have (no `T.name` in comptime, no
+  intrinsic). Options considered: wrapping the body syntactically in a generated `try` that rethrows a `Failure`
+  (needs a generated `try` exempt from `throw-try` "cannot throw", an `over *` over one type, and still the type
+  name); the checker converting a foreign throw into a `Failure` at each site of a test body (a new conversion both
+  emitters would spell). Recommendation: infer the body fn's row in the interface pass (as `body_pass_of` does for an
+  inferring `iter fn` minter) and add a comptime `[T.name]`-style text for the fallback; a plan before code.
+- **The sixty-fifth batch is not built: a slot's join of a container and an owned place stays read-only.**
+  `pick(p, d, c)` with `fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r` is a read-only `Mut Player in
+  (squad | d)`. Promoting the answer to a position in the checker (`value_roots_place` on the call's result) was tried:
+  Kotlin then writes through it (`3 3`), and Rust refuses every such local with "a writable projection that may own
+  its value … is answered by a call that names no container", including programs that only read it today, which
+  would turn accepted Rust programs into refusals. Rust needs the callee to lend both arguments mutably, a generic
+  instantiation by mutability (the `Held` lending a `?:` join has); the list-element case (`Mut List<Mut Player in
+  (squad | o)>` written through in a `for`) is §0dw's open item. Loud either way.
+- **An expected type binds only where it gives a union to enter** (`binds_a_union`): an argument hint (a tuple, a
+  nested call, a tag's payload call) is passed only when the type the expected type binds holds a union, a one-arm
+  slot or an arm of one. Passing every hint (`Ok(copy(buf))` with `Bytes`, `good(Mut List(0))` with a claimed union,
+  `Pos(Num 3)` in the call form) recorded a second conversion at the argument (`drop_mut(drop_mut(…))`,
+  `Num(Num(3))`) or refused a program; the narrow rule keeps every existing program's output (compare-generated). The
+  double conversion is the defect behind it (a call checked against an expected type records a conversion at its own
+  span that the argument's pairing records again); found, not fixed.
 ### 0du — Left by N17c (2027-01-06)
 
 - **`add(xs, r)` for an `xs` of the wider row** (`List<Result<Int, ParseError | IoError>>` and an `r: Result<Int,

@@ -4976,6 +4976,8 @@ struct Checker<'p, 'r> {
     auto_arm_subset: Option<Ty>,
     /// [union-join] The union whose tag `find_tag` found last, taken by its caller at once.
     found_tag_union: Option<String>,
+    /// [union-recursive] The declaration of the union `find_tag` found last, taken with it.
+    found_tag_info: Option<&'p ast::TypeDecl>,
     /// [union-join] The union each tag application typed as its tag names (`Two.Num 1` is
     /// `Two`'s), by the application's node: a join reads it, so two unions' tags over one
     /// payload are two unions, not one tag.
@@ -5764,6 +5766,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             one_arm_tag: None,
             auto_arm_subset: None,
             found_tag_union: None,
+            found_tag_info: None,
             tag_app_unions: HashMap::new(),
             ceiling_infos: HashMap::new(),
             recursive_expanding: Vec::new(),
@@ -13514,6 +13517,74 @@ impl<'p, 'r> Checker<'p, 'r> {
             any = true;
         }
         agreed.filter(|_| any)
+    }
+
+    /// [union-tag-apply] Whether `e` is a tag applied in the call form (`Num(3)`), which takes
+    /// its expected type as a tag application does, not as a generic call.
+    fn is_tag_call(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Call { callee, .. } => matches!(&**callee, Expr::Ident(n) if self.symbols.union_tags.contains(n.name.as_str()) || n.name.rsplit_once('.').is_some_and(|(_, t)| self.symbols.union_tags.contains(t))),
+            _ => false,
+        }
+    }
+
+    /// [call-expected-binds] The type every candidate of a call takes at argument `i` once the
+    /// call's expected type has bound the type arguments it determines (each candidate's result
+    /// unified with `expected`, a one-arm annotation read as its payload), when they agree and it
+    /// is concrete: what a tuple literal or a nested call there is checked against when nothing
+    /// else types it (`Map("name": "roland")` into a `Map<Str, Json>` types each entry as a `(Str,
+    /// Json)`, `one(List("x"))` into a `List<Json>` types the inner call as a `List<Json>`).
+    fn expected_arg_hint(&mut self, candidates: &[CallCand<'p>], i: usize, arity: usize, type_args: &'p [ast::Type], expected: Option<&Ty>) -> Option<Ty> {
+        let want = expected.filter(|e| !e.is_unknown() && **e != Ty::Never).map(expected_for_binding);
+        if want.is_none() && type_args.is_empty() {
+            return None;
+        }
+        let mut agreed: Option<Ty> = None;
+        for cand in candidates {
+            if !matches!(cand, CallCand::Fn(_) | CallCand::Own { .. }) {
+                return None;
+            }
+            let decl = cand.decl();
+            let fixed: Vec<&Param> = decl.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
+            let tail = decl.params.iter().find(|p| p.variadic);
+            if arity < fixed.iter().filter(|p| p.default.is_none()).count() || (tail.is_none() && arity > fixed.len()) {
+                continue;
+            }
+            let saved = self.enter_cand_generics(cand);
+            let at = match fixed.get(i) {
+                Some(p) => Some(self.lower_type(&p.ty)),
+                None => tail.map(|p| self.lower_type(&p.ty)).map(|t| match t.strip_quals() {
+                    Ty::Array(elem) => (**elem).clone(),
+                    other => other.clone(),
+                }),
+            };
+            let ret = match cand {
+                CallCand::Fn(e) => Some(self.fn_return_ty(e.decl)),
+                _ => None,
+            };
+            self.generics = saved;
+            let (Some(at), Some(ret)) = (at, ret) else { return None };
+            let generics = cand.generic_names();
+            let mut subst = self.cand_seed(cand, type_args);
+            let mut from_expected: HashMap<String, Ty> = HashMap::new();
+            if want.as_ref().is_some_and(|w| !unify(ret.strip_quals(), w, &mut from_expected)) {
+                return None;
+            }
+            for (g, ty) in from_expected {
+                if generics.contains(&g) && !ty.is_unknown() && !subst.contains_key(&g) {
+                    subst.insert(g, ty);
+                }
+            }
+            let at = substitute_vars(&at, &subst, &generics);
+            if ty_mentions_unknown(&at) || crate::types::mentions_var(&at) || ty_mentions_vars(&at, &generics) {
+                return None;
+            }
+            if agreed.as_ref().is_some_and(|t| *t != at) {
+                return None;
+            }
+            agreed = Some(at);
+        }
+        agreed.filter(binds_a_union)
     }
 
     /// [effect-member-generics] Enters a candidate's type variables for
@@ -35549,6 +35620,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // Taken now: checking the payload may look up other tags.
         let one_arm = self.one_arm_tag.take();
         let tag_union = self.found_tag_union.take();
+        let tag_info = self.found_tag_info.take();
         let auto_arm = self.auto_arm_subset.take();
         let want = match &found {
             Some(Some((_, Some(arm)))) => Some(arm.clone()),
@@ -35559,6 +35631,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         // narrowed element is read as the payload the position holds.
         let want = match (&want, &found, expected) {
             (None, Some(Some((bare, _))), Some(exp)) if matches!(payload, Expr::Tuple { .. }) => tag_payload_in(exp, bare),
+            // [call-expected-binds] A generic call's payload takes its type arguments from there too
+            // (`Ok List("x")` for `Result<List<Json>, E>`).
+            (None, Some(Some((bare, _))), Some(exp)) if matches!(payload, Expr::Call { .. }) && !self.is_tag_call(payload) => tag_payload_in(exp, bare).filter(|t| !ty_mentions_unknown(t) && !crate::types::mentions_var(t) && binds_a_union(t)),
+            // [union-recursive] A call's arguments are typed against the union a recursive arm
+            // names, unfolded (`Array List("x")` for `Array List<Json>`).
+            (Some(w), _, _) if matches!(payload, Expr::Call { .. }) && !self.is_tag_call(payload) => match tag_info.zip(tag_union.as_deref()).and_then(|(d, k)| self.ceiling_info_for(d, k, 0)) {
+                Some(info) if info.is_recursive() => Some(crate::union_model::unfold_self(w, &info)).filter(binds_a_union).or(want),
+                _ => want,
+            },
             _ => want,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
@@ -35713,6 +35794,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.one_arm_tag = Some((hit.declared.decl, hit.declared.key.to_string()));
         }
         self.found_tag_union = Some(hit.declared.key.to_string());
+        self.found_tag_info = Some(hit.declared.decl);
         let arm_payload = info.arms[hit.arm].payload.clone();
         // [union-tag-apply] A generic union's arguments the payload does not fix come from
         // the expected type; with none, there is nothing to take them from.
@@ -36101,6 +36183,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let place_union = from.strip_quals().is_union_like() && is_place_union(from);
         if !place_union && !from.is_union_like() && crate::types::converts_into(from, to) {
+            return true;
+        }
+        // [union-lift] A value fits the payload of exactly one tagged arm: it enters that arm, as
+        // it does where the union is expected (`Map(…) :: Json` is `let j: Json = Map(…)`).
+        if !place_union && !from.is_union_like() && to.is_wrapper_union() && self.tagged_payload_arms(from, &to.value_arms()).len() == 1 {
             return true;
         }
         if matches!(to.without_none().strip_quals(), Ty::Var(_)) {
@@ -45643,7 +45730,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !payload_steps.is_empty() {
                 let c = self.out.converts.entry(self.key(span)).or_default();
                 let at = c.steps.iter().rposition(|s| matches!(s, ConvertStep::WrapArm { .. })).unwrap_or(c.steps.len());
-                for (k, s) in payload_steps.into_iter().enumerate() {
+                // The same slot noted twice (a tag checked against the arm, then paired with a
+                // parameter of it) converts the payload once.
+                let already = at >= payload_steps.len() && c.steps[at - payload_steps.len()..at] == payload_steps[..];
+                for (k, s) in payload_steps.into_iter().enumerate().filter(|_| !already) {
                     c.steps.insert(at + k, s);
                 }
             }
@@ -45653,6 +45743,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn coerce_repr_inner(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
         if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
             return;
+        }
+        // [union-narrow-arm] A borrowed value of one arm of a named union into a set of that union
+        // converts as the value it borrows does.
+        if let Some(base) = borrowed_arm_value(logical, expected) {
+            let repr = if repr == logical { base.clone() } else { repr.strip_top_proj() };
+            return self.coerce_repr_inner(span, &base, &repr, expected, site);
         }
         // [type-literal] A literal typed as its base (no expected type when
         // it was checked) is the literal wherever the slot lists it.
@@ -47406,6 +47502,12 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
 }
 
 fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
+    // [union-narrow-arm] A borrowed value of one arm of a named union (`Json.Number in xs`, an
+    // element of a `List<Json.Number>`) meets a set of the same union as that arm: at run time it
+    // is a borrowed value of the union.
+    if let Some(base) = borrowed_arm_value(arg, param) {
+        return unify(param, &base, subst);
+    }
     // [union-subset-arguments] A generic the function declares for an argument of the union's
     // ceiling (`fn f<C>(t: Tri<Int, Str, C>.(X | Y))`) is bound from the argument's ceiling: the
     // arms the subset holds need not mention it.
@@ -48235,6 +48337,11 @@ fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
         _ => (arg, param),
     };
     if param.strip_quals().is_union_like() {
+        return false;
+    }
+    // [union-narrow-arm] One arm of a named union into a set of that union (`Json.Number` into
+    // `Json.Number`) is the union's value whole, whatever its payload holds.
+    if matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: p, .. }) if a.key == p.key) {
         return false;
     }
     runtime_union_arms(arg).is_some() && crate::types::converts_into(arg.strip_quals(), param.strip_quals())
@@ -52372,6 +52479,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [`Self::report_no_whole`]. For a call's argument at its selected
     /// pairing and an assignment to a local [type-widen].
     fn explicit_conversion(&mut self, value: &Expr, arg: &Ty, param: &Ty, over: bool) {
+        // [union-narrow-arm] A borrowed value of one arm converts as the value it borrows.
+        if let Some(base) = borrowed_arm_value(arg, param) {
+            return self.explicit_conversion(value, &base, param, over);
+        }
         if !self.explicit_widening(value, arg, param) && !is_bare_retype(value) && arm_wise_only(arg, param) {
             self.report_no_whole(value.span(), arg, param, over);
         }
@@ -52869,7 +52980,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let concrete = exp.filter(|t| {
                         !ty_mentions_vars(t, &lead_generics) && !ty_mentions_unknown(t)
                     });
-                    self.check_expr(a, concrete.as_ref())
+                    // [call-expected-binds] Else what the call's own expected type binds.
+                    let hint = match concrete {
+                        _ if self.is_tag_call(a) => None,
+                        Some(_) => None,
+                        // A union the expected type binds is what the argument enters, not
+                        // what it is typed as.
+                        None => self.expected_arg_hint(candidates, i, args.len(), type_args, expected).filter(|t| !t.is_union_like() && !t.strip_quals().is_union_like()),
+                    };
+                    self.check_expr(a, concrete.or(hint).as_ref())
                 }
                 // [struct-literal-arg] The callee's own declared parameter
                 // type, substituted by what earlier arguments (the
@@ -52931,6 +53050,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     });
                     // One mistake, one diagnostic: a payload the parameter's union refuses is
                     // reported there, and the call does not report it again [type-unknown-lenient].
+                    // [call-expected-binds] Else what the call's own expected type binds.
+                    let hint = match agreed {
+                        Some(_) => None,
+                        None => self.expected_arg_hint(candidates, i, args.len(), type_args, expected).filter(|t| t.is_union_like() || t.strip_quals().is_one_arm_subset()),
+                    };
+                    let agreed = agreed.or(hint.as_ref());
                     let before = self.out.errors.len();
                     let t = self.check_expr(a, agreed);
                     if agreed.is_some() && self.out.errors.len() > before { Ty::Unknown } else { t }
@@ -52951,7 +53076,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                             && !ty_mentions_unknown(t)
                             && !crate::types::mentions_var(t)
                     });
-                    let fallback = if pool.is_empty() && !type_args.is_empty() { self.tuple_arg_expected(&candidates, i, args.len(), elems.len(), type_args) } else { None };
+                    let mut fallback = if pool.is_empty() && !type_args.is_empty() { self.tuple_arg_expected(&candidates, i, args.len(), elems.len(), type_args) } else { None };
+                    // [call-expected-binds] Else what the call's own expected type binds.
+                    if agreed.is_none() && fallback.is_none() {
+                        fallback = self.expected_arg_hint(candidates, i, args.len(), type_args, expected).filter(|t| matches!(t, Ty::Tuple(ts) if ts.len() == elems.len()));
+                    }
                     let want = agreed.or(fallback.as_ref());
                     // One mistake, one diagnostic: an element the tuple type refuses is reported
                     // there, and the call does not report it again [type-unknown-lenient].
@@ -53009,6 +53138,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut proj_blocked: Vec<(String, String, usize, ProjBlock, Ty)> = Vec::new();
         let mut consumed_blocked: Option<String> = None;
         let mut ambiguous_split: Option<(Vec<Ty>, Vec<Ty>)> = None;
+        // [call-expected-binds] Whether one candidate alone takes a call of this shape.
+        let lone_shape = candidates
+            .iter()
+            .filter(|c| {
+                let d = c.decl();
+                let fixed: Vec<&Param> = d.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
+                if d.params.iter().any(|p| p.variadic) { args.len() >= fixed.len() } else { Self::call_shape_fits(&fixed, false, args.len(), named) }
+            })
+            .count()
+            == 1;
         for entry in candidates {
             let (key, decl) = (entry.key(), entry.decl());
             // [implicit-param] Implicits are never passed positionally, so
@@ -53160,19 +53299,38 @@ impl<'p, 'r> Checker<'p, 'r> {
             // `T = IntOrStr`, each argument wrapped into it (user decision 2026-12,
             // NAMED_UNIONS.md thirty-third batch, Q35 (b)).
             if let (Some(exp), CallCand::Fn(_)) = (expected, entry) {
-                if !exp.is_unknown() && *exp != Ty::Never && exp.is_union_like() {
+                if !exp.is_unknown() && *exp != Ty::Never {
                     let mut trial = seed.clone();
-                    if !patterns.iter().zip(arg_tys).all(|(p, a)| unify(p, a, &mut trial)) {
-                        let saved = self.enter_generics(&decl.generics);
-                        let ret = self.fn_return_ty(decl);
-                        self.generics = saved;
-                        let generics = entry.generic_names();
+                    let args_fit = patterns.iter().zip(arg_tys).all(|(p, a)| unify(p, a, &mut trial));
+                    let saved = self.enter_generics(&decl.generics);
+                    let ret = self.fn_return_ty(decl);
+                    self.generics = saved;
+                    let generics = entry.generic_names();
+                    // [call-expected-binds] Where the arguments alone give a result that does not
+                    // fit the expected type, the expected type binds the type arguments it
+                    // determines, and the arguments are checked against them.
+                    let wanted = if args_fit {
+                        let got = substitute_vars(&ret, &trial, &generics.iter().cloned().collect());
+                        same_head_other_args(&got, &expected_for_binding(exp))
+                    } else {
+                        // [call-expected-binds] Arguments that do not fit as they are, fitting once the
+                        // expected type binds: a union written for the result (Q35), or a call with no
+                        // other candidate of its shape, so no overload can win that did not before.
+                        exp.is_union_like() || lone_shape
+                    };
+                    if wanted {
                         let mut from_expected: HashMap<String, Ty> = HashMap::new();
-                        if unify(&ret, exp, &mut from_expected) {
+                        if unify(ret.strip_quals(), &expected_for_binding(exp), &mut from_expected) {
+                            let mut candidate = seed.clone();
                             for (g, ty) in from_expected {
-                                if generics.contains(&g) && !ty.is_unknown() && !seed.contains_key(&g) {
-                                    seed.insert(g, ty);
+                                if generics.contains(&g) && !ty.is_unknown() && !candidate.contains_key(&g) {
+                                    candidate.insert(g, ty);
                                 }
+                            }
+                            // Only a seed the arguments then fit is taken.
+                            let mut check = candidate.clone();
+                            if candidate.len() > seed.len() && (!args_fit || patterns.iter().zip(arg_tys).all(|(p, a)| unify(p, a, &mut check))) {
+                                seed = candidate;
                             }
                         }
                     }
@@ -53829,6 +53987,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // `Result<(Int, Int), E>`), so a narrowed element reads as the payload.
                     let arm_payload = match (args, expected) {
                         ([Expr::Tuple { .. }], Some(exp)) if self.symbols.union_tags.contains(name) => tag_payload_in(exp, name),
+                        // [call-expected-binds] And a generic call's type arguments (`Ok(wrap("x"))`).
+                        ([c @ Expr::Call { .. }], Some(exp)) if self.symbols.union_tags.contains(name) && !self.is_tag_call(c) => tag_payload_in(exp, name).filter(|t| !ty_mentions_unknown(t) && !crate::types::mentions_var(t) && binds_a_union(t)),
                         _ => None,
                     };
                     args.iter().map(|a| self.check_expr(a, arm_payload.as_ref())).collect()
@@ -56433,6 +56593,63 @@ fn numeric_class(name: &str) -> Option<(bool, u8)> {
         "Double" => Some((true, 1)),
         _ => None,
     }
+}
+
+/// [call-expected-binds] Whether an expected type gives an argument something its own inference
+/// would not: a type argument (of a generic type, a tuple's element, an array's) that is a union,
+/// which the argument's values enter (`List<Json>`, `(Str, Json)`), or a one-arm slot of one. Any
+/// other expected type is left to the argument, as before.
+fn binds_a_union(t: &Ty) -> bool {
+    fn inner(t: &Ty) -> bool {
+        t.is_union_like() || t.strip_quals().is_one_arm_subset() || outer(t)
+    }
+    fn outer(t: &Ty) -> bool {
+        match t.strip_quals() {
+            Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(inner),
+            Ty::Array(e) => inner(e),
+            _ => false,
+        }
+    }
+    outer(t) || t.strip_quals().is_one_arm_subset() || (t.is_union_like() && !t.is_option())
+}
+
+/// [union-narrow-arm] A borrowed value of one arm of a named union (`Json.Number in xs`, an element
+/// of a `List<Json.Number>`) where a set of the same union is wanted: the value it borrows, which
+/// it meets as that arm (a value of the union at run time, borrowed for a kept parameter).
+fn borrowed_arm_value(arg: &Ty, want: &Ty) -> Option<Ty> {
+    if !arg.is_proj() || want.is_proj() {
+        return None;
+    }
+    let base = arg.strip_top_proj();
+    let same = base.is_one_arm_subset() && matches!((want.strip_quals(), base.strip_quals()), (Ty::Subset { ceiling: pc, .. }, Ty::Subset { ceiling: ac, .. }) if pc.key == ac.key);
+    same.then_some(base)
+}
+
+/// [call-expected-binds] The expected type a call's type arguments are read from: a one-arm
+/// annotation (`Json.Object`) is its payload, anything else is itself without its qualifiers.
+fn expected_for_binding(exp: &Ty) -> Ty {
+    if arm_value(exp) {
+        exp.strip_quals().union_view().untag().clone()
+    } else {
+        exp.strip_quals().clone()
+    }
+}
+
+/// [call-expected-binds] Whether `got` and `want` are the same generic type at different type
+/// arguments (`Map<Str, Str>` where `Map<Str, Json>` is wanted): the case the arguments alone
+/// cannot satisfy and the expected type decides.
+fn same_head_other_args(got: &Ty, want: &Ty) -> bool {
+    match (got.strip_quals(), want.strip_quals()) {
+        (Ty::Named { name: a, args: x, .. }, Ty::Named { name: b, args: y, .. }) if a == b && x != y => {}
+        (Ty::Tuple(x), Ty::Tuple(y)) if x.len() == y.len() && x != y => {}
+        _ => return false,
+    }
+    // Projections and roots are the arguments' business: what they borrow is not the expected
+    // type's to say.
+    if ty_mentions_proj(got) || ty_mentions_proj(want) || crate::types::same_but_links(got, want) {
+        return false;
+    }
+    !crate::types::is_subtype(got, want) && !crate::types::converts_into(got, want)
 }
 
 /// [union-tag-apply] The payload type of the arm of `expected` that carries `tag`, if any.

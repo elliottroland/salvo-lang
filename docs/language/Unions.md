@@ -1869,7 +1869,9 @@ fn main() -> None {
 }
 ```
 
-A bare type stands for the payload union's arm (`Json.Number Int` is `Json.Number Number.Int`). The narrowed arm
+A bare type stands for the payload union's arm (`Json.Number Int` is `Json.Number Number.Int`). A value of one
+arm held in a container passes the same way: the elements of a `List<Json.Number>` pass to a `Json` parameter or a
+`Json.Number` one as the values they borrow. The narrowed arm
 passes where the arm as declared or the whole union is wanted, never the other way round, and a value of it is
 the declared arm at run time. A payload written after a `Mut` must be the declared one: a writable payload cannot
 be narrowed.
@@ -1976,8 +1978,12 @@ and then it is written with its union (`First.Slow 3`) or picked by the expected
 an arm of a written set: `Good Int | Bad Str`. The value after a tag is one primary expression: a literal, a
 name, a call, a struct literal, a bracketed expression or another tag application, so `Err Invalid Diagnostic
 { pos, message }` is `Err(Invalid(Diagnostic { pos, message }))`, and `Err(Invalid Diagnostic { … })` and `Err
-Invalid(Diagnostic { … })` mean the same. Anything longer is bracketed: `Ok(a + b)`. An arm with no tag of its
-own is applied through its union, `Json.Bool true`, which is `true` as the one arm `Json.Bool`. A tag is its own type. `Good (Good Int)` is a
+Invalid(Diagnostic { … })` mean the same. Anything longer is bracketed: `Ok(a + b)`. A tag written through its
+union applies the same way: `Json.Object Map("name": "roland")` and `Json.Object(m)`. An arm with no tag of its
+own is applied through its union, `Json.Bool true`, which is `true` as the one arm `Json.Bool`. A call after a
+tag takes its type arguments from the arm's payload, as from any expected type: `Ok List("x")` into a
+`Result<List<Json>, Str>` is a `List<Json>`, and `Map(…) :: Json` puts the map into `Json`'s `Object` arm, the one
+arm whose payload it fits, as `let j: Json = Map(…)` does. A tag is its own type. `Good (Good Int)` is a
 different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`, and a union holds one payload type
 per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags over one payload type,
 `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments the payload fixes:

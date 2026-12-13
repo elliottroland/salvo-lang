@@ -693,7 +693,11 @@ Conventions:
     call as a tag application, and renumbers the file. It runs over every file that is
     not std's. A literal or call led by a tag was refused before
     (`union-tag-apply:joined`, which now fires only where the pass does not run), so no
-    accepted program changed meaning.
+    accepted program changed meaning. **A tag qualified by its union reads the same**
+    (N17d-2): `Json.Object Map(…)` (joined `Json.Object_Map`) is `Json.Object(Map(…))`, and
+    `Json.Object(m)`, a call of the qualified tag with one positional argument, is the
+    application `Json.Object m` (the pass knows `Union.Tag` for every declared tag; a call
+    with other arguments is left alone and reported as the call it is).
   * **Typed**: `Good 3` is a `Good Int`, `Good (Bad 4)` a `Good (Bad Int)`
     [union-tag-type]; the payload is checked against the arm's payload type where the union is not generic, and the
     conversion of the whole into a union wraps it where it enters an inner
@@ -1279,8 +1283,14 @@ Conventions:
     the arm, and read in place it would be the whole value. Bind the arm by name; the `::` forms
     do not apply to such a place (`b.e :: -Neg`, `b.e :: Expr.*` are refused too). A name narrowed
     so past an exit is `union-recursive:narrow-after`.
-  Tests: `check/named_unions/narrow_reading.sv`, `narrowing.sv`, `read.sv`; run data
-  `named_unions/narrow_alias.sv`, `recursive_union.sv`; `ir_union_tests.rs`
+  * **A borrowed one-arm value is the value it borrows** (N17d-2): an element of a
+    `List<Json.Number>` (`Json.Number in xs`) passes to a `Json` or a `Json.Number` parameter as
+    the `Json.Number` it borrows (`borrowed_arm_value`, read by `unify_inner`, `coerce_repr` and
+    `explicit_conversion`); and a set of a union into a set of the same union is never
+    "arm by arm" (`arm_wise_only`), so `tell(n)` with `n: Json.Number` into `tell(j: Json.Number)`
+    is accepted though the arm's payload is the union `Number`.
+  Tests: `check/named_unions/narrow_reading.sv`, `narrowing.sv`, `read.sv`, `expected_binds.sv`; run data
+  `named_unions/narrow_alias.sv`, `recursive_union.sv`, `expected_binds_call.sv`; `ir_union_tests.rs`
   (`a_narrowed_recursive_field_is_refused_and_a_binding_is_not`).
 * [union-narrow-ambiguous] **Where a one-arm value can be taken both as its union and as its
   payload, the call is ambiguous** (thirty-ninth batch; Q43b: everywhere, interpolation and
@@ -3964,9 +3974,9 @@ Conventions:
     from a union written for the result** (user decision 2026-12, NAMED_UNIONS.md thirty-third
     batch, Q35 (b), N14e): `let m: IntOrStr = pick(1, "x")` for `fn pick<T>(a: T, b: T) -> T` is
     `T = IntOrStr`, each argument wrapped into it, as a join lifts each branch into its expected
-    type; only when the arguments alone bind `T` two ways and the expected type is a union
-    (`select_candidate`'s seed). Not yet for a tagged union's arms (`type IntOrStr = I Int | S
-    Str`): the unifier does not wrap a value into a written tag there, `pick(u, "x")` included.
+    type. Since N17d-2 this is one case of [call-expected-binds]. Not yet for a tagged union's
+    arms (`type IntOrStr = I Int | S Str`): the unifier does not wrap a value into a written tag
+    there, `pick(u, "x")` included.
   * **A union parameter's one bare type-variable arm takes the rest** (user decision Q14, 2026-12-03)
     where a written set may still hold one (`T?`, an optional of a variable): the plain match is
     tried first (each argument arm meets one parameter arm); if it fails, every other arm (`None`,
@@ -4003,6 +4013,34 @@ Conventions:
   * **A `when` over a one-arm subset whose payload is a union** matches the payload's arms
     (`when w { is Int i { … } is Str s { … } }` after `w is Good`): the subset is its payload by
     value [union-unwrap].
+* [call-expected-binds] **The expected type binds a generic call's type arguments first**
+  (NAMED_UNIONS.md sixty-second batch, Q91 (a); N17d-2): where a generic call has an expected type,
+  its type arguments come from that type wherever it determines them, and the arguments are checked
+  against the result, each wrapping where needed; the arguments decide only what the expected type
+  leaves open. `let m: Map<Str, Json> = Map("name": "roland", "age": 35)` is a `Map<Str, Json>`,
+  each value wrapped into `Json`; a one-arm annotation reads as its payload, so `let o: Json.Object
+  = Map("name": "roland")` is one too. Every generic call: free functions, dot calls (`"x".wrap()`
+  into a `List<Json>`), constructors, a call nested in an argument (`same(List("x"))` into a
+  `List<Json>`) and a tag's payload (`Ok List("x")` into a `Result<List<Json>, E>`, `Ok(wrap("x"))`).
+  * **A program accepted before keeps its meaning.** The expected type binds only where the
+    arguments alone give a result that does not fit it: the same generic type at other arguments,
+    neither a subtype nor a conversion of the expected one (`same_head_other_args`; a difference only
+    in roots or projections is the arguments' business), or arguments that do not unify at all.
+    Arguments that do not unify take the expected type only when it is a union (the thirty-third
+    batch's Q35) or when one candidate alone has the call's shape, so no overload wins that did not
+    before (`select_among_typed`'s seed). Where the arguments already fit (`let n: Int? = same(3)`)
+    nothing changes; `tools/compare-generated.py` showed no existing program's output moving.
+  * **What the arguments are typed against**: a tuple literal, a nested call or a tag argument with
+    nothing else to type it takes the parameter's type at the type arguments the expected type binds
+    (`expected_arg_hint`, when every candidate of the call's shape agrees on it): `Map`'s entries are
+    each a `(Str, Json)`, and `List(Number 1, Number 2)` into a `List<Json.Number>` applies `Number`
+    as `Json`'s arm. A recursive union's arm payload is unfolded first (`Array List("x")` for `Array
+    List<Json>`).
+  * A tag checked against its one-arm slot and then paired with a parameter of that slot converts its
+    payload once (`note_arm_slot`; before, `tell(Number 3)` wrapped `3` into `Number` twice).
+  * Tests: `check/named_unions/expected_binds.sv`, `run/named_unions/expected_binds_call.sv`,
+    `run/named_unions/expected_binds_t.sv`.
+
 * [col-to-str] `to_str` of a collection is **the language's format, not the
   target's**, and both backends emit the same string: `[1, 2, 3]` for a
   list, `{1, 2, 3}` for a set, `{a: 1, b: 2}` for a map — a fixed display
@@ -6810,7 +6848,9 @@ Conventions:
     a written target, for every form): the same type; a union into a union
     with a home for each of its arms, its most specific [union-arm-entry]
     (a widening, adding `None` included); a named union into another, arm by
-    tag [union-convert]; a value into a type it fits, a union it enters included.
+    tag [union-convert]; a value into a type it fits, a union it enters included, and into
+    the one tagged arm whose payload it fits [union-lift] (`Map(…) :: Json` for `Json`'s
+    `Object Map<Str, Json>`, as `let j: Json = Map(…)` takes it; N17d-2).
     A union of several arms into a type that is no union is
     `qual-retype:missing-arms` [union-convert].
     **Refused:** a target that is a bare type variable (`T` or `T?`, while

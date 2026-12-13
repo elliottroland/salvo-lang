@@ -24,7 +24,8 @@ type Outcome<S, T> = Ok S | Err T                   // a generic alias
 ```
 
 The type arguments are usually inferred from the values, as in the call to
-`swapped` above. Generic functions are covered with the rest of function
+`swapped` above, and where the call's result has an expected type, from that
+type first ([The expected type binds first](#the-expected-type-binds-first)). Generic functions are covered with the rest of function
 declarations in [Generic functions](Functions.md#generic-functions).
 
 A generic parameter is opaque: with no bounds, nothing about a `T` is known.
@@ -247,6 +248,41 @@ An arm that fits **several** of the argument's arms makes the call
 `T = A | B` (a tag never spreads over a union). The error names the arms;
 write the type arguments, or carve the union at the call with `over`
 ([Unions](Unions.md)).
+
+### The expected type binds first
+
+Where a generic call's result goes somewhere with a type (an annotated `let`, a
+parameter, a field, a return), its type arguments come from that type wherever
+it determines them, and the arguments are checked against the result, each
+converted where needed. The arguments decide only what the expected type leaves
+open:
+
+```salvo
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null
+
+fn wrap<T>(x: T) -> List<T> => !x {
+    return List(x)
+}
+
+fn build() -> None {
+    let m: Map<Str, Json> = Map("name": "roland", "age": 35)   // each value a Json
+    let o: Json.Object = Map("name": "roland")                // the arm's payload, Map<Str, Json>
+    let w: List<Json> = wrap("x")                             // T = Json
+    let r: Result<List<Json>, Str> = Ok List("x", 2)          // a tag's payload too
+    let _ = (m, o, w, r)
+}
+```
+
+This holds for every generic call: free functions, dot calls, constructors, a
+call nested in an argument, and a tag's payload. A one-arm annotation such as
+`Json.Object` binds the arguments as its payload does. It never changes a call
+whose arguments already give a result that fits: `let n: Int? = same(3)` still
+binds `T = Int`, and an overloaded name whose arguments do not fit a candidate
+as they are is not fitted to it through the expected type, so the annotation
+never makes a different overload win. In Kotlin and TypeScript the expected type
+takes part in inference the same way (`val m: Map<String, Any> = mapOf("a" to
+1)`); Rust's inference reaches the same answer only where nothing else fixed
+the type first.
 
 ### A generic binds the subset
 
