@@ -1593,6 +1593,10 @@ Conventions:
   no rebuild is made, and inside a type argument, a tuple or a function type the two stay
   apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
   `NonEmpty Str`); two arms are no lift (write the tag).
+  It is a conversion, never a subtype: `is_subtype` of a bare payload
+  and a one-arm subset is false, and the sites that take conversions (`lifts_into_one_arm`:
+  the four stores, a call argument, a fn value's argument, a variable bound to the arm, a tuple
+  literal's element, an arm of a union payload) accept it and record the wrap.
 * [union-widen] **A subset widens inside its ceiling by itself** (the named-unions
   plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
   `Number`) passed, assigned or returned where a wider subset or the whole ceiling of

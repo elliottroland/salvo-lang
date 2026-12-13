@@ -12639,7 +12639,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-lift-one-arm] A candidate that fits only by lifting a value into a one-arm
         // subset yields to one that takes the value as it is: adding `show(t: Text.Plain)`
         // beside `show(s: Str)` leaves `show("x")` the `Str` one.
-        let lifts = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| lifts_into_one_arm(a, p)));
+        let lifts = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| shaped_as_one_arm_lift(a, p)));
         if pool.iter().any(|&i| !lifts(&viable[i])) {
             pool.retain(|&i| !lifts(&viable[i]));
         }
@@ -13036,6 +13036,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             return self.arg_fits_param(arg.untag(), param, kept);
         }
         is_subtype(arg, param)
+            // [union-lift-one-arm] A payload converts into a one-arm subset parameter.
+            || crate::types::lifts_into_one_arm(arg, param)
             // [proj-root-slot] A read-only container of projections fits one
             // whose element projection a slot joined wider (`List<ref(squad)
             // P>` where `contains(hurt, b)` joined `{squad, bench}`): the
@@ -33217,6 +33219,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// one arm that takes it (`n` into `Result<Int, Str>` is `Ok n`), or it reported that
     /// several arms take it alike (`type-union:ambiguous-arm`, one mistake, one diagnostic).
     fn lifts_into_tagged_arm(&self, span: Span, value: &Ty, expected: &Ty) -> bool {
+        // [union-lift-one-arm] A payload wraps into a one-arm subset: a conversion, never a subtype.
+        if crate::types::lifts_into_one_arm(value, expected) {
+            return true;
+        }
         if !expected.is_union_like() {
             return false;
         }
@@ -36761,7 +36767,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else if let Expr::Ident(id) = target {
                     // [var-local-widen] A value fitting by widening is held
                     // at the local's type: its element roots are the local's.
-                    let widened_fit = !drops_fit && !is_subtype(&value_ty, &target_ty);
+                    let widened_fit = !drops_fit && !crate::types::lifts_into_one_arm(&value_ty, &target_ty) && !is_subtype(&value_ty, &target_ty);
                     // [qual-retype] The bare `place = place ::` (so `place ::=`)
                     // gives the place its declared type back, forgetting a
                     // narrowing.
@@ -38514,7 +38520,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => ty,
                     };
                     let ty = match expected_elems.map(|ts| &ts[i]) {
-                        Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && is_subtype(&ty, want) && !want.is_mut() => {
+                        Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && (is_subtype(&ty, want) || crate::types::lifts_into_one_arm(&ty, want)) && !want.is_mut() => {
                             want.clone()
                         }
                         _ => ty,
@@ -45705,7 +45711,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let matches: Vec<usize> = arms
                 .iter()
                 .enumerate()
-                .filter(|(_, arm)| !arm.is_unknown() && is_subtype(&effective, arm))
+                .filter(|(_, arm)| !arm.is_unknown() && (is_subtype(&effective, arm) || crate::types::lifts_into_one_arm(&effective, arm)))
                 .map(|(i, _)| i)
                 .collect();
             // [proj-mixed] A mixed union's two arms of one type are told
@@ -45958,7 +45964,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn payload_steps(&mut self, span: Span, from: &Ty, to: &Ty, site: CoerceSite) -> Vec<ConvertStep> {
         // A payload that does not fit is the whole value's mistake, reported
         // where the value is refused: one mistake, one diagnostic.
-        if !is_subtype(from, to) {
+        if !crate::types::payload_converts_into(from, to) {
             return Vec::new();
         }
         // [type-none-unit] `Good None` entering a payload that *is* `None`
@@ -47365,7 +47371,8 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             match subst.get(g) {
                 Some(bound) => {
                     let bound = bound.clone();
-                    if is_subtype(arg, &bound) {
+                    if is_subtype(arg, &bound) || crate::types::lifts_into_one_arm(arg, &bound) {
+                        // [union-lift-one-arm] A payload converts into a variable bound to a one-arm subset.
                         true
                     } else if arg.is_ref() && !bound.is_ref() && bound.is_proj() && is_subtype(&handle_as_proj(arg), &bound) {
                         // [proj-handle] A handle in one of the roots a join
@@ -48067,9 +48074,10 @@ fn widens_within_ceiling(arg: &Ty, param: &Ty) -> bool {
     }
 }
 
-/// [union-lift-one-arm] Whether passing `arg` where `param` is expected lifts a value that
-/// is no tag into a one-arm subset.
-fn lifts_into_one_arm(arg: &Ty, param: &Ty) -> bool {
+/// [union-lift-one-arm] Whether passing `arg` where `param` is expected has the shape of a lift
+/// (a value that is no tag into a one-arm subset), for ranking candidates already viable; whether
+/// the payload fits is [`crate::types::lifts_into_one_arm`]'s.
+fn shaped_as_one_arm_lift(arg: &Ty, param: &Ty) -> bool {
     let (a, p) = (arg.strip_quals(), param.strip_quals());
     p.is_one_arm_subset() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Unknown | Ty::Never)
 }
@@ -52061,7 +52069,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn arg_fit_fn_value(arg: &Ty, param: &Ty) -> ArgFit {
         if arg.is_unknown() || param.is_unknown() || matches!(arg, Ty::Never) {
             ArgFit::Whole
-        } else if !is_subtype(arg.strip_quals(), param.strip_quals()) {
+        } else if !is_subtype(arg.strip_quals(), param.strip_quals()) && !crate::types::lifts_into_one_arm(arg, param) {
             ArgFit::No
         } else if changes_union(arg.strip_quals(), param.strip_quals()) {
             // [type-widen] A fn value over another union does not take this one: each call would

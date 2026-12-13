@@ -85,3 +85,37 @@ fn show(t: Text.Plain) [] -> Int { return 2 }
 fn f() [] -> Int {
     return show("x")
 }
+
+//--- a_payload_converts_where_a_fn_value_takes_the_arm
+// [union-lift-one-arm] The wrap is a conversion, not a subtype: every site that converts takes it.
+type Text = Plain Str | Full NonEmpty Str
+
+fn f() [] -> Int {
+    let g = (x: Text.Plain) -> Int { return size(x) }
+    return g("a")
+}
+
+//--- a_payload_converts_into_a_tuple_element
+type Text = Plain Str | Full NonEmpty Str
+
+fn f() [] -> Int {
+    let _t: (Text.Plain, Int) = ("a", 1)
+    return 0
+}
+
+//--- a_payload_converts_where_a_type_variable_holds_the_arm
+type Text = Plain Str | Full NonEmpty Str
+
+fn pick<T>(a: T, b: T) [] -> T => !a { return a }
+
+fn f(t: Text.Plain) [] -> Text.Plain => !t {
+    return pick(t, "b")
+}
+
+//--- a_payload_converts_into_a_one_arm_member_of_a_union_payload
+type Count = Num Int
+type Outcome<T, ...E> = Done T | ?Fail ...E
+
+fn f() [] -> Outcome<Int, Count> {
+    return Fail(5)
+}
