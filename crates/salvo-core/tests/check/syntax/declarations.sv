@@ -281,3 +281,45 @@ test "case ${n}" {
 export test "nope" {
     expect(true, "x")
 }
+
+//--- compfn_is_no_keyword
+// [comptime-bound] A template is a `comptime fn`; `compfn` is a plain name.
+//~ error[syntax-expected:item]
+compfn dup<T is Struct>(x: T) -> T { x }
+
+//--- auto_fn_is_no_form
+// [fn-by] A structural implementation is asked for with `by auto`.
+//~ error[syntax-expected:item]
+//~ error[platform-fn:missing-body]
+auto fn pick(a: Int, b: Int) -> Int
+
+//--- auto_before_an_obligation_is_no_form
+// [obligation-by] `by auto` follows the obligation it stamps.
+//~ error[syntax-expected:token]
+struct R : auto Hashed<self> {
+    x: Int
+}
+
+//--- canbe_proj_is_no_opt_in
+// [proj-type-var] A type variable binds any type, a projection included.
+//~ error[syntax-expected:identifier]
+//~ error[syntax-expected:token]
+//~ error[syntax-expected:token]
+fn keep<T canbe proj>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+//--- use_is_no_dependency_clause
+// [effect-with-clause] A handler's dependencies follow `with`.
+effect E {
+    fn f() -> Int
+}
+handler H for E {
+    fn f() -> Int {
+        return 1
+    }
+}
+fn main() [use] -> None {
+    //~ error[stmt-line:same-line]
+    use H() use H()
+}

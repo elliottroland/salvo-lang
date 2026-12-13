@@ -536,6 +536,14 @@ works on both, which is what `run/tags/payload.sv` uses.
   ParseError>`): `call-resolve:no-overload`; the bare `T` bound by `xs` does not take `r` widened. N17c tried allowing
   `row_widening` against the bound `T` in `select_among_typed`'s first pass and the call was still refused earlier;
   not located. Loud.
+- **DECISION: a narrowed arm whose tag the outer union also carries** (`r: Result.Err Str` returned into
+  `Result<Result<Int, Str>, Int>`) enters the outer `Err` arm by its tag and is refused (`type-union:no-arm`: `Str` is
+  no `Int`); only the `Ok` arm holds it. Options: (a) as now, the tag decides, and the program writes `Ok r`; (b) the arm
+  that holds the value wins when the tag's arm cannot. Recommendation (a): a tag the reader sees should not change
+  meaning by payload type. Check data `named_unions/lift_layers_more.sv`.
+- **A join of `Good(Bad 1)` and `X` into `type Mark = Good Inner | X`** (`type Inner = Bad Int | Fine Str`) is refused at
+  the join ("no union in scope holds them all") even in return position, where `Ok 1`/`Err Empty` joins work because a
+  generic union holds them. Loud; predates N17c.
 - **`is Disjoint(a)` on tagged writable projections and `to_set` over tagged `Mut` elements** still add a `no-fit`
   beside what the plain twin reports (`Good Mut P in es` is no `Mut P in es` for the implicit `disjoint`); both loud.
 - **A written set of tags over `Mut` or linear payloads that no union holds** is `union-set:cannot-infer` where the

@@ -149,3 +149,27 @@ fn main() [use] -> None {
 //= vacant
 //= 1
 //= 1
+
+//--- a_narrowed_payload_arm_lifts_whole
+type Json = Num Int | Text Str | Null
+
+fn f(j: Json) -> Ok Json | Err Str
+=> !j {
+    if j is Num {
+        return j
+    }
+    return Err "no"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let r = f(Num 1)
+    println(when r {
+        is Ok { if (r :: -Ok) is Num { "ok num" } else { "ok other" } }
+        is Err { "err" }
+    })
+    println(if f(Null) is Ok { "ok" } else { "err" })
+}
+//= stdout
+//= ok num
+//= err

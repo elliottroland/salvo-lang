@@ -4765,7 +4765,7 @@ messages! {
          `{bound}`: `{name}` does not declare `<{generic} canbe linear>`, so it does not \
          honor the use obligation"
     );
-    /// A type-parameter `with` clause naming something other than `linear`.
+    /// A type parameter's `canbe` naming something other than `linear`.
     linear_generics_with_clause = "linear-generics:with-clause" (qualifier: &dyn std::fmt::Display) => format!(
         "a type parameter's `canbe` takes `linear` (found `{qualifier}`)"
     );
@@ -4787,7 +4787,6 @@ messages! {
          handler's type arguments never do: its state is its own for the whole `use`, so it \
          cannot keep a view of a value the caller may change; pass `copy(…)`"
     );
-    // [proj-type-var]
     // [proj-root-slot]
     /// A projection type that names no root.
     proj_type_rootless = "proj-type:rootless" (place: &str) =>

@@ -33100,8 +33100,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [union-lift-nested] The tagged arms whose payload is the named union `value` belongs to
-    /// (the union itself, or a subset of it), by index into `arms`: where the target has no arm
-    /// of that union's own and no arm carries a tag of the value's, the value lifts into one.
+    /// (the union itself, or a subset of it), by index into `arms`: where no arm of the target is
+    /// that union's own or takes the value as it is, the value lifts into one.
     fn union_payload_arms(&self, value: &Ty, arms: &[&Ty]) -> Vec<usize> {
         let Ty::Subset { ceiling, .. } = value.strip_quals() else { return Vec::new() };
         if value.strip_quals().is_option() || value.strip_quals().is_lit_set() {
@@ -33109,6 +33109,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let same = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.key == ceiling.key);
         if arms.iter().any(|a| !a.is_unknown() && (is_subtype(value, a) || same(a))) {
+            return Vec::new();
+        }
+        // A value the union takes as it is, arm by arm, is no value to lift.
+        if value.value_arms().iter().all(|v| arms.iter().any(|a| !a.is_unknown() && is_subtype(v, a))) {
             return Vec::new();
         }
         arms.iter()
@@ -33152,13 +33156,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let arms = expected.value_arms();
         let found = match value.strip_quals() {
             Ty::Tagged { .. } => self.nested_tag_arms(value, &arms),
-            Ty::Subset { .. } => {
-                let held = self.union_payload_arms(value, &arms);
-                if held.len() == 1 {
-                    return true;
-                }
-                held
-            }
+            Ty::Subset { .. } => self.union_payload_arms(value, &arms),
             _ => self.tagged_payload_arms(value, &arms),
         };
         match found.len() {
@@ -35330,12 +35328,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // expected union that carries this tag (`Ok((a, b))` for `Result<(Int, Int), E>`), so a
         // narrowed element is read as the payload the position holds.
         let want = match (&want, &found, expected) {
-            (None, Some(Some((bare, _))), Some(exp)) if matches!(payload, Expr::Tuple { .. }) => {
-                exp.value_arms().into_iter().find_map(|a| match a.strip_quals() {
-                    Ty::Tagged { tag: t, payload } if t == bare => Some((**payload).clone()),
-                    _ => None,
-                })
-            }
+            (None, Some(Some((bare, _))), Some(exp)) if matches!(payload, Expr::Tuple { .. }) => tag_payload_in(exp, bare),
             _ => want,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
@@ -38468,9 +38461,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-arm-reading] A value of one arm of a named union (`a` after `is Ok`)
                     // is its payload where the position takes the payload.
                     let ty = match expected_elems.map(|ts| &ts[i]) {
-                        Some(want) if arm_value(&ty) && !slot_takes_arm(&ty, want) && is_subtype(ty.untag(), want) => {
+                        Some(want) if arm_value(&ty) && self.takes_payload(&ty, want) && arm_payload(&ty).is_some_and(|p| is_subtype(&p, want)) => {
                             self.record_unwrap_arm(e.span(), &ty);
-                            ty.untag().clone()
+                            arm_payload(&ty).unwrap_or(ty)
                         }
                         _ => ty,
                     };
@@ -45374,6 +45367,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                         (_, e) => e.is_union_like() && e.value_arms().iter().any(|a| matches!(a, Ty::Tagged { tag: t, .. } if t == tag)),
                     }
                 };
+                // [union-lift-nested] A payload with no arm of its own to go into, where a tagged
+                // arm holds the arm's union (`Json.Num` into `Ok Json | Err E`): the arm lifts whole.
+                let arms = expected.value_arms();
+                let homeless = !tagged.as_ref().is_some_and(|t| keeps_tag(t))
+                    && !arms.iter().any(|a| is_subtype(&payload, a))
+                    && self.tagged_payload_arms(&payload, &arms).is_empty()
+                    && !self.union_payload_arms(logical, &arms).is_empty();
+                if homeless {
+                    self.coerce_repr_inner(span, logical, repr, expected, site);
+                    return;
+                }
                 let read = match tagged {
                     Some(t) if keeps_tag(&t) => t,
                     _ => payload,
@@ -53552,10 +53556,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // from the arm of the expected union with that tag (`Ok((a, b))` for a
                     // `Result<(Int, Int), E>`), so a narrowed element reads as the payload.
                     let arm_payload = match (args, expected) {
-                        ([Expr::Tuple { .. }], Some(exp)) if self.symbols.union_tags.contains(name) => exp.value_arms().into_iter().find_map(|a| match a.strip_quals() {
-                            Ty::Tagged { tag: t, payload } if t == name => Some((**payload).clone()),
-                            _ => None,
-                        }),
+                        ([Expr::Tuple { .. }], Some(exp)) if self.symbols.union_tags.contains(name) => tag_payload_in(exp, name),
                         _ => None,
                     };
                     args.iter().map(|a| self.check_expr(a, arm_payload.as_ref())).collect()
@@ -56165,6 +56166,14 @@ fn numeric_class(name: &str) -> Option<(bool, u8)> {
 /// [union-arm-reading] Whether `ty` is a one-arm subset whose value is one arm of a named
 /// union (`Number.Int`, `Result<Int, Str>.Ok`): read as its payload, a conversion. `Option`'s
 /// `Some` is not one: it stays its payload.
+/// [union-tag-apply] The payload type of the arm of `expected` that carries `tag`, if any.
+fn tag_payload_in(expected: &Ty, tag: &str) -> Option<Ty> {
+    expected.value_arms().into_iter().find_map(|a| match a.strip_quals() {
+        Ty::Tagged { tag: t, payload } if t == tag => Some((**payload).clone()),
+        _ => None,
+    })
+}
+
 pub(crate) fn arm_value(ty: &Ty) -> bool {
     let bare = ty.strip_quals();
     bare.is_one_arm_subset() && !bare.is_option()

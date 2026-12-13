@@ -175,7 +175,9 @@ Built:
 - **A named-union value lifts into the one tagged arm that holds it** (`Checker::union_payload_arms`, read by
   `coerce_repr` and `lifts_into_tagged_arm`): `return j` for a `j: Json` (or a narrowed `Json.Null`) into `Ok
   Json | Err JsonError` is `Ok j`; two such arms (`Ok Json | Err Json`) are `type-union:ambiguous-arm`. It
-  applies only where the target has no arm of the union's own.
+  applies only where no arm of the target is the union's own or takes the value as it is (a `J = A | B` into `A |
+  B | Ok J` spreads, as before), and a narrowed arm with a payload (`Json.Num`) lifts whole only where its payload
+  has no arm to go into.
 - **A join of tag applications keeps its bare tags** (`return if c { Ok 1 } else { Err Empty }` for `Ok Int |
   Err JsonError`): `rewrap_arms` read the payload of `Err Empty` with `untag()`, which peeled the tag `Empty`
   down to `()`; `Ty::untag_tags` reads one tag.
@@ -194,8 +196,9 @@ Built:
   named union's argument widening (`Slot<Int>` into `Slot<Number>`).
 - **Prose**: `Ok`/`Err` used as qualifiers in Collections, Functions, Formatting and LANGUAGE_SPEC.md now read
   as tags or use `Valid`/`Okay`.
-Tests: run data `named_unions/lift_through_layers.sv` (5 programs), check data `named_unions/lift_layers.sv`
-and `tag_claim_identity.sv`; the retired-form cases in `places/canbe_proj.sv`, `syntax/in_spelling.sv`,
+Tests: run data `named_unions/lift_through_layers.sv` (6 programs), check data `named_unions/lift_layers.sv`,
+`lift_layers_more.sv` and `tag_claim_identity.sv`, and one `syntax/declarations.sv` case per retired form, pinning
+its plain parse error; the retired-form cases in `places/canbe_proj.sv`, `syntax/in_spelling.sv`,
 `compare/auto.sv` and `collections/equality.sv` were rewritten or removed.
 
 ### 2027-01-05 — A writable projection may be owned on some path (N17b-4; Q81 (b), Q82; [proj-mixed] [rs-proj-held])
