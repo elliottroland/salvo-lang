@@ -532,8 +532,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0dw — Left by N17e's first part (2027-01-08)
 
-- **The rows join** (sixtieth batch (1), from 0du below): `if c { a } else { b }` over `Result<Int, ParseError>`
-  and `Result<Int, IoError>` still reports "`Err` is over `ParseError` and `IoError`", in a `let` and in a return.
 - **A written `Mut T in (c | o)`** (sixtieth batch (3)): `let p: Mut P in (squad | o) = get(squad, 9) ?: o` then
   `p.n = 3` is still refused ("may live in any of these containers"); the decision belongs in the checker, not
   `positions.rs` (`writes_through_several_roots` reads the written links only).
@@ -549,7 +547,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0du — Left by N17c (2027-01-06)
 
-- **Joining two instances of one union whose rows differ**: decided (sixtieth batch (1)), not built; see 0dw.
 - **`add(xs, r)` for an `xs` of the wider row** (`List<Result<Int, ParseError | IoError>>` and an `r: Result<Int,
   ParseError>`): `call-resolve:no-overload`; the bare `T` bound by `xs` does not take `r` widened. N17c tried allowing
   `row_widening` against the bound `T` in `select_among_typed`'s first pass and the call was still refused earlier;

@@ -1720,6 +1720,15 @@ Conventions:
   the `Int??`'s `None` (`t is Some None`, Rust's `Some(None)`) and `Some (Some None)` is one
   level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
 
+* [union-join-rows] **Two instances of one union whose rows differ join to the instance whose row
+  is the union of the rows** (NAMED_UNIONS.md sixtieth batch (1); built by N17e): `if c { parse(1) } else {
+  read(1) }` over `Result<Int, ParseError>` and `Result<Int, IoError>` is `Result<Int, IoError | ParseError>`,
+  holding every arm any value holds, every other argument alike (instances that differ in another argument
+  join as before, a tag over two payloads). A row that is empty (`Result<Int>`) adds no member. Each value
+  widens into the join as a free union does ([free-widen]: a rebuild, recorded at the branch's tail). Read
+  before the other join rules, the expected type included (`return if c { a } else { b }` into the wider
+  instance). Checker: `Checker::join_rows`, from `join_branches`. Tests: `check/named_unions/rows_join.sv`,
+  `run/named_unions/rows_join.sv`.
 * [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
   4.5). **A join with an expected union lifts each branch into it first** (user decision,
   N6a1): at a return, an annotated `let`, a field or any position whose expected type is a

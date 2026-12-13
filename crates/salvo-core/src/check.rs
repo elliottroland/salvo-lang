@@ -30998,6 +30998,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `value_expected` (a loop's value is joined by [`Self::join_union`] alone: the
     /// expected type it would read is an enclosing branch's).
     fn join_branches(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
+        if let Some(joined) = self.join_rows(&arms) {
+            return joined;
+        }
         if let Some(expected) = self.lift_tails_into_expected(&arms, tails) {
             return expected;
         }
@@ -31008,6 +31011,46 @@ impl<'p, 'r> Checker<'p, 'r> {
             return joined;
         }
         self.join_union(arms, tails)
+    }
+
+    /// [union-join-rows] Values of instances of one union whose rows differ, every other argument
+    /// alike (`Result<Int, ParseError>` and `Result<Int, IoError>`), join to the instance whose row
+    /// is the union of the rows (`Result<Int, ParseError | IoError>`), holding every arm any of them
+    /// holds; each value widens into it as a free union does. `None` for any other join. Read before
+    /// the expected type's lift, which takes no union-valued tail of this shape: an expected wider
+    /// instance widens the join again where the value is placed.
+    fn join_rows(&self, arms: &[Ty]) -> Option<Ty> {
+        let live: Vec<&Ty> = arms.iter().filter(|a| !matches!(a, Ty::Never)).collect();
+        let Some(Ty::Subset { ceiling: first, .. }) = live.first().map(|a| a.strip_quals()) else { return None };
+        if live.len() < 2 || live.iter().any(|a| !a.quals().is_empty() || a.is_option() || a.is_lit_set()) {
+            return None;
+        }
+        let row = self.symbols.type_aliases.get(first.key.as_str()).and_then(|d| row_position(d))?;
+        let mut held: Vec<usize> = Vec::new();
+        let mut members: Vec<Ty> = Vec::new();
+        let mut differs = false;
+        for a in &live {
+            let Ty::Subset { ceiling, arms, .. } = a else { return None };
+            if ceiling.key != first.key || ceiling.args.len() != first.args.len() || !ceiling.narrowed.is_empty() {
+                return None;
+            }
+            if ceiling.args.iter().zip(&first.args).enumerate().any(|(i, (x, y))| i != row && x != y) {
+                return None;
+            }
+            let r = ceiling.args.get(row)?;
+            if r.is_unknown() || crate::types::mentions_var(r) {
+                return None;
+            }
+            differs |= *r != first.args[row];
+            members.push(r.clone());
+            held.extend(arms.iter());
+        }
+        if !differs {
+            return None;
+        }
+        let mut args = first.args.clone();
+        args[row] = Ty::free_of(members);
+        Some(Ty::subset(first.with_args(args), crate::types::ArmSet::of(held)))
     }
 
     /// [union-unwrap] [arm-marked] A join of a one-arm subset with values of its payload's type
