@@ -289,8 +289,9 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   arms take it alike, `let r: Outcome<Int, Int> = 3` is an error asking for the tag. Lifting goes
   through a union nested in an arm: with `type ParseError = Empty | UnexpectedEnd | Invalid Diagnostic`,
   `return UnexpectedEnd` for `-> Result<Json, ParseError>` is `Err UnexpectedEnd`, as `let n: Number? = 1`
-  is `Some (Int 1)`. A value of a union is not lifted this way: `return j` for a `j: Json` there is
-  written `Ok j`. A tuple written at a call lifts element by element where the parameter's tuple type is
+  is `Some (Int 1)`. A value of a named union lifts the same way into the one tagged arm whose payload is that union:
+  `return j` for a `j: Json` there is `Ok j`. Where two arms hold it (`Result<Json, Json>`) the tag is
+  written. A tuple written at a call lifts element by element where the parameter's tuple type is
   known: `List<(Str, Json)>(("true", true), ("null", Null))` holds two `(Str, Json)`s.
 - **Widening.** A subset of a union passes anywhere a wider subset, or the whole union, is expected: a
   call, an assignment, a return. A `::` there does nothing and is not an error. What does not widen by

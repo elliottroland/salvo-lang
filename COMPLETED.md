@@ -168,6 +168,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-06 — N17c: lifts through layers, tagged claims, and diagnostics that name retired forms ([union-lift-nested] [tag-transparent])
+
+User decisions (fiftieth batch, "conversions compose"; 2026-12 "diagnostics never mention retired features").
+Built:
+- **A named-union value lifts into the one tagged arm that holds it** (`Checker::union_payload_arms`, read by
+  `coerce_repr` and `lifts_into_tagged_arm`): `return j` for a `j: Json` (or a narrowed `Json.Null`) into `Ok
+  Json | Err JsonError` is `Ok j`; two such arms (`Ok Json | Err Json`) are `type-union:ambiguous-arm`. It
+  applies only where the target has no arm of the union's own.
+- **A join of tag applications keeps its bare tags** (`return if c { Ok 1 } else { Err Empty }` for `Ok Int |
+  Err JsonError`): `rewrap_arms` read the payload of `Err Empty` with `untag()`, which peeled the tag `Empty`
+  down to `()`; `Ty::untag_tags` reads one tag.
+- **A tagged value carries its payload's dependent claim to a call** (`dependent_demands_met` read the quals
+  of the `Good` wrapper): `get(xs, i)` for a `Good (Idx(xs) Int)` is the `Idx` overload, and a tagged index
+  of another list stays `call-resolve:no-overload`.
+- **A tuple payload of a tag call takes its element types from the expected union's arm** (`Ok((a, b))` for a
+  `Result<(Int, Int), E>`), and a tuple literal element that is one narrowed arm reads as its payload when the
+  position does (`record_unwrap_arm`).
+- **Diagnostics that named retired forms are gone**: `comptime-bound:compfn-keyword`, `effect-with-clause:use-spelling`,
+  `fn-by:auto-fn`, `obligation-by:auto-obligation`, `proj-type-var:canbe-proj`, `obligation-by:canbe-hashed`.
+  Their parser branches are deleted, so each form is a plain parse error (`compfn`, `auto fn`, `canbe proj`,
+  `use` after a handler) or `qual-canbe-optin:unknown` (`canbe hashed`); each was probed to still be an error.
+  The `canbe` message no longer lists `proj`; the `state` and `waitfor` messages lost their "now" and date.
+- **Already working, now covered by run data**: a `() -> Int` where `() -> Number` is wanted, and a generic
+  named union's argument widening (`Slot<Int>` into `Slot<Number>`).
+- **Prose**: `Ok`/`Err` used as qualifiers in Collections, Functions, Formatting and LANGUAGE_SPEC.md now read
+  as tags or use `Valid`/`Okay`.
+Tests: run data `named_unions/lift_through_layers.sv` (5 programs), check data `named_unions/lift_layers.sv`
+and `tag_claim_identity.sv`; the retired-form cases in `places/canbe_proj.sv`, `syntax/in_spelling.sv`,
+`compare/auto.sv` and `collections/equality.sv` were rewritten or removed.
+
 ### 2027-01-05 — A writable projection may be owned on some path (N17b-4; Q81 (b), Q82; [proj-mixed] [rs-proj-held])
 
 User decisions (fifty-fifth batch): Q81 (b) a writable projection's roots may hold `None`, a write landing in

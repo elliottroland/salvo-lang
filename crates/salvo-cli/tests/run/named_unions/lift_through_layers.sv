@@ -113,3 +113,39 @@ fn main() [use] -> None {
 //= stdout
 //= ok 1 2
 //= err
+
+//--- a_generic_union_and_a_function_result_widen_their_arguments
+type Slot<T> = Full T | Vacant
+
+fn show(s: Slot<Number>) -> Str {
+    return when s {
+        is Full { "full ${to_str(s :: -Full) over *}" }
+        is Vacant { "vacant" }
+    }
+}
+
+fn mk(n: Int) -> Slot<Int> {
+    if n > 0 {
+        return Full n
+    }
+    return Vacant
+}
+
+fn num() -> Int { return 1 }
+fn apply(f: () -> Number) -> Number { return f() }
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(show(mk(1)))
+    println(show(mk(0)))
+    let n: Number = apply(num)
+    println("${to_str(n) over *}")
+    let f: () -> Number = num
+    let m: Number = f()
+    println("${to_str(m) over *}")
+}
+//= stdout
+//= full 1
+//= vacant
+//= 1
+//= 1

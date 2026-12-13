@@ -66,7 +66,7 @@ The parameter list touches the function's name (or its generics' `>`), and
 a call's arguments touch what is called, as in most languages: `fn
 area(s: Shape)`, `area(s)`, `xs.size()`. Unlike most, a space there is an
 error rather than style, because in a type the space means something:
-`Ok (A, B)` is the qualifier `Ok` over a tuple, and `InRange(0, 100)` is a
+`Ok (A, B)` is the tag `Ok` over a tuple, and `InRange(0, 100)` is a
 qualifier given its arguments ([Qualifiers](Qualifiers.md#arguments-and-spacing)).
 A `(` on the line after a name starts a new statement, never a call.
 Keywords are not names, so `if (ready)` and `return (a + b)` keep their

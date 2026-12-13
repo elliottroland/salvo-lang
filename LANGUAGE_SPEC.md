@@ -1626,8 +1626,12 @@ Conventions:
     ParseError = Empty | UnexpectedEnd | …` is `Err UnexpectedEnd`; `Invalid d` likewise).
     Two such arms are `type-union:ambiguous-arm`. The payload converts into the inner union
     first, then the whole enters the arm (`Checker::nested_tag_arms`, read by
-    `lifts_into_tagged_arm` and `coerce_repr_inner`). A value of a named union or a set is
-    still no bare value: `return j` for a `j: Json` into `Result<Json, E>` is written `Ok j`.
+    `lifts_into_tagged_arm` and `coerce_repr_inner`). A value of a named union, or a subset of one,
+    lifts the same way into the one tagged arm whose payload is that union (`return j` for a `j:
+    Json` into `Result<Json, E>` is `Ok j`); two such arms (`Result<Json, Json>`) are
+    `type-union:ambiguous-arm`, and the tag is written. A join of tag applications rebuilt into
+    such a type keeps its bare tags, which lift into the unions their arms hold (`return if c { Ok
+    1 } else { Err Empty }` for `Ok Int | Err JsonError`). Checker: `union_payload_arms`.
   * [union-lift-tuple] **A tuple literal at a call lifts element by element** (N17d): where
     every candidate still in the running takes one concrete tuple type at the argument, or,
     for a call with written type arguments that no lead types (an overload set with a variadic
@@ -4895,7 +4899,7 @@ Conventions:
     rather than shadowing it. It is a claim of its own [qual-identity], so
     std's type-body refinements, which establish std's, do not reach it.
   * The subject is keyed **syntactically, by the `for` type's base name**
-    (`List`, `Set`, …). A generic `for` (`qualifier Ok<T> for T`) has no base
+    (`List`, `Set`, …). A generic `for` (`qualifier Okay<T> for T`) has no base
     name, accepts every subject, and so cannot be told apart from another
     declaration of its name — which therefore stays a duplicate. Syntactic on
     purpose: resolution, the [mod-collision] checks, the refinement matcher
@@ -4979,7 +4983,7 @@ Conventions:
   single arm it is written on, never the whole union; qualifiers cannot
   apply to tuples.
 * [qual-group] A qualifier *can* apply to an explicitly parenthesized
-  union group: `Ok (Ok Str | Err Int)`.
+  union group: `Valid (Ok Str | Err Int)`.
   * Lowered as `Ty::Qualified { base: Union }`. A group wraps as a whole
     when it is itself an arm of the expected union, otherwise it coerces
     as the bare inner union (physically identical after erasure). The
@@ -5365,8 +5369,8 @@ Conventions:
   * Rendered in hover beside additions and removals ([qual-refn-docs]:
     `[list: +NonEmpty preserve Idx]`).
 * [qual-generic] Qualifiers can be generic, and as generic as their `for`
-  type or less (`qualifier Ok<T> for T`, `qualifier Ints for Pair<Int,
-  Int>`). Nested qualified types (`Ok (Ok Str | Err Int)`) are legal but
+  type or less (`qualifier Okay<T> for T`, `qualifier Ints for Pair<Int,
+  Int>`). Nested qualified types (`Valid (Ok Str | Err Int)`) are legal but
   discouraged.
   * `substitute_vars` re-normalizes `Ty::Qualified` through `qualify()` so
     `Ok T` with `T = Ok Str` never nests `Qualified` in `Qualified`.
@@ -6883,7 +6887,7 @@ Conventions:
     borrow carrying `Mut`, is refused with `when-proj-subject:mutable` —
     narrowing a mutable borrow to its arms is the open question of
     ROADMAP §8, and on Rust a handle's arms are positions, not references.
-    `Ok (A | B)` keeps [when-union-subject]'s refusal. Passing a borrowed
+    `Valid (A | B)` keeps [when-union-subject]'s refusal. Passing a borrowed
     union to a kept *owned* union parameter (`fn d(x: A | B)` with a `for`
     element) is not part of this rule and stays refused (an open decision,
     ROADMAP).
@@ -10975,7 +10979,7 @@ Conventions:
   `[arm.type](value)`, a call to its claim's type-named constructor
   [fn-type-named] — `Ok(value)` for an `Ok Str` arm, as one writes it, with
   the subject passed as the type argument when the claim is generic over it
-  (`qualifier Ok<T> for T`, so `Ok<Str>(value)`); a plain named arm calls its
+  (`qualifier Okay<T> for T`, so `Okay<Str>(value)`); a plain named arm calls its
   base's type-named fn; `None` is written `None`, and calling a `None` arm is
   an error. The parser carries the callee as the splice's name and the
   expansion names it per copy; the checker sees the ordinary call.
@@ -19626,11 +19630,11 @@ replaced the working document TESTING.md).
   but `A | () -> B` would read as `(A | ()) -> B`, so it prints `A | (() ->
   B)`. After qualifiers a
   tuple, a fn type and a literal stand as they
-  are (`Ok (A, B)`, `once () -> R`, `Short "port"`) and anything else is
-  grouped (`Ok (Ok Str | Err Int)`); the space after a qualifier is what
+  are (`Valid (A, B)`, `once () -> R`, `Short "port"`) and anything else is
+  grouped (`Valid (Ok Str | Err Int)`); the space after a qualifier is what
   tells the base from the qualifier's value arguments [syntax-space], so
-  `Ok (1, 2)`, a tuple of literal types, needs no pair of its own against
-  `Ok(1, 2)`, `Ok` with two constants. A
+  `Valid (1, 2)`, a tuple of literal types, needs no pair of its own against
+  `Valid(1, 2)`, `Valid` with two constants. A
   **deduction entry** prints its established claims `+Q` before the ones it
   keeps, each list in its written order (the tree keeps the two lists, not
   how they interleaved: `list: Mut +Heap<T>(?cmp)` prints `list:
@@ -21667,11 +21671,11 @@ replaced the working document TESTING.md).
   and a qualifier's or a type's value arguments (`InRange(0, 100)`,
   `in c`, `Heap<T>(?cmp)`); (2) a qualifier, with or without its
   arguments, is a space away from what it qualifies (`Mut Str`,
-  `InRange(0, 100) Int`, `T in c`, `Ok (A, B)`).
-  * **So** `Ok(1, 2)` is `Ok` given the constants `1` and `2`, qualifying the
-    type after it (`Ok(1, 2) Int`; `Ok` declares no slots, so the checker
+  `InRange(0, 100) Int`, `T in c`, `Valid (A, B)`).
+  * **So** `Valid(1, 2)` is `Valid` given the constants `1` and `2`, qualifying the
+    type after it (`Valid(1, 2) Int`; `Valid` declares no slots, so the checker
     refuses it, `qual-depend:no-value-args`, as it refuses `Mut(1) Str`),
-    and `Ok (1, 2)` is `Ok` over the tuple type of the literal types `1` and
+    and `Valid (1, 2)` is `Valid` over the tuple type of the literal types `1` and
     `2`. The parser decides by the tokens' spans (`Parser::touches_prev`); the
     lexer records nothing new.
   * **A space or a line break before an argument list** is

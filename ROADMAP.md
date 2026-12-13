@@ -525,15 +525,26 @@ works on both, which is what `run/tags/payload.sv` uses.
 - **A generic union with a `Mut` arm over a variable** (`type Three<T> = Gen Mut T | IsA A`) lent where its variable is bound
   has no Rust test since N5c3 removed `Mut Three<T>`; N13a2 re-checks `rs-opt-borrow:cannot-lend` against the declared form.
 
+### 0du — Left by N17c (2027-01-06)
+
+- **Joining two instances of one union whose rows differ** is refused: `let r = if c {
+  a(1) } else { b(1) }` for `a: Result<Int, ParseError>`, `b: Result<Int, IoError>` reports "`Err` is over `ParseError`
+  and `IoError` here". **DECISION** (language surface): should the join be `Result<Int, ParseError | IoError>`, as a
+  written annotation already is? Recommendation: yes, a join of two instances of one generic union widens each
+  differing argument to the free union of them ([free-widen]).
+- **`add(xs, r)` for an `xs` of the wider row** (`List<Result<Int, ParseError | IoError>>` and an `r: Result<Int,
+  ParseError>`): `call-resolve:no-overload`; the bare `T` bound by `xs` does not take `r` widened. N17c tried allowing
+  `row_widening` against the bound `T` in `select_among_typed`'s first pass and the call was still refused earlier;
+  not located. Loud.
+- **`is Disjoint(a)` on tagged writable projections and `to_set` over tagged `Mut` elements** still add a `no-fit`
+  beside what the plain twin reports (`Good Mut P in es` is no `Mut P in es` for the implicit `disjoint`); both loud.
+- **A written set of tags over `Mut` or linear payloads that no union holds** is `union-set:cannot-infer` where the
+  plain set is `union-set:none`; loud.
+
 ### 0cs — Left by N5c2, projection and dependent arms (2026-12-06)
 
 Each is loud: a tagged program refused where its plain twin is accepted, or refused with another id. Every repro declares
 `type Verdict<T> = Good T | Bad T`; the plain twin drops the tags.
-- **`get(xs, i)` with `i: Good (Idx(xs) Int)`** picks the `Int?` overload (`fn k(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
-  return get(xs, i) }` is `fn-syntax:return-mismatch`, with a spurious `proj-consume:moved`); untagged, the `Idx` overload answers `Int`. N6c found it
-  is no ranking defect: the `Idx` overload does not fit the tagged argument at all (`pick(xs: List<Int>, i: Idx(xs) Int)` called with the
-  `Good (Idx(xs) Int)` is `call-resolve:no-overload`, while `let n: Idx(xs) Int = i` first is accepted), so the dependent claim's identity
-  through the tag is lost between `unify` and the fit. Loud. Unassigned.
 - **`is Disjoint(a)` on a tagged value, and `to_set` over tagged `Mut` elements,** add `implicit-resolve:no-fit` beside what the plain
   twin reports (left loud by UNION_TAGS 6b-3; N6c did not take it; unassigned).
 - **A written set of tags over `Mut` or linear payloads that no union holds** (`fn f(xs: Mut List<Good Str | Bad Int>)` beside
@@ -604,21 +615,15 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Left for N10b's second slice** (general-qualifier uses of `Ok`; the `try` programs are done): `check/subject/subject.sv` (`Ok Filled Box`), `qualifiers/qualifiers.sv`, `syntax/spacing.sv`,
   `places/write_field_state.sv`, `over/parts.sv`, `unique_shape/union_homes.sv` (`Good T | Ok T`), print and corpus syntax samples.
   Files that declare their own `qualifier Ok/Err` stay as they are.
-- **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,
-  Data-and-Types,Effects-and-Handlers}.md` snippets about `Ok (Ok …)` (N9d rewrote Generics-and-Aliases and Qualifiers); LANGUAGE_SPEC.md
-  and BACKEND_SPEC.*.md examples naming `Ok Int | Err Int`.
-- **A leftover git worktree** `target/wt-n9c-base` (a clean HEAD checkout, built once to test the Kotlin failure above) could not be removed
-  by the agent (`git worktree remove` is blocked): `git worktree remove target/wt-n9c-base` and `git worktree prune`.
+- **Old `Ok`/`Err` provenance forms in prose** (N17c did the pages' qualifier examples): LANGUAGE_SPEC.md still
+  describes `Ok`/`Err` as qualifiers in a few rules (`[fn-type-named]` near the `Ok(value)` splice, `[qual-group]`'s
+  lowering), and `docs/language/Data-and-Types.md`, `Effects-and-Handlers.md` and both BACKEND_SPECs were checked and
+  hold only valid tag forms (`Ok Int | Err Str`). Owner: unassigned.
 
 - **A loop value joining an `Ok(n)` claim with a `Result` value is emitted wrongly** (found by N9d; loud on Kotlin, a kotlinc type error):
   `let v: Result<Int, Str> = while n < 3 { if n == 2 { break Ok(n) }; n++; failed("x") } else { failed("e") }` with `fn failed(w: Str) ->
   Result<Int, Str>` joins `+Ok Int` and `Result<Int, Str>` into `Union3<Int, Str, Int>` and assigns a `Union3` to the `Union2` loop
   variable. The emit and golden programs write `done(n)` instead. Owner: N10b (the claim goes there) or N12.
-
-### 0dc — Left by N9b, std's `Result` sweep (2026-12-18)
-
-- **A tuple of narrowed one-arm subsets does not unwrap**: `Ok((a, b))` for `a`, `b` narrowed by `is Ok` builds a tuple of
-  `Result.Ok A`, `Result.Ok B`; `both`/`map2` bind them with a typed `let` first. Loud (a type error); no owner.
 
 ### 0db — Left by N8d, ranking and the stamp selector (2026-12-17)
 
@@ -637,18 +642,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dt — Left by N17d, the demo's JSON TODOs (2027-01-01)
 
-- **DECISION: a value of a named union, or a one-arm subset of one, entering a tagged arm whose payload is that union.** `return j`
-  for a `j: Json` (or a `Json.Str`) where `Result<Json, E>` is wanted is refused (`union-arm-entry:no-arm` naming `Json`'s first
-  arm, or `fn-syntax:return-mismatch`); `return Ok j` works. [union-lift] says a union or a set is no bare value, so this is as
-  decided, but it is the same composition N17d built for a tagged value (`return UnexpectedEnd` is `Err UnexpectedEnd`), and the
-  demo's `next_str` would want it once its result is `Ok Json.Str`. Options: (a) as now; (b) a value of a named union lifts into
-  the one tagged arm whose payload is that union (or holds its arm), as a tagged value does. Recommendation (b): the arm is
-  unambiguous where one tagged arm holds the union, and `Result<Json, Json>` stays the ambiguity it is.
-- **A join of tag applications into a union whose arm's payload is another union fails**: `return if c { Ok 1 } else { Err Empty }`
-  for `-> Ok Int | Err JsonError` with `type JsonError = Empty | UnexpectedEnd` is `union-convert:payload` ("the `Err (Empty)` arm
-  would enter `Err JsonError` … its payload does not convert"): the join `Ok Int | Err (Empty)` is rebuilt into the return type and
-  the bare tag `Empty` is not lifted into `JsonError` inside the rebuild (`union_convert::rebuild`). Statement-form returns work.
-  Loud; no owner.
 - **Confirm: a function declared for a unit arm wins over the tag's answer in an `over` leaf.** Built so (review finding):
   with `fn to_str(n: Json.Null) -> Str { "null" }` in scope, `to_str(j) over *` calls it for `Null` rather than answering
   `"Null"`; the forty-eighth batch said the leaf is answered "with no call" and did not say whether a declared function wins.
