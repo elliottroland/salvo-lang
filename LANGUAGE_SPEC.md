@@ -1646,6 +1646,11 @@ Conventions:
     `type-union:ambiguous-arm`, and the tag is written. A join of tag applications rebuilt into
     such a type keeps its bare tags, which lift into the unions their arms hold (`return if c { Ok
     1 } else { Err Empty }` for `Ok Int | Err JsonError`). Checker: `union_payload_arms`.
+    Conversions compose (fiftieth batch): a bare value lifts through several layers, each taking
+    the one arm that holds it (`return d()` with a `Double` into `Json` is `Json.Number
+    (Number.Double …)`); an ambiguity at a layer is `type-union:ambiguous-arm` naming that layer's
+    tags (`type N = A Number | B Number | Str`: `return d()` asks for `A …` or `B …`), and a written
+    tag fixes the layer while the inner ones still lift (`return A d()`).
   * [union-lift-tuple] **A tuple literal at a call lifts element by element** (N17d): where
     every candidate still in the running takes one concrete tuple type at the argument, or,
     for a call with written type arguments that no lead types (an overload set with a variadic
@@ -8215,6 +8220,17 @@ Conventions:
     ([name-resolve]).
   * The leaves, the expansion and the evaluation order are
     [call-over-cells]'s.
+* [call-over-leaf] **An `over` leaf takes a strict part of the union it carves**
+  (NAMED_UNIONS.md fifty-first batch): a leaf of `f(x) over *` with `x: U` calls `f` with the
+  arm `U.Tag P`, and must resolve to a function taking a strict subtype of `U` (the arm, or a
+  proper subset of its arms) or the arm's payload. A leaf whose call resolves, as the written
+  `when` would, to a function taking all of `U` (the enclosing function handed its own value
+  back; a wider set of its own union; a generic whose variable binds `U`) is `call-over:whole-union`,
+  once for the `over`. With several split operands, one taken as a part is enough. Judged where
+  a call selects among declared overloads (`select_overload`); a fn-typed value's call is not. A written-out `when` keeps only the `fn-recursion-same` warning:
+  `over` is stricter because the compiler writes leaves the user does not see. (The fifty-first
+  batch's ambiguity where `f(U.Tag)` and `f(P)` both fit is left to N17f, whose one-overload
+  rule makes the pair a duplicate declaration.) Checker: `over_leaf_subjects`.
 * [call-over-cells] **An `over` call is a condition chain of leaves**, built
   from the checker's plan (`Checked::over_plans`, `OverPlan`) by one
   definition, `desugar::over_when`, which the checker, and the IR builder,

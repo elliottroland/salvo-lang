@@ -5366,6 +5366,12 @@ struct Checker<'p, 'r> {
     /// widened into the leaf's parameter is the `over`'s conversion, which
     /// nothing at the call could spell.
     over_leaf_operands: HashMap<Span, Vec<u8>>,
+    /// [call-over-leaf] The type each split operand has at the `over` (the union `U` it carves),
+    /// by the leaf's node and operand: a leaf may not hand its part back to a function taking `U`.
+    over_leaf_subjects: HashMap<Span, Vec<(u8, Ty)>>,
+    /// [call-over-leaf] The leaves whose call takes the whole union back, with the callee's name
+    /// and the union: `check_over` refuses the `over` once for them.
+    over_whole_leaves: HashMap<Span, (String, String)>,
     /// [over-fn-value] The lambda each `f over P` was last checked as, by
     /// its node: what a pass over the call's arguments reads where it reads
     /// a lambda (`lambda_view`).
@@ -5864,6 +5870,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             filling_over_leaf: false,
             pinned_args: Vec::new(),
             over_leaf_operands: HashMap::new(),
+            over_leaf_subjects: HashMap::new(),
+            over_whole_leaves: HashMap::new(),
             over_fn_lambdas: HashMap::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
@@ -12740,6 +12748,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     span,
                     messages::fn_overload_at_not_needed(&written, &name, &shown_args()),
                 );
+            }
+        }
+        // [call-over-leaf] A leaf calls a function for a strict subtype of the union it carves
+        // (the arm, or a proper subset of its arms) or for the arm's payload. A leaf whose call
+        // resolves, as the written `when` would, to one that takes the whole union (the enclosing
+        // function, most often; a generic whose variable the union binds too) is refused, once for
+        // the `over`, where its other refusals are judged. With several split operands, one taken
+        // as a part is enough.
+        if let Some(subjects) = self.over_leaf_subjects.get(&span) {
+            let takes_whole = |op: u8, u: &Ty| {
+                viable[winner].pairings.iter().any(|(i, p)| *i == op as usize && !p.is_unknown() && !u.is_unknown() && (p.strip_quals().is_union_like() || p.strip_quals().is_option()) && is_subtype(u.strip_quals(), p.strip_quals()))
+            };
+            if !subjects.is_empty() && subjects.iter().all(|(op, u)| takes_whole(*op, u)) {
+                let union = subjects[0].1.to_string();
+                self.over_whole_leaves.insert(span, (name.to_string(), union));
             }
         }
         Some(winner)
@@ -45644,7 +45667,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return;
                 }
                 _ => {
-                    self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
+                    let tags = ambiguous_tags(&expected.value_arms(), &holders);
+                    self.error(span, messages::type_union_ambiguous_arm(&logical, &expected, &tags));
                     return;
                 }
             }
@@ -45841,7 +45865,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         })
                     };
                     if (!tagged.is_empty() || (!nested && inner_tagged())) && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| crate::types::converts_into(&effective, &p))) {
-                        self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
+                        self.error(span, messages::type_union_ambiguous_arm(&logical, &expected, &""));
                         return;
                     }
                     match tagged[..] {
@@ -45855,7 +45879,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             return;
                         }
                         _ => {
-                            self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
+                            let tags = ambiguous_tags(&arms, &tagged);
+                            self.error(span, messages::type_union_ambiguous_arm(&logical, &expected, &tags));
                             return;
                         }
                     }
@@ -58785,6 +58810,19 @@ fn members_fit_nominally(arm: &Ty, base: &Ty, all: &[&Ty]) -> bool {
             let paired = all.iter().any(|o| *o != leaf && one_arm_member_vs_payload(leaf, o) && (crate::types::converts_into(leaf, o) || crate::types::converts_into(o, leaf)));
             !(paired && one_arm_member_vs_payload(leaf, base))
         }
+    }
+}
+
+/// [union-lift-nested] The tags of the arms `at` of `arms` a lift found alike, for the ambiguity
+/// message (`` `A …` or `B …` ``), naming the layer's tags; empty when an arm has none.
+fn ambiguous_tags(arms: &[&Ty], at: &[usize]) -> String {
+    let tags: Option<Vec<String>> = at.iter().map(|&i| match arms.get(i).map(|a| a.strip_quals()) {
+        Some(Ty::Tagged { tag, .. }) => Some(format!("`{tag} …`")),
+        _ => None,
+    }).collect();
+    match tags {
+        Some(t) if t.len() > 1 => t.join(" or "),
+        _ => String::new(),
     }
 }
 

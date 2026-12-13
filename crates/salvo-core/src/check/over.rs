@@ -453,6 +453,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut holes = Vec::new();
         for (j, at) in copies.iter().enumerate() {
             self.over_leaf_operands.insert(*at, plan.tested.clone());
+            self.over_leaf_subjects.insert(*at, tested.iter().map(|&p| (positions[p].operand as u8, positions[p].ty.clone())).collect());
             for (p, arms) in plan.cells[j].iter().enumerate() {
                 let key = self.key(at.in_copy(p as u32 + 1));
                 self.over_holes.insert(key, arms.clone());
@@ -463,6 +464,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ty = if tested.is_empty() { self.check_expr(expansion, expected) } else { self.check_expr_inner(expansion, expected) };
         for at in &copies {
             self.over_leaf_operands.remove(at);
+            self.over_leaf_subjects.remove(at);
         }
         for key in &holes {
             self.over_holes.remove(key);
@@ -480,7 +482,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             *raised.entry(at_node(d)).or_default() += 1;
         }
         let mut warned: HashSet<(usize, u32, u32, u32, Option<&'static str>)> = HashSet::new();
+        // [call-over-leaf] A leaf handing the whole union back is refused below; the recursion
+        // warning its call raised is that refusal's, said once.
+        let whole: Vec<(String, String)> = copies.iter().filter_map(|at| self.over_whole_leaves.remove(at)).collect();
         for d in errs {
+            if !whole.is_empty() && d.id == Some("fn-recursion-same:same-values") && Self::in_over_leaf(d.span, span, plan.first as u32, plan.leaves as u32) {
+                continue;
+            }
             if resolution_refusal(d.id) && leaf_at.iter().zip(&refused).any(|(at, r)| *r && at.contains(&d.span)) {
                 continue;
             }
@@ -533,6 +541,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if let Some((w, _, _)) = chosen.iter().find(|(w, _, _)| w.alt.tuple).filter(|_| variadic) {
             self.error(w.site, messages::call_over_variadic());
+            return Ty::Unknown;
+        }
+        if let Some((name, union)) = whole.first() {
+            self.error(call_span, messages::call_over_whole_union(name, union));
             return Ty::Unknown;
         }
         if refused.iter().any(|r| *r) {

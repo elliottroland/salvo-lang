@@ -1324,6 +1324,12 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
   then be the first argument. An argument before a union argument must be a variable, a field or a
   literal. The same variable at two positions (`f(u, u)`) is refused: bind a copy first. Each refusal
   names what to bind.
+- **What each call reaches.** Each call is made with one arm (`Json.Num`, its tag and payload) and
+  must reach a function for that arm, for a smaller set of the union's arms, or for the arm's
+  payload. A call that would hand the arm back to a function taking the whole union (most often the
+  function the `over` is in, which would never end) is refused: declare a function for the arm, or
+  write the `when` out, which only warns about such a call. With several split arguments, one taken
+  as a part is enough.
 - **Result.** The type is the join of the calls' results and the `else` block's. After the `over`,
   narrowing is what an `if` would leave: `f(u) over Json else { return }` leaves `u` a `Json`. Inside
   the `else` block the arguments are not narrowed, since it covers whatever no call took.

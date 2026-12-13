@@ -220,7 +220,10 @@ fn show(j: J2) -> Str { return "j2" }
 fn show(s: Str) -> Str { return "str" }
 fn show(b: Bool) -> Str { return "bool" }
 
+// [call-over-leaf] No `show` is declared for `Json.Null`, so its leaf would take the whole
+// `Json` back: refused (`show(J2)` is no candidate, the tag being `Json`'s).
 fn all(j: Json) -> Str {
+    //~ error[call-over:whole-union]
     return show(j) over *
 }
 

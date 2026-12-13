@@ -43,9 +43,10 @@ fn one_position(u: Int | Str) [] -> Str {
     return padded(u, pad over Int | Str)
 }
 
-// [fn-recursion-same] Leaves reaching the enclosing function are a lambda's
-// calls, made with its own parameters: no warning, however many leaves.
+// [call-over-leaf] A carved function's leaves are `over` leaves too: one that hands its
+// part back to the enclosing function, which takes the whole union, is refused once.
 fn recurse(j: Json | Str) [] -> Str {
+    //~ error[call-over:whole-union]
     return apply(j, recurse over Json | Str)
 }
 

@@ -530,13 +530,30 @@ works on both, which is what `run/tags/payload.sv` uses.
 - **A generic union with a `Mut` arm over a variable** (`type Three<T> = Gen Mut T | IsA A`) lent where its variable is bound
   has no Rust test since N5c3 removed `Mut Three<T>`; N13a2 re-checks `rs-opt-borrow:cannot-lend` against the declared form.
 
+### 0dw — Left by N17e's first part (2027-01-08)
+
+- **Narrowed arm payloads are not built** (`Json.Number Int` = `Json.Number Number.Int`, fiftieth batch Q65 (a)):
+  `fn f(n: Json.Number Int)` is still "unknown qualifier `Json.Number`". It needs a type-representation change:
+  `Ty::Subset` (or its `Ceiling`) has no per-arm payload, and every reader of an arm's type goes through
+  `Ceiling::arm_ty` (63 sites). The smallest shape found: a `Ceiling` field of payload overrides, read by
+  `arm_ty` and part of its equality and hash, erased to the plain ceiling in `erase` so a backend never sees a
+  second union; then `union-subset:payload` (`head_subset`) becomes a subtype check, invariant under `Mut`,
+  and a written `Union.Tag Payload` qualifier lowers through it (`validate` accepts `qualified_arm` where a
+  qualifier is expected). Stopped per the standing rule on representation changes.
+- **The rows join** (sixtieth batch (1), from 0du below): `if c { a } else { b }` over `Result<Int, ParseError>`
+  and `Result<Int, IoError>` still reports "`Err` is over `ParseError` and `IoError`", in a `let` and in a return.
+- **A written `Mut T in (c | o)`** (sixtieth batch (3)): `let p: Mut P in (squad | o) = get(squad, 9) ?: o` then
+  `p.n = 3` is still refused ("may live in any of these containers"); the decision belongs in the checker, not
+  `positions.rs` (`writes_through_several_roots` reads the written links only).
+- **`over` leaves not judged by `[call-over-leaf]`**: a leaf into a parameter of `U?` (`maybe(v) over *` with
+  `fn maybe(o: V?)`) is accepted; a fn-typed value's call is not checked (`select_overload` only).
+  **Question for the user**: a leaf into a function of another union that takes the arm by converting it
+  (`wide(v) over *` with `fn wide(w: W)`, `W = Pt | Str | Bool`) is accepted as handing nothing back; the
+  batch's "must resolve to a strict subtype of `U` or the payload" would refuse it.
+
 ### 0du — Left by N17c (2027-01-06)
 
-- **Joining two instances of one union whose rows differ** is refused: `let r = if c {
-  a(1) } else { b(1) }` for `a: Result<Int, ParseError>`, `b: Result<Int, IoError>` reports "`Err` is over `ParseError`
-  and `IoError` here". **DECISION** (language surface): should the join be `Result<Int, ParseError | IoError>`, as a
-  written annotation already is? Recommendation: yes, a join of two instances of one generic union widens each
-  differing argument to the free union of them ([free-widen]).
+- **Joining two instances of one union whose rows differ**: decided (sixtieth batch (1)), not built; see 0dw.
 - **`add(xs, r)` for an `xs` of the wider row** (`List<Result<Int, ParseError | IoError>>` and an `r: Result<Int,
   ParseError>`): `call-resolve:no-overload`; the bare `T` bound by `xs` does not take `r` widened. N17c tried allowing
   `row_widening` against the bound `T` in `select_among_typed`'s first pass and the call was still refused earlier;

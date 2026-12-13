@@ -26,6 +26,8 @@ fn text(u: Json | Str) [] -> Str { return "t" }
 fn named(u: Json | Str, n: Int = 1) [] -> Int { return n }
 fn h(u: Int | Str) [] -> Int { return 1 }
 fn many(...xs: Array<Int | Str>) [] -> Int { return 1 }
+fn many(...xs: Array<Int>) [] -> Int { return 2 }
+fn many(...xs: Array<Str>) [] -> Int { return 3 }
 fn g(a: Num, b: Num) [] -> Int { return 1 }
 fn g(a: Num, b: Txt | Nul) [] -> Int { return 2 }
 fn g(a: Txt | Nul, b: Json) [] -> Int { return 3 }

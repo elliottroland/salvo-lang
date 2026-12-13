@@ -73,3 +73,18 @@ fn f(plain: Text.Plain) [] -> Int => !plain {
     let _t: (Json, Int) = (plain, 1)
     return 0
 }
+
+//--- conversions_compose_and_a_written_tag_fixes_its_layer
+// [union-lift-nested] A value lifts through several layers, each taking the one arm that holds it;
+// an ambiguity at a layer asks for that layer's tag, and a written tag fixes it while the inner
+// layers still lift.
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null
+type N = A Number | B Number | Str
+
+fn d() [] -> Double { return 1.5 }
+fn into_json() [] -> Json { return d() }
+fn tagged() [] -> N { return A d() }
+fn ambiguous() [] -> N {
+    //~ error[type-union:ambiguous-arm]
+    return d()
+}

@@ -1072,6 +1072,12 @@ messages! {
     call_over_argument = "call-over:argument" () =>
         "an `over` call takes its arguments by position: a named or implicit argument is not \
          carved, so pass it in a call of its own (`f(x, n = 2)` inside a `when`), or leave it out";
+    /// An `over` leaf that would hand its part back to a function taking the whole union.
+    call_over_whole_union = "call-over:whole-union" (name: &str, union: &str) => format!(
+        "a leaf of this `over` would call a `{name}` that takes all of `{union}`: a leaf \
+         calls a function for the arm (or a smaller set of `{union}`'s arms) or for the arm's \
+         payload; declare one, or write the `when` out to call it with the union"
+    );
     /// An `over` call that resolves as a message send.
     call_over_send = "call-over:send" () =>
         "a message send cannot be carved with `over`: write the `when` over the arguments by \
@@ -6569,10 +6575,14 @@ messages! {
         "`None` is not an arm of `{expected}`"
     );
     /// A value several arms of the expected union accept.
-    type_union_ambiguous_arm = "type-union:ambiguous-arm" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "a value of type `{logical}` matches multiple arms of `{expected}`; qualify the \
-         value to disambiguate"
-    );
+    type_union_ambiguous_arm = "type-union:ambiguous-arm" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, tags: &dyn std::fmt::Display) => {
+        let tags = tags.to_string();
+        if tags.is_empty() {
+            format!("a value of type `{logical}` matches multiple arms of `{expected}`; qualify the value to disambiguate")
+        } else {
+            format!("a value of type `{logical}` matches multiple arms of `{expected}`: write the tag of the arm it goes into ({tags})")
+        }
+    };
     /// A value no arm of the expected union accepts.
     type_union_no_arm = "type-union:no-arm" (expected: &dyn std::fmt::Display, logical: &dyn std::fmt::Display, deduplicated: bool) => format!(
         "no arm of `{expected}` accepts a value of type `{logical}`{}",

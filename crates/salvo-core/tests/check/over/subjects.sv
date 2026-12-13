@@ -98,9 +98,10 @@ fn after(u: Json | Str) [] -> Str {
     return "late"
 }
 
-// [fn-recursion-same] A leaf reaching the enclosing function warns once.
+// [call-over-leaf] A leaf reaching the enclosing function, which takes the whole union, is
+// refused once (a written-out `when` would only warn).
 fn recurse(j: Json | Str) [] -> Str {
-    //~ warning[fn-recursion-same:same-values]
+    //~ error[call-over:whole-union]
     return recurse(j) over Json | Str
 }
 
@@ -252,4 +253,47 @@ fn pairing<T>(a: Result<T, Str>.Err, b: Valid Int | Eof) [] -> Int { return 3 }
 
 fn pairs(r: Result<Int, Str>, l: Valid Int | Eof) [] -> Int {
     return pairing(r, l) over (Ok Int, Valid Int) | (Ok Int, Eof) | (Err Str, *)
+}
+
+//--- a_leaf_takes_a_strict_part_of_the_union
+// [call-over-leaf] A leaf may take a proper subset of the union's arms, the arm, or its payload;
+// with two split operands, one taken so is enough.
+type Num3 = Int | Long | Str
+
+fn kind(n: Num3.(Int | Long)) [] -> Str { return "number" }
+fn kind(s: Str) [] -> Str { return "text" }
+fn all(n: Num3) [] -> Str { return kind(n) over * }
+
+fn pair(a: Num3, b: Num3) [] -> Int { return 0 }
+fn pair(a: Num3.Int, b: Num3) [] -> Int { return 1 }
+fn pair(a: Num3.(Long | Str), b: Num3) [] -> Int { return 2 }
+fn both(a: Num3, b: Num3) [] -> Int { return pair(a, b) over (*, *) }
+
+//--- a_leaf_resolves_as_its_when_would_and_is_refused_when_that_takes_the_whole_union
+// [call-over-leaf] The concrete `describe(V)` outranks the generic, as in the written `when`, so
+// the leaves would take all of `V`: refused, not resolved to the generic instead.
+struct Pt { x: Int }
+type V = Pt | Str
+type W = Pt | Str | Bool
+
+fn describe(v: V) [] -> Str { return "v" }
+fn describe<T>(x: T) [] -> Str { return "t" }
+fn g(v: V) [] -> Str {
+    //~ error[call-over:whole-union]
+    return describe(v) over *
+}
+
+// A function of another union that takes the arm by converting it hands nothing back.
+fn wide(w: W) [] -> Str { return "w" }
+fn h(v: V) [] -> Str { return wide(v) over * }
+
+// A written-out `when` keeps only the recursion warning.
+fn r(v: V) [] -> Str => v {
+    return when v {
+        is Pt {
+            //~ warning[fn-recursion-same:same-values]
+            r(v)
+        }
+        is Str { "s" }
+    }
 }
