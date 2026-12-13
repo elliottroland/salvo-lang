@@ -2696,8 +2696,8 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
             // type before a projection arm that would also take it.
             let at = declared_arms
                 .iter()
-                .position(|d| is_subtype(arm, d) && d.is_proj() == arm.is_proj())
-                .or_else(|| declared_arms.iter().position(|d| is_subtype(arm, d)))
+                .position(|d| crate::types::converts_into(arm, d) && d.is_proj() == arm.is_proj())
+                .or_else(|| declared_arms.iter().position(|d| crate::types::converts_into(arm, d)))
                 // [proj-write-own-state] An arm a write dropped an element's
                 // state from is the declared arm's shape still, with every
                 // qualifier the declared arm has at its top.
@@ -7305,14 +7305,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if a == b || a.is_unknown() || b.is_unknown() {
                         continue;
                     }
-                    if is_subtype(a, b) || is_subtype(b, a) {
+                    if crate::types::converts_into(a, b) || crate::types::converts_into(b, a) {
                         self.error(
                             fns[j].name.span,
                             messages::fn_overload_return_overlap(
                                 &fns[j].name.name,
                                 &a,
                                 &b,
-                                &(if is_subtype(a, b) { b } else { a }),
+                                &(if crate::types::converts_into(a, b) { b } else { a }),
                             ),
                         );
                         break;
@@ -10859,7 +10859,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         FnId::Binder(b) => {
                             // [implicit-same-name] The most specific of the
                             // name whose type fits (R10 D21), else the one there is.
-                            let fits = |p: &ImplicitParam| is_subtype(&p.ty, &want) || p.ty.is_unknown() || want.is_unknown();
+                            let fits = |p: &ImplicitParam| crate::types::converts_into(&p.ty, &want) || p.ty.is_unknown() || want.is_unknown();
                             let own = match self.pick_own_implicit(b, &fits) {
                                 Ok(Some(own)) => Some(own),
                                 Ok(None) => self.own_implicits.iter().find(|p| p.name == *b).cloned(),
@@ -10962,7 +10962,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                         other => other.clone(),
                     };
-                    is_subtype(got, want) || is_subtype(&read, want)
+                    crate::types::converts_into(got, want) || crate::types::converts_into(&read, want)
                 };
                 if !got.is_unknown() && !fits(&got, &want) {
                     let shown = match &arg.value {
@@ -11002,7 +11002,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [implicit-same-name] Among several of the name that fit, the
             // most specific, ranked like overloads (R10 D21); forwarded by
             // its local name.
-            let fits = |p: &ImplicitParam| is_subtype(&p.ty, &want) || p.ty.is_unknown() || want.is_unknown();
+            let fits = |p: &ImplicitParam| crate::types::converts_into(&p.ty, &want) || p.ty.is_unknown() || want.is_unknown();
             match self.pick_own_implicit(&imp.name, &fits) {
                 Ok(Some(own)) => {
                     return Some((
@@ -12253,7 +12253,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// is used), or whose result fits no arm, answers nothing: the probe's
     /// own diagnostics are dropped, one mistake one diagnostic.
     fn fn_value_ret_convert(&mut self, at: Span, value: &Ty, want: &Ty, decl: &FnDecl) -> Option<(Ty, Convert)> {
-        if value.is_unknown() || !is_subtype(value, want) {
+        if value.is_unknown() || !crate::types::converts_into(value, want) {
             return None;
         }
         let (Ty::Fn { ret: own, .. }, Ty::Fn { ret: wanted, .. }) = (value.strip_quals(), want.strip_quals()) else { return None };
@@ -12892,7 +12892,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let fits: Vec<usize> = class
                 .iter()
                 .zip(&rets)
-                .filter(|(_, r)| is_subtype(r, e))
+                .filter(|(_, r)| crate::types::converts_into(r, e))
                 .map(|(i, _)| *i)
                 .collect();
             if fits.len() == 1 {
@@ -12932,7 +12932,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let why = match exp {
             None => "nothing here says which result is wanted".to_string(),
             Some(e) => {
-                let n = rets.iter().filter(|r| is_subtype(r, e)).count();
+                let n = rets.iter().filter(|r| crate::types::converts_into(r, e)).count();
                 if n == 0 {
                     format!("none of them is a `{e}`, which is what is expected here")
                 } else {
@@ -13027,7 +13027,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // [tag-transparent] [union-root] A narrowed arm (`View Str in l`) is its
         // payload where a plain value is wanted, a borrowed payload too.
-        if (arg.is_one_arm_subset() || matches!(arg, Ty::Tagged { .. })) && !param.is_union_like() && !matches!(param, Ty::Tagged { .. }) && !is_subtype(arg, param) {
+        if (arg.is_one_arm_subset() || matches!(arg, Ty::Tagged { .. })) && !param.is_union_like() && !matches!(param, Ty::Tagged { .. }) && !crate::types::converts_into(arg, param) {
             // [union-nominal] A one-arm union is its payload to a plain value, never to
             // another one-arm union: an `Other` is no `Count`.
             if one_arm_union(arg).is_some_and(|a| one_arm_union(param).is_some_and(|p| a != p)) {
@@ -13035,9 +13035,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return self.arg_fits_param(arg.untag(), param, kept);
         }
-        is_subtype(arg, param)
-            // [union-lift-one-arm] A payload converts into a one-arm subset parameter.
-            || crate::types::lifts_into_one_arm(arg, param)
+        crate::types::converts_into(arg, param)
             // [proj-root-slot] A read-only container of projections fits one
             // whose element projection a slot joined wider (`List<ref(squad)
             // P>` where `contains(hurt, b)` joined `{squad, bench}`): the
@@ -13046,7 +13044,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             || (kept && !Self::carries_mut(param) && widens_nested_proj(arg, param, false))
             || (kept
                 && arg.is_proj()
-                && is_subtype(&arg.strip_top_proj(), param)
+                && crate::types::converts_into(&arg.strip_top_proj(), param)
                 // [proj-type] A projection parameter takes a projection by
                 // its roots (design §3.9: `X in a <: X in (a | b)`, and
                 // nothing else): read through, it would fit any.
@@ -13082,11 +13080,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn widen_const_rooted(&mut self, name: &str, value_ty: &Ty, target_ty: &Ty) -> Option<Ty> {
         let unwritten = self.inferred_local(name);
         let roots = target_ty.roots_of();
-        if !unwritten || roots.is_empty() || !roots.iter().all(crate::types::is_const_root) || is_subtype(value_ty, target_ty) || !crate::types::is_subtype_but_links(value_ty, target_ty) {
+        if !unwritten || roots.is_empty() || !roots.iter().all(crate::types::is_const_root) || crate::types::converts_into(value_ty, target_ty) || !crate::types::is_subtype_but_links(value_ty, target_ty) {
             return None;
         }
         let widened = crate::types::join_links(target_ty, value_ty);
-        if !(is_subtype(value_ty, &widened) && is_subtype(target_ty, &widened)) {
+        if !(crate::types::converts_into(value_ty, &widened) && crate::types::converts_into(target_ty, &widened)) {
             return None;
         }
         let v = self.lookup_mut(name)?;
@@ -13176,7 +13174,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// seen yet).
     fn widening_annotation(&self, local: u32, value: Option<&Expr>, value_ty: &Ty, target_ty: &Ty) -> Option<(Ty, Option<Ty>)> {
         let widened = crate::types::join_links(target_ty, value_ty);
-        if is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened) {
+        if crate::types::converts_into(target_ty, &widened) && crate::types::converts_into(value_ty, &widened) {
             return Some((widened, None));
         }
         let both_widen = |w: &Ty| widens_nested_proj(target_ty, w, false) && widens_nested_proj(value_ty, w, false);
@@ -13350,7 +13348,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         };
         let spread = Ty::Union(parms.into_iter().map(|p| if p.is_none_ty() { p } else { p.qualify(projs.clone()) }).collect());
-        arg.is_union_like() && is_subtype(arg, &spread)
+        arg.is_union_like() && crate::types::converts_into(arg, &spread)
     }
 
     fn union_borrow_fits(&self, arg: &Ty, param: &Ty) -> bool {
@@ -15378,7 +15376,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.locals.push(top);
                 let expected = Ty::named(MAILBOX_TYPE);
                 let got = self.check_expr(mailbox, Some(&expected));
-                if !got.is_unknown() && !is_subtype(&got, &expected) {
+                if !got.is_unknown() && !crate::types::converts_into(&got, &expected) {
                     self.error(mailbox.span(), messages::actor_mailbox_slot_type(&expected, &got));
                 }
                 self.locals.pop();
@@ -16324,7 +16322,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             unify(p, a, &mut from_args);
             for (name, ty) in from_args {
                 match subst.get(&name) {
-                    Some(written) if !ty.is_unknown() && !is_subtype(&ty, written) => {
+                    Some(written) if !ty.is_unknown() && !crate::types::converts_into(&ty, written) => {
                         self.error(
                             span,
                             messages::effect_handler_generics_conflict(
@@ -20788,7 +20786,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // which an owned value is not, unless its roots hold `None`: then the
         // value is the place on the path that owns it.
         let free_arm = |v: &Ty| {
-            result.arms().iter().any(|a| !a.is_none_ty() && is_subtype(v, a) && (a.may_own() || !(a.is_ref() || (a.is_proj() && Self::carries_mut(a)))))
+            result.arms().iter().any(|a| !a.is_none_ty() && crate::types::converts_into(v, a) && (a.may_own() || !(a.is_ref() || (a.is_proj() && Self::carries_mut(a)))))
         };
         let owned = links.is_empty()
             && self.out.expr_ty.get(&self.key(value.span())).is_some_and(|t| !holds_top_borrow(t) && !t.is_unknown() && free_arm(t));
@@ -22119,7 +22117,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && !matches!(a, Ty::Never | Ty::Unknown)
                 && !matches!(a.shape(), Ty::Lit(_))
                 && !crate::types::is_copy_scalar(a.shape())
-                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && is_subtype(a, s))
+                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && crate::types::converts_into(a, s))
                 && slot.arms().iter().any(|s| read_only(s) && covers(s, a))
         })
     }
@@ -22137,7 +22135,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let covers = |p: &Ty, o: &Ty| {
             let bare = p.strip_top_proj();
             let o = o.strip_top_proj();
-            crate::types::same_but_spelling(&bare, &crate::literal::widen(&o)) || is_subtype(&o, &bare)
+            crate::types::same_but_spelling(&bare, &crate::literal::widen(&o)) || crate::types::converts_into(&o, &bare)
         };
         value.arms().iter().any(|a| {
             !a.is_none_ty()
@@ -22145,7 +22143,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && !matches!(a, Ty::Never | Ty::Unknown)
                 && !matches!(a.shape(), Ty::Lit(_))
                 && !crate::types::is_copy_scalar(a.shape())
-                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && is_subtype(a, s))
+                && !slot.arms().iter().any(|s| (!s.is_proj() || s.may_own()) && !s.is_none_ty() && crate::types::converts_into(a, s))
                 && slot.arms().iter().any(|s| s.is_proj() && !s.may_own() && covers(s, a))
         })
     }
@@ -22359,7 +22357,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut held = false;
         for a in &arms {
             // [proj-mixed] An arm the slot has an owned arm for lands there.
-            if let Some(s) = slot.arms().iter().find(|s| !s.is_proj() && !s.is_none_ty() && is_subtype(a, s)) {
+            if let Some(s) = slot.arms().iter().find(|s| !s.is_proj() && !s.is_none_ty() && crate::types::converts_into(a, s)) {
                 landed.push(s.clone());
                 continue;
             }
@@ -22629,7 +22627,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// still reach one).
     #[allow(clippy::too_many_arguments)]
     fn operator_returns(&mut self, got: &Ty, want: &Ty, sym: &str, member: &str, lt: &Ty, rt: &Ty, span: Span) {
-        if got.is_unknown() || matches!(got, Ty::Never) || is_subtype(got, want) {
+        if got.is_unknown() || matches!(got, Ty::Never) || crate::types::converts_into(got, want) {
             return;
         }
         self.error(span, messages::op_order_return_type(&sym, &lt, &member, &rt, &want, &got));
@@ -23005,7 +23003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 break;
             }
             // 2. An implicit of the enclosing fn's, as a call would forward it.
-            let fits = |p: &ImplicitParam| is_subtype(&p.ty, &want);
+            let fits = |p: &ImplicitParam| crate::types::converts_into(&p.ty, &want);
             if matches!(self.pick_own_implicit(&slot.name, &fits), Ok(Some(_)) | Err(_)) {
                 continue;
             }
@@ -23939,7 +23937,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let want = throw_members(target);
         for m in throw_members(message) {
-            if !want.iter().any(|w| *w == m || is_subtype(&m, w)) {
+            if !want.iter().any(|w| *w == m || crate::types::converts_into(&m, w)) {
                 self.error(span, messages::throw_try_message_mismatch(&m, &target));
                 return;
             }
@@ -25059,7 +25057,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && patterns.iter().zip(&tys).all(|(p, a)| self.arg_fits_param(a, &substitute_vars(p, &subst, &generics), false))
                 && token.as_ref().is_none_or(|t| {
                     let last = patterns.last().cloned().unwrap_or(Ty::Unknown);
-                    unify(&last, t, &mut subst) && is_subtype(t, &substitute_vars(&last, &subst, &generics))
+                    unify(&last, t, &mut subst) && crate::types::converts_into(t, &substitute_vars(&last, &subst, &generics))
                 });
             if takes {
                 fits.push((*e, crate::types::RankedCandidate { patterns, variadic: false }));
@@ -27204,7 +27202,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else {
                     self.place_narrow(&n.place)
                 };
-                now.is_some_and(|t| is_subtype(t, &n.narrowed))
+                now.is_some_and(|t| crate::types::converts_into(t, &n.narrowed))
             })
             .cloned()
             .collect()
@@ -29051,7 +29049,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_default(&mut self, default: &'p ast::Expr, expected: &Ty) {
         self.note_site(default.span(), CoerceSite::Default);
         let got = self.check_expr(default, Some(expected));
-        if got.is_unknown() || expected.is_unknown() || is_subtype(&got, expected) || crate::union_convert::across_ceilings(&got, expected) {
+        if got.is_unknown() || expected.is_unknown() || crate::types::converts_into(&got, expected) || crate::union_convert::across_ceilings(&got, expected) {
             return;
         }
         let missing: Vec<&Qual> = expected
@@ -29064,7 +29062,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|q| self.default_checkable(q))
             .map(|q| q.name.clone())
             .collect();
-        if !deferred.is_empty() && is_subtype(&got, &expected.clone().remove_quals(&deferred)) {
+        if !deferred.is_empty() && crate::types::converts_into(&got, &expected.clone().remove_quals(&deferred)) {
             return;
         }
         let unprovable: Vec<String> = missing
@@ -29072,7 +29070,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|q| !deferred.contains(&q.name) && self.qual_decl(&q.name).is_some())
             .map(|q| format!("`{}`", q.name))
             .collect();
-        let why = if unprovable.is_empty() || !is_subtype(&got, expected.strip_quals()) {
+        let why = if unprovable.is_empty() || !crate::types::converts_into(&got, expected.strip_quals()) {
             String::new()
         } else {
             format!(
@@ -30940,7 +30938,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if arms.iter().filter(|a| !matches!(a, Ty::Never)).count() != tails.len() {
             return None;
         }
-        let fits = |t: &&TailInfo| matches!(t.logical, Ty::Never) || (crate::literal::runtime_size(&t.logical) < 2 && is_subtype(&t.logical, &expected));
+        let fits = |t: &&TailInfo| matches!(t.logical, Ty::Never) || (crate::literal::runtime_size(&t.logical) < 2 && crate::types::converts_into(&t.logical, &expected));
         (tails.iter().any(|t| t.logical.is_one_arm_subset()) && tails.iter().all(fits)).then_some(expected)
     }
 
@@ -31018,16 +31016,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         for t in tails {
             let v = &t.logical;
             if v.is_unknown() || v.is_union_like() || v.is_set() || v.is_none_ty() || matches!(v, Ty::Never) {
-                if is_subtype(v, target) && !v.is_unknown() {
+                if crate::types::converts_into(v, target) && !v.is_unknown() {
                     continue;
                 }
                 return None;
             }
-            if target_arms.iter().any(|a| is_subtype(v, a)) {
+            if target_arms.iter().any(|a| crate::types::converts_into(v, a)) {
                 continue;
             }
             let payloads: Vec<&Ty> = target_arms.iter().map(|a| a.untag()).collect();
-            let fits: Vec<usize> = (0..payloads.len()).filter(|&i| matches!(target_arms[i], Ty::Tagged { .. }) && is_subtype(v, payloads[i])).collect();
+            let fits: Vec<usize> = (0..payloads.len()).filter(|&i| matches!(target_arms[i], Ty::Tagged { .. }) && crate::types::converts_into(v, payloads[i])).collect();
             let alike: Vec<usize> = fits.iter().copied().filter(|&i| payloads[i].is_proj() == holds_top_borrow(v)).collect();
             let fits = if fits.len() > 1 && alike.len() == 1 { alike } else { fits };
             let at = match fits.len() {
@@ -31194,7 +31192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-nominal] Where this union is the type written for the value, several
                     // values may enter one arm that is a named union (`Int` and `Long` into the
                     // `Number` of `Text Str | Number | Null`).
-                    let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && is_subtype(a, arm);
+                    let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && crate::types::converts_into(a, arm);
                     let fits = (!used.contains(&i) || (expects_it && arm_ty(i).is_set()))
                         && (crate::union_model::bind_params(&arm_ty(i), a, &info.params, &mut trial) || nested(&arm_ty(i)));
                     if fits {
@@ -33147,12 +33145,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Vec::new();
         }
         // [literal-other] A plain value of the literals' base enters the open arm `Other`.
-        if let Some(payload) = crate::literal::open_arm(arms).filter(|p| is_subtype(value, p)) {
-            if !arms.iter().any(|arm| is_subtype(value, arm)) {
+        if let Some(payload) = crate::literal::open_arm(arms).filter(|p| crate::types::converts_into(value, p)) {
+            if !arms.iter().any(|arm| crate::types::converts_into(value, arm)) {
                 return arms.iter().position(|a| crate::literal::open_payload(a) == Some(payload)).into_iter().collect();
             }
         }
-        if arms.iter().any(|arm| crate::literal::mentions_lit(arm) || is_subtype(value, arm)) {
+        if arms.iter().any(|arm| crate::literal::mentions_lit(arm) || crate::types::converts_into(value, arm)) {
             return Vec::new();
         }
         let payloads: Vec<&Ty> = arms.iter().map(|arm| match arm {
@@ -33162,7 +33160,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let cands: Vec<usize> = arms
             .iter()
             .enumerate()
-            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if is_subtype(value, payload)))
+            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if crate::types::converts_into(value, payload)))
             .map(|(i, _)| i)
             .collect();
         match most_specific_arm(&payloads, &cands) {
@@ -33180,16 +33178,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Vec::new();
         }
         let same = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.key == ceiling.key);
-        if arms.iter().any(|a| !a.is_unknown() && (is_subtype(value, a) || same(a))) {
+        if arms.iter().any(|a| !a.is_unknown() && (crate::types::converts_into(value, a) || same(a))) {
             return Vec::new();
         }
         // A value the union takes as it is, arm by arm, is no value to lift.
-        if value.value_arms().iter().all(|v| arms.iter().any(|a| !a.is_unknown() && is_subtype(v, a))) {
+        if value.value_arms().iter().all(|v| arms.iter().any(|a| !a.is_unknown() && crate::types::converts_into(v, a))) {
             return Vec::new();
         }
         arms.iter()
             .enumerate()
-            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if same(payload) && is_subtype(value, payload)))
+            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if same(payload) && crate::types::converts_into(value, payload)))
             .map(|(i, _)| i)
             .collect()
     }
@@ -33209,18 +33207,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         arms.iter()
             .enumerate()
-            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if payload.is_union_like() && payload.value_arms().iter().any(|a| carries(a)) && is_subtype(value, payload)))
+            .filter(|(_, arm)| matches!(arm, Ty::Tagged { payload, .. } if payload.is_union_like() && payload.value_arms().iter().any(|a| carries(a)) && crate::types::converts_into(value, payload)))
             .map(|(i, _)| i)
             .collect()
     }
 
-    /// [union-lift] Whether the coercion of the value at `span` (of type `value`) into the
-    /// union `expected` settled a lift into its tagged arms: it lifted the bare value into the
-    /// one arm that takes it (`n` into `Result<Int, Str>` is `Ok n`), or it reported that
-    /// several arms take it alike (`type-union:ambiguous-arm`, one mistake, one diagnostic).
+    /// [union-lift] Whether the value at `span` (of type `value`) enters `expected` by a
+    /// conversion rather than as a subtype: it converts into an arm [union-subtype-arms], or
+    /// the coercion into the union settled a lift into its tagged arms (`n` into `Result<Int,
+    /// Str>` is `Ok n`), or it reported that several arms take it alike
+    /// (`type-union:ambiguous-arm`, one mistake, one diagnostic).
     fn lifts_into_tagged_arm(&self, span: Span, value: &Ty, expected: &Ty) -> bool {
-        // [union-lift-one-arm] A payload wraps into a one-arm subset: a conversion, never a subtype.
-        if crate::types::lifts_into_one_arm(value, expected) {
+        // [union-subtype-arms] A bare value enters an arm by a conversion, never as a subtype.
+        if !is_subtype(value, expected) && crate::types::converts_into(value, expected) {
             return true;
         }
         if !expected.is_union_like() {
@@ -33793,7 +33792,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let got = self.check_expr(a, Some(&want));
             unify(&want, got.strip_quals(), &mut subst);
             let want = if gens.is_empty() { want } else { substitute_vars(&want, &subst, &gens) };
-            if !got.is_unknown() && !want.is_unknown() && !is_subtype(&got, &want) && !is_subtype(got.strip_quals(), &want) {
+            if !got.is_unknown() && !want.is_unknown() && !crate::types::converts_into(&got, &want) && !crate::types::converts_into(got.strip_quals(), &want) {
                 self.error(
                     a.span(),
                     messages::qual_whynot_call_arg_mismatch(&q.name.name, &f.name.name, &want, &got),
@@ -33997,7 +33996,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         } else {
             let pt = self.lower_type(&fixed[0].ty);
-            if !is_subtype(&of_ty, &pt) {
+            if !crate::types::converts_into(&of_ty, &pt) {
                 self.error(fixed[0].span, messages::qual_predicate_param_type(&of_ty));
             }
             // [qual-depend] Each dependency parameter matches its slot's
@@ -34005,7 +34004,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             for (slot, param) in q.value_slots.iter().zip(fixed.iter().skip(1)) {
                 let want = self.lower_type(&slot.ty);
                 let got = self.lower_type(&param.ty);
-                if !is_subtype(&want, &got) {
+                if !crate::types::converts_into(&want, &got) {
                     self.error(
                         param.span,
                         messages::qual_depend_slot_param_type(&slot.name.name, &want),
@@ -34029,7 +34028,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let override_ty = self.lower_type(fo.written_ty());
             match self.declared_field_ty(&of_ty, &fo.name.name) {
                 Some(orig) => {
-                    if !is_subtype(&override_ty, &orig) {
+                    if !crate::types::converts_into(&override_ty, &orig) {
                         self.error(
                             fo.span,
                             messages::qual_field_override_not_subtype(
@@ -35452,7 +35451,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // for `Held (Int?)`) is that optional: the tag's conversion does not lift it again.
         let lifted = matches!(self.out.converts.get(&self.key(payload.span())).and_then(|c| c.steps.last()), Some(ConvertStep::WrapOption { .. }));
         let payload_ty = match &want {
-            Some(w) if lifted && w.has_none_arm() && is_subtype(&payload_ty, w) => w.clone(),
+            Some(w) if lifted && w.has_none_arm() && crate::types::converts_into(&payload_ty, w) => w.clone(),
             _ => payload_ty,
         };
         // [option-level] A `None` under `Some` is the `None` of the payload type the expected
@@ -35950,7 +35949,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return true;
         }
         let place_union = from.strip_quals().is_union_like() && is_place_union(from);
-        if !place_union && !from.is_union_like() && is_subtype(from, to) {
+        if !place_union && !from.is_union_like() && crate::types::converts_into(from, to) {
             return true;
         }
         if matches!(to.without_none().strip_quals(), Ty::Var(_)) {
@@ -35989,7 +35988,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mut missing: Vec<String> = from
                 .value_arms()
                 .iter()
-                .filter(|a| !homes.iter().any(|h| is_subtype(a, h)))
+                .filter(|a| !homes.iter().any(|h| crate::types::converts_into(a, h)))
                 .map(|a| format!("`{a}`"))
                 .collect();
             if from.has_none_arm() && !to.has_none_arm() {
@@ -36411,8 +36410,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         || crate::union_convert::across_ceilings(&value_ty, ann)
                         // [union-lift] A bare value the one tagged arm takes is lifted into it.
                         || self.lifts_into_tagged_arm(value.span(), &value_ty, ann);
-                    let top_only = is_subtype(&value_ty, &unsay_top_links(ann, true));
-                    struct_roots_mismatch = !fits && top_only && !is_subtype(&value_ty, &unsay_top_links(ann, false));
+                    let top_only = crate::types::converts_into(&value_ty, &unsay_top_links(ann, true));
+                    struct_roots_mismatch = !fits && top_only && !crate::types::converts_into(&value_ty, &unsay_top_links(ann, false));
                     if !fits && !top_only {
                         let what = match value {
                             Expr::Ident(id) => format!("`{}`", id.name),
@@ -36767,7 +36766,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else if let Expr::Ident(id) = target {
                     // [var-local-widen] A value fitting by widening is held
                     // at the local's type: its element roots are the local's.
-                    let widened_fit = !drops_fit && !crate::types::lifts_into_one_arm(&value_ty, &target_ty) && !is_subtype(&value_ty, &target_ty);
+                    let widened_fit = !drops_fit && !crate::types::converts_into(&value_ty, &target_ty);
                     // [qual-retype] The bare `place = place ::` (so `place ::=`)
                     // gives the place its declared type back, forgetting a
                     // narrowing.
@@ -37559,13 +37558,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Expr::Ident(id) => Some(id),
                 _ => None,
             };
-            let drops_fit = !is_subtype(value_ty, target_ty)
+            let drops_fit = !crate::types::converts_into(value_ty, target_ty)
                 && ident.is_some_and(|id| !self.lookup(&id.name).is_some_and(|v| v.is_handler_state) && self.assign_drop_fits(value_ty, target_ty));
             if drops_fit && Self::carries_mut(target_ty) && !Self::carries_mut(value_ty) {
                 self.record_into_mut(leaf.span(), target_ty);
             }
             let claim_missing = ident.is_none() && Self::ty_has_value_ref(target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(target_ty, value_ty);
-            if !drops_fit && (!is_subtype(value_ty, target_ty) || claim_missing) && (claim_missing || !self.assign_widens(leaf, tuple_elem(value, path), value_ty, target_ty)) {
+            if !drops_fit && (!crate::types::converts_into(value_ty, target_ty) || claim_missing) && (claim_missing || !self.assign_widens(leaf, tuple_elem(value, path), value_ty, target_ty)) {
                 self.refuse_assign_mismatch(at, leaf, tuple_elem(value, path), value_ty, target_ty);
                 continue;
             }
@@ -37624,7 +37623,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let stored = match tuple_elem(value, path) {
                 // [var-local-widen] Held at the local's type, as for one
                 // assignment.
-                _ if !drops_fit && !is_subtype(value_ty, target_ty) => target_ty.clone(),
+                _ if !drops_fit && !crate::types::converts_into(value_ty, target_ty) => target_ty.clone(),
                 Some(el) if self.out.converts.get(&self.key(el.span())).is_some_and(|c| matches!(c.steps.first(), Some(ConvertStep::DropMut { .. }))) => self.out.converts[&self.key(el.span())].to_ty().unwrap_or_else(|| value_ty.clone()),
                 _ => value_ty.clone(),
             };
@@ -38513,14 +38512,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-arm-reading] A value of one arm of a named union (`a` after `is Ok`)
                     // is its payload where the position takes the payload.
                     let ty = match expected_elems.map(|ts| &ts[i]) {
-                        Some(want) if arm_value(&ty) && self.takes_payload(&ty, want) && arm_payload(&ty).is_some_and(|p| is_subtype(&p, want)) => {
+                        Some(want) if arm_value(&ty) && self.takes_payload(&ty, want) && arm_payload(&ty).is_some_and(|p| crate::types::converts_into(&p, want)) => {
                             self.record_unwrap_arm(e.span(), &ty);
                             arm_payload(&ty).unwrap_or(ty)
                         }
                         _ => ty,
                     };
                     let ty = match expected_elems.map(|ts| &ts[i]) {
-                        Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && (is_subtype(&ty, want) || crate::types::lifts_into_one_arm(&ty, want)) && !want.is_mut() => {
+                        Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && crate::types::converts_into(&ty, want) && !want.is_mut() => {
                             want.clone()
                         }
                         _ => ty,
@@ -39002,7 +39001,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // so the promotion distributes over union arms.
                         let ref_mint = has_ref_arm(&expected)
                             && !has_ref_arm(&vty)
-                            && is_subtype(&promote_proj_to_ref(vty.clone()), &expected);
+                            && crate::types::converts_into(&promote_proj_to_ref(vty.clone()), &expected);
                         // [proj-handle] `proj → ref` does not exist: a
                         // handle comes from a place or a mint, never from a
                         // reader's borrow, which has forgotten where the
@@ -39038,7 +39037,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // value itself is in is the flow pass's to judge
                             // (its fate links) until WP-F: a mismatch only in
                             // the result's own roots is reported there, once.
-                            && !is_subtype(&vty, &unsay_top_links(&expected, false))
+                            && !crate::types::converts_into(&vty, &unsay_top_links(&expected, false))
                             // [proj-root] A result type naming several roots
                             // for a writable projection is refused at the
                             // signature (`proj-root:several`), once.
@@ -40235,8 +40234,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 (None, None) => {
                     subst.insert(elem_var, elem);
                 }
-                (Some(bound), Some((t, fitted))) if bound == t || is_subtype(&bound, &t) => *subst = fitted,
-                (Some(bound), None) if bound != elem && is_subtype(&bound, &elem) => {
+                (Some(bound), Some((t, fitted))) if bound == t || crate::types::converts_into(&bound, &t) => *subst = fitted,
+                (Some(bound), None) if bound != elem && crate::types::converts_into(&bound, &elem) => {
                     subst.insert(elem_var, elem);
                 }
                 _ => {}
@@ -43038,7 +43037,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let payload = subj_ty.strip_quals().untag();
             // [type-literal] `s is "json"` on a `Str` tests the value.
             let on_base = matches!((&pat.base, payload.strip_quals()), (Some(Ty::Lit(l)), Ty::Named { name, args, .. }) if args.is_empty() && name == l.base());
-            if pat.is_none || pat.base.as_ref().is_some_and(|b| !on_base && !is_subtype(payload.strip_quals(), b)) {
+            if pat.is_none || pat.base.as_ref().is_some_and(|b| !on_base && !crate::types::converts_into(payload.strip_quals(), b)) {
                 self.error(*span, messages::is_union_no_arm_matches());
                 true
             } else {
@@ -43058,7 +43057,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             && pat.tags.is_empty()
             && pat.quals.is_empty()
             && pat.exact.is_none()
-            && pat.base.as_ref().is_some_and(|b| is_subtype(&subj_ty.strip_top_proj().remove_quals(&HashSet::from(["Mut".to_string()])), b))
+            && pat.base.as_ref().is_some_and(|b| crate::types::converts_into(&subj_ty.strip_top_proj().remove_quals(&HashSet::from(["Mut".to_string()])), b))
         {
             self.warn(*span, messages::proj_mixed_always_true(&subj_ty, pat.base.as_ref().unwrap()));
         }
@@ -43069,7 +43068,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut payload_level = false;
         if is_predicate {
             if let Some(base) = &pat.base {
-                if !is_subtype(subj_ty.strip_quals(), base) {
+                if !crate::types::converts_into(subj_ty.strip_quals(), base) {
                     self.error(*span, messages::is_qualifies_never_succeeds());
                 }
             }
@@ -43814,7 +43813,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return self.arm_matches_with(payload, &rest, all);
         }
         if let Some(base) = &pat.base {
-            if !is_subtype(arm.strip_quals(), base) {
+            if !crate::types::converts_into(arm.strip_quals(), base) {
                 return false;
             }
             // [union-nominal] Two one-arm unions are two types though each is the other's
@@ -44139,7 +44138,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         for (i, b) in branches.iter().enumerate() {
                             let (ty, _) = self.check_branch_block(&b.body, Vec::new());
-                            if i > 0 && !ty.is_unknown() && !matches!(ty, Ty::Never) && !is_subtype(&ty, &kept) {
+                            if i > 0 && !ty.is_unknown() && !matches!(ty, Ty::Never) && !crate::types::converts_into(&ty, &kept) {
                                 self.error(b.span, messages::arm_marked_dead_join(&ty, &kept));
                             }
                         }
@@ -44542,7 +44541,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 match end {
                     // A branch that reached into a row arm hands on that arm whole.
                     _ if reach.is_some() => through_arms.extend(reach.iter().map(|r| all_arms[r.arm].clone())),
-                    Some(end) if !is_subtype(&end, &narrow_ty_now) => through_arms.push(end),
+                    Some(end) if !crate::types::converts_into(&end, &narrow_ty_now) => through_arms.push(end),
                     _ => through_arms.extend(matched.iter().cloned()),
                 }
             } else {
@@ -45294,7 +45293,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|q| q.name.clone())
             .filter(|q| self.removal_block(q).is_none())
             .collect();
-        !droppable.is_empty() && is_subtype(value, &declared.clone().remove_quals(&droppable))
+        !droppable.is_empty() && crate::types::converts_into(value, &declared.clone().remove_quals(&droppable))
     }
 
     /// [var-drop-assign] A plain value stored where the variable's storage is
@@ -45424,7 +45423,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // arm holds the arm's union (`Json.Num` into `Ok Json | Err E`): the arm lifts whole.
                 let arms = expected.value_arms();
                 let homeless = !tagged.as_ref().is_some_and(|t| keeps_tag(t))
-                    && !arms.iter().any(|a| is_subtype(&payload, a))
+                    && !arms.iter().any(|a| crate::types::converts_into(&payload, a))
                     && self.tagged_payload_arms(&payload, &arms).is_empty()
                     && !self.union_payload_arms(logical, &arms).is_empty();
                 if homeless {
@@ -45495,7 +45494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Tagged { payload, .. } => Some((**payload).clone()),
                 _ => None,
             };
-            if let Some(p) = payload.filter(|p| !p.is_unknown() && is_subtype(p, expected)) {
+            if let Some(p) = payload.filter(|p| !p.is_unknown() && crate::types::converts_into(p, expected)) {
                 return self.coerce_repr(span, &p, &p, expected, site);
             }
         }
@@ -45562,7 +45561,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let unwrapped = match (&effective, expected.strip_quals()) {
             (Ty::Subset { ceiling, arms, .. }, Ty::Subset { ceiling: want, .. }) if arms.len() == 1 && expected.is_wrapper_union() && ceiling != want => {
                 match arms.iter().next().map(|i| ceiling.arm_ty(i)) {
-                    Some(arm) if matches!(arm.untag(), Ty::Subset { ceiling: c, .. } if c == want) && is_subtype(arm.untag(), expected) => Some(arm.untag().clone()),
+                    Some(arm) if matches!(arm.untag(), Ty::Subset { ceiling: c, .. } if c == want) && crate::types::converts_into(arm.untag(), expected) => Some(arm.untag().clone()),
                     _ => None,
                 }
             }
@@ -45595,7 +45594,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // union takes as it is enters as its payload, every tag dropped
         // (`Good (Int | Str)` for an `Int | Str`).
         let effective = match &effective {
-            Ty::Tagged { .. } if expected.is_wrapper_union() && !expected.value_arms().iter().any(|a| !a.is_unknown() && is_subtype(&effective, a)) => {
+            Ty::Tagged { .. } if expected.is_wrapper_union() && !expected.value_arms().iter().any(|a| !a.is_unknown() && crate::types::converts_into(&effective, a)) => {
                 effective.untag().clone()
             }
             _ => effective,
@@ -45711,7 +45710,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let matches: Vec<usize> = arms
                 .iter()
                 .enumerate()
-                .filter(|(_, arm)| !arm.is_unknown() && (is_subtype(&effective, arm) || crate::types::lifts_into_one_arm(&effective, arm)))
+                .filter(|(_, arm)| !arm.is_unknown() && (crate::types::converts_into(&effective, arm)))
                 .map(|(i, _)| i)
                 .collect();
             // [proj-mixed] A mixed union's two arms of one type are told
@@ -45841,7 +45840,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             s.is_set() && !self.tagged_payload_arms(&effective, &s.value_arms()).is_empty()
                         })
                     };
-                    if (!tagged.is_empty() || (!nested && inner_tagged())) && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| is_subtype(&effective, &p))) {
+                    if (!tagged.is_empty() || (!nested && inner_tagged())) && arms.iter().any(|a| self.provenance_payload(a).is_some_and(|p| crate::types::converts_into(&effective, &p))) {
                         self.error(span, messages::type_union_ambiguous_arm(&logical, &expected));
                         return;
                     }
@@ -45964,7 +45963,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn payload_steps(&mut self, span: Span, from: &Ty, to: &Ty, site: CoerceSite) -> Vec<ConvertStep> {
         // A payload that does not fit is the whole value's mistake, reported
         // where the value is refused: one mistake, one diagnostic.
-        if !crate::types::payload_converts_into(from, to) {
+        if !crate::types::converts_into(from, to) {
             return Vec::new();
         }
         // [type-none-unit] `Good None` entering a payload that *is* `None`
@@ -46004,7 +46003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if fa.iter().any(|a| a.is_unknown() || a.is_proj() || Self::carries_mut(a) || crate::types::mentions_var(a)) {
             return false;
         }
-        fa.iter().all(|a| is_subtype(a, &slot))
+        fa.iter().all(|a| crate::types::converts_into(a, &slot))
     }
 
     /// [union-convert] The rebuild of `from` as `to`, or the error naming the arm that has
@@ -46086,7 +46085,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let pool = if alike.is_empty() { &same } else { &alike };
                 Ok(pool.iter().copied().find(|&j| !used[j]).unwrap_or(pool[0]))
             } else {
-                let cands: Vec<usize> = (0..ta.len()).filter(|&j| held(to, j) && !ta[j].is_unknown() && is_subtype(f, ta[j])).collect();
+                let cands: Vec<usize> = (0..ta.len()).filter(|&j| held(to, j) && !ta[j].is_unknown() && crate::types::converts_into(f, ta[j])).collect();
                 if cands.is_empty() {
                     let nested = f.strip_quals().is_union_like()
                         || ta.iter().any(|t| crate::types::nested_group_arm(f, t).is_some() || t.strip_quals().is_union_like());
@@ -46100,7 +46099,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     // A value the slot refuses is reported where it is
                     // refused: one mistake, one diagnostic.
-                    if is_subtype(logical, to) {
+                    if crate::types::converts_into(logical, to) {
                         self.error(span, messages::union_arm_entry_no_arm(f, from, to, ""));
                     }
                     return None;
@@ -46135,11 +46134,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-lift] A payload that is a one-arm subset of a named union stays that
                     // subset (`Err Empty` holds `JsonError.Empty`), so it lifts into the union.
                     let (pf, pt) = (f.strip_quals().untag_tags(), ta[j].strip_quals().untag());
-                    let rebuilt = if crate::types::no_rebuild(pf, pt) && is_subtype(pf, pt) && !(pf.is_union_like() || pt.is_union_like()) {
+                    let rebuilt = if crate::types::no_rebuild(pf, pt) && crate::types::converts_into(pf, pt) && !(pf.is_union_like() || pt.is_union_like()) {
                         None
                     // [union-generic] A payload that is no union lifts into the union payload of the
                     // same tag (`Good Int` into `Good (Int | Str)`), as a lift does anywhere.
-                    } else if pt.is_union_like() && (pf.is_union_like() || is_subtype(pf, pt)) {
+                    } else if pt.is_union_like() && (pf.is_union_like() || crate::types::converts_into(pf, pt)) {
                         match crate::union_convert::rebuild(pf, pt) {
                             Ok(r) => Some(Box::new(r)),
                             Err(_) => {
@@ -46199,7 +46198,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 /// supertype of. `Err` when none accepts, or several do and none is the most
 /// specific.
 pub(crate) fn most_specific_arm(arms: &[&Ty], cands: &[usize]) -> Result<usize, ()> {
-    let least: Vec<usize> = cands.iter().copied().filter(|&c| cands.iter().all(|&d| d == c || is_subtype(arms[c], arms[d]))).collect();
+    let least: Vec<usize> = cands.iter().copied().filter(|&c| cands.iter().all(|&d| d == c || crate::types::converts_into(arms[c], arms[d]))).collect();
     match least[..] {
         [one] => Ok(one),
         _ => Err(()),
@@ -46421,7 +46420,7 @@ fn lambda_lent_written(p: &Ty, a: &Ty, subst: &HashMap<String, Ty>) -> Option<Ty
         .map(|(pt, at)| {
             let Ty::Var(g) = pt else { return at.clone() };
             match subst.get(g) {
-                Some(b) if b.is_proj() && !at.is_proj() && !b.strip_top_proj().shape().is_union_like() && is_subtype(&b.strip_top_proj(), at) => {
+                Some(b) if b.is_proj() && !at.is_proj() && !b.strip_top_proj().shape().is_union_like() && crate::types::converts_into(&b.strip_top_proj(), at) => {
                     changed = true;
                     b.clone()
                 }
@@ -46663,17 +46662,17 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
                     // [type-widen] A parameter over another union takes the position's only by
                     // changing the union, which nothing here writes (`to_str(Number)` is no
                     // `(Result<Int, Int>) -> Str`).
-                    (is_subtype(w, c) && !changes_union(w.strip_quals(), c.strip_quals()))
+                    (crate::types::converts_into(w, c) && !changes_union(w.strip_quals(), c.strip_quals()))
                         || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
                 && {
                     let cr = crate::types::fn_result_as_expected(cr, wr, wp);
-                    is_subtype(&cr, wr) && crate::types::result_roots_known(&cr, wr)
+                    crate::types::converts_into(&cr, wr) && crate::types::result_roots_known(&cr, wr)
                 }
                 && crate::types::contract_fits(cc.as_deref(), wc.as_deref(), cp.len())
                 && crate::types::effects_fit(ce, we)
         }
-        _ => is_subtype(candidate, want),
+        _ => crate::types::converts_into(candidate, want),
     }
 }
 
@@ -47371,14 +47370,13 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             match subst.get(g) {
                 Some(bound) => {
                     let bound = bound.clone();
-                    if is_subtype(arg, &bound) || crate::types::lifts_into_one_arm(arg, &bound) {
-                        // [union-lift-one-arm] A payload converts into a variable bound to a one-arm subset.
+                    if crate::types::converts_into(arg, &bound) {
                         true
-                    } else if arg.is_ref() && !bound.is_ref() && bound.is_proj() && is_subtype(&handle_as_proj(arg), &bound) {
+                    } else if arg.is_ref() && !bound.is_ref() && bound.is_proj() && crate::types::converts_into(&handle_as_proj(arg), &bound) {
                         // [proj-handle] A handle in one of the roots a join
                         // of handles made read-only (above) is in it.
                         true
-                    } else if is_subtype(&bound, arg) {
+                    } else if crate::types::converts_into(&bound, arg) {
                         // A later argument revealed the more general type:
                         // widen the binding (`pick(1, maybe_int)` binds
                         // `T = Int?`, not first-seen `Int`). Keeping the
@@ -47402,7 +47400,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // [proj-handle] A position is in one container: two
                         // handles in different roots join as a read-only
                         // projection of both.
-                        let ok = is_subtype(&bound, &joined) && is_subtype(arg, &joined);
+                        let ok = crate::types::converts_into(&bound, &joined) && crate::types::converts_into(arg, &joined);
                         let joined = if joined.quals().iter().any(|q| q.name == "ref" && q.links.first().is_some_and(|l| crate::types::link_variables(l) > 1)) { handle_as_proj(&joined) } else { joined };
                         if ok {
                             subst.insert(g.clone(), joined);
@@ -47489,7 +47487,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             if let Ty::Var(g) = &**pb {
                 if let Some(bound) = subst.get(g) {
                     let bq = bound.quals();
-                    if pq.iter().all(|q| q.args.is_empty() && !q.effect && bq.iter().any(|b| b.name == q.name)) && is_subtype(arg, bound) {
+                    if pq.iter().all(|q| q.args.is_empty() && !q.effect && bq.iter().any(|b| b.name == q.name)) && crate::types::converts_into(arg, bound) {
                         return true;
                     }
                 }
@@ -47714,7 +47712,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // elements) reads it as it is: a parameter is
                         // contravariant, so it does not widen `T`.
                         if let Some(bound) = subst.get(g) {
-                            if !bound.is_proj() && is_subtype(bound, a) && !is_subtype(a, bound) {
+                            if !bound.is_proj() && crate::types::converts_into(bound, a) && !crate::types::converts_into(a, bound) {
                                 return true;
                             }
                         }
@@ -48055,7 +48053,7 @@ fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
     if param.strip_quals().is_union_like() {
         return false;
     }
-    runtime_union_arms(arg).is_some() && is_subtype(arg.strip_quals(), param.strip_quals())
+    runtime_union_arms(arg).is_some() && crate::types::converts_into(arg.strip_quals(), param.strip_quals())
 }
 
 /// [union-widen] Whether the value of type `arg` is a subset of the very ceiling `param`
@@ -48076,7 +48074,7 @@ fn widens_within_ceiling(arg: &Ty, param: &Ty) -> bool {
 
 /// [union-lift-one-arm] Whether passing `arg` where `param` is expected has the shape of a lift
 /// (a value that is no tag into a one-arm subset), for ranking candidates already viable; whether
-/// the payload fits is [`crate::types::lifts_into_one_arm`]'s.
+/// the payload fits is [`crate::types::converts_into`]'s.
 fn shaped_as_one_arm_lift(arg: &Ty, param: &Ty) -> bool {
     let (a, p) = (arg.strip_quals(), param.strip_quals());
     p.is_one_arm_subset() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Unknown | Ty::Never)
@@ -48267,10 +48265,10 @@ fn arm_reading(arg: &Ty, pattern: &Ty, param: &Ty) -> Option<ArmReading> {
         let differs = !decl.auto_tagged
             && held_by_p.len() > 1
             && (of_ceiling(payload.strip_quals())
-                || held_by_p.iter().any(|&j| j != i && ceiling.info.arms[j].auto_tagged && is_subtype(&payload, &ceiling.arm_ty(j))));
+                || held_by_p.iter().any(|&j| j != i && ceiling.info.arms[j].auto_tagged && crate::types::converts_into(&payload, &ceiling.arm_ty(j))));
         return Some(if differs { ArmReading::Both } else { ArmReading::Union });
     }
-    is_subtype(&payload, param).then_some(ArmReading::Payload)
+    crate::types::converts_into(&payload, param).then_some(ArmReading::Payload)
 }
 
 /// [union-lift-needless] Whether a value of type `from` is taken as `to` without a `::`, `to`
@@ -48289,7 +48287,7 @@ fn implicit_union_conversion(from: &Ty, to: &Ty) -> bool {
         return true;
     }
     if !f.is_union_like() && !f.is_set() {
-        return is_subtype(from, to);
+        return crate::types::converts_into(from, to);
     }
     arm_entries(from, to).is_some() && union_widening(from, to).is_none() && !crate::union_convert::rebuilds(f, t) && !arm_wise_only(from, to)
 }
@@ -48333,7 +48331,7 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         return if ta == tb { arm_entries(pa, pb) } else { None };
     }
     if matches!(arg, Ty::Tagged { .. }) {
-        if param.value_arms().iter().any(|a| matches!(a, Ty::Tagged { .. }) && is_subtype(arg, a)) {
+        if param.value_arms().iter().any(|a| matches!(a, Ty::Tagged { .. }) && crate::types::converts_into(arg, a)) {
             return None;
         }
         return arm_entries(arg.untag(), param);
@@ -48359,8 +48357,8 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         if let Some(i) = to.iter().position(|t| t == arm) {
             return Some(i);
         }
-        let fits: Vec<usize> = (0..to.len()).filter(|&i| is_subtype(arm, &to[i])).collect();
-        fits.iter().copied().find(|&i| fits.iter().all(|&j| is_subtype(&to[i], &to[j]))).or(fits.first().copied())
+        let fits: Vec<usize> = (0..to.len()).filter(|&i| crate::types::converts_into(arm, &to[i])).collect();
+        fits.iter().copied().find(|&i| fits.iter().all(|&j| crate::types::converts_into(&to[i], &to[j]))).or(fits.first().copied())
     };
     let entries = from.iter().map(entered).collect::<Option<Vec<usize>>>()?;
     Some((to, entries))
@@ -48453,7 +48451,7 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
     // [option-arms] A value of an `Option`'s payload is lifted into its `Some`, implicitly, as
     // any value is lifted into an `Option` (`Number` into `Number?`).
     if let Some(payload) = param.strip_quals().option_payload() {
-        if !arg.strip_quals().is_option() && !arg.has_none_arm() && is_subtype(arg, payload) && union_widening(arg, payload).is_none() && !is_place_union(arg) {
+        if !arg.strip_quals().is_option() && !arg.has_none_arm() && crate::types::converts_into(arg, payload) && union_widening(arg, payload).is_none() && !is_place_union(arg) {
             return None;
         }
     }
@@ -48475,13 +48473,13 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
         let entering: Vec<&Ty> = entries.iter().zip(&from).filter(|(e, _)| **e == at).map(|(_, f)| f).collect();
         // A deeper or tag-dropping entry is refused where the value is rewrapped
         // (`union-nominal:nested-rewrap`), so it is not reported a second time here.
-        let into = |f: &Ty| inner.contains(&f) || is_subtype(f, &to[at]);
+        let into = |f: &Ty| inner.contains(&f) || crate::types::converts_into(f, &to[at]);
         to[at].is_set() && entering.iter().all(|f| into(f)) && entering.iter().enumerate().all(|(i, f)| !entering[..i].contains(f))
     };
     let merged = hits.iter().enumerate().any(|(at, &n)| n > 1 && !nests(at));
     let added: Vec<&Ty> = to.iter().zip(&hits).filter(|(_, n)| **n == 0).map(|(t, _)| t).collect();
     // [union-nominal] Into another named union it fits only by its arms: a rebuild.
-    let across = arg.strip_quals().is_set() && param.strip_quals().is_set() && matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key != b.key) && !is_subtype(arg, param);
+    let across = arg.strip_quals().is_set() && param.strip_quals().is_set() && matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key != b.key) && !crate::types::converts_into(arg, param);
     // [union-lift] Only a re-wrap (the arms of one declared union onto another's), a narrowing
     // and a place's re-lend are written with `::`; a widening of a free union or of a subset is
     // implicit, as a wrap into an arm is.
@@ -52069,7 +52067,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn arg_fit_fn_value(arg: &Ty, param: &Ty) -> ArgFit {
         if arg.is_unknown() || param.is_unknown() || matches!(arg, Ty::Never) {
             ArgFit::Whole
-        } else if !is_subtype(arg.strip_quals(), param.strip_quals()) && !crate::types::lifts_into_one_arm(arg, param) {
+        } else if !crate::types::converts_into(arg.strip_quals(), param.strip_quals()) {
             ArgFit::No
         } else if changes_union(arg.strip_quals(), param.strip_quals()) {
             // [type-widen] A fn value over another union does not take this one: each call would
@@ -52305,7 +52303,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let (a, p) = (modeless(arg), modeless(param));
-        is_subtype(&a, &p) || self.arg_fits_param(&a, &p, true)
+        crate::types::converts_into(&a, &p) || self.arg_fits_param(&a, &p, true)
     }
 
     /// [fn-overload] [fn-overload-rank] The call's selection, over any
@@ -53190,7 +53188,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [iter-yield-proj] A lambda's place parameter is lent on
                 // as the place it is.
                 let lambda_place = matches!(args.get(i), Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.lambda_place_params.contains(&v.id)))
-                    && is_subtype(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp));
+                    && crate::types::converts_into(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp));
                 // [proj-root-slot] A fn value fits a callback position as
                 // the position lends its parameters (`lent_callback_params`).
                 let lent_fits = || lent_callback_params(p, &sp, &slot_sources, &subst, None, None).is_some_and(|lp| self.arg_fits_param(&arg_tys[i], &lp, kept));
@@ -53207,7 +53205,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.
-                    if is_subtype(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp)) || crate::types::is_subtype_but_links(&arg_tys[i], &sp) {
+                    if crate::types::converts_into(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp)) || crate::types::is_subtype_but_links(&arg_tys[i], &sp) {
                         let pname = fixed
                             .get(i)
                             .map(|fp| fp.name.name.clone())
@@ -55815,7 +55813,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .iter()
                         .filter(|c| {
                             let sr = substitute_vars(&member_ret, &subst_for(c), &generic_set);
-                            sr.is_unknown() || is_subtype(&sr, exp)
+                            sr.is_unknown() || crate::types::converts_into(&sr, exp)
                         })
                         .cloned()
                         .collect();
@@ -58784,7 +58782,7 @@ fn members_fit_nominally(arm: &Ty, base: &Ty, all: &[&Ty]) -> bool {
                     return false;
                 }
             }
-            let paired = all.iter().any(|o| *o != leaf && one_arm_member_vs_payload(leaf, o) && (is_subtype(leaf, o) || is_subtype(o, leaf)));
+            let paired = all.iter().any(|o| *o != leaf && one_arm_member_vs_payload(leaf, o) && (crate::types::converts_into(leaf, o) || crate::types::converts_into(o, leaf)));
             !(paired && one_arm_member_vs_payload(leaf, base))
         }
     }

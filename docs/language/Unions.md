@@ -416,6 +416,29 @@ that a declared union holds is laid out as that union whichever order its arms a
 (one with a `None` arm, say) fits inside a type argument only when written the same way (see
 [Not there yet](#not-there-yet)).
 
+### A value into a named union is a conversion
+
+For a declared union the rule is stricter about what counts as a subtype. **A set of a union's arms
+is a subtype of every wider set of the same union** (`Json.Null` fits `Json.(Null | Str)`, which
+fits `Json`), and that is the only way into the union by subtyping. **A plain value of an arm's
+payload type is never a subtype of the union**: passing a `Map<Str, Json>` where a `Json` is wanted,
+or `1` where a `Number` is, wraps it into its arm. That wrap is implicit wherever a value is stored,
+passed, returned or given to a tag, so the program reads the same; but it is a conversion, so it
+happens only where a value is written, never inside a type argument, a tuple type or a function
+type:
+
+```salvo
+type Text = Plain Str | Full NonEmpty Str
+
+fn show(t: Text.Plain) [] -> Int { return size(t) }
+
+fn f(words: List<Str>) [] -> Int {
+    let t: Text.Plain = "x"               // the wrap into `Plain`
+    // let ts: List<Text.Plain> = words   // error: a `List<Str>` holds no `Text.Plain`
+    return show("y") + size(t)            // the wrap at an argument
+}
+```
+
 ## Named unions and written sets
 
 A union with a name, `type Shape = Circle | Square`, can declare functions in a body after the alias,

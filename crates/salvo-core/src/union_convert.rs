@@ -8,7 +8,7 @@
 //! is itself a named union maps as one arm. Two arms of one tag over different payloads
 //! convert their payloads with the same rule, recursively, or are an error.
 
-use crate::types::{is_subtype, no_rebuild, Ty};
+use crate::types::{converts_into, no_rebuild, Ty};
 
 /// How one union value is rebuilt as another, in runtime arms ([`Ty::runtime_view`]):
 /// `arms[i]` is the target arm source arm `i` enters (`None` for an arm the source's
@@ -86,7 +86,7 @@ fn is_tagged(arm: &Ty) -> bool {
 /// generic union whose argument is that payload, the instance over `to` is suggested
 /// (`Result<Json, E>`).
 pub fn homeless_arm(from: &Ty, to: &Ty, arm: &Ty) -> (Ty, Option<Ty>) {
-    let fits = |a: &Ty| is_tagged(a) && is_subtype(payload(a), to);
+    let fits = |a: &Ty| is_tagged(a) && converts_into(payload(a), to);
     if !fits(arm) {
         return (arm.clone(), None);
     }
@@ -95,7 +95,7 @@ pub fn homeless_arm(from: &Ty, to: &Ty, arm: &Ty) -> (Ty, Option<Ty>) {
     let homeless = fa.iter().filter(|(_, held)| *held).map(|(f, _)| f).find(|f| {
         let tag = f.arm_tag();
         let by_tag = tag.is_some() && ta.iter().any(|(g, h)| *h && g.arm_tag() == tag);
-        !by_tag && !fits(f) && !ta.iter().any(|(g, h)| *h && is_subtype(f, g))
+        !by_tag && !fits(f) && !ta.iter().any(|(g, h)| *h && converts_into(f, g))
     });
     let Some(named) = homeless else { return (arm.clone(), None) };
     let suggest = match from.strip_quals() {
@@ -113,7 +113,7 @@ pub fn homeless_arm(from: &Ty, to: &Ty, arm: &Ty) -> (Ty, Option<Ty>) {
         }
         _ => None,
     };
-    let suggest = suggest.filter(|t| is_subtype(from, t) || rebuild(from, t).is_ok());
+    let suggest = suggest.filter(|t| converts_into(from, t) || rebuild(from, t).is_ok());
     (named.clone(), suggest)
 }
 
@@ -210,11 +210,11 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
             [] => {
                 // An arm whose type takes the value comes first, as a lift picks it; a tagged
                 // arm by its payload only where none does.
-                let direct: Vec<usize> = ta.iter().enumerate().filter(|(_, (g, h))| *h && !g.is_unknown() && !is_tagged(g) && is_subtype(f, g)).map(|(j, _)| j).collect();
+                let direct: Vec<usize> = ta.iter().enumerate().filter(|(_, (g, h))| *h && !g.is_unknown() && !is_tagged(g) && converts_into(f, g)).map(|(j, _)| j).collect();
                 let cands: Vec<usize> = if direct.is_empty() {
                     ta.iter()
                         .enumerate()
-                        .filter(|(_, (g, h))| *h && !g.is_unknown() && (is_subtype(f, g) || is_tagged(g) && is_subtype(f, payload(g))))
+                        .filter(|(_, (g, h))| *h && !g.is_unknown() && (converts_into(f, g) || is_tagged(g) && converts_into(f, payload(g))))
                         .map(|(j, _)| j)
                         .collect()
                 } else {
@@ -258,9 +258,9 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
                 }
             }
         };
-        let converted = if is_subtype(have, want) && no_rebuild(have, want) {
+        let converted = if converts_into(have, want) && no_rebuild(have, want) {
             None
-        } else if want.is_union_like() && (have.is_union_like() || is_subtype(have, want)) {
+        } else if want.is_union_like() && (have.is_union_like() || converts_into(have, want)) {
             // [union-generic] A payload that is no union lifts into the union payload of the
             // same tag, as a lift does anywhere (`Good Int` into `Good (Int | Str)`).
             match rebuild(have, want) {

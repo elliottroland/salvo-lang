@@ -1593,10 +1593,8 @@ Conventions:
   no rebuild is made, and inside a type argument, a tuple or a function type the two stay
   apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
   `NonEmpty Str`); two arms are no lift (write the tag).
-  It is a conversion, never a subtype: `is_subtype` of a bare payload
-  and a one-arm subset is false, and the sites that take conversions (`lifts_into_one_arm`:
-  the four stores, a call argument, a fn value's argument, a variable bound to the arm, a tuple
-  literal's element, an arm of a union payload) accept it and record the wrap.
+  It is a conversion, never a subtype [union-subtype-arms]: the sites that convert
+  (`converts_into`) accept it and record the wrap.
 * [union-widen] **A subset widens inside its ceiling by itself** (the named-unions
   plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
   `Number`) passed, assigned or returned where a wider subset or the whole ceiling of
@@ -1611,6 +1609,18 @@ Conventions:
   (a write through the wider type could put an arm the original cannot hold), so it
   stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
   parameters (`List<Int | Long>` into `List<Number>`) is [union-variance].
+* [union-subtype-arms] **Subtyping into a named union goes through its arms only**
+  (NAMED_UNIONS.md fiftieth batch): a set of a union's arms is a subtype of every wider set
+  of the same union, arm by arm (`Json.Null <: Json.(Null | Str) <: Json`); a bare value
+  (no union, set, tag or type variable) is never a subtype of a named union, a one-arm
+  subset included: it enters an arm by the implicit wrap [union-lift]
+  [union-lift-one-arm], a conversion. `is_subtype` answers the subtype relation;
+  `converts_into` answers "subtype or the wrap, at any depth the relation reaches", and is
+  what every site that converts asks (a store, an argument, a return, a default, a tag's
+  payload, a join with a written type, `::`, a rebuild, an `is` test on an arm, a fn
+  value's parameters and result). Nothing a program may write changed: the wrap was, and
+  is, recorded by the coercion (`WrapUnion`, `WrapArm`). Positions that convert nothing (a
+  type argument, a tuple's element type, a fn type) keep the two apart [union-variance].
 * [union-lift] **A value lifts into the most specific arm that takes it, and only a
   re-wrap is written** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
   where the position names its type (an annotated `let`, a returned value, a field, a

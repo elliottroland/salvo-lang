@@ -3433,24 +3433,44 @@ pub fn converts_by_arms(a: &Ty, b: &Ty) -> bool {
     if crate::union_convert::across_ceilings(a, b) {
         return true;
     }
-    is_subtype(a, b) || (a.is_union_like() && a.value_arms().iter().all(|x| is_subtype(x, b)) && (!a.has_none_arm() || b.has_none_arm()))
+    converts_into(a, b) || (a.is_union_like() && a.value_arms().iter().all(|x| converts_into(x, b)) && (!a.has_none_arm() || b.has_none_arm()))
 }
 
-/// [union-lift-one-arm] Whether a bare value of `a` is a payload that
-/// converts into the one-arm subset `b` by wrapping (`"x"` into a `Text.Plain`). It is a
-/// conversion, never a subtype: the payload is the run-time value, so nothing is rebuilt, and
-/// a type argument, a tuple's element or a fn type's parameter keeps the two apart.
-pub fn lifts_into_one_arm(a: &Ty, b: &Ty) -> bool {
-    let Ty::Subset { ceiling, arms, .. } = b else { return false };
-    let (1, Some(i)) = (arms.len(), arms.iter().next()) else { return false };
-    let bare = a.strip_quals();
-    if bare.is_set() || bare.is_union_like() || matches!(bare, Ty::Tagged { .. }) {
-        return false;
+thread_local! {
+    /// [union-subtype-arms] Set while [`converts_into`] asks the question: a bare value may then
+    /// enter an arm of a named union (the implicit wrap), at any depth the relation reaches.
+    static ENTERS_ARMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [union-subtype-arms] [union-lift] Whether a value of `a` is taken where `b` is wanted, by
+/// subtyping or by the implicit conversion that wraps a bare value into an arm of a named union
+/// (`"x"` into `Text.Plain`, `1` into `Number`, `Map<Str, Json>` into `Json`). A bare payload is
+/// never a subtype of the union ([`is_subtype`]); the sites that convert (a store, an argument,
+/// a return, a tag's payload, `::`) ask this, and record the wrap.
+///
+/// The question is the relation [`is_subtype`] answered before the two were told apart, at every
+/// depth it reaches (a fn value's parameters and result included; a type argument and a tuple's
+/// element still refuse a wrap, [`no_rebuild`]). The cycle guard of [`across_recursive_unions`]
+/// is not keyed by the mode: sound because no strict walk runs inside a lenient one.
+pub fn converts_into(a: &Ty, b: &Ty) -> bool {
+    if is_subtype(a, b) {
+        return true;
     }
-    match ceiling.arm_ty(i) {
-        Ty::Tagged { payload, .. } if !payload.is_union_like() && !payload.is_set() => is_subtype(a, &payload),
-        _ => false,
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ENTERS_ARMS.with(|c| c.set(self.0));
+        }
     }
+    let _restore = Restore(ENTERS_ARMS.with(|c| c.replace(true)));
+    is_subtype(a, b)
+}
+
+/// [union-subtype-arms] Whether a bare value (no union, set, tag or variable) of `a` would fit
+/// the named union `b` only by entering one of its arms: the wrap [`converts_into`] allows.
+fn enters_named_arm(a: &Ty, b: &Ty) -> bool {
+    let (a, b) = (a.strip_quals(), b.strip_quals());
+    matches!(b, Ty::Subset { .. }) && !b.is_option() && !b.is_lit_set() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Var(_))
 }
 
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
@@ -3530,6 +3550,29 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         if crate::union_convert::row_widening(a, b) {
             return false;
         }
+        // [union-subtype-arms] A set of a union's arms is a subtype of every wider set of the same
+        // union: arm by arm, each arm of `a` fitting the same arm of `b` (`Json.Null <: Json`).
+        if !a.is_lit_set() && !b.is_lit_set() && !a.is_option() && held.iter().all(|i| want.contains(i)) && ca.args.len() == cb.args.len() {
+            if held.iter().all(|i| is_subtype(&ca.arm_ty(i), &cb.arm_ty(i))) && (!a.has_none_arm() || b.has_none_arm()) {
+                return true;
+            }
+        }
+    }
+    // [union-lift-one-arm] A tag works as an alias that wraps the value in its arm: a value that
+    // fits the payload of a one-arm subset converts into it (`"x"` into a `Text.Plain`), never as a
+    // subtype. The payload is the run-time value, so nothing is rebuilt; a type argument, a tuple's
+    // element or a fn type's parameter keeps the two apart ([`no_rebuild`]).
+    if let Ty::Subset { ceiling, arms, .. } = b {
+        if let (1, Some(i), true) = (arms.len(), arms.iter().next(), ENTERS_ARMS.with(|c| c.get())) {
+            let bare = a.strip_quals();
+            if !bare.is_set() && !bare.is_union_like() && !matches!(bare, Ty::Tagged { .. }) {
+                if let Ty::Tagged { payload, .. } = ceiling.arm_ty(i) {
+                    if !payload.is_union_like() && !payload.is_set() {
+                        return is_subtype(a, &payload);
+                    }
+                }
+            }
+        }
     }
     match (a.union_form(), b.union_form()) {
         (UnionForm::One(Ty::Never), _) => true,
@@ -3607,6 +3650,11 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         // literals, which tells it from the listed literals by value. (A written literal the union
         // does not list is refused where it is written, `literal_refusal`.)
         (_, UnionForm::Arms(arms)) => {
+            // [union-subtype-arms] A bare payload is no subtype of a named union: it enters an arm
+            // by a conversion, which only [`converts_into`] allows.
+            if enters_named_arm(a, b) && !ENTERS_ARMS.with(|c| c.get()) {
+                return false;
+            }
             arms.iter().any(|arm| is_subtype(a, arm))
                 || crate::literal::open_arm(&arms.iter().collect::<Vec<_>>()).is_some_and(|p| is_subtype(a, p))
         }
@@ -3813,16 +3861,8 @@ fn payload_fits(have: &Ty, want: &Ty) -> bool {
         (UnionForm::One(Ty::Tagged { .. }), UnionForm::Arms(arms)) => arms.iter().any(|a| payload_fits(have, a)),
         (UnionForm::One(Ty::Tagged { .. }), UnionForm::One(Ty::Tagged { .. } | Ty::Var(_) | Ty::Any | Ty::Unknown)) => is_subtype(have, want),
         (UnionForm::One(Ty::Tagged { .. }), _) => want.is_unknown(),
-        // [union-lift-one-arm] A payload converts into the one-arm member of a union payload
-        // (`Fail 5` into `Fail (Count | Other)`), as it does at any slot.
-        _ => payload_converts_into(have, want),
+        _ => is_subtype(have, want),
     }
-}
-
-/// [union-lift-one-arm] Whether a payload enters the payload slot `want` as it is or by a wrap
-/// into a one-arm subset (of `want`, or of one of its arms); which arm is the coercion's to decide.
-pub fn payload_converts_into(have: &Ty, want: &Ty) -> bool {
-    is_subtype(have, want) || lifts_into_one_arm(have, want) || matches!(want.union_form(), UnionForm::Arms(arms) if arms.iter().any(|a| lifts_into_one_arm(have, a)))
 }
 
 /// [cmp-carry] Whether two argument lists of the same nominal type fit.
