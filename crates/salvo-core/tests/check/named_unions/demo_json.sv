@@ -169,6 +169,8 @@ fn to_str(json: Object Map<Str, Json>) -> Str {
     return "object"
 }
 
+// The two spellings name the arms of one union instance, so the pair is one overload per instance.
+//~ error[fn-overload:same-union]
 fn to_str(json: Json.Array) -> Str {
     return "array"
 }
@@ -182,6 +184,7 @@ fn to_str(json: Json.Object) -> Str {
 }
 
 //~ error[op-unique-shape:outside-home]
+//~ error[fn-overload:same-union]
 fn to_str(json: Array List<Json>) -> Str {
     return "array"
 }

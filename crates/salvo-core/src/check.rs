@@ -28721,6 +28721,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
+                // [union-tag-param] A bare tag written over its payload where a type is used, and held by
+                // one union with that arm, is the union's one-arm subset (`Object Map<Str, Json>` is
+                // `Json.Object`).
+                if let [q] = qualifiers.as_slice() {
+                    if !lowered.is_unknown() && self.set_arm != Some(ty.span()) {
+                        if let Some(arm) = self.bare_tag_arm(q, &lowered, subst, depth) {
+                            return arm;
+                        }
+                    }
+                }
                 // [union-tag-type] The tags of the run wrap the payload, the
                 // leftmost outermost; every claim goes inside them.
                 let (tags, claims) = self.split_tags(qualifiers);
@@ -30404,6 +30414,38 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(ceiling.with_narrowed(idx, narrowed))
     }
 
+    /// [union-tag-param] A bare tag over its payload (`Object Map<Str, Json>`), where a type is used: the
+    /// one-arm subset of the one non-generic union in scope declaring that tag over that payload, as
+    /// `Json.Object` is. `None` keeps the tag a type of its own over the payload (no such union, a generic
+    /// or ambiguous one, a payload that is no reading of the arm's, the tag leading an arm of its own
+    /// declaration).
+    fn bare_tag_arm(&mut self, q: &TypeRef, payload: &Ty, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
+        let unions = self.unions?;
+        let name = q.name.name.as_str();
+        if name.contains('.') || unions.tag_written_at(q).is_some() {
+            return None;
+        }
+        let module = self.resolution.file_of(q).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let writer = crate::ceiling::Writer { module };
+        let crate::ceiling::Looked::Hit(hit) = unions.any_tag(self.scope_of(q), &writer, name) else { return None };
+        // [union-tag-scope] A one-arm union naming its tag as itself (`type Code = Code Int`) keeps `Code Int`
+        // the tag, the member a free union holds.
+        let own_name = hit.declared.decl.name.name.rsplit('.').next().unwrap_or_default() == name;
+        if !hit.declared.decl.generics.is_empty() || hit.arm().unit || hit.arm().auto_tagged || own_name {
+            return None;
+        }
+        let head = ast::Type::Named {
+            qualifiers: Vec::new(),
+            base: TypeRef { name: Ident { name: hit.visible.clone(), span: q.name.span }, args: Vec::new(), ..q.clone() },
+        };
+        let Ty::Subset { ceiling, .. } = self.lower_type_subst(&head, subst, depth) else { return None };
+        let idx = ceiling.info.arms.iter().position(|a| a.tag == name)?;
+        // [union-narrow-payload] A payload narrowed to part of the declared payload union reads that arm
+        // narrowed, as `Json.Number Int` does.
+        let ceiling = if ceiling.arm_payload(idx) == *payload { ceiling } else { self.narrow_payload(&ceiling, idx, payload)? };
+        Some(Ty::subset(ceiling, crate::types::ArmSet::of(vec![idx])))
+    }
+
     /// [union-narrow-payload] A lone qualified tag with a payload (`Json.Number Int`) whose union
     /// declares the arm over a payload union: the one-arm subset of the union with that payload
     /// narrowed. `None` where the tag is no such arm, so the other readings of the type go on.
@@ -30670,7 +30712,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the arms are the declared ones, claims included.
             let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
             for (arm, actual) in indices.iter().zip(lowered) {
-                let template = info.arm_ty(*arm, &vars);
+                let template = crate::union_model::unfold_self(&info.arm_ty(*arm, &vars), &info);
                 let completed = with_declared_top_claims(&template, actual);
                 let actual = completed.as_ref().unwrap_or(actual);
                 let top = |t: &Ty| match t {
@@ -30692,7 +30734,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         for (arm, actual) in indices.iter().zip(lowered) {
-            let template = info.arm_ty(*arm, &info.params.iter().map(|p| Ty::Var(p.clone())).collect::<Vec<_>>());
+            let template = crate::union_model::unfold_self(&info.arm_ty(*arm, &info.params.iter().map(|p| Ty::Var(p.clone())).collect::<Vec<_>>()), &info);
             let declared = if qualified { with_declared_top_claims(&template, actual) } else { None };
             let actual = declared.as_ref().unwrap_or(actual);
             if !crate::union_model::bind_params(&template, actual, &info.params, &mut bound) {

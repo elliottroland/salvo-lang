@@ -1100,6 +1100,19 @@ Conventions:
   other arm or an optional body (`type K = A | None`, `type M = A?`) is that optional; a row of
   no types below an arm (`Box<...E> = Kept Outcome<Int, ...E> | Empty` at `Box<>`); one with
   a recursive payload and a row stays `union-decl:not-yet`.
+* [union-tag-param] **A bare tag over its payload is the arm of the union that declares it** (user,
+  2027-01-21: "I wrote `Object Map<...>` as shorthand for `Json.Object Map<...>`"; NAMED_UNIONS.md's fiftieth
+  batch lists `Object Map<Str, Json>` among the arm's names): written as a type outside its declaration, a
+  lone tag over its payload (`Object Map<Str, Json>`, `Count Int` for `type Value = Count Num | …`) is the
+  one-arm subset of the one non-generic union in scope declaring the tag, when the payload is the declared
+  one, a recursive reference reading as the union (`List<Json>` in `Array List<Json>`), or a narrowing of a
+  payload union [union-narrow-payload]. It is the type `Json.Object` is: the same overload per union instance
+  [fn-overload-same-union], the same home [op-unique-shape], and a name narrowed to the arm passes to it as
+  the arm. Otherwise (no such union, a generic or ambiguous one, a payload that is no reading of the arm's,
+  the tag leading an arm of its own declaration, a one-arm union naming its tag as itself, whose `Code Str` is the tag
+  [union-tag-scope]) the tag stays a type of its own over the payload
+  [union-tag-type]. `Checker::bare_tag_arm`. A set qualified with its union reads a recursive payload the
+  same way, so `Json.Array List<Json>` is accepted too (`written_subset` unfolds the declared arm).
 * [union-subset-spelling] **A set of arms of one union is written through its union**
   (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
   `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the

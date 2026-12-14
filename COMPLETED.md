@@ -168,6 +168,33 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-21 — a bare tag over its payload is the arm of its union ([union-tag-param])
+
+The demo's `Json.to_str` calls `obj_to_str(json: Object Map<Str, Json>)` under `is Object` (was ROADMAP §0ea). The
+checker read the parameter as a tag of its own over `Map<Str, Json>` (`Ty::Tagged`), took the narrowed `json` into it by
+the transparent-tag unwrap, and the IR passed the whole union, the parameter erased to `Map<Str, <Json's view>>`: rustc
+E0308 and a Kotlin refusal. The user settled the meaning: "I wrote `Object Map<...>` as shorthand for `Json.Object
+Map<...>`, and expected the union arm to be passed there", as the fiftieth batch's list of the arm's names says.
+- **Fix, in the checker's lowering of a written type** (`Checker::bare_tag_arm`, called from `lower_type_subst` for a
+  lone bare tag over a payload): when one non-generic union in scope declares the tag and the payload is the declared
+  one (or a narrowing of a payload union, as `Json.Number Int` is), the type is that union's one-arm subset, the type
+  `Json.Object` lowers to. Everything after (ranking, the IR's narrow, both emitters) already handled `Json.Object`, so
+  nothing below the checker changed. A tag leading an arm of its own declaration (`UnionTable::tag_written_at`) and one
+  whose payload is no reading of the arm keep the old reading, a tag of its own.
+- **`Json.Array List<Json>` was refused** (`union-set:none`): `written_subset` compared the written payload, whose
+  `Json` lowers to the union's subset, with the declaration's arm, whose `Json` is still the self-reference. It now
+  unfolds the declared arm (`union_model::unfold_self`) as `Ceiling::arm_ty` does.
+- **What fell out**: `to_str(Object Map<Str, Json>)` beside `to_str(Json.Array)` is now `fn-overload:same-union`, one
+  overload per union instance, since both are `Json`; `named_unions/demo_json.sv`'s home case is annotated so.
+- **Tests**: check data `named_unions/tag_param.sv` (bare and qualified spellings, a recursive payload, an arm passed as
+  its union, a narrowed payload `Count Int` = `Value.Count Num.Int`, `type?` of both spellings, and the readings that stay
+  a tag of its own: another payload, a generic union, a tag two unions declare, a claim beside the tag, a one-arm union named by its tag, `type Code = Code Str`, whose
+  `Code Str` stays the tag, as [union-tag-scope] says); run data `named_unions/tag_param.sv` (both
+  spellings, both backends).
+- **Open**: a bare tag whose payload is not the arm's (`Branch Str` with `Branch List<Node>` declared) still is a tag
+  of its own, accepted, rather than `union-set:none`; whether it should be refused is the user's, and a claim beside a bare
+  tag keeps it a tag of its own (ROADMAP §0ec).
+
 ### 2027-01-20 — `salvo test` on the demo: no warnings on the harness, a pick over an optional subset ([diag-generated-hidden] [option-arms])
 
 Two defects the user hit running `salvo test --src demo`.

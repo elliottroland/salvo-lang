@@ -173,7 +173,9 @@ The view behaves like any projection of its variable:
 return type, a `let` annotation, a list's element) are values of their union known to hold that arm. They are values of their
 union at run time, as Rust would hand an `&Number` and Kotlin a `Number`, and in a call the union's functions rank ahead of the
 payload's: with `fn next_str(…) -> Json.Str`, `expect_eq(next_str(p), "hello")` compares with `Json`'s `eq`, and a function
-declared on an arm (`fn size_of(json: Json.Object)`) is one of `Json`'s. Such a value still **passes where only the payload is
+declared on an arm (`fn size_of(json: Json.Object)`) is one of `Json`'s. A tag written bare with its payload is the same type
+when one union in scope declares that arm: `fn obj_to_str(json: Object Map<Str, Json>)` takes `Json.Object`, and a `json`
+narrowed by `is Object` passes to it as the arm. Such a value still **passes where only the payload is
 wanted**, read out of the arm on the way: as an operand, a field read, an argument no union function takes, the subject of a
 `for`, a condition, a called fn value. It passes where its union or any subset holding its arm is wanted as it is, with no copy;
 a payload passes where the one-arm subset is wanted, put into the arm. `Either.Left Int` names the one arm of a generic union,

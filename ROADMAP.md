@@ -534,6 +534,16 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
+### 0ec — Left by the bare-tag parameter fix (2027-01-21)
+
+- **DECISION: a bare tag over a payload that is not its union's arm** (`type Node = Branch List<Node> | Text Str`, `fn
+  f(b: Branch Str)`): accepted as a tag of its own over `Str`, a type no union holds, as before [union-tag-param]. Options:
+  (a) as now; (b) refuse it (`union-set:none`, as `Node.Branch Str` is). Recommendation (b): with the bare tag now a
+  shorthand for the arm, a wrong payload reads as a mistake.
+- **A claim beside a bare tag** (`NonEmpty Branch List<Node>`) keeps the tag of its own (`Branch NonEmpty List<Node>`), as
+  `NonEmpty Node.Branch` would need a claim on a one-arm subset; a narrowed `Branch` passed to it is refused
+  (`call-resolve:no-overload`), not miscompiled. Pinned in check data `named_unions/tag_param.sv`.
+
 ### 0eb — Left by N17f slice 4, one overload per union instance (2027-01-17)
 
 - **A call on a union picks an overload on a smaller declared union and fails to convert**: with `type AB = A | B`,
@@ -551,16 +561,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   the message could say that the earlier type test already took the tagged arm.
 - **A narrowed `Mut` field of an optional ends its narrowing at a write**: with `struct S canbe Mut { f: Int? }`, `if s.f is Int
   { s.f++  return s.f }` is `expected return type Int, found Int?` (also at e20e692b7).
-
-### 0ea — Left by the demo `salvo test` fix (2027-01-20)
-
-- **A narrowed arm passed to a free tag parameter is passed whole** (`demo/json.sv`'s `to_str`, rustc E0308; Kotlin "a
-  value of type `List<List<J> | Str | Null>` reached kotlin code generation"): `type J = Arr List<J> | Str | Null`, `fn
-  arr_to_str(j: Arr List<J>) -> Str { return "[${j.size()}]" }`, and in `J`'s body `fn to_str(j: J) -> Str { return
-  when j { is Arr { j.arr_to_str() } is Str { "s" } is Null { "null" } } }`. The IR reads `j` (the whole union) at the
-  call, not the narrowed `j~1`, and the parameter's erasure is `List<List<J> | Str | Null>` (the inner `J` as its view,
-  not the instance). With the parameter written `J.Arr` it runs. Either the checker records the unwrap a `J.Arr` needs
-  into `Arr List<J>`, or the two are one type; both erasures should agree.
 
 ### 0dz — Left by N17f slice 2, narrowed views (2027-01-14)
 
