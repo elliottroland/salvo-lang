@@ -279,9 +279,9 @@ fn main() [use] {
 //= 0
 
 //--- a_view_whose_payload_fits_its_union_through_another_arm
-// Waits on a user decision (NAMED_UNIONS_BUILD.md, question 93): under `is Count`, `u` is `Int in u`,
-// and `Int` is also an arm of `U`. Today an own-union payload passes the payload and another arm
-// that fits takes the arm; these outputs pin what is built, not what is settled.
+// Q93 (b): under `is Count`, `u` is `Int in u`, and `Int` is also an arm of `U`. Only an own-union
+// payload is passed as the payload; a payload that fits through another arm takes the arm, so the
+// value keeps its `Count` tag.
 type U = Int | Count Int
 
 fn label(u: U) [] -> Str {

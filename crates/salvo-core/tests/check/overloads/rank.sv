@@ -32,10 +32,12 @@ fn concrete_beats_a_variable() -> None {
     let _flipped: Str = portray(3)
 }
 
-// A **narrower union** says more, and an arm says more than the union it
-// belongs to. The argument's own type decides what is even viable, so this
-// only ranks candidates the caller could have meant.
-fn take(v: Int | Str | Bool) [] -> Bool => !v { return true }
+// A payload says more than a union it is an arm of. The argument's own type
+// decides what is even viable, so this only ranks candidates the caller could
+// have meant. (One overload per union instance: a wider `take(Int | Str |
+// Bool)` beside `take(Int | Str)` would be a second overload on
+// `AnyIntStrBool` [fn-overload-same-union].)
+fn take_any(v: Int | Str | Bool) [] -> Bool => !v { return true }
 fn take(v: Int | Str) [] -> Char => !v { return 'p' }
 fn take(v: Int) [] -> Str { return "int" }
 

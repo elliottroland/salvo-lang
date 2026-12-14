@@ -51,16 +51,16 @@ struct A {}
 struct B {}
 struct C {}
 
+// One overload per union instance: a second on `AnyABC` is refused, so the other takes a payload.
 fn f(x: A | B) -> Str { return "two" }
-fn f(x: A | B | C) -> Str { return "three" }
+fn f(x: C) -> Str { return "three" }
 
 fn ab() -> A | B { return B {} }
-fn abc() -> A | B | C { return C {} }
 
 fn main() [use] -> None {
     use StdConsole
     println(f(ab()))
-    println(f(abc()))
+    println(f(C {}))
 }
 
 type AnyABC = A | B | C

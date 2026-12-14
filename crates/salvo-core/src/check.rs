@@ -7358,6 +7358,64 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [fn-overload-same-union] One overload per union instance: two fns of a module whose parameters
+    /// agree at every position, where a position holding a named union (or a subset of its arms) agrees
+    /// with any other holding the same instance, are a duplicate. A literal union and its base (Q86) and
+    /// different instances of a generic union (Q87) are different positions; a payload is not its arm.
+    fn check_same_union_overloads(&mut self, module: &'p Module) {
+        #[derive(PartialEq)]
+        enum Position {
+            Union(bool, bool, Vec<Qual>, crate::union_model::Ceiling),
+            Other(String),
+        }
+        let mut seen: Vec<(&'p FnDecl, Vec<Position>, Vec<String>)> = Vec::new();
+        for item in &module.items {
+            let Item::Fn(f) = item else { continue };
+            let mut generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
+            for (g, _) in &f.generic_canbe {
+                if !generics.contains(&g.name.as_str()) {
+                    generics.push(g.name.as_str());
+                }
+            }
+            let written = crate::refine::param_type_signature(&f.params, &generics);
+            let saved = self.enter_generics(&f.generics);
+            let positions: Vec<Position> = f
+                .params
+                .iter()
+                .zip(&written)
+                .map(|(p, text)| {
+                    let ty = self.lower_type(&p.ty);
+                    let quals = match &ty {
+                        Ty::Qualified { quals, .. } => quals.clone(),
+                        _ => Vec::new(),
+                    };
+                    // `Option.Some Int` is written as a tag over its payload; it is the
+                    // `Some` arm of `Int?`.
+                    let ty = match ty.strip_quals() {
+                        Ty::Tagged { tag, payload } if tag == known::SOME_TAG => Ty::optional((**payload).clone()),
+                        _ => ty,
+                    };
+                    match ty.strip_quals() {
+                        Ty::Subset { ceiling, .. } if !ceiling.key.starts_with(crate::types::LITERAL_CEILING) => {
+                            Position::Union(p.variadic, p.implicit, quals, ceiling.plain())
+                        }
+                        _ => Position::Other(text.clone()),
+                    }
+                })
+                .collect();
+            self.generics = saved;
+            if let Some((_, _, first)) = seen
+                .iter()
+                .find(|(g, ps, w)| g.name.name == f.name.name && *ps == positions && *w != written)
+            {
+                let (shown, first_shown) = (written.join(", "), first.join(", "));
+                self.error(f.name.span, messages::fn_overload_same_union(&f.name.name, &shown, &first_shown));
+                continue;
+            }
+            seen.push((f, positions, written));
+        }
+    }
+
     fn check_module(&mut self, module: &'p Module) {
         let (iface, body) = (self.pass.interface(), self.pass.body());
         if iface {
@@ -7365,6 +7423,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 crate::nu_list::module(&self.nu_cx(), module);
             }
             self.check_return_overloads(module);
+            self.check_same_union_overloads(module);
         }
         // [mod-use] The module's own bindings, checked as a `use` in a body
         // with nothing else in scope (no locals, no effects), so what they

@@ -2339,6 +2339,14 @@ messages! {
          part in choosing an overload"
     );
 
+    // [fn-overload-same-union]
+    /// A second overload on a union instance an earlier one already takes.
+    fn_overload_same_union = "fn-overload:same-union" (name: &str, params: &str, first: &str) => format!(
+        "`{name}({params})` takes the same union instance as `{name}({first})` at every \
+         position: a subset of a union's arms is the union at run time, so one overload per \
+         union instance is allowed. Keep one, or give the other another name"
+    );
+
     // [iter-fn]
     /// An `iter fn` that reached resolution unexpanded (a driver bug).
     iter_fn_unexpanded = "iter-fn:unexpanded" () =>

@@ -390,6 +390,21 @@ candidates, never a coin flip. Two declarations with the same parameter
 *types* and the same return type are a duplicate rather than an overload
 set, reported where the second one is written.
 
+**One overload per union instance.** A subset of a named union's arms is
+that union at run time, so parameters that are the same union instance, or
+subsets of its arms, are the same parameter for overloading: of `f(n:
+Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)`, one may be
+declared in a module, and a second is the error `fn-overload:same-union`
+whatever it returns. With several parameters, a second declaration is
+refused when every position agrees, each being the same type or the same
+union instance. A payload is not its arm, so `f(n: Int)` beside `f(n:
+Number.Int)` is an overload set (a plain `Int` takes the first, a written
+`Number.Int` the second); so are a literal union beside its base (`f(s:
+"a" | "b")` and `f(s: Str)`) and two instances of one generic union
+(`f(b: Box<Int>)` and `f(b: Box<Str>)`). Optionals follow the same rule:
+`f(n: Int?)` beside `f(n: Option.Some Int)` is refused, `f(n: Int?)` beside
+`f(s: Str?)` is not. See [Unions](Unions.md#overloads-over-one-union).
+
 ### Saying which one you meant
 
 There are two ways, both compile-time only and both erased from the output.

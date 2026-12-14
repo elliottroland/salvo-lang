@@ -384,6 +384,29 @@ and the candidate that takes the argument's own type wins over one that converts
 `f(Code)` for a `Code`, with `type Code = "A" | Other Str`). An optional is no exception: with `f(Number)` and
 `f(Int?)`, `f(1)` is ambiguous (each converts the `Int`), and `f(Int)` beside `f(Int?)` takes it.
 
+### Overloads over one union
+
+A subset is its union at run time, so a module declares **one overload per union instance**: a parameter
+that is a union, or a subset of its arms, is the same parameter as any other on that union. Of these, any one
+may be declared, and a second is the error `fn-overload:same-union`:
+
+```salvo no-check
+type Number = Int | Long | Double
+
+fn f(n: Number) -> Str { return "number" }
+fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused
+fn f(n: Number.Int) -> Str { return "int" }                 // refused
+```
+
+To treat some arms apart, take the union in one function and `when` over it, or give the other function
+another name. A subset parameter still restricts what its one function accepts. Over several parameters,
+a declaration is refused when every position agrees, each being the same type or the same union instance.
+
+What stays an overload set: a payload beside its arm (`f(Int)` and `f(Number.Int)`, since a written arm
+is the union's), a literal union beside its base (`f("a" | "b")` and `f(Str)`), and two instances of one
+generic union (`f(Box<Int>)` and `f(Box<Str>)`, or `f(Int?)` and `f(Str?)`). An optional is a union like any
+other: `f(Int?)` beside `f(Option.Some Int)` is refused.
+
 ### Subsets in containers and function types
 
 A type argument follows the same rule as a value: a subset widens where it is **only read** and not

@@ -264,9 +264,8 @@ fn kind(n: Num3.(Int | Long)) [] -> Str { return "number" }
 fn kind(s: Str) [] -> Str { return "text" }
 fn all(n: Num3) [] -> Str { return kind(n) over * }
 
-fn pair(a: Num3, b: Num3) [] -> Int { return 0 }
-fn pair(a: Num3.Int, b: Num3) [] -> Int { return 1 }
-fn pair(a: Num3.(Long | Str), b: Num3) [] -> Int { return 2 }
+fn pair(a: Num3.(Int | Long), b: Num3) [] -> Int { return 1 }
+fn pair(a: Str, b: Num3) [] -> Int { return 2 }
 fn both(a: Num3, b: Num3) [] -> Int { return pair(a, b) over (*, *) }
 
 //--- a_leaf_resolves_as_its_when_would_and_is_refused_when_that_takes_the_whole_union

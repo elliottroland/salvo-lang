@@ -97,8 +97,8 @@ fn rank(n: Int) -> Str {
     return "payload ${n}"
 }
 
-fn rank(b: Verdict.Bad) -> Str => b {
-    return "bad ${b}"
+fn rank(s: Str) -> Str {
+    return "bad ${s}"
 }
 
 fn main() [use] -> None {

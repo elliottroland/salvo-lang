@@ -7,9 +7,8 @@
 type Verdict = Good Int | Bad Str
 
 fn f(x: Verdict.Good) [] -> Int { return 1 }
-fn f(x: Verdict.Bad) [] -> Int { return 2 }
 fn f(x: Int) [] -> Str { return "int" }
-fn f(x: Str) [] -> Str { return "str" }
+fn f(x: Str) [] -> Int { return 2 }
 
 fn calls(v: Verdict) [] -> Int => !v {
     let n = f(v) over *

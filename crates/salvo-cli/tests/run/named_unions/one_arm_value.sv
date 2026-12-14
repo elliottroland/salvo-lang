@@ -168,8 +168,8 @@ fn show(n: Num.I) [] -> Str {
     return "int ${n :: -I}"
 }
 
-fn show(n: Num.L) [] -> Str {
-    return "long ${n :: -L}"
+fn show(n: Long) [] -> Str {
+    return "long ${n}"
 }
 
 fn either(n: Num) [] -> Str {

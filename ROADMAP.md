@@ -534,6 +534,15 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
+### 0eb — Left by N17f slice 4, one overload per union instance (2027-01-17)
+
+- **A call on a union picks an overload on a smaller declared union and fails to convert**: with `type AB = A | B`,
+  `type AnyABC = A | B | C`, `fn f(x: AB) -> Int`, `fn f(x: AnyABC) -> Str` and `abc() -> AnyABC`, `f(abc())` is `the C arm of
+  AnyABC has no arm of AB to go into` (union-arm-entry:no-arm) rather than `f(AnyABC)`, the exact candidate. Found while
+  rewriting `conversions/retype_expected.sv`; not caused by slice 4 (it changes no selection).
+- **The one-overload-per-union-instance check reads top-level fns only**: overloaded members of an effect, handler or
+  qualifier body on one union's subsets are not compared (`check_same_union_overloads` walks `module.items`' `Item::Fn`).
+
 ### 0ea — Left by N17f slice 3, `Option` as a named union (2027-01-16)
 
 - **`is Int` before `is Count` in a `when` over `type U = Int | Count Int` is refused** ("this `when` branch matches no

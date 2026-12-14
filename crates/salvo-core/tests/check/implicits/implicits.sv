@@ -188,8 +188,8 @@ struct Q { n: Int }
 struct R { n: Int }
 struct S { n: Int }
 type Wide = P | Q | R | S
-fn tie(a: P | Q | R, b: P | Q) -> Int { return 0 }
-fn tie(a: P | Q, b: P | Q | R) -> Int { return 0 }
+fn tie<T>(a: T, b: P | Q) -> Int => a, b { return 0 }
+fn tie<T>(a: P | Q, b: T) -> Int => a, b { return 0 }
 
 fn pick_tie<T>(a: T, b: T, ?tie: (T, T) -> Int) -> Int => !a, !b {
     return tie(a, b)
@@ -220,9 +220,9 @@ fn infers_from_the_winner() [] -> Str {
 // [implicit-infer] Two candidates neither of which is more specific teach
 // nothing: the ambiguity is the fill's to report, as one diagnostic.
 // (`g` was a second `f`.)
-fn g(x: P | Q | R) [] -> Str => x { return "a" }
-fn g(x: P | Q | S) [] -> Int => x { return 1 }
-fn conv_g<B>(x: P | Q, ?g: (x: P | Q) -> B) [] -> B => x { return g(x) }
+fn g<T>(x: T, y: P | Q) [] -> Str => x, y { return "a" }
+fn g<T>(x: P | Q, y: T) [] -> Int => x, y { return 1 }
+fn conv_g<B>(x: P | Q, ?g: (x: P | Q, y: P | Q) -> B) [] -> B => x { return g(x, copy(x)) }
 
 fn infers_nothing_from_a_tie(u: P | Q) [] -> Str {
     //~ error[call-type-args:cannot-infer]

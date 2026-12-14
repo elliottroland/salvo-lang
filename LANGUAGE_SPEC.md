@@ -1276,7 +1276,7 @@ Conventions:
     no re-tag (Q41). The IR narrows such a name through the tagged arm when another arm of the
     storage reads as the same payload type (`Int | Count Int`), by the flow's arm fact
     (`NarrowedRead::arm`), never by the payload's type alone.
-  * **Pending a decision of the user's**: a view whose payload is the value's own union (`e`
+  * **A view passes its payload only when the payload is its own union** (Q93 (b)): a view whose payload is the value's own union (`e`
     under `is Neg` of `Expr = Lit Int | Neg Expr`) passes the payload to a slot of that union,
     while one whose payload fits the union through another arm (`U = Int | Count Int`, `u`
     under `is Count`, `label(u)` with `label(u: U)`) takes the arm. Run data pins it
@@ -1315,7 +1315,7 @@ Conventions:
   `let`, a field, an element): `eval(e)` under `is Neg` recurses on the child (Q84), `return e`
   returns it, and `eval(e :: Expr.Neg)` passes the arm. A payload that fits the union only
   through another arm (`type U = Int | Count Int`, `u` under `is Count`) is not the own-union
-  case: the arm is passed, as built, pending a decision of the user's. Among several candidates the readings
+  case: the arm is passed, so the value keeps the tag it was tested for (Q93 (b)). Among several candidates the readings
   are compared argument by argument (a candidate yields only to one at least as good on every
   argument and better on one), so two arguments that prefer different candidates leave the call
   to `fn-overload-ambiguous:call`.
@@ -7859,6 +7859,30 @@ Conventions:
   the same parameter **types** and the same return type are a duplicate, not
   an overload set — reported at the second one. Parameter names take no part
   in selection, so nothing at a call site could tell them apart.
+* [fn-overload-same-union] **One overload per union instance** (user decision 2026-12,
+  NAMED_UNIONS.md fifty-seventh and sixty-fourth batches, Q86, Q87): a written subset of a
+  named union's arms is that union at run time, so parameter types that are the same union
+  instance, or subsets of its arms, are the same parameter for overloading. Of `f(n:
+  Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)` one may be declared in a
+  module; a second is `fn-overload:same-union`, reported at the later one, whatever its
+  return type (they are not a return-type overload set [fn-overload-return]).
+  * **Every position agrees**: a declaration is refused when, position by position, each
+    parameter is the same type as the earlier one's (as [fn-overload-duplicate] compares
+    them: types only, type parameters positional, `...`/`?` kept) or the same union
+    instance (its ceiling with no arm narrowed, its qualifiers and markers equal). A
+    different arity or any other differing position is an overload set.
+  * **Kept**: a payload is not its arm, so `f(Int)` beside `f(Number.Int)` is two overloads
+    (a written arm is the union's [union-narrow-view]); a literal union and its base
+    (`f("a" | "b")` beside `f(Str)`, Q86: the rule is about union identity, and a literal
+    set has no declared ceiling); different instances of one generic union (`f(Box<Int>)`
+    beside `f(Box<Str>)`, Q87). `Option` is a union like any other [option-arms]: `f(Int?)`
+    beside `f(Option.Some Int)` is refused (`Option.Some Int`, written as a tag over its
+    payload, is read as `Int?`'s arm), `f(Int?)` beside `f(Str?)` is kept.
+  * No mangling existed for such overloads alone: `naming::suffix_at` renders every
+    written parameter type alike [fn-emit-name], so nothing was removed with the rule.
+  * Checker: `check_same_union_overloads` (check.rs), beside `check_return_overloads`, over a
+    module's top-level fns (stamped ones included). Tests:
+    `crates/salvo-core/tests/check/named_unions/overload_union.sv`.
 * [fn-overload-return] **Overloads may differ only in their return type**
   (user decision 2026-10-20, the CLI design record rounds 2 to 4, consistent with
   [fn-value-select], which already chose a fn value by its result type):
