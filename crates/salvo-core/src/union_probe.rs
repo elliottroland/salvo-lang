@@ -100,6 +100,11 @@ pub fn site(kind: &str, ty: &Ty) {
         Phase::Ir => "ir",
     };
     let text = in_view(|| ty.to_string());
+    if let Ok(want) = std::env::var("SALVO_PROBE_BT") {
+        if kind.contains(&want) {
+            eprintln!("PROBE-BT {kind} {text}\n{}", std::backtrace::Backtrace::force_capture());
+        }
+    }
     let program = PROGRAM.with(|p| p.borrow().clone());
     let line = format!("{phase}\t{kind}\t{text}\t{program}");
     // A check's records wait for its end, which says whether the program checked clean.

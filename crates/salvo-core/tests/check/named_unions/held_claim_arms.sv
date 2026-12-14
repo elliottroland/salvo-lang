@@ -1,12 +1,10 @@
 // [union-ceiling] A written set whose arm holds a `Mut` or a claim below its
 // tag is its holder's subset when a declared union holds it, as any other
-// written set is. A set with such an arm that no union holds keeps its
-// structural type and is not reported: a dependent claim's payload
-// (`Idx(a.str) Int`) is not the declared `Int`, and a projection written
-// before the tag (`Good Str in xs` is `proj(xs)` then `Good`) leaves the arm
-// no tag the lookup reads. An untagged arm with a claim other than `Mut`
-// (`NonEmpty Str | Int`, `Mut NonEmpty Str | Int`) is not looked up at all,
-// held or not.
+// written set is. A set naming a place keeps its structural type and is not
+// reported: a dependent claim's payload (`Idx(a.str) Int`) is not the
+// declared `Int`, and a projection written before the tag (`Good Str in xs`
+// is `proj(xs)` then `Good`) leaves the arm no tag the lookup reads. A set of
+// claims no union holds (`NonEmpty Str | Int`) is `union-set:none`.
 
 //--- a_mut_below_a_tag_takes_its_holder
 struct P canbe Mut { n: Int }
@@ -30,7 +28,7 @@ fn top(v: Good NonEmpty Str | Bad Str) -> None {
     type?(v)
 }
 
-//--- a_set_no_union_holds_is_not_reported
+//--- a_set_naming_a_place_is_not_reported
 type Verdict<T> = Good T | Bad Str
 type Which = ByA Int | ByB Int
 struct Cursor(r) {
@@ -48,10 +46,8 @@ fn projection(xs: List<Str>, p: Good Str in xs | Bad Str) [] -> None => p {
     type?(p)
 }
 
-fn unheld(v: NonEmpty Str | Int) -> None {
-    //~ type[NonEmpty Str | Int]
-    type?(v)
-}
+//~ error[union-set:none]
+fn unheld(v: NonEmpty Str | Int) -> None {}
 
 //--- an_untagged_claim_arm_is_not_looked_up
 type Either = NonEmpty Str | Int

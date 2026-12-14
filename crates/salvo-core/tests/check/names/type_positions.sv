@@ -31,8 +31,9 @@ fn checks_an_unknown_name() -> Int {
 // name; the arms it fails to match must not also surface as a non-exhaustive
 // `when`.
 qualifier Sour<T> for T
+type FineOrSour = Fine Int | Sour Str
 
-fn produce_known() -> Fine Int | Sour Str {
+fn produce_known() -> FineOrSour {
     return fine(1)
 }
 

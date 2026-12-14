@@ -28780,6 +28780,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-nominal] A declared union's body read as a type: the declaration's row, which
             // the IR reads as the union's declared form.
             ast::Type::Union { .. } if self.unions.is_some_and(|u| u.is_body(ty)) => match self.lower_body(ty, subst, depth) {
+                UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::union_of_arms(arms),
                 UnionFormOwned::Arms(arms) => crate::union_probe::built("body-row", Ty::Union(arms)),
                 UnionFormOwned::One(one) => one,
             },
@@ -28811,6 +28812,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(set) = set {
                         return Ty::optional(set);
                     }
+                }
+                // [actor-message] The list form `message[A, B]`, written as the union of the
+                // messages of each, is one free set of them (`expand_message_in`).
+                if lowered.len() > 1
+                    && lowered.iter().all(|a| match a {
+                        Ty::Named { name, .. } if name == known::MESSAGE_TYPE => true,
+                        other => is_message_member(self.symbols, other),
+                    })
+                {
+                    return Ty::free_of(lowered);
                 }
                 self.mk_union(lowered)
             }
@@ -28963,7 +28974,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 lowered
             })
             .collect();
+        // [option-arms] A `None` arm beside two or more others stays the list of arms, its `None`
+        // among them: the declaration's ceiling holds the others and a use is its optional.
         if lowered.iter().any(Ty::is_none_ty) {
+            if lowered.iter().filter(|a| !a.is_none_ty()).count() >= 2 {
+                return UnionFormOwned::Arms(lowered);
+            }
             return UnionFormOwned::One(self.mk_union(lowered));
         }
         Ty::arms_form(lowered)
@@ -30249,6 +30265,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             UnionFormOwned::One(one) => Some(one),
             UnionFormOwned::Arms(_) => None,
         };
+        // [option-arms] A `None` arm beside two or more others: the optional of the ceiling of the
+        // others (`type Source = Manual | Imported | None`).
+        if let UnionFormOwned::Arms(all) = body {
+            if all.iter().any(Ty::is_none_ty) {
+                if !(alias_roots(alias).is_empty() && row_position(alias).is_none() && args.len() == alias.generics.len()) {
+                    return None;
+                }
+                let info = self.ceiling_info_for(alias, key, depth).filter(|i| i.none_arm)?;
+                let n = info.arms.len();
+                let set = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n));
+                let rest: Vec<Ty> = all.iter().filter(|a| !a.is_none_ty()).cloned().collect();
+                return (set.union_arms() == Some(rest.as_slice())).then(|| Ty::optional(set));
+            }
+        }
         // [union-row] A row of no types has no arm to hold it: the subset of the arms the
         // row's payload does not make (`Result<Int>` is `Ok` of `Result<Int, Never>`).
         if let (Some(at), true) = (row_position(alias), alias_roots(alias).is_empty()) {
@@ -30332,7 +30362,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
         let body = self.lower_body(target, alias_subst, depth + 1);
         self.own_alias_namespace = saved_ns;
+        let legacy;
         let arms = match &body {
+            UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => {
+                legacy = Ty::union_of_arms(arms.clone());
+                legacy.union_arms()
+            }
             UnionFormOwned::Arms(arms) => Some(arms.as_slice()),
             UnionFormOwned::One(one) => one.union_arms(),
         };
@@ -30655,20 +30690,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             || unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
-            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.claimed_arm(a)))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.claimed_arm(a) && !self.claims_payload_arm(a)))
         {
             return None;
         }
         // [union-ceiling] A tagged arm, or an untagged one whose only claim is `Mut`, that the
         // structural union used to keep (a `Mut` or a claim below a tag, a root, a projection, a
-        // dependent claim) takes its holder's subset
-        // when a union holds the set; a set no union holds keeps the structural union, unreported,
-        // as it did.
-        // [union-set] A provenance-claimed arm (`Good Int | Bad Str` over `provenance qualifier
-        // Good`) is a set like any other: held, it is its union's subset; unheld, `union-set:none`.
-        // A label-qualified arm (`Okay Int`) is held when a union holds it and otherwise stays
-        // the structural set, unreported: Q52's refusal is for provenance claims only.
-        let quiet = lowered.iter().any(|a| !plain_union_arm(a) && !self.provenance_claimed_arm(a));
+        // dependent claim) takes its holder's subset when a union holds the set.
+        // [union-set] A set of claimed arms (provenance, label or refinement claims: `Good Int |
+        // Bad Str`, `Okay Int | Error Str`, `NonEmpty Str | Int`) is a set like any other: held, it
+        // is its union's subset; unheld, `union-set:none`. A set with an arm that names a place (a
+        // dependent claim, a projection) keeps its structural form, unreported, until that form
+        // is built.
+        let names_place = |a: &Ty| ty_mentions_proj(a) || a.untag().quals().iter().any(|q| q.args.iter().any(|x| matches!(x, Ty::ValueRef { .. })));
+        let quiet = lowered.iter().any(|a| !plain_union_arm(a) && !self.provenance_claimed_arm(a) && names_place(a));
         // Two arms of one tag are reported as the conflict they are.
         let tags: Vec<&str> = lowered.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag.as_str()) } else { None }).collect();
         if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
@@ -30969,7 +31004,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let one;
         // [option-arms] A declaration with a `None` arm and two or more others: the ceiling holds
         // the others, a use is its optional.
+        let without_none: Vec<Ty>;
         let (arms, none_arm): (&[Ty], bool) = match &body {
+            UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => {
+                without_none = arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
+                (without_none.as_slice(), true)
+            }
             UnionFormOwned::Arms(arms) => (arms.as_slice(), false),
             UnionFormOwned::One(template) => match template.option_payload().filter(|_| template.is_bare_option()) {
                 Some(rest) => match rest.union_arms() {
@@ -31005,7 +31045,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(d) if d.info.arms.iter().any(|a| a.marked) => return None,
             _ => vec![false; arms.len()],
         };
-        let decls = arms
+        let decls: Vec<crate::types::ArmDecl> = arms
             .iter()
             .zip(marks)
             .map(|(a, marked)| match a {
@@ -31404,10 +31444,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if args.len() != alias.generics.len() {
                             return Ty::Unknown;
                         }
+                        if arms.iter().any(Ty::is_none_ty) {
+                            return Ty::union_of_arms(arms);
+                        }
                         return crate::union_probe::built("decl-fallthrough", Ty::Union(arms));
                     }
                 }
                 return match body {
+                    UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::union_of_arms(arms),
                     UnionFormOwned::Arms(arms) => crate::union_probe::built("alias-body", Ty::Union(arms)),
                     UnionFormOwned::One(one) => one,
                 };
@@ -31509,6 +31553,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// given (`x: Idx(a.str) Int | Idx(b.str) Int` is two arms); arms that
     /// are one type under two spellings of a claim are one (`Ty::union_of`).
     /// A join uses `join_union`.
+    #[track_caller]
     fn mk_union(&mut self, arms: Vec<Ty>) -> Ty {
         Ty::union_of(arms)
     }
@@ -31788,18 +31833,36 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// nothing to decide, is an error asking for the type. Joins the model
     /// has no ceiling for yet (a `None`, a claim, a `Mut`, a literal) stay the
     /// structural union they are.
-    fn join_in_ceiling(&mut self, joined: Ty, at: Span) -> Ty {
-        // [option-arms] A join with `None` is `Option` of the join of the rest: `1`, `1L` and
-        // `None` join to `(Number.Int | Long)?`.
-        if let (true, Some(payload)) = (joined.is_bare_option(), joined.option_payload()) {
-            if payload.is_union_like() && !payload.is_set() && !payload.is_bare_option() {
-                let payload = self.join_in_ceiling(payload.clone(), at);
-                return Ty::optional(payload);
+    fn join_in_ceiling(&mut self, joined: crate::types::JoinArms, at: Span) -> Ty {
+        use crate::types::JoinArms;
+        match joined {
+            // [option-arms] A join with `None` is `Option` of the join of the rest: `1`, `1L` and
+            // `None` join to `(Number.Int | Long)?`.
+            JoinArms::Option(arms) => Ty::optional(self.join_in_ceiling(JoinArms::Arms(arms), at)),
+            JoinArms::One(joined) => {
+                if let (true, Some(payload)) = (joined.is_bare_option(), joined.option_payload()) {
+                    if payload.is_union_like() && !payload.is_set() && !payload.is_bare_option() {
+                        let payload = self.join_in_ceiling(JoinArms::One(payload.clone()), at);
+                        return Ty::optional(payload);
+                    }
+                    return joined;
+                }
+                match joined {
+                    Ty::Union(arms) => self.join_in_ceiling(JoinArms::Arms(arms), at),
+                    other => other,
+                }
             }
-            return joined;
+            JoinArms::Arms(arms) => match self.join_arms_in_ceiling(&arms, at) {
+                Some(found) => found,
+                None => JoinArms::Arms(arms).into_ty(),
+            },
         }
-        let Ty::Union(arms) = &joined else { return joined };
-        let Some(unions) = self.unions else { return joined };
+    }
+
+    /// [union-join] The ceiling subset that holds `arms`, `None` when the join stays the
+    /// structural union of them (and `union-join:none` or `:ambiguous` where a union is asked for).
+    fn join_arms_in_ceiling(&mut self, arms: &[Ty], at: Span) -> Option<Ty> {
+        let Some(unions) = self.unions else { return None };
         if arms.len() < 2
             || self.structural_sets
             || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !self.ceiling_arm_ok(a))
@@ -31816,7 +31879,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             {
                 self.report_join_none(&arms, at);
             }
-            return joined;
+            return None;
         }
         // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
         // told where the value is converted (`type-union:tag-payload-conflict`, the one-arm unwrap).
@@ -31825,18 +31888,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tags: Vec<&Ty> = arms.iter().map(Ty::untag).collect();
         let shared = tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t));
         if arms.iter().any(|a| matches!(a, Ty::Tagged { .. }) && arms.contains(a.untag())) || (shared && self.value_expected.is_some()) {
-            return joined;
+            return None;
         }
         let tag_of = |a: &Ty| if let Ty::Tagged { tag, .. } = a { Some(tag.clone()) } else { None };
         let names: Vec<String> = arms.iter().filter_map(tag_of).collect();
         if names.iter().enumerate().any(|(i, t)| names[..i].contains(t)) {
-            return joined;
+            return None;
         }
         // A type written for the value that holds every arm and has no ceiling of its own
         // (a set with `None` in it) is what the join is.
         if let Some(expected) = self.value_expected.as_ref().map(Ty::strip_quals) {
             if expected.is_union_like() && !expected.is_set() && arms.iter().all(|a| expected.value_arms().contains(&a)) {
-                return joined;
+                return None;
             }
         }
         let writer = crate::ceiling::Writer { module: self.writer_module() };
@@ -31888,18 +31951,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [union-recursive] The expected type's own ceiling: the one looked up here may
                 // be another reading of a union that names itself.
                 if let Ty::Subset { arms, .. } = set {
-                    return Ty::subset(ceiling.clone(), arms.clone());
+                    return Some(Ty::subset(ceiling.clone(), arms.clone()));
                 }
-                return set.clone();
+                return Some(set.clone());
             }
         }
         match found.len() {
-            1 => found.remove(0).1,
+            1 => Some(found.remove(0).1),
             0 => {
                 if at.is_written() && !self.judging_annotation {
                     self.report_join_none(arms, at);
                 }
-                joined
+                None
             }
             _ => {
                 if at.is_written() && !self.judging_annotation {
@@ -31909,7 +31972,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     self.error(at, messages::union_join_ambiguous(&text, &names.join("`, `")));
                 }
-                joined
+                None
             }
         }
     }
@@ -31923,7 +31986,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.error(at, messages::union_join_none(&text));
     }
 
-    fn join_union_arms(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
+    fn join_union_arms(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> crate::types::JoinArms {
         // [proj-mixed] The owned tails that are no literal: their arms do
         // not fold into a projection.
         // A mixed tail's owned arms count too: in `if c { get(xs, 0) ?:
@@ -31951,7 +32014,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let arms: Vec<Ty> = if values > 1 && !owned_path_only && arms.iter().any(has_ref_arm) { arms.iter().map(demote_positions).collect() } else { arms };
         let arms = fold_owned_into_proj(flat_arms(arms), &computed);
         if !arms.iter().any(has_droppable_claim) {
-            return self.name_owned_paths(Ty::union_of(arms), tails);
+            return self.name_owned_paths(Ty::join_arms(arms), tails);
         }
         let arms = flat_arms(arms);
         let arms: Vec<Ty> = match arms.iter().any(Self::ty_has_value_ref) {
@@ -31962,7 +32025,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             false => arms,
         };
-        self.name_owned_paths(Ty::union_of(join_arms(arms)), tails)
+        self.name_owned_paths(Ty::join_arms(join_arms(arms)), tails)
     }
 
     /// [proj-mixed] A join's arms with each owned path that names a value
@@ -31971,8 +32034,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// roots, and keeps `None` only while a tail of its type gives a value
     /// nobody else holds (a call's answer, a value written in place that is
     /// no constant).
-    fn name_owned_paths(&self, joined: Ty, tails: &[&TailInfo]) -> Ty {
-        if !joined.arms().iter().any(Ty::may_own) || !tails.iter().any(|t| t.named.is_some()) {
+    fn name_owned_paths(&self, joined: crate::types::JoinArms, tails: &[&TailInfo]) -> crate::types::JoinArms {
+        use crate::types::JoinArms;
+        let owns = match &joined {
+            JoinArms::Arms(arms) => arms.iter().any(Ty::may_own),
+            JoinArms::One(t) => t.arms().iter().any(Ty::may_own),
+            JoinArms::Option(_) => true,
+        };
+        if !owns || !tails.iter().any(|t| t.named.is_some()) {
+            return joined;
+        }
+        JoinArms::One(self.name_owned_arms(joined.into_ty(), tails))
+    }
+
+    fn name_owned_arms(&self, joined: Ty, tails: &[&TailInfo]) -> Ty {
+        if !joined.arms().iter().any(Ty::may_own) {
             return joined;
         }
         let one = !joined.is_union_like();
@@ -43945,8 +44021,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if m.is_empty() {
                     self.error(*span, messages::is_union_no_arm_matches());
                 }
-                let m = self.mk_union(m).qualify(quals.clone());
-                let r = self.mk_union(r).qualify(quals.clone());
+                let whole = base.as_ref();
+                let m = whole.part_holding(&m).unwrap_or_else(|| self.mk_union(m)).qualify(quals.clone());
+                let r = whole.part_holding(&r).unwrap_or_else(|| self.mk_union(r)).qualify(quals.clone());
                 (m, Some(r))
             }
             UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _)) => {
@@ -48425,8 +48502,15 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // [union-nominal] A named union among the argument's arms meets a flat
             // union spelled out.
             UnionForm::Arms(aarms) => {
-                unify_union_arms(parms, aarms, Some(arg), subst)
-                    || (aarms.iter().any(Ty::is_set) && unify_union_arms(parms, &arg.spelled_arms(), None, subst))
+                // A one-arm subset whose arm is a named union reads as that union's arms: its
+                // parts are that union's.
+                let held = match bound_arg.strip_quals() {
+                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && bound_arg.is_one_arm_subset() => arms.iter().next().map(|i| ceiling.arm_ty(i)).filter(Ty::is_set),
+                    _ => None,
+                };
+                let whole = held.as_ref().unwrap_or(arg);
+                unify_union_arms(parms, aarms, Some(whole), subst)
+                    || (aarms.iter().any(Ty::is_set) && unify_union_arms(parms, &arg.spelled_arms(), Some(whole), subst))
             }
             // [when-proj-subject] A borrowed union meets a union pattern arm
             // by arm, each borrowed (`(A | B) in _ <: (A in _) | (B in _)`).

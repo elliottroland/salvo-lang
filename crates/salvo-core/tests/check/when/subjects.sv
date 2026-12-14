@@ -6,7 +6,9 @@
 export qualifier Ok<T> for T
 export qualifier Err<T> for T
 
-export fn f(x: Ok Int | Err Str) -> Int {
+export type OkOrErr = Ok Int | Err Str
+
+export fn f(x: OkOrErr) -> Int {
     //~ error[when-exhaustive:missing-arms]
     let v = when x {
         is Ok {
@@ -68,8 +70,10 @@ export fn ok<T>(value: T) -> +Okay T {
     return value
 }
 
+export type OkayOrStr = Okay Int | Str
+
 export struct Holder {
-    result: Okay Int | Str
+    result: OkayOrStr
 }
 
 export fn main() [use] -> None {

@@ -423,3 +423,20 @@ fn show(b: Wrap<Int>) [] -> Int => b { return 1 }
 fn make() [] -> Wrap<Int> {
     return Wrap 3
 }
+
+//--- a_message_list_is_one_free_set
+// [actor-message] [union-set] `message[A, B]` is one free set of the messages, never a
+// structural union.
+actor effect Inventory {
+    send fn restock(qty: Int)
+}
+
+actor effect Payments {
+    send fn charge(cents: Long)
+}
+
+fn both(n: message[Inventory, Payments]) [] -> Int => n {
+    //~ type[Inventory.Restock | Payments.Charge]
+    type?(n)
+    return 0
+}

@@ -102,3 +102,21 @@ fn lead(l: Lead) [] -> Int {
     }
     return 0
 }
+
+//--- a_named_union_arm_beside_none_stays_one_arm
+struct A { n: Int }
+struct B { s: Str }
+type AB = A | B
+type Held = AB | Str | None
+
+fn held(h: Held) [] -> Int {
+    //~ type[Held]
+    type?(h)
+    if h is AB {
+        return 1
+    }
+    if h is Str {
+        return 2
+    }
+    return 0
+}

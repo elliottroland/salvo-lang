@@ -26,11 +26,11 @@ fn by_claim(v: Outcome) [] -> Int {
     return 0
 }
 
-//--- a_label_set_no_union_holds_stays_structural
+//--- a_label_set_no_union_holds_is_refused
 qualifier Okay<T> for T
 qualifier Error<T> for T
 
-// Q52's refusal is for provenance claims: an unheld set of label arms is accepted as it was.
+//~ error[union-set:none]
 fn loose(v: Okay Int | Error Str) [] -> Int { return 0 }
 
 //--- a_refinement_claim_keeps_the_structural_union

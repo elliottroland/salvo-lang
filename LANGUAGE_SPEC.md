@@ -1201,6 +1201,12 @@ Conventions:
   **A literal beside a type that is not a literal** (`"a" | Int`) is held by no union, so it is
   `union-set:none`; declare it (`type Found = Int | "missing"`). A set of literals alone stays a set
   (N17b-3 S4b, Q54).
+  **A set of claimed arms is held like any other** (seventy-first batch, Q10, Q52): `NonEmpty Str | Int`,
+  `Okay Int | Error Str` (label qualifiers) and `Good Int | Bad Str` (provenance claims) are their holder's
+  subset, or `union-set:none` when no union holds them; free unions exist only as row arguments, and a
+  message set written as one (`message[A, B]`) is one free set of the messages. An arm that names a place
+  (a dependent claim `Idx(a.str) Int`, a projection) still keeps the structural set, unreported (N17b-3
+  S4f, to be built).
   **A written set with a projection arm** (`Str in xs | Str`, `(A in ?r) | (B in
   ?r)`) is `union-set:projection-arm`, and **two arms of one type told apart only
   by what their claims are about** (`Idx(a.str) Int | Idx(b.str) Int`) are

@@ -11,7 +11,9 @@ export fn as_err<T>(value: T) -> +Err T {
     return value
 }
 
-export fn f() -> Ok Int | Err Str {
+export type OkOrErr = Ok Int | Err Str
+
+export fn f() -> OkOrErr {
     //~ error[fn-syntax:return-mismatch]
     //~ error[type-union:no-arm]
     return as_err(true)

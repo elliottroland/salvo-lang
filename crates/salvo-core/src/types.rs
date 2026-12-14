@@ -758,7 +758,65 @@ pub enum UnionFormOwned {
     One(Ty),
 }
 
+/// [union-join] What [`Ty::join_arms`] makes of a join's values: the arms still to be placed in a
+/// ceiling, their optional, or the one type they are. Nothing is a structural union until
+/// [`JoinArms::into_ty`] says the arms stay one.
+#[derive(Clone, Debug)]
+pub enum JoinArms {
+    One(Ty),
+    Arms(Vec<Ty>),
+    Option(Vec<Ty>),
+}
+
+impl JoinArms {
+    /// The join as a type: the structural union of arms no ceiling holds.
+    #[track_caller]
+    pub fn into_ty(self) -> Ty {
+        let at = std::panic::Location::caller();
+        match self {
+            JoinArms::One(t) => t,
+            JoinArms::Arms(flat) => crate::union_probe::built_at(at, Ty::Union(flat)),
+            JoinArms::Option(flat) => Ty::optional(crate::union_probe::built_at(at, Ty::Union(flat))),
+        }
+    }
+}
+
 impl Ty {
+    /// [union-join] [`Ty::union_of`] without building the union: what the values join to, their
+    /// arms flattened, deduplicated and `None` read as `Option` as `union_of` does.
+    pub fn join_arms(arms: Vec<Ty>) -> JoinArms {
+        let one = |t: Ty| JoinArms::One(t);
+        let from_flat = |flat: UnionFormOwned| match flat {
+            UnionFormOwned::Arms(a) => JoinArms::Arms(a),
+            UnionFormOwned::One(t) => JoinArms::One(t),
+        };
+        if !Ty::has_none_part(&arms) {
+            return from_flat(Ty::flat_form(arms, false));
+        }
+        let optional = |a: &Ty| matches!(a, Ty::Subset { .. }) && a.is_option();
+        let mut rest: Vec<Ty> = Vec::new();
+        for a in arms {
+            match a {
+                a if a.is_none_ty() => {}
+                a if optional(&a) => rest.extend(a.option_payload().cloned()),
+                Ty::Union(xs) => rest.extend(xs.into_iter().filter(|x| !x.is_none_ty())),
+                other => rest.push(other),
+            }
+        }
+        match rest.len() {
+            0 => one(Ty::none()),
+            1 => one(match rest.pop().unwrap() {
+                Ty::Never => Ty::none(),
+                p => Ty::optional(p),
+            }),
+            _ => match Ty::flat_form(rest, false) {
+                UnionFormOwned::Arms(a) => JoinArms::Option(a),
+                UnionFormOwned::One(Ty::Never) => one(Ty::none()),
+                UnionFormOwned::One(p) => one(Ty::optional(p)),
+            },
+        }
+    }
+
     /// [effect-var] An effect variable's binding. Its effects are kept in
     /// one canonical order (by their spelling), since the pack they make is
     /// positional: `[Console, Tally]` found in either order is one pack type.
@@ -1309,7 +1367,8 @@ impl Ty {
                 let held: Vec<usize> = held.iter().collect();
                 let view = base.union_arms()?;
                 if view.len() != held.len() {
-                    return None;
+                    // [union-nominal] A named-union arm reads as its own arms: the arms are a part of it.
+                    return held.iter().map(|&i| ceiling.arm_ty(i)).filter(|a| matches!(a, Ty::Subset { .. }) && !a.is_option()).find_map(|a| if a.union_arms() == Some(arms) { Some(a) } else { a.part_holding(arms) });
                 }
                 let mut at = Vec::new();
                 let mut from = 0;

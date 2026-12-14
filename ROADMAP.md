@@ -98,14 +98,20 @@ depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than
 120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
 name, as for self-recursion. Not needed by S4f.
 
-### 0ed — N17b-3 S4f part 2: the check-phase structural unions that remain (2027-02)
+### 0ed — N17b-3 S4f part 2b: the check-phase structural unions that remain (2027-02)
 
-Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~130 records. By cause: transient unions that `join_in_ceiling`
-converts (`join_union_arms`, `mk_union` of `is` splits; make the join return arms); borrowed sets `(A | B) in ?root`
-(`structural_sets`: needs a projection-rooted `Subset`, **DECISION** for the user); unheld written sets that stay structural
-(`NonEmpty Str | Int`, `Okay Int | Error Str`, message faces: a free form or a refusal is the user's call); literal sets (R-Lit);
-rebuilds downstream of those (`unfold_self`, `strip_*_proj`, substitutions, literal.rs:178/231, `check-rebuild`, `over`);
-`Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these, then S5.
+Part 2a landed (COMPLETED.md). Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~105 records left. By cause:
+borrowed sets `(A | B) in ?root`, `ABC in ?root` (`structural_sets`; build the holding union's subset carrying the
+projection, seventy-first batch (1)) and the rebuilds over them (substitutions check.rs ~47814/47841, `strip_*_proj`
+~57716/57751/55100, `when` over a borrowed union ~45249/45436, the `Str in xs | Holder(xs)` join ~31861, ~2778); a message
+set beside other arms (`message[Inventory] | Int`, ~44010/50436: a free union with a non-message member); a `when` branch's
+arms (`borrowed` in `check_when_body`: reading them as `part_holding` of the subject broke the IR's arm mapping, run
+`types/narrow_several_arms` and `actors/messages`); a written set with
+`None` (`Two | Tag Int | None` read through `type Pick`, ~28783); a join that names owned paths still builds the union before
+`join_in_ceiling` (`name_owned_paths` -> `name_owned_arms`; probe record check.rs ~31861, e.g. `if c { o } else { get(xs, 0)
+?: o }` with `o: Str`, shown `Str in xs | Holder(xs)` in check data `places/mixed_pins.sv`); Q96 (0ec); literal sets (R-Lit, literal.rs:178/231); `approx` (S4e-2);
+`Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
+salvo-core tests, the CLI tests and aws, then S5.
 
 ### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
 
@@ -553,15 +559,19 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
-### 0ec — Left by the bare-tag parameter fix (2027-01-21)
+### 0ec — Q96 and the seventy-third batch: a tag exists only as an arm (decided, to build in S4f part 2b)
 
-- **DECISION: a bare tag over a payload that is not its union's arm** (`type Node = Branch List<Node> | Text Str`, `fn
-  f(b: Branch Str)`): accepted as a tag of its own over `Str`, a type no union holds, as before [union-tag-param]. Options:
-  (a) as now; (b) refuse it (`union-set:none`, as `Node.Branch Str` is). Recommendation (b): with the bare tag now a
-  shorthand for the arm, a wrong payload reads as a mistake.
-- **A claim beside a bare tag** (`NonEmpty Branch List<Node>`) keeps the tag of its own (`Branch NonEmpty List<Node>`), as
-  `NonEmpty Node.Branch` would need a claim on a one-arm subset; a narrowed `Branch` passed to it is refused
-  (`call-resolve:no-overload`), not miscompiled. Pinned in check data `named_unions/tag_param.sv`.
+User decisions: a bare tag over a payload its arm does not hold (`fn f(b: Branch Str)` over `type Node = Leaf Int | Branch
+List<Node>`) is `union-set:none`, as `Node.Branch Str` is; `Full Int` over `type Box<T> = Full T | Empty` is `Box<Int>.Full`;
+`Pair Int` held by two unions asks to qualify. A claim before the tag (`NonEmpty Branch List<Node>`) is on the arm, its
+predicate taking the arm type exactly (`size(Node.Branch)` or `size(Node)`, never `size(List<T>)`); after the tag (`Branch
+NonEmpty List<Node>`) it narrows the payload. A first build (notes/NU-N17b-3-q96-attempt.diff) met two things to settle
+first: check data `tags/claims.sv` `the_two_spellings_are_one_type` (and `a_claim_is_not_lost_inside_a_tag`,
+`a_claim_on_a_grouped_tag_is_the_claim_inside`) pin the two claim positions as one type, which the new rule retires; and a
+bare tag of a generic union of two parameters (`Good Int` over `Verdict<T, E>`, `Ok Lines` over `Result<T, ...E>` as a
+parameter type) leaves an argument open, so reading it as the arm refuses it (`union-subset:open-argument`) in
+`over/subjects.sv`, `tags/arms.sv`, `tags/borrows.sv`, `elvis.sv`: whether such a tag is refused or stays a tag of its own is
+for the user.
 
 ### 0eb — Left by N17f slice 4, one overload per union instance (2027-01-17)
 

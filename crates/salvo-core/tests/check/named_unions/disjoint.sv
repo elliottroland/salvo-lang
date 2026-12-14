@@ -41,6 +41,8 @@ fn pair(s: NonEmpty Str | Str) [] -> None {}
 fn pair(s: NonEmpty Str | Str | Int) [] -> None {}
 
 //--- a_written_set_of_a_claim_and_another_type_is_fine
+type Either = NonEmpty Str | Int
+
 fn pair(s: NonEmpty Str | Int) [] -> None {}
 
 //--- two_claims_over_one_type_are_refused

@@ -168,6 +168,29 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-06 — N17b-3 S4f, part 2a: an unheld set of claimed arms is refused; joins and splits stop building structural unions ([union-set] [union-join] [option-arms] [actor-message])
+
+User decision (seventy-first batch, orchestrator's calls confirmed by the user): a written set outside a row argument that no
+declared union holds is `union-set:none`, claimed arms included (`NonEmpty Str | Int`, `Okay Int | Error Str` over a label
+qualifier); free unions exist only as row arguments; a set with an arm that names a place (a dependent claim, a projection)
+keeps its structural form until borrowed sets are built. Measured before refusing: 9 test programs newly refused, none in std,
+examples or modules/aws; each was rewritten to declare a union (names/type_positions, types/types, when/subjects twice,
+named_unions/disjoint, held_claim_arms, plain_claimed_arm_ceiling) and `lent_tests`' `pick` was removed with its positional
+`Union2` driver tests (no Salvo program builds a positional `Union2` from a written set any more; the driver lends the enum
+`AOrB`).
+Engineering (no output change intended): a join is `Ty::join_arms` (`JoinArms`: one type, arms, or their optional) placed in a
+ceiling before any union is built; a declared body with `None` beside two or more others is an arm list (`lower_body`,
+`whole_ceiling`, `ceiling_info`, `lower_recursive_union`); `is`/`when` splits read `Ty::part_holding` (which now finds the part
+of a named-union arm, `Json.Number`'s `Int | Long`); a one-arm subset's named-union arm is the whole a unify residual is a part
+of; `message[A, B]` written as a set of message faces is one free set. Probe: ~130 -> ~105 clean check-phase records; what is
+left is ROADMAP 0ed. Question 96 (bare tags over another payload, claims on an arm, generic and ambiguous bare tags) was not
+built: see the report of this run. New check data: `none_arm_ceiling.sv` `a_named_union_arm_beside_none_stays_one_arm`,
+`free_unions.sv` `a_message_list_is_one_free_set`. nextest 1057/1057 (5m37 warm), aws check, lib analyze, std tests in the suite. compare-generated vs 61919e50b: 1165
+programs, 1 differing, intended: run `actors/messages` `sent_over_several_faces` on Kotlin, whose `message[Inventory, Payments]`
+parameter is now the free set of the messages (`Any` with member tests) instead of a positional `Union4`; Rust unchanged.
+A `when` branch's arms read as `part_holding` of the subject was tried and dropped: the IR's arm mapping still reads the
+structural form (Rust E0282 in `types/narrow_several_arms`, a Kotlin "unreachable arm" at run time in `sent_over_several_faces`).
+
 ### 2027-02-05 — N17b-3 S4f, part 1: a declared union's body is its arms; an own-name tag in a multi-arm union is refused ([union-ceiling] [union-tag-own-name])
 
 S4f's first slice (the rest stays on ROADMAP, below). Byte-identical output apart from the two programs listed.
