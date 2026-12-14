@@ -113,6 +113,13 @@ arms (`borrowed` in `check_when_body`: reading them as `part_holding` of the sub
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.
 
+**Found by the explicit-arm defect fixes (2027-02), not fixed:** a fn value held in a declared union's arm. Rust
+does not spell one (`let g: Verdict<() -> Int> = Good(() -> 41)` builds `Verdict::Good(|| …)` where the enum holds an
+`Arc<dyn Fn>`, rustc E0308; run data `named_unions/arm_conversions.sv` `a_once_arm_is_called` is Kotlin-only for it), and
+on both backends a call of the payload under a `when` arm (`when f { is Good { return f() } }` over `f: Verdict<() ->
+Int>`) unwraps the narrowing a second time (`unwrap_arm(read f~1)`: a Kotlin ClassCastException at run time, rustc E0308).
+Repro: those two lines over `type Verdict<T> = Good T | Bad T`.
+
 ### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
 
 - **Open defect: `Cow` shapes rustc refuses.** Four run cases are Kotlin-only (`// BACKENDS: kotlin`) until

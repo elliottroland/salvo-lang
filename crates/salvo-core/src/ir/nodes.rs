@@ -341,6 +341,24 @@ pub enum FnKind {
     Qualifies,
 }
 
+/// [tag-ir] Whether a `Narrow` from `from_ty` to `ty` reads a local typed as one tagged arm (the
+/// IR spells the tag as a qualifier of its payload, `Good (Int | Str)`) as that payload: the same
+/// value, whatever test named the arm, since the arm was the storage's (borrowed with it, when the
+/// storage is a borrow). `Mut` and projections are no tags.
+pub fn narrows_to_own_payload(from_ty: &crate::types::Ty, ty: &crate::types::Ty) -> bool {
+    use crate::types::{is_proj_name, Ty};
+    let is_tag = |q: &crate::types::Qual| q.name != "Mut" && !is_proj_name(&q.name) && !q.effect;
+    let Ty::Qualified { quals, base } = from_ty else { return false };
+    if !quals.first().is_some_and(is_tag) || ty.quals().iter().any(is_tag) {
+        return false;
+    }
+    let rest: Vec<crate::types::Qual> = quals.iter().filter(|q| !is_tag(q)).cloned().collect();
+    let untagged = if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } };
+    // A borrowed storage's arm is borrowed already: its payload's projection is the arm's.
+    let unborrowed = |t: &Ty| t.clone().remove_quals(&crate::types::proj_names());
+    crate::types::same_repr(&unborrowed(&untagged), &unborrowed(ty))
+}
+
 /// [effect-var] [platform-fn] The effect parameters a platform fn's callback
 /// parameter `p` is called with: the fn's own, matched by type (an effect
 /// variable's pack, mostly). `None` for a parameter that is no callback or

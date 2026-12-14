@@ -403,7 +403,13 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
                     return *inner;
                 }
             }
-            let ty = match crate::check::arm_payload(from) {
+            // One level: a payload that is itself one arm held as its union is that union here,
+            // read out by an unwrap of its own.
+            let payload = crate::check::arm_payload(from).map(|full| match from.strip_quals() {
+                Ty::Subset { ceiling, .. } if ceiling.arm_payload(arm).strip_quals().tagged_arm().is_some() => ceiling.arm_payload(arm),
+                _ => full,
+            });
+            let ty = match payload {
                 Some(payload) => erase(&payload).qualify(value.ty.quals().to_vec()),
                 None => value.ty.clone(),
             };

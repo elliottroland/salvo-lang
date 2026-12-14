@@ -5383,7 +5383,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // No narrowing at all (a value loop that may not assign): the
         // storage, read in place. [rs-union-recursive] Not an arm test's: the
         // payload of a recursive union's arm can be of the union's own type.
-        let arm_tested = nn >= 2 && matches!(test, Some(ArmTest::Arm(_)));
+        // [tag-ir] A local typed as one tagged arm holds its payload: narrowed to the payload,
+        // it is that value, whatever arm test named the arm (the storage's).
+        let payload_of_arm = salvo_core::ir::narrows_to_own_payload(from_ty, ty);
+        let arm_tested = nn >= 2 && matches!(test, Some(ArmTest::Arm(_))) && !payload_of_arm;
         if alike(ty, from_ty) && !arm_tested {
             if is_copy_ty(ty) {
                 self.f.kinds.insert(local.0.clone(), Kind::Owned);

@@ -1545,7 +1545,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     salvo_core::ir::Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
                     _ => None,
                 };
+                // [tag-ir] A local typed as one tagged arm holds its payload: narrowed to the
+                // payload, it is that value (the test that named the arm was the storage's).
+                let payload_of_arm = salvo_core::ir::narrows_to_own_payload(from_ty, ty);
                 let code = match test {
+                    _ if payload_of_arm => src.clone(),
                     Some(ArmTest::Arm(i)) if from_ty.strip_quals().value_arms().len() >= 2 => {
                         let cls = self.arm_star(from_ty, i);
                         let t = self.ty(ty);

@@ -2281,7 +2281,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         // A computed callee: a lambda or fn value expression, or a fn-typed
         // field [fn-member-call].
         self.require_unwrap(callee, "a call of a fn value");
-        let target = self.expr(callee);
+        let mut target = self.expr(callee);
+        // [fn-once] [union-arm-reading] A `once` fn held as an arm is called through its
+        // unwrap, and the call is the move of the local it is read from.
+        if held_fn && self.ctx.checked.move_at(key).takes_root {
+            self.consume_if_owned(&mut target);
+        }
         let tmp = self.fresh("__callee");
         let id = self.id();
         // [effect-var] A struct's fn field over its effect variable takes the

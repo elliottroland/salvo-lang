@@ -43849,16 +43849,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-narrow-view] So is one on a view of an arm whose payload is a named union (`json`
         // under `is Number`, carved by `over *`): its parts are the payload's arms.
         let union_payload = subj_ty.view_root().is_some() && subj_ty.strip_quals().payload_union().is_some();
+        // [when-proj-subject] A borrowed value of one arm (a `for` element of a
+        // `List<Verdict<StrOrBool>.Bad>`) borrows its payload: the projection, outside the arm,
+        // is the payload's.
+        let arm_payload_union = match subj_ty.strip_quals() {
+            bare if bare.is_one_arm_subset() && !bare.is_option() && !subj_ty.quals().is_empty() => Some(bare.untag().clone().qualify(subj_ty.quals().to_vec())),
+            _ => None,
+        };
         let inner: Option<Ty> = if !is_predicate
             && !pat.unresolved
             && pat.tags.is_empty()
             && (pat.exact.is_none() || free_payload || union_payload)
-            && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.is_one_arm_subset())
+            && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.strip_quals().is_one_arm_subset())
             // [tag-claims] A borrowed union under the tag is tested as one
             // is untagged [when-proj-subject].
-            && strip_proj_union(subj_ty.untag()).is_union_like()
+            && strip_proj_union(arm_payload_union.as_ref().unwrap_or(subj_ty.untag())).is_union_like()
         {
-            Some(subj_ty.untag().clone())
+            Some(arm_payload_union.clone().unwrap_or_else(|| subj_ty.untag().clone()))
         } else {
             None
         };
@@ -44077,7 +44084,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         // both sides keep its tags.
         let (matched, remaining) = match inner {
             Some(_) => {
-                let retag = |t: Ty| if matches!(t, Ty::Never) { t } else { retag_like(subj_ty.union_view(), t) };
+                // [union-narrow-payload] One arm of a named union keeps its arm, its payload
+                // narrowed (`Verdict<StrOrBool>.Bad` under `is Str` reads its payload as
+                // `StrOrBool.Str`).
+                let one_arm = match subj_ty.strip_quals() {
+                    Ty::Subset { ceiling, arms, .. } if arm_value(&subj_ty) => arms.iter().next().map(|i| (ceiling.clone(), arms.clone(), i)),
+                    _ => None,
+                };
+                let retag = |t: Ty| {
+                    if matches!(t, Ty::Never) {
+                        return t;
+                    }
+                    if let Some((ceiling, arms, i)) = &one_arm {
+                        if let Some(narrowed) = self.narrow_payload(ceiling, *i, &t) {
+                            return Ty::subset(narrowed, arms.clone()).qualify(subj_ty.quals().to_vec());
+                        }
+                    }
+                    retag_like(subj_ty.union_view(), t)
+                };
                 (retag(matched), remaining.map(retag))
             }
             None => (matched, remaining),
@@ -46300,12 +46324,43 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.coerce_repr_inner(span, logical, repr, expected, site);
                     return;
                 }
+                let keeps_tag_any = tagged.as_ref().is_some_and(|t| keeps_tag(t));
                 let read = match tagged {
                     Some(t) if keeps_tag(&t) => t,
                     _ => payload,
                 };
+                // A payload that is itself one arm held as its union (`Verdict<Verdict<A>.Bad>.Good`
+                // where an `A` is wanted) is read out in turn: an unwrap per level, outermost first.
+                let direct = |t: &Ty| match t.strip_quals() {
+                    Ty::Subset { ceiling, arms, .. } => arms.iter().next().map(|i| ceiling.arm_payload(i)).map(|p| p.qualify(t.quals().to_vec())),
+                    _ => None,
+                };
+                let mut outer: Vec<Ty> = Vec::new();
+                let mut inner = logical.clone();
+                while !keeps_tag_any {
+                    match direct(&inner).filter(|d| d.strip_quals().tagged_arm().is_some() && self.takes_payload(d, expected)) {
+                        Some(d) => outer.push(std::mem::replace(&mut inner, d)),
+                        None => break,
+                    }
+                }
+                if !outer.is_empty() {
+                    self.coerce_repr(span, &inner, &inner, expected, site);
+                    let c = self.out.converts.entry(self.key(span)).or_default();
+                    c.steps.retain(|s| !matches!(s, ConvertStep::UnwrapArm { from } if outer.iter().any(|o| o.strip_quals() == from)));
+                    let at = c.steps.iter().take_while(|s| matches!(s, ConvertStep::DropMut { .. })).count();
+                    for (k, o) in outer.iter().enumerate() {
+                        c.steps.insert(at + k, ConvertStep::UnwrapArm { from: o.strip_quals().clone() });
+                    }
+                    return;
+                }
                 self.coerce_repr_inner(span, &read, &read, expected, site);
                 self.record_unwrap_arm(span, logical);
+                // Into one arm of another instance of its union, the payload read out enters that
+                // arm again (`Verdict<AnyIntStrBool.(Int | Str)>.Good` into
+                // `Verdict<AnyIntStrBool>.Good`).
+                if arm_value(expected) {
+                    self.note_arm_slot(span, &read, expected);
+                }
                 return;
             }
         }
@@ -46332,6 +46387,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             // `a` narrowed to `Ok A`), takes the payload: it is no parameter the value binds.
             if self.takes_payload(logical, expected) {
                 self.record_unwrap_arm(span, logical);
+            }
+        } else if let Some(p) = expected.option_payload().filter(|p| arm_value(p) && !logical.strip_quals().is_option() && !logical.is_none_ty() && !logical.has_none_arm() && !arm_slot_holds(logical, p)) {
+            // [union-arm-reading] [option] A payload entering an optional of one arm enters the arm
+            // first (`return Good 3` from `-> Verdict<Int>.Good?`), then the optional.
+            let p = p.clone();
+            let held = match p.strip_quals() {
+                Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => arms.iter().next().map(|i| ceiling.arm_payload(i)),
+                _ => None,
+            };
+            let have = match logical.strip_quals() {
+                Ty::Tagged { payload, .. } => (**payload).clone(),
+                other => other.clone(),
+            };
+            let mut steps = match held {
+                Some(want) if !have.is_unknown() && !want.is_unknown() && have != want => self.payload_steps(span, &have, &want, CoerceSite::TypedLocal),
+                _ => Vec::new(),
+            };
+            steps.push(ConvertStep::WrapArm { to: p.strip_quals().clone() });
+            // Only before the lift into the optional: a conversion that reached the optional
+            // another way (a rebuild) or entered the arm already is left as it is.
+            let c = self.out.converts.entry(self.key(span)).or_default();
+            let lift = c.steps.iter().position(|s| matches!(s, ConvertStep::WrapOption { .. }));
+            if let (Some(at), false) = (lift, c.steps.iter().any(|s| matches!(s, ConvertStep::WrapArm { .. }))) {
+                for (k, s) in steps.into_iter().enumerate() {
+                    c.steps.insert(at + k, s);
+                }
             }
         } else if arm_value(expected) && !arm_slot_holds(logical, expected) {
             // [union-arm-reading] A tag's payload is the value at run time: it is converted to the
@@ -52888,8 +52969,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [tag-transparent] A tagged argument is its payload where a plain value is wanted, so
         // the claim its payload carries is the claim the value carries (`Good (Idx(xs) Int)`
-        // for an `Idx(xs) Int`).
-        let arg = if matches!(arg.strip_quals(), Ty::Tagged { .. }) { arg.untag() } else { arg };
+        // for an `Idx(xs) Int`); a value of one arm of a named union likewise
+        // (`Verdict<Idx(xs) Int>.Good`).
+        let arg = if matches!(arg.strip_quals(), Ty::Tagged { .. }) || arm_value(arg) { arg.untag() } else { arg };
         let demanded: Vec<&Qual> = pattern
             .quals()
             .iter()

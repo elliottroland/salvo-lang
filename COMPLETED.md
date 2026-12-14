@@ -168,6 +168,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-07 — N17b-3 S4f, part 2b-0: six conversion defects of the explicit arm spelling fixed ([union-arm-reading] [union-narrow-payload] [fn-once] [qual-depend])
+
+Orchestrator's call under the user's standing permission (seventy-fifth batch, answer 1, option (b)): before every bare tag
+reads as its arm, fix the defects that spelling would expose, all reproducible on main with `Verdict<…>.Good` (ROADMAP's Q96
+list, recorded by the stopped Q96 run). No language change. Fixed:
+(1) an arm into the same arm of a wider instance (`Verdict<AnyIntStrBool.(Int | Str)>.Good` returned as
+`Verdict<AnyIntStrBool>.Good`) read the payload out and never wrapped it back (rustc E0308, Kotlin `kt-ir:unrenderable-type`):
+`coerce_repr` now notes the arm slot after the unwrap; (2) a payload into an optional of one arm (`return Good 3` from `->
+Verdict<Int>.Good?`) was `Some(3)`: `note_arm_slot` puts the payload conversion and the `WrapArm` before the `WrapOption`;
+(3) an arm whose payload is itself one arm held as its union (`Verdict<Verdict<A.(Int | Str)>.Bad>.Good` into an `A`) got one
+unwrap: `coerce_repr` reads each level out, and the IR's `UnwrapArm` is typed at its own arm's payload (one level, not every
+tag); (4) a one-arm value over a union payload tested by the payload's arms: borrowed (`for v in vs` over
+`List<Verdict<StrOrBool>.Bad>`) the test was refused (`is_one_arm_subset` on the projection-qualified type), unborrowed the
+narrowed value was a legacy tag that Kotlin could not render; the narrowing now keeps the arm with its payload narrowed
+(`narrow_payload`), and both backends read a local typed as one tagged arm narrowed to its payload as that value (a `when`
+arm's `is Int` on a `Verdict<AnyIntStrBool>` was a Kotlin ClassCastException and rustc E0308 on main); (5) soundness: a
+`once` fn held as an arm (`Verdict<once () -> Int>.Good`) was callable twice: the computed callee's read is the move; (6)
+soundness: a dependent claim on an arm's payload (`Verdict<Idx(xs) Int>.Good`) was not met at a call
+(`dependent_demands_met` read the subset's own qualifiers), so the `Idx` overload was skipped.
+Both backends' narrowing of such a local goes through one predicate, `ir::narrows_to_own_payload`.
+New check data `named_unions/arm_soundness.sv` (2 cases: the refusals of (5) and (6)); new run data
+`named_unions/arm_conversions.sv` (8 programs: (1)–(4), a three-level arm, a borrowed arm narrowed by a `when`, and (6) on
+both backends; a `once` arm called once on Kotlin only). Found and recorded in ROADMAP 0ed, not fixed: a fn value held in a
+declared union's arm (Rust does not spell it; a call of it under a `when` arm unwraps twice on both backends).
+Gates: gpu-reviewer approved on round 2 (round 1 blocked on the `UnwrapArm` typing losing `binding_payload`'s guards and on the
+backends' narrowing predicate; both fixed); nextest 1057/1057 (5m28 warm after a `salvo-core` rebuild); aws check; docs
+regenerated; lib analyze clean; std tests in the suite. compare-generated vs 04631bc6e: 1173 programs, 7 differing, all the
+new `named_unions/arm_conversions.sv` programs (the defects themselves: base output refused by kotlinc or wrong); no existing
+program moved.
+
 ### 2027-02-06 — N17b-3 S4f, part 2a: an unheld set of claimed arms is refused; joins and splits stop building structural unions ([union-set] [union-join] [option-arms] [actor-message])
 
 User decision (seventy-first batch, orchestrator's calls confirmed by the user): a written set outside a row argument that no
