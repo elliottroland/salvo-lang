@@ -168,6 +168,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-15 — N17f slice 2 follow-up: views only on direct reads ([union-narrow-view] [union-narrow-arm])
+
+An independent review of slice 2 (`3c578eef`) found five defects; each was reproduced on a scratch program first.
+- **Ranking**: `arm_reading_keep`'s `beats` skipped an argument when either candidate scored 0, so with `type N = Int |
+  Long`, `fn f<T>(a: T, b: Int)` and `fn f(a: Int, b: N)`, `f(o, p)` with both narrowed to `Int` went to the generic
+  candidate (confirmed: the new case failed before the fix). An argument is now skipped only when both score 0; a 0 against
+  a nonzero score blocks `beats`, and the call is `fn-overload-ambiguous:call`.
+- **Written arms narrowed again**: after `o ::= U.Tag`, `if o is Int` left `o` the written arm. A test of the one arm a
+  name already holds now narrows it afresh (`Ty::freshly_narrowed`, in `is_info`), so the name is a view again inside that
+  branch; an unrelated `if`, loop or `&&` leaves it written. The same branch closes ROADMAP 0dz's "a second test of an arm
+  already narrowed to one narrows to a bare tag": `if v is Many { return }` then `if v is One` gives `Int in v`.
+  `check/syntax/grouping.sv`'s `type!(v: Str)` after such a second test became `type!(v: Str in v)`.
+- **View roots leaking**: a type a call, tuple, tag or lambda built from a view kept its root (`id(o)` and `(o, 1)`'s
+  element were `Box in o`). `check_expr` now detaches views from those results (`Ty::detach_views`): only the direct read of
+  the narrowed name is a view. `let b = r ?: return 0` then `r = Err "x"` was already refused
+  (`fate-poison:shared-root`); now pinned.
+- **Shown text**: `view_text` printed projection qualifiers that `view_written_is` drops; both now filter them.
+- **Question 93 pinned, not decided**: with `type U = Int | Count Int`, under `u is Count`, `label(u)` (with `label(u: U)`)
+  and `return u` (from `back(u: U) -> U`) both pass the `Count` arm today: the run case prints `count` and `count` on Rust
+  and Kotlin. LANGUAGE_SPEC's [union-narrow-arm] and [union-narrow-view] state that, marked pending the user's decision.
+- **Tests**: check data `named_unions/narrow_view.sv`: `a_generic_candidate_does_not_settle_a_concrete_ambiguity`,
+  `a_view_is_the_direct_read_of_the_narrowed_name`, `a_written_arm_stays_written_until_a_type_test_of_the_arm`,
+  `a_second_test_of_the_arm_held_keeps_the_view`, and a fresh narrowing in `a_written_arm_re_types_the_view_back`. Run data
+  `named_unions/narrow_view.sv` on both backends: `a_picked_scalar_is_a_copy`, `a_recursive_view_is_assigned_as_its_payload`,
+  `a_view_whose_payload_fits_its_union_through_another_arm`; the unused `Text` type is gone.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1046 tests, 332s wall (310s in nextest; machine loaded), 1045 passed;
+the one failure was an unused-variable warning in a check-data case edited while the run was going, fixed, and `check_data`
+re-run (70/70). The first run had caught `check/syntax/grouping.sv` (the second-test view above). `modules/aws/check.sh`,
+`salvo docs`, `salvo analyze` in `lib/` and std's 175 tests on Rust and Kotlin green. compare-generated against `3c578eef`:
+1157 programs, 0 differing.
+
 ### 2027-01-14 — N17f slice 2: a narrowed name is a view of its arm's payload ([union-narrow-view] [union-narrow-arm] [union-narrow-reading])
 
 Built from NAMED_UNIONS.md's sixty-fourth batch (Q92 (a): transparency comes from narrowing, not from the arm type) and the

@@ -90,8 +90,6 @@ fn main() [use] {
 //= true
 
 //--- a_payload_moves_out_of_an_owned_root
-type Text = Plain Str | Rich List<Str>
-
 fn consume(s: Str) [] -> Int { return s.size() }
 
 fn run(r: Result<Str, Str>) [] -> Int => !r {
@@ -229,3 +227,89 @@ fn main() [use] {
 }
 //= stdout
 //= 3 2.5 "x" null
+
+//--- a_picked_scalar_is_a_copy
+fn half(n: Int) [] -> Result<Int, Str> {
+    if n % 2 == 0 {
+        return Ok(n / 2)
+    }
+    return Err "odd"
+}
+
+fn bumped(n: Int) [] -> Int {
+    let v = half(n) ?: return 0
+    v++
+    return v
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(bumped(4))
+    println(bumped(3))
+}
+//= stdout
+//= 3
+//= 0
+
+//--- a_recursive_view_is_assigned_as_its_payload
+type Expr = Lit Int | Neg Expr
+
+fn depth(e: Expr) [] -> Int => e {
+    if e is Neg {
+        return 1 + depth(e)
+    }
+    return 0
+}
+
+fn peel(e: Expr) [] -> Expr => !e {
+    let w: Expr = Lit 0
+    if e is Neg {
+        w = e
+    }
+    return w
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(depth(peel(Neg(Neg(Lit 1)))))
+    println(depth(peel(Lit 1)))
+}
+//= stdout
+//= 1
+//= 0
+
+//--- a_view_whose_payload_fits_its_union_through_another_arm
+// Waits on a user decision (NAMED_UNIONS_BUILD.md, question 93): under `is Count`, `u` is `Int in u`,
+// and `Int` is also an arm of `U`. Today an own-union payload passes the payload and another arm
+// that fits takes the arm; these outputs pin what is built, not what is settled.
+type U = Int | Count Int
+
+fn label(u: U) [] -> Str {
+    if u is Count {
+        return "count"
+    }
+    return "int"
+}
+
+fn via(u: U) [] -> Str => u {
+    if u is Count {
+        return label(u)
+    }
+    return "other"
+}
+
+fn back(u: U) [] -> U => !u {
+    if u is Count {
+        return u
+    }
+    return u
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(via(Count 5))
+    println(label(back(Count 5)))
+}
+//= stdout
+//= count
+//= count

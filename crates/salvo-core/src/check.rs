@@ -12827,8 +12827,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             })
             .collect();
         // A candidate yields to another that reads every argument at least as it ranks and one
-        // better; any other pair is left to the rest of the ranking, which may find it ambiguous.
-        let beats = |x: &[u8], y: &[u8]| x.iter().zip(y).all(|(a, b)| *b == 0 || *a == 0 || a >= b) && x.iter().zip(y).any(|(a, b)| *b != 0 && a > b);
+        // better; an argument only one of them reads either way blocks that, and any other pair
+        // is left to the rest of the ranking, which may find it ambiguous.
+        let beats = |x: &[u8], y: &[u8]| x.iter().zip(y).all(|(a, b)| (*a == 0) == (*b == 0) && a >= b) && x.iter().zip(y).any(|(a, b)| a > b);
         (0..cands.len()).map(|i| !(0..cands.len()).any(|j| j != i && beats(&scores[j], &scores[i]))).collect()
     }
 
@@ -38473,6 +38474,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // (Str in xs)?`, `both(Good 1, Good "a")` a union of one tag over two
         // payloads): refused here, once, and unknown from there on.
         let ty = if self.refuse_tag_problem(&ty, expr.span()) { Ty::Unknown } else { ty };
+        // [union-narrow-view] A view is the direct read of a narrowed name only.
+        let ty = if matches!(expr, Expr::Call { .. } | Expr::Tuple { .. } | Expr::Lambda { .. } | Expr::Tag { .. }) { ty.detach_views() } else { ty };
         let ty = if self.refuse_free_problem(&ty, expr.span()) { Ty::Unknown } else { ty };
         debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
         debug_assert!(!self.partly_rooted(&ty), "[proj-root-none] a struct's roots are all said or all unsaid: {ty}");
@@ -43620,6 +43623,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (other.clone(), None),
                         _ => (other.clone(), None),
                     }
+                } else if inner.is_none() && subj_ty.strip_quals().is_one_arm_subset() && !subj_ty.is_option() && !pat.unresolved {
+                    // [union-narrow-view] A test of the one arm a name holds narrows it afresh: a written
+                    // arm (`o ::= U.Tag`) is a view of its payload again.
+                    (subj_ty.freshly_narrowed(), None)
                 } else {
                     (other.clone(), None)
                 }
@@ -48662,9 +48669,9 @@ pub fn view_text(ty: &Ty) -> Option<String> {
     let payload = arm_payload(ty)?;
     let arm = ty.strip_quals().to_string();
     let mut shown = if is_generated_root(root) { format!("{payload} ({arm} narrowed)") } else { format!("{payload} in {root} ({arm} narrowed)") };
-    let quals = ty.quals();
+    let quals: Vec<String> = ty.quals().iter().filter(|q| !crate::types::is_proj_name(&q.name)).map(|q| q.to_string()).collect();
     if !quals.is_empty() {
-        shown = format!("{} {shown}", quals.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" "));
+        shown = format!("{} {shown}", quals.join(" "));
     }
     Some(shown)
 }

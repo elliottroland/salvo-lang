@@ -16,7 +16,7 @@ fn narrows(v: Int | Str) [] -> Int {
         return (v) + 1
     }
     if ((v is Str)) && (true) {
-        type!(v: Str)
+        type!(v: Str in v)
     }
     return 0
 }

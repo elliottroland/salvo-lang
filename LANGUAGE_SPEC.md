@@ -1276,6 +1276,11 @@ Conventions:
     no re-tag (Q41). The IR narrows such a name through the tagged arm when another arm of the
     storage reads as the same payload type (`Int | Count Int`), by the flow's arm fact
     (`NarrowedRead::arm`), never by the payload's type alone.
+  * **Pending a decision of the user's**: a view whose payload is the value's own union (`e`
+    under `is Neg` of `Expr = Lit Int | Neg Expr`) passes the payload to a slot of that union,
+    while one whose payload fits the union through another arm (`U = Int | Count Int`, `u`
+    under `is Count`, `label(u)` with `label(u: U)`) takes the arm. Run data pins it
+    (`a_view_whose_payload_fits_its_union_through_another_arm`).
   * A value of one arm taken as its own union is that arm wrapped (`coerce_repr`: a one-arm
     subset whose payload is a union unwraps into that union only when it is another union, or
     when the value is a view of a payload of its own union [union-narrow-view], so `e :: Expr.*`
@@ -1308,7 +1313,9 @@ Conventions:
   An arm whose payload is its own union (`Neg Expr`) passes the payload to a parameter of that
   union (`view_passes_own_union`), in every slot of that union (an argument, a return, a typed
   `let`, a field, an element): `eval(e)` under `is Neg` recurses on the child (Q84), `return e`
-  returns it, and `eval(e :: Expr.Neg)` passes the arm. Among several candidates the readings
+  returns it, and `eval(e :: Expr.Neg)` passes the arm. A payload that fits the union only
+  through another arm (`type U = Int | Count Int`, `u` under `is Count`) is not the own-union
+  case: the arm is passed, as built, pending a decision of the user's. Among several candidates the readings
   are compared argument by argument (a candidate yields only to one at least as good on every
   argument and better on one), so two arguments that prefer different candidates leave the call
   to `fn-overload-ambiguous:call`.
@@ -1321,8 +1328,14 @@ Conventions:
     (`deduce-default:promised-back-moved`).
   * **`x :: U.Tag` re-types it back to the arm** (a written type: `ViewCell::written`,
     `Ty::unviewed`), as an expression or a statement (`o ::= Number.Int`, from that point on);
-    a later narrowing makes it a view again. The `::` forms of [union-narrow-reading] see the
-    arm, not the view.
+    a later narrowing by a type test (`if o is Int`, the arm it holds included) makes it a
+    view again inside that test's branch (`Ty::freshly_narrowed`, in `is_info`), as a second
+    test of the arm a name already holds does; an unrelated `if`, loop or `&&` leaves it
+    written, and a literal or qualifier test (`o is "a"`) leaves it as it was. The `::` forms
+    of [union-narrow-reading] see the arm, not the view.
+  * **A view is the direct read of the narrowed name only**: a type a call, a tuple, a tag or
+    a lambda builds from one (`id(o)`, `o |> id(_)`, `List(o)`, `(o, 1)`, `Wrap o`, `() ->
+    o`) holds the written arm, not a view (`Ty::detach_views`, in `check_expr`).
   * **`type?`, `type!` and hover** show `Str in json (Json.Str narrowed)` (`view_text`); the
     written type is `Str in json` (`view_written_is`), and a scalar's `Int in o` is `Int`.
   * **`Mut` never reaches a narrowed name as a union**: `Mut` does not apply to a union

@@ -543,9 +543,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   `Option<Json>`.
 - **A compiler stack overflow** (also at 6d4a7abd2): `type Expr = Lit Int | Neg Expr`, `fn depth(e: Expr) -> Int => e
   { return 0 }`, `fn f(xs: List<Expr>) -> Int => xs { let first = get(xs, 0) ?: return 0  return depth(first) }`.
-- **A second test of an arm already narrowed to one** (`if v is Many { return }` then `if v is One { … }`) narrows to a
-  bare tag (`One Int`), which is no view; a `when` or a single test gives the view. N22 owns impossible tests; this one
-  is possible and redundant.
 - **A view's root is the variable's name**, not its local id: a shadowing `let` of the same name inside the narrowed
   scope would print (and match in `type!`) as the inner variable. Ranking does not read the root.
 

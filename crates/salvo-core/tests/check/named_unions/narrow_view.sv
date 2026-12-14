@@ -128,7 +128,14 @@ fn back(w: Number2) [] -> Int {
         o ::= Number2.Int
         //~ type[Number2.Int]
         type?(o)
-        return a + f(o)
+        let n: Int = f(o)
+        // A fresh narrowing makes it a view again.
+        if o is Int {
+            //~ type[Int in o]
+            type?(o)
+            let _q: Str = f(o)
+        }
+        return a + n
     }
     return 0
 }
@@ -239,6 +246,158 @@ fn calls(v: Number2, w: Number2) [] -> Int {
     if o is Int && p is Int {
         //~ error[fn-overload-ambiguous:call]
         return f(o, p)
+    }
+    return 0
+}
+
+//--- a_generic_candidate_does_not_settle_a_concrete_ambiguity
+type N = Int | Long
+
+fn f<T>(a: T, b: Int) [] -> Int { return 1 }
+fn f(a: Int, b: N) [] -> Str { return "s" }
+
+fn calls(v: N, w: N) [] -> Int {
+    let o = v
+    let p = w
+    if o is Int && p is Int {
+        //~ error[fn-overload-ambiguous:call]
+        let _r = f(o, p)
+    }
+    return 0
+}
+
+//--- a_view_is_the_direct_read_of_the_narrowed_name
+struct Box { items: List<Str> }
+type V = Many Box | One Int
+
+fn in_a_list(w: V) [] -> Int => !w {
+    let o = w
+    if o is Many {
+        let xs = List(o)
+        //~ type[NonEmpty List<V.Many Box>]
+        type?(xs)
+        return xs.size()
+    }
+    return 0
+}
+
+fn in_a_tuple(w: V) [] -> Int => !w {
+    let o = w
+    if o is Many {
+        let t = (o, 1)
+        let (a, _n) = t
+        //~ type[V.Many Box]
+        type?(a)
+        return a.items.size()
+    }
+    return 0
+}
+
+fn from_a_lambda(w: V) [] -> Int => !w {
+    let o = w
+    if o is Many {
+        let f = () -> o
+        //~ type[() -> V.Many Box]
+        type?(f)
+        let g = f()
+        //~ type[V.Many Box]
+        type?(g)
+        return g.items.size()
+    }
+    return 0
+}
+
+type W = Wrap V.Many | Other Int
+
+fn id<T>(x: T) [] -> T => !x { return x }
+
+fn tagged_or_piped(w: V, b: Bool) [] -> Int => !w {
+    let o = w
+    if o is Many {
+        if b {
+            let _t = Wrap o
+            //~ type[Wrap (V.Many Box)]
+            type?(_t)
+            return 0
+        }
+        let p = o |> id(_)
+        //~ type[V.Many Box]
+        type?(p)
+        return p.items.size()
+    }
+    return 0
+}
+
+fn direct(w: V) [] -> Int => !w {
+    let o = w
+    if o is Many {
+        let b = o
+        //~ type[Box in o]
+        type?(b)
+        return b.items.size()
+    }
+    return 0
+}
+
+fn borrowed(v: V) [] -> Int => v {
+    if v is Many {
+        // A borrowed root shows no projection qualifier.
+        //~ type[Box in v]
+        type?(v)
+    }
+    return 0
+}
+
+fn mk() [] -> Result<Box, Str> { return Ok Box { items: List("a") } }
+
+fn picked() [] -> Int {
+    let r = mk()
+    let b = r ?: return 0
+    r = Err "x"
+    //~ error[fate-poison:shared-root]
+    return b.items.size()
+}
+
+//--- a_written_arm_stays_written_until_a_type_test_of_the_arm
+type Number2 = Int | Long
+
+fn back(w: Number2, b: Bool) [] -> Int {
+    let o = w
+    if o is Int {
+        o ::= Number2.Int
+        if b {
+            //~ type[Number2.Int]
+            type?(o)
+        }
+        for _i in List(1) {
+            //~ type[Number2.Int]
+            type?(o)
+        }
+        if b && o is Int {
+            //~ type[Int in o]
+            type?(o)
+        }
+        //~ type[Number2.Int]
+        type?(o)
+    }
+    return 0
+}
+
+//--- a_second_test_of_the_arm_held_keeps_the_view
+struct Box { items: List<Str> }
+type V = Many Box | One Int
+
+fn mk() [] -> V { return One 1 }
+
+fn second() [] -> Int {
+    let v = mk()
+    if v is Many {
+        return 0
+    }
+    if v is One {
+        //~ type[Int in v]
+        type?(v)
+        return v
     }
     return 0
 }
