@@ -1,9 +1,7 @@
-// [union-narrow-arm] A name narrowed to one arm keeps the arm: it is a value of its union known
-// to be that arm, read as its payload where only the payload fits (a field, an operator of the
-// payload's type). A step or an assignment of the payload's type writes the payload of the arm in
-// place; one of another arm's type writes the variable whole and ends the narrowing.
-// [union-narrow-ambiguous] Where a call could take it both as the union and as its payload, the
-// program says which: `x :: -Tag` for the payload, `x :: U.*` for the union, or a binding.
+// [union-narrow-view] A name narrowed to one arm is a view of the arm's payload in the variable.
+// A step or an assignment of the payload's type writes the payload of the arm in place; one of
+// another arm's type writes the variable whole and ends the narrowing. [union-narrow-reading] A
+// written type says otherwise: `x :: -Tag` for the payload, `x :: U.*` for the union, or a binding.
 
 //--- a_write_through_a_narrowed_name
 type Count = One Int | Many Long

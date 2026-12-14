@@ -23,8 +23,8 @@
 //     use StdConsole()
 //     let r = parse_port("8080")
 //     when r {
-//         is Ok { println("port ${r :: -Ok}") }                // port 8080
-//         is Err { println("bad port: ${r :: -Err}") }
+//         is Ok { println("port ${r}") }                // port 8080
+//         is Err { println("bad port: ${r}") }
 //     }
 // }
 // ```
@@ -143,8 +143,8 @@ export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (
 // @param to_str  found at the call site: the text of a success, then of an error
 export fn to_str<T, E>(r: Result<T, E>, ?to_str: (x: T) -> Str, ?to_str: (x: E) -> Str) [] -> Str => r {
     return when r {
-        is Ok { to_str(r :: -Ok) }
-        is Err { to_str(r :: -Err) }
+        is Ok { to_str(r) }
+        is Err { to_str(r) }
     }
 }
 

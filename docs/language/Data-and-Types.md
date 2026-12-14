@@ -868,7 +868,7 @@ needed, and it reads only inside a pick's right-hand side.
 An optional of a named union is an `Option` of that union: with `type Json =
 Json.Num | Json.Text | Json.Null`, a `Json?` is `Option<Json>`, its `None` is
 not `Json.Null`, and `j ?: Json.Null {}` is a `Json`. A check of an arm reaches
-through `Some`: `x is Int` on a `Number?` leaves `x` a `Number.Int`, and
+through `Some`: `x is Int` on a `Number?` leaves `x` narrowed to `Number`'s `Int` arm, and
 `x !is None` leaves it a `Number`.
 
 A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm but its

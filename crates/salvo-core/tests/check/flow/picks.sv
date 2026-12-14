@@ -26,7 +26,7 @@ fn pick_two(o: Int?, r: Result<Int, Str>) [] -> None {
     //~ type[Int]
     type?(_a)
     let _b = r ?: return
-    //~ type[Result.Ok Int]
+    //~ type[Int]
     type?(_b)
 }
 

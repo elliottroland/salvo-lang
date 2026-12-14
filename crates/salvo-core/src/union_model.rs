@@ -222,10 +222,36 @@ impl ArmSet {
 /// The legacy union a [`Ty::Subset`] or [`Ty::Free`] reads as, computed on
 /// first use and shared by its clones. It is a function of the type's other
 /// fields, so it takes no part in equality or hashing.
+///
+/// [union-narrow-view] A one-arm subset the flow narrowed a name to also remembers that name
+/// (`root`): the type is then a view of that arm's payload in the variable, which ranks as the
+/// payload; a one-arm subset written as a type has none and is the union's, opaque. Like the
+/// cache, it takes no part in equality or hashing.
 #[derive(Clone, Default)]
-pub struct ViewCell(Arc<(OnceLock<Ty>, OnceLock<Option<Ty>>)>);
+pub struct ViewCell(Arc<(OnceLock<Ty>, OnceLock<Option<Ty>>)>, Option<Arc<str>>);
 
 impl ViewCell {
+    /// [union-narrow-view] A fresh cell for a view of the payload in the variable or place `root`.
+    pub fn viewing(root: &str) -> ViewCell {
+        ViewCell(Arc::default(), Some(Arc::from(root)))
+    }
+
+    /// [union-narrow-view] A fresh cell for an arm a program wrote back (`x :: U.Tag`): no flow
+    /// narrowing makes it a view again.
+    pub fn written() -> ViewCell {
+        ViewCell(Arc::default(), Some(Arc::from("")))
+    }
+
+    /// [union-narrow-view] The variable or place this type is a narrowed view in, if it is one.
+    pub fn root(&self) -> Option<&str> {
+        self.1.as_deref().filter(|r| !r.is_empty())
+    }
+
+    /// [union-narrow-view] Whether a program wrote this arm back (`x :: U.Tag`).
+    pub fn is_written(&self) -> bool {
+        self.1.as_deref() == Some("")
+    }
+
     pub fn get_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
         self.0 .0.get_or_init(f)
     }

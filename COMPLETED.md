@@ -168,6 +168,69 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-14 — N17f slice 2: a narrowed name is a view of its arm's payload ([union-narrow-view] [union-narrow-arm] [union-narrow-reading])
+
+Built from NAMED_UNIONS.md's sixty-fourth batch (Q92 (a): transparency comes from narrowing, not from the arm type) and the
+sixty-sixth batch's calls (3) and (4), with Q84 and Q85 standing. It replaces the thirty-ninth batch's arm-vs-payload
+ambiguity: `union-narrow:ambiguous` and `[union-narrow-ambiguous]` are gone.
+- **The view**: a read of a name the flow narrowed to one arm of a named union (an `is` test, a `when` arm, past an exit,
+  a `?:` kept side) types as `P in x`, the one-arm subset carrying the variable as its view root (`ViewCell::viewing`, a
+  field of the cell that equality and hashing ignore, so no table or join changes; `Ty::view_root`, set in `check_ident`).
+  `Option` is skipped (`Ty::viewing`), so its `!is None` / `?:` narrowing is unchanged until slice 3. A narrowing to several
+  arms stays a subset; a payload-less arm stays the arm. The `?:` kept side keeps the kept branch's view through the
+  join (`check_when_body`); over a temporary the root is the pick's own binding, shown without a root.
+- **Ranking** (`Checker::arm_reading_keep`, replacing `arm_readings_clash` at calls and implicit fills): per argument, a
+  view reads best as its payload and an arm written as a type as its union; a candidate yields to one at least as good on
+  every argument and better on one, so `f(o)` with `f(Int)` and `f(Number)` is `f(Int)`, `expect_eq(next_str(p), "…")`
+  with `next_str -> Json.Str` fills `Json`'s `eq` and `to_str`, and two arguments that prefer different candidates are
+  left to `fn-overload-ambiguous:call`. `pinned_args` (the re-typed arguments' exemption) is gone: a written `::` type is
+  now simply not a view. Q84: `view_passes_own_union` makes a view whose payload is its own union pass the payload to any
+  slot of that union (`slot_takes_arm_with`, `coerce_repr`'s `keeps_tag`): `eval(e)` under `is Neg` is the child, and so
+  are `return e`, `let z: Expr = e`, a field and an element.
+- **`let`, writes, moves**: `let y = x` keeps the view (fate-linked as before, `fate-poison:shared-root` after a change to
+  `x`); a copy-scalar payload binds a plain copy (`scalar_view_payload`, with its unwrap recorded). Writes and moves were
+  already the alias model's: `consume(r)` under `is Ok` moves the payload out of an owned root (`r` then moved), and a
+  borrowed root's view is refused (`deduce-default:promised-back-moved`).
+- **Re-typing back**: `x :: U.Tag` (a keep list naming an arm of the value's own union, checked by `names_union`) is a
+  written type; the result is pinned to the arm (`ViewCell::written`, `Ty::unviewed`) so `o ::= Number.Int` stays the arm
+  until the next narrowing, and the subject's recorded type is the arm, so the IR reads it whole (`e :: Expr.*` is the
+  `Neg` value again).
+- **`over` on a view of a union payload** (a defect at 6d4a7abd2 too, found here): inside `Json`'s `to_str`, `is Number {
+  "${json.to_str() over *}" }` tested each part against `Json`'s storage (`read json is arms []`, which neither target
+  compiled); `is_info` now tests a view whose payload is a named union by the payload's arms (`union_payload`), as it
+  already did for a lone tag. `demo/json.sv` has this shape.
+- **Shown**: `type?`, `type!` mismatches and LSP hover print `Str in json (Json.Str narrowed)` (`view_text`); a written
+  `Str in json` (and a scalar's `Int`) holds of it (`view_written_is`).
+- **Sweep**: std's `Result.to_str` now reads `to_str(r)` in each arm (the view picks the implicit `to_str` of the payload,
+  so N14f-3's interaction holds with no `:: -Ok`; IR identical in shape), and 27 `${x :: -Ok}` / `${x :: -Err}` inside
+  `is Ok`/`is Err` arms became `${x}` (std doc comments 6, `examples/throw-and-release` 8 and `examples/files` 8, whose
+  generated trees did not change, the aws S3 example 1, `Lambdas-and-Variadics.md` 2); `std/core/basic.sv`'s mixed-number
+  `eq` keeps its unwraps (`a == b` there would be a different call). Uses that exercise the form in tests stay (call (4)).
+- **Tests**: check data `named_unions/narrow_view.sv` (each form, subset, unit arm, `let` struct/scalar, stale view, move
+  from owned and borrowed roots, `x :: U.Tag` both forms, written arm vs narrowed name ranking, a whole-variable pass,
+  `grow(x: Mut Json)` refused at its declaration, Q84, a lambda capture and a loop reassignment, the two-argument
+  ambiguity), `narrow_reading.sv` rewritten to the view model; `type[...]` annotations on narrowed names across
+  `named_unions/`, `flow/`, `over/`, `tags/` and `overloads/rank.sv` rewritten to `P in x` (`?:` over a scalar to `Int`).
+  Run data `named_unions/narrow_view.sv` on both backends: the user's `expect_eq(next_str(…), "hello, world!")` shape with
+  `Json`'s `eq` and no annotation, `Json`'s own `to_str` with `is Str { "\"${json}\"" }` (no recursion), `o++` then `let n
+  = o`, `if r is Ok { consume(r) }`, Q84 and the written arm, every slot of a recursive arm, and a union of `Mut` arms
+  passed whole whose write is seen after. `lsp_tests.rs` `hover_renders_doc_comments` shows the view.
+- **Deviation**: the plan's `grow(x: Mut Json)` cases cannot be written: `Mut` never applies to a union
+  (`union-claim:mut-on-union`), so the refusal is at the declaration and call (3)'s "a `Mut` call ends the narrowing" has no
+  program to apply to; the run case uses a union declared with `Mut` arms instead, which is written through and keeps its arm.
+- LANGUAGE_SPEC.md: new `[union-narrow-view]`, `[union-narrow-arm]` and `[union-narrow-reading]` rewritten,
+  `[union-narrow-ambiguous]` removed (and its mentions under `[union-unwrap]` and `[union-rank-payload]`);
+  `docs/language/Unions.md` ("Narrowing a named union to a subset", "Choosing a reading", "Recursive unions", the `?|`
+  example), `Collections.md`, `Data-and-Types.md`, `Lambdas-and-Variadics.md`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1046 tests, 262s (machine loaded; `run_data` 170s), one failure, the
+`snapshot_std_result` parser snapshot (spans moved by the `Result.to_str` edit, reviewed and accepted). `modules/aws/check.sh`,
+`salvo docs`, `salvo analyze` in `lib/` and std's 175 tests on Rust and Kotlin green. compare-generated against 6d4a7abd2: 1154
+programs, 21 differing, all explained: the new `narrow_view` run cases and the two examples (base's Kotlin compile fails on the
+rewritten source), `let n = o` / `let v = r ?: return …` over a scalar payload (now an `Int` copy where base kept the union and
+unwrapped at each read: `marked_arms`, `narrow_use`, `propagate`, `result_basics`, `stream_read`, `throw_cover`,
+`try_roundtrip`), and the IR dumps of `lib/` and the two examples (`Result.to_str`). Generated Rust for the examples is identical.
+
 ### 2027-01-13 — N17d-4: a test body may throw any error ([test-body-throw])
 
 Built from the user's sixty-first decision (a test calls what throws, with no `try`), by the compiler rather than std:

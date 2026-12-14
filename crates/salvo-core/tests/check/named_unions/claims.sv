@@ -141,7 +141,7 @@ type Text = Full NonEmpty Str | Plain Str
 
 fn first_char(t: Text) [] -> Int {
     if t is Full {
-        //~ type[Text.Full NonEmpty Str]
+        //~ type[NonEmpty Str in t]
         type?(t)
         return 1
     }

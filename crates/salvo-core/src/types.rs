@@ -1888,6 +1888,36 @@ impl Ty {
         matches!(self, Ty::Subset { arms, .. } if arms.len() == 1)
     }
 
+    /// [union-narrow-view] The variable or place a flow narrowed this one-arm value in: the type
+    /// is then a view of the arm's payload there (`Int in o`), ranking as the payload. `None` for
+    /// an arm written as a type (`Json.Str`), which is the union's.
+    pub fn view_root(&self) -> Option<&str> {
+        match self.strip_quals() {
+            Ty::Subset { arms, view, .. } if arms.len() == 1 => view.root(),
+            _ => None,
+        }
+    }
+
+    /// [union-narrow-view] This type with a narrowed view taken back to the arm it views (`x ::
+    /// U.Tag`): the union's again.
+    pub fn unviewed(&self) -> Ty {
+        match self {
+            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.unviewed()) },
+            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !self.is_option() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::written() },
+            other => other.clone(),
+        }
+    }
+
+    /// [union-narrow-view] This one-arm value as a view of its payload in `root`; any other type
+    /// is returned as it is. The claims stay outside.
+    pub fn viewing(&self, root: &str) -> Ty {
+        match self {
+            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.viewing(root)) },
+            Ty::Subset { ceiling, arms, view } if arms.len() == 1 && !self.is_option() && !view.is_written() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::viewing(root) },
+            other => other.clone(),
+        }
+    }
+
     /// [union-unwrap] The union a one-arm subset holds as its payload (`Wide.Good` over `Good
     /// IntOrStr`): what a `when` over it matches, by value.
     pub fn payload_union(&self) -> Option<&Ty> {

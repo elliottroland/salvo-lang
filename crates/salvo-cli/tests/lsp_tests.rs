@@ -1145,9 +1145,10 @@ type IntOrStr = Int | Str
 
     // [doc-hover-narrowed] A variable hovers as the type known at that
     // position, with the declared type when narrowing changed it.
+    // [union-narrow-view] Narrowed to one arm, it is a view of the arm's payload.
     let value = hover(&mut lsp, 23, &uri, 21, 16);
     assert!(
-        value.starts_with("```salvo\nIntOrStr.Str\n```"),
+        value.starts_with("```salvo\nStr in value (IntOrStr.Str narrowed)\n```"),
         "unexpected narrowed hover: {value}"
     );
     assert!(

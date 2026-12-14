@@ -11,7 +11,7 @@ fn first(s: InStream) [Streams] -> Read<Int, Checked<StreamError>> => s {
     //~ type[Read<Int, Checked<StreamError>>]
     type?(r)
     let n = r ?: return _
-    //~ type[Read.Ok Int]
+    //~ type[Int]
     type?(n)
     return Ok(n + 1)
 }

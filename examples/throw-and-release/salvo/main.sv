@@ -114,10 +114,10 @@ fn report(label: Str, config: Str) [Console] -> None => label, config {
     }
     when outcome {
         is Ok {
-            println("3. ${label}: port ${outcome :: -Ok}")
+            println("3. ${label}: port ${outcome}")
         }
         is Err {
-            println("3. ${label}: rejected — ${outcome :: -Err}")
+            println("3. ${label}: rejected — ${outcome}")
         }
     }
 }
@@ -141,10 +141,10 @@ fn main() [use] {
     }
     when guarded {
         is Ok {
-            println("3. guarded: ${guarded :: -Ok}")
+            println("3. guarded: ${guarded}")
         }
         is Err {
-            println("3. guarded: rejected — ${guarded :: -Err}")
+            println("3. guarded: rejected — ${guarded}")
         }
     }
 
@@ -155,7 +155,7 @@ fn main() [use] {
     }
     when mixed {
         is Ok {
-            println("3. mixed: ${mixed :: -Ok}")
+            println("3. mixed: ${mixed}")
         }
         is Err {
             let why: Str | Int = mixed
@@ -182,17 +182,17 @@ fn main() [use] {
                 got
             }
             is Err {
-                println("3. inner caught: ${inner :: -Err}")
+                println("3. inner caught: ${inner}")
                 parse_port("also nope")
             }
         }
     }
     when outer {
         is Ok {
-            println("3. outer: ${outer :: -Ok}")
+            println("3. outer: ${outer}")
         }
         is Err {
-            println("3. outer caught: ${outer :: -Err}")
+            println("3. outer caught: ${outer}")
         }
     }
 }

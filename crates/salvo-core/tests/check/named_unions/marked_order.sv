@@ -77,7 +77,7 @@ type Slot = Held Int?| Empty
 
 fn f(s: Slot) [] -> Int {
     let n = s ?: return 0
-    //~ type[Slot.Held Int]
+    //~ type[Int]
     type?(n)
     return n
 }

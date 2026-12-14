@@ -35,7 +35,7 @@ fn h(e: Result<Int, Str>) [] -> Int {
 //--- the_right_side_reads_the_marked_arms_as_underscore
 fn f(e: Result<Int, Str>) [] -> Int {
     let a = e ?: {
-        //~ type[Result.Err Str]
+        //~ type[Str in e]
         type?(_)
         0
     }
@@ -45,7 +45,7 @@ fn f(e: Result<Int, Str>) [] -> Int {
 //--- a_pick_that_leaves_narrows_the_subject_to_the_unmarked_arms
 fn f(e: Result<Int, Str>) [] -> Int {
     let n = e ?: return 0
-    //~ type[Result.Ok Int]
+    //~ type[Int in e]
     type?(e)
     return n
 }
@@ -70,7 +70,7 @@ fn middle(x: Middle) [] -> Int {
 
 fn placeholder(x: Middle) [] -> Int {
     let _r = x ?: {
-        //~ type[Middle.B]
+        //~ type[Str in x]
         type?(_)
         return 2
     }
@@ -82,7 +82,7 @@ type Two = A Int ?| B Str ?| C Bool
 
 fn f(x: Two) [] -> Int {
     let _kept = x ?: return 0
-    //~ type[Two.A]
+    //~ type[Int in x]
     type?(x)
     return 1
 }
@@ -191,7 +191,7 @@ fn f(s: Slot) [] -> Int {
     //~ type[Slot]
     type?(s)
     let n = s ?: return 0
-    //~ type[Slot.Held (Int?)]
+    //~ type[Int? in s]
     type?(n)
     let v: Int? = n
     return v ?: 1
@@ -202,7 +202,7 @@ type Slot = Held List<Int> ?| Empty
 
 fn f(s: Slot) [] -> Int {
     let _n = s ?: return 0
-    //~ type[Slot.Held List<Int>]
+    //~ type[List<Int> in s]
     type?(s)
     return 0
 }
@@ -261,7 +261,7 @@ fn found() [] -> Result<Inner, Str> {
 
 fn picks(n: Int) [] -> Result<Int, Str> {
     let v = half(n) ?: return _
-    //~ type[Result.Ok Int]
+    //~ type[Int]
     type?(v)
     let w: Int = half(n) ?: 0
     let _nav: Result<Long, Str> = found()?.nanos

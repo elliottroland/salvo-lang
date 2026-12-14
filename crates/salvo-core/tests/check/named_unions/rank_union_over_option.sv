@@ -105,8 +105,8 @@ fn calls() [] -> Int {
 }
 
 //--- a_narrowed_ok_between_the_union_and_its_payload
-// [union-narrow-ambiguous] A `Result.Ok Str` fits `Result`'s `eq` and `Str`'s: the call is
-// ambiguous, and says which; a typed `let` takes the payload.
+// [union-narrow-view] A name narrowed to `Result`'s `Ok` fits `Result`'s `eq` and `Str`'s: it is
+// a view of the `Str` and ranks as one; a written type says the union.
 fn read() [] -> Result<Str, Int> {
     return Ok "x"
 }
@@ -115,8 +115,7 @@ fn compare() [] -> Bool {
     let back = read()
     if back is Ok {
         let text: Str = back
-        //~ error[union-narrow:ambiguous]
-        let _both = eq(back, back)
+        let _payload = eq(back, back)
         return eq(back :: -Ok, back :: -Ok) && eq(back :: Result<Str, Int>.*, back :: Result<Str, Int>.*) && eq(text, "x")
     }
     return false

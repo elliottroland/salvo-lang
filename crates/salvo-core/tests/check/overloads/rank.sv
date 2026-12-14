@@ -51,13 +51,12 @@ fn known_as_the_union() -> None {
     let _picked: Char = take(v)
 }
 
-// ... and once narrowed, it is the arm, which both the union's `take` and the payload's
-// take: the call says which [union-narrow-ambiguous].
+// ... and once narrowed, it is a view of the arm's payload, which ranks as the payload: the
+// payload's `take` wins, and a written type says the union [union-narrow-view].
 fn narrowed_to_the_arm() -> None {
     let v: Int | Str = 3
     if v is Int {
-        //~ error[union-narrow:ambiguous]
-        let _both = take(v)
+        let _payload: Str = take(v)
         let _picked: Str = take(v :: -Int)
         let _whole: Char = take(v :: Int | Str)
     }

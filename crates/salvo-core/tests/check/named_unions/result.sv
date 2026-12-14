@@ -38,7 +38,7 @@ fn picks() [] -> Int {
     //~ type[Int]
     type?(m)
     let v = half(4) ?: return 0
-    //~ type[Result.Ok Int]
+    //~ type[Int]
     type?(v)
     return m + v
 }
@@ -267,11 +267,11 @@ fn half(n: Int) [] -> Result<Int, Str> {
 fn tests() [] -> Int {
     let r = half(4)
     if r is Ok {
-        //~ type[Result.Ok Int]
+        //~ type[Int in r]
         type?(r)
         return r
     }
-    //~ type[Result.Err Str]
+    //~ type[Str in r]
     type?(r)
     let t = half(3)
     return when t {

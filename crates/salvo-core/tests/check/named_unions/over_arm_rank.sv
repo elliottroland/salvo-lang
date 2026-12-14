@@ -1,7 +1,7 @@
 // [union-generic] In an `over` branch the value is the arm (`Verdict.Good`), and `f(x:
-// Verdict.Good)` is the more specific candidate beside `f(x: Int)`. Anywhere else a value of one
-// arm that a candidate takes as the arm and another as its payload is ambiguous
-// [union-narrow-ambiguous]; a binding names the payload.
+// Verdict.Good)` is the more specific candidate beside `f(x: Int)`. Anywhere else a name narrowed
+// to one arm is a view of its payload and ranks as the payload, and an arm written as a type is
+// the union's [union-narrow-view]; a binding names the payload.
 
 //--- an_over_branch_takes_the_arm_overload
 type Verdict = Good Int | Bad Str
@@ -33,8 +33,7 @@ fn calls(v: Verdict) [] -> Str => !v {
 
 fn arm(v: Verdict) [] -> Int => !v {
     if v is Good {
-        //~ error[union-narrow:ambiguous]
-        let _both = f(v)
+        let _payload: Str = f(v)
         return f(v :: Verdict.Good)
     }
     return 0
@@ -42,8 +41,7 @@ fn arm(v: Verdict) [] -> Int => !v {
 
 fn dots(v: Verdict) [] -> Int => !v {
     if v is Good {
-        //~ error[union-narrow:ambiguous]
-        let _both = v.f()
+        let _payload: Str = v.f()
         let _pinned = (v :: Verdict.Good).f()
         return 0
     }
@@ -57,8 +55,8 @@ fn show(s: Str) [] -> Str { return "str" }
 fn show(t: Text.Plain) [] -> Int { return 2 }
 
 fn calls(p: Text.Plain) [] -> Int => !p {
-    //~ error[union-narrow:ambiguous]
-    let _both = show(p)
+    // `p` is written `Text.Plain`: the union's function ranks first.
+    let _arm: Int = show(p)
     let _payload: Str = show(p :: -Plain)
     return show(p :: Text.Plain)
 }

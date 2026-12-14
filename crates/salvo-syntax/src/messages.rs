@@ -5656,13 +5656,6 @@ messages! {
         "internal error: a payload enters {into} typed `{ty}`, one arm of a union, and the checker recorded no \
          wrap for it"
     );
-    /// [union-narrow-ambiguous] A value of one arm of a union that a call can take both as the
-    /// union and as the arm's payload.
-    union_narrow_ambiguous = "union-narrow:ambiguous" (callee: &str, arm: &str, payload: &str, tag: &str, union: &str) => format!(
-        "`{callee}` can take this `{arm}` both as a `{union}` and as its payload, a `{payload}`, and those are \
-         different calls: say which, `x :: -{tag}` (or a binding, `is {tag} x`) for the payload, or `x :: {union}.*` \
-         for the union"
-    );
     /// [union-narrow-reading] `x :: T` where `x` is one arm whose payload is itself a `T`: the
     /// value and its payload are both one.
     union_narrow_retype_ambiguous = "union-narrow:retype-ambiguous" (arm: &str, target: &str, tag: &str, union: &str) => format!(

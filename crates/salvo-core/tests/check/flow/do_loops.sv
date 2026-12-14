@@ -70,7 +70,7 @@ fn a_union_narrowed_on_entry_and_on_the_back_edge(x: Int | Str) [] -> None {
         type?(v)
         v = step(v + 1)
     } while v is Int
-    //~ type[Str]
+    //~ type[Str in v]
     type?(v)
 }
 

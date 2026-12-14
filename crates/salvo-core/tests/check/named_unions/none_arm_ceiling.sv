@@ -33,7 +33,7 @@ type Pick = Two | None | Tag Int
 
 fn by_tag(p: Pick) [] -> Int {
     if p is Tag {
-        //~ type[Pick.Tag Int]
+        //~ type[Int in p]
         type?(p)
         return 1
     }
@@ -96,7 +96,7 @@ fn lead(l: Lead) [] -> Int {
     //~ type[Lead]
     type?(l)
     if l is Right {
-        //~ type[Lead.Right Str]
+        //~ type[Str in l]
         type?(l)
         return 1
     }

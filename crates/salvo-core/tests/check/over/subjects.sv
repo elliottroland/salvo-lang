@@ -93,7 +93,7 @@ fn after(u: Json | Str) [] -> Str {
         type?(u)
         return "early"
     }
-    //~ type[Json]
+    //~ type[Json in u]
     type?(u)
     return "late"
 }
@@ -223,7 +223,7 @@ fn exits_narrow(p: Int | Str, u: Int | Str) [] -> Int {
     if p is Int {
         stop(u) over Int | Str
     }
-    //~ type[Str]
+    //~ type[Str in p]
     type?(p)
     return 0
 }

@@ -116,15 +116,16 @@ subject inside it is a `Str?`.
 ### Narrowing a named union to a subset
 
 A test on a value of a named union narrows it to a **subset of the union** (its *ceiling*): `x is Int` on a
-`Number` makes `x` a `Number.Int`, and the `else` side holds the rest, `Number.(Long | Double)`. Nothing is
-converted: the value is the same one, and the type says which arms it can still hold.
+`Number` narrows `x` to its `Int` arm, and the `else` side holds the rest, `Number.(Long | Double)`. Nothing is
+converted: the value is the same one, and the type says which arms it can still hold. Narrowed to one arm, the name
+is a view of that arm's payload (below).
 
 ```salvo
 type Number = Int | Long | Double
 
 fn f(n: Number) -> Int {
     if n is Int {
-        return n + 1             // `n` is a `Number.Int`, which reads as its payload, an `Int`
+        return n + 1             // `n` is `Int in n`: the `Int` the variable holds
     }
     if n is Long | Double {
         return 0                 // `n` is a `Number.(Long | Double)`
@@ -133,54 +134,70 @@ fn f(n: Number) -> Int {
 }
 ```
 
-A tag works the same way: `v is Good` on a `Verdict` narrows to `Verdict.Good Int`, and `is Verdict.Good` names the union
+A tag works the same way: `v is Good` on a `Verdict` narrows `v` to its `Good` arm, and `is Verdict.Good` names the union
 when the tag alone would be ambiguous.
 
-A subset of **one arm** (`Number.Int`, `Verdict.Good Int`, `Result.Ok Int`) is a value of its union at run time, like
-any subset: a `Number.Int` parameter is handed a `Number` known to hold its `Int` arm, as Rust would hand an `&Number` and
-Kotlin a `Number`. It **passes where the payload is wanted**, read out of the arm on the way: as an operand, a field read, an
-argument, the subject of a `for`, a condition, a called fn value, and it is written where it is narrowed (`x += 1`, `x++`,
-`x = v` under `if x is Int`, which write the payload back into the arm). It passes where its union or any subset holding its
-arm is wanted as it is, with no copy. A payload passes where the one-arm subset is wanted, put into the arm. It can be written
-as a type, `fn bump(n: Number.Int)`; `Either.Left Int` names the one arm of a generic union, and in a `let` the other
-arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). A `List<Number.Int>` holds
-`Number` values, each read as its `Int` where an `Int` is wanted. An optional of one arm (`JsonOrStr.Str?`) is its union's
-optional, and becomes a plain `Str?` where one is wanted. `Option`'s `Some` is the exception: an `Int?` known to be
-present is the `Int` itself, as before. So, for now, is one arm of a union that lists literals (`type Mode = "a" | "b" | Fst
-Int`), and an arm with no payload.
+**A name narrowed to one arm is a view of that arm's payload.** After `n is Int`, `n` is `Int in n`: the `Int` stored in the
+variable `n`, a projection of the payload rooted in the variable ([Projections](Projections.md)). It reads, ranks and is called
+as the payload: `n + 1`, `"${n}"` and `f(n)` with both `f(Int)` and `f(Number)` in scope all take the `Int`. Every form of
+narrowing to one arm gives the view: an `is` test, a `when` arm, the far side of an early exit (`if r !is Ok { return 0 }`), and
+the value a `?:` keeps (`let v = r ?: return 0` is `Int in r`). A narrowing to several arms stays a subset, as above, and an arm
+with no payload stays the arm (`U.Empty`). Hovering the name shows both: `Str in json (Json.Str narrowed)`.
 
-**Why a narrowed value keeps its arm in the type.** In an `is Ok` branch over a `Result<Str, Str>`, `r` is a `Result.Ok Str`.
-It could have been given the type `Str`, and it is not, for four reasons:
+```salvo
+type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
+    fn to_str(json: Json) -> Str {
+        return when json {
+            is Object { "object" }
+            is Str { "\"${json}\"" }      // `json` is `Str in json`: this is `to_str(Str)`, not a recursion
+            is Null { "null" }
+        }
+    }
+}
+```
 
-- Putting the value back is unambiguous. `return r` re-enters the arm it came out of, even for a `Result<Int, Int>`, whose
-  two arms hold the same type and are told apart only by their tags. Had `r` become an `Int`, `return r` could mean either
-  arm, and the program would have to say which.
-- Widening back costs nothing: `r` still passes where the `Result`, or any subset holding its arm, is wanted (`let w: Result<Str,
-  Str> = r`, `return r`), and `?: return _` on it needs no further tag. Putting it into another arm (`return r` into a `Result.Err
-  Str` result) is refused.
-- An overload can still choose by arm: `fn show(r: Result.Ok Int)` and `fn show(r: Result.Err Int)` are two functions, and
-  the narrowed value picks the first.
-- Nothing else changes for the reader of the code where only the payload fits. The value passes and is called as its
-  payload (`r + 1`, `r.name`, `size(r)`), so the type carries the arm without getting in the way of the payload.
+The view behaves like any projection of its variable:
+
+- **Writes land in the variable's payload.** `if o is Int { o++ }` writes the `Int` stored in `o`; `s.x = 1` under `is Held`
+  writes the struct the arm holds.
+- **`let y = x` keeps the view** for a payload that is not a scalar (`let b = v` is `Box in v`), and a change to `x` ends it,
+  as for any projection: reading `b` after `v = One 1` is refused. A scalar payload is copied: `let n = o` after `o is Int` is
+  a plain `Int`.
+- **Moving it moves the payload out of an owned root.** In `if r is Ok { consume(r) }`, where `r` is a local or a parameter the
+  function consumes, the payload moves out and `r` is moved from then on. A view of a borrowed root (a parameter the function
+  hands back) cannot be moved.
+- **A call that takes no payload takes the variable.** With only `f(Number)` in scope, `f(o)` passes `o` itself, the `Number`
+  it is, with no copy; a union of `Mut` arms passed so is written through, and the caller sees the write.
+
+**A written arm type is the union's.** `Number.Int`, `Verdict.Good Int` and `Result.Ok Int` written as types (a parameter, a
+return type, a `let` annotation, a list's element) are values of their union known to hold that arm. They are values of their
+union at run time, as Rust would hand an `&Number` and Kotlin a `Number`, and in a call the union's functions rank ahead of the
+payload's: with `fn next_str(…) -> Json.Str`, `expect_eq(next_str(p), "hello")` compares with `Json`'s `eq`, and a function
+declared on an arm (`fn size_of(json: Json.Object)`) is one of `Json`'s. Such a value still **passes where only the payload is
+wanted**, read out of the arm on the way: as an operand, a field read, an argument no union function takes, the subject of a
+`for`, a condition, a called fn value. It passes where its union or any subset holding its arm is wanted as it is, with no copy;
+a payload passes where the one-arm subset is wanted, put into the arm. `Either.Left Int` names the one arm of a generic union,
+and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). A
+`List<Number.Int>` holds `Number` values, each read as its `Int` where an `Int` is wanted. An optional of one arm
+(`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted. `Option`'s `Some` is the exception:
+an `Int?` known to be present is the `Int` itself, as before. So, for now, is one arm of a union that lists literals (`type Mode
+= "a" | "b" | Fst Int`), and an arm with no payload.
 
 A **binding** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
-are the payloads, without the tag. The value a `?:` keeps is not a binding: like any narrowing to one arm it is the arm, so
-`let v = r ?: return 0` is a `Result<Int, Str>.Ok`, read as the `Int` it holds where only an `Int` fits (`v + 1`); the `_` it
-leaves is the other arm, tag and all.
+are the payloads, without the tag, and are no views of the variable.
 
 #### Choosing a reading
 
-Where a value of one arm could be taken **both as its union and as its payload**, the program says which. With `f(Number)` and
-`f(Int)` in scope, `f(o)` after `o is Int` is refused as ambiguous, and so is an interpolation `"${o}"` when both `Number` and
-`Int` have a `to_str`, and `eval(e)` after `e is Neg` for `type Expr = Lit Int | Neg Expr`, where the one parameter could take
-the `Neg` value or the child. The spellings:
+The narrowed name reads as its payload and a written arm type as its union; a written type says otherwise. `x :: U.Tag`
+re-types a narrowed name back to the arm, so it ranks as the union again: as an expression, or as a statement (`o ::= Number.Int`)
+from that point on. This matters most for an arm whose payload is the union itself:
 
 ```salvo
 type Expr = Lit Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) -> Int => e {
     if e is Neg {
-        return 0 - eval(e :: -Neg)      // the child: `-Neg` unwraps the arm to its payload
+        return 0 - eval(e)              // `e` is `Expr in e`: the child
     }
     return when e {
         is Lit n { n }                  // a binding is the payload
@@ -190,7 +207,7 @@ fn eval(e: Expr) -> Int => e {
 
 fn kept(e: Expr) -> Int => e {
     if e is Neg {
-        return eval(e :: Expr.*)        // the `Neg` value itself, taken as the whole union
+        return eval(e :: Expr.Neg)      // the `Neg` value itself
     }
     return 0
 }
@@ -200,10 +217,10 @@ fn kept(e: Expr) -> Int => e {
 `x :: -Expr.*` unwraps a value of any one arm. `x :: Expr.*` is the whole union, `x :: Expr.Neg` and `x :: Expr.(Neg | Pos)`
 values of those arms, none of them unwrapped. A written type picks a reading too where it can: `f(o :: Int)` is the payload and
 `f(o :: Number)` the union, but `e :: Expr` for an `e` narrowed to `Neg` is refused, since both the value and its payload are an
-`Expr`. In Rust terms, `x :: -Neg` is the `if let Expr::Neg(child) = x` you would write by hand, and `x :: Expr.*` keeps the enum
-value; Kotlin's smart cast picks one reading silently, which is what Salvo declines to do. An `over` is no such call: each part
-goes to the function for its arm. Unwrapping a value that may be any of several arms, `x :: -Expr.(Neg | Pos)` on one known to be
-`Neg` or `Pos`, is not built yet.
+`Expr`. In Rust terms, the narrowed `e` is the `child` of an `if let Expr::Neg(child) = &e` you would write by hand, and `x ::
+Expr.Neg` keeps the enum value; Kotlin's smart cast reads a narrowed name as its narrower type in the same way. An `over` is no
+such call: each part goes to the function for its arm. Unwrapping a value that may be any of several arms, `x :: -Expr.(Neg |
+Pos)` on one known to be `Neg` or `Pos`, is not built yet.
 
 A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
 matches the payload's arms, the subset being that union by value.
@@ -325,7 +342,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   join of the rest, so `1`, `1L` and `None` join to `Number.(Int | Long)?`; an optional already among
   the branches gives its own `None` (`if c { a } else { None }` with `a: Int?` is `Int?`), and two
   optionals join their payloads (`Double?` and `Int?` to `Number.(Int | Double)?`). A check reaches
-  through `Some`: `x is Int` on an `x: Number?` makes `x` a `Number.Int`, the other side a
+  through `Some`: `x is Int` on an `x: Number?` narrows `x` to `Number`'s `Int` arm, the other side a
   `Number.(Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
   never spread into it: `Json?`'s `None` is not `Json.Null`.
 - **Optionals nest.** `Int??` is `Option<Option<Int>>`, with the values `None`, `Some None` and `Some
@@ -714,10 +731,11 @@ fn eval(e: Expr) -> Int => e {
 }
 ```
 
-A name narrowed to an arm is that arm's payload wherever the payload fits, and that holds when the payload
-is of the union's own type too: under `is Neg`, `eval(e)` recurses on the child, never on the whole value,
-and so it does after a test inside the payload (`e is None`). To pass the whole value, pass it before
-narrowing it, or rebuild it (`Neg e`).
+A name narrowed to an arm is a view of that arm's payload, and that holds when the payload is of the
+union's own type too: under `is Neg`, `e` is `Expr in e` and `eval(e)` recurses on the child, never on the
+whole value, and so it does after a test inside the payload (`e is None`). The same holds wherever an `Expr` is
+wanted: `return e`, `let z: Expr = e`, a field or a list element take the child. To pass the whole value, write
+the arm, `eval(e :: Expr.Neg)`.
 
 A recursive union refers to itself at its own type arguments: `type Tree<T> = Leaf T | Node (Tree<T>,
 Tree<T>)` is one type at every level, and `Deeper Grow<List<T>>` inside `Grow<T>` would be a new type at
@@ -749,7 +767,7 @@ fn first(e: Either<Int, Str>) -> Int {
 
 fn only_a(t: Two) -> Int {
     let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is `Two.(B Str | C Bool)`
-    return n                // `t` and `n` are the `A` arm below
+    return n                // `t` is `Int in t` below, and `n` a copy of that `Int`
 }
 ```
 

@@ -183,7 +183,7 @@ type Shape = Pt | Str | List<Int>
 fn as_payload(s: Shape) -> Int {
     if s is Pt {
         let moved = s
-        //~ type[Shape.Pt]
+        //~ type[Pt in s]
         type?(moved)
         return s.x + s.y + moved.x
     }
@@ -258,16 +258,16 @@ type Verdict = Good Int | Bad Str | Unsure Bool
 
 fn tags(v: Verdict) -> Int {
     if v is Good {
-        //~ type[Verdict.Good Int]
+        //~ type[Int in v]
         type?(v)
         return v + 1
     }
     if v is Verdict.Bad {
-        //~ type[Verdict.Bad Str]
+        //~ type[Str in v]
         type?(v)
         return size(v)
     }
-    //~ type[Verdict.Unsure Bool]
+    //~ type[Bool in v]
     type?(v)
     return 0
 }

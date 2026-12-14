@@ -534,6 +534,21 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
+### 0dz — Left by N17f slice 2, narrowed views (2027-01-14)
+
+- **A pick over an optional of a written subset fails on Rust** (also at 6d4a7abd2, rustc E0308; `demo/json.sv`'s
+  `next_bool_or_null` has the shape): `type Json = Str | Bool | Null`; `let value = for (literal, json) in
+  List<(Str, Json.(Bool | Null))>(("true", Json.Bool true), ("null", Null)) { if literal == text { break json } }` then
+  `return value ?: Null` from a fn `-> Json.(Bool | Null)`. The emitted test is `matches!(value, )` over a
+  `Option<Json>`.
+- **A compiler stack overflow** (also at 6d4a7abd2): `type Expr = Lit Int | Neg Expr`, `fn depth(e: Expr) -> Int => e
+  { return 0 }`, `fn f(xs: List<Expr>) -> Int => xs { let first = get(xs, 0) ?: return 0  return depth(first) }`.
+- **A second test of an arm already narrowed to one** (`if v is Many { return }` then `if v is One { … }`) narrows to a
+  bare tag (`One Int`), which is no view; a `when` or a single test gives the view. N22 owns impossible tests; this one
+  is possible and redundant.
+- **A view's root is the variable's name**, not its local id: a shadowing `let` of the same name inside the narrowed
+  scope would print (and match in `type!`) as the inner variable. Ranking does not read the root.
+
 ### 0dy — Left by N17f slice 1, `?|` marked arms (2027-01-12)
 
 - **Unreachable prefix-`?` spellings**: the parser builds a `Type::Marked` only as a later arm of a declaration's arm list,
@@ -857,9 +872,6 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 - **A decided `is Int` on a value narrowed to `U.Count` narrows through Kotlin's positional union.** `type U = Int | Count Int`,
   `if u is Count { w = u; if w is Int { println("${w + 1}") } }`: Rust prints 6; kotlinc refuses `val w: Union2<Int, Int> = w`
   (the IR narrows `w` to the whole `Int | Count Int` first, which the Kotlin emitter spells positionally).
-- **An implicit filled for a re-typed value still sees two readings**: `"${e :: Expr.Neg}"` with `to_str(Expr)` and the
-  payload's `to_str` in scope is `fn-overload-ambiguous:implicit`, where the same value passed to a call is taken as written
-  [union-narrow-reading]. A call knows its arguments' expressions; an implicit fill knows only the wanted type.
 
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 

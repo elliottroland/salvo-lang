@@ -31,7 +31,7 @@ fn same_value_type(n: Int) [] -> Outcome<Int, ParseError | HttpError> {
 
 fn the_arm_is_typed(n: Int) [] -> Outcome<Str, ParseError | HttpError> {
     let _a = parse(n) ?: {
-        //~ type[Outcome.Fail ParseError]
+        //~ type[ParseError]
         type?(_)
         return _
     }

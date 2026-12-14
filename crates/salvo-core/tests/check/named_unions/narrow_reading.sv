@@ -1,15 +1,16 @@
-// [union-narrow-arm] A name narrowed to one arm keeps the arm: a value of its union known to be
-// that arm. [union-narrow-ambiguous] A call that could take it both as its union and as its
-// payload (two candidates, or one parameter two ways) is refused, and the program says which
-// [union-narrow-reading]: a binding names the payload; `x :: -Tag` (`-U.Tag`, `-U.*`) unwraps;
-// `x :: U.Tag`, `x :: U.(A | B)` and `x :: U.*` are values of the union.
+// [union-narrow-view] A name narrowed to one arm is a view of the arm's payload in the variable
+// (`Int in v`), which ranks as the payload: a call with a candidate for the payload and one for
+// the union takes the payload's, and one parameter of the union itself, for an arm that holds the
+// union (`Neg Expr`), takes the payload. [union-narrow-reading] A written type says otherwise: a
+// binding names the payload; `x :: -Tag` (`-U.Tag`, `-U.*`) unwraps; `x :: U.Tag`, `x :: U.(A |
+// B)` and `x :: U.*` are values of the union, which rank as the union.
 
-//--- a_narrowed_name_keeps_its_arm
+//--- a_narrowed_name_is_a_view_of_its_payload
 type Verdict = Good Int | Bad Str
 
 fn tags(v: Verdict) [] -> Int {
     if v is Good {
-        //~ type[Verdict.Good Int]
+        //~ type[Int in v]
         type?(v)
         return v + 1
     }
@@ -36,45 +37,46 @@ fn in_a_when(v: Verdict) [] -> Int {
     }
 }
 
-//--- two_candidates_are_ambiguous
+//--- the_payloads_candidate_wins_and_a_written_type_says_the_union
 fn f(x: Int) [] -> Int { return 1 }
-fn f(x: Number) [] -> Int { return 2 }
+fn f(x: Number) [] -> Str { return "number" }
 
 fn calls(o: Number) [] -> Int {
     if o is Int {
-        //~ error[union-narrow:ambiguous]
-        let _both = f(o)
-        let a = f(o :: Int)
-        let b = f(o :: Number)
-        let c = f(o :: -Int)
-        let d = f(o :: Number.*)
-        return a + b + c + d
+        let a: Int = f(o)
+        let b: Int = f(o :: Int)
+        let _b: Str = f(o :: Number)
+        let c: Int = f(o :: -Int)
+        let _d: Str = f(o :: Number.*)
+        let _e: Str = f(o :: Number.Int)
+        return a + b + c
     }
     return 0
 }
 
 //--- a_result_between_the_payloads_function_and_the_unions
 fn f(s: Str) [] -> Int { return 1 }
-fn f(r: Result<Str, Str>) [] -> Int { return 2 }
+fn f(r: Result<Str, Str>) [] -> Str { return "result" }
 
 fn calls(r: Result<Str, Str>) [] -> Int => r {
     if r is Ok {
-        //~ error[union-narrow:ambiguous]
-        let _both = f(r)
-        return f(r :: -Ok) + f(r :: Result<Str, Str>.*)
+        let a: Int = f(r)
+        let _b: Str = f(r :: Result<Str, Str>.*)
+        return a + f(r :: -Ok)
     }
     return 0
 }
 
-//--- one_parameter_two_ways
-// `Neg Expr` holds the union itself: `eval(e)` could pass the `Neg` value or the child.
+//--- a_recursive_arm_passes_its_payload
+// `Neg Expr` holds the union itself: `eval(e)` passes the child (`Expr in e`, ranking as `Expr`),
+// and `eval(e :: Expr.Neg)` the `Neg` value.
 type Expr = Lit Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) [] -> Int => e {
     if e is Neg {
-        //~ error[union-narrow:ambiguous]
-        let _both = eval(e)
-        return 0 - eval(e :: -Neg)
+        //~ type[Expr in e]
+        type?(e)
+        return 0 - eval(e) + eval(e :: Expr.Neg) - eval(e :: -Neg)
     }
     if e is Pos child {
         return eval(child)
@@ -94,9 +96,9 @@ fn label(u: U) [] -> Str => u {
 
 fn calls(u: U) [] -> Str => u {
     if u is Count {
-        //~ error[union-narrow:ambiguous]
-        let _both = label(u)
-        return label(u :: U.*)
+        // The view's payload is an `Int`, which `U` holds as its `Int` arm: passed as the
+        // variable, it is the `Count` value.
+        return "${label(u)} ${label(u :: U.*)}"
     }
     return "other"
 }
@@ -115,15 +117,12 @@ fn calls(o: Number) [] -> Int {
 //--- interpolation_follows_the_rule
 fn shown(o: Number, r: Result<Int, Str>) [] -> Str => r {
     if o is Int {
-        //~ error[union-narrow:ambiguous]
-        let _both = "${o}"
-        let _payload = "${o :: -Int}"
+        let _payload = "${o}"
+        let _unwrapped = "${o :: -Int}"
         let _whole = "${o :: Number.*}"
     }
     if r is Ok {
-        //~ error[union-narrow:ambiguous]
-        let _both = "${r}"
-        return "${r :: -Ok} ${r :: Result<Int, Str>.*}"
+        return "${r} ${r :: -Ok} ${r :: Result<Int, Str>.*}"
     }
     return ""
 }
@@ -254,7 +253,7 @@ fn half(n: Int) [] -> Result<Int, Str> {
 
 fn picks() [] -> Int {
     let a = half(4) ?: return 0
-    //~ type[Result.Ok Int]
+    //~ type[Int]
     type?(a)
     let r = half(4)
     let _b = r?.to_long()
@@ -265,10 +264,9 @@ fn picks() [] -> Int {
 }
 
 fn shown() [] -> Str {
-    let v = half(4) ?: return ""
-    //~ error[union-narrow:ambiguous]
-    let _both = "${v}"
-    return "${v :: -Ok} ${v :: Result<Int, Str>.*}"
+    let r = half(4)
+    let v = r ?: return ""
+    return "${v} ${r :: -Ok} ${r :: Result<Int, Str>.*}"
 }
 
 //--- re_tagging_into_another_arm_is_refused

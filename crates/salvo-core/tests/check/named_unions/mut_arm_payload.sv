@@ -21,7 +21,7 @@ fn fill(s: Slot) [] -> None {
 
 fn take(t: Taken) [] -> Int {
     if t is A {
-        //~ type[Mut A]
+        //~ type[Mut A in t]
         type?(t)
         add(t.xs, 3)
         return size(t.xs)

@@ -809,9 +809,9 @@ impl OverPlan {
 pub struct NarrowedRead {
     pub stored: Ty,
     pub by: NarrowBy,
-    /// [union-narrow-arm] The one arm the flow narrowed the read to, when it is one arm of a
-    /// named union: the arm fact the IR narrows by, since the arm's payload can be the stored
-    /// type itself (`Neg Expr` in `Expr`).
+    /// [union-narrow-view] The one arm the flow narrowed the read to, when it is one arm of a
+    /// named union: the arm whose payload the read is a view of, which the IR narrows by, since
+    /// the payload can be the stored type itself (`Neg Expr` in `Expr`).
     pub arm: Option<Ty>,
 }
 
@@ -5389,9 +5389,6 @@ struct Checker<'p, 'r> {
     /// [union-rank-payload] Set while the implicits of an `over` leaf's call are filled: one
     /// there for a part takes the part's own function, not the union's being carved up.
     filling_over_leaf: bool,
-    /// [union-narrow-reading] By argument, whether the call being selected writes it re-typed
-    /// (`e :: Expr.Neg`): what the `::` says it is, a value of those arms.
-    pinned_args: Vec<bool>,
     /// [call-over] [type-widen] The operands an `over` expansion's leaf calls
     /// being checked hand a part of the union to, by the leaf's node: a part
     /// widened into the leaf's parameter is the `over`'s conversion, which
@@ -5900,7 +5897,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             in_interp: false,
             over_holes: HashMap::new(),
             filling_over_leaf: false,
-            pinned_args: Vec::new(),
             over_leaf_operands: HashMap::new(),
             over_leaf_subjects: HashMap::new(),
             over_whole_leaves: HashMap::new(),
@@ -11749,9 +11745,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        // [union-narrow-ambiguous] A position whose parameter is one arm of a named union, which a
+        // [union-narrow-view] A position whose parameter is one arm of a named union, which a
         // candidate takes as the union and another as the arm's payload (`to_str(Number)` and
-        // `to_str(Int)` for a `Number.Int`): ambiguous, as at a call.
+        // `to_str(Int)` for a `Number.Int`): ranked as at a call.
         if self.filling_over_leaf {
             if let Ty::Fn { params, .. } = want.strip_quals() {
                 let payload = |fit: &FnFit| fit.patterns.iter().zip(params).any(|(p, w)| over_part_as_payload(w, p));
@@ -11763,13 +11759,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else if !self.strict_select {
             if let Ty::Fn { params, .. } = want.strip_quals() {
                 let pairings: Vec<Vec<(usize, Ty, Ty)>> = hits.iter().map(|(_, f)| f.patterns.iter().enumerate().map(|(i, p)| (i, p.clone(), p.clone())).collect()).collect();
-                let pinned = std::mem::take(&mut self.pinned_args);
-                let clash = self.arm_readings_clash(params, pairings.iter().map(Vec::as_slice)).is_some();
-                self.pinned_args = pinned;
-                if clash {
-                    let all: Vec<usize> = (0..hits.len()).collect();
-                    return Err(ImplicitMiss::Ambiguous(self.shown_candidates(name, &hits, &all)));
-                }
+                let mut keep = self.arm_reading_keep(params, &pairings).into_iter();
+                hits.retain(|_| keep.next().unwrap_or(true));
             }
         }
         // 3. The most specific signature [fn-overload-rank]. Candidates whose
@@ -12683,9 +12674,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if pool.iter().any(|&i| !lifts(&viable[i])) {
             pool.retain(|&i| !lifts(&viable[i]));
         }
-        // [union-narrow-ambiguous] A value of one arm of a named union that a candidate takes as
-        // the union (or the arm) and another as its payload, or one candidate both ways: the call
-        // is ambiguous, and the user says which reading (`o :: Number.*`, `o :: -Int`).
+        // [union-narrow-view] A value of one arm of a named union that a candidate takes as the
+        // union (or the arm) and another as its payload: a name the flow narrowed ranks as its
+        // payload, an arm written as a type as the union.
         // [union-rank-payload] An `over` leaf is no such call: it hands its part to the function
         // for that arm, so the arm's own function wins, then the payload's, over the union's,
         // which is the call being carved up.
@@ -12695,12 +12686,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             if pool.iter().any(|&i| takes_payload(&viable[i]) && !takes_union(&viable[i])) {
                 pool.retain(|&i| !takes_union(&viable[i]));
             }
-        } else if let Some((arg, reading)) = {
+        } else {
             let readings: Vec<Vec<(usize, Ty, Ty)>> = pool.iter().map(|&i| Self::readings_of(&viable[i])).collect();
-            self.arm_readings_clash(arg_tys, readings.iter().map(Vec::as_slice))
-        } {
-            self.error(span, messages::union_narrow_ambiguous(name, &arg.to_string(), &reading.0, &reading.1, &reading.2));
-            return None;
+            let mut keep = self.arm_reading_keep(arg_tys, &readings).into_iter();
+            pool.retain(|_| keep.next().unwrap_or(true));
         }
         // [fn-overload-exact] A candidate that takes every argument as its own type outranks one that
         // converts an argument (classifies a `Str` into `Code`, widens a `Code` into `Str`, wraps a
@@ -12800,32 +12789,47 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(winner)
     }
 
-    /// [union-narrow-ambiguous] A candidate's parameters as the readings see them: by argument,
+    /// [union-narrow-view] A candidate's parameters as the readings see them: by argument,
     /// the declared pattern (a bare type variable binds the value as it is) and the parameter
     /// the call substituted.
     fn readings_of(v: &Viable<'p>) -> Vec<(usize, Ty, Ty)> {
         v.pairings.iter().map(|(i, p)| (*i, v.rank.patterns.get(*i).cloned().unwrap_or_else(|| p.clone()), p.clone())).collect()
     }
 
-    /// [union-narrow-ambiguous] The first argument (by position) that the candidates, each given
-    /// as its pairings of argument index and parameter type, take both as a value of its union and
-    /// as its arm's payload: the argument's type and the payload's, for the diagnostic.
-    fn arm_readings_clash<'a>(&self, arg_tys: &[Ty], cands: impl Iterator<Item = &'a [(usize, Ty, Ty)]> + Clone) -> Option<(Ty, (String, String, String))> {
-        for (ai, a) in arg_tys.iter().enumerate() {
-            if ty_mentions_unknown(a) || self.pinned_args.get(ai).copied().unwrap_or(false) {
-                continue;
-            }
-            let readings: Vec<ArmReading> = cands
-                .clone()
-                .filter_map(|ps| ps.iter().find(|(j, _, _)| *j == ai).and_then(|(_, pat, p)| arm_reading(a, pat, p)))
-                .collect();
-            let union = readings.iter().any(|r| *r != ArmReading::Payload);
-            let payload = readings.iter().any(|r| *r != ArmReading::Union);
-            if union && payload {
-                return Some((a.clone(), arm_parts(a)));
-            }
-        }
-        None
+    /// [union-narrow-view] Which of the candidates, each given as its pairings of argument index and
+    /// parameter type, survive the reading of a value of one arm of a named union. A name the flow
+    /// narrowed to that arm is a view of its payload and ranks as the payload: a candidate taking
+    /// the payload outranks one taking the union. An arm written as a type is the union's: the
+    /// function of the union outranks the payload's.
+    fn arm_reading_keep(&self, arg_tys: &[Ty], cands: &[Vec<(usize, Ty, Ty)>]) -> Vec<bool> {
+        // By candidate and argument: 2 where the candidate reads the argument as it ranks (the
+        // payload for a narrowed name, the union for a written arm), 1 where it reads it the
+        // other way, 0 where the argument is no one-arm value or the candidate takes it neither way.
+        let scores: Vec<Vec<u8>> = cands
+            .iter()
+            .map(|ps| {
+                arg_tys
+                    .iter()
+                    .enumerate()
+                    .map(|(ai, a)| {
+                        if ty_mentions_unknown(a) {
+                            return 0;
+                        }
+                        let view = a.view_root().is_some();
+                        match ps.iter().find(|(j, _, _)| *j == ai).and_then(|(_, pat, p)| arm_reading(a, pat, p)) {
+                            Some(ArmReading::Both) => 2,
+                            Some(ArmReading::Payload) => if view { 2 } else { 1 },
+                            Some(ArmReading::Union) => if view { 1 } else { 2 },
+                            None => 0,
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        // A candidate yields to another that reads every argument at least as it ranks and one
+        // better; any other pair is left to the rest of the ranking, which may find it ambiguous.
+        let beats = |x: &[u8], y: &[u8]| x.iter().zip(y).all(|(a, b)| *b == 0 || *a == 0 || a >= b) && x.iter().zip(y).any(|(a, b)| *b != 0 && a > b);
+        (0..cands.len()).map(|i| !(0..cands.len()).any(|j| j != i && beats(&scores[j], &scores[i]))).collect()
     }
 
     /// [fn-overload-ambiguous] Reports a call no rule could settle among
@@ -16868,6 +16872,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             if narrowed != declared {
                 self.out.narrowed_reads.insert(self.key(id.span), NarrowedRead::flow(declared, &narrowed));
+                // [union-narrow-view] A name the flow narrowed to one arm is a view of its payload.
+                narrowed = narrowed.viewing(&id.name);
             }
             // Expose the fate links of derived-variable reads for
             // tooling (`proj` presentation) [fate-link]; a local whose
@@ -27628,7 +27634,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// reported (`check_loop_body_in`).
     fn check_type_query(&mut self, place: &'p Expr, span: Span) -> Ty {
         if let Some((p, ty)) = self.place_type_unread(place, messages::type_query_not_a_place()) {
-            let m = messages::type_query_type(&p, &ty);
+            let shown = view_text(&ty);
+            let m = match &shown {
+                Some(text) => messages::type_query_type(&p, text),
+                None => messages::type_query_type(&p, &ty),
+            };
             let verdicts = self.type_annotation_verdicts(span, &ty);
             let (file, span, msg, decl) = self.render_origin(span, m.text);
             self.out.errors.push(FileDiagnostic::type_report(file, span, (Some(m.id), msg)).in_decl(decl).with_type_verdicts(verdicts));
@@ -27704,7 +27714,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 TypeVerdict::Unresolved(format!("`{name}` names no local here"))
             } else if expected.is_unknown() {
                 TypeVerdict::Unresolved("its type is not known here".to_string())
-            } else if crate::types::same_type(actual, &expected) && actual.links_agree(&expected) {
+            } else if view_written_is(actual, &expected).unwrap_or_else(|| crate::types::same_type(actual, &expected) && actual.links_agree(&expected)) {
                 TypeVerdict::Holds
             } else {
                 TypeVerdict::Differs
@@ -27735,16 +27745,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (Some((p, actual)), Some(expected)) = (actual, expected) else {
             return Ty::none();
         };
-        if refused || expected.is_unknown() || (crate::types::same_type(&actual, &expected) && actual.links_agree(&expected)) {
+        if refused || expected.is_unknown() || view_written_is(&actual, &expected).unwrap_or_else(|| crate::types::same_type(&actual, &expected) && actual.links_agree(&expected)) {
             return Ty::none();
         }
-        let (shown, wanted) = (actual.to_string(), expected.to_string());
+        let (shown, wanted) = (view_text(&actual).unwrap_or_else(|| actual.to_string()), expected.to_string());
         let note = match (shown == wanted, Self::ty_has_value_ref(&actual)) {
             (false, _) => "",
             (true, true) => ": they print alike, but their claims are about other values",
             (true, false) => ": they print alike, but differ in what a type does not print (a fn type's contract)",
         };
-        self.error(span, messages::type_assert_mismatch(&p, &actual, &expected, &note));
+        self.error(span, messages::type_assert_mismatch(&p, &shown, &expected, &note));
         Ty::none()
     }
 
@@ -36121,6 +36131,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             if ty.is_unknown() || matches!(ty, Ty::Never) || target.is_unknown() {
                 return target;
             }
+            // [union-narrow-view] A written type takes a narrowed name as the arm it views.
+            let viewed = ty.view_root().is_some();
+            let ty = if viewed { ty.unviewed() } else { ty };
             // [union-narrow-reading] `e :: Expr` for an `e` of `Expr`'s `Neg Expr`: the value and its
             // payload are both an `Expr`, so the written type says neither.
             if !whole && arm_reading(&ty, &target, &target) == Some(ArmReading::Both) {
@@ -36131,6 +36144,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !self.retype_converts(span, &ty, &target) {
                 return Ty::Unknown;
             }
+            if viewed {
+                let at = self.key(subject.span());
+                if self.out.expr_ty.contains_key(&at) {
+                    self.out.expr_ty.insert(at, ty.clone());
+                }
+            }
+            let target = target.unviewed();
             // The conversion is the subject's: the node reads as the written
             // type from there on.
             let at = subject.span();
@@ -36276,7 +36296,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 UnionForm::Arms(_) => false,
                 UnionForm::One(other) => retype_base_fits(&base, other),
             };
-            if own {
+            // [union-narrow-view] `o :: Number.Int` on a name narrowed to that arm re-types the view
+            // back to the arm: a written type, the union's.
+            let names_arm = refs.last().is_some_and(|r| {
+                let union = r.name.name.rsplit_once('.').map(|(u, _)| u);
+                let ceiling = match ty.strip_quals() {
+                    Ty::Subset { ceiling, .. } => Some(ceiling),
+                    _ => None,
+                };
+                union.zip(ceiling).is_some_and(|(u, c)| self.names_union(u, c)) && self.drop_names_arm(ty, r)
+            });
+            if own && !names_arm {
                 return None;
             }
         }
@@ -36822,6 +36852,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [var-let-infer] Without an annotation the *logical* value
                         // type becomes
                         // the declared type; re-wrap narrowed unions physically.
+                        // [union-narrow-view] A view of a scalar payload binds a copy of it: `let n = o`
+                        // after `o is Int` is an `Int`, no longer tied to `o`.
+                        if let Some(copy) = scalar_view_payload(&value_ty) {
+                            self.record_unwrap_arm(value.span(), &value_ty);
+                            return copy;
+                        }
                         let repr = self.repr_of(value, &value_ty);
                         let site = self.site_at(value.span(), CoerceSite::Expression);
                         self.maybe_coerce(value.span(), &value_ty, &repr, &value_ty.clone(), site);
@@ -43383,10 +43419,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [free-union] An `over` part on a value narrowed to its row arm is a member of the arm's
         // free union, which the value holds.
         let free_payload = matches!(subj_ty.strip_quals().untag(), Ty::Free { .. });
+        // [union-narrow-view] So is one on a view of an arm whose payload is a named union (`json`
+        // under `is Number`, carved by `over *`): its parts are the payload's arms.
+        let union_payload = subj_ty.view_root().is_some() && subj_ty.strip_quals().payload_union().is_some();
         let inner: Option<Ty> = if !is_predicate
             && !pat.unresolved
             && pat.tags.is_empty()
-            && (pat.exact.is_none() || free_payload)
+            && (pat.exact.is_none() || free_payload || union_payload)
             && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.is_one_arm_subset())
             // [tag-claims] A borrowed union under the tag is tested as one
             // is untagged [when-proj-subject].
@@ -44998,6 +45037,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let at = arms.iter().position(|i| !ceiling.info.arms[i].marked)?;
             Some((first.span, at))
         });
+        let kept_view = branch_tys.first().filter(|t: &&Ty| t.view_root().is_some()).cloned();
         let join = match (&rebuilt, direct) {
             (Some(target), Some((tail_span, at))) => {
                 let key = self.key(tail_span);
@@ -45023,6 +45063,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             self.reset_assigned(&branch.body);
+        }
+        // [union-narrow-view] The value a `?:` keeps, one arm of a named union, is the kept side's
+        // view of its payload in the subject (`let v = r ?: return 0` is `Int in r`).
+        if branches.first().is_some_and(|b| matches!(b.hole, Some(ast::ArmHole::Kept))) && join.view_root().is_none() {
+            if let Some(kept) = kept_view.filter(|k| *k == join) {
+                return kept;
+            }
         }
         join
     }
@@ -45786,6 +45833,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 let keeps_tag = |tagged: &Ty| {
                     let Ty::Tagged { tag, .. } = tagged else { return false };
+                    if view_passes_own_union(logical, expected) {
+                        return false;
+                    }
                     match (logical.strip_quals(), expected.strip_quals()) {
                         (Ty::Subset { ceiling, .. }, Ty::Subset { ceiling: c, .. }) if c.info.key == ceiling.info.key && !logical.strip_quals().is_lit_set() => true,
                         (_, e) => e.is_union_like() && e.value_arms().iter().any(|a| matches!(a, Ty::Tagged { tag: t, .. } if t == tag)),
@@ -48575,6 +48625,50 @@ fn binding_payload(matched: &Ty) -> Option<Ty> {
     Some(arm.untag().clone().qualify(matched.quals().to_vec()))
 }
 
+/// [union-narrow-view] Whether a view's root is a name the compiler made (a pick's binding of a
+/// temporary, `half(4) ?: 0`), which no program wrote.
+fn is_generated_root(root: &str) -> bool {
+    root.starts_with("__") && root.ends_with('_')
+}
+
+/// [union-narrow-view] Whether `expected`, a written type, is the type a narrowed view `actual`
+/// is written as: `P in x`, its payload rooted in its variable (`Str in json`). `None` when
+/// `actual` is no view, so the written type is judged as for any other type.
+fn view_written_is(actual: &Ty, expected: &Ty) -> Option<bool> {
+    let root = actual.view_root()?;
+    let payload = arm_payload(actual)?;
+    let written = if is_generated_root(root) { payload.to_string() } else { format!("{payload} in {root}") };
+    let quals: Vec<String> = actual.quals().iter().filter(|q| !crate::types::is_proj_name(&q.name)).map(|q| q.to_string()).collect();
+    let written = if quals.is_empty() { written } else { format!("{} {written}", quals.join(" ")) };
+    // A projection of a copy scalar is the scalar itself: `Int in o` is written `Int`.
+    let scalar = crate::types::is_copy_scalar(payload.strip_quals()) && crate::types::same_type(&payload, expected);
+    let rooted = (is_generated_root(root) && crate::types::same_type(expected, &payload)) || (expected.is_proj() && expected.claims().iter().filter(|q| crate::types::is_proj_name(&q.name)).flat_map(|q| &q.links).any(|l| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == root)))) && crate::types::same_type(&expected.strip_top_proj(), &payload));
+    Some(scalar || rooted || expected.to_string() == written)
+}
+
+/// [union-narrow-view] The payload of a name the flow narrowed to one arm, when it is a copy
+/// scalar: what a `let` of it binds.
+fn scalar_view_payload(ty: &Ty) -> Option<Ty> {
+    ty.view_root()?;
+    let payload = arm_payload(ty)?;
+    (!ty.is_mut() && crate::types::is_copy_scalar(&payload)).then_some(payload)
+}
+
+/// [union-narrow-view] How a name the flow narrowed to one arm shows: `Str in json (Json.Str
+/// narrowed)`, the payload it is a view of, the variable it lives in, and the arm; `None` for any
+/// other type, and for an arm with no payload to view.
+pub fn view_text(ty: &Ty) -> Option<String> {
+    let root = ty.view_root()?;
+    let payload = arm_payload(ty)?;
+    let arm = ty.strip_quals().to_string();
+    let mut shown = if is_generated_root(root) { format!("{payload} ({arm} narrowed)") } else { format!("{payload} in {root} ({arm} narrowed)") };
+    let quals = ty.quals();
+    if !quals.is_empty() {
+        shown = format!("{} {shown}", quals.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" "));
+    }
+    Some(shown)
+}
+
 /// [union-arm-reading] The payload a value typed `ty`, one arm of a named union, is read as
 /// (`Int` for `Number.Int`), its claims kept; `None` where the type is its own payload (a
 /// payload-less arm, a row arm, the whole of a one-arm union, `Option`'s `Some`).
@@ -48627,7 +48721,7 @@ enum UnwrapSpec<'p> {
     Held,
 }
 
-/// [union-narrow-ambiguous] How a parameter can take a value of one arm of a named union.
+/// [union-narrow-view] How a parameter can take a value of one arm of a named union.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArmReading {
     /// As the union (or a set of its arms holding this one): the value with its tag.
@@ -48639,7 +48733,7 @@ enum ArmReading {
     Both,
 }
 
-/// [union-narrow-ambiguous] A one-arm value's payload, tag and union, as a diagnostic names them.
+/// [union-narrow-reading] A one-arm value's payload, tag and union, as a diagnostic names them.
 fn arm_parts(arg: &Ty) -> (String, String, String) {
     let Ty::Subset { ceiling, arms, .. } = arg.strip_quals() else { return (arg.to_string(), String::new(), String::new()) };
     let i = arms.iter().next().unwrap_or(0);
@@ -48648,7 +48742,7 @@ fn arm_parts(arg: &Ty) -> (String, String, String) {
     (payload, ceiling.info.arms[i].tag.clone(), whole.to_string())
 }
 
-/// [union-narrow-ambiguous] The readings `param` gives `arg`, when `arg` is a value of one tagged
+/// [union-narrow-view] The readings `param` gives `arg`, when `arg` is a value of one tagged
 /// arm of a named union with a payload (`Number.Int`, `Expr.Neg`); `None` for any other value,
 /// and where `param` is a bare type variable (which binds the value as it is).
 fn arm_reading(arg: &Ty, pattern: &Ty, param: &Ty) -> Option<ArmReading> {
@@ -54000,23 +54094,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::call_resolve_no_overload(&name, &shown.join(", "), &hint));
             return None;
         }
-        // [union-narrow-reading] An argument re-typed as written (`e :: Expr.Neg`) is that type:
-        // a value of its arms, which no candidate reads as a payload by itself. A keep list that
-        // leaves a one-arm value one (`e :: Mut`) chooses no reading.
-        self.pinned_args = args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| match a {
-                Expr::Retype { retype, .. } => match &retype.kind {
-                    RetypeKind::To(_) | RetypeKind::Whole(_) => true,
-                    RetypeKind::Keep(refs) => refs.iter().any(|r| self.names_tag(r).is_some()) || arg_tys.get(i).is_some_and(|t| binding_payload(t).is_none()),
-                    _ => false,
-                },
-                _ => false,
-            })
-            .collect();
         let best_idx = self.select_overload(name, &viable, &arg_tys, at, expected, span);
-        self.pinned_args.clear();
         let best_idx = best_idx?;
         Some((viable.swap_remove(best_idx), arg_tys))
     }
@@ -56867,10 +56945,24 @@ pub(crate) fn slot_takes_arm_with(value: &Ty, slot: &Ty, rigid: &HashSet<String>
     let own = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key && (value.strip_quals().tagged_arm().is_none() || c.args.iter().zip(&ceiling.args).all(|(a, b)| a == b || a.strip_quals() == b.strip_quals() || open(a) || open(b))));
     let slot = slot.strip_quals();
     let var = |t: &Ty| matches!(t.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. });
+    // [union-narrow-view] A name the flow narrowed to an arm whose payload is its own union
+    // (`Neg Expr`) passes the payload to a parameter of that union, as the payload ranks.
+    if view_passes_own_union(value, slot) {
+        return false;
+    }
     if matches!(slot, Ty::Tagged { .. } | Ty::Any | Ty::Unknown | Ty::Never) || var(slot) || own(slot) {
         return true;
     }
     slot.is_union_like() && slot.value_arms().into_iter().any(|a| own(a) || var(a))
+}
+
+/// [union-narrow-view] Whether `value`, a name the flow narrowed to an arm whose payload is a
+/// value of its own union (`Neg Expr` narrowed in `e`), is passed to `slot`, a set of that union,
+/// as the payload (Q84: `eval(e)` under `is Neg` recurses on the child).
+fn view_passes_own_union(value: &Ty, slot: &Ty) -> bool {
+    let Ty::Subset { ceiling, .. } = value.strip_quals() else { return false };
+    let of = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key);
+    value.view_root().is_some() && of(slot) && arm_payload(value).is_some_and(|p| of(&p))
 }
 
 /// [union-arm-reading] Whether a payload of type `value` entering the slot `slot`, a one-arm

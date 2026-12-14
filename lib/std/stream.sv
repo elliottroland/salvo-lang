@@ -24,7 +24,7 @@
 //     let body = read_all(s)                           // the rest, as text
 //     let closed = close(s)
 //     when body {
-//         is Ok { println("${title}: ${body :: -Ok}") }
+//         is Ok { println("${title}: ${body}") }
 //         is Err { println(to_str(detach(body))) }
 //     }
 //     if closed is Err {
@@ -212,7 +212,7 @@ export linear struct Packet {
 // ```
 // fn describe(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
 //     return when r {
-//         is Ok { "number ${r :: -Ok}" }
+//         is Ok { "number ${r}" }
 //         is End { "end" }
 //         is Err { "failed: ${detach(r)}" }
 //     }

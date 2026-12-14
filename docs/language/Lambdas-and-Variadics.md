@@ -236,8 +236,8 @@ The rules follow from "the caller supplies it":
   fn attempt(f: (n: Int) [Throw<Str>] -> Int, n: Int) [] -> Str => f {
       let r = try { f(n) }
       when r {
-          is Ok { return "ok ${r :: -Ok}" }
-          is Err { return "failed: ${r :: -Err}" }
+          is Ok { return "ok ${r}" }
+          is Err { return "failed: ${r}" }
       }
   }
   ```

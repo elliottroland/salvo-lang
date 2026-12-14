@@ -93,7 +93,7 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
     }
     when copied {
         is Ok {
-            println("piped ${copied :: -Ok} bytes into ${path}")
+            println("piped ${copied} bytes into ${path}")
         }
         is Err {
             println("pipe: ${detach(copied)}")

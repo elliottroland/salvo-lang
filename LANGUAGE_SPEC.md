@@ -772,8 +772,8 @@ Conventions:
   with what lifting it needs). A one-arm subset in a message or host signature is refused
   [union-wire], and an optional of one arm is its union's optional (`Ty::held_in_its_ceiling`;
   user, 42nd batch (47)). Where the value could be taken both as its union
-  and as its payload, the implicit unwrap is no reading of its own: the call is
-  [union-narrow-ambiguous]'s. The narrowing of a place to one arm is
+  and as its payload, the implicit unwrap is no reading of its own: the call ranks
+  it by [union-narrow-view]. The narrowing of a place to one arm is
   the IR's `Narrow` to the arm, the write goes to the storage behind it, and a
   one-arm subset entering a wider set of its ceiling is the arm entering the
   union (`WrapUnion`, the lift). An `is_bool` or `is_basic` question sees a
@@ -1252,34 +1252,34 @@ Conventions:
   (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
   A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
   structurally as before.
-* [union-narrow-arm] **A name narrowed to one arm keeps the arm** (NAMED_UNIONS.md 2,
-  thirty-ninth batch, replacing the thirty-sixth's rule 3): after `o is Int` on a `Number`, in a
-  `when` arm and past an exit, `o` is `Number.Int`, a value of `Number` known to be its `Int` arm,
-  and reads as its payload through the implicit unwrap where only the payload fits (a field, an
-  operator of the payload's type, a parameter of another type) [union-unwrap]. A narrowing to
-  two or more arms is a subset. What names the payload:
+* [union-narrow-arm] **What a narrowing to one arm names** (NAMED_UNIONS.md 2, sixty-fourth
+  batch, replacing the thirty-ninth's "keeps the arm"): after `o is Int` on a `Number`, in a
+  `when` arm, past an exit and on a `?:` kept side, `o` is a view of the arm's payload
+  [union-narrow-view]; a narrowing to two or more arms is a subset, and a payload-less arm stays
+  the arm (`U.Empty`). What names the payload otherwise:
   * **A binding**: `is Neg child`, `is Good n` in a `when` arm, is the arm's payload with its
-    claims (`binding_payload`); a payload-less arm, `Option`'s `Some` (already its payload) and a
-    row arm (`Fail ...E`, whose payload is handed on whole) keep their type. An arm whose payload
-    is a named union binds that union (`is Number n` on a `Text Str | Number | Null` is a
-    `Number`), though the arm reads as the union's arms elsewhere (`is-binding:several-types`
-    and `when-bind:several-types` are for a check of several arms).
-  * **The value a `?:` keeps is the arm** (forty-first batch, 46d, replacing the thirty-sixth
-    batch (4)), as every narrowing to one arm: `let v = r ?: return 0` is a `Result<Int, Str>.Ok`,
-    read as `Int` where only `Int` fits, and `"${v}"` with `to_str(Result)` and `to_str(Int)` both
-    in scope is ambiguous [union-narrow-ambiguous]. A `let` whose annotation leaves an argument
-    open fills it from that arm (`let v: Result.Ok Int = r ?: return 0`). A pick whose other side
+    claims (`binding_payload`), no view of the variable; a payload-less arm, `Option`'s `Some`
+    (already its payload) and a row arm (`Fail ...E`, whose payload is handed on whole) keep their
+    type. An arm whose payload is a named union binds that union (`is Number n` on a `Text Str |
+    Number | Null` is a `Number`), though the arm reads as the union's arms elsewhere
+    (`is-binding:several-types` and `when-bind:several-types` are for a check of several arms).
+  * **The value a `?:` keeps** is the kept side's view (`Checker::check_when_body` keeps the
+    kept branch's view through the join): `let v = r ?: return 0` is `Int in r`, a copy `Int`
+    for a scalar payload, and over a temporary (`half(4) ?: return 0`) the view's root is the
+    pick's own binding, shown without a root. A `let` whose annotation leaves an argument open
+    fills it from that arm (`let v: Result.Ok Int = r ?: return 0`). A pick whose other side
     yields a value is their join (`half(3) ?: -1` is an `Int`). `_`, the rest side, keeps its arm
-    with its tag (Q40). `?.` hands its call the narrowed name, read as its payload where the call
-    takes the payload; `try { … }` is a `Result` and narrows nothing.
+    with its tag (Q40). `?.` hands its call the narrowed name; `try { … }` is a `Result` and
+    narrows nothing.
   * **Assignments and returns take the arm**: `w = u`, `let y: U = z` and `return u` after `u is
     Count` are the `Count` value; into `R.Bad Int` after `is Good` it is refused, into `R` it needs
     no re-tag (Q41). The IR narrows such a name through the tagged arm when another arm of the
     storage reads as the same payload type (`Int | Count Int`), by the flow's arm fact
     (`NarrowedRead::arm`), never by the payload's type alone.
   * A value of one arm taken as its own union is that arm wrapped (`coerce_repr`: a one-arm
-    subset whose payload is a union unwraps into that union only when it is another union, so
-    `e :: Expr.*` under `e is Neg` is the `Neg` value, not the child).
+    subset whose payload is a union unwraps into that union only when it is another union, or
+    when the value is a view of a payload of its own union [union-narrow-view], so `e :: Expr.*`
+    under `e is Neg` is the `Neg` value and `eval(e)` the child).
   * **A field or tuple element narrowed to an arm that holds its own union** (`if b.e is Neg {
     … b.e … }`) is `union-recursive:narrow-place` [union-recursive]: a place has no binding for
     the arm, and read in place it would be the whole value. Bind the arm by name; the `::` forms
@@ -1291,29 +1291,51 @@ Conventions:
     `explicit_conversion`); and a set of a union into a set of the same union is never
     "arm by arm" (`arm_wise_only`), so `tell(n)` with `n: Json.Number` into `tell(j: Json.Number)`
     is accepted though the arm's payload is the union `Number`.
-  Tests: `check/named_unions/narrow_reading.sv`, `narrowing.sv`, `read.sv`, `expected_binds.sv`; run data
-  `named_unions/narrow_alias.sv`, `recursive_union.sv`, `expected_binds_call.sv`; `ir_union_tests.rs`
+  Tests: `check/named_unions/narrow_view.sv`, `narrow_reading.sv`, `narrowing.sv`, `read.sv`,
+  `expected_binds.sv`; run data `named_unions/narrow_view.sv`, `narrow_alias.sv`,
+  `recursive_union.sv`, `expected_binds_call.sv`; `ir_union_tests.rs`
   (`a_narrowed_recursive_field_is_refused_and_a_binding_is_not`).
-* [union-narrow-ambiguous] **Where a one-arm value can be taken both as its union and as its
-  payload, the call is ambiguous** (thirty-ninth batch; Q43b: everywhere, interpolation and
-  implicit fills included). `f(o)` with `f(Number)` and `f(Int)` under `o is Int`; `eval(e)`
-  under `e is Neg` for `type Expr = Lit Int | Neg Expr` (one parameter, two readings);
-  `f(r)` with `f(Str)` and `f(Result<Str, Str>)` at `r`'s `Ok`; `"${o}"` with `to_str(Number)`
-  and `to_str(Int)` in scope: each is `union-narrow:ambiguous`, naming the two spellings.
-  `arm_reading` classifies a parameter: it takes the value **as its union** when it is a set
-  holding the arm (by the arm's tag and declaring module: `Read` holds `Result`'s `Ok`), **as
-  its payload** when only the payload fits, and **both** when it holds the arm and the payload
-  is itself a value of it in another place (the union itself, or the type of an untagged arm,
-  `Count Int` beside `Int`). An auto-tagged arm entering its own union is one value (`g(o)` with
-  only `g(Number)` is fine); a bare type variable binds the value as it is and takes no reading;
-  a set of the same union without the arm takes none (re-tagging is refused). `select_overload`
-  and `select_fn_value` refuse when the candidates left take both readings; an argument re-typed
-  as written (`e :: Expr.Neg`) is what the `::` says. **`over` leaves are no such call**: a part
-  goes to the function for its arm [union-rank-payload], and so does a stamp's copy for one arm
-  of a union (`[when value]`), which reads its subject through `UnwrapArms::Stamp`.
-  Tests: `check/named_unions/narrow_reading.sv`, `over_arm_rank.sv`,
-  `rank_union_over_option.sv`, `check/overloads/rank.sv`.
-* [union-narrow-reading] **The program says which reading** (fortieth batch, 45): a binding
+* [union-narrow-view] **A name narrowed to one arm is a view of the arm's payload; a written
+  arm is the union's** (NAMED_UNIONS.md 2, sixty-fourth batch Q92 (a), and the sixty-sixth's calls
+  (3) and (4); Q84, Q85). A read of a name the flow narrowed to one arm of a named union types as
+  `P in x`: the one-arm subset with the variable as its view root (`ViewCell::viewing`,
+  `Ty::view_root`, set in `check_ident`; equality and hashing ignore it). It ranks as `P`
+  (`Checker::arm_reading_keep`): among candidates that take it as its union and as its payload,
+  the payload's win; for an arm written as a type (`Json.Str` in a signature, a `let`, a list's
+  element), the union's win, so `expect_eq(next_str(p), "x")` with `next_str -> Json.Str` fills
+  `Json`'s `eq` and `to_str`, and `fn size_of(json: Json.Object)` is a `Json` function. A
+  candidate that takes no payload takes the variable (`f(o)` with only `f(Number)`), as before.
+  An arm whose payload is its own union (`Neg Expr`) passes the payload to a parameter of that
+  union (`view_passes_own_union`), in every slot of that union (an argument, a return, a typed
+  `let`, a field, an element): `eval(e)` under `is Neg` recurses on the child (Q84), `return e`
+  returns it, and `eval(e :: Expr.Neg)` passes the arm. Among several candidates the readings
+  are compared argument by argument (a candidate yields only to one at least as good on every
+  argument and better on one), so two arguments that prefer different candidates leave the call
+  to `fn-overload-ambiguous:call`.
+  * **`let y = x`** keeps the view (`Box in v`, fate-linked to `x`, so a change to `x` ends it:
+    `fate-poison:shared-root`); a copy scalar payload binds a plain copy (`scalar_view_payload`:
+    `let n = o` is an `Int`). Writes through the view land in the variable's payload (`o++`,
+    `s.x = 1`).
+  * **Moving it** moves the payload out of an owned root, and the variable is moved
+    (`flow-use-after-move:consumed` on a later read); a view of a borrowed root is unmovable
+    (`deduce-default:promised-back-moved`).
+  * **`x :: U.Tag` re-types it back to the arm** (a written type: `ViewCell::written`,
+    `Ty::unviewed`), as an expression or a statement (`o ::= Number.Int`, from that point on);
+    a later narrowing makes it a view again. The `::` forms of [union-narrow-reading] see the
+    arm, not the view.
+  * **`type?`, `type!` and hover** show `Str in json (Json.Str narrowed)` (`view_text`); the
+    written type is `Str in json` (`view_written_is`), and a scalar's `Int in o` is `Int`.
+  * **`Mut` never reaches a narrowed name as a union**: `Mut` does not apply to a union
+    (`union-claim:mut-on-union`), so call (3)'s "a `Mut` call ends the narrowing" has no
+    program to apply to; a union of `Mut` arms passed whole (`bump(u)` with `bump(u: U)`) is
+    written through and keeps its arm.
+  * **`Option` is not changed here**: its `x !is None` / `?:` narrowing keeps the `transparent`
+    path (`Ty::viewing` skips an `Option`) until N17f slice 3.
+  Tests: `check/named_unions/narrow_view.sv`, `narrow_reading.sv`, `over_arm_rank.sv`,
+  `rank_union_over_option.sv`, `check/overloads/rank.sv`; run data `named_unions/narrow_view.sv`;
+  `lsp_tests.rs` (`hover_renders_doc_comments`).
+* [union-narrow-reading] **A written type says otherwise** (fortieth batch, 45; the sixty-fourth
+  batch made the narrowed name's own reading the payload [union-narrow-view]): a binding
   names the payload; `x :: T` with a written type picks one (`f(o :: Int)` the payload, `f(o ::
   Number)` the union), except that `e :: Expr` where the payload is itself an `Expr` is
   `union-narrow:retype-ambiguous`; `x :: Expr.Neg` and `x :: Expr.(Pos | Neg)` type the value
@@ -7661,8 +7683,8 @@ Conventions:
     union's (`over_part_as_union` / `over_part_as_payload`, `Checker::over_depth`). A keyed
     container's identities are no part of the payload's type there (`Map<K, V>(?hash, ?eq)`
     takes an `Object Map<Str, Json>` arm as its payload). Outside an
-    `over` the two readings are ambiguous [union-narrow-ambiguous] (thirty-ninth batch,
-    replacing N9b's "the payload's function wins"). Tests:
+    `over` a narrowed name ranks as its payload and a written arm as its union
+    [union-narrow-view] (sixty-fourth batch, replacing the thirty-ninth's ambiguity). Tests:
     `check/named_unions/over_arm_rank.sv`.
   * A candidate wins only by being at least as specific in *every* slot and
     strictly more specific in one. A sum of per-slot scores was the previous

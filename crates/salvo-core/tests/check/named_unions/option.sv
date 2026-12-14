@@ -205,7 +205,7 @@ type Key = Json | Str
 
 fn f(k: Key?) [] -> Int => k {
     if k is Json {
-        //~ type[Key.Json]
+        //~ type[Json in k]
         type?(k)
         return 1
     }

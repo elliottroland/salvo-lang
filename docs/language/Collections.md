@@ -533,8 +533,8 @@ branching code work out.
 
 In the following example, the `return` "evaluates" to `Never` while the `Ok`
 branch evaluates to type `Str`. Thus the type of `value` is compatible with
-`Str` (technically, the type of the `when` expression is `Result.Ok Str`, an
-arm of `Result`, but the code reads it as its payload).
+`Str` (technically, the `result` the `Ok` branch reads is `Str in result`, a
+view of the `Str` the `Result` holds, which reads as a `Str`).
 
 ```salvo
 let result: Result<Str, Int> = some_func()
