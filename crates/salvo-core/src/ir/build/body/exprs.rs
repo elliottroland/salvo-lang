@@ -1288,10 +1288,19 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `arms` are the checker's, the collapsed union's in runtime order
     /// [type-literal] (`None` among them when it is optional).
     pub(crate) fn arm_switch(&mut self, value: Expr, arms: &[(Ty, ImplicitArg)], ret: Ty, span: Span) -> Expr {
+        let tys: Vec<Ty> = arms.iter().map(|(t, _)| t.clone()).collect();
+        let answer = ret.clone();
+        self.arms_dispatch(value, &tys, ret, span, &mut |me, j, arg, stmts| me.call_fill(&arms[j].1, arg, &answer, stmts, span))
+    }
+
+    /// [interp-union] [test-body-throw] `arm_switch` over the arms' types alone: `answer` makes
+    /// the value of the arm `arms[j]` from the value narrowed to it, statements it needs going
+    /// to `stmts`.
+    pub(crate) fn arms_dispatch(&mut self, value: Expr, arms: &[Ty], ret: Ty, span: Span, answer: &mut dyn FnMut(&mut Self, usize, Expr, &mut Vec<Stmt>) -> Expr) -> Expr {
         let uty = value.ty.clone();
         let runtime: Vec<Ty> = uty.strip_quals().value_arms().into_iter().cloned().collect();
-        let fills: Vec<&ImplicitArg> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(_, f)| f).collect();
-        let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
+        let fills: Vec<usize> = arms.iter().enumerate().filter(|(_, a)| !a.is_none_ty()).map(|(j, _)| j).collect();
+        let checked: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
         let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
         // [union-set] A subset's runtime union is its ceiling's: each fill goes to the runtime arm of
         // its type, and an arm the subset does not hold falls to the trap.
@@ -1328,13 +1337,13 @@ impl<'a, 'p> Lower<'a, 'p> {
             let k = out.len();
             let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
             let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
-            let v = self.call_fill(fills[fill], arg, &ret, &mut stmts, span);
+            let v = answer(self, fills[fill], arg, &mut stmts);
             out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        if let Some((_, fill)) = arms.iter().find(|(a, _)| a.is_none_ty()) {
+        if let Some(j) = arms.iter().position(|a| a.is_none_ty()) {
             let mut stmts = Vec::new();
             let arg = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
-            let v = self.call_fill(fill, arg, &ret, &mut stmts, span);
+            let v = answer(self, j, arg, &mut stmts);
             out.push(SwitchArm { test: ArmTest::None, body: Block { stmts, value: Some(Box::new(v)), span } });
         }
         let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(crate::ir::nodes::DEAD_ELSE.into()) })), at: self.location(span) } };
@@ -1345,6 +1354,61 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else {
             self.block_expr(prelude, switch, span)
         }
+    }
+
+    /// [test-body-throw] A test body fn's body, run as a `try` whose `Err` row is what the body
+    /// throws besides `Failure`, and each member of the row made the `Failure` the test fails
+    /// with: `Failure` as it is, anything else with its `to_str` (or its declared name) as the
+    /// message.
+    pub(crate) fn test_escape(&mut self, body: Block, escape: &crate::check::TestEscape, span: Span) -> Block {
+        use crate::check::EscapeText;
+        let outcome = self.ctx.ir_ty(&escape.outcome);
+        let row = self.ctx.ir_ty(&escape.row);
+        let failure = self.ctx.ir_ty(&escape.failure);
+        let str_ty = Ty::named("Str");
+        let mut inner = body;
+        if let Some(tail) = inner.value.take() {
+            inner.stmts.push(Stmt::Expr(*tail));
+        }
+        let result = self.fresh("__outcome");
+        let let_id = self.id();
+        let attempt = Expr { ty: outcome.clone(), span, kind: ExprKind::Try { body: inner } };
+        let read = |local: &Local, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+        let sid = self.id();
+        let runtime: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
+        let err_ty = runtime.get(1).cloned().unwrap_or_else(|| row.clone());
+        let err = self.fresh("__escaped");
+        let nid = self.id();
+        let mut err_stmts = vec![Stmt::Narrow { id: nid, local: err.clone(), ty: err_ty.clone(), from: Place { root: result.clone(), steps: Vec::new() }, from_ty: outcome.clone(), because: Justification::Arm { switch: sid, arm: 1 } }];
+        let arms: Vec<(Ty, EscapeText)> = escape.arms.clone();
+        let tys: Vec<Ty> = arms.iter().map(|(t, _)| t.clone()).collect();
+        let mut answer = |me: &mut Self, j: usize, arg: Expr, stmts: &mut Vec<Stmt>| -> Expr {
+            let message = match &arms[j].1 {
+                EscapeText::Rethrow => arg,
+                EscapeText::Fill(fill) => {
+                    let text = me.call_fill(fill, arg, &str_ty, stmts, span);
+                    Expr { ty: failure.clone(), span, kind: ExprKind::Construct { fields: vec![("message".to_string(), text)] } }
+                }
+                EscapeText::Name(name) => {
+                    let text = Expr { ty: str_ty.clone(), span, kind: ExprKind::Str(name.clone()) };
+                    Expr { ty: failure.clone(), span, kind: ExprKind::Construct { fields: vec![("message".to_string(), text)] } }
+                }
+            };
+            Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(message) } }
+        };
+        let thrown = if tys.len() > 1 {
+            let value = read(&err, &err_ty);
+            self.arms_dispatch(value, &tys, Ty::Never, span, &mut answer)
+        } else {
+            let value = read(&err, &err_ty);
+            answer(self, 0, value, &mut err_stmts)
+        };
+        let ok = SwitchArm { test: ArmTest::Arm(0), body: Block { stmts: Vec::new(), value: Some(Box::new(Expr { ty: Ty::none(), span, kind: ExprKind::Unit })), span } };
+        let fail = SwitchArm { test: ArmTest::Arm(1), body: Block { stmts: err_stmts, value: Some(Box::new(thrown)), span } };
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(crate::ir::nodes::DEAD_ELSE.into()) })), at: self.location(span) } };
+        let other = SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } };
+        let switch = Expr { ty: Ty::none(), span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&result, &outcome)), arms: vec![ok, fail, other] } };
+        Block { stmts: vec![Stmt::Let { id: let_id, local: result, ty: outcome, value: attempt }, Stmt::Expr(switch)], value: None, span }
     }
 
     /// [interp-union] The call of one arm's fill on `arg`: a declared fn
@@ -4938,4 +5002,3 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
         UnionForm::One(other) => other.clone(),
     }
 }
-

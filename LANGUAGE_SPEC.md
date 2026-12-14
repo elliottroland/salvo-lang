@@ -20449,6 +20449,23 @@ replaced the working document TESTING.md).
   * These are ordinary functions that `throw` [test-fail], so a test *about*
     them reads its own failure off a `try` — which is what `lib/std/test.test.sv`,
     the test module's own annex, does.
+* [test-body-throw] **A test body may throw any error** (user decision, 2027-01: a test calls what
+  throws, with no `try`): the body fn keeps `[Throw<Failure>]` and the kinds
+  are unchanged, but a call or a `throw` in the body whose thrown members are not all
+  `Failure` is accepted, and fails the test.
+  * The checker collects the body's throws that no `try` of the body catches, as a `try` does
+    (`check_try`'s row rule, or the anonymous union a lambda's inferred row falls back to where a
+    member is no struct or named union). A body that throws only `Failure` is checked against
+    its declared row, as before, and its IR is unchanged. Otherwise it records, at the fn's
+    name (`Checked::test_escapes`), the row, the `Result<None, row>` the body is run as, and for
+    each member how it fails the test: a `Failure` is thrown again as it is; any other member
+    fails with its `to_str` where one resolves for it (found as an implicit `to_str` is, so an
+    ambiguous one is refused), else with its declared name (`Quiet`; a member that is a named union reports the union's name, `Code`, not the arm held).
+  * The IR builder lowers such a fn's body as a `try` of it whose `Err` arm is switched over
+    the row's members, each thrown as a `Failure { message }`: the existing `Try`, `Switch` and
+    `Throw` nodes, so both backends print the same message and neither has a rule of its own.
+  * A `try` the body writes catches first. A fn of the test file that is no test body covers what it
+    throws, as any fn does. Applies to the `plain`, `property` and `actor` kinds alike.
 * [test-recover] (`std.test`'s `trapped_by` is Salvo since 2026-10-04: a call
   of `runtime.trap_boundary`, the runtime's fault boundary for a lent body,
   rather than an intrinsic each backend lowered.)

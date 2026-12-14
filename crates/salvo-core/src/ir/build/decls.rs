@@ -774,7 +774,14 @@ fn fn_decl(
     } else if ctx.gate.body_broken(file_idx, ctx.item_of(id)) {
         None // [ir-analyze] a broken declaration's interface only
     } else {
-        f.body.as_ref().map(|b| lower.fn_body(b, &ret))
+        f.body.as_ref().map(|b| {
+            let body = lower.fn_body(b, &ret);
+            // [test-body-throw] A test body that throws more than `Failure` is run as a `try`.
+            match ctx.checked.test_escapes.get(&ctx.checked.key_at(file_idx, f.name.span)) {
+                Some(escape) => lower.test_escape(body, escape, b.span),
+                None => body,
+            }
+        })
     };
     let mut fate = std::mem::take(&mut lower.fate);
     fate.name_span = f.name.span;

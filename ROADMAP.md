@@ -545,19 +545,11 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0dx — Left by N17d-2 (2027-01-10)
 
-- **The sixty-first batch (Q90 (a)) is not built: a test body may throw any error.** The test kinds' body still
-  declares `[Throw<Failure>]`, so a test that calls a throwing function still writes `try` (demo/json.test.sv's line-1
-  TODO). What it needs, found building N17d-2: (1) the body fn's thrown row is the body's own, `Failure` and whatever
-  it throws, which is known only once the body is checked, while the kind's `try { [test.body]() }` reads the body
-  fn's interface first (a lambda infers its row this way, `open_throw` in `check_lambda`, but an actor test's body
-  cannot be a lambda, since a lambda cannot spawn); (2) the kinds' `let why: Failure = outcome` becomes a text per
-  member: `to_str` of each member through `over` for a free union, and the type's name where there is none, which
-  needs a way to name a type's text in generic or template code that std does not have (no `T.name` in comptime, no
-  intrinsic). Options considered: wrapping the body syntactically in a generated `try` that rethrows a `Failure`
-  (needs a generated `try` exempt from `throw-try` "cannot throw", an `over *` over one type, and still the type
-  name); the checker converting a foreign throw into a `Failure` at each site of a test body (a new conversion both
-  emitters would spell). Recommendation: infer the body fn's row in the interface pass (as `body_pass_of` does for an
-  inferring `iter fn` minter) and add a comptime `[T.name]`-style text for the fallback; a plan before code.
+- **A lambda whose thrown row is inferred, called inside a `try`, is refused on Rust at emit** ("a throw outside a
+  `try` in a fn that does not throw"; Kotlin runs it). Found building N17d-4; the same in a test body. Repro, with
+  `quiet() [Throw<Quiet>]` declared: `fn main() [use] { let r = try { let f = () -> { quiet() }  f() } }` on
+  `--backend rust`. The lambda's own `Throw` is missing from the IR type the Rust emitter reads
+  (`fn_type_throws`) where the lambda is bound by `let` with no expected type.
 - **An expected type binds only where it gives a union to enter** (`binds_a_union`): an argument hint (a tuple, a
   nested call, a tag's payload call) is passed only when the type the expected type binds holds a union, a one-arm
   slot or an arm of one. Passing every hint (`Ok(copy(buf))` with `Bytes`, `good(Mut List(0))` with a claimed union,

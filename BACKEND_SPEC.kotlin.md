@@ -921,6 +921,9 @@ Conventions:
     so the outcome falls out of it: the body's tail wrapped in the `Ok` arm,
     or the caught payload wrapped in the `Err` arm. Catching the
     innermost signal *is* [throw-try-innermost].
+  * [test-body-throw] A test body that throws more than `Failure` reaches the emitter as a `try`
+    whose `Err` arm is switched over the row, each member thrown as a `Failure`: the nodes above,
+    with no rule of the backend's own.
   * **The arm is chosen at the `catch`, not at the throw** — the divergence
     from [rs-throw-controlflow], and a forced one: Rust wraps a message into
     the delimiter's arm at the *propagation* site, which the JVM does not

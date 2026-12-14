@@ -748,6 +748,12 @@ pub fn throw_failure_effect(span: Span) -> EffectRef {
     EffectRef::Effect(throw)
 }
 
+/// [test-body-throw] Whether `f` is the body fn a `test` block became: a name the
+/// compiler made ([name-reserved], so no written fn has one), `__salvo_test_…_body_`.
+pub fn is_test_body_fn(f: &FnDecl) -> bool {
+    f.name.name.starts_with(TEST_FN_PREFIX) && f.name.name.ends_with("_body_")
+}
+
 /// [test-kind] The deduction clause of a test's body fn: every parameter is
 /// moved into it, except a scalar (a copy, which `!` would only warn about)
 /// and one another parameter's claim is about, which stays so the claim holds

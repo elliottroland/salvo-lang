@@ -3751,6 +3751,9 @@ the blanket rule:
     hoisting, and the same shape serves inside a `try` (where the break
     arm transfers to the label) and where the message must be wrapped into
     a union arm.
+  * [test-body-throw] A test body that throws more than `Failure` reaches the emitter as a `try`
+    whose `Err` arm is switched over the row, each member thrown as a `Failure`: the nodes above,
+    with no rule of the backend's own.
   * **A fn value that may throw** (its fn type declares `[Throw<M>]`,
     2026-10-20) is a `&mut dyn FnMut(…) -> std::ops::ControlFlow<M, T>`:
     `Throw` is filtered out of its effect parameters as from a fn's, a call

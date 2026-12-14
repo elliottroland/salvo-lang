@@ -764,6 +764,31 @@ pub struct OverPlan {
     pub answers: Vec<Option<salvo_syntax::desugar::OverAnswer>>,
 }
 
+/// [test-body-throw] The throws a test body lets escape: its fn is run as a `try` whose `Err`
+/// row is `row`, and each member of the row becomes a `Failure`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestEscape {
+    /// The `Failure` the test fails with: the fn's declared row.
+    pub failure: Ty,
+    /// The `Result<None, row>` the wrapped body answers.
+    pub outcome: Ty,
+    /// The members thrown, one type or the arms of a union.
+    pub row: Ty,
+    /// Each member of `row` in the order of its runtime arms, with how it fails the test.
+    pub arms: Vec<(Ty, EscapeText)>,
+}
+
+/// [test-body-throw] How one thrown member fails the test.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EscapeText {
+    /// A `Failure`: thrown again as it is.
+    Rethrow,
+    /// The member's `to_str`, which is the message.
+    Fill(ImplicitArg),
+    /// No `to_str` takes the member: its declared name is the message.
+    Name(String),
+}
+
 impl OverPlan {
     /// The expansion the `over` node `e` (the one this row is at) stands for.
     pub fn when_of(&self, e: &Expr) -> Option<Expr> {
@@ -1539,6 +1564,10 @@ pub struct Checked {
     /// `desugar::over_fn_lambda` builds the lambda again. Absent where it was
     /// refused.
     pub over_fn_arity: KeyMap<u8>,
+    /// [test-body-throw] For each test body fn (keyed at its name) whose body throws a member
+    /// other than `Failure` outside every `try` of its own: the row it escapes by and the
+    /// text each member fails the test with. The IR wraps the body to convert it.
+    pub test_escapes: KeyMap<TestEscape>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
     /// effect's member, a qualifier's fn, a fn value (a local, a field, a
@@ -15119,7 +15148,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         let errors_at = self.out.errors.len();
         #[cfg(debug_assertions)]
         let outer_keys = std::mem::take(&mut self.body_expr_keys);
+        // [test-body-throw] A test body's throws are collected as a `try`'s are, and the ones that
+        // are no `Failure` are converted where they leave the fn.
+        let collects = salvo_syntax::desugar::is_test_body_fn(f);
+        if collects {
+            self.try_stack.push(TryCtx { entry_depth: self.locals.len(), sites: Vec::new(), straight: Vec::new(), states: Vec::new() });
+        }
         self.check_block_value(body);
+        if collects {
+            let ctx = self.try_stack.pop().expect("test body throw ctx pushed above");
+            self.close_test_body_throws(f, ctx);
+        }
         let left_rootless = self.refuse_rootless_written(Some(body), &[], errors_at);
         #[cfg(not(debug_assertions))]
         let _ = left_rootless;
@@ -24001,6 +24040,88 @@ impl<'p, 'r> Checker<'p, 'r> {
         if performs {
             self.record_callee(self.key(span), Callee::Throw);
         }
+    }
+
+    /// [test-body-throw] Closes the collector a test body's walk opened. A body that throws
+    /// only `Failure` throws into its declared row as any fn does. One that throws another
+    /// member (a callee's `Throw<Quiet>`, a `throw("text")`) is answered by `TestEscape`: the
+    /// members thrown are its row, each made a `Failure` where the body ends.
+    fn close_test_body_throws(&mut self, f: &'p FnDecl, mut ctx: TryCtx) {
+        let Some(declared) = self.declared_throw_message() else { return };
+        let allowed = throw_members(&declared);
+        let covered = |m: &Ty| allowed.iter().any(|w| w == m || crate::types::converts_into(m, w));
+        let mut members: Vec<Ty> = Vec::new();
+        for (_, ty) in &ctx.sites {
+            for m in throw_members(ty) {
+                if !m.is_unknown() && !members.contains(&m) {
+                    members.push(m);
+                }
+            }
+        }
+        if members.iter().all(covered) {
+            for (site_span, site_message) in &ctx.sites {
+                self.check_throw_covered(*site_span, site_message, &declared);
+            }
+            self.rebuild_straight(std::mem::take(&mut ctx.straight), &declared);
+            return;
+        }
+        let Some(result) = self.std_result_alias() else {
+            self.error(f.name.span, messages::throw_try_result_missing(&known::RESULT_TYPE));
+            return;
+        };
+        let free = members.len() > 1 && !members.iter().any(|m| self.free_member_ty_problem(m)) && free_set_problem(&members).is_none();
+        let row = if free { Ty::free_of(members.clone()) } else { self.mk_union(members.clone()) };
+        for (site_span, site_message) in &ctx.sites {
+            self.check_throw_covered(*site_span, site_message, &row);
+        }
+        self.rebuild_straight(std::mem::take(&mut ctx.straight), &row);
+        let outcome = self.result_of(result, Ty::none(), row.clone());
+        let mut arms: Vec<(Ty, EscapeText)> = Vec::new();
+        // An anonymous union's arms are the members (a free union's are its members, a named union is one).
+        let parts: Vec<Ty> = match row.strip_quals() {
+            Ty::Tagged { .. } | Ty::Subset { .. } | Ty::Free { .. } => throw_members(&row),
+            other => other.union_arms().map(<[Ty]>::to_vec).unwrap_or_else(|| vec![row.clone()]),
+        };
+        for m in parts {
+            let text = if allowed.contains(&m) {
+                EscapeText::Rethrow
+            } else {
+                let want = Ty::Fn { params: vec![m.clone()], ret: Box::new(Ty::named("Str")), contract: None, effects: Vec::new() };
+                match self.silent_fill("to_str", &want, f.name.span) {
+                    Ok(Some(fill)) => EscapeText::Fill(fill),
+                    Ok(None) => EscapeText::Name(m.to_string()),
+                    Err(()) => return,
+                }
+            };
+            arms.push((m, text));
+        }
+        let key = self.key(f.name.span);
+        self.out.test_escapes.insert(key, TestEscape { failure: declared, outcome, row, arms });
+    }
+
+    /// [test-body-throw] The implicit `name` at the fn type `want` filled by the ordinary rule,
+    /// silently: `Ok(None)` where nothing takes it. A fill that is ambiguous, or whose own
+    /// implicits cannot be filled, is that refusal, reported as it was made (`Err`).
+    fn silent_fill(&mut self, name: &str, want: &Ty, span: Span) -> Result<Option<ImplicitArg>, ()> {
+        let imp = ImplicitParam { name: name.to_string(), ty: want.clone(), span, borrowed_arms: Vec::new(), slot: None, binder: false, bound: None, local: name.to_string() };
+        let errors = self.out.errors.len();
+        let misses = self.reported_slot_misses.clone();
+        let nested = self.nested_miss.take();
+        let silenced = self.silenced_miss;
+        let filled = self.fill_one_implicit(&imp, name, want, &[], &HashMap::new(), span);
+        let failed = filled.is_none() || self.out.errors.len() > errors;
+        let made = self.out.errors.split_off(errors);
+        self.reported_slot_misses = misses;
+        self.nested_miss = nested;
+        self.silenced_miss = silenced;
+        if failed {
+            if let Some(d) = made.into_iter().find(|d| d.id.is_some_and(|i| i.starts_with("fn-overload-ambiguous:") || i.starts_with("implicit-recursive:"))) {
+                self.out.errors.push(d);
+                return Err(());
+            }
+            return Ok(None);
+        }
+        Ok(filled.map(|(arg, _)| arg))
     }
 
     /// [throw-row] The payloads passed straight on, and the subsets thrown, into a delimiter's
@@ -53990,7 +54111,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return Ty::Unknown;
                 };
                 for (e, f) in members {
-                    if chosen.iter().any(|c| std::ptr::eq(*c, e)) && !self.shape_refused(f) {
+                    // [throw] An effect in scope twice (imported by a module and by its annex)
+                    // is one candidate.
+                    let again = member_cands.iter().any(|c| matches!(c, CallCand::Member { decl, .. } if std::ptr::eq(*decl, f)));
+                    if chosen.iter().any(|c| std::ptr::eq(*c, e)) && !again && !self.shape_refused(f) {
                         member_cands.push(self.member_cand(e, f));
                     }
                 }

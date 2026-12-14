@@ -168,6 +168,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-13 — N17d-4: a test body may throw any error ([test-body-throw])
+
+Built from the user's sixty-first decision (a test calls what throws, with no `try`), by the compiler rather than std:
+the test body fn keeps `[Throw<Failure>]` and the kinds are untouched. `test "t" { quiet() }` with `fn quiet()
+[Throw<Quiet>]` fails with `Quiet` where `Quiet` has no `to_str`, and with its text where it has one; the same for a
+`throw` written in the body, a row of several members, a `Str`, and the plain, property and actor kinds.
+- **Checker** (`check_fn_body`, `close_test_body_throws`): a test body fn (`desugar::is_test_body_fn`, the reserved
+  generated name) pushes a `TryCtx`, so its throws are collected as a `try`'s are and a `try` the body writes still
+  catches first. A body that throws only `Failure` is checked against its declared row exactly as before (its IR is
+  unchanged: compare-generated found no difference). Otherwise the row is the members thrown (a free union where
+  they allow it, the anonymous union a lambda's inferred row uses where not), the sites are rebuilt into it, and
+  `Checked::test_escapes` records at the fn's name the row, the `Result<None, row>` outcome, and per member an
+  `EscapeText`: `Rethrow` (a `Failure`, thrown as it is), `Fill` (the member's `to_str`, found silently by
+  `silent_fill` as `arm_dispatch_fill` finds an arm's; an ambiguous or incomplete one is refused where the test
+  throws it), or `Name` (the declared name). Plumbed through `partition.rs` (every row operation) and
+  `reach::resolved_fn_keys`.
+- **IR** (`Lower::test_escape`, called from `decls.rs` `fn_decl`): the body becomes `let o = try { body }` and a
+  `Switch` over `o` whose `Err` arm is switched over the row's members (`arms_dispatch`, `arm_switch` factored over
+  the arm types alone), each arm `throw(Failure { message })`. Only existing nodes, so neither backend has a rule of
+  its own (a line each in the backend specs) and both print the same message.
+- **Fell out**: a test annex sees the `Throw` effect twice (its module's and its own import), so `member_cands` held
+  the same `throw` member twice, the `throw` shortcut in `resolve_named_call` (one candidate) was not taken and
+  `throw(x)` of anything but a `Failure` in an annex was `call-resolve:no-overload`; candidates are now deduplicated
+  by declaration. Found, not fixed: a lambda whose thrown row is inferred, called inside a `try`, is refused on Rust
+  at emit (ROADMAP §0dx).
+- N17d-3's branch `wip/N17d-3` (the row inferred in the body fn's own walk, std `failure_text`) is superseded and
+  deleted.
+
+Tests: `salvo test` CLI `a_test_body_may_throw_any_error` (both backends, 20 tests: to_str text, the name, a row,
+a `Str`, a `Str` and a `Failure`, a named-union member, `?: throw(_)`, a `try` that catches first, a `return` before
+the throw, a loop, a struct and a `Str` on separate branches, property and actor kinds); check data
+`throws/test_body.sv` (a test throws what a helper of the same annex may not; an incomplete `to_str` refused).
+ROADMAP §0dx's "sixty-first batch" item is done (its entry in N17d-2's log above points there).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1046 tests, 1045 passed in 5m18; the one failure was the
+wiki, stale until `salvo docs` ran (it passes after). `modules/aws/check.sh` passes; std's 175 tests pass on both
+backends; `salvo analyze` in `lib/` is clean. compare-generated against 7185e4a0e: 1146 programs, 0 differing
+(none has a test body that throws a foreign error), lib's IR dump identical. demo/json.test.sv on a copy: with the
+first test's `try {…}` removed (`expect_eq(next_number(parsing("12.3")), 12.3)`) it checks, so the line-1 TODO is
+answered (the base refuses that form with two more errors, the throws at lines 4 and 5); the original copy has the 2 errors and 1 warning it had on the base (`eq`/`to_str` ambiguous for `Json.Str` at the
+`next_str` test, an unused local), which are not about `try`.
+
 ### 2027-01-12 — N17f slice 1: marked arms are written with a `?|` separator ([union-marked-order] [arm-marked])
 
 Built from NAMED_UNIONS.md's fifty-fourth batch (Q78) and the sixty-sixth batch's calls (1) and (2): `?|` takes the place of

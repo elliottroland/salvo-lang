@@ -272,6 +272,14 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
             walk(arg, &mut out);
         }
     }
+    // [test-body-throw] The `to_str` a test body's escaping member fails the test with.
+    for (_, escape) in checked.test_escapes.iter().filter(|(k, _)| mine(k)) {
+        for (_, text) in &escape.arms {
+            if let crate::check::EscapeText::Fill(arg) = text {
+                walk(arg, &mut out);
+            }
+        }
+    }
     // [interp-to-str] [interp-struct] The text form an interpolation resolved
     // is a call fact like any (`calls` above, at the part's
     // `Key::INTERP_TEXT`).
