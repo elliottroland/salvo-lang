@@ -11817,7 +11817,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         } else if !self.strict_select {
             if let Ty::Fn { params, .. } = want.strip_quals() {
-                let pairings: Vec<Vec<(usize, Ty, Ty)>> = hits.iter().map(|(_, f)| f.patterns.iter().enumerate().map(|(i, p)| (i, p.clone(), p.clone())).collect()).collect();
+                let pairings: Vec<Vec<(usize, Ty, Ty)>> = hits
+                    .iter()
+                    .map(|(_, f)| match &f.ty {
+                        Ty::Fn { params: fitted, .. } => Self::readings_from(fitted.iter().enumerate(), &f.patterns),
+                        _ => Vec::new(),
+                    })
+                    .collect();
                 let mut keep = self.arm_reading_keep(params, &pairings).into_iter();
                 hits.retain(|_| keep.next().unwrap_or(true));
             }
@@ -12852,7 +12858,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the declared pattern (a bare type variable binds the value as it is) and the parameter
     /// the call substituted.
     fn readings_of(v: &Viable<'p>) -> Vec<(usize, Ty, Ty)> {
-        v.pairings.iter().map(|(i, p)| (*i, v.rank.patterns.get(*i).cloned().unwrap_or_else(|| p.clone()), p.clone())).collect()
+        Self::readings_from(v.pairings.iter().map(|(i, p)| (*i, p)), &v.rank.patterns)
+    }
+
+    /// [union-narrow-view] [implicit-resolve] The readings `arm_reading_keep` ranks, for a call's
+    /// candidate and an implicit's alike: by argument, the declared pattern and the parameter the
+    /// call or the fit substituted. The substituted parameter is what decides whether a generic
+    /// candidate takes the payload (`Map<K, V>` as `Map<Str, J>`), so both paths must pass it.
+    fn readings_from<'a>(params: impl Iterator<Item = (usize, &'a Ty)>, patterns: &[Ty]) -> Vec<(usize, Ty, Ty)> {
+        params.map(|(i, p)| (i, patterns.get(i).cloned().unwrap_or_else(|| p.clone()), p.clone())).collect()
     }
 
     /// [union-narrow-view] Which of the candidates, each given as its pairings of argument index and

@@ -1318,7 +1318,11 @@ Conventions:
   case: the arm is passed, so the value keeps the tag it was tested for (Q93 (b)). Among several candidates the readings
   are compared argument by argument (a candidate yields only to one at least as good on every
   argument and better on one), so two arguments that prefer different candidates leave the call
-  to `fn-overload-ambiguous:call`.
+  to `fn-overload-ambiguous:call`. An implicit position ranks through the same function with
+  the same readings [implicit-resolve]: each candidate's declared parameter types and the ones
+  its fit substituted (`readings_from`), as a call's `readings_of` gives them, so a written arm with a
+  generic payload (`Json.Obj Map<Str, Json>`) fills `?eq`/`?to_str` with the union's function and
+  not with `Map`'s or the lift into `T?`.
   * **`let y = x`** keeps the view (`Box in v`, fate-linked to `x`, so a change to `x` ends it:
     `fate-poison:shared-root`); a copy scalar payload binds a plain copy (`scalar_view_payload`:
     `let n = o` is an `Int`). Writes through the view land in the variable's payload (`o++`,

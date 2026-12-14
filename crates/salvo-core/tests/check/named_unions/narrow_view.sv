@@ -401,3 +401,39 @@ fn second() [] -> Int {
     }
     return 0
 }
+
+//--- an_implicit_ranks_a_written_arm_as_a_call_does
+// A written arm type with a generic payload: the union's function outranks the payload's generic
+// one and the lift into an optional, at a call and at an implicit alike.
+type J = Num Int | Obj Map<Str, J> {
+    fn eq(a: J, b: J) -> Bool { return true }
+    fn to_str(j: J) -> Str { return "J" }
+}
+
+fn obj() [] -> J.Obj { return Obj Map("a": Num 1) }
+
+fn same<T>(a: T, b: T, ?eq: (T, T) -> Bool) [] -> Bool { return eq(a, b) }
+fn show<T>(a: T, ?to_str: (T) -> Str) [] -> Str { return to_str(a) }
+
+fn written() [] -> Bool {
+    let x = obj()
+    let direct = eq(x, obj())
+    let called = to_str(x)
+    return same(x, obj()) && direct && show(x) == called
+}
+
+//--- an_implicit_ranks_a_narrowed_view_as_a_call_does
+type J = Num Int | Obj Map<Str, J> {
+    fn to_str(j: J) -> Str { return "J" }
+}
+
+fn show<T>(a: T, ?to_str: (T) -> Str) [] -> Str { return to_str(a) }
+
+fn narrowed(j: J) [] -> Str {
+    if j is Obj {
+        //~ type[Map<Str, J> in j]
+        type?(j)
+        return show(j)
+    }
+    return ""
+}

@@ -168,6 +168,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-18 — an implicit ranks an arm's readings as a call does ([union-narrow-view] [implicit-resolve])
+
+`demo/json.test.sv:23`: `type J = Num Int | Obj Map<Str, J> { fn eq(a: J, b: J) … }` with `fn obj() -> J.Obj` and
+`same<T>(a: T, b: T, ?eq: (T, T) -> Bool)` gave `eq` ambiguous between `eq(J, J)`, `Map`'s `eq` and `eq(T?, T?)`; `to_str`
+likewise; a direct `eq(x, obj())` and a payload without generics were fine.
+- **Cause.** Not `e20e692b7`: the call and the implicit built `arm_reading_keep`'s input differently. A call gives each
+  candidate's pattern and the parameter the call substituted (`readings_of`); the implicit path (`resolve_implicit_fn_in`)
+  gave the pattern twice. With `Map<K, V>` unsubstituted the payload no longer converted into it, so `Map`'s `eq` scored 0
+  where the call scored it 1 and let the union's 2 remove it. Left in the pool, it and `eq(T?, T?)` (0 at both) blocked
+  the union's candidate in the later ranking.
+- **Fix.** The implicit path builds its readings from the fit's substituted parameters (`FnFit::ty`) through
+  `readings_from`, the same pairing the call uses; no implicit-only rule.
+- **Tests.** check data `named_unions/narrow_view.sv` (`an_implicit_ranks_a_written_arm_as_a_call_does`,
+  `an_implicit_ranks_a_narrowed_view_as_a_call_does`), run data `named_unions/narrow_view.sv`
+  (`an_implicit_and_a_call_pick_the_same_function_for_an_arm`, both backends).
+
 ### 2027-01-17 — N17f slice 4: one overload per union instance ([fn-overload-same-union])
 
 The fifty-seventh batch (with the sixty-fourth's opaque written arms, Q86 and Q87): a subset is its union at run time, so

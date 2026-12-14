@@ -313,3 +313,33 @@ fn main() [use] {
 //= stdout
 //= count
 //= count
+
+//--- an_implicit_and_a_call_pick_the_same_function_for_an_arm
+// A written arm type with a generic payload reaches the union's functions, a narrowed view the
+// payload's, by a call and by an implicit.
+type J = Num Int | Obj Map<Str, J> {
+    fn to_str(j: J) -> Str { return "J" }
+}
+
+fn obj() [] -> J.Obj { return Obj Map("a": Num 1) }
+
+fn show<T>(a: T, ?to_str: (T) -> Str) [] -> Str { return to_str(a) }
+
+fn narrowed(j: J) [] -> Bool {
+    if j is Obj {
+        return show(j) == to_str(j)
+    }
+    return false
+}
+
+fn main() [use] {
+    use StdConsole()
+    let x = obj()
+    println(to_str(x))
+    println(show(x))
+    println(narrowed(obj()))
+}
+//= stdout
+//= J
+//= J
+//= true
