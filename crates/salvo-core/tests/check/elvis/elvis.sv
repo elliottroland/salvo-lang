@@ -61,7 +61,7 @@ fn routed(t: Str) [] -> Result<Int, Str>
 // but the last, a sub-union of the storage, and leaves the last to `_`. On
 // `Num Int | Word Str | Fail Str` it keeps `Num Int | Word Str` and `_` is
 // `Fail Str`. Either way the value returned is `r`'s, so the fn declares the move.
-type Multi = Num Int | Word Str | ?Fail Str
+type Multi = Num Int | Word Str ?| Fail Str
 
 fn multi_arm(r: Multi) [] -> Multi
 => !r {

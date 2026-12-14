@@ -5,7 +5,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn fetch(n: Int) [] -> Outcome<Int, ParseError | HttpError | Timeout> {
     if n == 1 {
@@ -34,7 +34,7 @@ fn main() [use] -> None {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn wide(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, ParseError | HttpError | Timeout> => !r {
     //~ emits: fun wide(r: Outcome<Int, Any>): Outcome<Int, Any>
@@ -51,7 +51,7 @@ fn main() [use] -> None {
 //--- a_function_may_add_a_member_to_a_row
 struct ParseError { at: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ emits: fun<T, E> timed(r: Outcome<T, E>): Outcome<T, Any>
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
@@ -69,7 +69,7 @@ fn main() [use] -> None {
 // members as objects would find no box (bound with another member, as `Count | Timeout`, it is one).
 struct Timeout { ms: Int }
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -88,7 +88,7 @@ fn main() [use] -> None {
 type Count = Num Int
 type Other = Num Int
 struct Plain { n: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn count() [] -> Count {
     return Count.Num 4
@@ -123,7 +123,7 @@ fn main() [use] -> None {
 //--- a_free_union_in_a_platform_signature_is_refused
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ refused[kt-free-union:host]
 //~ refused[platform-tree:missing-host-file]
@@ -138,7 +138,7 @@ fn main() [use] -> None {
 // Passing a row on is generated whatever the members; only a row that grows needs them to be classes.
 type Count = Num Int
 struct Plain { n: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn same<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E> => !r {
     return r
@@ -156,7 +156,7 @@ fn main() [use] -> None {
 // row `g` treats as objects.
 struct Timeout { ms: Int }
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> => !r {
     if late { return Fail(Timeout { ms: 7 }) }
@@ -179,7 +179,7 @@ fn main() [use] -> None {
 //--- a_dot_call_of_a_growing_function_is_checked
 struct Timeout { ms: Int }
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn g<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -195,7 +195,7 @@ fn main() [use] -> None {
 //--- an_effect_member_that_grows_a_row_is_checked
 struct Timeout { ms: Int }
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 effect Timer {
     fn timed<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E | Timeout> => !r
@@ -221,7 +221,7 @@ struct A { a: Int }
 struct B { b: Int }
 struct C { c: Int }
 type N = A | C
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn narrow(n: Int) [] -> Outcome<Int, A | B> {
     if n == 1 { return Fail(A { a: 1 }) }
@@ -243,7 +243,7 @@ fn main() [use] -> None {
 // names its type variables otherwise, so the row is matched by position.
 struct Timeout { ms: Int }
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn g<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return Fail(Timeout { ms: 2 })

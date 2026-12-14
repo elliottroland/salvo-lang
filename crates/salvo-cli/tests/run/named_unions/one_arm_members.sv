@@ -5,7 +5,7 @@
 type Count = Num Int
 type Other = Num Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn count(n: Int) -> Count {
     return Count.Num n
@@ -58,7 +58,7 @@ fn main() [use] -> None {
 type Count = Num Int
 type Other = Num Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn other(n: Int) -> Other {
     return Other.Num n
@@ -133,7 +133,7 @@ fn main() [use] -> None {
 // generic body that grows the row holds it as the object the caller tests.
 type Count = Num Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn count(n: Int) -> Count {
     return Count.Num n
@@ -168,7 +168,7 @@ fn main() [use] -> None {
 type Count = Num Int
 type Other = Num Int
 struct Plain { n: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn count(n: Int) -> Count {
     return Count.Num n
@@ -218,7 +218,7 @@ import std.codec
 type Count = Num Int
 type Code = Code Str
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Row { r: Outcome<Int, Code | Count | Timeout> }
 
 fn count() -> Count {
@@ -299,7 +299,7 @@ import std.codec
 type Count = Num Int
 type Other = Num Int
 type B1<T> = Bx T
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Row { r: Outcome<Int, Count | Other> }
 struct Gen { r: Outcome<Int, B1<Int> | Count> }
 struct Maybe { r: Outcome<Int, Count | Other>? }

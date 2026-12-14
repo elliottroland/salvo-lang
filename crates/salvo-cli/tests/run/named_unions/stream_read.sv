@@ -1,4 +1,4 @@
-// [stream-read] std.stream's `Read<T, ...E> = Ok T | ?End | ?Err ...E` on both backends: the
+// [stream-read] std.stream's `Read<T, ...E> = Ok T ?| End ?| Err ...E` on both backends: the
 // numbers written to a file read back as `Ok`, the read past the end is the unit tag `End`, a
 // pick keeps the data and passes the ending on, and a non-blocking `receive` ends with `End`.
 

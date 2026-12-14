@@ -45,7 +45,7 @@ pub const THROW_EFFECT: &str = "Throw";
 
 // ===== std.core.result =====
 
-/// [result-type] [throw-try] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
+/// [result-type] [throw-try] std's union of a function that can fail, `Result<T, ...E> = Ok T ?| Err ...E`.
 pub const RESULT_TYPE: &str = "Result";
 
 /// [union-derive] The functions std derives for a declared type (`by auto`), which a union
@@ -71,7 +71,7 @@ pub const OTHER_TAG: &str = "Other";
 
 // ===== std.core.option =====
 
-/// [option-arms] `T?`: the union `Some T | ?None` every optional type is.
+/// [option-arms] `T?`: the union `Some T ?| None` every optional type is.
 pub const OPTION_TYPE: &str = "Option";
 /// [option-arms] The arm that holds the value.
 pub const SOME_TAG: &str = "Some";

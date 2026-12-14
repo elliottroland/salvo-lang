@@ -38,7 +38,7 @@ type Held = Some2 Plain | Nothing2 : Eq<self> by auto
 struct ParseError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto { at: Int }
 struct HttpError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto { code: Int }
 //~ error[union-derive:row-clause]
-type Outcome<T, ...E> = Done T | ?Fail ...E : Eq<self> by auto
+type Outcome<T, ...E> = Done T ?| Fail ...E : Eq<self> by auto
 
 fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Bool => a, b by eq@auto
 fn hash(value: Outcome<Int, ParseError | HttpError>) [] -> Long => value by hash@auto

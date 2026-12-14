@@ -7,7 +7,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn fetch(n: Int) -> Outcome<Int, ParseError | HttpError | Timeout> {
     if n == 1 {
@@ -53,7 +53,7 @@ fn main() [use] -> None {
 
 //--- a_row_of_no_types_and_a_row_of_one
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn nothing() -> Outcome<Int> {
     return Done 5
@@ -104,7 +104,7 @@ type Beta = Bx Int | By Int
 type Uno = Uno1 Int
 type Dos = Dos1 Int
 struct Plain { n: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, Alpha | Beta | Uno | Dos | Plain>) -> Str => r {
     if r is Alpha { return "alpha" }
@@ -146,7 +146,7 @@ fn main() [use] -> None {
 struct Dot { x: Int }
 type Apple = Dot | Xa Int
 type Pear = Dot | Yb Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, Apple | Pear>) -> Str => r {
     if r is Apple { return "apple" }
@@ -170,7 +170,7 @@ fn main() [use] -> None {
 //--- a_value_of_a_members_arm_lifts_through_the_member
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn gone() -> Outcome<Int, ParseError | HttpError> {
     return Fail(Gone)
@@ -198,7 +198,7 @@ fn main() [use] -> None {
 //--- the_order_of_the_members_is_one_type
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn make(first: Bool) -> Outcome<Int, ParseError | HttpError> {
     if first {
@@ -226,7 +226,7 @@ fn main() [use] -> None {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn none_to_one(r: Outcome<Int>) -> Outcome<Int, ParseError> => !r {
     return r
@@ -266,7 +266,7 @@ fn main() [use] -> None {
 // narrowing goes through the row arm first.
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
     if r is ParseError p {
@@ -322,7 +322,7 @@ fn main() [use] -> None {
 // `...E | Timeout`, is refused at code generation until row-generic functions are built.)
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn same<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E> => !r {
     return r
@@ -360,7 +360,7 @@ fn main() [use] -> None {
 
 //--- a_row_of_no_types_in_a_field_and_widened
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 struct Holder {
     r: Outcome<Int>

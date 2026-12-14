@@ -5622,11 +5622,11 @@ messages! {
     union_tag_apply_arguments = "union-tag-apply:arguments" (tag: &str) => format!(
         "`{tag}` takes no type arguments: its payload is the type written after it (`{tag} Int`)"
     );
-    /// [union-decl] A `?`-marked arm outside a type declaration's union
-    /// (`fn f(x: ?Err E)`, `Result<?Ok T, E>`).
-    union_decl_marked_outside = "union-decl:marked-outside" () =>
-        "a `?` before an arm marks it for the `?` operators, and only an arm of a type declaration's union can be marked: \
-         write `type Result<T, E> = Ok T | ?Err E`";
+    /// [union-marked-order] A `|` arm after a `?|` arm: every marked arm
+    /// comes last.
+    union_decl_marked_order = "union-decl:marked-order" () =>
+        "a `|` arm cannot follow a `?|` arm: every arm a `?:`, `?.` or `?>` removes is written after the arms they keep, \
+         so move the `?|` arms to the end of the declaration";
     /// [union-recursive] A recursive reference at other type arguments than the
     /// declaration's own: each level would be a new type.
     union_decl_non_regular = "union-decl:non-regular" (name: &str, written: &str, own: &str) => format!(
@@ -5697,7 +5697,7 @@ messages! {
         "every arm of `{name}` holds a `{name}`, so no value of it can ever be built: add an arm that does not \
          (a unit tag, or a payload with the union under `?` or in a container)"
     );
-    /// [union-decl] A declaration with a `?`-marked arm or a row parameter,
+    /// [union-decl] A declaration with a `?|`-marked arm or a row parameter,
     /// until the checker builds named-union declarations.
     union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(
         "{what} is not supported yet"
@@ -5841,16 +5841,16 @@ messages! {
         "the type argument `{param}` of `{set}` cannot be inferred from its arms: write the full type (`{full}`)"
     );
     /// [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union none of whose arms
-    /// the subject holds is marked `?`: it has nothing to remove.
+    /// the subject holds is marked `?|`: it has nothing to remove.
     arm_marked_none = "arm-marked:none" (ty: &dyn std::fmt::Display) => format!(
-        "a `?:`, `?.` or `?>` removes the arms a union marks with `?`, and none of the arms of `{ty}` is marked: \
-         mark the arm it removes in the declaration (`?Err E`), or write a `when`"
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?|`, and none of the arms of `{ty}` is marked: \
+         mark the arm it removes in the declaration (`... ?| Err E`), or write a `when`"
     );
     /// [arm-marked] [union-row] A pick over a subset that holds none of the arms its union
     /// marks, because a row of no types left them out (`Result<Int>` has no `Err`): the
     /// other side can never run.
     arm_marked_dead = "arm-marked:dead" (ty: &dyn std::fmt::Display) => format!(
-        "`{ty}` holds no arm its union marks with `?`, so a `?:`, `?.` or `?>` on it removes nothing and its other side never runs"
+        "`{ty}` holds no arm its union marks with `?|`, so a `?:`, `?.` or `?>` on it removes nothing and its other side never runs"
     );
     /// [arm-marked] [union-row] The other side of a pick that is dead gives a value that is
     /// not the type of the arm the subject holds.
@@ -5860,7 +5860,7 @@ messages! {
     /// [arm-marked] A pick over a named union whose every arm is marked: nothing
     /// is left for the other side.
     arm_marked_all = "arm-marked:all" (ty: &dyn std::fmt::Display) => format!(
-        "a `?:`, `?.` or `?>` removes the arms a union marks with `?`, and every arm of `{ty}` is marked, \
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?|`, and every arm of `{ty}` is marked, \
          which leaves nothing for the other side"
     );
     /// [arm-marked] A pick over a named union read through a borrow (`e` of a `for e in xs`

@@ -128,7 +128,7 @@ namespace Wire {
     struct S { text: Str }
     struct N { digits: Str }
 }
-type AttributeValue = Wire.S | Wire.N | ?Absent
+type AttributeValue = Wire.S | Wire.N ?| Absent
 fn f(x: Wire.S | Wire.N) -> Int { return 1 }";
     assert_eq!(one(src), Unique("AttributeValue".into()));
 }
@@ -270,7 +270,7 @@ fn qualifying_two_arms_with_different_unions_is_mixed() {
 
 #[test]
 fn declarations_record_their_arms() {
-    let w = world("type Expr = Num Int | Add (Expr, Expr) | ?Done\ntype Plain = Int | Str\nfn main() -> None {}");
+    let w = world("type Expr = Num Int | Add (Expr, Expr) ?| Done\ntype Plain = Int | Str\nfn main() -> None {}");
     w.with(|t, scope, _, _| {
         let decl = scope.type_aliases["Expr"];
         let d = t.declared(decl).expect("Expr is declared");

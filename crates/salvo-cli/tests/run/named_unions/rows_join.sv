@@ -58,7 +58,7 @@ fn main() [use] -> None {
 struct A { a: Int }
 struct B { b: Int }
 struct C { c: Int }
-type Bag<...E> = ?Item ...E | Empty
+type Bag<...E> = Empty ?| Item ...E
 
 fn first(n: Int) [] -> Bag<A> {
     if n > 0 { return Item(A { a: n }) }

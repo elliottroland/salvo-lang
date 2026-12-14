@@ -15,8 +15,8 @@ struct Holder<T, ...E> {
     value: T
 }
 
-//--- a_marked_arm_outside_a_declaration
-//~ error[union-decl:marked-outside]
+//--- a_prefix_question_mark_is_no_marked_arm
+//~ error[syntax-expected:identifier]
 fn pick(x: ?Int) -> Int {
     return 1
 }

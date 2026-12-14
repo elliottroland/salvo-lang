@@ -40,7 +40,7 @@ fn main() [use] -> None {
 //--- a_result_shaped_union_at_an_instance
 struct ParseError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { at: Int }
 struct HttpError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) -> Bool by eq@auto
 fn hash(value: Outcome<Int, ParseError | HttpError>) -> Long by hash@auto

@@ -41,7 +41,7 @@ import std.codec
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Row { r: Outcome<Int, HttpError | ParseError> }
 struct Fake { name: Str, at: Int }
 

@@ -1,4 +1,4 @@
-// A value that may be missing. `Option<T>` is the union `Some T | ?None`, and
+// A value that may be missing. `Option<T>` is the union `Some T ?| None`, and
 // `T?` is how a program writes it: `Int?` is `Option<Int>`, an `Int` or
 // `None`. Every function that may fail to find something answers one
 // (`get(xs, i)` is a `T?`), and `?:`, `?.` and `?>` take the `None` out.
@@ -29,11 +29,11 @@
 // @compilerrules [option-arms]
 
 // An `Int` or nothing, a `Str` or nothing: the type `T?`. `Some` holds the
-// value and `None` is its absence; `?None` marks the arm the `?` operators
-// take out.
+// value and `None` is its absence; `?| None` marks the arm the `?`
+// operators take out.
 // @compilerrules [option-arms]
 // @compilerknown
-export type Option<T> = Some T | ?None
+export type Option<T> = Some T ?| None
 
 // Takes one level of `?` off an optional of an optional: `None` and `Some None`
 // both become `None`, and `Some (Some 3)` becomes `Some 3`.

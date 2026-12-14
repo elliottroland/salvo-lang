@@ -8,7 +8,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn parse(n: Int) [] -> Outcome<Int, ParseError> {
     return Done n
@@ -42,7 +42,7 @@ fn the_arm_is_typed(n: Int) [] -> Outcome<Str, ParseError | HttpError> {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn fetch(n: Int) [] -> Outcome<Int, HttpError | ParseError> {
     return Done n
@@ -69,7 +69,7 @@ fn a_single_type_that_is_no_member(n: Int) [] -> Outcome<Str, Timeout> {
 //--- the_kept_arm_value_must_still_agree_when_it_is_returned
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn parse(n: Int) [] -> Outcome<Int, ParseError> {
     return Done n
@@ -85,7 +85,7 @@ fn returns_the_whole(n: Int) [] -> Outcome<Str, ParseError | HttpError> {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn parse(n: Int) [] -> Outcome<Int, ParseError> {
     return Done n
@@ -117,8 +117,8 @@ fn not_a_member(n: Int) [] -> Outcome<Str, ParseError | Timeout> {
 //--- only_the_removed_arm_of_the_union_expected_is_passed_on
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
-type Alt = ?Fail ParseError | Gone
+type Outcome<T, ...E> = Done T ?| Fail ...E
+type Alt = Gone ?| Fail ParseError
 
 fn alt(a: Alt) [] -> Outcome<Int, ParseError | HttpError> => !a {
     let _v = a ?: {
@@ -132,7 +132,7 @@ fn alt(a: Alt) [] -> Outcome<Int, ParseError | HttpError> => !a {
 //--- several_elided_arms_widen_with_the_row
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Triple<T, ...E> = Done T | ?Fail ...E | ?Late Int
+type Triple<T, ...E> = Done T ?| Fail ...E ?| Late Int
 
 fn parse(n: Int) [] -> Triple<Int, ParseError> {
     return Done n
@@ -146,7 +146,7 @@ fn one(n: Int) [] -> Triple<Str, ParseError | HttpError> {
 //--- a_removed_arm_with_more_members_than_the_row_is_refused
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn fetch(n: Int) [] -> Outcome<Int, HttpError | ParseError> {
     return Done n

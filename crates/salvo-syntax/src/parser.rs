@@ -95,9 +95,16 @@ pub struct Parser<'s> {
     /// [union-row] The row parameter the last generics list declared.
     row_param: Option<Ident>,
     /// [union-decl] Set by a type declaration just before it reads its
-    /// alias: the union `parse_type` reads next may carry `?`-marked arms.
+    /// alias: the union `parse_type` reads next may carry `?|` marked arms.
     /// Read and cleared there, so a nested type never sees it.
     marked_ok: bool,
+    /// [union-marked-order] True while a declaration's own union arm list is read:
+    /// `?|` there separates a marked arm.
+    glue_marked: bool,
+    /// [union-marked-order] Set when a declaration's alias opens with `(`: the
+    /// parenthesised arm list is the declaration's own (`type Json = (` / `Null` /
+    /// `| Bool` / `?| Nothing` / `)`).
+    paren_marked: bool,
     /// [syntax-space] Inside an `is` test's refs, where no qualified type
     /// can stand: a spaced `(` of constants there is the arguments too.
     refs_only: bool,
@@ -358,6 +365,8 @@ impl<'s> Parser<'s> {
             row_ok: false,
             row_param: None,
             marked_ok: false,
+            glue_marked: false,
+            paren_marked: false,
             refs_only: false,
             span_base: 0,
             allow_terminal: false,
@@ -4134,17 +4143,32 @@ impl<'s> Parser<'s> {
         // A leading `...` makes the first arm a spread: a lone `...T` with no `|` is still
         // built as a `Spread`, and the checker reads it where it is written.
         let marked_ok = std::mem::take(&mut self.marked_ok);
+        // [union-marked-order] The `?|` glue rule holds in a declaration's own arm list only:
+        // a nested type (a generic argument, a bracket) restores its own setting.
+        let outer_glue = std::mem::replace(&mut self.glue_marked, marked_ok);
+        self.paren_marked = marked_ok && self.at(&TokenKind::LParen) && self.paren_is_whole_alias();
+        let ty = self.parse_union_arms();
+        self.glue_marked = outer_glue;
+        ty
+    }
+
+    fn parse_union_arms(&mut self) -> Option<Type> {
         let first = self.parse_union_arm()?;
-        let first = self.refuse_marked(first, marked_ok);
-        if !self.at(&TokenKind::Pipe) {
+        if !self.at(&TokenKind::Pipe) && !self.at_marked_sep() {
             return Some(first);
         }
         let mut arms = vec![first];
-        while self.at(&TokenKind::Pipe) {
+        let mut marked_seen: Option<Span> = None;
+        while self.at(&TokenKind::Pipe) || self.at_marked_sep() {
             // [expr-wrap] Outside brackets a union is on one line: a `|` that
             // begins or ends one is refused, and the union read on, so the
             // slip is reported once.
             let leading = self.group_depth == 0 && self.peek().newline_before;
+            let marked = self.at_marked_sep();
+            let start = self.peek().span;
+            if marked {
+                self.bump();
+            }
             let bar = self.bump().span;
             if leading {
                 self.error(messages::expr_wrap_union_type_line(true), bar);
@@ -4152,11 +4176,61 @@ impl<'s> Parser<'s> {
                 self.error(messages::expr_wrap_union_type_line(false), bar);
             }
             let arm = self.parse_union_arm()?;
-            let arm = self.refuse_marked(arm, marked_ok);
-            arms.push(arm);
+            if marked {
+                marked_seen.get_or_insert(start);
+                let span = start.to(arm.span());
+                arms.push(Type::Marked { inner: Box::new(arm), span });
+            } else {
+                if let Some(first_marked) = marked_seen {
+                    self.error(messages::union_decl_marked_order(), first_marked.to(bar));
+                }
+                arms.push(arm);
+            }
         }
         let span = arms.first().unwrap().span().to(arms.last().unwrap().span());
         Some(Type::Union { arms, span, qualifier: None })
+    }
+
+    /// [union-marked-order] At a `(` that opens a declaration's alias: whether its
+    /// group is the whole alias (an arm list), not a tuple (`(A, B)`), a fn
+    /// type's parameters (`(A) -> B`) or the head of a longer type.
+    fn paren_is_whole_alias(&self) -> bool {
+        let mut depth = 0usize;
+        // Generic brackets: in a type, `<` and `>` always pair, and a comma between
+        // them is an argument list's, not a tuple's.
+        let mut angle = 0usize;
+        let mut i = 0;
+        loop {
+            let t = self.peek_at(i);
+            match t.kind {
+                TokenKind::Eof => return false,
+                TokenKind::Lt => angle += 1,
+                TokenKind::Gt => angle = angle.saturating_sub(1),
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        let next = self.peek_at(i + 1);
+                        // The group must end the alias: what may follow it is a new line, a
+                        // body, or the declaration's obligation clause.
+                        return next.newline_before || matches!(next.kind, TokenKind::Eof | TokenKind::LBrace | TokenKind::Colon | TokenKind::RBrace);
+                    }
+                }
+                TokenKind::Comma if depth == 1 && angle == 0 => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    /// [union-marked-order] A `?` touching the `|` after it, in a type
+    /// declaration's arm list: the separator of a marked arm, never the
+    /// optional postfix of the arm before it.
+    fn at_marked_sep(&self) -> bool {
+        self.glue_marked
+            && self.at(&TokenKind::Question)
+            && matches!(self.peek_at(1).kind, TokenKind::Pipe)
+            && self.peek().span.end == self.peek_at(1).span.start
     }
 
     /// [literal-qualified] An uppercase name, a dot and a literal, the dot
@@ -4172,19 +4246,6 @@ impl<'s> Parser<'s> {
             && matches!(&lit.kind, TokenKind::Str(_) | TokenKind::Int { .. } | TokenKind::KwTrue | TokenKind::KwFalse | TokenKind::Minus)
     }
 
-    /// [union-decl] A `?`-marked arm is legal only as an arm of a type
-    /// declaration's union. Elsewhere it is reported and read as the arm it
-    /// marks, so the checker does not report the mark again.
-    fn refuse_marked(&mut self, arm: Type, marked_ok: bool) -> Type {
-        match arm {
-            Type::Marked { inner, span } if !marked_ok => {
-                self.error(messages::union_decl_marked_outside(), span);
-                *inner
-            }
-            other => other,
-        }
-    }
-
     /// [test-data] The whole token stream as one type (`crate::parse_type`).
     pub fn parse_whole_type(&mut self) -> Option<Type> {
         let ty = self.parse_type()?;
@@ -4193,17 +4254,6 @@ impl<'s> Parser<'s> {
 
     /// One arm of a union: a `...T` spread (a row, [union-generic]), or an ordinary postfix type.
     fn parse_union_arm(&mut self) -> Option<Type> {
-        // [union-decl] `?Err E`: the arm is marked for the `?` operators.
-        if self.at(&TokenKind::Question) {
-            let mark = self.bump().span;
-            if self.at(&TokenKind::Question) {
-                let span = self.peek().span;
-                self.error(messages::union_decl_marked_outside(), span);
-            }
-            let inner = self.parse_union_arm()?;
-            let span = mark.to(inner.span());
-            return Some(Type::Marked { inner: Box::new(inner), span });
-        }
         if self.at(&TokenKind::Ellipsis) {
             let start = self.bump().span;
             let inner = self.parse_type_postfix()?;
@@ -4248,7 +4298,7 @@ impl<'s> Parser<'s> {
             None => ty,
         };
         let mut ty = wrap_in(ty, links);
-        if self.at(&TokenKind::Question) && self.same_line() {
+        if self.at(&TokenKind::Question) && self.same_line() && !self.at_marked_sep() {
             let end = self.bump().span;
             self.error(messages::proj_type_optional_unbracketed(&crate::print::type_text(&ty)), end);
             let span = ty.span().to(end);
@@ -4446,7 +4496,7 @@ impl<'s> Parser<'s> {
     fn parse_type_postfix(&mut self) -> Option<Type> {
         let mut ty = self.parse_type_atom()?;
         loop {
-            if self.at(&TokenKind::Question) {
+            if self.at(&TokenKind::Question) && !self.at_marked_sep() {
                 let end = self.bump().span;
                 let span = ty.span().to(end);
                 ty = Type::Nullable {
@@ -5029,6 +5079,7 @@ impl<'s> Parser<'s> {
     /// `(A, B) -> R`, `(A) [E] -> R`, `(A, B, C)` tuple, or `(T)` grouping.
     fn parse_paren_type(&mut self) -> Option<Type> {
         let start = self.expect(&TokenKind::LParen)?.span;
+        let own_arms = std::mem::take(&mut self.paren_marked);
         self.group_depth += 1;
         let mut elems = Vec::new();
         let mut names: Vec<Option<Ident>> = Vec::new();
@@ -5043,6 +5094,7 @@ impl<'s> Parser<'s> {
             } else {
                 None
             };
+            self.marked_ok = own_arms && elems.is_empty() && name.is_none();
             let Some(ty) = self.parse_type() else {
                 self.group_depth -= 1;
                 return None;

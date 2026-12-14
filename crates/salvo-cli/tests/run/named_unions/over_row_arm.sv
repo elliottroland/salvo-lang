@@ -7,7 +7,7 @@
 type ParseError = UnexpectedEnd | InvalidValue Str
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn show(e: ParseError) -> Str => e { return "parse" }
 fn show(e: HttpError) -> Str => e { return "http ${e.code}" }
@@ -76,7 +76,7 @@ fn main() [use] -> None {
 //--- a_members_tags_reach_through_the_member
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
     if r is UnexpectedEnd {
@@ -118,7 +118,7 @@ fn main() [use] -> None {
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn by_member(r: Outcome<Int, ParseError | HttpError | Timeout>) -> Str => r {
     return when r {
@@ -178,7 +178,7 @@ fn main() [use] -> None {
 //--- a_when_over_a_member_union_narrowed_out_of_the_row
 type Mid = Mx Int | My Str
 struct Gamma { g: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, Gamma | Mid>) -> Str => r {
     if r is Mid {
@@ -207,7 +207,7 @@ fn main() [use] -> None {
 //--- a_row_generic_function_and_a_row_of_no_types
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) -> Outcome<U, ...E> => !r, f {
     if r is Done {
@@ -247,7 +247,7 @@ fn main() [use] -> None {
 //--- a_binding_on_a_members_tag_with_no_payload_and_one_with_a_payload
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn describe(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
     return when r {

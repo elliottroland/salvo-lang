@@ -6,7 +6,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn parse(n: Int) -> Outcome<Int, ParseError> {
     if n < 0 { return Fail(ParseError { at: n }) }
@@ -53,7 +53,7 @@ fn main() [use] -> None {
 struct Beta { b: Int }
 struct Gamma { g: Int }
 struct Alpha { a: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn narrow(n: Int) -> Outcome<Int, Beta | Gamma> {
     if n == 1 { return Fail(Beta { b: 1 }) }
@@ -87,7 +87,7 @@ fn main() [use] -> None {
 //--- a_one_member_row_propagates_into_a_member_union
 type Slow = Slow Int
 type Gone = Gone Str
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn first(n: Int) -> Outcome<Int, Slow> {
     if n == 1 { return Fail(Slow 7) }

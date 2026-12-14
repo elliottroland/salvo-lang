@@ -5,7 +5,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -41,7 +41,7 @@ fn main() [use] -> None {
 //--- a_row_grows_twice_and_a_member_is_not_added_twice
 struct ParseError { at: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -72,7 +72,7 @@ actor effect Sink {
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 handler Counting() for Ordered Sink {
     mailbox { capacity: 8 }
@@ -118,7 +118,7 @@ struct A { a: Int }
 struct B { b: Int }
 struct C { c: Int }
 type N = A | C
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn narrow(n: Int) -> Outcome<Int, A | B> {
     if n == 1 { return Fail(A { a: 1 }) }
@@ -170,7 +170,7 @@ fn main() [use] -> None {
 // [kt-free-union] `f` grows no row itself but hands its row to `g`, which does: bound to classes, it runs.
 struct Timeout { ms: Int }
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> => !r {
     if late { return Fail(Timeout { ms: 7 }) }

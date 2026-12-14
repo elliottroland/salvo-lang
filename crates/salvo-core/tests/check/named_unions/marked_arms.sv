@@ -1,7 +1,7 @@
 // [arm-marked] [option-arms] `?:`, `?.` and `?>` remove the arms a declaration marks with
-// `?`, wherever they stand, not the last arm: `Option`'s `None`, the `?Bad` of a
+// `?|`, which come after the unmarked ones: `Option`'s `None`, the `?| Bad` of a
 // two-arm union, several marked arms at once. `_` on the right of `?:` is the subset
-// of the marked arms; a union with none marked, or every arm marked, has no pick.
+// of the marked arms; a union with none marked, or a subset of only marked arms, has no pick.
 
 //--- an_option_picks_its_none
 fn f(x: Int?) [] -> Int {
@@ -12,7 +12,7 @@ fn f(x: Int?) [] -> Int {
 }
 
 //--- the_kept_arm_of_a_marked_union_is_unwrapped_before_the_join
-type Either<T, E> = Good T | ?Bad E
+type Either<T, E> = Good T ?| Bad E
 
 fn f(e: Either<Int, Str>) [] -> Int {
     let a = e ?: 0
@@ -31,7 +31,7 @@ fn h(e: Either<Int, Str>) [] -> Int {
 }
 
 //--- the_right_side_reads_the_marked_arms_as_underscore
-type Either<T, E> = Good T | ?Bad E
+type Either<T, E> = Good T ?| Bad E
 
 fn f(e: Either<Int, Str>) [] -> Int {
     let a = e ?: {
@@ -43,7 +43,7 @@ fn f(e: Either<Int, Str>) [] -> Int {
 }
 
 //--- a_pick_that_leaves_narrows_the_subject_to_the_unmarked_arms
-type Either<T, E> = Good T | ?Bad E
+type Either<T, E> = Good T ?| Bad E
 
 fn f(e: Either<Int, Str>) [] -> Int {
     let n = e ?: return 0
@@ -52,9 +52,9 @@ fn f(e: Either<Int, Str>) [] -> Int {
     return n
 }
 
-//--- a_marked_arm_may_be_first_or_in_the_middle
-type First = ?A Int | B Str | C Bool
-type Middle = A Int | ?B Str | C Bool
+//--- a_marked_arm_follows_the_kept_arms
+type First = B Str | C Bool ?| A Int
+type Middle = A Int | C Bool ?| B Str
 
 fn first(x: First) [] -> Int {
     let _kept = x ?: return 0
@@ -80,7 +80,7 @@ fn placeholder(x: Middle) [] -> Int {
 }
 
 //--- several_marked_arms_are_removed_together
-type Two = A Int | ?B Str | ?C Bool
+type Two = A Int ?| B Str ?| C Bool
 
 fn f(x: Two) [] -> Int {
     let _kept = x ?: return 0
@@ -119,7 +119,7 @@ fn size(p: Plain) [] -> Int {
 }
 
 //--- a_union_with_no_marked_arm_among_the_subjects_arms_has_no_pick
-type Wide = ?Gone | A Int | B Str
+type Wide = A Int | B Str ?| Gone
 
 fn f(x: Wide) [] -> Int {
     if x is A {
@@ -129,12 +129,15 @@ fn f(x: Wide) [] -> Int {
     return 1
 }
 
-//--- a_union_with_every_arm_marked_leaves_nothing_to_keep
-type Both = ?X Int | ?Y Str
+//--- a_subset_of_only_marked_arms_leaves_nothing_to_keep
+type Either<T, E> = Good T ?| Bad E
 
-fn f(x: Both) [] -> Int {
-    //~ error[arm-marked:all]
-    return x ?: 0
+fn f(e: Either<Int, Str>) [] -> Int {
+    if e is Bad {
+        //~ error[arm-marked:all]
+        return e ?: 0
+    }
+    return 1
 }
 
 //--- a_written_set_is_a_union_with_no_marked_arm
@@ -147,7 +150,7 @@ fn f(u: Int | Str | Bool) [] -> Int | Str
 }
 
 //--- a_safe_pipe_replaces_the_unmarked_arms
-type Cell = Fine Int | ?Oops Str
+type Cell = Fine Int ?| Oops Str
 
 fn bump(n: Int) [] -> Cell {
     return Fine n
@@ -161,7 +164,7 @@ fn f(c: Cell) [] -> Cell
 
 //--- a_safe_nav_applies_the_link_to_the_unmarked_arms
 struct Box { n: Int }
-type Cell = Fine Box | ?Oops Str
+type Cell = Fine Box ?| Oops Str
 
 fn step(b: Box) [] -> Cell {
     return Fine(Box { n: b.n + 1 })
@@ -175,7 +178,7 @@ fn f(c: Cell) [] -> Cell
 
 //--- a_pick_with_no_common_ceiling_for_its_result_is_a_join_error
 struct Box { n: Int }
-type Cell = Fine Box | ?Oops Str
+type Cell = Fine Box ?| Oops Str
 
 fn f(c: Cell) [] -> Int {
     //~ error[union-join:none]
@@ -186,7 +189,7 @@ fn f(c: Cell) [] -> Int {
 //--- a_marked_union_over_an_optional_payload
 // [tag-optional-payload] `Held Int?` is the tag over `Int?`: the union is no optional,
 // and `?:` removes `Empty`, keeping the optional payload.
-type Slot = ?Empty | Held Int?
+type Slot = Held Int? ?| Empty
 
 fn f(s: Slot) [] -> Int {
     //~ type[Slot]
@@ -199,7 +202,7 @@ fn f(s: Slot) [] -> Int {
 }
 
 //--- a_marked_union_over_a_list_payload
-type Slot = ?Empty | Held List<Int>
+type Slot = Held List<Int> ?| Empty
 
 fn f(s: Slot) [] -> Int {
     let _n = s ?: return 0
@@ -209,7 +212,7 @@ fn f(s: Slot) [] -> Int {
 }
 
 //--- the_join_of_a_kept_arm_keeps_the_roots_the_values_share
-type Held<T> = Got T | ?Nope
+type Held<T> = Got T ?| Nope
 
 fn f(xs: List<Str>, ys: List<Str>, h: Held<Str in xs>) [] -> Int {
     let a = get(ys, 0) ?: return 0
@@ -220,7 +223,7 @@ fn f(xs: List<Str>, ys: List<Str>, h: Held<Str in xs>) [] -> Int {
 }
 
 //--- a_pick_over_a_union_borrowed_from_a_container_is_refused
-type Either<T, E> = Good T | ?Bad E
+type Either<T, E> = Good T ?| Bad E
 
 fn f(xs: List<Either<Int, Str>>) [] -> Int {
     let total = 0

@@ -7,7 +7,7 @@
 //--- a_row_generic_function_passes_the_arm_on
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) [] -> Outcome<U, ...E> => !r, f {
     if r is Done {
@@ -34,7 +34,7 @@ fn caller(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Str, ParseError
 
 //--- a_row_generic_function_cannot_inspect_the_row
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn a_member<T, ...E>(r: Outcome<T, ...E>) [] -> Int => r {
     //~ error[union-row:inspect]
@@ -55,7 +55,7 @@ fn a_when_head<T, ...E>(r: Outcome<T, ...E>) [] -> Int => r {
 
 //--- an_over_inside_a_row_generic_function_has_no_members_to_split
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn show(e: ParseError) [] -> Int => e { return 1 }
 
@@ -69,7 +69,7 @@ fn carve<T, ...E>(r: Outcome<T, ...E>) [] -> Int => r {
 
 //--- a_set_union_with_a_row_holds_named_types
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r { return r }
 
@@ -81,7 +81,7 @@ fn not_a_member() [] -> Int {
 }
 
 //--- a_when_over_a_row_of_no_types_takes_the_arms_left
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn zero(r: Outcome<Int>) [] -> Int => r {
     return when r {

@@ -534,6 +534,15 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
+### 0dy — Left by N17f slice 1, `?|` marked arms (2027-01-12)
+
+- **Unreachable prefix-`?` spellings**: the parser builds a `Type::Marked` only as a later arm of a declaration's arm list,
+  yet `print.rs`'s lone-`Marked` branch and `Type`'s `Display` still write `?T`, and `ceiling.rs` (`declares_marks`, the
+  lone-alias `Type::Marked` cases) and `ast.rs`'s `alias_is_union` still accept a lone marked alias. Remove them (or assert)
+  with the next package that touches those readers. `check.rs`'s `validate_type` already asserts in debug builds.
+- **`paren_is_whole_alias` counts `<` and `>` as generic brackets**: if type positions ever hold a comparison, a tuple comma
+  after it would be missed.
+
 ### 0dx — Left by N17d-2 (2027-01-10)
 
 - **The sixty-first batch (Q90 (a)) is not built: a test body may throw any error.** The test kinds' body still
@@ -921,8 +930,8 @@ is left:
 
 - **`arm-marked:borrowed`** (transitional): a pick over a named union borrowed from a container (`for e in xs` over `List<Either<Int, Str>>`)
   is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. A checker join, not emitter work: N13b (the Rust borrowed unions) left it; owner unassigned.
-- **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
-  marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
+- **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box ?| Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
+  marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?| Count Int`) or the join must be spelled
   is an open language question for the user (N8a's free unions are only row arguments and `Int` is no member, so they do not make `Int | Oops Str` a type).
 - **A `when` head `is Bad Str`** on a `Bad (Str | Bool)` still reports `when-exhaustive:dead-branch` (the reach-through is built for `is` only); the `when` form needs the tag head first (`is Bad { … }`, then `is Str` inside).
 

@@ -8,7 +8,7 @@
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Holder { r: Outcome<Int, ParseError | HttpError | Timeout> }
 
 fn returned(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, ParseError | HttpError | Timeout> => !r {
@@ -31,7 +31,7 @@ fn a_single_member(r: Outcome<Int, ParseError>) [] -> Outcome<Int, ParseError | 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn takes(r: Outcome<Int, ParseError | HttpError | Timeout>) [] -> Int => !r { return 1 }
 
@@ -50,7 +50,7 @@ fn same_type(r: Outcome<Int, ParseError | HttpError | Timeout>) [] -> Int => !r 
 //--- a_rebuild_is_by_value_only
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Holder { r: Outcome<Int, ParseError> }
 struct Mutable canbe Mut { r: Outcome<Int, ParseError> }
 
@@ -94,7 +94,7 @@ fn a_rebuilt_local_is_consumed(r: Outcome<Int, ParseError>) [] -> Int => !r {
 //--- a_container_is_not_rebuilt
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn element(xs: List<Outcome<Int, ParseError>>) [] -> List<Outcome<Int, ParseError | HttpError>> => !xs {
     //~ error[fn-syntax:return-mismatch]
@@ -117,7 +117,7 @@ fn argument(xs: List<Outcome<Int, ParseError>>) [] -> Int => !xs {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn shrinks(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, ParseError> => !r {
     //~ error[fn-syntax:return-mismatch]
@@ -147,7 +147,7 @@ fn not_a_member(r: Outcome<Int, Str>) [] -> Outcome<Int, Str | Timeout> => !r {
 type Fault = Slow Int | Gone
 struct Late { ms: Int }
 struct Early { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn nested(r: Outcome<Int, Fault | Late>) [] -> Outcome<Int, Early | Fault | Late> => !r {
     return r
@@ -163,7 +163,7 @@ fn wide(r: Outcome<Int, Early | Fault | Late>) [] -> Int => !r { return 1 }
 //--- a_zero_row_widens_into_a_row
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn none_to_one(r: Outcome<Int>) [] -> Outcome<Int, ParseError> => !r {
     return r
@@ -175,7 +175,7 @@ fn none_to_many(r: Outcome<Int>) [] -> Outcome<Int, ParseError | HttpError> => !
 
 //--- a_row_generic_body_is_not_rebuilt_here
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -184,7 +184,7 @@ fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
 //--- an_optional_of_an_instance_is_not_widened
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn optional(r: Outcome<Int, ParseError>?) [] -> Outcome<Int, ParseError | HttpError>? => !r {
     //~ error[fn-syntax:return-mismatch]

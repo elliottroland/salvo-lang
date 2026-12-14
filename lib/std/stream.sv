@@ -223,7 +223,7 @@ export linear struct Packet {
 // the bytes and the stream back, `End`, or a failure. At the end or on a
 // failure the provider has closed the stream already, so nothing is left to
 // close.
-export type Read<T canbe linear, ...E> = Ok T | ?End | ?Err ...E
+export type Read<T canbe linear, ...E> = Ok T ?| End ?| Err ...E
 
 // Closes a packet's stream before its end, dropping the bytes.
 export fn close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p {

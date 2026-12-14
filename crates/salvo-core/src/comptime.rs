@@ -6940,7 +6940,7 @@ fn comp_of_expr(e: &Expr) -> Option<CompExpr> {
 /// The `is` check that selects an arm: its qualifiers then its base.
 fn arm_check(arm: &Type) -> Option<Vec<TypeRef>> {
     match arm {
-        // [union-derive] A `?`-marked arm is tested as the arm it marks.
+        // [union-derive] A `?|`-marked arm is tested as the arm it marks.
         Type::Marked { inner, .. } => arm_check(inner),
         // A tag over a group (`Fail ...E`, `Bad (Str | Bool)`) names its arm by the tag.
         Type::QualifiedGroup { qualifiers, .. } if !qualifiers.is_empty() => Some(qualifiers.clone()),

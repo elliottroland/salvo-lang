@@ -30,7 +30,7 @@ fn main() -> None {
 //--- a_user_declaration_of_a_prelude_name_shadows_it
 // [union-tag-scope] U17: `Ok` is std's provenance qualifier; this module's
 // union declares the tag `Ok`.
-type Mine<T, E> = Ok T | ?Err E
+type Mine<T, E> = Ok T ?| Err E
 
 fn main() -> None {
     //~ error[union-tag-apply:no-expected]
@@ -48,7 +48,7 @@ fn main() -> None {
 }
 
 //--- a_leading_dot_provenance_tag_waits
-type Mine<T, E> = Ok T | ?Err E
+type Mine<T, E> = Ok T ?| Err E
 
 fn main() -> None {
     //~ error[union-tag-apply:no-expected]

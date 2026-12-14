@@ -57,7 +57,7 @@ impl UnionInfo {
     }
 }
 
-/// [option-arms] The declaration of `std.core.option.Option<T> = Some T | ?None`:
+/// [option-arms] The declaration of `std.core.option.Option<T> = Some T ?| None`:
 /// the one ceiling every `T?` is over. Its arms are transparent, so `Option<T>`
 /// reads as `T | None`.
 pub fn option_info() -> Arc<UnionInfo> {

@@ -9,7 +9,7 @@
 //--- an_instance_with_a_free_union_has_no_derived_functions
 struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
 struct B : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
-type Bag<T, ...E> = Has T | ?Lost ...E
+type Bag<T, ...E> = Has T ?| Lost ...E
 type Holder = Got Result<Int, A | B> | Nul
 
 fn same<T>(a: T, b: T, ?eq: (T, T) -> Bool) [] -> Bool => a, b { return eq(a, b) }
@@ -60,7 +60,7 @@ fn keys(r: Result<Int, A | B>) [] -> Int => !r {
 //--- declared_per_instance_with_a_stamp
 struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
 struct B : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
-type Bag<T, ...E> = Has T | ?Lost ...E
+type Bag<T, ...E> = Has T ?| Lost ...E
 
 fn eq(a: Bag<Int, A | B>, b: Bag<Int, A | B>) [] -> Bool => a, b by eq@auto
 fn hash(value: Bag<Int, A | B>) [] -> Long => value by hash@auto

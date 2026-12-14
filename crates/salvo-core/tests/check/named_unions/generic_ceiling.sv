@@ -36,7 +36,7 @@ fn uses() [] -> Int {
 // takes a linear member at the row with no `canbe linear` written, and the value owes it.
 linear struct Lines { name: Str }
 
-type Out<T, ...E> = Done T | ?Fail ...E
+type Out<T, ...E> = Done T ?| Fail ...E
 
 fn close(l: Lines) [] -> None => !l {}
 

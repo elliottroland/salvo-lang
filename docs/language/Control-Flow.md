@@ -766,11 +766,11 @@ part of the right side).
 
 ### The pick: `?:`
 
-The pick `?:` keeps **every arm of the subject union but its `?`-marked ones** as the
+The pick `?:` keeps **every arm of the subject union but its `?|`-marked ones** as the
 value when the subject holds one of them; otherwise the right side runs, with
 `_` bound to the marked arms. `None` is the marked arm of an optional, and a union
-you declare marks its own (`type Either<T, E> = Good T | ?Bad E`; see
-[The `?` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good` and `_` is `Bad`.
+you declare marks its own (`type Either<T, E> = Good T ?| Bad E`; see
+[The `?|` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good` and `_` is `Bad`.
 A union may mark several arms, then `_` is their subset; one that marks none among the
 arms the subject holds has no pick (`arm-marked:none`). A union with no declaration (a
 written `Int | Str`, a literal union) has none marked, so the pick removes its `None`
@@ -784,7 +784,7 @@ has the whole story.
 ### The null-safe pipe: `?>`
 
 The **null-safe pipe** `?>` is the pipe analogue of safe navigation `?.`. It
-keeps the left side's arms but the `?`-marked ones (`None` for an optional), binds `_`
+keeps the left side's arms but the `?|`-marked ones (`None` for an optional), binds `_`
 to them, runs the right side, and replaces them with the result; the marked arms pass
 through unchanged.
 

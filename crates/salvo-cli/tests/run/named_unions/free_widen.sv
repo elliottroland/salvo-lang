@@ -7,7 +7,7 @@
 struct Beta { b: Int }
 struct Gamma { g: Int }
 struct Alpha { a: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn narrow(n: Int) -> Outcome<Int, Beta | Gamma> {
     if n == 1 { return Fail(Beta { b: 1 }) }
@@ -56,7 +56,7 @@ fn main() [use] -> None {
 struct Gamma { g: Int }
 struct Alpha { a: Int }
 type Mid = Mx Int | My Str
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn mids(n: Int) -> Outcome<Int, Mid | Gamma> {
     if n == 1 { return Fail(Mx 1) }
@@ -92,7 +92,7 @@ fn main() [use] -> None {
 //--- a_one_arm_union_named_by_its_own_tag_is_a_member
 struct Tm { ms: Int }
 type Code = Code Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn make(n: Int) -> Code {
     return Code n
@@ -176,7 +176,7 @@ fn main() [use] -> None {
 struct Beta { b: Int }
 struct Gamma { g: Int }
 struct Alpha { a: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Holder canbe Mut { r: Outcome<Int, Alpha | Beta | Gamma> }
 
 fn narrow(n: Int) -> Outcome<Int, Beta | Gamma> {

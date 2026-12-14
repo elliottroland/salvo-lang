@@ -218,7 +218,7 @@ fn no_tag(e: Expr) [] -> Int => e {
 //--- a_row_arm_keeps_its_union
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn arm(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     if r is Fail {

@@ -31123,7 +31123,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [union-unwrap] [arm-marked] A join of a one-arm subset with values of its payload's type
-    /// is that type, as the join of what each reads as: `x ?: 0` over `Good Int | ?Bad Str` is
+    /// is that type, as the join of what each reads as: `x ?: 0` over `Good Int ?| Bad Str` is
     /// an `Int`, the kept arm unwrapped before the join, as `Int?` is. The join itself is
     /// [`Self::join_union`]'s, so the claims and roots the values share are the ones kept.
     fn unwrap_tails_alike(&mut self, arms: &[Ty], tails: &[&TailInfo]) -> Option<Ty> {
@@ -32764,11 +32764,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             ast::Type::Array { elem, .. } => self.validate_type(elem),
             ast::Type::Nullable { inner, .. } => self.validate_type(inner),
-            // [union-decl] A `?`-marked arm of a declaration is read by
-            // `check_union_decl`; one reaching here is outside a declaration.
-            ast::Type::Marked { inner, span } => {
-                self.error(*span, messages::union_decl_marked_outside());
-                self.validate_type(inner);
+            // [union-decl] A marked arm of a declaration is read by
+            // `check_union_decl`; the parser builds one nowhere else.
+            ast::Type::Marked { inner, .. } => {
+                debug_assert!(false, "a marked arm outside a declaration's arm list");
+                self.validate_type(inner)
             }
             ast::Type::Spread { inner, span } => {
                 // [union-row] A `...T` outside a row position names nothing.
@@ -44356,7 +44356,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.check_arms_unmatched(binding, &subj_ty, branches);
             return Ty::Unknown;
         }
-        // [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union removes its `?`-marked arms:
+        // [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union removes its `?|`-marked arms:
         // a union with none among the arms the subject holds has nothing to remove, and one
         // whose every arm is marked leaves nothing for the other side.
         if origin.is_some() {
@@ -58584,7 +58584,7 @@ fn pick_last_arm(arms: &[Ty]) -> usize {
 }
 
 /// [arm-marked] [op-elvis-last] The positions among a pick's subject `arms` that the pick
-/// removes: the arms the declaration marks `?` when the subject is a named union (an
+/// removes: the arms the declaration marks with `?|` when the subject is a named union (an
 /// `Option`'s `None` is one), the `None` arm or the last for a legacy set.
 fn pick_removed(subj: &Ty, arms: &[Ty]) -> Vec<usize> {
     match strip_proj_union(subj) {

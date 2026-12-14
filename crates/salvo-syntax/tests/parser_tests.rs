@@ -3845,24 +3845,24 @@ fn error_diags(diagnostics: &[salvo_syntax::Diagnostic]) -> Vec<&salvo_syntax::D
     diagnostics.iter().filter(|d| d.is_error()).collect()
 }
 
-/// [union-decl] A `?` before an arm of a declaration's union is a `Marked` node,
-/// on a tag over a type variable (`?Err E`), a unit tag, and a tag over a row.
+/// [union-decl] [union-marked-order] An arm after a `?|` is a `Marked` node,
+/// on a tag over a type variable (`?| Err E`), a unit tag, and a tag over a row.
 #[test]
 fn named_union_marked_arms() {
     use salvo_syntax::ast::Type;
-    let (t, diagnostics) = type_decl_of("type Result<T, E> = Ok T | ?Err E\n");
+    let (t, diagnostics) = type_decl_of("type Result<T, E> = Ok T ?| Err E\n");
     assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
     let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
     assert!(matches!(&arms[0], Type::Named { .. }));
     let Type::Marked { inner, .. } = &arms[1] else { panic!("{:?}", arms[1]) };
     assert_eq!(inner.to_string(), "Err E");
 
-    let (t, diagnostics) = type_decl_of("type Option<T> = Some T | ?None\n");
+    let (t, diagnostics) = type_decl_of("type Option<T> = Some T ?| None\n");
     assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
     let Some(Type::Union { arms, .. }) = &t.alias else { panic!() };
     assert!(matches!(&arms[1], Type::Marked { inner, .. } if inner.to_string() == "None"));
 
-    let (t, diagnostics) = type_decl_of("type Read<T, ...E> = Ok T | ?End | ?Err ...E\n");
+    let (t, diagnostics) = type_decl_of("type Read<T, ...E> = Ok T ?| End ?| Err ...E\n");
     assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
     let Some(Type::Union { arms, .. }) = &t.alias else { panic!() };
     assert_eq!(arms.iter().filter(|a| matches!(a, Type::Marked { .. })).count(), 2);
@@ -3870,10 +3870,6 @@ fn named_union_marked_arms() {
     let Type::QualifiedGroup { qualifiers, base, .. } = &**inner else { panic!("{inner:?}") };
     assert_eq!(qualifiers[0].name.name, "Err");
     assert!(matches!(&**base, Type::Spread { .. }));
-
-    let (t, diagnostics) = type_decl_of("type Unit = ?None\n");
-    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
-    assert!(matches!(&t.alias, Some(Type::Marked { .. })));
 }
 
 /// [union-row] A row parameter is the last parameter of a `type`, an `effect`
@@ -3881,7 +3877,7 @@ fn named_union_marked_arms() {
 /// row and before a parameter.
 #[test]
 fn named_union_row_params() {
-    let (t, diagnostics) = type_decl_of("type Result<T, ...E> = Ok T | ?Err ...E\n");
+    let (t, diagnostics) = type_decl_of("type Result<T, ...E> = Ok T ?| Err ...E\n");
     assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
     assert_eq!(t.row.as_ref().map(|r| r.name.as_str()), Some("E"));
     assert_eq!(t.generics.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["T", "E"]);
@@ -3992,16 +3988,60 @@ fn qualified_tag_application() {
     assert!(!matches!(parse_expr_stmt("Result.Ok - 3"), Expr::Tag { .. }));
 }
 
-/// [union-decl] `?` marks an arm of a declaration's union only: it is a parse
-/// error in a parameter, a return type, a type argument and inside an arm.
+/// [union-marked-order] `?|` marks an arm of a declaration's union only. Its glue rule
+/// is the declaration's own arm list: a `?` touching the `|` after it separates a marked
+/// arm, wherever the `?` stands against the arm before it.
 #[test]
-fn marked_arm_outside_declaration_refused() {
+fn marked_arm_separator() {
+    use salvo_syntax::ast::Type;
     let ids = |src: &str| -> Vec<String> { error_diags(&salvo_syntax::parse_module(src).1).iter().map(|d| d.id.unwrap_or("").to_string()).collect() };
-    assert_eq!(ids("fn f(x: ?Err Int) -> Int {\n    return 1\n}\n"), ["union-decl:marked-outside"]);
-    assert_eq!(ids("fn f() -> Int | ?None {\n    return 1\n}\n"), ["union-decl:marked-outside"]);
-    assert_eq!(ids("type R = Ok List<Int | ?Str>\n"), ["union-decl:marked-outside"]);
-    assert_eq!(ids("type R = Ok (Int | ?Str)\n"), ["union-decl:marked-outside"]);
-    assert_eq!(ids("type R = A | ??B\n"), ["union-decl:marked-outside"]);
+    let arms_of = |src: &str| -> Vec<(String, bool)> {
+        let (t, diagnostics) = type_decl_of(src);
+        assert!(error_diags(&diagnostics).is_empty(), "{src}: {diagnostics:?}");
+        let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{src}: {:?}", t.alias) };
+        arms.iter().map(|a| match a { Type::Marked { inner, .. } => (inner.to_string(), true), other => (other.to_string(), false) }).collect()
+    };
+    let arm = |text: &str, marked: bool| (text.to_string(), marked);
+    // `Int? | B`: an optional payload, then an unmarked arm.
+    assert_eq!(arms_of("type U = A Int? | B\n"), [arm("A Int?", false), arm("B", false)]);
+    // `Int?| B`: the `?` touches the bar, so it is the separator.
+    assert_eq!(arms_of("type U = A Int?| B\n"), [arm("A Int", false), arm("B", true)]);
+    assert_eq!(arms_of("type U = A Int ?| B\n"), [arm("A Int", false), arm("B", true)]);
+    assert_eq!(arms_of("type U = A Int ?|B\n"), [arm("A Int", false), arm("B", true)]);
+    // An optional payload, then a marked arm.
+    assert_eq!(arms_of("type Held = Held Int? ?| Empty\n"), [arm("Held Int?", false), arm("Empty", true)]);
+    assert_eq!(arms_of("type U = A Int?? ?| B\n"), [arm("A Int??", false), arm("B", true)]);
+    // Several marked arms, and a row arm.
+    assert_eq!(arms_of("type R<T, ...E> = Ok T ?| End ?| Err ...E\n").iter().filter(|a| a.1).count(), 2);
+    // Multi-line, continued with `|` or `?|`.
+    assert_eq!(arms_of("type U = (\n    A Int\n    | B Str\n    ?| C Bool\n    ?| D\n)\n"), [arm("A Int", false), arm("B Str", false), arm("C Bool", true), arm("D", true)]);
+    // A generic argument list's comma inside a parenthesised arm list is no tuple's.
+    assert_eq!(arms_of("type R = (\n    Ok Map<Str, Int>\n    ?| Err Str\n)\n"), [arm("Ok Map<Str, Int>", false), arm("Err Str", true)]);
+    assert_eq!(arms_of("type R = (\n    Ok Map<Str, List<Int>>\n    | Pair (Int, Str)\n    ?| Err Str\n) : Eq<self> by auto\n"), [arm("Ok Map<Str, List<Int>>", false), arm("Pair ((Int, Str))", false), arm("Err Str", true)]);
+    // The glue rule holds in a declaration's arm list only: a nested type reads `?|` as `?` then `|`.
+    assert_eq!(arms_of("type U = A List<Int?|Str> ?| B\n"), [arm("A List<Int? | Str>", false), arm("B", true)]);
+    assert!(ids("type U = A (Int?|Str)\n").is_empty());
+    assert!(ids("type U = A (Int ?| Str)\n").is_empty());
+    assert!(ids("fn f(x: Int?|Str) -> Int {\n    return 1\n}\n").is_empty());
+    assert!(ids("type R = Ok List<Int?|Str>\n").is_empty());
+
+    // A parenthesised alias that is no arm list reads `?|` as `?` then `|`.
+    for src in ["type Cb = (Int?|Str, Int) -> Int\n", "type Tup = (Int?|Str, Int)\n", "type G = (Int?|Str) | Bool\n", "type G = (Int?|Str)?\n", "type T = (Map<Str, Int>?|Str, Int)\n"] {
+        let (module, diagnostics) = salvo_syntax::parse_module(src);
+        assert!(error_diags(&diagnostics).is_empty(), "{src}: {diagnostics:?}");
+        let Some(salvo_syntax::ast::Item::Type(t)) = module.items.into_iter().next() else { panic!() };
+        assert!(!format!("{:?}", t.alias).contains("Marked"), "{src} marks an arm");
+    }
+
+    // Every `?|` arm comes after all the `|` arms.
+    assert_eq!(ids("type U = A Int ?| B | C\n"), ["union-decl:marked-order"]);
+    assert_eq!(ids("type U = A ?| B | C ?| D | E\n"), ["union-decl:marked-order", "union-decl:marked-order"]);
+    // The first arm is never marked, and a prefix `?` on an arm is a plain parse error.
+    for src in ["type U = ?A\n", "type U = ?A Int | B\n", "type U = ?A Int | ?B Str\n", "type U = A | ?B\n", "type U = A | ??B\n", "type U = ?| A\n"] {
+        let errors = error_diags(&salvo_syntax::parse_module(src).1).len();
+        assert!(errors > 0, "`{src}` parses");
+    }
+    // A `?` prefix on a type outside a declaration is no marked arm either.
     assert!(salvo_syntax::parse_type("?Err E").is_none());
-    assert!(ids("type R = A | ?B\n").is_empty());
+    assert!(!ids("fn f(x: ?Err Int) -> Int {\n    return 1\n}\n").is_empty());
 }

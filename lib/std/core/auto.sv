@@ -62,7 +62,7 @@
 // function that fits it (an optional's, for a named union among the arms) or
 // is an error. A recursive type compares through its containers.
 //
-// **A union with a row** (`type Outcome<T, ...E> = Done T | ?Fail ...E`)
+// **A union with a row** (`type Outcome<T, ...E> = Done T ?| Fail ...E`)
 // takes no clause: its row arm holds members only an instance knows. Stamp
 // at the instance instead, where the row arm is one arm per member, in the
 // order of the members' names, so two different members are unequal:
@@ -70,7 +70,7 @@
 // ```
 // struct Late : Eq<self> by auto { ms: Int }
 // struct Lost : Eq<self> by auto { at: Int }
-// type Outcome<T, ...E> = Done T | ?Fail ...E
+// type Outcome<T, ...E> = Done T ?| Fail ...E
 //
 // fn eq(a: Outcome<Int, Late | Lost>, b: Outcome<Int, Late | Lost>) -> Bool by eq@auto
 // ```

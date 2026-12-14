@@ -5,7 +5,7 @@
 //--- a_row_binds_zero_one_or_many_types
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn none() [] -> Outcome<Int> {
     return Done 1
@@ -24,7 +24,7 @@ fn many(n: Int) [] -> Outcome<Int, ParseError | HttpError> {
 
 //--- zero_types_leave_the_row_arm_out
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn none() [] -> Outcome<Int> {
     let r: Outcome<Int> = Done 1
@@ -44,7 +44,7 @@ fn no_test(r: Outcome<Int>) [] -> Bool => r {
 }
 
 //--- a_pick_on_zero_types_removes_nothing
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn pick(r: Outcome<Int>) [] -> Int => r {
     //~ warning[arm-marked:dead]
@@ -62,7 +62,7 @@ fn live(r: Outcome<Int, Str>) [] -> Int => r {
 }
 
 // With two arms left the value is no one arm's payload: nothing to remove is the error.
-type Two<T, ...E> = First T | Second Str | ?Fail ...E
+type Two<T, ...E> = First T | Second Str ?| Fail ...E
 
 fn two_left(r: Two<Int>) [] -> Int => r {
     //~ error[arm-marked:none]
@@ -70,7 +70,7 @@ fn two_left(r: Two<Int>) [] -> Int => r {
 }
 
 //--- a_row_may_be_left_out_but_not_a_plain_argument
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 type Pair<A, B> = Left A | Right B
 
 //~ error[qual-value-arg:type-arg-count]
@@ -83,7 +83,7 @@ fn too_many(r: Outcome<Int, Str, Str>) [] -> Int => r { return 1 }
 
 //--- a_one_member_set_is_the_member
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn takes(r: Outcome<Int, ParseError>) [] -> Int => !r { return 1 }
 
@@ -94,7 +94,7 @@ fn passes(r: Outcome<Int, ParseError | ParseError>) [] -> Int => !r {
 //--- one_type_of_any_kind_is_a_row_of_one
 struct Timeout { ms: Int }
 type Code = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn text() [] -> Outcome<Int, Str> {
     return Fail("late")
@@ -119,7 +119,7 @@ struct Timeout { ms: Int }
 struct Box<T> { v: T }
 type Id = Int
 type Code = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[free-union:member]
 fn int_member(r: Outcome<Int, Int | Timeout>) [] -> Int => r { return 1 }
@@ -145,7 +145,7 @@ fn good_members(r: Outcome<Int, Shape | Timeout | Code | Box<Int>>) [] -> Int =>
 
 //--- two_members_the_backends_cannot_tell_apart
 struct Box<T> { v: T }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[free-union:erasure]
 fn boxes(r: Outcome<Int, Box<Int> | Box<Str>>) [] -> Int => r { return 1 }
@@ -155,7 +155,7 @@ struct Circle { r: Int }
 struct Dot { x: Int }
 type Shape = Circle | Square Int
 type Drawing = Shape | Line Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[free-union:overlap]
 fn arm(r: Outcome<Int, Circle | Shape>) [] -> Int => r { return 1 }
@@ -169,7 +169,7 @@ fn shared(r: Outcome<Int, Apple | Pear>) [] -> Int => r { return 1 }
 
 //--- a_qualified_set_is_a_subset_and_one_type
 type Number = Int | Long | Double
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn subset(r: Outcome<Int, Number.Int | Number.Long>) [] -> Int => r { return 1 }
 
@@ -177,7 +177,7 @@ fn subset(r: Outcome<Int, Number.Int | Number.Long>) [] -> Int => r { return 1 }
 struct Circle { r: Int }
 struct Square { s: Int }
 type Shape = Circle | Square
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn free(r: Outcome<Int, Circle | Square>) [] -> Int => r {
     //~ type[Outcome<Int, Circle | Square>]
@@ -193,7 +193,7 @@ fn named(r: Outcome<Int, Shape>) [] -> Int => r {
 
 //--- a_row_argument_belongs_to_a_row
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[union-row:argument]
 fn list_row(xs: List<...Timeout>) [] -> Int => xs { return 1 }
@@ -209,7 +209,7 @@ type Wrapper<T, ...E> = List<T>
 
 //--- a_row_variable_is_a_row_argument
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn same<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E> => !r {
     return r
@@ -236,7 +236,7 @@ fn items(b: Bag<Timeout>) [] -> Int => b {
 //--- a_row_nests_in_another_declarations_payload
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 type Box<...E> = Kept Outcome<Int, ...E> | Empty
 
 fn nested(b: Box<ParseError | HttpError>) [] -> Int => b {
@@ -260,7 +260,7 @@ fn quiet() [Throw<>] -> Int {
 
 //--- a_row_is_no_type_of_a_value
 struct A { n: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 //~ error[union-row:bare]
 type Bag<...E> = Item E | Empty
 

@@ -168,6 +168,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-12 — N17f slice 1: marked arms are written with a `?|` separator ([union-marked-order] [arm-marked])
+
+Built from NAMED_UNIONS.md's fifty-fourth batch (Q78) and the sixty-sixth batch's calls (1) and (2): `?|` takes the place of
+`|` before an arm the `?` operators remove (`type Option<T> = Some T ?| None`, `Read<T, ...E> = Ok T ?| End ?| Err ...E`),
+every `?|` arm comes after all the `|` arms, and the first arm is never marked.
+- **Parser**: `parse_type` reads a declaration's own arm list (the alias, or its parenthesised multi-line form) with
+  `glue_marked` set; there a `?` touching the `|` after it is the separator (`at_marked_sep`), never the optional postfix
+  (`parse_type_postfix` and the `in` tail stop before it). `A Int? | B` is an optional payload then `|`, `A Int?| B` is `A
+  Int` then a marked `B`, `Held Int? ?| Empty` an optional payload then a marked arm. A nested type (a generic argument, a
+  bracket) restores its own setting, so `List<Int?|Str>` is `Int?` then `|` as before (a grep found no unspaced `?|` in a type
+  position anywhere in the repository). The AST is unchanged (`Type::Marked` per marked arm, its span from the `?|`). A `|`
+  arm after a `?|` arm is `union-decl:marked-order` (new id, new rule `[union-marked-order]`); a prefix `?` on an arm is a plain
+  parse error (`syntax-expected:identifier`), so `union-decl:marked-outside` and `refuse_marked` are gone, and an all-marked or
+  marked-first declaration (`type Unit = ?None`) does not parse. A parenthesised declaration (`type Json = (` / `Null` / `|
+  Bool` / `?| Nothing` / `)`) now carries marked arms (`paren_marked`; it could not before), only when the group is the whole
+  alias (`paren_is_whole_alias`: no tuple comma outside generic brackets, nothing but a line end, a body or the obligation
+  clause after the `)`), so `(Int?|Str, Int) -> Int` and `(Int?|Str) | Bool` keep the postfix reading. `validate_type`
+  asserts in debug builds that no marked arm reaches it.
+- **Printer and hover**: `bar_list_marked` writes `?|` (also on a broken line) and `Type`'s `Display` writes ` ?| ` before a
+  marked arm; the IR table dump keeps its `?tag` form. `arm-marked:none` and `arm-marked:all` are unchanged (`all` now arises
+  for a subset such as `Result.Err`), their texts say `?|`.
+- **Codemod**: `nu_codemod rewrite marked-arms` (verified by re-parse against the unchanged tree) rewrote 184 arms in 164
+  programs of 39 files (std 4, check 93, run 49, corpus 5, emit 20, print 8, docs 6, inline 7), run once against a parser that
+  still read the prefix form (a temporary flag, removed in the same commit); it lists, never reorders, a declaration with a
+  marked first arm or a marked arm before an unmarked one. Prose and comment mentions (`| ?None` in code spans) were rewritten
+  by a pattern and read through.
+- **Hand rewrites under calls (1) and (2), arm positions changed** (listed): check `marked_arms.sv` and
+  `result_marked_arms.sv` `First` (`?A Int | B Str | C Bool` to `B Str | C Bool ?| A Int`: A 0 to 2), `Middle` (`A Int | ?B Str
+  | C Bool` to `A Int | C Bool ?| B Str`: B 1 to 2, C 2 to 1), `Wide` (`?Gone | A Int | B Str` to `A Int | B Str ?| Gone`), the
+  two `Slot`s (`?Empty | Held ...` to `Held ... ?| Empty`); `propagation.sv` `Alt` (`?Fail ParseError | Gone` to `Gone ?|
+  Fail ParseError`); run `marked_arms.sv` `First` (`?FA Int | FB Long | FC Bool`: FA 0 to 2), `Middle` (MB 1 to 2, MC 2 to 1),
+  `Mid` (B 1 to 2, C 2 to 1); `rows_join.sv` `Bag<...E>` (`?Item ...E | Empty`: Item first to last). Deleted: the all-marked
+  `Both` case (now a `Result.Err` / `Either.Bad` subset case) and `type Unit = ?None` in the print pair and the parser test.
+- **Tests**: parser `marked_arm_separator` (the gluing cases, order, first-arm and prefix errors, the nested-type rule),
+  corpus cases for the three gluing forms and a multi-line declaration, check data `named_unions/marked_order.sv` (order,
+  both gluing forms, multi-line, `arm-marked:none` on `n ?: 0` with `Number`, `arm-marked:all` on `Result.Err`), the
+  `marked-outside` case of `union_row_params.sv` rewritten as a prefix-`?` parse error.
+- LANGUAGE_SPEC.md: new `[union-marked-order]`, `[arm-marked]` and `[union-decl]` rewritten; `docs/language/Unions.md` (section
+  "The `?|` arms", a multi-line example) and the other pages' fences and spans.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1045 tests (unchanged: one parser test replaced, the new cases are
+data), all passed in 5m44 (machine load 90-130). compare-generated against 56e1d81e9: the stock tool feeds the new
+sources to the base compiler, which reads `T ?| X` as `T?` then `| X`, so its 47 differences (all in `run/named_unions`,
+the only area whose sources changed; every example and lib's IR identical) say nothing; run with each compiler over its own
+tree's sources (a scratch copy of the tool), `run/named_unions`' 259 programs differ in 4: `marked_arms#0` and `#3` and
+`rows_join#1` (the listed reorders: arm order in the generated enum / sealed class and its matches) and
+`free_union_runtime#1` (the `arm-marked:dead` warning's text, `?` to `?|`). `modules/aws/check.sh` passes after its host
+project and `lib/platform` took the new ABI hash; std's 175 tests pass on both backends; `salvo analyze` in `lib/` is clean.
+
+**Not rewritten, for the orchestrator**: NAMED_UNIONS.md and NAMED_UNIONS_BUILD.md snippets still in the prefix form (the
+Q78 batch's `Result` line, `?Err E`, `?Some`, `?None` prose and the plan's `type Option<T>(s) = Some T in s ?| None` is already
+the new form) are the orchestrator's to update.
+
 ### 2027-01-11 — N17d-3: a slot's join of a container and a writable named value is a position ([proj-mixed] [rs-proj-held])
 
 Built from NAMED_UNIONS.md's sixty-fifth batch (orchestrator call under standing permission, open to the user's
@@ -2259,7 +2312,7 @@ Rust golden `use` lines now import `Ok`/`Err`. Kotlin `platform/host_values.sv` 
 
 **What was decided** (the user, NAMED_UNIONS.md Q26, Q28, U3, U9 and the twenty-fourth and twenty-fifth batches). The accumulating
 outcome is `Result<T, NonEmpty List<E>>`: the `Errs` qualifier and the `errs`/`Errs` functions go, and `both` and `map2` stay in
-`std.core.result` over the new type (U9). `std.stream` declares `type Read<T canbe linear, ...E> = Ok T | ?End | ?Err ...E`, `End`
+`std.core.result` over the new type (U9). `std.stream` declares `type Read<T canbe linear, ...E> = Ok T ?| End ?| Err ...E`, `End`
 is a unit tag (it was `struct End {}`), and `Received` is gone (U3). `x?.f` (and `?>`) over a union whose kept part is one unmarked
 tagged arm keeps the union and replaces that arm's payload: `r?.f` on `Result<T, E>` is `Result<F, E>` (twenty-fourth batch). A
 narrowed one-arm subset that fits both its payload's function and its union's takes the payload's (`eq(back, back)` after `back is Ok`
@@ -2347,7 +2400,7 @@ reported again by the call.
 
 ### 2026-12-16 — std's `Result` becomes a named union, with bridges from the old provenance forms (NAMED_UNIONS_BUILD.md package N9a; [result-type] [result-bridge] [union-lift] [union-tag-apply])
 
-**What was built.** `lib/std/core/result.sv` declares `type Result<T canbe linear, ...E> = Ok T | ?Err ...E` (its docs
+**What was built.** `lib/std/core/result.sv` declares `type Result<T canbe linear, ...E> = Ok T ?| Err ...E` (its docs
 rewritten), and a written `Ok T | Err E` reads as it (`Checker::provenance_tags`, `types::reads_result_tags`,
 `ceiling::declares_tags`; `locate` prefers a holder whose arms are tags, so std's three-arm legacy sets stay claim sets). The old
 provenance forms keep working beside it through five bridge rules ([result-bridge], transitional until N9d/N10b): a value carrying the
@@ -2469,7 +2522,7 @@ once, or an implicit site accepts it unconverted.
 
 ### 2026-12-13 — Row parameters and free unions as types (NAMED_UNIONS_BUILD.md package N8a; [union-row] [free-union] [arm-marked] [union-nominal])
 
-**What was built.** A union declaration's row parameter (`type Outcome<T, ...E> = Done T | ?Fail ...E`) is used like any other
+**What was built.** A union declaration's row parameter (`type Outcome<T, ...E> = Done T ?| Fail ...E`) is used like any other
 union's, and its argument is zero or more types (Q9). **None** (`Outcome<Int>`; the row may be left out) is `Ty::Never` as the
 ceiling's argument, and the use is the subset of the arms whose payload is not the row (`whole_ceiling`), so `Outcome<Int>` is
 `Outcome.Done Int`: a `Fail` check is `is-union:no-arm-matches` and `?:` on it is the warning `arm-marked:dead` (the value is the
@@ -2583,7 +2636,7 @@ union with `?` arms (rows and recursive payloads stay refused); a marked declara
 `None`) is refused at its use so that its marks are never replaced by the last-arm rule. `Checker::ceiling_info` had recorded `marked:
 false` for every arm of a declared union: it now takes the marks from the declaration. **Joins:** a join of a one-arm subset with values of
 its payload's type is that type (`unwrap_tails_alike`, through `join_union` so the roots and claims the values share are kept), so `x ?: 0`
-over `Good Int | ?Bad Str` is an `Int` as over `Int?`, with no expected type. **Hand-offs from N5c2 and N7a:** (0cw) two `Option`s are two types
+over `Good Int ?| Bad Str` is an `Int` as over `Int?`, with no expected type. **Hand-offs from N5c2 and N7a:** (0cw) two `Option`s are two types
 by their payloads in `is_subtype` (`P1?` no longer passes for a `P2?` of the same arms; equality and hashing still read the flat view);
 (0cs) `is Bad Str` and `is Str` on a `Bad (Str | Bool)` reach through the tag into the payload union (`reach_through`, the inner test flagged
 `inner` as the IR reads a one-arm subset), narrowing to the payload's subset (`SB.Str`); a `when` head `is Bad Str` still says no arm matches.
@@ -2596,9 +2649,9 @@ another type), `not_yet.sv` (the marked-arm case removed), `elvis/elvis.sv`, `fl
 Warm nextest 987/988 (258 s, 4m50 wall), the red test `run_data` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1);
 `modules/aws/check.sh` passes; no generated tree changed.
 
-**Deviations and what fell out.** (1) The plan's test-local `Either<T, E> = Ok T | ?Err E` is not testable: `Ok` and `Err` are still std's
+**Deviations and what fell out.** (1) The plan's test-local `Either<T, E> = Ok T ?| Err E` is not testable: `Ok` and `Err` are still std's
 provenance qualifiers, so a use of such a union's tags is `union-decl:not-yet` (`tag_scope.sv` pins it) and its type is the legacy `Ok Int |
-Err Str`, whose last arm is the marked one anyway; the acceptance runs on `Good T | ?Bad E`, and N9a (which gives `Ok`/`Err` tags) must re-run
+Err Str`, whose last arm is the marked one anyway; the acceptance runs on `Good T ?| Bad E`, and N9a (which gives `Ok`/`Err` tags) must re-run
 it as written. (2) **Rust:** a pick whose kept side holds a read-only `Str` (`x.clone()` of `Union3<i32, &str, bool>` into a
 `Union3<i32, String, bool>`) is refused by rustc; `marked_arms.sv#a_kept_str_arm_survives_the_pick` is Kotlin-only (owner N13a1, owned and
 read-only forms). (3) N7a defect found: a tag over an optional payload (`type S = Held Int? | Empty`) lowers to `(Held Int | Empty)?`, an
@@ -2607,7 +2660,7 @@ declaration carries beyond the arms' types (the marks) has to be copied from `De
 
 ### 2026-12-10 — `T?` is std's `Option<T>`, joins with `None`, reach-through `Some` and nested optionals refused (NAMED_UNIONS_BUILD.md package N7a; [option-arms] [option] [union-join] [union-lift])
 
-**What was built.** std declares `export type Option<T> = Some T | ?None` (`lib/std/core/option.sv`, `@compilerknown`,
+**What was built.** std declares `export type Option<T> = Some T ?| None` (`lib/std/core/option.sv`, `@compilerknown`,
 `known::OPTION_TYPE`/`SOME_TAG`), and every type with a `None` arm is an `Option` (`Ty::optional`, `is_option`, `option_payload`,
 `nested_option`; `ArmDecl.transparent`, `union_model::option_info`): `T?`, `Option<T>` and a written `X | None` lower to it, and
 `A | B | None` is `Option` of the written set `A | B`, which names its union as any written set (`Work.RunActor | RunTask | None` in
@@ -3224,12 +3277,12 @@ before the last fixes had three failures, all this package's (message constants 
 `check_once` once the written keys are seeded; the checker reads it through `WalkCtx::unions`): each arm's tag (written, or derived by R5), `?` mark,
 payload template (`wire::approx_ty` over the declaration's parameters, into the N2a `UnionInfo`), payload-less arm, recursion and problems. The problems
 are reported by `check_union_decl` at the arm: `union-decl:{duplicate-tag, claim-only-arms, untagged-arm, untagged-variable, ambiguous-qualified}`. The
-`not-yet` refusal of N1 is lifted **for declarations**: `Result<T, ...E> = Ok T | ?Err ...E`, `Either<T, E> = Ok T | ?Err E`, `Read<T, ...E>`, `Option2<T> = Some T | ?None`, a
+`not-yet` refusal of N1 is lifted **for declarations**: `Result<T, ...E> = Ok T ?| Err ...E`, `Either<T, E> = Ok T ?| Err E`, `Read<T, ...E>`, `Option2<T> = Some T ?| None`, a
 one-arm `type Code = Code Int`, `A Int | B Int` and a recursive `Expr` all declare cleanly. **A use stays refused**: naming a declared union in a type
 (`lower_base_ref_inner`, and a use in another declaration's payload), applying one of its tags (`check_tag_application`) or a payload-less tag as a value is
 `union-decl:not-yet`; inside its own declaration a self-reference lowers to `Unknown` (the structural alias expansion would not end).
 - **New-style.** The rules apply only to a declaration that uses a tag no qualifier or Phase 1 tag answers to, a `?` arm, a row parameter or a payload-less
-  arm. A provenance qualifier (`Ok`, `Err`) leading an arm is a tag only then (so the plan's `Ok T | ?Err E` declares the tags and a user module shadows
+  arm. A provenance qualifier (`Ok`, `Err`) leading an arm is a tag only then (so the plan's `Ok T ?| Err E` declares the tags and a user module shadows
   std's names, U17); `type Old = Ok Int | Err Str` and `NonEmpty Str | Str` keep their claim meaning and compile as before (transitional until N5b).
   `Never`, `Any`, `Eff`, handlers and every name the checker knows count as types, so `type Gone = Never | Int` stays old.
 - **Consequences to confirm (the user's):** a bare arm name that resolves to no type is a payload-less tag (design 4.1 `Timeout`), so a **misspelt type in an

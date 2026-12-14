@@ -836,7 +836,7 @@ Conventions:
   an optional of a recursive union, which reads as `Some U | None` rather than
   flat, takes a value of one of `U`'s arms into `U` first and reads its kept
   side through the narrowing. Not built: a
-  recursive union with a row parameter, roots or `?` arms that build no ceiling
+  recursive union with a row parameter, roots or `?|` arms that build no ceiling
   (`union-decl:not-yet`).
 * [tag-claims] **A claim is written inside a tag, and the claim predicates
   see through tags**: a claim written outside a tag is moved inside it by the
@@ -968,13 +968,15 @@ Conventions:
   two unions declaring one payload-less name share the struct.
 * [union-decl] **A named union declaration names its arms** (user decisions
   2026-12, NAMED_UNIONS.md 4.1, 4.6; syntax in the named-union plan's N1, the
-  declaration rules in N2b): `type Result<T, ...E> = Ok T | ?Err ...E`. An arm
+  declaration rules in N2b): `type Result<T, ...E> = Ok T ?| Err ...E`. An arm
   is a tag and a payload (`Ok T`), a bare name no type answers to (a payload-less
-  tag, `Timeout`), or a type, auto-tagged. A `?` before an arm marks it for the
-  `?` operators; any number of arms may be marked, a type-variable arm
-  (`?Err E`) and a row arm (`?Err ...E`) included. `Type::Marked` is legal only
-  as an arm of a type declaration's union: written anywhere else (a parameter,
-  a type argument, a field) it is `union-decl:marked-outside`, a parse error.
+  tag, `Timeout`), or a type, auto-tagged. A `?|` before an arm (in place of
+  `|`) marks it for the `?` operators [union-marked-order]; any number of arms
+  may be marked, a type-variable arm (`?| Err E`) and a row arm (`?| Err ...E`)
+  included. `Type::Marked` is built only for an arm after a `?|` in a type
+  declaration's own arm list: a prefix `?` on an arm, and `?|` anywhere else (a
+  parameter, a type argument, a field), is no marked arm (a plain parse error or
+  the optional postfix `?` before a `|`).
   A tag written before an optional payload (`Wrap Expr?`) is over the optional.
   A one-arm declaration is a union (`type Code = Code Int`); two arms of one
   payload type with different tags are legal (`Good Int | Bad Int`). A payload
@@ -1006,8 +1008,8 @@ Conventions:
   a type, and applying a tag that is no declared tag of its own (a provenance
   qualifier leading an arm; an auto-tagged arm applies through its union,
   [union-tag-auto-apply]), is `union-decl:not-yet`
-  (transitional: types N4a1; N7b built the `?` arms, [arm-marked], and refuses
-  a use of a union with `?` arms whose type cannot be a ceiling). A union with a row
+  (transitional: types N4a1; N7b built the `?|` arms, [arm-marked], and refuses
+  a use of a union with `?|` arms whose type cannot be a ceiling). A union with a row
   parameter is used as any other is [union-row]; a row parameter on a
   `type` that declares no union is `union-row:not-a-union`.
 * [union-decl-derive] **An auto-tagged arm's tag is its outermost named type
@@ -1212,7 +1214,7 @@ Conventions:
   claim (below an arm's top, or on an arm without a tag), literal, variable or projection arm, a nested or named-union
   arm, a spread, a duplicate tag, a `message[..]` arm, a declaration's own body,
   and a borrowed `(A | B) in _` (`structural_sets`). A `?:`, `?.` or `?>` over a
-  set removes the arms its union marks `?` ([arm-marked]): a set's arms are in its
+  set removes the arms its union marks with `?|` ([arm-marked]): a set's arms are in its
   union's order, not as written.
 * [union-subset] **A one-arm subset** (the plan's N4b; NAMED_UNIONS.md 4.2, 4.3,
   decision 5): `Number.Int`, `Result.Ok Int` and `Verdict.Good Int` are the
@@ -1775,7 +1777,7 @@ Conventions:
   claim, a literal or a type variable among the branch types, one tag over two payloads
   (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
   (`Good Int` and `Int`, the one-arm unwrap).
-* [option-arms] **`T?` is std's `Option<T> = Some T | ?None`** (N7a; NAMED_UNIONS.md 2 (Q1,
+* [option-arms] **`T?` is std's `Option<T> = Some T ?| None`** (N7a; NAMED_UNIONS.md 2 (Q1,
   Q7), 4.3, 4.5, 4.6). `std.core.option` declares it (`@compilerknown`, in the prelude), and
   every type with a `None` arm is an `Option`: `T?` lowers to it (`Ty::optional`), so does a
   written `X | None`, and `A | B | None` is `Option` of the written set `A | B`, which names
@@ -1842,32 +1844,47 @@ Conventions:
     nested optionals on Kotlin, and refuses them on Rust until N13c [option].
   - **`flat<T>(t: T??) -> T?`** (std `std.core.option`, in the prelude; U10) takes a level
     off: `None` and `Some None` are both `None`.
-  - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?`-marked arm, `None`
+  - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?|`-marked arm, `None`
     ([arm-marked]), which is the arm they removed before it was marked; a declared union with
     a `None` arm is an alias of an `Option`. Two `Option`s are two types by their payloads
     (`is_subtype`: `P1?` is no `P2?` where the unions `P1` and `P2` have the same arms),
     though equality and hashing read the flat view.
-* [arm-marked] **`?`-marked arms drive `?:`, `?.` and `?>`** (N7b; NAMED_UNIONS.md 2 (Q14,
-  U12), 4.6). A `?` before an arm of a type declaration's union (`type Option<T> = Some T |
-  ?None`, `type Either<T, E> = Good T | ?Bad E`) marks the arm a pick removes, and a use of a
+* [union-marked-order] **A marked arm is written after a `?|` separator, and every `?|` arm
+  comes after all the `|` arms** (NAMED_UNIONS.md 2, fifty-fourth batch Q78; sixty-sixth
+  batch (1), (2); N17f slice 1). In a type declaration's own arm list (the alias, or its
+  parenthesised multi-line form) `?|` takes the place of `|` before an arm: `type Option<T> =
+  Some T ?| None`, `Read<T, ...E> = Ok T ?| End ?| Err ...E`. A `?` that touches the `|`
+  after it, there, is always the separator, never an optional's postfix: `A Int? | B` is an
+  optional payload then an unmarked arm, `A Int?| B` is `A Int` then a marked `B`, and
+  `Held Int? ?| Empty` is an optional payload then a marked arm. Elsewhere (a nested type, a
+  parameter, a return type) `?|` is the postfix `?` then `|`. **`union-decl:marked-order`**:
+  a `|` arm after a `?|` arm. The first arm is never marked, so a union always has an arm a
+  pick keeps; an all-marked union (`type Unit = ?None`) and a marked first arm are not
+  writable, and a prefix `?` on an arm is a plain parse error. A declaration continues on
+  following lines with `|` or `?|` inside its parentheses. The printer and hover write `?|`;
+  the IR table dump keeps its `?tag` form. Marked arms follow the unmarked ones in the arm
+  list, so they take the last positions.
+* [arm-marked] **`?|` marked arms drive `?:`, `?.` and `?>`** (N7b; NAMED_UNIONS.md 2 (Q14,
+  U12), 4.6). A `?|` before an arm of a type declaration's union (`type Option<T> = Some T
+  ?| None`, `type Either<T, E> = Good T ?| Bad E`) marks the arm a pick removes, and a use of a
   union with marked arms is a type like any declared union's. A pick over a value of a
   named union (a whole ceiling or a subset of it) takes **the marked arms among the arms
   the subject holds** for the lowered `when`'s `#{last}` hole and the others for its
-  `#{kept}` hole, whatever their position: `Good T | ?Bad E` keeps `Good`, `?A Int | B Str
-  | C Bool` keeps `B | C`, and a union may mark several arms (`A Int | ?B Str | ?C Bool`
-  keeps `A`). `_` on the right of `?:` is the subset of the marked arms (`Two.B Str | C
+  `#{kept}` hole: `Good T ?| Bad E` keeps `Good`, `B Str | C Bool ?| A Int` keeps `B | C`,
+  and a union may mark several arms (`A Int ?| B Str ?| C Bool` keeps `A`). `_` on the right of `?:` is the subset of the marked arms (`Two.B Str | C
   Bool`), and the kept side narrows to the subset of the others. The kept side is one arm
   more often than not: a one-arm subset reads as its payload, so a join of it with a value
-  of the payload's type is that type (`x ?: 0` over `Good Int | ?Bad Str` is an `Int`, as
+  of the payload's type is that type (`x ?: 0` over `Good Int ?| Bad Str` is an `Int`, as
   over `Int?`; `unwrap_tails_alike`), and `?:` on `Int?` is an `Int`, never an `Option`.
   `Option`'s `None` is marked, so every program over an `Option` picks as before.
-  `?` is allowed on any arm of a declaration, one whose payload is a type variable too
-  (`?Err E`).
+  `?|` is allowed before any arm after the first, one whose payload is a type variable too
+  (`?| Err E`).
   - **`arm-marked:none`** (U12): none of the arms the subject holds is marked: the union
     marks none (a written set such as `Int | Str | Bool` has no marks), or a subset the
-    subject narrowed to has none left (`x is A` on a `?Gone | A Int | B Str`).
-  - **`arm-marked:all`**: every arm the subject holds is marked, so the pick leaves
-    nothing for the other side.
+    subject narrowed to has none left (`x is A` on an `A Int | B Str ?| Gone`).
+  - **`arm-marked:all`**: every arm the subject holds is marked (a declaration never marks
+    all its arms, so this is a subset such as `Result.Err`), so the pick leaves nothing for
+    the other side.
   - **`arm-marked:borrowed`** (transitional, a checker join; owner unassigned): a pick over
     a named union borrowed from a container (`e` of a `for e in xs` over a `List<Either<..>>`)
     has no unwrapped kept side to join yet, so it is refused; `copy(e) ?: d` is the spelling.
@@ -1879,7 +1896,7 @@ Conventions:
   - **Dead `?:`** (N8a): a subject that is one arm of a union whose marked arm a row of
     no types left out (`?:` on `Outcome<Int>`, which has no `Fail` arm) removes nothing:
     the warning `arm-marked:dead`, and the value is the arm's payload. With two or more
-    arms left (`type Two<T, ...E> = First T | Second Str | ?Fail ...E` as `Two<Int>`) the
+    arms left (`type Two<T, ...E> = First T | Second Str ?| Fail ...E` as `Two<Int>`) the
     value is no one arm's payload, so it stays `arm-marked:none`. The other side never runs but still meets that arm's type as a live
     pick's does (`arm-marked:dead-join`).
 * [option] **A nested optional is refused at code generation on a backend that has no
@@ -2075,10 +2092,10 @@ Conventions:
   `Err _` of std's `Result` is the same rule (N9a, `result.sv`); `throw(_)` comes with N10a.
   The refusal of a call whose argument would be rebuilt names `::`, not `over`
   (`call_widen_by_retype`, `Checker::rebuilt_operand`).
-* [result-type] **std's `Result<T canbe linear, ...E> = Ok T | ?Err ...E`** (N9a;
+* [result-type] **std's `Result<T canbe linear, ...E> = Ok T ?| Err ...E`** (N9a;
   NAMED_UNIONS.md 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
   (no qualifier answers to either, so a written set led by one that no union holds is
-  `union-set:none`); `Err` is the `?` arm, so
+  `union-set:none`); `Err` is the `?|` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
   the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads; where
   another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
@@ -2905,7 +2922,7 @@ Conventions:
   keeps `Ok Int` and `_` is `Err Str`; `(A | B | None) ?: d` keeps `A | B`;
   and `j ?: d` over a `Json?` (`Json.Num | Json.Text | Json.Null | None`
   once flattened [type-union]) keeps every `Json` arm.
-  * [op-elvis-last] **A pick removes the arms its union marks `?`** ([arm-marked]); a
+  * [op-elvis-last] **A pick removes the arms its union marks with `?|`** ([arm-marked]); a
     union that marks none keeps today's rule: **the last arm is `None` when the subject
     has one, wherever it is written; otherwise it is the last written arm.** The rule
     for the unions that have no declaration (a legacy structural union, a provenance
@@ -5605,7 +5622,7 @@ Conventions:
     emit a dead `core/basic.{kt,rs}` into every output
     [mod-used-only]. `std.core.result` is reached only by programs that
     mention its names.
-  * std declares `Result<T, ...E> = Ok T | ?Err ...E` [result-type]: the two-arm
+  * std declares `Result<T, ...E> = Ok T ?| Err ...E` [result-type]: the two-arm
     set is that union, whose `Ok` and `Err` are tags.
 * [type-result-errs] **The accumulating outcome, `Result<T, NonEmpty List<E>>`**
   (the CLI design record X12, Q11; built 2026-10-20 as `Ok T | Errs NonEmpty List<E>`;
@@ -12137,8 +12154,8 @@ Conventions:
   `let {bytes, stream} = packet`, and `close(Packet)` gives up the stream
   inside. Chunks are provider-sized (64 KiB on the host and in memory) and
   never empty (decision 8).
-* [stream-read] **What a read answers is `std.stream`'s `type Read<T canbe linear, ...E> = Ok T |
-  ?End | ?Err ...E`** (NAMED_UNIONS.md Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
+* [stream-read] **What a read answers is `std.stream`'s `type Read<T canbe linear, ...E> = Ok T
+  ?| End ?| Err ...E`** (NAMED_UNIONS.md Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
   (the stream had ended; it was a struct `End {}` before), and `Err` the failure. `End` and `Err`
   are both marked, so `r ?: d` keeps the data and `r ?: return _` hands the ending or the
   failure on. `read_int`, `read_long`, `read_value` and `receive` answer it (the `Received`
@@ -12399,7 +12416,7 @@ Conventions:
     narrower row's `Other`, a lone `Throw<Other>`'s, or a generic callee's bound to `Other`,
     passed on through a wider row, stays `Other` on both backends.
   * **`throw(_)` passes a free-union payload straight on** (Q24): in `r ?: throw(_)`
-    the `_` is the removed `Err` arm (a one-arm subset of a `?`-marked arm); the message
+    the `_` is the removed `Err` arm (a one-arm subset of a `?|`-marked arm); the message
     is its payload, a free union's members included, and the payload is rebuilt into the
     landing row (`check_throw_call`, `rebuild_straight`, the `TryCtx`'s `straight` list
     for a `try`). The linear rule is unchanged [throw-linear].

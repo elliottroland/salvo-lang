@@ -8,7 +8,7 @@ import lib.A
 import lib.C
 
 struct B { b: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ emits(free_unions.rs): pub enum Free_A_C_6cd877a9 {
 //~ emits(free_unions.rs):     A(crate::lib::A),
@@ -30,7 +30,7 @@ fn main() [] -> None {
 // FILE: lib.sv
 export struct A { a: Int }
 export struct C { c: Int }
-export type Outcome<T, ...E> = Done T | ?Fail ...E
+export type Outcome<T, ...E> = Done T ?| Fail ...E
 
 export fn make(n: Int) -> Outcome<Int, A | C> {
     return Done n
@@ -43,7 +43,7 @@ import std.codec
 
 type Count = Num Int
 type Other = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Row { r: Outcome<Int, Count | Other> }
 
 fn other(n: Int) -> Other {
@@ -69,7 +69,7 @@ type Count = Num Int
 type Other = Num Int
 type Both = Count | Other
 type Also = Count | Other
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 //~ refused[rs-wire:positional-member]
 struct Row { r: Outcome<Int, Count | Other> }
 

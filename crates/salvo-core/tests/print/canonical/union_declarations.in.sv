@@ -1,9 +1,8 @@
-// The named-union forms: `?`-marked arms, a row parameter, `...E` as an
+// The named-union forms: `?|` marked arms, a row parameter, `...E` as an
 // argument and an arm, a literal named through its union, a leading-dot tag.
-type  Option<T> = Some T|?None
-type Result<T,...E> = Ok T | ?Err   ...E
-type Read<T, ...E> = Ok T|?End| ?Err ...E
-type Unit = ? None
+type  Option<T> = Some T ?|None
+type Result<T,...E> = Ok T ?| Err   ...E
+type Read<T, ...E> = Ok T?|End ?| Err ...E
 
 effect Throw< ...M > {
     fn throw(message: ...M) -> Never => !message

@@ -1,4 +1,4 @@
-// [option-arms] `T?` is std's `Option<T> = Some T | ?None`: a written `X | None` and
+// [option-arms] `T?` is std's `Option<T> = Some T ?| None`: a written `X | None` and
 // `A | B | None` are `Option`s too, an optional of a named union is an `Option` of
 // it, a join with `None` is an `Option` of the join of the rest, a value of the
 // payload lifts into `Some`, and a check reaches through `Some`.

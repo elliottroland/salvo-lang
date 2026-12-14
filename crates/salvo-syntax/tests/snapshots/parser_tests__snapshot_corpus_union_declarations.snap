@@ -6,7 +6,7 @@ Module {
     docs: [
         "[union-decl] [union-row] [literal-qualified] [union-tag-apply] The forms a",
         "named-union declaration is written with (NAMED_UNIONS.md 4.1, 4.2, 4.6, 4.7,",
-        "6.1): `?`-marked arms, a row parameter, `...E` as an argument and an arm,",
+        "6.1): `?|` marked arms, a row parameter, `...E` as an argument and an arm,",
         "a literal named through its union, and a tag applied with a leading dot.",
     ],
     items: [
@@ -23,12 +23,12 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Option",
-                    span: 317..323,
+                    span: 318..324,
                 },
                 generics: [
                     Ident {
                         name: "T",
-                        span: 324..325,
+                        span: 325..326,
                     },
                 ],
                 row: None,
@@ -44,7 +44,7 @@ Module {
                                     TypeRef {
                                         name: Ident {
                                             name: "Some",
-                                            span: 329..333,
+                                            span: 330..334,
                                         },
                                         args: [],
                                         value_args: [],
@@ -54,13 +54,13 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 329..333,
+                                        span: 330..334,
                                     },
                                 ],
                                 base: TypeRef {
                                     name: Ident {
                                         name: "T",
-                                        span: 334..335,
+                                        span: 335..336,
                                     },
                                     args: [],
                                     value_args: [],
@@ -70,7 +70,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 334..335,
+                                    span: 335..336,
                                 },
                             },
                             Marked {
@@ -79,7 +79,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "None",
-                                            span: 339..343,
+                                            span: 340..344,
                                         },
                                         args: [],
                                         value_args: [],
@@ -89,20 +89,20 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 339..343,
+                                        span: 340..344,
                                     },
                                 },
-                                span: 338..343,
+                                span: 337..344,
                             },
                         ],
-                        span: 329..343,
+                        span: 330..344,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 312..343,
+                span: 313..344,
             },
         ),
         Type(
@@ -118,22 +118,22 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Result",
-                    span: 350..356,
+                    span: 351..357,
                 },
                 generics: [
                     Ident {
                         name: "T",
-                        span: 357..358,
+                        span: 358..359,
                     },
                     Ident {
                         name: "E",
-                        span: 363..364,
+                        span: 364..365,
                     },
                 ],
                 row: Some(
                     Ident {
                         name: "E",
-                        span: 363..364,
+                        span: 364..365,
                     },
                 ),
                 generic_canbe: [],
@@ -148,7 +148,7 @@ Module {
                                     TypeRef {
                                         name: Ident {
                                             name: "Ok",
-                                            span: 368..370,
+                                            span: 369..371,
                                         },
                                         args: [],
                                         value_args: [],
@@ -158,13 +158,13 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 368..370,
+                                        span: 369..371,
                                     },
                                 ],
                                 base: TypeRef {
                                     name: Ident {
                                         name: "T",
-                                        span: 371..372,
+                                        span: 372..373,
                                     },
                                     args: [],
                                     value_args: [],
@@ -174,7 +174,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 371..372,
+                                    span: 372..373,
                                 },
                             },
                             Marked {
@@ -183,7 +183,7 @@ Module {
                                         TypeRef {
                                             name: Ident {
                                                 name: "Err",
-                                                span: 376..379,
+                                                span: 377..380,
                                             },
                                             args: [],
                                             value_args: [],
@@ -193,7 +193,7 @@ Module {
                                             established: false,
                                             alias: None,
                                             union_head: false,
-                                            span: 376..379,
+                                            span: 377..380,
                                         },
                                     ],
                                     base: Spread {
@@ -202,7 +202,7 @@ Module {
                                             base: TypeRef {
                                                 name: Ident {
                                                     name: "E",
-                                                    span: 383..384,
+                                                    span: 384..385,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -212,24 +212,24 @@ Module {
                                                 established: false,
                                                 alias: None,
                                                 union_head: false,
-                                                span: 383..384,
+                                                span: 384..385,
                                             },
                                         },
-                                        span: 380..384,
+                                        span: 381..385,
                                     },
-                                    span: 376..384,
+                                    span: 377..385,
                                 },
-                                span: 375..384,
+                                span: 374..385,
                             },
                         ],
-                        span: 368..384,
+                        span: 369..385,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 345..384,
+                span: 346..385,
             },
         ),
         Type(
@@ -245,16 +245,16 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Either",
-                    span: 391..397,
+                    span: 392..398,
                 },
                 generics: [
                     Ident {
                         name: "T",
-                        span: 398..399,
+                        span: 399..400,
                     },
                     Ident {
                         name: "E",
-                        span: 401..402,
+                        span: 402..403,
                     },
                 ],
                 row: None,
@@ -270,7 +270,7 @@ Module {
                                     TypeRef {
                                         name: Ident {
                                             name: "Left",
-                                            span: 406..410,
+                                            span: 407..411,
                                         },
                                         args: [],
                                         value_args: [],
@@ -280,13 +280,13 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 406..410,
+                                        span: 407..411,
                                     },
                                 ],
                                 base: TypeRef {
                                     name: Ident {
                                         name: "T",
-                                        span: 411..412,
+                                        span: 412..413,
                                     },
                                     args: [],
                                     value_args: [],
@@ -296,7 +296,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 411..412,
+                                    span: 412..413,
                                 },
                             },
                             Marked {
@@ -305,7 +305,7 @@ Module {
                                         TypeRef {
                                             name: Ident {
                                                 name: "Right",
-                                                span: 416..421,
+                                                span: 417..422,
                                             },
                                             args: [],
                                             value_args: [],
@@ -315,13 +315,13 @@ Module {
                                             established: false,
                                             alias: None,
                                             union_head: false,
-                                            span: 416..421,
+                                            span: 417..422,
                                         },
                                     ],
                                     base: TypeRef {
                                         name: Ident {
                                             name: "E",
-                                            span: 422..423,
+                                            span: 423..424,
                                         },
                                         args: [],
                                         value_args: [],
@@ -331,20 +331,20 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 422..423,
+                                        span: 423..424,
                                     },
                                 },
-                                span: 415..423,
+                                span: 414..424,
                             },
                         ],
-                        span: 406..423,
+                        span: 407..424,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 386..423,
+                span: 387..424,
             },
         ),
         Type(
@@ -360,22 +360,22 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Read",
-                    span: 430..434,
+                    span: 431..435,
                 },
                 generics: [
                     Ident {
                         name: "T",
-                        span: 435..436,
+                        span: 436..437,
                     },
                     Ident {
                         name: "E",
-                        span: 441..442,
+                        span: 442..443,
                     },
                 ],
                 row: Some(
                     Ident {
                         name: "E",
-                        span: 441..442,
+                        span: 442..443,
                     },
                 ),
                 generic_canbe: [],
@@ -390,7 +390,7 @@ Module {
                                     TypeRef {
                                         name: Ident {
                                             name: "Ok",
-                                            span: 446..448,
+                                            span: 447..449,
                                         },
                                         args: [],
                                         value_args: [],
@@ -400,13 +400,13 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 446..448,
+                                        span: 447..449,
                                     },
                                 ],
                                 base: TypeRef {
                                     name: Ident {
                                         name: "T",
-                                        span: 449..450,
+                                        span: 450..451,
                                     },
                                     args: [],
                                     value_args: [],
@@ -416,7 +416,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 449..450,
+                                    span: 450..451,
                                 },
                             },
                             Marked {
@@ -425,7 +425,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "End",
-                                            span: 454..457,
+                                            span: 455..458,
                                         },
                                         args: [],
                                         value_args: [],
@@ -435,10 +435,10 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 454..457,
+                                        span: 455..458,
                                     },
                                 },
-                                span: 453..457,
+                                span: 452..458,
                             },
                             Marked {
                                 inner: QualifiedGroup {
@@ -446,7 +446,7 @@ Module {
                                         TypeRef {
                                             name: Ident {
                                                 name: "Err",
-                                                span: 461..464,
+                                                span: 462..465,
                                             },
                                             args: [],
                                             value_args: [],
@@ -456,7 +456,7 @@ Module {
                                             established: false,
                                             alias: None,
                                             union_head: false,
-                                            span: 461..464,
+                                            span: 462..465,
                                         },
                                     ],
                                     base: Spread {
@@ -465,7 +465,7 @@ Module {
                                             base: TypeRef {
                                                 name: Ident {
                                                     name: "E",
-                                                    span: 468..469,
+                                                    span: 469..470,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -475,24 +475,458 @@ Module {
                                                 established: false,
                                                 alias: None,
                                                 union_head: false,
-                                                span: 468..469,
+                                                span: 469..470,
                                             },
                                         },
-                                        span: 465..469,
+                                        span: 466..470,
                                     },
-                                    span: 461..469,
+                                    span: 462..470,
                                 },
-                                span: 460..469,
+                                span: 459..470,
                             },
                         ],
-                        span: 446..469,
+                        span: 447..470,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 425..469,
+                span: 426..470,
+            },
+        ),
+        Type(
+            TypeDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                linear: false,
+                noremote: false,
+                comptime: false,
+                platform: false,
+                threadsafe: false,
+                iterable: false,
+                name: Ident {
+                    name: "OptionalPayload",
+                    span: 477..492,
+                },
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                auto_qualifiers: [],
+                alias: Some(
+                    Union {
+                        arms: [
+                            Nullable {
+                                inner: Named {
+                                    qualifiers: [
+                                        TypeRef {
+                                            name: Ident {
+                                                name: "Held",
+                                                span: 495..499,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 495..499,
+                                        },
+                                    ],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "Int",
+                                            span: 500..503,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 500..503,
+                                    },
+                                },
+                                span: 495..504,
+                            },
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Empty",
+                                        span: 507..512,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 507..512,
+                                },
+                            },
+                        ],
+                        span: 495..512,
+                        qualifier: None,
+                    },
+                ),
+                obligations: [],
+                fns: [],
+                refns: [],
+                span: 472..512,
+            },
+        ),
+        Type(
+            TypeDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                linear: false,
+                noremote: false,
+                comptime: false,
+                platform: false,
+                threadsafe: false,
+                iterable: false,
+                name: Ident {
+                    name: "GluedBar",
+                    span: 519..527,
+                },
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                auto_qualifiers: [],
+                alias: Some(
+                    Union {
+                        arms: [
+                            Named {
+                                qualifiers: [
+                                    TypeRef {
+                                        name: Ident {
+                                            name: "Held",
+                                            span: 530..534,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 530..534,
+                                    },
+                                ],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 535..538,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 535..538,
+                                },
+                            },
+                            Marked {
+                                inner: Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "Empty",
+                                            span: 541..546,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 541..546,
+                                    },
+                                },
+                                span: 538..546,
+                            },
+                        ],
+                        span: 530..546,
+                        qualifier: None,
+                    },
+                ),
+                obligations: [],
+                fns: [],
+                refns: [],
+                span: 514..546,
+            },
+        ),
+        Type(
+            TypeDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                linear: false,
+                noremote: false,
+                comptime: false,
+                platform: false,
+                threadsafe: false,
+                iterable: false,
+                name: Ident {
+                    name: "MarkedAfterOptional",
+                    span: 553..572,
+                },
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                auto_qualifiers: [],
+                alias: Some(
+                    Union {
+                        arms: [
+                            Nullable {
+                                inner: Named {
+                                    qualifiers: [
+                                        TypeRef {
+                                            name: Ident {
+                                                name: "Held",
+                                                span: 575..579,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 575..579,
+                                        },
+                                    ],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "Int",
+                                            span: 580..583,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 580..583,
+                                    },
+                                },
+                                span: 575..584,
+                            },
+                            Marked {
+                                inner: Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "Empty",
+                                            span: 588..593,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 588..593,
+                                    },
+                                },
+                                span: 585..593,
+                            },
+                        ],
+                        span: 575..593,
+                        qualifier: None,
+                    },
+                ),
+                obligations: [],
+                fns: [],
+                refns: [],
+                span: 548..593,
+            },
+        ),
+        Type(
+            TypeDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                linear: false,
+                noremote: false,
+                comptime: false,
+                platform: false,
+                threadsafe: false,
+                iterable: false,
+                name: Ident {
+                    name: "Wrapped",
+                    span: 600..607,
+                },
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                auto_qualifiers: [],
+                alias: Some(
+                    Union {
+                        arms: [
+                            Named {
+                                qualifiers: [
+                                    TypeRef {
+                                        name: Ident {
+                                            name: "Ok",
+                                            span: 616..618,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 616..618,
+                                    },
+                                ],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 619..622,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 619..622,
+                                },
+                            },
+                            Named {
+                                qualifiers: [
+                                    TypeRef {
+                                        name: Ident {
+                                            name: "Warn",
+                                            span: 629..633,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 629..633,
+                                    },
+                                ],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Str",
+                                        span: 634..637,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 634..637,
+                                },
+                            },
+                            Marked {
+                                inner: Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "End",
+                                            span: 645..648,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 645..648,
+                                    },
+                                },
+                                span: 642..648,
+                            },
+                            Marked {
+                                inner: Named {
+                                    qualifiers: [
+                                        TypeRef {
+                                            name: Ident {
+                                                name: "Err",
+                                                span: 656..659,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 656..659,
+                                        },
+                                    ],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "Str",
+                                            span: 660..663,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 660..663,
+                                    },
+                                },
+                                span: 653..663,
+                            },
+                        ],
+                        span: (616..663),
+                        qualifier: None,
+                    },
+                ),
+                obligations: [],
+                fns: [],
+                refns: [],
+                span: 595..663,
             },
         ),
         Type(
@@ -508,7 +942,7 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Number",
-                    span: 476..482,
+                    span: 672..678,
                 },
                 generics: [],
                 row: None,
@@ -524,7 +958,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Int",
-                                        span: 485..488,
+                                        span: 681..684,
                                     },
                                     args: [],
                                     value_args: [],
@@ -534,7 +968,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 485..488,
+                                    span: 681..684,
                                 },
                             },
                             Named {
@@ -542,7 +976,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Long",
-                                        span: 491..495,
+                                        span: 687..691,
                                     },
                                     args: [],
                                     value_args: [],
@@ -552,7 +986,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 491..495,
+                                    span: 687..691,
                                 },
                             },
                             Named {
@@ -560,7 +994,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Double",
-                                        span: 498..504,
+                                        span: 694..700,
                                     },
                                     args: [],
                                     value_args: [],
@@ -570,7 +1004,7 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 498..504,
+                                    span: 694..700,
                                 },
                             },
                             Named {
@@ -578,7 +1012,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Float",
-                                        span: 507..512,
+                                        span: 703..708,
                                     },
                                     args: [],
                                     value_args: [],
@@ -588,18 +1022,18 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 507..512,
+                                    span: 703..708,
                                 },
                             },
                         ],
-                        span: 485..512,
+                        span: 681..708,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 471..512,
+                span: 667..708,
             },
         ),
         Type(
@@ -615,7 +1049,7 @@ Module {
                 iterable: false,
                 name: Ident {
                     name: "Method",
-                    span: 519..525,
+                    span: 715..721,
                 },
                 generics: [],
                 row: None,
@@ -630,20 +1064,20 @@ Module {
                                 value: Str(
                                     "GET",
                                 ),
-                                span: 528..533,
+                                span: 724..729,
                             },
                             Literal {
                                 value: Str(
                                     "POST",
                                 ),
-                                span: 536..542,
+                                span: 732..738,
                             },
                             Named {
                                 qualifiers: [
                                     TypeRef {
                                         name: Ident {
                                             name: "Other",
-                                            span: 545..550,
+                                            span: 741..746,
                                         },
                                         args: [],
                                         value_args: [],
@@ -653,13 +1087,13 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 545..550,
+                                        span: 741..746,
                                     },
                                 ],
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Str",
-                                        span: 551..554,
+                                        span: 747..750,
                                     },
                                     args: [],
                                     value_args: [],
@@ -669,18 +1103,18 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 551..554,
+                                    span: 747..750,
                                 },
                             },
                         ],
-                        span: 528..554,
+                        span: 724..750,
                         qualifier: None,
                     },
                 ),
                 obligations: [],
                 fns: [],
                 refns: [],
-                span: 514..554,
+                span: 710..750,
             },
         ),
         Effect(
@@ -690,18 +1124,18 @@ Module {
                 is_actor: false,
                 name: Ident {
                     name: "Throw",
-                    span: 563..568,
+                    span: 759..764,
                 },
                 generics: [
                     Ident {
                         name: "M",
-                        span: 572..573,
+                        span: 768..769,
                     },
                 ],
                 row: Some(
                     Ident {
                         name: "M",
-                        span: 572..573,
+                        span: 768..769,
                     },
                 ),
                 generic_not_canbe: [],
@@ -718,7 +1152,7 @@ Module {
                         is_send: false,
                         name: Ident {
                             name: "throw",
-                            span: 584..589,
+                            span: 780..785,
                         },
                         type_name: None,
                         scoped_to: None,
@@ -736,7 +1170,7 @@ Module {
                                 annotations: [],
                                 name: Ident {
                                     name: "message",
-                                    span: 590..597,
+                                    span: 786..793,
                                 },
                                 ty: Spread {
                                     inner: Named {
@@ -744,7 +1178,7 @@ Module {
                                         base: TypeRef {
                                             name: Ident {
                                                 name: "M",
-                                                span: 602..603,
+                                                span: 798..799,
                                             },
                                             args: [],
                                             value_args: [],
@@ -754,15 +1188,15 @@ Module {
                                             established: false,
                                             alias: None,
                                             union_head: false,
-                                            span: 602..603,
+                                            span: 798..799,
                                         },
                                     },
-                                    span: 599..603,
+                                    span: 795..799,
                                 },
                                 variadic: false,
                                 implicit: false,
                                 default: None,
-                                span: 590..603,
+                                span: 786..799,
                             },
                         ],
                         implicit_groups: [],
@@ -773,12 +1207,12 @@ Module {
                                     target: Param {
                                         name: Ident {
                                             name: "message",
-                                            span: 618..625,
+                                            span: 814..821,
                                         },
                                         path: [],
                                     },
                                     kind: Moved,
-                                    span: 617..625,
+                                    span: 813..821,
                                 },
                             ],
                         ),
@@ -788,7 +1222,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Never",
-                                        span: 608..613,
+                                        span: 804..809,
                                     },
                                     args: [],
                                     value_args: [],
@@ -798,17 +1232,17 @@ Module {
                                     established: false,
                                     alias: None,
                                     union_head: false,
-                                    span: 608..613,
+                                    span: 804..809,
                                 },
                             },
                         ),
                         response: None,
                         constructs: None,
                         body: None,
-                        span: 581..613,
+                        span: 777..809,
                     },
                 ],
-                span: 556..627,
+                span: 752..823,
             },
         ),
         Fn(
@@ -823,7 +1257,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "parse",
-                    span: 632..637,
+                    span: 828..833,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -833,17 +1267,17 @@ Module {
                 generics: [
                     Ident {
                         name: "T",
-                        span: 638..639,
+                        span: 834..835,
                     },
                     Ident {
                         name: "E",
-                        span: 644..645,
+                        span: 840..841,
                     },
                 ],
                 row: Some(
                     Ident {
                         name: "E",
-                        span: 644..645,
+                        span: 840..841,
                     },
                 ),
                 generic_canbe: [],
@@ -855,14 +1289,14 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "s",
-                            span: 647..648,
+                            span: 843..844,
                         },
                         ty: Named {
                             qualifiers: [],
                             base: TypeRef {
                                 name: Ident {
                                     name: "Str",
-                                    span: 650..653,
+                                    span: 846..849,
                                 },
                                 args: [],
                                 value_args: [],
@@ -872,13 +1306,13 @@ Module {
                                 established: false,
                                 alias: None,
                                 union_head: false,
-                                span: 650..653,
+                                span: 846..849,
                             },
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 647..653,
+                        span: 843..849,
                     },
                 ],
                 implicit_groups: [],
@@ -890,7 +1324,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Result",
-                                span: 658..664,
+                                span: 854..860,
                             },
                             args: [
                                 Named {
@@ -898,7 +1332,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "T",
-                                            span: 665..666,
+                                            span: 861..862,
                                         },
                                         args: [],
                                         value_args: [],
@@ -908,7 +1342,7 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 665..666,
+                                        span: 861..862,
                                     },
                                 },
                                 Union {
@@ -919,7 +1353,7 @@ Module {
                                                 base: TypeRef {
                                                     name: Ident {
                                                         name: "E",
-                                                        span: 671..672,
+                                                        span: 867..868,
                                                     },
                                                     args: [],
                                                     value_args: [],
@@ -929,17 +1363,17 @@ Module {
                                                     established: false,
                                                     alias: None,
                                                     union_head: false,
-                                                    span: 671..672,
+                                                    span: 867..868,
                                                 },
                                             },
-                                            span: 668..672,
+                                            span: 864..868,
                                         },
                                         Named {
                                             qualifiers: [],
                                             base: TypeRef {
                                                 name: Ident {
                                                     name: "Timeout",
-                                                    span: 675..682,
+                                                    span: 871..878,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -949,11 +1383,11 @@ Module {
                                                 established: false,
                                                 alias: None,
                                                 union_head: false,
-                                                span: 675..682,
+                                                span: 871..878,
                                             },
                                         },
                                     ],
-                                    span: 668..682,
+                                    span: 864..878,
                                     qualifier: None,
                                 },
                             ],
@@ -964,7 +1398,7 @@ Module {
                             established: false,
                             alias: None,
                             union_head: false,
-                            span: 658..683,
+                            span: 854..879,
                         },
                     },
                 ),
@@ -979,27 +1413,27 @@ Module {
                                         Tag {
                                             tag: Ident {
                                                 name: "Ok",
-                                                span: 698..700,
+                                                span: 894..896,
                                             },
                                             payload: Int {
                                                 value: 3,
                                                 long: false,
                                                 spelling: None,
-                                                span: 701..702,
+                                                span: 897..898,
                                             },
                                             dot: true,
-                                            span: 697..702,
+                                            span: 893..898,
                                         },
                                     ),
-                                    span: 690..702,
+                                    span: 886..898,
                                 },
                             ),
                         ],
-                        span: 684..704,
+                        span: 880..900,
                         terminal: false,
                     },
                 ),
-                span: 629..704,
+                span: 825..900,
             },
         ),
         Fn(
@@ -1014,7 +1448,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "load",
-                    span: 709..713,
+                    span: 905..909,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -1024,13 +1458,13 @@ Module {
                 generics: [
                     Ident {
                         name: "E",
-                        span: 717..718,
+                        span: 913..914,
                     },
                 ],
                 row: Some(
                     Ident {
                         name: "E",
-                        span: 717..718,
+                        span: 913..914,
                     },
                 ),
                 generic_canbe: [],
@@ -1042,14 +1476,14 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "path",
-                            span: 720..724,
+                            span: 916..920,
                         },
                         ty: Named {
                             qualifiers: [],
                             base: TypeRef {
                                 name: Ident {
                                     name: "Str",
-                                    span: 726..729,
+                                    span: 922..925,
                                 },
                                 args: [],
                                 value_args: [],
@@ -1059,13 +1493,13 @@ Module {
                                 established: false,
                                 alias: None,
                                 union_head: false,
-                                span: 726..729,
+                                span: 922..925,
                             },
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 720..729,
+                        span: 916..925,
                     },
                 ],
                 implicit_groups: [],
@@ -1075,7 +1509,7 @@ Module {
                             TypeRef {
                                 name: Ident {
                                     name: "Throw",
-                                    span: 732..737,
+                                    span: 928..933,
                                 },
                                 args: [
                                     Spread {
@@ -1084,7 +1518,7 @@ Module {
                                             base: TypeRef {
                                                 name: Ident {
                                                     name: "E",
-                                                    span: 741..742,
+                                                    span: 937..938,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -1094,10 +1528,10 @@ Module {
                                                 established: false,
                                                 alias: None,
                                                 union_head: false,
-                                                span: 741..742,
+                                                span: 937..938,
                                             },
                                         },
-                                        span: 738..742,
+                                        span: 934..938,
                                     },
                                 ],
                                 value_args: [],
@@ -1107,7 +1541,7 @@ Module {
                                 established: false,
                                 alias: None,
                                 union_head: false,
-                                span: 732..743,
+                                span: 928..939,
                             },
                         ),
                     ],
@@ -1119,7 +1553,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Result",
-                                span: 748..754,
+                                span: 944..950,
                             },
                             args: [
                                 Named {
@@ -1127,7 +1561,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "Str",
-                                            span: 755..758,
+                                            span: 951..954,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1137,7 +1571,7 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 755..758,
+                                        span: 951..954,
                                     },
                                 },
                                 Spread {
@@ -1146,7 +1580,7 @@ Module {
                                         base: TypeRef {
                                             name: Ident {
                                                 name: "E",
-                                                span: 763..764,
+                                                span: 959..960,
                                             },
                                             args: [],
                                             value_args: [],
@@ -1156,10 +1590,10 @@ Module {
                                             established: false,
                                             alias: None,
                                             union_head: false,
-                                            span: 763..764,
+                                            span: 959..960,
                                         },
                                     },
-                                    span: 760..764,
+                                    span: 956..960,
                                 },
                             ],
                             value_args: [],
@@ -1169,7 +1603,7 @@ Module {
                             established: false,
                             alias: None,
                             union_head: false,
-                            span: 748..765,
+                            span: 944..961,
                         },
                     },
                 ),
@@ -1184,27 +1618,27 @@ Module {
                                         Tag {
                                             tag: Ident {
                                                 name: "Err",
-                                                span: 779..782,
+                                                span: 975..978,
                                             },
                                             payload: Ident(
                                                 Ident {
                                                     name: "Timeout",
-                                                    span: 783..790,
+                                                    span: 979..986,
                                                 },
                                             ),
                                             dot: false,
-                                            span: 779..790,
+                                            span: 975..986,
                                         },
                                     ),
-                                    span: 772..790,
+                                    span: 968..986,
                                 },
                             ),
                         ],
-                        span: 766..792,
+                        span: 962..988,
                         terminal: false,
                     },
                 ),
-                span: 706..792,
+                span: 902..988,
             },
         ),
         Fn(
@@ -1219,7 +1653,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "quiet",
-                    span: 797..802,
+                    span: 993..998,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -1240,7 +1674,7 @@ Module {
                             TypeRef {
                                 name: Ident {
                                     name: "Throw",
-                                    span: 806..811,
+                                    span: 1002..1007,
                                 },
                                 args: [],
                                 value_args: [],
@@ -1250,7 +1684,7 @@ Module {
                                 established: false,
                                 alias: None,
                                 union_head: false,
-                                span: 806..813,
+                                span: 1002..1009,
                             },
                         ),
                     ],
@@ -1262,7 +1696,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Result",
-                                span: 818..824,
+                                span: 1014..1020,
                             },
                             args: [
                                 Named {
@@ -1270,7 +1704,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "Int",
-                                            span: 825..828,
+                                            span: 1021..1024,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1280,7 +1714,7 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 825..828,
+                                        span: 1021..1024,
                                     },
                                 },
                             ],
@@ -1291,7 +1725,7 @@ Module {
                             established: false,
                             alias: None,
                             union_head: false,
-                            span: 818..829,
+                            span: 1014..1025,
                         },
                     },
                 ),
@@ -1306,27 +1740,27 @@ Module {
                                         Tag {
                                             tag: Ident {
                                                 name: "Ok",
-                                                span: 843..845,
+                                                span: 1039..1041,
                                             },
                                             payload: Int {
                                                 value: 1,
                                                 long: false,
                                                 spelling: None,
-                                                span: 846..847,
+                                                span: 1042..1043,
                                             },
                                             dot: false,
-                                            span: 843..847,
+                                            span: 1039..1043,
                                         },
                                     ),
-                                    span: 836..847,
+                                    span: 1032..1043,
                                 },
                             ),
                         ],
-                        span: 830..849,
+                        span: 1026..1045,
                         terminal: false,
                     },
                 ),
-                span: 794..849,
+                span: 990..1045,
             },
         ),
         Fn(
@@ -1341,7 +1775,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "pick",
-                    span: 854..858,
+                    span: 1050..1054,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -1359,7 +1793,7 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "n",
-                            span: 859..860,
+                            span: 1055..1056,
                         },
                         ty: Union {
                             arms: [
@@ -1368,7 +1802,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "Number.Int",
-                                            span: 870..873,
+                                            span: 1066..1069,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1378,7 +1812,7 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 870..873,
+                                        span: 1066..1069,
                                     },
                                 },
                                 Named {
@@ -1386,7 +1820,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "Number.Long",
-                                            span: 876..880,
+                                            span: 1072..1076,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1396,55 +1830,55 @@ Module {
                                         established: false,
                                         alias: None,
                                         union_head: false,
-                                        span: 876..880,
+                                        span: 1072..1076,
                                     },
                                 },
                             ],
-                            span: 862..881,
+                            span: 1058..1077,
                             qualifier: Some(
                                 Ident {
                                     name: "Number",
-                                    span: 862..868,
+                                    span: 1058..1064,
                                 },
                             ),
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 859..881,
+                        span: 1055..1077,
                     },
                     Param {
                         annotations: [],
                         name: Ident {
                             name: "m",
-                            span: 883..884,
+                            span: 1079..1080,
                         },
                         ty: Union {
                             arms: [
                                 QualifiedLiteral {
                                     qualifier: Ident {
                                         name: "Method",
-                                        span: 886..892,
+                                        span: 1082..1088,
                                     },
                                     value: Str(
                                         "GET",
                                     ),
-                                    span: 886..898,
+                                    span: 1082..1094,
                                 },
                                 Literal {
                                     value: Str(
                                         "POST",
                                     ),
-                                    span: 901..907,
+                                    span: 1097..1103,
                                 },
                             ],
-                            span: 886..907,
+                            span: 1082..1103,
                             qualifier: None,
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 883..907,
+                        span: 1079..1103,
                     },
                 ],
                 implicit_groups: [],
@@ -1456,7 +1890,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Method",
-                                span: 912..918,
+                                span: 1108..1114,
                             },
                             args: [],
                             value_args: [],
@@ -1466,7 +1900,7 @@ Module {
                             established: false,
                             alias: None,
                             union_head: false,
-                            span: 912..918,
+                            span: 1108..1114,
                         },
                     },
                 ),
@@ -1481,23 +1915,23 @@ Module {
                                         QualifiedLiteral {
                                             qualifier: Ident {
                                                 name: "Method",
-                                                span: 932..938,
+                                                span: 1128..1134,
                                             },
                                             value: Str(
                                                 "GET",
                                             ),
-                                            span: 932..944,
+                                            span: 1128..1140,
                                         },
                                     ),
-                                    span: 925..944,
+                                    span: 1121..1140,
                                 },
                             ),
                         ],
-                        span: 919..946,
+                        span: 1115..1142,
                         terminal: false,
                     },
                 ),
-                span: 851..946,
+                span: 1047..1142,
             },
         ),
         Fn(
@@ -1512,7 +1946,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "mark",
-                    span: 951..955,
+                    span: 1147..1151,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -1530,14 +1964,14 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "x",
-                            span: 956..957,
+                            span: 1152..1153,
                         },
                         ty: Named {
                             qualifiers: [],
                             base: TypeRef {
                                 name: Ident {
                                     name: "Int",
-                                    span: 959..962,
+                                    span: 1155..1158,
                                 },
                                 args: [],
                                 value_args: [],
@@ -1547,13 +1981,13 @@ Module {
                                 established: false,
                                 alias: None,
                                 union_head: false,
-                                span: 959..962,
+                                span: 1155..1158,
                             },
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 956..962,
+                        span: 1152..1158,
                     },
                 ],
                 implicit_groups: [],
@@ -1565,7 +1999,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Number",
-                                span: 967..973,
+                                span: 1163..1169,
                             },
                             args: [],
                             value_args: [],
@@ -1575,7 +2009,7 @@ Module {
                             established: false,
                             alias: None,
                             union_head: false,
-                            span: 967..973,
+                            span: 1163..1169,
                         },
                     },
                 ),
@@ -1590,27 +2024,27 @@ Module {
                                         Tag {
                                             tag: Ident {
                                                 name: "Int",
-                                                span: 988..991,
+                                                span: 1184..1187,
                                             },
                                             payload: Ident(
                                                 Ident {
                                                     name: "x",
-                                                    span: 992..993,
+                                                    span: 1188..1189,
                                                 },
                                             ),
                                             dot: true,
-                                            span: 987..993,
+                                            span: 1183..1189,
                                         },
                                     ),
-                                    span: 980..993,
+                                    span: 1176..1189,
                                 },
                             ),
                         ],
-                        span: 974..995,
+                        span: 1170..1191,
                         terminal: false,
                     },
                 ),
-                span: 948..995,
+                span: 1144..1191,
             },
         ),
     ],

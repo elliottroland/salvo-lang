@@ -377,7 +377,7 @@ struct Pong { n: Int }
 struct Done { n: Int }
 type Event = Ping | Pong | Done
 type Mix2 = Str | Bool
-type Outcome<T, ...E> = Done2 T | ?Fail ...E
+type Outcome<T, ...E> = Done2 T ?| Fail ...E
 struct Box<T> { v: T }
 
 fn a1() -> Outcome<Int, Box<Int?> | Ping> {

@@ -5,11 +5,11 @@
 // keeps its claim-only and untagged-variable arms until N5b.
 
 //--- the_declarations_of_the_design_declare_cleanly
-// R1 dropped: `?` is allowed on any arm, `?Err E` and `?Err ...E` included.
-type Result<T, ...E> = Ok T | ?Err ...E
-type Either<T, E> = Ok T | ?Err E
-type Read<T, ...E> = Ok T | ?Closed | ?Err ...E
-type Option2<T> = Some T | ?None
+// R1 dropped: `?|` is allowed on any arm after the first, `?| Err E` and `?| Err ...E` included.
+type Result<T, ...E> = Ok T ?| Err ...E
+type Either<T, E> = Ok T ?| Err E
+type Read<T, ...E> = Ok T ?| Closed ?| Err ...E
+type Option2<T> = Some T ?| None
 type Direction = North | South | East | West
 
 //--- tags_are_the_arms_names_and_disjoint_arms_declare
@@ -29,7 +29,7 @@ namespace Wire {
         digits: Str
     }
 }
-type AttributeValue = Wire.S | Wire.N | ?Absent
+type AttributeValue = Wire.S | Wire.N ?| Absent
 
 //--- a_union_named_like_a_namespace_beside_it_is_refused
 // [union-decl-namespace-name] A union whose name is also a namespace's: its arms are tags.
@@ -39,7 +39,7 @@ namespace AttributeValue {
     }
 }
 //~ error[union-decl:namespace-name]
-type AttributeValue = AttributeValue.S | ?Absent
+type AttributeValue = AttributeValue.S ?| Absent
 
 //--- a_qualified_spelling_denoting_two_things
 namespace Number {
@@ -90,11 +90,11 @@ type Grow<T> = Base T | Deeper Grow<List<T>>
 
 //--- row_parameter_placement
 // R2: the last parameter, at most one (`union-row:param-position`, N1).
-type Last<T, ...E> = Ok T | ?Err ...E
+type Last<T, ...E> = Ok T ?| Err ...E
 //~ error[union-row:param-position]
-type First<...E, T> = Ok T | ?Err ...E
+type First<...E, T> = Ok T ?| Err ...E
 //~ error[union-row:param-position]
-type Two<T, ...E, ...F> = Ok T | ?Err ...E
+type Two<T, ...E, ...F> = Ok T ?| Err ...E
 
 //--- r5_the_outermost_constructor_is_the_tag
 type Lists = Mark Int | List<Int> | Array<Str>

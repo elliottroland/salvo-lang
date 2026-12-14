@@ -9,7 +9,7 @@
 //! nu_codemod scan    [--root D] [--areas a,b] [--kind overlap|thrown-shape|claim-use] [--json F] [--sites F]
 //! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--mut-arms] [--none-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
 //! nu_codemod overlap-review [--root D] [--areas a,b] [--report F]
-//! nu_codemod rewrite <result|iter|throw|literal|tags> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
+//! nu_codemod rewrite <result|iter|throw|literal|tags|marked-arms> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
 //! nu_codemod verify  --kind <declare|result|iter|throw|literal|tags> --before D --after D2 [--areas a,b]
 //! nu_codemod extract --out D [--areas a,b] [--only substring]
 //! nu_codemod lift    --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
@@ -2368,6 +2368,9 @@ enum RKind {
     /// `Ok T | Thrown M` to `Result<T, M>`, `is Thrown` to `is Err`, `thrown(x)` to `Err x`: the
     /// moves of N10b, where `try` gives a `Result`; earlier they change what a program means.
     Throw,
+    /// `A | ?B` to `A ?| B` in a union declaration (N17f slice 1; the prefix form no longer parses, so the kind ran once, against a parser that still read it). Never reorders: a declaration with
+    /// a marked arm before an unmarked one, or a marked first arm, is listed and left alone.
+    MarkedArms,
     /// `other(x)` to the tag application `Other x`.
     Literal,
 }
@@ -2379,6 +2382,7 @@ impl RKind {
             "iter" => RKind::Iter,
             "throw" => RKind::Throw,
             "literal" => RKind::Literal,
+            "marked-arms" => RKind::MarkedArms,
             _ => return None,
         })
     }
@@ -2389,6 +2393,7 @@ impl RKind {
             RKind::Iter => "iter",
             RKind::Throw => "throw",
             RKind::Literal => "literal",
+            RKind::MarkedArms => "marked-arms",
         }
     }
 }
@@ -2522,7 +2527,7 @@ impl<'a> Rewriter<'a> {
         match self.kind {
             RKind::Result | RKind::Throw => self.result_like(arms, span),
             RKind::Iter => self.iter_union(arms, span),
-            RKind::Literal => None,
+            RKind::Literal | RKind::MarkedArms => None,
         }
     }
 
@@ -2796,7 +2801,7 @@ fn iter_leftovers(f: &PFile, kind: RKind) -> Vec<(u32, String)> {
         RKind::Iter => &["Emitted", "Finished", "emitted", "finished"],
         RKind::Throw => &["Thrown", "thrown"],
         RKind::Literal => &["other"],
-        RKind::Result => &[],
+        RKind::Result | RKind::MarkedArms => &[],
     };
     salvo_syntax::lexer::lex(&f.text).tokens.into_iter().filter_map(|t| if let TokenKind::Ident(n) = &t.kind { words.contains(&n.as_str()).then(|| (t.span.start, n.clone())) } else { None }).collect()
 }
@@ -2811,6 +2816,64 @@ struct RewriteTotals {
     refused: Vec<String>,
 }
 
+fn marked_decl_edits(items: &[Item], text: &str, edits: &mut Vec<Edit>, counts: &mut usize, notes: &mut Vec<(usize, &'static str, String)>) {
+    for item in items {
+        match item {
+            Item::Namespace(n) => marked_decl_edits(&n.items, text, edits, counts, notes),
+            Item::Type(t) => {
+                let Some(alias) = &t.alias else { continue };
+                let arms: Vec<&Type> = match alias {
+                    Type::Union { arms, .. } => arms.iter().collect(),
+                    Type::Marked { .. } => vec![alias],
+                    _ => continue,
+                };
+                if !arms.iter().any(|a| matches!(a, Type::Marked { .. })) {
+                    continue;
+                }
+                let at = alias.span().start as usize;
+                let first_marked = matches!(arms[0], Type::Marked { .. });
+                let mut seen_marked = false;
+                let mut out_of_order = false;
+                for a in &arms {
+                    match a {
+                        Type::Marked { .. } => seen_marked = true,
+                        _ if seen_marked => out_of_order = true,
+                        _ => {}
+                    }
+                }
+                if first_marked || out_of_order {
+                    let why = if arms.iter().all(|a| matches!(a, Type::Marked { .. })) { "all-marked" } else if first_marked { "marked-first" } else { "marked-before-unmarked" };
+                    notes.push((at, why, format!("type {}", t.name.name)));
+                    continue;
+                }
+                let mut local = Vec::new();
+                let mut ok = true;
+                for a in &arms {
+                    let Type::Marked { span, .. } = a else { continue };
+                    let q = span.start as usize;
+                    if text[q + 1..].starts_with('|') {
+                        continue;
+                    }
+                    let before = text[..q].trim_end();
+                    if !before.ends_with('|') {
+                        notes.push((q, "layout", format!("type {}: no `|` directly before the marked arm", t.name.name)));
+                        ok = false;
+                        break;
+                    }
+                    let bar = before.len() - 1;
+                    let lead = if bar > 0 && !text[..bar].ends_with(char::is_whitespace) { " " } else { "" };
+                    local.push(Edit { start: bar, end: q + 1, text: format!("{lead}?|{}", &text[bar + 1..q]) });
+                }
+                if ok {
+                    *counts += local.len();
+                    edits.extend(local);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn rewrite_program(kind: RKind, p: &Program, states: &[FileState], uni: &Universe, containers: &[Container], edits: &mut BTreeMap<usize, Vec<Edit>>, t: &mut RewriteTotals) -> Res<()> {
     let cx = ProgCtx::build(uni, p, states);
     let gate = kind != RKind::Throw || throw_gate(p, states, &cx.own.names);
@@ -2820,6 +2883,22 @@ fn rewrite_program(kind: RKind, p: &Program, states: &[FileState], uni: &Univers
     let mut leftovers: Vec<(Area, String, String)> = Vec::new();
     for (fi, (f, s)) in p.files.iter().zip(states).enumerate() {
         let FileState::Ok(module) = s else { continue };
+        if kind == RKind::MarkedArms {
+            let label = file_label(p, f);
+            let mut es = Vec::new();
+            let mut n = 0;
+            let mut ns = Vec::new();
+            marked_decl_edits(&module.items, &f.text, &mut es, &mut n, &mut ns);
+            if n > 0 {
+                *counts.entry("marked-arm").or_default() += n;
+            }
+            for (at, k, detail) in ns {
+                let (line, col) = line_col(&f.text, at as u32);
+                notes.push((p.area, format!("{label}:{line}:{col}"), k, detail));
+            }
+            local.extend(es.into_iter().map(|edit| LocalEdit { file: fi, edit }));
+            continue;
+        }
         let mut rw = Rewriter::with_gate(kind, &f.text, &cx.own.names, false, gate).for_module(module);
         let mut m = (**module).clone();
         node_id::walk_module(&mut rw, &mut m);
@@ -2899,6 +2978,7 @@ fn rewrite_caveat(cmd: Cmd) -> &'static str {
         Cmd::Rewrite(RKind::Result) => "assumes N9a: a written `Ok T | Err E` resolves to `Result<T, E>`; a `x :: Ok T | Err E` retype parses differently once spelled `Result<..>` and is refused by verify (hand review).",
         Cmd::Rewrite(RKind::Iter) => "assumes the N16a gate: `emitted(x)` becomes `x`, which is wrong where `x` has an optional type at the call (the outer `None` would be the end); only a written `None` and written optional element types are refused.",
         Cmd::Rewrite(RKind::Throw) => "meant for N10b, where `try` gives a `Result`: `Ok T | Thrown M` to `Result<T, M>`, `thrown(x)` to `Err x`, and `is Thrown` to `is Err` only in a file whose every `Thrown` union moved. Run earlier it changes what a program means.",
+        Cmd::Rewrite(RKind::MarkedArms) => "`A | ?B` to `A ?| B`: the tree is unchanged. A declaration with a marked first arm or a marked arm before an unmarked one is listed, not rewritten (reorder it by hand first).",
         Cmd::Rewrite(RKind::Literal) => "meant for N11b: `other(x)` to the tag application `Other x` (a postfix-expression payload only).",
         Cmd::Declare => "",
     }
@@ -3122,9 +3202,11 @@ fn verify_file(cmd: Cmd, cx: &ProgCtx, retag_ok: bool, fb: &PFile, before: &File
     match cmd {
         Cmd::Declare => verify_declared(mb, ma, false, expected_new),
         Cmd::Rewrite(kind) => {
-            let mut rw = Rewriter::with_gate(kind, &fb.text, &cx.own.names, true, retag_ok).for_module(mb);
             let mut expected = mb.clone();
-            node_id::walk_module(&mut rw, &mut expected);
+            if kind != RKind::MarkedArms {
+                let mut rw = Rewriter::with_gate(kind, &fb.text, &cx.own.names, true, retag_ok).for_module(mb);
+                node_id::walk_module(&mut rw, &mut expected);
+            }
             let (want, got) = (shape(&expected), shape(ma));
             if want == got {
                 Ok(())

@@ -7,7 +7,7 @@
 //--- a_check_on_a_members_tag_reaches_through_the_member
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn which(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     if r is UnexpectedEnd {
@@ -38,7 +38,7 @@ fn not_a_tag_of_any_member(r: Outcome<Int, ParseError | HttpError>) [] -> Bool =
 //--- a_tag_two_members_share_is_qualified
 type HttpError = Gone | Timeout
 type NetError = Timeout | Reset
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn bare(r: Outcome<Int, HttpError | NetError>) [] -> Int => r {
     //~ error[free-union:tag-ambiguous]
@@ -75,7 +75,7 @@ fn qualified(r: Outcome<Int, HttpError | NetError>) [] -> Int => r {
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn by_member(r: Outcome<Int, ParseError | HttpError | Timeout>) [] -> Int => r {
     return when r {
@@ -118,7 +118,7 @@ fn the_arm_tag_then_a_member(r: Outcome<Int, ParseError | HttpError>) [] -> Int 
 //--- a_when_over_members_is_exhaustive_over_them
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Slow Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn a_tag_left(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     //~ error[when-exhaustive:missing-arms]

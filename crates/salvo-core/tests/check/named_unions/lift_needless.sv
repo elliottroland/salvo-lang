@@ -92,7 +92,7 @@ fn uses(s: Str) [] -> None {
 // would rebuild the row, as before the rebuild became implicit at a call.
 struct A {}
 struct B {}
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn row<T>(x: T) [] -> Str => !x { return "generic" }
 fn row(x: Outcome<Int, A | B>) [] -> Int => !x { return 1 }

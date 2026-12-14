@@ -6,7 +6,7 @@
 //--- the_order_of_the_members_is_irrelevant
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn takes(r: Outcome<Int, HttpError | ParseError>) [] -> Int => !r { return 1 }
 
@@ -24,7 +24,7 @@ fn returns(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, HttpError
 //--- a_free_union_is_never_a_value_a_program_writes
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[union-set:none]
 fn parameter(e: ParseError | HttpError) [] -> Int => e { return 1 }
@@ -52,7 +52,7 @@ fn element(xs: List<ParseError | HttpError>) [] -> Int => xs {
 
 //--- a_row_argument_that_is_not_a_member_is_refused
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[free-union:member]
 fn bad(r: Outcome<Int, Int | Timeout>) [] -> Int => r { return 1 }
@@ -66,7 +66,7 @@ fn good(r: Outcome<Int, Count | Seconds | Timeout>) [] -> Int => r { return 1 }
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn by_member() [] -> Outcome<Int, ParseError | HttpError | Timeout> {
     return Fail(Timeout { ms: 1 })
@@ -87,7 +87,7 @@ fn not_a_member() [] -> Outcome<Int, ParseError | HttpError> {
 type ParseError = UnexpectedEnd | InvalidValue Str
 type HttpError = Gone | Late
 type NetError = Late | Reset
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn by_a_tag() [] -> Outcome<Int, ParseError | HttpError> {
     return Fail(Gone)
@@ -106,7 +106,7 @@ fn two_members_have_it() [] -> Outcome<Int, ParseError | HttpError | NetError> {
 struct Dot { x: Int }
 type Apple = Dot | Xa Int
 type Pear = Dot | Yb Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn lifted_whole() [] -> Outcome<Int, Apple | Pear> {
     let a: Apple = Dot { x: 1 }
@@ -123,7 +123,7 @@ fn lifted_by_the_arm() [] -> Outcome<Int, Apple | Pear> {
 // lifts into the member it is, and a payload either would take is an ambiguity.
 type Count = Num Int
 type Other = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn count(n: Int) [] -> Count {
     return Count.Num n
@@ -192,7 +192,7 @@ fn the_outer_tag_names_the_union() [] -> Int {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn which(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     if r is ParseError {
@@ -217,7 +217,7 @@ fn not_a_member(r: Outcome<Int, ParseError | HttpError>) [] -> Bool => r {
 //--- the_row_arm_itself_keeps_the_union
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn arm(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     //~ warning[var-unused:never-used]
@@ -234,7 +234,7 @@ fn arm(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 type Wrapped<...E> = Wrap Outcome<Int, ...E | Timeout> | Plain
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
@@ -265,7 +265,7 @@ fn wrapped(w: Wrapped<ParseError | HttpError>) [] -> Int => w {
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn none_to_one(r: Outcome<Int>) [] -> Outcome<Int, ParseError> => !r {
     return r
@@ -288,7 +288,7 @@ fn not_a_subset(r: Outcome<Int, ParseError | HttpError>) [] -> Outcome<Int, Pars
 struct Box<T> { v: T }
 struct Circle { r: Int }
 type Shape = Circle | Square Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn grow<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Box<Str>> => !r { return r }
 fn grow2<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Shape> => !r { return r }
@@ -322,7 +322,7 @@ type Boxed = Held Circle | Rest Int
 type Code = Num Int
 // `Code` (a one-arm union) is an arm of `Big`.
 type Big = Code | Words Str
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn tagged(r: Outcome<Int, Circle | Boxed>) [] -> Int => r { return 1 }
 
@@ -333,7 +333,7 @@ fn nested(r: Outcome<Int, Code | Big>) [] -> Int => r { return 1 }
 struct Circle { r: Int }
 // A claim below an arm's payload (`List<NonEmpty Str>`) keeps this union without a ceiling yet.
 type Legacy = Held Circle | Words List<NonEmpty Str>
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ error[free-union:member]
 fn legacy(r: Outcome<Int, Circle | Legacy>) [] -> Int => r { return 1 }
@@ -346,7 +346,7 @@ struct Square { s: Int }
 struct Dot { d: Int }
 type Shape = Circle | Square | Dot
 type Big = Shape | Words Str
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn grow<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Big> => !r { return r }
 
@@ -362,7 +362,7 @@ fn subset() [] -> Int {
 // in a free union (NAMED_UNIONS.md 6.1).
 struct Seconds { n: Int }
 type Code = Code Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn make(n: Int) [] -> Code {
     return Code n

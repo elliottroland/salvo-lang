@@ -217,7 +217,7 @@ the tag: with `type Shape = Circle Int | Square Int : Eq<self> by auto`,
 `Circle 1 == Square 1` is `false`, and two `Circle`s compare by `Int`'s `eq`.
 A named union is declared in its file, so it can be stamped this way whatever
 files its arms come from ([Unions](Unions.md#stamping-at-a-union)). A union
-with a row (`type Outcome<T, ...E> = Done T | ?Fail ...E`) takes no clause:
+with a row (`type Outcome<T, ...E> = Done T ?| Fail ...E`) takes no clause:
 what it compares depends on the members of an instance's row, so you stamp at
 the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool
 by eq@auto`, where two different members are never equal.

@@ -1,15 +1,28 @@
 // [union-decl] [union-row] [literal-qualified] [union-tag-apply] The forms a
 // named-union declaration is written with (NAMED_UNIONS.md 4.1, 4.2, 4.6, 4.7,
-// 6.1): `?`-marked arms, a row parameter, `...E` as an argument and an arm,
+// 6.1): `?|` marked arms, a row parameter, `...E` as an argument and an arm,
 // a literal named through its union, and a tag applied with a leading dot.
 
-type Option<T> = Some T | ?None
+type Option<T> = Some T ?| None
 
-type Result<T, ...E> = Ok T | ?Err ...E
+type Result<T, ...E> = Ok T ?| Err ...E
 
-type Either<T, E> = Left T | ?Right E
+type Either<T, E> = Left T ?| Right E
 
-type Read<T, ...E> = Ok T | ?End | ?Err ...E
+type Read<T, ...E> = Ok T ?| End ?| Err ...E
+
+type OptionalPayload = Held Int? | Empty
+
+type GluedBar = Held Int?| Empty
+
+type MarkedAfterOptional = Held Int? ?| Empty
+
+type Wrapped = (
+    Ok Int
+    | Warn Str
+    ?| End
+    ?| Err Str
+)
 
 type Number = Int | Long | Double | Float
 

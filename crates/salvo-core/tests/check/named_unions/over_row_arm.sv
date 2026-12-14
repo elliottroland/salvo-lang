@@ -6,7 +6,7 @@
 //--- over_splits_a_result_like_row_arm_by_member
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn show(e: ParseError) [] -> Str => e { return "parse" }
 fn show(e: HttpError) [] -> Str => e { return "http" }
@@ -54,7 +54,7 @@ fn name(b: Bag<Apple | Pear>) [] -> Str => b {
 //--- no_function_takes_a_free_union
 struct ParseError { at: Int }
 struct HttpError { code: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn show(e: ParseError) [] -> Str => e { return "parse" }
 fn show(e: HttpError) [] -> Str => e { return "http" }

@@ -655,7 +655,7 @@ holding `List<Dir>`).
 ## Optional values: `T?`
 
 Salvo has no null value. A value that may be missing is an
-[Option](../../lib/std/core/option.sv#type-option), the union `Some T | ?None`
+[Option](../../lib/std/core/option.sv#type-option), the union `Some T ?| None`
 std declares, and `T?` is how it is written: `Str?` is `Option<Str>`, a `Str`
 or `None`. A value of the payload lifts into `Some` by itself, so `Some` is
 written only where lifting cannot decide:
@@ -695,10 +695,10 @@ if (person.surname is Str) {
 Everything on this page about unions applies to optionals. On top of that,
 Salvo has Kotlin's operators for them: `?:` for a default or an early exit,
 `?.` to reach through, and `?>` to pipe through. Each of them works on any
-union, not only on optionals, by treating **every arm but the `?`-marked ones** as "the
+union, not only on optionals, by treating **every arm but the `?|`-marked ones** as "the
 value" and the marked arms as what is left: `None` for an optional, whose
-declaration marks it (`Some T | ?None`), and the arms a union you declare marks
-`?` (`type Either<T, E> = Good T | ?Bad E`, [The `?` arms](Unions.md#the--arms)). A union
+declaration marks it (`Some T ?| None`), and the arms a union you declare marks
+with `?|` (`type Either<T, E> = Good T ?| Bad E`, [The `?|` arms](Unions.md#the--arms)). A union
 with no declaration, such as a written `Good Int | Bad Str`, marks none: its `None`
 arm, or else the arm written last, is what is left.
 
@@ -848,7 +848,7 @@ fn shout(p: Person) -> Str? {
 A right side that leaves contributes nothing to the type, so `nick` above is a
 plain `Str`.
 
-The pick elides the arms its union **marks `?`**, wherever they stand. A union that
+The pick elides the arms its union **marks with `?|`**. A union that
 has no declaration marks none: its `None` arm is the one elided, wherever it is written,
 since `None` has no position among a union's runtime arms, and without one it is the arm
 written last. A `Result<Int, Str>` marks its `Err` arm, which is last as well:

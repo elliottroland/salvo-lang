@@ -1,4 +1,4 @@
-// [stream-read] `std.stream`'s `Read<T, ...E> = Ok T | ?End | ?Err ...E`: what a read answers.
+// [stream-read] `std.stream`'s `Read<T, ...E> = Ok T ?| End ?| Err ...E`: what a read answers.
 // `End` is a unit tag, `End` and `Err` are both marked, so a pick keeps the data and passes
 // the ending or the failure on, and a `when` covers the three arms.
 

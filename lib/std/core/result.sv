@@ -115,7 +115,7 @@
 // }
 // ```
 // @compilerrules [result-type]
-export type Result<T canbe linear, ...E> = Ok T | ?Err ...E
+export type Result<T canbe linear, ...E> = Ok T ?| Err ...E
 
 // Whether two results hold the same arm and equal payloads.
 //

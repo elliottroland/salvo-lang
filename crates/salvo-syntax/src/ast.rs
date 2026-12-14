@@ -1761,9 +1761,9 @@ pub enum Type {
     /// [union-subset-spelling]: the arms then carry it (`Number.Int`, `Number.Long`), and it
     /// only decides how the set is printed.
     Union { arms: Vec<Type>, span: Span, qualifier: Option<Ident> },
-    /// [union-decl] `?Err E`, `?None`: an arm of a type declaration's union
-    /// marked with a leading `?`, the arms the `?` operators remove. Legal only
-    /// as an arm of a declaration's union (`union-decl:marked-outside`).
+    /// [union-marked-order] `?| Err E`, `?| None`: an arm of a type declaration's
+    /// union written after a `?|` separator, the arms the `?` operators remove.
+    /// Only the parser builds one, as a later arm of a declaration's union.
     Marked { inner: Box<Type>, span: Span },
     /// [literal-qualified] `Method."GET"`: a literal arm named through the
     /// union that lists it, as a type.
@@ -2121,8 +2121,16 @@ impl fmt::Display for Type {
                 if let Some(effects) = arms.iter().map(message_of).collect::<Option<Vec<String>>>() {
                     return write!(f, "message[{}]", effects.join(", "));
                 }
-                let arms: Vec<String> = arms.iter().map(|a| a.to_string()).collect();
-                write!(f, "{}", arms.join(" | "))
+                use std::fmt::Write as _;
+                let mut text = String::new();
+                for (i, a) in arms.iter().enumerate() {
+                    match a {
+                        Type::Marked { inner, .. } if i > 0 => write!(text, " ?| {inner}")?,
+                        _ if i > 0 => write!(text, " | {a}")?,
+                        _ => write!(text, "{a}")?,
+                    }
+                }
+                write!(f, "{text}")
             }
             Type::Literal { value, .. } => write!(f, "{value}"),
             Type::Tuple { elems, .. } => {

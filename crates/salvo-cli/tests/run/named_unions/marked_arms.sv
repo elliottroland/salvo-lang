@@ -1,12 +1,11 @@
 // [arm-marked] `?:`, `?.` and `?>` remove the arms a declaration marks `?`: the same
-// values on both backends whichever position the marked arm has, and one or several
-// marked arms.
+// values on both backends for one or several marked arms, which stand last.
 
-//--- a_pick_removes_the_marked_arm_wherever_it_stands
-type Either<T, E> = Good T | ?Bad E
-type First = ?FA Int | FB Long | FC Bool
-type Middle = MA Int | ?MB Long | MC Bool
-type Two = TA Int | ?TB Long | ?TC Bool
+//--- a_pick_removes_the_marked_arm
+type Either<T, E> = Good T ?| Bad E
+type First = FB Long | FC Bool ?| FA Int
+type Middle = MA Int | MC Bool ?| MB Long
+type Two = TA Int ?| TB Long ?| TC Bool
 
 fn either(e: Either<Int, Str>) -> Int {
     return e ?: -1
@@ -71,7 +70,7 @@ fn main() [use] -> None {
 
 //--- a_safe_nav_and_a_safe_pipe_replace_the_unmarked_arms
 struct Box { n: Int }
-type Cell = Fine Box | ?Oops Str
+type Cell = Fine Box ?| Oops Str
 
 fn step(b: Box) -> Cell {
     return Fine(Box { n: b.n + 1 })
@@ -112,8 +111,8 @@ fn main() [use] -> None {
 //= oops worse
 
 //--- the_kept_arm_is_read_as_its_payload_and_the_marked_arms_as_underscore
-type Either<T, E> = Good T | ?Bad E
-type Two = TA Int | ?TB Long | ?TC Bool
+type Either<T, E> = Good T ?| Bad E
+type Two = TA Int ?| TB Long ?| TC Bool
 
 fn plus_one(e: Either<Int, Str>) -> Int {
     let n = e ?: -1
@@ -166,7 +165,7 @@ fn main() [use] -> None {
 //--- a_kept_str_arm_survives_the_pick
 // The kept arms of a read-only `Str` payload: on Rust `Mid` is an enum, borrowed whole,
 // and the kept value is read out of it.
-type Mid = A Int | ?B Str | C Bool
+type Mid = A Int | C Bool ?| B Str
 
 fn mid(x: Mid) -> Str {
     let kept = x ?: return "marked"

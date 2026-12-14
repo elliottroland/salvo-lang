@@ -1,4 +1,4 @@
-// [result-type] std's `Result<T, ...E> = Ok T | ?Err ...E`: a written `Ok T | Err E` is
+// [result-type] std's `Result<T, ...E> = Ok T ?| Err ...E`: a written `Ok T | Err E` is
 // `Result<T, E>` (its arguments inferred from the payloads), `Result<Int>` is its `Ok` arm
 // alone, `Ok T | Err E | None` is `Result<T, E>?`, and `?:` takes the marked `Err` arm.
 // `Err` is no qualifier: a set with a third arm (`Ok T | Eof | Err E`) is held by no union.

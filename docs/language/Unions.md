@@ -318,7 +318,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
   as a free union widens.
-- **Optionals.** `T?` is the union `Option<T> = Some T | ?None` from std, and every union with `None`
+- **Optionals.** `T?` is the union `Option<T> = Some T ?| None` from std, and every union with `None`
   among its arms is one: `A | B | None` is `(A | B)?`, whose set `A | B` names its union like any other.
   A value of the payload lifts into `Some` (`let n: Number? = 1` is `Some (Number.Int 1)`), at a call
   too, and `Some` is written only where lifting cannot decide. A join with `None` is the `Option` of the
@@ -558,7 +558,7 @@ A subset is checked where a value crosses a wire or the host boundary: a decoded
 it, the subset is refused and the whole union is written instead (`union-wire:subset-not-yet`): a `Reply` parameter of
 a message, a subset as an argument of another union (`Result<Ping | Pong, Str>`), and `decode` passed as a function
 value. A `?:`, `?.` or `?>` over a set removes the arms
-its union marks `?` (see [The `?` arms](#the--arms)); a set of a union that marks none has no pick (`arm-marked:none`).
+its union marks with `?|` (see [The `?|` arms](#the--arms)); a set of a union that marks none has no pick (`arm-marked:none`).
 
 ### Writing a subset
 
@@ -635,10 +635,10 @@ union](#calling-a-function-with-a-union)).
 spelled out, `Str` and `None`, and a value read back from it as a `Key` is wrapped into the `Json` arm
 again; nothing needs writing for either direction.
 
-### Tags and `?` arms in a declaration *(new, declarations only)*
+### Tags and `?|` arms in a declaration *(new, declarations only)*
 
 A union declaration can name its arms. A word before an arm's type is the arm's **tag**, a bare name with
-no type is an arm with no payload, and a `?` before an arm marks it for the `?` operators:
+no type is an arm with no payload, and a `?|` in place of the `|` before an arm marks it for the `?` operators:
 
 ```salvo
 struct Circle { radius: Int }
@@ -646,7 +646,7 @@ struct Square { side: Int }
 
 type Verdict = Good Int | Bad Int          // two arms of one payload type, told apart by tag
 type Wait = Timeout | Done                 // arms with no payload
-type Outcome<T, E> = Ok T | ?Err E         // `?` marks the arm the `?` operators remove
+type Outcome<T, E> = Ok T ?| Err E         // `?|` marks the arm the `?` operators remove
 type Expr = Num Int | Add (Expr, Expr)     // a union may name itself
 type Shape = Circle | Square               // an arm with no written tag is tagged by its type's name
 ```
@@ -726,7 +726,7 @@ tag, a payload with no reference to it, or one with the reference under `?` or i
 `type Loop = Here Loop | There (Int, Loop)` has no value (`union-decl:no-base`). A struct still may not
 contain itself (`type-no-cycle`): a recursive union, or a `List` of the struct, is the way to write one.
 On Rust an arm that holds the union holds it boxed, which costs an allocation per level; Kotlin needs
-nothing. A recursive union with a row parameter, roots or `?` arms that build no ceiling cannot be used yet
+nothing. A recursive union with a row parameter, roots or `?|` arms that build no ceiling cannot be used yet
 (`union-decl:not-yet`).
 
 A field or a tuple element narrowed to an arm that holds its own union (`if b.e is Neg { depth(b.e) }`) is
@@ -734,14 +734,14 @@ refused: read in place it would be the whole value, and there is no name to say 
 help there either (`b.e :: -Neg` and `b.e :: Expr.*` are refused too); bind the arm instead, `when b.e { is Neg
 child { depth(child) } … }`.
 
-### The `?` arms
+### The `?|` arms
 
-The `?` operators (`?:`, `?.`, `?>`) remove the arms their union marks `?`, wherever they stand, not the last arm.
-`Int?` is `Option<Int> = Some Int | ?None`, so `x ?: 0` removes `None`. A union you declare marks its own:
+The `?` operators (`?:`, `?.`, `?>`) remove the arms their union marks with `?|`, not the last arm.
+`Int?` is `Option<Int> = Some Int ?| None`, so `x ?: 0` removes `None`. A union you declare marks its own:
 
 ```salvo
-type Either<T, E> = Good T | ?Bad E
-type Two = A Int | ?B Str | ?C Bool
+type Either<T, E> = Good T ?| Bad E
+type Two = A Int ?| B Str ?| C Bool
 
 fn first(e: Either<Int, Str>) -> Int {
     return e ?: 0           // an Int: the kept `Good` arm joined with the `0`, as for `Int?`
@@ -753,10 +753,26 @@ fn only_a(t: Two) -> Int {
 }
 ```
 
-A union may mark several arms, and `_` on the right of `?:` is the subset of them. A pick over a union that marks
-no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0` where `x` is an `Int | Str | Bool`,
-or where `x` was narrowed to an arm that is not marked), and so is one where every arm is marked
-(`arm-marked:all`), which would leave nothing for the other side. `?.` applies its link to the unmarked arms and
+A union may mark several arms, and `_` on the right of `?:` is the subset of them. Every `?|` arm comes after all the
+`|` arms (`union-decl:marked-order` otherwise), so the first arm is never marked and a union always has an arm a pick
+keeps; a `?` prefix on an arm is not syntax. A `?` that touches the `|` after it is the separator, so
+`Held Int? | Empty` is an optional payload then an unmarked arm, `Held Int? ?| Empty` is an optional payload then a
+marked arm, and `Held Int?| Empty` is `Held Int` then a marked `Empty`. A long declaration continues on following
+lines inside parentheses, with `|` or `?|`:
+
+```salvo
+type Reply = (
+    Data Str
+    | Pending
+    ?| End
+    ?| Failed Str
+)
+```
+
+A pick over a union that marks no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0` where
+`x` is an `Int | Str | Bool`, or where `x` was narrowed to an arm that is not marked), and so is one where every arm the
+subject holds is marked (`arm-marked:all`: `r ?: 0` on a `Result<Int, Str>` narrowed to `Err`), which would leave
+nothing for the other side. `?.` applies its link to the unmarked arms and
 `?>` replaces them. The unions that have no declaration (a literal union) keep the old rule, the `None` arm or else the last.
 
 ### Rows and free unions *(new)*
@@ -769,7 +785,7 @@ struct ParseError { at: Int }
 struct HttpError { code: Int }
 struct Timeout { ms: Int }
 
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn nothing() -> Outcome<Int> {                           // no types: there is no `Fail` arm
     return Done 1
@@ -808,7 +824,7 @@ that holds it. A value lifts into the member it is, and a bare tag lifts into th
 type Code = Gone | Slow Int
 type Fault = Bad | Worse Int
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn fetch(n: Int) -> Outcome<Int, Code | Fault | Timeout> {
     if n == 1 {
@@ -1551,7 +1567,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   `arm.type` is its payload's type (`Int`), and a tag with no payload (`Gone`) has the type `None`, so `to_str`
   writes its name. `cmp` orders by the arm's position, then by the payload.
 - **A union with a row is stamped at an instance**, since its row arm holds members only the instance knows: a
-  clause on `type Outcome<T, ...E> = Done T | ?Fail ...E` is an error (`union-derive:row-clause`), and you write
+  clause on `type Outcome<T, ...E> = Done T ?| Fail ...E` is an error (`union-derive:row-clause`), and you write
   the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`.
   There the row arm is one arm per member (`Fail A`, `Fail B`, in the order of the members' names), so two
   different members are unequal and each member compares with its own `eq`. A generic union is read at the

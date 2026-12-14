@@ -889,16 +889,24 @@ impl<'n> Printer<'n> {
     /// not `breakable` (outside brackets, where a `|` may neither begin nor
     /// end a line [expr-wrap]) they stay on one line. The width never breaks
     /// them: a line too wide with a long union in it stays long.
-    fn bar_list<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, mut print: impl FnMut(&mut Self, usize, &T)) {
+    fn bar_list<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, print: impl FnMut(&mut Self, usize, &T)) {
+        self.bar_list_marked(items, anchor, gaps, breakable, |_| false, print);
+    }
+
+    /// [union-marked-order] A `bar_list` whose `marked` items follow a `?|`
+    /// where the others follow a `|`.
+    fn bar_list_marked<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, marked: impl Fn(&T) -> bool, mut print: impl FnMut(&mut Self, usize, &T)) {
         let broken = breakable && self.written_broken(anchor, gaps);
         self.indent += usize::from(broken);
         for (i, it) in items.iter().enumerate() {
             if i > 0 {
+                let bar = if marked(it) { "?| " } else { "| " };
                 if broken {
                     self.newline();
-                    self.push("| ");
+                    self.push(bar);
                 } else {
-                    self.push(" | ");
+                    self.push(" ");
+                    self.push(bar);
                 }
             }
             print(self, i, it);
@@ -2898,7 +2906,12 @@ impl<'n> Printer<'n> {
                     let gaps = union_gaps(arms);
                     let breakable = self.group > 0;
                     self.frozen += 1;
-                    self.bar_list(arms, t.span(), &gaps, breakable, |p, _, a| {
+                    self.bar_list_marked(arms, t.span(), &gaps, breakable, |a| matches!(a, Type::Marked { .. }), |p, i, a| {
+                        // [union-marked-order] The separator carries the mark.
+                        let a = match a {
+                            Type::Marked { inner, .. } if i > 0 => &**inner,
+                            other => other,
+                        };
                         // A fn type arm is grouped in every position. Before
                         // another arm the parser needs the pair (the return
                         // type would take the arms after it); as the last

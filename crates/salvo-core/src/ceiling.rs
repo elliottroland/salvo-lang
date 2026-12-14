@@ -154,7 +154,7 @@ enum Lead {
 }
 
 /// [union-decl] Whether a declaration declares tags by what it writes: a row parameter or a
-/// `?`-marked arm.
+/// `?|`-marked arm.
 pub fn declares_tags(t: &TypeDecl) -> bool {
     t.row.is_some() || matches!(&t.alias, Some(Type::Marked { .. })) || matches!(&t.alias, Some(Type::Union { arms, .. }) if arms.iter().any(|a| matches!(a, Type::Marked { .. })))
 }

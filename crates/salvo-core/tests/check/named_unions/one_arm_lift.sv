@@ -114,7 +114,7 @@ fn f(t: Text.Plain) [] -> Text.Plain => !t {
 
 //--- a_payload_converts_into_a_one_arm_member_of_a_union_payload
 type Count = Num Int
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn f() [] -> Outcome<Int, Count> {
     return Fail(5)

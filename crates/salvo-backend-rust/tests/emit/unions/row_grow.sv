@@ -5,7 +5,7 @@
 //--- a_growing_row_is_rebuilt_at_the_call
 struct ParseError { at: Int }
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -20,7 +20,7 @@ fn main() [use] -> None {
 
 //--- a_grown_row_inside_a_generic_body_is_refused
 struct Timeout { ms: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn timed<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E | Timeout> => !r {
     return r
@@ -35,7 +35,7 @@ fn relay<...E>(r: Outcome<Int, ...E>) [] -> Int => !r {
 
 //--- a_row_passed_on_unchanged_is_emitted
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn same<T, ...E>(r: Outcome<T, ...E>) [] -> Outcome<T, ...E> => !r {
     return r
@@ -50,7 +50,7 @@ fn main() [use] -> None {
 //--- a_grown_row_below_the_result_is_refused
 struct Timeout { ms: Int }
 struct ParseError { at: Int }
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
 //~ refused[rs-row-grow:nested]
 fn wrapped<T, ...E>(r: Outcome<T, ...E>) [] -> List<Outcome<T, ...E | Timeout>> => !r {

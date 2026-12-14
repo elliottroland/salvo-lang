@@ -41,7 +41,7 @@ fn main() [use] -> None {
 //= done
 
 //--- a_when_over_the_set_tells_them_apart
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
 type W = Wr Timeout
 
@@ -75,7 +75,7 @@ fn main() [use] -> None {
 //= done
 
 //--- a_let_lifts_each_member
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
 type W = Wr Timeout
 
@@ -104,7 +104,7 @@ fn main() [use] -> None {
 //--- each_member_crosses_the_wire_by_name
 import std.codec
 
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
 type W = Wr Timeout
 struct Row { r: Outcome<Int, W | Timeout> }
@@ -142,7 +142,7 @@ fn main() [use] {
 //--- a_narrower_row_widens_and_tests_in_either_order
 import std.throw.Throw
 
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
 type W = Wr Timeout
 
@@ -202,7 +202,7 @@ fn main() [use] -> None {
 
 
 //--- three_members_a_named_union_and_a_failed_test_keep_each_apart
-type Outcome<T, ...E> = Done T | ?Fail ...E
+type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
 struct Other { n: Int }
 type W = Wr Timeout
