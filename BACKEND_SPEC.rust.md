@@ -993,6 +993,19 @@ the blanket rule:
   the callee writes through (`bump(get(squad, 9) ?: o)` for `p: Mut Player
   in (?r | None)`) is lent as at a plain `Mut` slot (`arg_rendered`). Another name for
   a held local is the same binding.
+  * **A generic call joining one container's positions and named values at a
+    top-level slot** (`pick(p, d, c)` over `T in ?r`, sixty-fifth batch,
+    N17d-3) is made at `T = crate::seq::Held<P, std::convert::Infallible>`,
+    the `Held` with no value of its own, which is `Copy` and lent as itself
+    (`lent_by_value!` in `runtime/seq.rs`): each slot argument enters it as
+    a `?:` join's paths do (`At(position)`, `Name(k)`, `top_slot_args` under
+    `FnState::held_call`, the turbofish from `type_arg`), and the answer
+    becomes the local's `Held` through `crate::seq::held_widen`, so a read
+    and a write alike match it at each use. Refused
+    (`rs-proj-held:shape`): a callee with a fn-typed parameter over its type
+    variables, which would hand the callback the `Held` where it reads a
+    place. Emit data `types/held.sv`
+    `a_slot_join_with_a_named_value_is_handed_the_held`, `…_at_a_callee_with_a_callback_is_refused`.
   * **Refused** (`rs-proj-held:shape`): a held local assigned whole or
     captured by a lambda, one given to another holder while its name stays
     in use (or while it names a value, outside a locator's answer), one held inside another

@@ -351,3 +351,132 @@ fn main() [use] -> None {
 //= 3
 //= 40
 //= 2
+
+//--- a_slot_join_of_a_container_and_a_named_value_is_written_through
+// [proj-mixed] [proj-root-slot] `pick(p, d, c)` over `T in ?r` joins a position in `squad`
+// and the writable value `d` as the same type written out, `Mut Player in (squad | d)`: a
+// write lands in `squad[0]` or in `d` (a local, a call's argument, a `?:` argument, a nested
+// pick's answer), a read of `d` between writes sees the write, and a read-only use reads where
+// the value lives.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn heal(p: Mut Player) [] -> None => p: Mut {
+    p.hp = p.hp + 10
+}
+
+fn write(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) [Console] -> None => squad: Mut, d: Mut {
+    let p = get(squad, 0) ?: return
+    let x = pick(p, d, c)
+    x.hp = 20
+    println("d ${d.hp}")
+    x.hp = x.hp + 1
+    heal(x)
+    println("x ${x.hp}")
+}
+
+fn heal_picked(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) [] -> None => squad: Mut, d: Mut {
+    let p = get(squad, 0) ?: return
+    heal(pick(p, d, c))
+}
+
+fn joined_arg(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) [] -> None => squad: Mut, d: Mut {
+    let x = pick(get(squad, 0) ?: unreachable!(), d, c)
+    x.hp = x.hp + 1
+}
+
+fn nested(squad: Mut List<Mut Player>, d: Mut Player, c: Bool, e: Bool) [] -> None => squad: Mut, d: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    let x = pick(pick(p, q, c), d, e)
+    x.hp = x.hp + 1000
+}
+
+fn read(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) [Console] -> None => squad: Mut, d: Mut {
+    let p = get(squad, 1) ?: return
+    let x = pick(p, d, c)
+    println(x.name)
+}
+
+fn show(squad: Mut List<Mut Player>, d: Mut Player) [Console] -> None => squad, d {
+    println("${(get(squad, 0) ?: unreachable!()).hp} ${d.hp}")
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
+    let d = Mut Player { name: "d", hp: 4 }
+    write(squad, d, false)
+    show(squad, d)
+    write(squad, d, true)
+    show(squad, d)
+    read(squad, d, true)
+    read(squad, d, false)
+    heal_picked(squad, d, false)
+    show(squad, d)
+    heal_picked(squad, d, true)
+    show(squad, d)
+    joined_arg(squad, d, true)
+    joined_arg(squad, d, false)
+    show(squad, d)
+    nested(squad, d, false, true)
+    nested(squad, d, true, false)
+    show(squad, d)
+    println("${(get(squad, 1) ?: unreachable!()).hp}")
+}
+//= stdout
+//= d 20
+//= x 31
+//= 1 31
+//= d 31
+//= x 31
+//= 31 31
+//= b
+//= d
+//= 31 41
+//= 41 41
+//= 42 42
+//= 42 1042
+//= 1002
+
+//--- a_list_element_of_a_container_and_a_named_value_is_written_through
+// BACKENDS: kotlin
+// Rust renders no list of writable projections built by `add` yet (ROADMAP).
+// [proj-mixed] A list's element type over one container and a named value
+// (`Mut List<Mut Player in (squad | o)>`) is a position: a write through an element lands in
+// `squad` or in `o`.
+struct Player canbe Mut { hp: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 })
+    let o = Mut Player { hp: 7 }
+    let named: Mut List<Mut Player in (squad | o)> = Mut List()
+    let p = get(squad, 0) ?: unreachable!()
+    add(named, pick(p, o, false))
+    add(named, get(squad, 1) ?: o)
+    for x in named {
+        x.hp = x.hp + 100
+    }
+    println(o.hp)
+    for q in squad {
+        println(q.hp)
+    }
+}
+//= stdout
+//= 107
+//= 1
+//= 102

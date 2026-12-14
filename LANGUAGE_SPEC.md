@@ -16298,13 +16298,25 @@ between endpoints and delivers what arrives into the scheduler.
       so a projection over one container and named values is a position
       (`Checker::value_roots_place`, at a `let`'s annotation, recorded in
       `written_types` for the IR, and in `expected_type`, so `type!` and a
-      `//~ type[…]` annotation spell it). Two containers stay a borrow
-      (`proj-handle:several-roots` on a write), and so does a generic slot's join over a
-      container and an owned place (`pick(p, d, c)`, ROADMAP §0dw's DECISION). A field path among the roots
+      `//~ type[…]` annotation spell it), and in a container's type
+      arguments (`Mut List<Mut Player in (squad | o)>`, sixty-fifth batch,
+      N17d-3), so an element read from such a list is written through. Two
+      containers stay a borrow (`proj-handle:several-roots` on a write). **A
+      generic slot's join over one container's positions and writable named
+      values is a position too** (sixty-fifth batch, N17d-3): `pick(p, d, c)`
+      with `fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r`, `p`
+      in `squad` and `d: Mut Player`, is the `Mut Player in (squad | d)` the
+      same type written out is (`Checker::sync_root_bindings` keeps the
+      slot's `ref` when the places it adds are writable values of their own,
+      marked `SLOT_NAMED` so `subst_slot_links` keeps the position over
+      several roots where the link is that one slot alone). A field path among the roots
       (`?: t.p`) is read as a container here. Tests: check
       `places/mixed_pins.sv` `a_written_projection_naming_a_value_is_the_inferred_one`,
       run `types/mixed_writable.sv`
-      `a_written_projection_naming_a_value_is_written_through`.
+      `a_written_projection_naming_a_value_is_written_through`,
+      `a_slot_join_of_a_container_and_a_named_value_is_written_through`,
+      `a_list_element_of_a_container_and_a_named_value_is_written_through`;
+      check `slots/bind.sv` `slot_join_names_every_root`.
     * **`v is T` on a `T in (xs | None)` is always true** and warns,
       `proj-mixed:always-true` (fifty-fifth batch Q82): it says nothing of
       which path the value took; the warning names a declared union over

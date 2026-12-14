@@ -154,6 +154,14 @@ pub(crate) struct FnState {
     /// [rs-slot-root] Set while a `let` binds a handle to a call: a call
     /// answering a position of a top-level slot may answer it there.
     pub top_pos_let: bool,
+    /// [rs-proj-held] The type of a call answering a writable join of one
+    /// container's positions and named values over a top-level slot
+    /// (`pick(p, d, c)`), while it renders: its slot arguments enter a
+    /// `crate::seq::Held`, as a `?:` join's paths do.
+    pub held_call: Option<Ty>,
+    /// [rs-proj-held] While such a call's slot arguments render: the slot's variable and the
+    /// `Held`'s type (`top_slot_args`).
+    pub held_slot: Option<(String, Ty)>,
     /// [rs-slot-root] The root such a call's position is in, for that
     /// `let` to bind.
     pub top_pos_root: Option<super::paths::Handle>,
@@ -3212,6 +3220,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // position is the `Held`'s borrowed case, an owned value its own.
         // A call answering one: the `Held` it answers.
         if held_mixed(slot) && held_mixed(&e.ty) && matches!(e.kind, ExprKind::Call { .. }) {
+            // A generic call joining one container's positions and named values at a
+            // top-level slot: its arguments enter the `Held`, and so does its answer.
+            if self.top_position_call(e) {
+                // The callee is handed the `Held` as its variable: a fn value over the variable
+                // would be handed it too, where its body reads a place.
+                if let ExprKind::Call { target: FnRef::Decl(id), .. } = &e.kind {
+                    let over_var = self.s.fn_decl(id).is_some_and(|f| {
+                        f.params.iter().any(|p| {
+                            let t = self.s.unalias(&p.ty);
+                            matches!(t.strip_quals(), Ty::Fn { .. }) && f.type_params.iter().any(|tp| !tp.effect && super::rooted::mentions(&t, &tp.name))
+                        })
+                    });
+                    if over_var {
+                        self.error(messages::rs_proj_held_shape("is answered by a generic call that hands a fn value its places"));
+                        return "unreachable!()".to_string();
+                    }
+                }
+                let saved = self.f.held_call.replace(slot.clone());
+                let code = self.value(e, indent);
+                let unconsumed = self.f.held_call.is_some();
+                self.f.held_call = saved;
+                if unconsumed {
+                    self.error(messages::rs_proj_held_shape("is answered by a generic call this backend makes at no `Held`"));
+                    return "unreachable!()".to_string();
+                }
+                return format!("crate::seq::held_widen({code})");
+            }
             let Some(m) = self.held_locator(e, indent) else {
                 self.error(messages::rs_proj_held_shape("is answered by a call that names no container"));
                 return "unreachable!()".to_string();
@@ -3402,9 +3437,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(pt) = self.handle_path_ty(ty) else { return String::new() };
         let saved = self.f.held_prefix.take();
         let saved_names = std::mem::take(&mut self.f.held_names);
+        let refused = self.s.errors.len();
         let code = self.value_into(value, ty, indent);
         let prefix = std::mem::replace(&mut self.f.held_prefix, saved);
         let names = std::mem::replace(&mut self.f.held_names, saved_names);
+        if self.s.errors.len() > refused {
+            return String::new();
+        }
         let Some(prefix) = prefix.or_else(|| self.held_container(ty, &names, indent)) else {
             self.error(messages::rs_proj_held_shape("names no container"));
             return String::new();
@@ -3484,6 +3523,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 (super::paths::Handle { root: h.root, steps: h.steps[..k].to_vec() }, code)
             }
             Some(_) => return None,
+            // [rs-slot-root] A call answering a position of a top-level slot (`pick(p, q, c)`
+            // given to another): the position, in its arguments' root.
+            None if n == 1 && pt.enum_name.is_none() && pt.generic.is_none() && self.top_position_call(e) => {
+                let saved = std::mem::replace(&mut self.f.top_pos_let, true);
+                let saved_root = self.f.top_pos_root.take();
+                let code = self.value(e, indent);
+                self.f.top_pos_let = saved;
+                let root = std::mem::replace(&mut self.f.top_pos_root, saved_root)?;
+                let pos = self.path_value(&[super::paths::SStep::Dyn(super::paths::PStep::Index, code)], &pt)?;
+                (root, pos)
+            }
             None => {
                 let m = self.locator(e, indent).filter(|m| !m.opt)?;
                 if self.path_rust(&m.pt) != self.path_rust(&pt) {
@@ -8604,6 +8654,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // the borrowed element where every occurrence is lent
                 // read-only, the union otherwise (the Rust rendering record §6.2).
                 let mut mixed_borrow: Vec<(String, String, Ty)> = Vec::new();
+                // [rs-proj-held] The one top-level slot variable made at the `Held`, with the type.
+                let mut held_slot: Option<(String, Ty)> = None;
                 // An implicit's fill carries no type arguments: where every
                 // variable of the callee is a slot's bound arm by arm, each
                 // is the element the arms give (below).
@@ -8615,6 +8667,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 if top_args.len() == f.type_params.len() {
+                    // [rs-proj-held] What `value_into` asked of this call, taken so the calls among
+                    // its arguments render as their own.
+                    let held_req = self.f.held_call.take();
                     for (ti, v, s) in self.top_slots(f) {
                         if let Some((arms, el)) = self.mixed_borrow(e, f, args, &v, &s) {
                             top_args[ti] = el;
@@ -8639,10 +8694,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                     top_pos_tis.push(ti);
                                 }
                                 top_args[ti] = super::slots::top_type_arg(&arg, rep);
+                                // [rs-proj-held] A join of positions and named values is the
+                                // answer's type, which names its container; only this call's own
+                                // slot over it is made at the `Held`.
+                                if held_mixed(&top_args[ti]) {
+                                    match (held_req.clone(), &held_slot) {
+                                        (Some(h), None) => {
+                                            top_args[ti] = h.clone();
+                                            held_slot = Some((v.clone(), h));
+                                        }
+                                        _ => {
+                                            self.error(messages::rs_proj_held_shape("is answered by a generic call that joins places at a slot no local holds"));
+                                            return "()".to_string();
+                                        }
+                                    }
+                                }
                                 top_reps.push((v, s, rep));
                             }
                             Err(super::slots::TopRefusal::Element) => self.error(messages::rs_slot_root_element(&f.name, &v)),
                         }
+                    }
+                    if held_req.is_some() && held_slot.is_none() {
+                        self.error(messages::rs_proj_held_shape("is answered by a generic call this backend makes at no `Held`"));
+                        return "()".to_string();
                     }
                 }
                 // [rs-mixed-arg] An unslotted variable held as the borrowed
@@ -8908,7 +8982,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 if !top_reps.is_empty() {
+                    let saved_held = std::mem::replace(&mut self.f.held_slot, held_slot.clone());
                     self.top_slot_args(f, args, &top_reps, &mut a);
+                    self.f.held_slot = saved_held;
                 }
                 for (v, s, _) in &mixed_borrow {
                     self.mixed_args(f, args, &arg_ps, v, s, &mut a);

@@ -218,9 +218,9 @@ fn main() [use] -> None {
 //--- a_named_root_goes_where_its_name_is_a_root
 // [proj-mixed] A join naming a value is stored only where its holder names
 // that value: a list of `(squad | None)` holds no place in `o`, and a
-// struct's root takes both (`Slot(squad | o)`). A writable projection
-// written with several roots is no position, so a write through one read
-// from a list naming `o` is refused.
+// struct's root takes both (`Slot(squad | o)`). A list's element type written over one container
+// and a named value is the position it is at a `let`, so a write through one read from a list
+// naming `o` lands in `squad` or in `o`.
 struct Player canbe Mut { hp: Int }
 
 struct Slot(r) canbe Mut {
@@ -237,7 +237,6 @@ fn main() [use] -> None {
     let named: Mut List<Mut Player in (squad | o)> = Mut List()
     add(named, get(squad, 9) ?: o)
     let h = get(named, 0) ?: unreachable!()
-    //~ error[proj-handle:several-roots]
     h.hp = 40
     let s = Mut Slot { at: get(squad, 9) ?: o }
     //~ type[Mut Slot(squad | o)]

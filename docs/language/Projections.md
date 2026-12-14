@@ -1793,8 +1793,13 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
   `Mut Player in (squad | other)`, and a change to `squad` *or* `other`
   ends it. An owned place given for one of them is a root of its own
   (`pick(get(squad, 0), d, c)` is `Mut Player in (squad | d)`), and owned
-  temporaries for both give an owned result.
-- **A projection into several roots is read, never written through.** The
+  temporaries for both give an owned result. With one container and a
+  writable value of its own (`d: Mut Player`), the answer means what the
+  same type written out means: `let x = pick(p, d, c)` with `p` an element
+  of `squad`, then `x.hp = 3`, writes `squad[0]` or `d`, and `d` stays usable, as it
+  does after `get(squad, 0) ?: d`. So does an element of a list of them,
+  `Mut List<Mut Player in (squad | d)>`.
+- **A projection into several containers is read, never written through.** The
   value may live in either container, so a write would have to hold both
   of them for as long as the value lives, and then even a read of one
   (`size(squad)`) would have to end it; a read that changes no shape never

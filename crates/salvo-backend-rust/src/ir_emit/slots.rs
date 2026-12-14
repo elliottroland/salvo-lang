@@ -779,6 +779,13 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
                             a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };
                         }
                     }
+                    TopRep::Position if at_slot && self.f.held_slot.as_ref().is_some_and(|(hv, _)| hv == v) => {
+                        // [rs-proj-held] A position enters the `Held` as `At`, a named value as
+                        // its `Name`: the callee holds both as the one `Copy` type.
+                        let held = self.f.held_slot.clone().map(|(_, t)| t).unwrap_or(Ty::Unknown);
+                        let code = self.value_into(&args[i], &held, 0);
+                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else if lent.get(i).copied().unwrap_or(false) { code } else { format!("&{code}") };
+                    }
                     TopRep::Position if at_slot => {
                         let pos = if optional { None } else { super::body::bare(&args[i]).and_then(|r| self.handle_of(&r.0)) };
                         let Some(super::paths::HandleBinding::Total(mut h)) = pos else {
@@ -816,6 +823,9 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
             // The callbacks over a position are built at the call
             // (`ModuleEmitter::free_callbacks`).
             let answers = top_slot_at(self.s.slotted.of_fn(f).ret, s, v);
+            if self.f.held_slot.as_ref().is_some_and(|(hv, _)| hv == v) {
+                continue;
+            }
             if root.is_none() || (answers && !self.f.top_pos_let) {
                 self.error(crate::messages::rs_slot_root_position(&f.name));
                 return;
@@ -833,6 +843,14 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     pub fn type_arg(&mut self, t: &Ty) -> String {
         // `top_slot_args` passes only a list index (one `Dyn(Index)` step
         // after fields): its path type.
+        if super::body::held_mixed(t) {
+            // [rs-proj-held] A join of one container's positions and named values: the
+            // `Held` with no value of its own, which is `Copy`.
+            if let Some(pt) = self.handle_path_ty(t) {
+                let pt_text = self.path_rust(&pt);
+                return format!("crate::seq::Held<{pt_text}, std::convert::Infallible>");
+            }
+        }
         if t.is_ref() {
             return "usize".to_string();
         }

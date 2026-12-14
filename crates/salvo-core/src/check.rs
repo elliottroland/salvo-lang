@@ -47019,6 +47019,23 @@ fn slot_entry_exact(entry: &Ty) -> bool {
     matches!(entry, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == SLOT_EXACT))
 }
 
+/// [proj-mixed] The marker of a writable slot entry over one container and writable named
+/// values (`pick(p, d, c)` with `d: Mut Player`): a position, though it names several roots.
+const SLOT_NAMED: &str = "named";
+
+/// [proj-mixed] A writable slot entry over one container and the named values among `roots`.
+fn slot_entry_named(roots: Vec<Ty>) -> Ty {
+    let mut entry = slot_entry(Some("ref"), roots, false);
+    if let Ty::Qualified { quals, .. } = &mut entry {
+        quals.push(Qual::plain(SLOT_NAMED, Vec::new()));
+    }
+    entry
+}
+
+fn slot_entry_is_named(entry: &Ty) -> bool {
+    matches!(entry, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == SLOT_NAMED))
+}
+
 thread_local! {
     /// [proj-root-slot] Set while `unify` is inside a struct's type
     /// arguments (`List<T in ?r>`, `Mut Map<K in ?k, V>`): an owned
@@ -48840,6 +48857,8 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
         return (q.links.clone(), false, false);
     }
     let mut slot_ref = false;
+    // [proj-mixed] A link that is one slot alone, bound over one container and writable named values.
+    let named = matches!(q.links.as_slice(), [l] if matches!(crate::types::link_roots(l), [Ty::RootSlot(s)] if subst.get(&slot_key(s)).is_some_and(slot_entry_is_named)));
     let mut rootless = false;
     let links: Vec<Ty> = q
         .links
@@ -48876,8 +48895,8 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
     let links = crate::types::normalize_chain(links);
     // A position is in one container: a slot bound as one names a position
     // only where the substituted link is that one root (`T in (a | ?r)` at
-    // `?r := ref(x)` is a borrow of both).
-    let one_root = matches!(links.as_slice(), [l] if crate::types::link_variables(l) == 1);
+    // `?r` is a borrow of both), or over one container and named values (`SLOT_NAMED`).
+    let one_root = (named && links.len() == 1) || matches!(links.as_slice(), [l] if crate::types::link_variables(l) == 1);
     (links, slot_ref && one_root, rootless)
 }
 
@@ -50791,13 +50810,36 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(pairs.into_iter().unzip())
     }
 
+    /// [proj-mixed] Whether a root is a local (or parameter) holding a writable value of its own:
+    /// not a projection, and `Mut`, so a write through a projection naming it lands in it.
+    fn writable_named_value(&self, root: &Ty) -> bool {
+        let Ty::ValueRef { path, .. } = root else { return false };
+        !path.contains('.') && self.lookup(path).is_some_and(|v| !v.declared.is_proj() && v.declared.is_mut())
+    }
+
     /// [proj-mixed] A written writable projection over one container and named values
     /// (`Mut Player in (squad | o)` with `o: Mut Player`) is the position the inferred type of
     /// `get(squad, 9) ?: o` is: a root whose local holds the projection's own type is that value,
     /// not a container, so a write through the local lands in the container or in the value. The
     /// spelling alone counts the roots as containers (`positions.rs`); the locals decide here.
     fn value_roots_place(&self, ty: &Ty) -> Option<Ty> {
+        // A container's elements (`Mut List<Mut Player in (squad | o)>`) are read so too.
+        let in_args = |base: &Ty| -> Option<Ty> {
+            let Ty::Named { name, roots, args } = base else { return None };
+            let placed: Vec<Option<Ty>> = args.iter().map(|a| self.value_roots_place(a)).collect();
+            if placed.iter().all(Option::is_none) {
+                return None;
+            }
+            let args = args.iter().zip(placed).map(|(a, p)| p.unwrap_or_else(|| a.clone())).collect();
+            Some(Ty::Named { name: name.clone(), roots: roots.clone(), args })
+        };
+        if let Ty::Named { .. } = ty {
+            return in_args(ty);
+        }
         let Ty::Qualified { quals, base } = ty else { return None };
+        if !quals.iter().any(|q| crate::types::is_proj_name(&q.name)) {
+            return in_args(base).map(|b| Ty::Qualified { quals: quals.clone(), base: Box::new(b) });
+        }
         if !quals.iter().any(|q| q.name == "Mut") {
             return None;
         }
@@ -51740,8 +51782,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .cloned()
                     .collect();
                 if !places.is_empty() {
+                    // [proj-mixed] One container's positions and writable named values join
+                    // writable, as the same type written out is (`Mut Player in (squad | d)`):
+                    // the write lands in the container or in the value, never in a copy.
+                    let writable = kind.as_deref() == Some("ref")
+                        && crate::types::link_variables(&Ty::Link(roots.clone())) == 1
+                        && places.iter().all(|r| self.writable_named_value(r));
                     bind_slot(subst, name, Some("proj"), &places);
                     roots = subst.get(&slot_key(name)).map(slot_entry_parts).map(|(_, r)| r).unwrap_or_default();
+                    if writable {
+                        subst.insert(slot_key(name), slot_entry_named(roots.clone()));
+                    }
                 }
             }
             b.held_roots = match subst.get(&slot_nested_key(name)).map(slot_entry_parts) {

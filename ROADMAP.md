@@ -125,29 +125,21 @@ should be its own type too is the user's call; nothing changed in S4m2.
   not know, so no position type exists; a field would need the struct generic over its container's path
   type, or the view machinery carrying a `Held` beside its root slot), and a list of them is refused with every
   list of writable projections built by `add` ([rs-pos-list]). Run data `types/mixed_writable.sv`
-  `a_struct_field_writes_through_each_path`, `a_list_element_writes_through_each_path` are Kotlin-only.
+  `a_struct_field_writes_through_each_path`, `a_list_element_writes_through_each_path`,
+  `a_list_element_of_a_container_and_a_named_value_is_written_through` are Kotlin-only.
   Also refused there: a held local assigned whole or captured by a lambda.
 - **Open defect (Rust, found here, not caused by it): a locator that writes through its own answer before
   returning it** (`fn pick(squad: Mut List<Mut Player>, i: Int) -> Mut Player in squad => squad: Mut { let p =
   get(squad, i) ?: unreachable!(); p.hp = p.hp + 1; return p }`) lends its anchor `&Vec` (`decls.rs`: a
   locator's anchor is always `PassMode::Lent`), so the write is rustc's E0596. Plain positions and `Held`
   answers alike; never wrong output.
-- **DECISION: a slot's join over a container and an owned place** (found by N17e): `pick(p, d, c)` with `fn
-  pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r`, `p` a position in `squad` and `d: Mut Player` a
-  parameter, is a read-only `Mut Player in (squad | d)` (`unify_inner`'s link join reads `d` as a second
-  container, `handle_as_proj`), while the written `Mut Player in (squad | d)` and the `?:` join `get(squad, 0) ?: d`
-  are positions (sixtieth batch (3)). The two print alike; check data `slots/bind.sv` states the slot join's roots
-  with `proj!`. Options: (a) leave it (a generic's answer over two arguments is read-only); (b) apply the value-root
-  reading to the slot join too, so `pick(p, d, c).hp = 3` writes `squad[0]` or `d` (needs Rust to lend both
-  arguments mutably at once, as it does for `Held`); (c) print the slot join differently. Recommendation: (b),
-  the one meaning per spelling, after checking Rust's rendering.
-- **A written `Mut T in (c | o)` held in a container** (`Mut List<Mut Player in (squad | o)>`): decided (b)
-  (sixtieth batch (3)) and built for a local's top level (N17e, `Checker::value_roots_place`); a list of such
-  joins can be read but its elements are not written through (`for h in held { h.hp = 2 }` is
-  `proj-handle:several-roots`): the element type reaches the loop through a generic binding that joins a
-  `ref` of several roots as a read-only projection (`link_variables > 1`, the `handle_as_proj` in
-  `unify_inner`'s link join), which counts a value root as a container. Making the element a position there
-  was tried and is not enough on its own. Loud.
+- **Rust: a generic call joining a position and a named value at a callee with a callback over its
+  variable** (`pick_by(p, d, (x, y) -> x.hp > y.hp)` over `fn pick_by<T>(a: T in ?r, b: T in ?r, better: (x:
+  T in ?r, y: T in ?r) -> Bool) -> T in ?r`, `d: Mut Player`) is `rs-proj-held:shape` (N17d-3): the callee is
+  made at the `Held`, and the callback would be handed it where it reads a place; the call-site callbacks over
+  positions (`free_callbacks`) would need a `Held` case resolving each argument in its container or its name.
+  Read-only uses are refused too, since the join is writable whatever the use. Kotlin runs it. Repro: emit
+  data `types/held.sv` `a_slot_join_with_a_named_value_at_a_callee_with_a_callback_is_refused`.
 - **Rust answers a join naming a local only whole or held writable** (N17b-5): `let r = get(xs, i) ?: d;
   return r` from `-> Str in (xs | None)` is `rs-proj-mixed:named-local` (the `&str` does not say whether it
   borrows `d`; `return get(xs, i) ?: d` works), and a locator answering a field of its anchor as the named path
@@ -557,14 +549,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   name); the checker converting a foreign throw into a `Failure` at each site of a test body (a new conversion both
   emitters would spell). Recommendation: infer the body fn's row in the interface pass (as `body_pass_of` does for an
   inferring `iter fn` minter) and add a comptime `[T.name]`-style text for the fallback; a plan before code.
-- **The sixty-fifth batch is not built: a slot's join of a container and an owned place stays read-only.**
-  `pick(p, d, c)` with `fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r` is a read-only `Mut Player in
-  (squad | d)`. Promoting the answer to a position in the checker (`value_roots_place` on the call's result) was tried:
-  Kotlin then writes through it (`3 3`), and Rust refuses every such local with "a writable projection that may own
-  its value … is answered by a call that names no container", including programs that only read it today, which
-  would turn accepted Rust programs into refusals. Rust needs the callee to lend both arguments mutably, a generic
-  instantiation by mutability (the `Held` lending a `?:` join has); the list-element case (`Mut List<Mut Player in
-  (squad | o)>` written through in a `for`) is §0dw's open item. Loud either way.
 - **An expected type binds only where it gives a union to enter** (`binds_a_union`): an argument hint (a tuple, a
   nested call, a tag's payload call) is passed only when the type the expected type binds holds a union, a one-arm
   slot or an arm of one. Passing every hint (`Ok(copy(buf))` with `Bytes`, `good(Mut List(0))` with a claimed union,

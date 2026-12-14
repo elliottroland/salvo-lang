@@ -152,3 +152,65 @@ fn main() [] -> None {
     let a = pick(t, 4)
     a.hp = 50
 }
+
+//--- a_slot_join_with_a_named_value_is_handed_the_held
+// [rs-proj-held] A generic call joining a position and a writable named value at a top-level
+// slot (`pick(p, d, c)` over `T in ?r`) is made at the `Held` with no value of its own, which
+// is `Copy`: each argument enters it as `At` or `Name`, and the answer is the local's `Held`.
+struct Player canbe Mut { hp: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn main() [] -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    //~ emits: crate::seq::held_widen(crate::pick::<crate::seq::Held<usize, std::convert::Infallible>>(crate::seq::Held::At(
+    //~ emits: crate::seq::Held::Name(0), true))
+    let x = pick(p, d, true)
+    x.hp = 3
+}
+
+//--- a_slot_join_with_a_named_value_at_a_callee_with_a_callback_is_refused
+// [rs-proj-held] The callee would hand its callback the `Held` where the callback reads a
+// place (the Kotlin backend runs it).
+struct Player canbe Mut { hp: Int }
+
+fn pick_by<T>(a: T in ?r, b: T in ?r, better: (x: T in ?r, y: T in ?r) -> Bool) -> T in ?r {
+    if better(a, b) {
+        return a
+    }
+    return b
+}
+
+fn main() [] -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    //~ refused[rs-proj-held:shape]
+    let w = pick_by(p, d, (x, y) -> x.hp > y.hp)
+    w.hp = 50
+}
+
+//--- a_list_of_slot_joins_with_a_named_value_is_refused
+// [rs-proj-held] A list of joins of a container and a named value is a list of writable
+// projections built by `add`, which Rust renders for none yet (the Kotlin backend runs it).
+struct Player canbe Mut { hp: Int }
+
+fn main() [] -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 })
+    let o = Mut Player { hp: 7 }
+    //~ refused[rs-pos-list:unsupported]
+    let named: Mut List<Mut Player in (squad | o)> = Mut List()
+    //~ refused[rs-generic-proj:shape]
+    add(named, get(squad, 1) ?: o)
+    //~ refused[rs-pos-list:unsupported]
+    for x in named {
+        x.hp = x.hp + 100
+    }
+}

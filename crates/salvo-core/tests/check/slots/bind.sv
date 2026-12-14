@@ -26,9 +26,10 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = pick(p, d, c)
-    // A slot's join over a container and an owned place is read-only, though it prints as the
-    // position a written `Mut Player in (squad | d)` is: `proj!` states its roots.
+    // A slot's join over a container and an owned place is the position a written
+    // `Mut Player in (squad | d)` is: a write through it lands in `squad` or in `d`.
     proj!(x: squad d)
+    x.hp = 4
     d.hp = 3
     //~ error[fate-poison:shared-root]
     let _hp = x.hp
@@ -39,6 +40,49 @@ fn owned_temporaries(c: Bool) -> None {
     //~ type[Mut Player]
     type?(o)
     let _o = o
+}
+
+//--- slot_join_of_a_container_and_a_named_value_stays_read_only_elsewhere
+// [proj-mixed] [proj-root-slot] A slot's join is a position over one container and
+// writable named values only: a read-only value, a projection of another container, and a
+// second container's slot keep the join read-only.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    //~ warning[assert-fn:todo]
+    return todo!()
+}
+
+fn three<T>(a: T in ?r, b: T in ?r, o: T in ?s, first: Bool) -> T in (?r | ?s) {
+    //~ warning[assert-fn:todo]
+    return todo!()
+}
+
+fn read_only_value(squad: Mut List<Mut Player>, d: Player, c: Bool) -> None => squad: Mut {
+    let p = get(squad, 0) ?: return
+    let x = pick(p, d, c)
+    //~ type[Player in (squad | d)]
+    type?(x)
+    //~ error[proj-readonly:field-write]
+    x.hp = 4
+}
+
+fn two_containers(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, d: Mut Player, c: Bool) -> None => squad: Mut, other: Mut, d: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(other, 0) ?: return
+    let x = three(p, d, q, c)
+    //~ type[Mut Player in (squad | d | other)]
+    type?(x)
+    //~ error[proj-handle:several-roots]
+    x.hp = 4
+}
+
+fn projection_value(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> None => squad: Mut, other: Mut {
+    let p = get(squad, 0) ?: return
+    let d = get(other, 0) ?: return
+    let x = pick(p, d, c)
+    //~ error[proj-handle:several-roots]
+    x.hp = 4
 }
 
 //--- slot_types_at_calls

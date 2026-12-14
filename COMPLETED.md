@@ -168,6 +168,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-11 — N17d-3: a slot's join of a container and a writable named value is a position ([proj-mixed] [rs-proj-held])
+
+Built from NAMED_UNIONS.md's sixty-fifth batch (orchestrator call under standing permission, open to the user's
+revision): `pick(p, d, c)` with `fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r`, `p` in `squad` and
+`d: Mut Player`, is the `Mut Player in (squad | d)` the same type written out is, so `let x = pick(p, d, c)` then
+`x.hp = 3` writes `squad[0]` or `d`, and `d` stays usable; a list's element type written so (`Mut List<Mut Player
+in (squad | o)>`) is a position too, and a `for` over such a list writes through its elements (Kotlin; Rust
+refuses every list of writable projections built by `add`, ROADMAP §0dw).
+- **Checker**: `sync_root_bindings` keeps the slot's `ref` where the owned places it adds to one container's
+  positions are writable values of their own (`writable_named_value`), marking the entry `SLOT_NAMED` so
+  `subst_slot_links` keeps the position over several roots (it asked for one root). `value_roots_place` reads a
+  container's type arguments as it reads a local's top level.
+- **Rust**: such a call is made at `T = crate::seq::Held<P, std::convert::Infallible>` (`Copy`, lent as itself
+  through `lent_by_value!`), each slot argument entering it as `At(position)` or `Name(k)` as a `?:` join's paths
+  do (`FnState::held_call`, `top_slot_args`, `type_arg`), and the answer becoming the local's `Held` through
+  `held_widen`; reads and writes match it at each use, so nothing is written into a copy and `d` is read freely
+  between uses. A callee with a fn-typed parameter over its variables is refused (`rs-proj-held:shape`, ROADMAP
+  §0dw): its callback would be handed the `Held`. **A known regression**: Rust accepted such a call before when its
+  answer was only read (it was a read-only borrow); it is refused now, read-only uses included, since the join is
+  writable whatever the use (Kotlin runs both). Only the one slot whose binding is the join is made at the `Held`
+  (`held_slot`, taken from `value_into`'s request before the arguments render, so a nested call renders as its
+  own); a nested pick's answer enters as `At` of its position (`held_position`). N17d-2's attempt (promoting the
+  call's result in the checker) had Rust refuse every such local, read-only ones included; read-only uses now
+  render as `Held` matches.
+- `pick(p, d, c).hp = 3` as written in the batch is not a place (a call answers a value, `op-assign:not-a-place`); the
+  write goes through a local or a `Mut` parameter (`heal(pick(p, d, c))`).
+
+Tests: run `types/mixed_writable.sv` `a_slot_join_of_a_container_and_a_named_value_is_written_through` (both
+backends; every write read back, a read of `d` between writes, a read-only use, a `Mut` argument, a `?:` argument,
+a nested pick), `a_list_element_of_a_container_and_a_named_value_is_written_through` (Kotlin); check `slots/bind.sv`
+`slot_join_names_every_root` (the write accepted), `slot_join_of_a_container_and_a_named_value_stays_read_only_elsewhere`
+(a read-only value, a projection of another container, a second container's slot), `places/mixed_pins.sv`
+`a_named_root_goes_where_its_name_is_a_root` (the list element's write accepted, was `proj-handle:several-roots`);
+emit `types/held.sv` `a_slot_join_with_a_named_value_is_handed_the_held`, `…_at_a_callee_with_a_callback_is_refused`,
+`a_list_of_slot_joins_with_a_named_value_is_refused`. The runtime's
+`seq.rs` gained the `Held` impls, so every checked-in Rust tree's `seq.rs` (examples, `lib/platform`,
+`modules/aws`) and five Rust goldens moved by those lines only.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1045 tests, all passed (after regenerating `lib/platform`
+and the wiki), in 5m24 (every Rust stamp missed: the runtime file is in each generated tree; the first run took
+6m04). compare-generated against 889bc3e26: 1146 programs, 1108 differing, every one by `rust/seq.rs` alone but
+for the two new run cases (refused by the base); lib's IR dump identical. `modules/aws/check.sh` passes after its
+examples and host project took the new `seq.rs`; std's 175 tests pass on both backends.
+
 ### 2027-01-10 — N17d-2: the expected type binds a generic call's type arguments; qualified tags apply to calls ([call-expected-binds] [union-tag-payload-primary] [union-narrow-arm])
 
 Built from NAMED_UNIONS.md's sixty-second batch (Q91 (a), user) and the user's demo/json.test.sv TODOs:
