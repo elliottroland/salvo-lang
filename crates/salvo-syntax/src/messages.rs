@@ -5720,6 +5720,10 @@ messages! {
     union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(
         "two arms of this union are tagged `{tag}`: write a different tag on one of them"
     );
+    /// [union-tag-own-name] An arm of a union of several arms tagged with the union's own name.
+    union_decl_own_name_tag = "union-decl:own-name-tag" (name: &str) => format!(
+        "in a union of several arms `{name}` names the union; give the arm another tag"
+    );
     /// [union-decl] Two auto-tagged arms of one type once claims are erased.
     union_decl_claim_only_arms = "union-decl:claim-only-arms" (tag: &str) => format!(
         "two arms are a `{tag}` once their claims are erased, so a value could not tell them apart: write a tag on each"

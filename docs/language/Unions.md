@@ -733,6 +733,16 @@ and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`).
 is the type. A union you declare shadows a standard-library name in its module, so a module may declare
 its own `Ok`.
 
+Only a union of one arm may use its own name as its tag (`type Code = Code Int`). In a union of several
+arms the name is the union's, so an arm tagged with it is refused at the arm (`union-decl:own-name-tag`):
+
+```salvo no-check
+type Wide = Wide Int | Other Str   // error: in a union of several arms `Wide` names the union
+type Wide = Whole Int | Other Str  // give the arm another tag
+```
+
+A use of the refused tag reads as `Unknown`, so the declaration is the one diagnostic.
+
 A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`).
 
 ### Recursive unions

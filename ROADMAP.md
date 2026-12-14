@@ -74,9 +74,9 @@ should be its own type too is the user's call; nothing changed in S4m2.
 
 ### 0du — Left by N17b-3 S4m3: declarations still structural, and a printed part that does not read back (2027-01-01)
 
-- **Still the structural expansion** (the union probe's `decl-fallthrough` kind lists each use): a claim below an arm's
-  top (`type Legacy = Held Circle | Words List<NonEmpty Str>`, check `named_unions/free_unions.sv`; `Good NonEmpty
-  Str | Int`). Each needs a form before `Ty::Union` can go (S9).
+- **Still the structural expansion**: nothing is left of a claim below an arm (S4f gave `Held Circle | Words
+  List<NonEmpty Str>`, `Good NonEmpty Str | Int` a ceiling, [union-ceiling]); the probe's `decl-fallthrough`
+  kind lists what remains.
 - **An empty row below an arm** (`type Box<...E> = Kept Outcome<Int, ...E> | Empty`, check `named_unions/rows.sv`
   `zero`): `Box<>` stays structural. Taking the whole ceiling needs `UnionInfo::arm_ty` to drop the arms of a
   payload's row bound to `Never` (`Kept`'s payload must read `Outcome.Done Int`, not `Outcome<Int, Never>` with
@@ -87,6 +87,25 @@ should be its own type too is the user's call; nothing changed in S4m2.
   literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
 - **Literal arms stay positional on both backends** (`IrArm::literal`): S7/S8 give a union with literal arms its
   enum (one variant per base, the literals tested by value), or keep it positional with a reason.
+
+### 0dw — Mutual recursion between declared unions has no finite row (found by N17b-3 S4e-1, 2027-02)
+
+`type Tree = Node Forest | Tip Leaf` with `type Forest = Many List<Tree> | Empty`: both declarations get a row, but
+`Declared::recursive` is set only for a payload that names its *own* union, so each body expands the other until the
+depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than the row work. Repro:
+`notes/NU-s4f-repro/main.sv` (an actor member `send fn plant(t: Tree)` reports a wire error naming
+`List<Node (Many List<Node (… | Tip Leaf>`); a `when` over `type?(t)` of such a value made `salvo analyze` run past
+120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
+name, as for self-recursion. Not needed by S4f.
+
+### 0ed — N17b-3 S4f part 2: the check-phase structural unions that remain (2027-02)
+
+Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~130 records. By cause: transient unions that `join_in_ceiling`
+converts (`join_union_arms`, `mk_union` of `is` splits; make the join return arms); borrowed sets `(A | B) in ?root`
+(`structural_sets`: needs a projection-rooted `Subset`, **DECISION** for the user); unheld written sets that stay structural
+(`NonEmpty Str | Int`, `Okay Int | Error Str`, message faces: a free form or a refusal is the user's call); literal sets (R-Lit);
+rebuilds downstream of those (`unfold_self`, `strip_*_proj`, substitutions, literal.rs:178/231, `check-rebuild`, `over`);
+`Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these, then S5.
 
 ### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
 

@@ -49,19 +49,17 @@ fn drop_lin(l: Lin) -> Int => !l {
     return l.id
 }
 
-// A union with a claim below an arm's top stays positional: `pick` builds a `Union2`, so the
+// A written set no declared union holds stays positional: `pick` builds a `Union2`, so the
 // program carries the enum the driver lends.
 qualifier Okay<T> for T
 qualifier Error<T> for T
-type Picked = Wrap List<Okay Int> | Error Str
 
 fn ok_of(value: Int) -> +Okay Int => !value {
     return value
 }
 
-fn pick() -> Picked {
-    let p: Picked = Wrap List(ok_of(1))
-    return p
+fn pick() -> Okay Int | Error Str {
+    return ok_of(1)
 }
 
 fn main() [use] {
@@ -69,7 +67,7 @@ fn main() [use] {
     let bx = Box2 { value: A { xs: List(1, 2) } }
     println("${show(bx.value)} ${first_name(None)} ${drop_lin(Lin { id: 3 })}")
     let p = pick()
-    if p is Wrap {
+    if p is Okay {
         println("picked")
     }
 }

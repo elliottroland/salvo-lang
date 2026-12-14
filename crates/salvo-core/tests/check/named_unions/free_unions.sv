@@ -329,13 +329,12 @@ fn tagged(r: Outcome<Int, Circle | Boxed>) [] -> Int => r { return 1 }
 //~ error[free-union:overlap]
 fn nested(r: Outcome<Int, Code | Big>) [] -> Int => r { return 1 }
 
-//--- a_union_with_no_ceiling_is_no_member
+//--- a_union_with_a_claim_below_an_arm_is_a_member
 struct Circle { r: Int }
-// A claim below an arm's payload (`List<NonEmpty Str>`) keeps this union without a ceiling yet.
+// A claim below an arm's payload (`List<NonEmpty Str>`) is the payload's: the union is a named type.
 type Legacy = Held Circle | Words List<NonEmpty Str>
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
-//~ error[free-union:member]
 fn legacy(r: Outcome<Int, Circle | Legacy>) [] -> Int => r { return 1 }
 
 fn one(r: Outcome<Int, Legacy>) [] -> Int => r { return 1 }
@@ -393,12 +392,27 @@ fn not_the_tag_alone(c: Code) [] -> Int {
 }
 
 //--- a_union_of_several_arms_does_not_take_its_tag_as_its_name
-// The self-named spelling is the one-arm union's (`type Code = Code Int`).
+// [union-tag-own-name] The self-named spelling is the one-arm union's (`type Code = Code Int`).
+//~ error[union-decl:own-name-tag]
 type Wide = Wide Int | Other2 Str
 
 fn make(n: Int) [] -> Wide {
-    //~ error[union-tag-apply:not-a-tag]
     return Wide n
+}
+
+//--- the_refused_own_name_tag_is_one_diagnostic_at_a_type_use_too
+//~ error[union-decl:own-name-tag]
+type Wide<T> = Wide T | Other2 Str
+
+fn show(w: Wide<Int>) [] -> Int => w {
+    return 1
+}
+
+//--- a_none_arm_beside_one_other_arm_is_an_optional_not_a_second_arm
+type Maybe = Maybe Int | None
+
+fn pass(m: Maybe) [] -> Int => m {
+    return 1
 }
 
 //--- a_generic_one_arm_union_may_name_its_tag_as_itself

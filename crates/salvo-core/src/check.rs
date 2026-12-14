@@ -2768,6 +2768,13 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
             }
         })
         .collect();
+    // [union-narrow] Arms of the declared set are the part of it that holds them (its optional
+    // when `None` is among them).
+    let none = arms.iter().any(Ty::is_none_ty);
+    let rest: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
+    if let Some(part) = declared.part_holding(&rest) {
+        return if none { Ty::optional(part) } else { part };
+    }
     Ty::union_of(arms)
 }
 
@@ -2785,6 +2792,7 @@ pub fn check_program<'p>(
     let mut out = check_program_walk(program, resolution, symbols, None, None, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    crate::union_probe::finish(out.errors.is_empty());
     out
 }
 
@@ -2796,7 +2804,9 @@ pub fn check_interfaces<'p>(
     resolution: &Resolution<'p>,
     symbols: &Symbols<'p>,
 ) -> Checked {
-    check_program_walk(program, resolution, symbols, None, None, true)
+    let out = check_program_walk(program, resolution, symbols, None, None, true);
+    crate::union_probe::finish(out.errors.is_empty());
+    out
 }
 
 /// [lsp-check-cache] [`check_program`], reusing `check_cache`'s rows for
@@ -2814,6 +2824,7 @@ pub fn check_program_cached<'p>(
     let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    crate::union_probe::finish(out.errors.is_empty());
     out
 }
 
@@ -7946,6 +7957,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
                 Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
+                Problem::OwnNameTag { span, name } => self.error(*span, messages::union_decl_own_name_tag(name)),
                 Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
                 Problem::AmbiguousQualified { span, tag, written } => self.error(*span, messages::union_decl_ambiguous_qualified(written, tag)),
                 Problem::TagLikeType { span, tag, near, what } => self.warn(*span, messages::union_decl_tag_like_type(tag, near, what)),
@@ -7983,6 +7995,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `false` when `name` names no declared union's tag.
     fn refuse_union_tag(&mut self, name: &str, at: Span) -> bool {
         let Some(unions) = self.unions else { return false };
+        // [union-tag-own-name] The declaration that wrote its own name as an arm's tag is the
+        // one diagnostic; a use of that tag, resolving to no tag, reads as `Unknown`.
         let writer = crate::ceiling::Writer { module: self.writer_module() };
         match unions.resolve_tag(self.scope, &writer, name, None) {
             crate::ceiling::TagLookup::Union { union, .. } => {
@@ -7994,7 +8008,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(at, messages::union_tag_scope_ambiguous(name, &format!("`{}`", names.join("`, `"))));
                 true
             }
-            crate::ceiling::TagLookup::Type | crate::ceiling::TagLookup::Unknown => false,
+            crate::ceiling::TagLookup::Type | crate::ceiling::TagLookup::Unknown => unions.refuses_own_name(name),
         }
     }
 
@@ -26070,9 +26084,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst: HashMap<String, Ty> = alias.generics.iter().zip(&args).map(|(g, a)| (g.name.clone(), a.clone())).collect();
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-        let lowered = self.lower_type_subst(target, &subst, 1);
+        let body = self.lower_body(target, &subst, 1);
         self.own_alias_namespace = saved_ns;
-        self.whole_ceiling(alias, key, &args, &lowered, 1).unwrap_or(Ty::Unknown)
+        self.whole_ceiling(alias, key, &args, &body, 1).unwrap_or(Ty::Unknown)
     }
 
     /// [expr-block] A block expression: its statements run in order in a
@@ -28763,6 +28777,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let arms: Vec<&ast::Type> = arms.iter().collect();
                 self.head_subset(ty, &arms, subst, depth)
             }
+            // [union-nominal] A declared union's body read as a type: the declaration's row, which
+            // the IR reads as the union's declared form.
+            ast::Type::Union { .. } if self.unions.is_some_and(|u| u.is_body(ty)) => match self.lower_body(ty, subst, depth) {
+                UnionFormOwned::Arms(arms) => crate::union_probe::built("body-row", Ty::Union(arms)),
+                UnionFormOwned::One(one) => one,
+            },
             ast::Type::Union { arms, .. } => {
                 if crate::nu_list::enabled() {
                     crate::nu_list::site(&self.nu_cx(), ty);
@@ -28791,11 +28811,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(set) = set {
                         return Ty::optional(set);
                     }
-                }
-                // [union-nominal] The body of a declared union keeps a named union
-                // among its arms as one arm; a set with a `None` is an `Option`.
-                if self.unions.is_some_and(|u| u.is_body(ty)) && !lowered.iter().any(Ty::is_none_ty) {
-                    return Ty::union_of_arms(lowered);
                 }
                 self.mk_union(lowered)
             }
@@ -28924,6 +28939,34 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let optional = levels.into_iter().rev().fold(payload, |t, s| ast::Type::Nullable { inner: Box::new(t), span: s });
         Some(ast::Type::QualifiedGroup { qualifiers: tags, base: Box::new(optional), span: inner.span() })
+    }
+
+    /// [union-nominal] A declared union's body as its arms: the arm list of the ceiling, not a
+    /// type ([`Ty::arms_form`]), its named-union arms kept as one arm each. A body with a `None`
+    /// arm is an `Option`, and any other target (not a declared union's body, an alias of a type)
+    /// is the one type it lowers to.
+    fn lower_body(&mut self, target: &ast::Type, subst: &HashMap<String, Ty>, depth: usize) -> UnionFormOwned {
+        let ast::Type::Union { arms, .. } = target else { return UnionFormOwned::One(self.lower_type_subst(target, subst, depth)) };
+        if !self.unions.is_some_and(|u| u.is_body(target)) || arms.iter().any(|a| head_arm(a).is_some()) {
+            return UnionFormOwned::One(self.lower_type_subst(target, subst, depth));
+        }
+        if crate::nu_list::enabled() {
+            crate::nu_list::site(&self.nu_cx(), target);
+        }
+        self.record_ceilings(target, &arms.iter().collect::<Vec<_>>());
+        let lowered: Vec<Ty> = arms
+            .iter()
+            .map(|a| {
+                let saved = self.set_arm.replace(a.span());
+                let lowered = self.lower_type_subst(a, subst, depth);
+                self.set_arm = saved;
+                lowered
+            })
+            .collect();
+        if lowered.iter().any(Ty::is_none_ty) {
+            return UnionFormOwned::One(self.mk_union(lowered));
+        }
+        Ty::arms_form(lowered)
     }
 
     /// [union-tag-type] A written qualifier run split into its tags (by name) and
@@ -30200,8 +30243,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// leaves the structural expansion: a `None` arm (T3), a named-union arm,
     /// an arm with a claim, a projection or a literal, a one-arm union, and
     /// any shape whose arms do not read back as `lowered`.
-    fn whole_ceiling(&mut self, alias: &'p ast::TypeDecl, key: &str, args: &[Ty], lowered: &Ty, depth: usize) -> Option<Ty> {
+    fn whole_ceiling(&mut self, alias: &'p ast::TypeDecl, key: &str, args: &[Ty], body: &UnionFormOwned, depth: usize) -> Option<Ty> {
         let declared = self.unions?.declared(alias)?;
+        let lowered = match body {
+            UnionFormOwned::One(one) => Some(one),
+            UnionFormOwned::Arms(_) => None,
+        };
         // [union-row] A row of no types has no arm to hold it: the subset of the arms the
         // row's payload does not make (`Result<Int>` is `Ok` of `Result<Int, Never>`).
         if let (Some(at), true) = (row_position(alias), alias_roots(alias).is_empty()) {
@@ -30218,14 +30265,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-nominal] A one-arm union (`type Count = Num Int`) is its own type, as a union
         // of several arms is: the one-arm subset of its ceiling, which reads and erases as its
         // tag over the payload, so two declarations with one tag and payload stay two types.
-        if declared.info.arms.len() == 1 && matches!(lowered, Ty::Tagged { .. }) && alias_roots(alias).is_empty() {
+        if let (1, Some(lowered @ Ty::Tagged { .. }), true) = (declared.info.arms.len(), lowered, alias_roots(alias).is_empty()) {
             let info = self.ceiling_info_for(alias, key, depth)?;
             let whole = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(1));
             return (whole.union_view() == lowered).then_some(whole);
         }
         // [option-arms] A `None` arm beside two or more others: the optional of the ceiling of the
         // others (`type Source = Manual | Imported | None`).
-        if lowered.is_bare_option() && alias_roots(alias).is_empty() && row_position(alias).is_none() && args.len() == alias.generics.len() {
+        if let Some(lowered) = lowered.filter(|l| l.is_bare_option() && alias_roots(alias).is_empty() && row_position(alias).is_none() && args.len() == alias.generics.len()) {
             let info = self.ceiling_info_for(alias, key, depth).filter(|i| i.none_arm)?;
             let n = info.arms.len();
             let set = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n));
@@ -30234,7 +30281,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             let reads_back = if n == 1 { *set.union_view() == *rest } else { set.union_arms() == rest.union_arms() };
             return reads_back.then(|| Ty::optional(set));
         }
-        let arms = lowered.union_arms()?;
+        let arms = match body {
+            UnionFormOwned::Arms(arms) => arms.as_slice(),
+            UnionFormOwned::One(one) => one.union_arms()?,
+        };
         // A named-union arm flattens into the expansion, so the arm counts differ;
         // the guard that the subset is the expansion is the comparison below.
         if arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
@@ -30280,10 +30330,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let target = alias.alias.as_ref().expect("a union declaration has a body");
         let saved_ns = self.own_alias_namespace.take();
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-        let lowered = self.lower_type_subst(target, alias_subst, depth + 1);
+        let body = self.lower_body(target, alias_subst, depth + 1);
         self.own_alias_namespace = saved_ns;
+        let arms = match &body {
+            UnionFormOwned::Arms(arms) => Some(arms.as_slice()),
+            UnionFormOwned::One(one) => one.union_arms(),
+        };
         if row_position(alias).is_none() && alias_roots(alias).is_empty() {
-            if let (Some(info), Some(arms)) = (self.ceiling_info_for(alias, key, depth), lowered.union_arms()) {
+            if let (Some(info), Some(arms)) = (self.ceiling_info_for(alias, key, depth), arms) {
                 let unfolded: Vec<Ty> = arms.iter().map(|a| crate::union_model::unfold_self(a, &info)).collect();
                 let whole = Ty::subset(crate::types::Ceiling::new(info.clone(), args.to_vec()), crate::types::ArmSet::all(info.arms.len()));
                 if whole.union_arms() == Some(unfolded.as_slice()) {
@@ -30906,32 +30960,39 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
         let addr = alias as *const ast::TypeDecl as usize;
         self.recursive_expanding.push((addr, params.iter().map(|p| Ty::Var(p.clone())).collect()));
-        let template = self.lower_type_subst(target, &vars, depth + 1);
+        let body = self.lower_body(target, &vars, depth + 1);
         self.recursive_expanding.pop();
         self.own_alias_namespace = saved_ns;
         self.out.errors.truncate(mark);
         self.refusals.truncate(refused);
         // [union-nominal] A one-arm union's template is its one tagged arm.
-        let one = [template.clone()];
+        let one;
         // [option-arms] A declaration with a `None` arm and two or more others: the ceiling holds
         // the others, a use is its optional.
-        let (arms, none_arm): (&[Ty], bool) = match template.option_payload().filter(|_| template.is_bare_option()) {
-            Some(rest) => match rest.union_arms() {
-                Some(rest) if rest.len() >= 2 => (rest, true),
-                Some(_) => return None,
-                None => (std::slice::from_ref(rest), true),
-            },
-            None => match template.union_arms() {
-                Some(arms) => (arms, false),
-                None if matches!(template, Ty::Tagged { .. }) => (&one, false),
-                None => return None,
+        let (arms, none_arm): (&[Ty], bool) = match &body {
+            UnionFormOwned::Arms(arms) => (arms.as_slice(), false),
+            UnionFormOwned::One(template) => match template.option_payload().filter(|_| template.is_bare_option()) {
+                Some(rest) => match rest.union_arms() {
+                    Some(rest) if rest.len() >= 2 => (rest, true),
+                    Some(_) => return None,
+                    None => (std::slice::from_ref(rest), true),
+                },
+                None => match template.union_arms() {
+                    Some(arms) => (arms, false),
+                    None if matches!(template, Ty::Tagged { .. }) => {
+                        one = [template.clone()];
+                        (&one, false)
+                    }
+                    None => return None,
+                },
             },
         };
         // [lit-subset] [union-ceiling] Beside other arms, a literal is an arm of a declaration, tagged
         // by its value (`Mixed = "x" | Fst Int`), as the declaration's own arms are; a set of only
         // literals (and an open `Other` arm) is a literal set, which has no ceiling of its own.
+        // [union-claim-arm] A declared arm's claims build up its payload, at its top or below it.
         let lit_arm = |a: &Ty| matches!(a, Ty::Lit(_));
-        if Ty::is_literal_list(arms) || arms.iter().any(|a| !lit_arm(a) && !self.ceiling_arm_ok(a)) {
+        if Ty::is_literal_list(arms) || arms.iter().any(|a| !lit_arm(a) && !self.ceiling_arm_ok(a) && !self.claims_payload_arm(a)) {
             return None;
         }
         // [arm-marked] The marks are the declaration's, arm by arm.
@@ -31282,33 +31343,37 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
                 // The declaration's own node, not a copy: its references are
                 // resolved in the alias's file [type-identity].
-                let lowered = self.lower_type_subst(target, &alias_subst, depth + 1);
+                let body = self.lower_body(target, &alias_subst, depth + 1);
                 self.own_alias_namespace = saved_ns;
                 // [union-root] A named union's roots (`type Text(l) = View (Str in l) | Owned
                 // Str`) stand for what the use writes (`Text(xs)`): the places its
                 // arms' projections name. A use that names none leaves them rootless.
                 let declared_roots = alias_roots(alias);
-                let lowered = if declared_roots.is_empty() {
-                    lowered
+                let body = if declared_roots.is_empty() {
+                    body
                 } else {
                     let (written, _) = self.split_roots(base);
                     let links = if written.len() == declared_roots.len() { self.written_root_links(written, true) } else { None };
                     let heads: Vec<&str> = declared_roots.iter().map(|r| r.name.as_str()).collect();
-                    crate::types::map_roots_outside_fns(&lowered, &mut |r| {
+                    let mut respell = |r: &Ty| {
                         let Ty::ValueRef { path, .. } = r else { return None };
                         let head = path.split('.').next().unwrap_or(path);
                         let at = heads.iter().position(|h| *h == head)?;
                         Some(links.as_ref().map_or_else(Vec::new, |ls| crate::types::link_roots(&ls[at]).to_vec()))
-                    })
+                    };
+                    match body {
+                        UnionFormOwned::Arms(arms) => UnionFormOwned::Arms(arms.iter().map(|a| crate::types::map_roots_outside_fns(a, &mut respell)).collect()),
+                        UnionFormOwned::One(one) => UnionFormOwned::One(crate::types::map_roots_outside_fns(&one, &mut respell)),
+                    }
                 };
                 // [union-nominal] A one-arm union (`type Count = Num Int`) is written with no `|`.
-                if !alias.is_named_union() && matches!(lowered, Ty::Tagged { .. }) && self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
-                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
+                if !alias.is_named_union() && matches!(body, UnionFormOwned::One(Ty::Tagged { .. })) && self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
+                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &body, depth) {
                         return whole;
                     }
                 }
                 if alias.is_named_union() {
-                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
+                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &body, depth) {
                         return whole;
                     }
                     // [arm-marked] A union whose marks a use cannot keep (no ceiling is built for
@@ -31324,16 +31389,28 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     // [type-unknown-lenient] A declaration whose own arms were refused has no
                     // type to give its uses: they are `Unknown`, so its one mistake is one diagnostic.
-                    if lowered.union_arms().is_some() && self.unions.and_then(|u| u.declared(alias)).is_some_and(|d| d.problems.iter().any(crate::ceiling::Problem::is_error)) {
+                    let arms = match &body {
+                        UnionFormOwned::Arms(_) => true,
+                        UnionFormOwned::One(one) => one.union_arms().is_some(),
+                    };
+                    if arms && self.unions.and_then(|u| u.declared(alias)).is_some_and(|d| d.problems.iter().any(crate::ceiling::Problem::is_error)) {
                         return Ty::Unknown;
                     }
                     // A use that is still the structural expansion: a declaration the model does not
-                    // carry yet (a claim below an arm's top).
-                    if lowered.union_arms().is_some() && !matches!(lowered, Ty::Subset { .. } | Ty::Free { .. }) {
-                        crate::union_probe::site("decl-fallthrough", &lowered);
+                    // carry yet.
+                    if let UnionFormOwned::Arms(arms) = body {
+                        // [type-unknown-lenient] A use with the wrong number of arguments was
+                        // reported where it was written; it has no type to give.
+                        if args.len() != alias.generics.len() {
+                            return Ty::Unknown;
+                        }
+                        return crate::union_probe::built("decl-fallthrough", Ty::Union(arms));
                     }
                 }
-                return lowered;
+                return match body {
+                    UnionFormOwned::Arms(arms) => crate::union_probe::built("alias-body", Ty::Union(arms)),
+                    UnionFormOwned::One(one) => one,
+                };
             }
         }
         // [effect-eff-handle] A multi-effect handle `eff[A, B, …]` *is* a tuple of
@@ -33692,7 +33769,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// a plain arm ([`plain_union_arm`]), or an untagged arm whose claims are provenance or label claims
     /// (and `Mut`, [`Checker::claimed_arm`]) with no arguments, links or drop block, over a plain type that is no literal or
     /// bare variable (`Good Int`, `Good Mut List<Int>`). An arm with another claim too (`Good
-    /// NonEmpty Str`) keeps the structural union.
+    /// NonEmpty Str`) is a declaration's arm ([`Checker::claims_payload_arm`]), not a written set's.
     fn ceiling_arm_ok(&self, arm: &Ty) -> bool {
         plain_union_arm(arm)
             || (self.claimed_arm(arm)
@@ -33700,6 +33777,36 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
                         && plain(base)
                         && !matches!(**base, Ty::Lit(_) | Ty::Var(_))))
+    }
+
+    /// [union-claim-arm] An arm that is a plain type but for claims a declared qualifier makes,
+    /// with no argument, link, effect or drop block, anywhere in it (`NonEmpty Str`, `Words
+    /// List<NonEmpty Str>`); not a literal or a bare variable, and no `Mut` below its top.
+    fn claims_payload_arm(&self, arm: &Ty) -> bool {
+        fn claims_plain(c: &Checker<'_, '_>, t: &Ty, top: bool) -> bool {
+            match t {
+                Ty::Qualified { quals, base } => {
+                    quals.iter().all(|q| {
+                        q.links.is_empty()
+                            && q.args.is_empty()
+                            && !q.effect
+                            && q.drop_block().is_none()
+                            && if q.name == "Mut" { top } else { !crate::types::is_proj_name(&q.name) && c.qualifier_named(&q.name).is_some() }
+                    }) && claims_plain(c, base, false)
+                }
+                Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(|a| claims_plain(c, a, false)),
+                Ty::Tuple(xs) => xs.iter().all(|x| claims_plain(c, x, false)),
+                Ty::Array(x) => claims_plain(c, x, false),
+                Ty::Tagged { .. } | Ty::Fn { .. } | Ty::Subset { .. } | Ty::Free { .. } | Ty::Union(_) => plain(t),
+                other => plain(other),
+            }
+        }
+        let (body, tagged) = match arm {
+            Ty::Tagged { payload, .. } => (&**payload, true),
+            other => (other, false),
+        };
+        let bare = |t: &Ty| matches!(t.strip_quals(), Ty::Lit(_) | Ty::Var(_));
+        (tagged || !bare(body)) && !matches!(arm, Ty::Lit(_) | Ty::Var(_)) && claims_plain(self, body, true)
     }
 
     /// An arm that is a plain type carrying only claims no union arm can carry here (`NonEmpty
@@ -43819,7 +43926,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if m.is_empty() {
                     self.error(*span, messages::is_union_no_arm_matches());
                 }
-                (self.mk_union(m), Some(self.mk_union(r)))
+                // The sides of a free union's split are parts of it.
+                let part = |c: &mut Self, arms: Vec<Ty>| narrow_subject.part_holding(&arms).unwrap_or_else(|| c.mk_union(arms));
+                let matched = part(self, m);
+                (matched, Some(part(self, r)))
             }
             // [is-narrowing] A union read through a qualifier that is about
             // where the value lives, not what it holds — an `in list`
@@ -47751,7 +47861,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
 /// [union-generic] Unify a union *parameter* against a union *argument*: the plain match
 /// first (each argument arm meeting a parameter arm), then [`unify_union_split`], where one
 /// bare `T` takes the arms the others leave. A bare `T | S` captures one arm each.
-fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>) -> bool {
+fn unify_union_arms(parms: &[Ty], aarms: &[Ty], whole: Option<&Ty>, subst: &mut HashMap<String, Ty>) -> bool {
     let mut trial = subst.clone();
     let one_to_one = aarms.iter().all(|a| parms.iter().any(|p| unify(p, a, &mut trial.clone()) && unify(p, a, &mut trial)));
     if one_to_one {
@@ -47759,7 +47869,7 @@ fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>)
     }
     // A fit says nothing ambiguous: what a trial inside it recorded must not be reported for
     // a later failure.
-    if one_to_one || unify_union_split(parms, aarms, subst) {
+    if one_to_one || unify_union_split(parms, aarms, whole, subst) {
         take_union_ambiguity();
         return true;
     }
@@ -47793,7 +47903,7 @@ fn take_union_ambiguity() -> Option<(Vec<Ty>, Vec<Ty>)> {
 /// argument arm left, as `...T` does: `T?` at `Num | Txt | Nul | None` binds
 /// `T = Num | Txt | Nul`; bound by an earlier argument, it must take them as
 /// any later argument does.
-fn unify_union_split(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>) -> bool {
+fn unify_union_split(parms: &[Ty], aarms: &[Ty], whole: Option<&Ty>, subst: &mut HashMap<String, Ty>) -> bool {
     // Counted as written: `T | S` keeps one arm each even once an earlier
     // argument has bound `T`.
     let vars: Vec<usize> = (0..parms.len()).filter(|&i| var_arm(&parms[i])).collect();
@@ -47850,7 +47960,11 @@ fn unify_union_split(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>
     let residual: Vec<Ty> = (0..aarms.len()).filter(|&a| owner[a].is_none()).map(|a| aarms[a].clone()).collect();
     let ok = match bare {
         _ if residual.is_empty() => true,
-        Some(i) => unify(&parms[i], &Ty::union_of(residual), &mut trial),
+        // The arms left of a named or free union are the part of it that holds them.
+        Some(i) => {
+            let rest = whole.and_then(|w| w.part_holding(&residual)).unwrap_or_else(|| Ty::union_of(residual));
+            unify(&parms[i], &rest, &mut trial)
+        }
         None => false,
     };
     if ok {
@@ -48311,14 +48425,14 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // [union-nominal] A named union among the argument's arms meets a flat
             // union spelled out.
             UnionForm::Arms(aarms) => {
-                unify_union_arms(parms, aarms, subst)
-                    || (aarms.iter().any(Ty::is_set) && unify_union_arms(parms, &arg.spelled_arms(), subst))
+                unify_union_arms(parms, aarms, Some(arg), subst)
+                    || (aarms.iter().any(Ty::is_set) && unify_union_arms(parms, &arg.spelled_arms(), None, subst))
             }
             // [when-proj-subject] A borrowed union meets a union pattern arm
             // by arm, each borrowed (`(A | B) in _ <: (A in _) | (B in _)`).
             UnionForm::One(Ty::Qualified { quals, base }) if (**base).is_union_like() && quals.iter().all(|q| q.name == "proj") => {
                 let UnionFormOwned::Arms(aarms) = crate::types::spread_union_quals(arg).into_union_form() else { unreachable!() };
-                unify_union_arms(parms, &aarms, subst)
+                unify_union_arms(parms, &aarms, None, subst)
             }
             UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {
                 let is_var = var_arm;

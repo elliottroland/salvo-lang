@@ -31,6 +31,7 @@ thread_local! {
     static PHASE: Cell<Phase> = const { Cell::new(Phase::Other) };
     static VIEWS: Cell<usize> = const { Cell::new(0) };
     static PROGRAM: RefCell<String> = const { RefCell::new(String::new()) };
+    static PENDING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Sets the phase (and the program records name) until the guard drops.
@@ -41,9 +42,20 @@ pub struct PhaseGuard {
 
 impl PhaseGuard {
     pub fn enter(phase: Phase, program: &crate::Program) -> PhaseGuard {
-        let program = target().map(|_| {
-            let name = program.files.iter().rfind(|f| !f.is_std).map(|f| f.name.to_string()).unwrap_or_default();
-            PROGRAM.with(|p| p.replace(name))
+        let program = target().map(|path| {
+            // The program's own files, kept beside the records under a hash of their text, so a
+            // record names the program that made it.
+            let user: String = program.files.iter().filter(|f| !f.is_std).map(|f| format!("// FILE: {}\n{}\n", f.name, f.content)).collect();
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(&user, &mut h);
+            let id = format!("{:016x}", std::hash::Hasher::finish(&h));
+            let dir = path.with_extension("src");
+            let file = dir.join(format!("{id}.sv"));
+            if !file.exists() {
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(&file, &user);
+            }
+            PROGRAM.with(|p| p.replace(id))
         });
         PhaseGuard { phase: PHASE.with(|p| p.replace(phase)), program }
     }
@@ -90,6 +102,25 @@ pub fn site(kind: &str, ty: &Ty) {
     let text = in_view(|| ty.to_string());
     let program = PROGRAM.with(|p| p.borrow().clone());
     let line = format!("{phase}\t{kind}\t{text}\t{program}");
+    // A check's records wait for its end, which says whether the program checked clean.
+    if phase == "check" {
+        PENDING.with(|p| p.borrow_mut().push(line));
+        return;
+    }
+    write_line(path, format!("{line}\t-"));
+}
+
+/// Writes the records of the check that just ended, each marked `clean` or `errors`.
+pub fn finish(clean: bool) {
+    let Some(path) = target() else { return };
+    let lines = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    let mark = if clean { "clean" } else { "errors" };
+    for line in lines {
+        write_line(path, format!("{line}\t{mark}"));
+    }
+}
+
+fn write_line(path: &PathBuf, line: String) {
     static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
     if !SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(line.clone()) {
         return;

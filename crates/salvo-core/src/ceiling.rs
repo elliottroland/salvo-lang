@@ -40,6 +40,8 @@ pub enum Problem {
     DuplicateTag { span: Span, tag: String },
     /// Two auto-tagged arms of one type once claims are erased.
     ClaimOnly { span: Span, tag: String },
+    /// An arm of a union of several arms whose tag is the union's own name [union-tag-own-name].
+    OwnNameTag { span: Span, name: String },
     /// `Union.Tag` names the arm and also something else.
     AmbiguousQualified { span: Span, tag: String, written: String },
     /// A declared tag whose name is close to a type, qualifier or claim in
@@ -554,8 +556,15 @@ fn build_arms<'p>(
 fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, problems: &mut Vec<Problem>) {
     let params: Vec<String> = t.generics.iter().map(|g| g.name.clone()).collect();
     let mut seen: HashMap<&str, &ArmSrc<'_>> = HashMap::new();
+    let own = t.name.name.rsplit('.').next().unwrap_or_default();
+    // A `None` beside one other arm makes that arm's optional, not a union of several arms.
+    let several = arms.iter().filter(|a| a.tag != "None").count() > 1;
     for a in arms {
         let (inner, _) = marked(a.ty);
+        // [union-tag-own-name] Only a one-arm union spells its own name as its tag.
+        if several && !a.auto_tagged && a.tag == own {
+            problems.push(Problem::OwnNameTag { span: a.span, name: own.to_string() });
+        }
         if a.auto_tagged {
             match derive_arm(inner, scope, &params) {
                 Derived::Variable(name) => problems.push(Problem::UntaggedVariable { span: a.span, name }),
@@ -720,6 +729,12 @@ impl<'p> UnionTable<'p> {
             }
         }
         table
+    }
+
+    /// [union-tag-own-name] Whether a declared union of that name wrote it as an arm's tag in
+    /// a union of several arms (refused at the arm).
+    pub fn refuses_own_name(&self, name: &str) -> bool {
+        self.by_decl.values().any(|d| d.problems.iter().any(|p| matches!(p, Problem::OwnNameTag { name: n, .. } if n == name)))
     }
 
     /// What `decl` declares, when it declares a union.

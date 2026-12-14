@@ -168,6 +168,32 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-05 — N17b-3 S4f, part 1: a declared union's body is its arms; an own-name tag in a multi-arm union is refused ([union-ceiling] [union-tag-own-name])
+
+S4f's first slice (the rest stays on ROADMAP, below). Byte-identical output apart from the two programs listed.
+- **A declared union's body is an arm list.** `Checker::lower_body` lowers a body to `UnionFormOwned` (`Ty::arms_form`); `whole_ceiling`,
+  `ceiling_info`, `result_of`, `lower_recursive_union` and the use expansion read it, so a use of the name is the union and no longer the
+  body's structural expansion. The one remaining construction of a body type is the `written_types` row the IR reads as `UnionDecl.ty`
+  (probe kind `body-row`, removed by S5).
+- **A claim below an arm's top gets a ceiling** (`Checker::claims_payload_arm`, Q71): `Words List<NonEmpty Str> | Str`, `NonEmpty Str | Int`
+  are declared unions; `Outcome<Int, Circle | Legacy>` is accepted. A use with the wrong number of arguments is `Ty::Unknown`.
+- **Parts instead of rebuilds.** A bare type variable takes `Ty::part_holding` of the argument's named union (`T?` at `Json?` binds
+  `Json`); a flow join of a declared set's arms (`join_types_on_paths`) and the sides of an `is` split of a free union are parts.
+- **Q95 (user, NAMED_UNIONS.md seventieth batch (1)): `union-decl:own-name-tag`.** `type Wide = Wide Int | Other2 Str` is refused at the
+  arm; a use of the tag reads as `Unknown` with no second diagnostic; a one-arm union (and `X Int | None`) may use its own name.
+- **Probe.** `union_probe` marks each check's records `clean`/`errors` and keeps the program text per record.
+- **Tests.** Check data `named_unions/declared_body_is_arms.sv`, `flow/join_in_one_ceiling.sv`, `free_unions.sv` (own-name cases);
+  `lent_tests` now gets its positional `Union2` from an unheld written set (`Okay Int | Error Str`), since `type Picked = Wrap
+  List<Okay Int> | Error Str` is a declared union now. nextest 1057/1057 (6m01 after a core rebuild), aws check, lib analyze, std 175/175.
+- **compare-generated vs `e145bca8c`**: see the commit report; the two Kotlin-only diffs of `run/control/loop_fixpoint` (an unused
+  `Union2.kt` no longer emitted) are the join of a declared set's arms now being its part (confirmed with `salvo dump --phase
+  type-check`: `copy(b)` was typed `Int | Str`, now `IntOrStr`).
+- **Left for S4f part 2 (ROADMAP §0du; ~130 check-phase probe records, salvo-core nextest):** transient structural unions inside
+  `join_union_arms`/`mk_union` that `join_in_ceiling` converts afterwards (join_branches callers ~34); `is`/`when` arms of borrowed
+  sets `(A | B) in ?root` (`structural_sets` in the `QualifiedGroup` branch: needs a projection-rooted subset form, a design call);
+  unheld written sets (`NonEmpty Str | Int`, `Okay Int | Error Str`, message faces) that stay structural by earlier decisions;
+  literal sets (R-Lit); `unfold_self`/`strip_*_proj`/substitutions over those; `Kept`/`Box<>` (0du, empty row).
+
 ### 2027-01-21 — a bare tag over its payload is the arm of its union ([union-tag-param])
 
 The demo's `Json.to_str` calls `obj_to_str(json: Object Map<Str, Json>)` under `is Object` (was ROADMAP §0ea). The

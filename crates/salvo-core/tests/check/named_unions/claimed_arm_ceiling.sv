@@ -61,11 +61,11 @@ fn list(l: GoodList) [] -> Int {
     return 0
 }
 
-// An untagged arm with a claim that is no provenance claim keeps the structural union.
+// An untagged arm with a claim that is no provenance claim: the claim is the payload's.
 type Words = Good NonEmpty Str | Int
 
 fn words(w: Words) [] -> Int {
-    //~ type[Good NonEmpty Str | Int]
+    //~ type[Words]
     type?(w)
     return 0
 }

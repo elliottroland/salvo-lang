@@ -636,6 +636,13 @@ Conventions:
   tag name. A tag is told apart by its name across the program, so a tag named
   like a type or qualifier another module declares (one the writing module does
   not see) is `union-decl:tag-taken`.
+* [union-tag-own-name] **Only a one-arm union may use its own name as its tag** (user decision
+  2026-12, NAMED_UNIONS.md seventieth batch (1), Q95): in a union of several arms the union's own name is
+  the type, not a tag, so an arm written with it (`type Wide = Wide Int | Other2 Str`) is refused at the
+  arm, `union-decl:own-name-tag` ("in a union of several arms `Wide` names the union; give the arm another
+  tag"); a use of that tag reads as `Unknown` and reports nothing more. A `None` beside one other arm is that
+  arm's optional, not a second arm (`type Maybe = Maybe Int | None` is not refused). `type Code = Code Int` stays valid
+  [union-tag-scope].
 * [union-decl-namespace-name] **A union may not share its name with a namespace of its module**
   (user decision 2026-12, NAMED_UNIONS.md thirty-fourth batch, N14e): `type Json = Json.Num |
   Json.Text` beside `namespace Json { struct Num … }` is `union-decl:namespace-name`, on every
@@ -1092,8 +1099,12 @@ Conventions:
   declaration whose own arms were refused with an error** (`Declared::problems`,
   `Problem::is_error`: `type Opt<T> = T | Nul`) gives its uses `Ty::Unknown`
   [type-unknown-lenient]; a warning (`union-decl:tag-like-type`) keeps the type.
-  Declarations that keep the structural expansion (recorded by the union probe as
-  `decl-fallthrough`): an arm with a claim below its top, a root or a projection, or a bare type-variable arm (a `Mut` at an arm's
+  A claim below an arm's top is a claim of the payload type, so the arm keeps its ceiling
+  (`Words List<NonEmpty Str> | Str`, `NonEmpty Str | Int`; a plain claim of a declared qualifier, no
+  arguments, links, effect, drop block or projection; Q71: a qualifier builds up the payload type before
+  it is an arm, `Checker::claims_payload_arm`). A declared union's body is read as its arms, never as a
+  type. Declarations that keep the structural expansion (recorded by the union probe as
+  `decl-fallthrough`): an arm with a root or a projection, or a bare type-variable arm (a `Mut` at an arm's
   top, a claim at a tagged arm's top and the claims of an untagged arm, provenance or plain
   (`Okay Int`, Q71), stay in the
   payload, [union-claim] [union-claim-arm], `Checker::ceiling_arm_ok`); a `None` arm beside one

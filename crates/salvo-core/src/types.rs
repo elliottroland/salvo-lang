@@ -1273,7 +1273,7 @@ impl Ty {
         // an `Option` arm gives its payload and its `None`, so `Int?` and `None` are `Int?`
         // (never `Int??`) and `Double?` and `Int?` are `(Double | Int)?`.
         let optional = |a: &Ty| matches!(a, Ty::Subset { .. }) && a.is_option();
-        if arms.iter().any(|a| a.is_none_ty() || optional(a) || matches!(a, Ty::Union(xs) if xs.iter().any(Ty::is_none_ty))) {
+        if Ty::has_none_part(&arms) {
             let mut rest: Vec<Ty> = Vec::new();
             for a in arms {
                 match a {
@@ -1295,6 +1295,44 @@ impl Ty {
         Ty::union_of_flat(arms, keep_named)
     }
 
+    /// [union-generic] The part of this union (a set of a ceiling, its optional, or a free union)
+    /// that holds exactly `arms`, two or more of its arms in its order: the subset of the ceiling
+    /// at their positions, or the free union of those members. `None` when `arms` are not its
+    /// arms read in order, or for any other type.
+    pub fn part_holding(&self, arms: &[Ty]) -> Option<Ty> {
+        if arms.len() < 2 {
+            return None;
+        }
+        let base = if self.is_bare_option() { self.option_payload()? } else { self };
+        let part = match base {
+            Ty::Subset { ceiling, arms: held, .. } if !base.is_lit_set() && !base.is_option() => {
+                let held: Vec<usize> = held.iter().collect();
+                let view = base.union_arms()?;
+                if view.len() != held.len() {
+                    return None;
+                }
+                let mut at = Vec::new();
+                let mut from = 0;
+                for a in arms {
+                    let i = (from..view.len()).find(|&i| view[i] == *a)?;
+                    at.push(held[i]);
+                    from = i + 1;
+                }
+                Ty::subset(ceiling.clone(), ArmSet::of(at))
+            }
+            Ty::Free { members, .. } if arms.iter().all(|a| members.contains(a)) => Ty::free_of(arms.to_vec()),
+            _ => return None,
+        };
+        (part.union_arms() == Some(arms)).then_some(part)
+    }
+
+    /// [option-arms] Whether a union of `arms` is an `Option`: a `None` among them, an `Option`, or a
+    /// legacy union holding a `None`.
+    fn has_none_part(arms: &[Ty]) -> bool {
+        let legacy = |a: &Ty| !matches!(a, Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. }) && a.union_arms().is_some_and(|xs| xs.iter().any(Ty::is_none_ty));
+        arms.iter().any(|a| a.is_none_ty() || (matches!(a, Ty::Subset { .. }) && a.is_option()) || legacy(a))
+    }
+
     /// [option-arms] [`Ty::union_of`] without reading `None` as `Option`'s: the flat legacy
     /// union an `Option` reads as and erases to.
     #[track_caller]
@@ -1304,6 +1342,25 @@ impl Ty {
 
     #[track_caller]
     fn union_of_flat(arms: Vec<Ty>, keep_named: bool) -> Ty {
+        match Ty::flat_form(arms, keep_named) {
+            UnionFormOwned::Arms(flat) => crate::union_probe::built_at(std::panic::Location::caller(), Ty::Union(flat)),
+            UnionFormOwned::One(one) => one,
+        }
+    }
+
+    /// [union-nominal] What [`Ty::union_of_arms`] makes of a declaration's arms, without building a
+    /// union of them: the arm list it would hold, or the one type it is (one arm left, a set of
+    /// literals, an optional, a set of one ceiling). A declared union's body is read so: its arms
+    /// are the ceiling's, not a type.
+    pub fn arms_form(arms: Vec<Ty>) -> UnionFormOwned {
+        if Ty::has_none_part(&arms) {
+            return UnionFormOwned::One(Ty::union_of_arms(arms));
+        }
+        Ty::flat_form(arms, true)
+    }
+
+    fn flat_form(arms: Vec<Ty>, keep_named: bool) -> UnionFormOwned {
+        let one = UnionFormOwned::One;
         let mut flat: Vec<Ty> = Vec::new();
         let push = |ty: Ty, flat: &mut Vec<Ty>| {
             if ty == Ty::Never {
@@ -1353,7 +1410,7 @@ impl Ty {
                         joined = joined.with_narrowed(*i, p.clone());
                     }
                 }
-                return Ty::subset(joined, ArmSet::of(held));
+                return one(Ty::subset(joined, ArmSet::of(held)));
             }
         }
         for arm in arms {
@@ -1385,11 +1442,11 @@ impl Ty {
             }
         }
         match flat.len() {
-            0 => Ty::Never,
-            1 => flat.pop().unwrap(),
+            0 => one(Ty::Never),
+            1 => one(flat.pop().unwrap()),
             // [lit-subset] A set of only literals is a subset of the ceiling made for its bases.
-            _ if Ty::is_literal_list(&flat) => Ty::lit_set(flat),
-            _ => crate::union_probe::built_at(std::panic::Location::caller(), Ty::Union(flat)),
+            _ if Ty::is_literal_list(&flat) => one(Ty::lit_set(flat)),
+            _ => UnionFormOwned::Arms(flat),
         }
     }
 
