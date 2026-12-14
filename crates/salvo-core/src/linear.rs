@@ -9,22 +9,23 @@ use std::collections::HashSet;
 
 use crate::check::type_mentions_generic;
 use crate::program::Symbols;
+use crate::wire::DeclEnv;
 use crate::types::Ty;
 use crate::types::UnionForm;
 
 /// [linear-group] A declaration is **linear** when it carries the `linear`
 /// modifier: a `linear struct`, or (the opaque half) a `linear intrinsic
 /// type`. A linear leaf has no fields for linearity to reach through.
-pub fn has_auto_linear(symbols: &Symbols, name: &str) -> bool {
-    symbols.structs.get(name).is_some_and(|s| s.linear || message_arm_linear(symbols, name)) || opaque_linear(symbols, name)
+pub fn has_auto_linear(env: &DeclEnv<'_, '_>, name: &str) -> bool {
+    env.symbols.structs.get(name).is_some_and(|s| s.linear || message_arm_linear(env, name)) || opaque_linear(env.symbols, name)
 }
 
 /// [actor-message] A message arm owes exactly when a field does, as a
 /// tuple does [linear-container]: it is the member's parameters as one
 /// value, settled by moving its linear fields out, and needs no discharger.
-pub fn message_arm_linear(symbols: &Symbols, name: &str) -> bool {
-    symbols.structs.get(name).is_some_and(|s| s.message_arm.is_some())
-        && !linear_fields(symbols, &HashSet::new(), &Ty::named_plain(name.to_string(), Vec::new())).is_empty()
+pub fn message_arm_linear(env: &DeclEnv<'_, '_>, name: &str) -> bool {
+    env.symbols.structs.get(name).is_some_and(|s| s.message_arm.is_some())
+        && !linear_fields(env, &HashSet::new(), &Ty::named_plain(name.to_string(), Vec::new())).is_empty()
 }
 
 /// [linear-group] The opaque half: `linear intrinsic type Reply<T>`.
@@ -79,36 +80,36 @@ pub fn linear_opt_in_positions(symbols: &Symbols, name: &str) -> Vec<usize> {
 /// [linear-union-arm], or a type variable the enclosing fn opted in with
 /// `<T canbe linear>` (`own_linear_generics`). Depth-guarded so mutually
 /// recursive containers terminate conservatively (`false`).
-pub fn ty_own_linear(symbols: &Symbols, own_linear_generics: &HashSet<String>, ty: &Ty) -> bool {
-    ty_own_linear_guarded(symbols, own_linear_generics, ty, 0)
+pub fn ty_own_linear(env: &DeclEnv<'_, '_>, own_linear_generics: &HashSet<String>, ty: &Ty) -> bool {
+    ty_own_linear_guarded(env, own_linear_generics, ty, 0)
 }
 
-fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, depth: usize) -> bool {
+fn ty_own_linear_guarded(env: &DeclEnv<'_, '_>, own: &HashSet<String>, ty: &Ty, depth: usize) -> bool {
     if depth > 8 {
         return false;
     }
     match ty.shape().walk_form() {
         UnionForm::One(Ty::Named { name, args, .. }) => {
-            if has_auto_linear(symbols, name) {
+            if has_auto_linear(env, name) {
                 return true;
             }
             if args.is_empty() {
                 return false;
             }
-            linear_opt_in_positions(symbols, name.as_str())
+            linear_opt_in_positions(env.symbols, name.as_str())
                 .into_iter()
                 .filter_map(|i| args.get(i))
-                .any(|arg| ty_own_linear_guarded(symbols, own, arg, depth + 1))
+                .any(|arg| ty_own_linear_guarded(env, own, arg, depth + 1))
         }
-        UnionForm::Arms(arms) => arms.iter().any(|a| ty_own_linear_guarded(symbols, own, a, depth + 1)),
+        UnionForm::Arms(arms) => arms.iter().any(|a| ty_own_linear_guarded(env, own, a, depth + 1)),
         // [linear-container] An array holds its elements as a list does: it
         // is linear exactly when they are (user decision 2026-10-30), and is
         // emptied by `drain` or `append`.
-        UnionForm::One(Ty::Array(elem)) => ty_own_linear_guarded(symbols, own, elem, depth + 1),
+        UnionForm::One(Ty::Array(elem)) => ty_own_linear_guarded(env, own, elem, depth + 1),
         // [linear-container] A tuple owes when any component does (user
         // decision 2026-10-30): it is one value, ended whole, by
         // destructuring, or by moving its linear components out.
-        UnionForm::One(Ty::Tuple(elems)) => elems.iter().any(|e| ty_own_linear_guarded(symbols, own, e, depth + 1)),
+        UnionForm::One(Ty::Tuple(elems)) => elems.iter().any(|e| ty_own_linear_guarded(env, own, e, depth + 1)),
         UnionForm::One(Ty::Var(name) | Ty::RootedVar { name, .. }) => own.contains(name),
         UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => false,
         _ => false,
@@ -120,7 +121,7 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
 /// is `None` (the value is linear as a whole); for a union with linear arms it
 /// is `Some(indices into the runtime arm layout)`; for a non-linear type,
 /// `None` with the caller checking `ty_own_linear` first.
-pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<Vec<usize>> {
+pub fn linear_arms(env: &DeclEnv<'_, '_>, own: &HashSet<String>, ty: &Ty) -> Option<Vec<usize>> {
     let stripped = ty.shape().runtime_view();
     let stripped = &*stripped;
     let Some(_) = stripped.union_arms() else { return None };
@@ -134,7 +135,7 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
         .iter()
         .enumerate()
         // [proj-type] [proj-handle] A borrowed arm (`ref`/`proj`) owes nothing.
-        .filter(|(_, a)| !a.is_proj() && ty_own_linear(symbols, own, a))
+        .filter(|(_, a)| !a.is_proj() && ty_own_linear(env, own, a))
         .map(|(i, _)| i)
         .collect();
     (!linear.is_empty()).then_some(linear)
@@ -144,7 +145,7 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
 /// name of its arm type (`(runtime index, "Checked<FsError>")`) — so a leak
 /// diagnostic can name the arm (`the `Err Checked<FsError>` arm`) rather than a
 /// bare index. Parallel to [`linear_arms`]: same indices, same runtime layout.
-pub fn linear_arm_names(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Vec<(usize, String)> {
+pub fn linear_arm_names(env: &DeclEnv<'_, '_>, own: &HashSet<String>, ty: &Ty) -> Vec<(usize, String)> {
     let stripped = ty.shape().runtime_view();
     let stripped = &*stripped;
     let Some(_) = stripped.union_arms() else { return Vec::new() };
@@ -154,7 +155,7 @@ pub fn linear_arm_names(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Ve
     value_arms
         .iter()
         .enumerate()
-        .filter(|(_, a)| !a.is_proj() && ty_own_linear(symbols, own, a))
+        .filter(|(_, a)| !a.is_proj() && ty_own_linear(env, own, a))
         .map(|(i, a)| (i, a.to_string()))
         .collect()
 }
@@ -163,72 +164,28 @@ pub fn linear_arm_names(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Ve
 /// linear obligation. Empty for a non-struct, a struct with no linear fields,
 /// or an unknown type. Used to decide when a linear container is settled by
 /// decomposition (all its linear fields moved out).
-pub fn linear_fields(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Vec<String> {
+pub fn linear_fields(env: &DeclEnv<'_, '_>, own: &HashSet<String>, ty: &Ty) -> Vec<String> {
     // [linear-container] A tuple's linear components, by position: moving
     // them all out settles the tuple, as a struct's fields do.
     if let Ty::Tuple(elems) = ty.shape() {
         return elems
             .iter()
             .enumerate()
-            .filter(|(_, e)| ty_own_linear(symbols, own, e))
+            .filter(|(_, e)| ty_own_linear(env, own, e))
             .map(|(i, _)| i.to_string())
             .collect();
     }
     let Ty::Named { name, args, .. } = ty.shape() else { return Vec::new() };
-    let Some(s) = symbols.structs.get(name.as_str()) else { return Vec::new() };
-    let generic_names: HashSet<&str> = s.generics.iter().map(|g| g.name.as_str()).collect();
-    let subst: std::collections::HashMap<String, Ty> = s.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
+    let Some(s) = env.symbols.structs.get(name.as_str()) else { return Vec::new() };
+    // A parameter with no argument (the struct at its declaration) stays a variable, linear when
+    // the enclosing fn opted it in.
+    let subst: std::collections::HashMap<String, Ty> =
+        s.generics.iter().enumerate().map(|(i, g)| (g.name.clone(), args.get(i).cloned().unwrap_or_else(|| Ty::Var(g.name.clone())))).collect();
     s.fields
         .iter()
-        .filter(|f| f.ty.as_ref().is_some_and(|t| field_ty_linear(symbols, own, t, &subst, &generic_names)))
+        .filter(|f| f.ty.as_ref().and_then(|t| env.lowered(t, &subst)).is_some_and(|t| ty_own_linear(env, own, &t)))
         .map(|f| f.name.name.clone())
         .collect()
-}
-
-/// Whether a struct field's written type carries a linear obligation, handling
-/// a bare generic parameter (via the instantiation or the enclosing fn's
-/// opt-ins) and a union field arm-by-arm (so one unresolvable arm does not
-/// hide a linear one).
-fn field_ty_linear(symbols: &Symbols, own: &HashSet<String>, t: &salvo_syntax::ast::Type, subst: &std::collections::HashMap<String, Ty>, generics: &HashSet<&str>) -> bool {
-    use salvo_syntax::ast::Type;
-    match t {
-        Type::Union { arms, .. } => arms.iter().any(|a| field_ty_linear(symbols, own, a, subst, generics)),
-        Type::Nullable { inner, .. } | Type::Marked { inner, .. } => field_ty_linear(symbols, own, inner, subst, generics),
-        Type::QualifiedGroup { base, .. } => field_ty_linear(symbols, own, base, subst, generics),
-        _ => {
-            if let Some(gname) = bare_name(t).filter(|n| generics.contains(n.as_str())) {
-                return match subst.get(&gname) {
-                    Some(arg) => ty_own_linear(symbols, own, arg),
-                    None => own.contains(&gname),
-                };
-            }
-            // Expand a type alias (`Target = ToActor | ToWaiter | ToTask`) so a
-            // field written at the alias is tested against its definition.
-            // [type-identity] By the key the name has where it was written:
-            // runtime's `token: Token` is runtime's struct, not `args.lex`'s
-            // alias of the same name.
-            if let Type::Named { qualifiers, base } = t {
-                let key = symbols.ref_key(base);
-                if let Some(alias) = symbols.type_aliases.get(key).filter(|_| qualifiers.is_empty() && base.args.is_empty()) {
-                    if let Some(def) = &alias.alias {
-                        if alias.generics.is_empty() {
-                            return field_ty_linear(symbols, own, def, subst, generics);
-                        }
-                    }
-                }
-            }
-            crate::approx_ty(t, subst, symbols).is_some_and(|ty| ty_own_linear(symbols, own, &ty))
-        }
-    }
-}
-
-/// The name of an argument-less, unqualified named type reference, generic or
-/// not; the caller decides whether it is a generic parameter.
-fn bare_name(t: &salvo_syntax::ast::Type) -> Option<String> {
-    match t {
-        salvo_syntax::ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => Some(base.name.name.clone()),
-        _ => None,
-    }
 }
 
 /// [linear-group] The dischargers of a linear type `type_name`: the same-file
@@ -308,7 +265,7 @@ pub fn discharge_set(
 /// discharger" when none is visible. The `ty` is the leaked value's type; for
 /// a union the first auto-linear arm names the type.
 pub fn discharge_hint(
-    symbols: &Symbols,
+    env: &DeclEnv<'_, '_>,
     resolution: &crate::resolve::Resolution,
     scope: &crate::resolve::ModuleScope,
     deductions: &dyn Contracts,
@@ -317,14 +274,14 @@ pub fn discharge_hint(
     let name = match ty.shape().union_form() {
         UnionForm::One(Ty::Named { name, .. }) => Some(name.clone()),
         UnionForm::Arms(arms) => arms.iter().find_map(|a| match a.shape() {
-            Ty::Named { name, .. } if has_auto_linear(symbols, name) => Some(name.clone()),
+            Ty::Named { name, .. } if has_auto_linear(env, name) => Some(name.clone()),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }),
         UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => None,
         _ => None,
     };
-    let set = name.as_deref().map(|n| discharge_set(symbols, resolution, scope, deductions, n)).unwrap_or_default();
+    let set = name.as_deref().map(|n| discharge_set(env.symbols, resolution, scope, deductions, n)).unwrap_or_default();
     if set.is_empty() {
         "its discharger".to_string()
     } else {
@@ -375,8 +332,8 @@ fn member_consumes_type(member: &salvo_syntax::ast::FnDecl, type_name: &str) -> 
 /// The name of a leaked linear type, for naming its dischargers in a leak
 /// diagnostic: a linear leaf's own name, or a union's first linear arm.
 /// `None` when none applies.
-pub fn linear_type_name(symbols: &Symbols, _own: &HashSet<String>, ty: &Ty) -> Option<String> {
-    let names_linear = |name: &str| has_auto_linear(symbols, name) || !linear_opt_in_positions(symbols, name).is_empty();
+pub fn linear_type_name(env: &DeclEnv<'_, '_>, _own: &HashSet<String>, ty: &Ty) -> Option<String> {
+    let names_linear = |name: &str| has_auto_linear(env, name) || !linear_opt_in_positions(env.symbols, name).is_empty();
     match ty.shape().union_form() {
         UnionForm::One(Ty::Named { name, .. }) if names_linear(name) => Some(name.clone()),
         UnionForm::Arms(arms) => arms.iter().find_map(|a| match a.shape() {

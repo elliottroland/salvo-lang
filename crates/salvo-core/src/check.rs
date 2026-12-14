@@ -1620,6 +1620,9 @@ pub struct Checked {
     /// both emitters carry the same constants and the handshake (step ④)
     /// compares what the compiler computed rather than what a runtime hashed.
     pub protocol_hashes: std::collections::BTreeMap<String, String>,
+    /// [actor-protocol-hash] The actor effects whose every payload has a wire form: the ones the
+    /// lock file lists and the wire runtime serves. Computed with `protocol_hashes`.
+    pub wire_effects: std::collections::BTreeSet<String>,
     /// [actor-replyto] [task-mint] What each `replyto` mints a continuation
     /// for, by the `replyto` (the pipeline record D2): a member of the enclosing
     /// handler, by its written name, or a free `send fn` — a task — by the
@@ -2779,10 +2782,21 @@ pub fn check_program<'p>(
     resolution: &Resolution<'p>,
     symbols: &Symbols<'p>,
 ) -> Checked {
-    let mut out = check_program_walk(program, resolution, symbols, None, None);
+    let mut out = check_program_walk(program, resolution, symbols, None, None, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
     out
+}
+
+/// [decl-interface-pass] The checker's interfaces alone: every declaration's header walked, the
+/// protocol hashes and `wire_effects` computed, no body. What the lock file reads, so a body error
+/// does not decide it; the errors in the result are the interfaces' own.
+pub fn check_interfaces<'p>(
+    program: &'p Program,
+    resolution: &Resolution<'p>,
+    symbols: &Symbols<'p>,
+) -> Checked {
+    check_program_walk(program, resolution, symbols, None, None, true)
 }
 
 /// [lsp-check-cache] [`check_program`], reusing `check_cache`'s rows for
@@ -2797,7 +2811,7 @@ pub fn check_program_cached<'p>(
     check_cache: &mut crate::check_cache::CheckCache,
     annotations: Option<&crate::diag::TypeAnnotations>,
 ) -> Checked {
-    let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations);
+    let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
     out
@@ -2996,6 +3010,7 @@ fn check_program_walk<'p>(
     symbols: &Symbols<'p>,
     check_cache: Option<&mut crate::check_cache::CheckCache>,
     type_annotations: Option<&crate::diag::TypeAnnotations>,
+    interfaces_only: bool,
 ) -> Checked {
     let _probe = crate::union_probe::PhaseGuard::enter(crate::union_probe::Phase::Check, program);
     // [deduce-syntax] Parameters whose data the body mutates, published for
@@ -3053,8 +3068,11 @@ fn check_program_walk<'p>(
     };
     let t = crate::timing::phase("check: walk");
     let mut check_cache = check_cache;
-    let mut out = check_once(&ctx, &mut mutations, &mut parking, check_cache.as_deref_mut().map(|c| (c, &syntactic)));
+    let mut out = check_once(&ctx, &mut mutations, &mut parking, check_cache.as_deref_mut().map(|c| (c, &syntactic)), interfaces_only);
     drop(t);
+    if interfaces_only {
+        return out;
+    }
     // [deduce-default] Each fn's contract against its body, and the
     // contracts themselves into the table every consumer reads.
     let t = crate::timing::phase("check: deduce");
@@ -3393,6 +3411,26 @@ fn written_index(program: &Program) -> WrittenIndex<'_> {
     out
 }
 
+/// [actor-protocol-hash] One hash per actor effect, over its canonical form, and the set of those
+/// whose payloads all have a wire form. Both tables are cleared and rewritten.
+fn record_protocol_hashes(symbols: &Symbols<'_>, out: &mut Checked) {
+    let mut hashes = std::collections::BTreeMap::new();
+    let mut wire = std::collections::BTreeSet::new();
+    {
+        let env = crate::wire::DeclEnv::new(symbols, &out.written_types);
+        for (name, effect) in &symbols.effects {
+            if effect.is_actor {
+                hashes.insert(name.to_string(), crate::wire::protocol_hash(&crate::wire::protocol_canonical(&env, effect)));
+                if crate::wire::effect_has_wire_form(&env, effect) {
+                    wire.insert(name.to_string());
+                }
+            }
+        }
+    }
+    out.protocol_hashes = hashes;
+    out.wire_effects = wire;
+}
+
 /// Every file's interfaces, then every body, each walked once
 /// [decl-interface-pass] (or its rows taken from the check cache).
 fn check_once<'p>(
@@ -3400,6 +3438,7 @@ fn check_once<'p>(
     param_mutations: &mut HashMap<Key, HashSet<String>>,
     parking_handlers: &mut HashSet<String>,
     check_cache: Option<(&mut crate::check_cache::CheckCache, &HashSet<String>)>,
+    interfaces_only: bool,
 ) -> Checked {
     let WalkCtx { program, resolution, symbols, refinements, .. } = *ctx;
     let mut out = Checked { decls: resolution.decls.clone(), ..Checked::default() };
@@ -3412,14 +3451,6 @@ fn check_once<'p>(
     drop(t);
     let t = crate::timing::phase("  check: protocol hashes");
     out.errors.extend(resolution.errors.iter().cloned());
-    // [actor-protocol-hash] One hash per actor effect, over its canonical form.
-    for (name, effect) in &symbols.effects {
-        if effect.is_actor {
-            let canonical = crate::wire::protocol_canonical(symbols, effect);
-            out.protocol_hashes
-                .insert(name.to_string(), crate::wire::protocol_hash(&canonical));
-        }
-    }
     // [qual-refn] Refinement validation reads no body; its diagnostics are
     // replayed here so they land with everything else.
     out.errors.extend(refinements.errors.iter().cloned());
@@ -3473,6 +3504,14 @@ fn check_once<'p>(
         inserting: std::time::Duration::ZERO,
     };
     walk_interfaces(ctx, &files, &mut out, param_mutations, parking_handlers, &mut ifaces, &mut steps);
+    // [actor-protocol-hash] Read off the checker's lowering of every declaration, so after every
+    // file's headers; recomputed each check (a struct changed in another file moves it), never cached.
+    let t = crate::timing::phase("  check: protocol hashes");
+    record_protocol_hashes(symbols, &mut out);
+    drop(t);
+    if interfaces_only {
+        return out;
+    }
     walk_bodies(ctx, &files, &mut out, param_mutations, parking_handlers, &mut ifaces, &mut steps);
     crate::timing::report("  check: cache insert", steps.inserting);
     if crate::timing::enabled() && steps.cache.is_some() {
@@ -3618,6 +3657,7 @@ fn walk_interfaces<'p>(
         checker.record = steps.record;
         checker.put_iface(std::mem::take(&mut ifaces[file_idx]));
         checker.check_signature_facts(&ctx.program.modules[file_idx]);
+        checker.record_declared_rows(&ctx.program.modules[file_idx]);
         let logs = checker.take_logs();
         ifaces[file_idx] = checker.take_iface();
         steps.note(file_idx, FACTS, marks, out, logs);
@@ -7293,7 +7333,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // The check reads arms by name, as the wire does: the type needs a wire form, and no arm a
         // check of its own (a qualifier's `qualifies`, which a by-name check would skip).
-        if crate::wire::wire_blocker(self.symbols, ty.strip_quals()).is_some() {
+        if crate::wire::wire_blocker(&self.decl_env(), ty.strip_quals()).is_some() {
             self.error(span, messages::union_wire_subset_not_yet(&ty.to_string(), &whole(ty)));
             return None;
         }
@@ -7847,22 +7887,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if d.recursive {
             let own_args: Vec<&str> = d.decl.generics.iter().map(|g| g.name.as_str()).collect();
             let own = if own_args.is_empty() { d.decl.name.name.clone() } else { format!("{}<{}>", d.decl.name.name, own_args.join(", ")) };
-            let mut refs = Vec::new();
-            for arm in &d.arms {
-                if let Some(p) = &arm.payload {
-                    self_refs(p, &d.decl.name.name, &mut refs);
-                }
-            }
             // [union-recursive] Some arm must be buildable without a value of the union.
             if d.arms.iter().all(|a| a.payload.as_ref().is_some_and(|p| needs_self(p, &d.decl.name.name))) {
                 self.error(d.decl.name.span, messages::union_decl_no_base(&d.decl.name.name));
             }
-            for r in refs {
-                let regular = r.args.len() == own_args.len() && r.args.iter().zip(&own_args).all(|(a, g)| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == *g));
-                if !regular {
-                    let written = salvo_syntax::print::type_text(&ast::Type::Named { qualifiers: Vec::new(), base: r.clone() });
-                    self.error(r.span, messages::union_decl_non_regular(&d.decl.name.name, &written, &own));
-                }
+            for r in non_regular_refs(d) {
+                let written = salvo_syntax::print::type_text(&ast::Type::Named { qualifiers: Vec::new(), base: r.clone() });
+                self.error(r.span, messages::union_decl_non_regular(&d.decl.name.name, &written, &own));
             }
         }
         for arm in d.arms.iter().filter(|a| a.declared && usable) {
@@ -23289,6 +23320,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [decl-env] The symbols and the checker's lowering of every written type so far: what the
+    /// walkers over declared shapes (wire form, copy plan, linearity) read.
+    fn decl_env(&self) -> crate::wire::DeclEnv<'_, 'p> {
+        crate::wire::DeclEnv::new(self.symbols, &self.out.written_types)
+    }
+
     /// [linear-generics] The containment half: a **conditional container**
     /// (`struct Box<T canbe linear>`) is linear exactly when the
     /// instantiation puts a linear type where an opted-in parameter
@@ -23297,7 +23334,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// terminate conservatively.
     fn ty_own_linear_guarded(&self, ty: &Ty, depth: usize) -> bool {
         let _ = depth;
-        crate::linear::ty_own_linear(self.symbols, &self.own_linear_generics, ty)
+        crate::linear::ty_own_linear(&self.decl_env(), &self.own_linear_generics, ty)
     }
 
     /// [linear-group] Whether a declaration is **linear**: it carries the
@@ -23312,7 +23349,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [linear-generics]. Attaching an obligation on the strength of a
     /// function name is what [qual-*] keeps the compiler from doing.
     fn has_auto_linear(&self, name: &str) -> bool {
-        crate::linear::has_auto_linear(self.symbols, name)
+        crate::linear::has_auto_linear(&self.decl_env(), name)
     }
 
     /// [linear-group] The opaque half of the same rule: `linear intrinsic
@@ -28472,6 +28509,59 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     // ================= type lowering =================
+
+    /// [decl-env] Records the checker's lowering of every declared type a walker over declared
+    /// shapes reads — each struct field, alias target and actor message parameter — before any
+    /// header is checked, so a header reading another file's declaration (a message arm's
+    /// linearity, a field's wire form) finds its row whatever the file order. Quiet: the header
+    /// that validates the type reports what is wrong with it.
+    fn record_declared_rows(&mut self, module: &'p Module) {
+        let (errors, warnings) = (self.out.errors.len(), self.copy_warnings.len());
+        // What a lowering reports once is reported by the header's lowering, not dropped here.
+        let (slot_misses, identities) = (self.reported_slot_misses.clone(), self.reported_identities.clone());
+        for item in &module.items {
+            match item {
+                Item::Struct(s) => {
+                    let saved = self.enter_generics(&s.generics);
+                    let roots = std::mem::replace(&mut self.struct_decl_roots, struct_roots(s).iter().map(|r| r.name.clone()).collect());
+                    for t in s.fields.iter().filter_map(|f| f.ty.as_ref()) {
+                        let _ = self.lower_type(t);
+                    }
+                    self.struct_decl_roots = roots;
+                    self.generics = saved;
+                }
+                Item::Type(t) if !t.comptime => {
+                    let Some(alias) = &t.alias else { continue };
+                    let saved = self.enter_generics(&t.generics);
+                    let declared = self.unions.and_then(|u| u.declared(t));
+                    // [union-recursive] A non-regular recursion has no type to lower (each level a
+                    // new one); its header reports it.
+                    if declared.is_some_and(|d| d.recursive && !regular_recursion(d)) {
+                        self.generics = saved;
+                        continue;
+                    }
+                    let _ = self.lower_type(alias);
+                    self.generics = saved;
+                }
+                Item::Effect(e) if e.is_actor => {
+                    let saved = self.enter_generics(&e.generics);
+                    for f in e.fns.iter().filter(|f| f.is_send) {
+                        let inner = self.enter_generics(&f.generics);
+                        for p in f.params.iter().filter(|p| !p.implicit) {
+                            let _ = self.lower_type(&p.ty);
+                        }
+                        self.generics = inner;
+                    }
+                    self.generics = saved;
+                }
+                _ => {}
+            }
+        }
+        self.out.errors.truncate(errors);
+        self.copy_warnings.truncate(warnings);
+        self.reported_slot_misses = slot_misses;
+        self.reported_identities = identities;
+    }
 
     /// [ir-types] Records a declaration's written type in `written_types`
     /// without a diagnostic of its own (what is wrong with it was reported
@@ -55711,7 +55801,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.error(span, messages::union_wire_subset_not_yet(&found.to_string(), &Self::subset_whole(&found)));
                     }
                 }
-                if let Some(block) = crate::wire::wire_blocker(self.symbols, &subject) {
+                if let Some(block) = crate::wire::wire_blocker(&self.decl_env(), &subject) {
                     self.error(
                         span,
                         messages::net_noremote_no_wire_form(
@@ -55771,14 +55861,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let empty = std::collections::HashMap::new();
         for f in effect.fns.iter().filter(|f| f.is_send) {
             for p in f.params.iter().filter(|p| !p.implicit) {
-                let Some(pty) = crate::wire::approx_ty(&p.ty, &empty, self.symbols) else { continue };
-                if let Some(block) = crate::wire::wire_blocker(self.symbols, &pty) {
+                let Some(pty) = self.decl_env().lowered(&p.ty, &empty) else { continue };
+                let block = self.decl_env().alias_block(&p.ty).or_else(|| crate::wire::wire_blocker(&self.decl_env(), &pty));
+                if let Some(block) = block {
                     self.error(
                         span,
                         messages::net_noremote_group_across_nodes(
                             &effect.name.name,
                             &f.name.name,
-                            &pty,
+                            // As written: the lowering has expanded the aliases the reason names.
+                            &salvo_syntax::print::type_text(&p.ty),
                             &block.describe(),
                             &via,
                         ),
@@ -58742,6 +58834,29 @@ fn root_free_value_paths(t: &Ty, out: &mut Vec<String>) {
         UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {}
         _ => {}
     }
+}
+
+/// [union-recursive] Whether every reference a recursive declaration makes to itself is at its
+/// own parameters (`Tree<T>` inside `Tree<T>`), the condition `check_union_decl` refuses without.
+fn regular_recursion(d: &crate::ceiling::Declared<'_>) -> bool {
+    non_regular_refs(d).is_empty()
+}
+
+/// [union-recursive] The references a declaration makes to itself at other than its own
+/// parameters (`Grow<List<T>>` inside `Grow<T>`): each level a new type.
+fn non_regular_refs<'a>(d: &'a crate::ceiling::Declared<'_>) -> Vec<&'a ast::TypeRef> {
+    let own: Vec<&str> = d.decl.generics.iter().map(|g| g.name.as_str()).collect();
+    let mut refs = Vec::new();
+    for arm in &d.arms {
+        if let Some(p) = &arm.payload {
+            self_refs(p, &d.decl.name.name, &mut refs);
+        }
+    }
+    refs.retain(|r: &&ast::TypeRef| {
+        !(r.args.len() == own.len()
+            && r.args.iter().zip(&own).all(|(a, g)| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == *g)))
+    });
+    refs
 }
 
 /// Whether two spans share any position (one written inside the other, as a

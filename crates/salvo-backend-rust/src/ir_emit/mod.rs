@@ -132,6 +132,7 @@ fn run(
         program,
         decl_index: &resolution.decls,
         symbols: &symbols,
+        written: &checked.written_types,
         erased: &erased,
         abi,
         ir: &ir,
@@ -541,6 +542,8 @@ pub(crate) struct Shared<'p> {
     /// [decl-id] Where every declaration of `program` is.
     pub decl_index: &'p salvo_core::DeclIndex,
     pub symbols: &'p salvo_core::Symbols<'p>,
+    /// [decl-env] The checker's lowering of every written type (`Checked::written_types`).
+    pub written: &'p HashMap<usize, Ty>,
     pub erased: &'p salvo_core::Erased,
     pub abi: bool,
     pub ir: &'p IrProgram,
@@ -611,6 +614,11 @@ pub(crate) struct Shared<'p> {
 }
 
 impl<'p> Shared<'p> {
+    /// [decl-env] The symbols with the checker's lowering of every written type.
+    pub fn env(&self) -> salvo_core::DeclEnv<'p, 'p> {
+        salvo_core::DeclEnv::new(self.symbols, self.written)
+    }
+
     /// The symbol key of a declaration: the key the checker's types use.
     pub fn key_of(&self, id: &DeclId, name: &str) -> String {
         self.symbols.key_of_id(*id).unwrap_or(name).to_string()
@@ -741,7 +749,7 @@ impl<'p> Shared<'p> {
             if let Some(alias) = self.symbols.type_aliases.get(name.as_str()) {
                 if let Some(target) = alias.alias.as_ref() {
                     let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                    if let Some(expanded) = salvo_core::approx_ty(target, &subst, self.symbols) {
+                    if let Some(expanded) = self.env().lowered(target, &subst) {
                         return self.unalias(&salvo_core::ir::build::erase_positional(&expanded)).qualify(quals);
                     }
                 }

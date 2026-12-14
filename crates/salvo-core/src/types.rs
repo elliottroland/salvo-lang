@@ -703,8 +703,8 @@ pub fn same_repr_tys(a: &[Ty], b: &[Ty]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_repr(x, y))
 }
 
-/// [union-tag-type] `ty` under a written qualifier run, as the approximations of a
-/// written type (`wire::approx_ty`, the IR's `approx_keyed`) read it: a name
+/// [union-tag-type] `ty` under a written qualifier run, as the approximation of a
+/// declaration payload (`ceiling::payload_approx`) reads it: a name
 /// that is a declared tag wraps the payload, outermost first, and every other
 /// name is a claim on it, moved inside the tags as the checker's lowering
 /// does (`NonEmpty Good List` is `Good NonEmpty List`). A tag is told by its

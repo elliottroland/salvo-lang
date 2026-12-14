@@ -317,10 +317,10 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
         roots: crate::check::struct_roots(s).iter().map(|r| r.name.clone()).collect(),
         fields: fields(ctx, file_idx, &s.fields, false, &[], bodies, errors),
         // [actor-message] A message arm owes through its fields.
-        linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(ctx.symbols, ctx.symbols.key_or(s, &s.name.name))),
+        linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(&ctx.decl_env(), ctx.symbols.key_or(s, &s.name.name))),
         opaque: s.opaque,
         canbe_mut: s.auto_qualifiers.iter().any(|q| q.name.name == "Mut"),
-        has_wire_form: crate::struct_has_wire_form(ctx.symbols, s),
+        has_wire_form: crate::struct_has_wire_form(&ctx.decl_env(), s),
         span: s.span,
     }
 }
@@ -461,7 +461,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
         .collect();
     // [actor-protocol-hash] every message payload has a wire form (the types are
     // the resolved ones, so a clashing name is told from its namesakes).
-    let has_wire = members.iter().filter(|m| m.send).all(|m| m.params.iter().all(|p| crate::wire_blocker(ctx.symbols, p.ty.strip_quals()).is_none()));
+    let has_wire = members.iter().filter(|m| m.send).all(|m| m.params.iter().all(|p| crate::wire_blocker(&ctx.decl_env(), p.ty.strip_quals()).is_none()));
     let protocol_hash = if e.is_actor && has_wire {
         ctx.checked.protocol_hashes.get(ctx.symbols.key_or(e, &e.name.name)).cloned()
     } else {
@@ -528,7 +528,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     // leave each whole (`ir::flow`).
     let linear_state: Vec<String> = state
         .iter()
-        .filter(|f| crate::linear::ty_own_linear(ctx.symbols, &std::collections::HashSet::new(), &f.ty))
+        .filter(|f| crate::linear::ty_own_linear(&ctx.decl_env(), &std::collections::HashSet::new(), &f.ty))
         .map(|f| f.name.clone())
         .collect();
     // [decl-id] A member is its own declaration: `sub` its position plus

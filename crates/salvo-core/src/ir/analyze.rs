@@ -202,7 +202,7 @@ fn analyze_with(
     let want = |i: usize, f: &crate::source::SourceFile| wanted(f) && !kept.contains(&i);
     let (mut ir, _build_errors, failed) = super::build::build_files_gated(program, symbols, resolution, checked, &want, &gate);
     let checkable = super::gate::Checkable::new(program, symbols, &resolution.decls, &gate, &failed);
-    super::obligations::annotate(&mut ir, symbols);
+    super::obligations::annotate(&mut ir, &crate::wire::DeclEnv::new(symbols, &checked.written_types));
 
     // Map each IR module's source file name to its index into `program.files`,
     // so a file-local span becomes a file-attributed diagnostic.

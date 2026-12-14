@@ -14323,6 +14323,16 @@ between endpoints and delivers what arrives into the scheduler.
     name the effect's file (or any other) declares — the written-key table
     skips a reference the name table marks as a type parameter, and the
     canonical form substitutes them.
+  * **Over the checker's types** (Q94 (a), 2027-01-19): every written type the
+    canonical form reads — a message parameter, a struct field, an alias
+    target — is the checker's lowering of it [decl-env], with the struct's or
+    alias's parameters replaced by the instance's arguments. So a tag or claim
+    over a type parameter hashes the instance (`Done:Int` for `Outcome<Int>`),
+    `message[E]` hashes its message structs, `Shape?` is the one set
+    `(Circle:Int|None|Square:Int)`, and a dotted arm `Result<Int, Str>.Ok` is
+    `Ok:Int`. The hashes are computed after every file's interfaces are
+    checked, before any body, and recomputed on every check (never cached), with
+    `Checked.wire_effects` (the actor effects with a wire form).
 * [net-addr-routable] **An `eff[E]` is a routable identity** (step ③, user
   decisions 2026-09-26): in generated code still a scheduler index, but every
   entry carries the **node** it lives on and its **bits**, so its wire form is
@@ -19542,13 +19552,30 @@ between endpoints and delivers what arrives into the scheduler.
     (2026-10-20): `Symbols::ref_key` answers the key of a written reference
     of the collected program — a declared, unclashing name is its own key,
     and anything else is looked up in the program's resolved references
-    (`resolve::written_keys`), resolved once on first need. `wire::approx_ty`
-    lowers through it, so every predicate over declared shapes — the wire
-    form [net-wire-format], the protocol hash [actor-protocol-hash], linearity
-    [linear-group], the copy plan, an emitter expanding an alias — judges
-    runtime's field `token: Token` by runtime's own `Token`. A protocol's
-    canonical form spells a name plain, so its hash does not depend on which
-    module holds the plain key.
+    (`resolve::written_keys`), resolved once on first need. The checker
+    lowers through it, and every predicate over declared shapes reads the
+    checker's lowering [decl-env] — the wire form [net-wire-format], the
+    protocol hash [actor-protocol-hash], linearity [linear-group], the copy
+    plan, an emitter expanding an alias — so each judges runtime's field
+    `token: Token` by runtime's own `Token`. A protocol's canonical form spells
+    a name plain, so its hash does not depend on which module holds the plain
+    key.
+* [decl-env] **A predicate over declared shapes reads the checker's types**
+  (Q88 (a), Q94 (a); built 2027-01-19): `wire::DeclEnv` is the program's symbols
+  with `Checked.written_types`, the checker's lowering of every written type,
+  keyed by node. A struct field, an alias target or an actor message
+  parameter is read as its row with the declaration's parameters replaced; a
+  parameter with no argument stays a plain name (blocks nothing; a linearity
+  test keeps it a variable, linear when the enclosing fn opted it in). The
+  wire form, the protocol hash, the copy plan, linearity, the IR builder's
+  struct fields and both emitters read it; no walker lowers a written type by
+  itself (`approx_ty` and the IR's `approx_keyed` are gone). The row keeps no
+  alias name, so a `noremote` or compile-time alias a written type names is a
+  wire block read off the written names (`DeclEnv::alias_block`). A node with
+  no row (an erroneous type) is read as unknown. The lock file reads
+  `check_interfaces` (the headers alone): a body error does not decide it,
+  and a build whose interfaces have errors neither writes nor compares it
+  [actor-protocol-lock].
 * [decl-id] **Every declaration has one stable id** (the pipeline record §II.9
   A1; user decision P1, 2026-10-27): its **module path**, its **kind** (fn,
   struct, `type`, effect, effect member, handler, handler member, qualifier,
@@ -20696,6 +20723,9 @@ replaced the working document TESTING.md).
   exists to stop. A protocol added or removed relocks without error. Std
   shares the predicate (`effect_has_wire_form`) with both emitters, so what is
   locked is exactly what carries a `__PROTO_E_` constant [actor-protocol-hash].
+  The hashes and the predicate are the checker's (`check_interfaces`,
+  `Checked.wire_effects`) [decl-env]; when the interfaces have errors the lock
+  is neither written nor compared.
 * [std-shadow] (`lib/salvo.toml` says `std = true` [manifest], which marks the
   whole tree std — a new module the embedded copy lacks included — and is what
   makes the repository root openable in an editor. Its source root is `lib/`

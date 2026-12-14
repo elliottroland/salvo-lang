@@ -304,7 +304,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [net-addr-routable] The `ReplyDecoder` for an answer of type `t`.
     pub fn reply_decoder(&mut self, t: &Ty) -> String {
         let t = t.strip_quals().clone();
-        if salvo_core::wire_blocker(self.s.symbols, &t).is_some() || super::body::foreign_var(&t, &self.f.generics) {
+        if salvo_core::wire_blocker(&self.s.env(), &t).is_some() || super::body::foreign_var(&t, &self.f.generics) {
             return "(|_| None)".to_string();
         }
         let rs = self.ty(&t);
@@ -645,7 +645,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let tok = self.value(&args[0], indent);
                 let val = self.value_into(&args[1], &payload, indent);
                 let rs = self.ty(&payload);
-                if salvo_core::wire_blocker(self.s.symbols, &payload).is_none() && !super::body::foreign_var(&payload, &self.f.generics) {
+                if salvo_core::wire_blocker(&self.s.env(), &payload).is_none() && !super::body::foreign_var(&payload, &self.f.generics) {
                     Some(format!("crate::scheduler::salvo_reply_wire::<{rs}>({tok}, {val})"))
                 } else {
                     Some(format!("({tok}).send(std::boxed::Box::<{rs}>::new({val}))"))

@@ -56,11 +56,12 @@ pub fn module_features(
     emitted: impl Fn(&Item) -> bool,
 ) -> RuntimeFeatures {
     let mut f = RuntimeFeatures::default();
+    let env = crate::wire::DeclEnv::new(symbols, &checked.written_types);
     for item in ast.items.iter().filter(|i| emitted(i)) {
         match item {
             Item::Effect(e) if e.fns.iter().any(|m| m.is_send) => {
                 f.scheduler = true;
-                if crate::effect_has_wire_form(symbols, e) {
+                if crate::effect_has_wire_form(&env, e) {
                     f.wire = true;
                 }
             }
@@ -76,7 +77,7 @@ pub fn module_features(
                     f.scheduler = true;
                 }
             }
-            Item::Struct(s) if crate::struct_has_wire_form(symbols, s) => f.wire = true,
+            Item::Struct(s) if crate::struct_has_wire_form(&env, s) => f.wire = true,
             _ => {}
         }
     }

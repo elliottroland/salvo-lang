@@ -168,6 +168,64 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-19 — N17b-3 S4e-1: predicates over declared shapes read the checker's types ([decl-env] [actor-protocol-hash] [actor-protocol-lock])
+
+Q88 (a) (fifty-eighth batch) built for the walkers, and Q94 (a) (sixty-ninth batch, user): actor protocol hashes are
+computed from the checker's types everywhere, with no approximation left. This replaces R-Approx (a)'s pinned hash.
+- **`wire::DeclEnv`** (`symbols` + `Checked.written_types`): a struct field, alias target or actor message parameter is
+  read as the checker's row with the declaration's parameters substituted (a parameter with no argument stays a plain
+  name; `linear_fields` keeps it a variable). The wire form (`wire_blocker`, `struct_has_wire_form`,
+  `effect_has_wire_form`), the canonical protocol form, `copy_plan`/`immutable`, every linearity helper, the IR builder's
+  `struct_fields_at`/`written_ty`, `obligations::annotate` and both emitters' alias expansion read it. `wire::approx_ty`
+  and the IR's `approx_keyed` are deleted (`written_ty` with no row is unknown); `ceiling::payload_approx` stays private
+  for the declaration table's payloads (transitional, removed by S4e-2). linear.rs's AST walk `field_ty_linear` went
+  with them.
+- **Rows before headers.** `Checker::record_declared_rows` lowers every struct field, alias target (a declared union's
+  body included) and actor send parameter in the signature-facts step, quietly, so a header that reads another file's
+  declaration finds its row whatever the file order (found by review: a field holding a later file's linear message arm
+  was accepted). The rows travel with the cache's FACTS step.
+- **Aliases the row expands.** A row keeps no alias name, so `DeclEnv::alias_block` reads the written names for a
+  `noremote` or compile-time alias (directly, through other aliases, in tuples and lists); the refusal names the
+  parameter's type as written.
+- **Hashes after the headers.** `record_protocol_hashes` runs after `walk_interfaces`, clears and rewrites
+  `protocol_hashes` and the new `Checked.wire_effects`, every check. `check_interfaces` (the headers alone) is what the
+  CLI's `reconcile_lock` reads; when the interfaces have errors the lock is neither written nor compared.
+- **Hashes that moved (Q94 (a)).** A tag or claim over a type parameter hashes its instance: run data
+  `named_unions/free_object#2`'s `__PROTO_Sink_` `dff97bd0ee44fd93` → `b405bc1106518a7c` (`put((Done:T|…))` →
+  `put((Done:Int|…))`). `message[Inventory]` hashes its message structs: `wire_tests`' pinned Relay hash
+  `8208111708353177` → `bca3231842605e05` (`one(Message<Inventory>);…` → `one((Inventory.Clear§main{}|
+  Inventory.Restock§main{Int}));…`). `Shape?` hashes the flat set `(Circle:Int|None|Square:Int)` (was
+  `((Circle:Int|Square:Int)|None)`) and `Result<Int, Str>.Ok` hashes `Ok:Int` (was the unresolved name
+  `Result.Ok<Int,Str>`): check data `named_unions/wire_subset.sv`, which emits nothing. `Good T` in `struct Box<T>` used as
+  `Box<Int>` hashes `Int` (the bare-parameter-under-a-claim quirk is gone, so `Box<Int>` and `Box<Str>` no longer hash
+  alike). Nothing in `lib/`, `modules/aws` or the examples moved.
+- **Fell out.** `linear_fields` now sees a linear element behind an alias in a container argument: std's
+  `ActorRec.queue: Mut Deque<Entry>` (`type Entry = Delivered | Answered | Reported`) is a linear field, which the AST
+  walk missed (it asked `has_auto_linear("Entry")` of the alias name). Only the IR dumps of `lib/` and the actor examples
+  show it (the obligation lists of `ActorRec`); no generated code moved.
+- **Tests**: `wire_tests` `a_message_set_in_a_protocol_hashes_its_arms` (replaces `…_keeps_its_hash`),
+  `a_tag_over_a_type_parameter_hashes_its_instance`, `an_optional_of_a_named_union_hashes_the_flat_set`,
+  `a_dotted_arm_hashes_as_its_tag`, `every_written_shape_of_a_protocol_hashes_as_the_checker_types_it` (the probe, pinned
+  `150b06571c10ac08`; base `5914b6566e0b53a0`), `a_generic_struct_has_a_wire_form_with_its_parameters_free`,
+  `every_declared_type_node_has_a_row`; salvo-cli `analysis::a_changed_struct_in_another_file_moves_the_hash_in_the_cached_check`
+  and `run_tests::a_lock_reads_the_interfaces_alone`; check data `wire/alias_in_message.sv` (output identical to the
+  base binary's) and `linear/composite.sv` `a_message_arm_from_a_later_file`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 1055 tests, all passed, 363 s wall (329 s in nextest). A first full
+run had four red tests: `a_doubled_std_analysis_finishes_promptly` (60 s timeout under a load average of ~200; the same
+analysis took 15 s new vs 14 s base unloaded), the printer's comment round trip of the new check data (rewritten), a test
+reading `ref_key` before seeding (fixed), and a stack overflow in `check_data named_unions` from lowering a non-regular
+recursive declaration (`type Grow<T> = Base T | Deeper Grow<List<T>>`) in the facts step (now skipped there, as its header
+refuses it). `modules/aws/check.sh` passes; `salvo docs --check` up to date; `salvo analyze` in `lib/` clean; std's tests
+pass on both backends (in the suite). compare-generated against `09a770d1e`: 1162 programs, 6 differing: generated code
+only in `run/named_unions/free_object#2` (`__PROTO_Sink_`, above); the IR dumps of `lib/` and examples actors, cluster,
+files and time only in `ActorRec`'s obligation field list (`queue`, above). The CLI's lock step now runs an interfaces-only
+check of the program (std included) once per build; not measured on its own. Reviews: gpu-reviewer round 1 (0 blocking;
+fixed: rows recorded before headers, `Fn` substitution, alias reason order, doc placement), round 2 (1 blocking: the quiet
+facts-step lowering consumed `reported_identities`, so an ambiguous written identity in a struct field lost its error;
+fixed by restoring the dedupe sets, check data `carry/keys.sv`). Left: mutual recursion between two declared unions in the
+facts-step lowering was not probed.
+
 ### 2027-01-18 — an implicit ranks an arm's readings as a call does ([union-narrow-view] [implicit-resolve])
 
 `demo/json.test.sv:23`: `type J = Num Int | Obj Map<Str, J> { fn eq(a: J, b: J) … }` with `fn obj() -> J.Obj` and
@@ -65473,6 +65531,12 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A checker walker that reads `written_types` sees only the rows written so far** (N17b-3 S4e-1): a header of file A that
+  asks about file B's declaration (a message arm's linearity) found no row when B's headers had not run, and a missing row
+  reads as "no block / not linear", so the check failed open. Declared types are recorded in the facts step
+  (`record_declared_rows`) for that reason; a new reader of rows during the interface pass must not need more than those.
+  Also: a row expands aliases, so a fact that belongs to the alias's *name* (`noremote`) is read off the written node.
 
 - **The IR erases a tag in `ir_ty`, and spells a union's tagged arm as a qualifier of its payload** (N14f-3): `ctx.ir_ty(Count
   Int)` is `Int`, and the storage's arm is `Qualified { quals: [Count], base: Int }`, so a narrowing that must name a tagged arm

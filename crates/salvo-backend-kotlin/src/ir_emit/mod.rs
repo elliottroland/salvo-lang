@@ -69,6 +69,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         program,
         decl_index: &resolution.decls,
         symbols: &symbols,
+        written: &checked.written_types,
         erased: &erased,
         abi,
         ir: &ir,
@@ -269,6 +270,8 @@ struct Shared<'p> {
     /// [decl-id] Where every declaration of `program` is.
     decl_index: &'p salvo_core::DeclIndex,
     symbols: &'p salvo_core::Symbols<'p>,
+    /// [decl-env] The checker's lowering of every written type (`Checked::written_types`).
+    written: &'p HashMap<usize, Ty>,
     /// [effect-generic-decl] the declarations rendered without generics.
     erased: &'p salvo_core::Erased,
     /// [platform-abi] writing a host project's declaration files.
@@ -299,6 +302,13 @@ struct Shared<'p> {
     free_files: std::collections::BTreeMap<String, String>,
     /// [kt-free-union] The rows each generic callee grows, computed at the first call checked.
     row_growth: Option<HashMap<free::RowCallee, (String, Vec<String>)>>,
+}
+
+impl<'p> Shared<'p> {
+    /// [decl-env] The symbols with the checker's lowering of every written type.
+    fn env(&self) -> salvo_core::DeclEnv<'p, 'p> {
+        salvo_core::DeclEnv::new(self.symbols, self.written)
+    }
 }
 
 struct ModuleEmitter<'a, 'p> {
@@ -492,7 +502,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if mutable {
                 ty = ty.qualify(vec![salvo_core::types::Qual::plain("Mut", Vec::new())]);
             }
-            let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, &ty) else { continue };
+            let Some(plan) = salvo_core::copyplan::copy_plan(&self.s.env(), &ty) else { continue };
             let code = self.render_copy(&plan, "__v_");
             let kt = self.ty(&ty);
             let plain = salvo_core::typekey::plain(&name).replace('.', "_");
@@ -2686,7 +2696,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                     let collapsed = res.len() < values.len();
                     for (i, a) in values.iter().enumerate() {
-                        let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, a) else {
+                        let Some(plan) = salvo_core::copyplan::copy_plan(&self.s.env(), a) else {
                             self.error(messages::kt_copy_no_plan(&args[0].ty));
                             return v;
                         };
@@ -2737,7 +2747,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let UnionForm::Arms(arms) = args[0].ty.union_form() {
                 if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) {
                     let arm = arms.iter().find(|a| !a.is_none_ty()).cloned().unwrap_or(Ty::Unknown);
-                    return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
+                    return match salvo_core::copyplan::copy_plan(&self.s.env(), &arm) {
                         Some(salvo_core::copyplan::CopyPlan::Identity) => v,
                         // [kt-option-box] The payload's copy would meet the box itself.
                         Some(_) if boxes(&args[0].ty) => {
@@ -2755,7 +2765,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     };
                 }
             }
-            return match salvo_core::copyplan::copy_plan(self.s.symbols, &args[0].ty) {
+            return match salvo_core::copyplan::copy_plan(&self.s.env(), &args[0].ty) {
                 Some(plan) => self.render_copy(&plan, &v),
                 None => {
                     self.error(messages::kt_copy_no_plan(&args[0].ty));
@@ -2766,7 +2776,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [kt-actor] a reply's answer travels encoded.
         if name == "send" && recv == Some("Reply") && args.len() == 2 {
             if let Ty::Named { name: r, args: targs, .. } = args[0].ty.strip_quals() {
-                if r == "Reply" && targs.len() == 1 && salvo_core::wire_blocker(self.s.symbols, targs[0].strip_quals()).is_none() {
+                if r == "Reply" && targs.len() == 1 && salvo_core::wire_blocker(&self.s.env(), targs[0].strip_quals()).is_none() {
                     let codec = self.codec(&targs[0]);
                     let a0 = self.expr(&args[0], indent);
                     let a1 = self.expr(&args[1], indent);

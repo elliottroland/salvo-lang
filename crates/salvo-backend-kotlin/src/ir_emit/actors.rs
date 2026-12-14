@@ -88,7 +88,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()).copied() {
                         let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
                         if let Some(def) = &alias.alias {
-                            if let Some(t) = salvo_core::approx_ty(def, &subst, self.s.symbols) {
+                            if let Some(t) = self.s.env().lowered(def, &subst) {
                                 return self.codec(&t);
                             }
                         }
@@ -253,7 +253,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 _ => {
                     if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()).copied() {
                         let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                        if let Some(t) = alias.alias.as_ref().and_then(|def| salvo_core::approx_ty(def, &subst, self.s.symbols)) {
+                        if let Some(t) = alias.alias.as_ref().and_then(|def| self.s.env().lowered(def, &subst)) {
                             return self.wire_name(&t);
                         }
                     }
@@ -277,7 +277,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(super) fn reply_decoder(&mut self, ty: &Ty) -> String {
-        if salvo_core::wire_blocker(self.s.symbols, ty.strip_quals()).is_some() {
+        if salvo_core::wire_blocker(&self.s.env(), ty.strip_quals()).is_some() {
             return "{ _: ByteArray -> kotlin.Pair(false, null) }".to_string();
         }
         let codec = self.codec(ty);

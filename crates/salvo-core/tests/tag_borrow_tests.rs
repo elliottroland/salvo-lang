@@ -18,20 +18,22 @@ fn a_tagged_linear_value_owes_its_discharge() {
         &[("main.sv", "type Verdict<T> = Good T | Bad T\nlinear struct Handle {\n    id: Int\n}\nfn close(h: Handle) [] -> None => !h { }\n")],
     );
     let symbols = Symbols::collect(&program);
+    let rows = std::collections::HashMap::new();
+    let env = salvo_core::DeclEnv::new(&symbols, &rows);
     let own = HashSet::new();
     let handle = Ty::named("Handle§main");
-    assert!(linear::ty_own_linear(&symbols, &own, &handle));
-    assert!(linear::ty_own_linear(&symbols, &own, &Ty::tagged("Good", handle.clone())));
-    assert!(linear::ty_own_linear(&symbols, &own, &Ty::tagged("Good", Ty::tagged("Bad", handle.clone()))));
-    assert!(!linear::ty_own_linear(&symbols, &own, &Ty::tagged("Good", Ty::named("Int"))));
+    assert!(linear::ty_own_linear(&env, &own, &handle));
+    assert!(linear::ty_own_linear(&env, &own, &Ty::tagged("Good", handle.clone())));
+    assert!(linear::ty_own_linear(&env, &own, &Ty::tagged("Good", Ty::tagged("Bad", handle.clone()))));
+    assert!(!linear::ty_own_linear(&env, &own, &Ty::tagged("Good", Ty::named("Int"))));
     // A union with a tagged linear arm owes, at that arm.
     let union = Ty::Union(vec![Ty::tagged("Good", handle.clone()), Ty::tagged("Bad", Ty::named("Int"))]);
-    assert!(linear::ty_own_linear(&symbols, &own, &union));
-    assert_eq!(linear::linear_arms(&symbols, &own, &union), Some(vec![0]));
-    assert_eq!(linear::linear_type_name(&symbols, &own, &Ty::tagged("Good", handle.clone())).as_deref(), Some("Handle§main"));
+    assert!(linear::ty_own_linear(&env, &own, &union));
+    assert_eq!(linear::linear_arms(&env, &own, &union), Some(vec![0]));
+    assert_eq!(linear::linear_type_name(&env, &own, &Ty::tagged("Good", handle.clone())).as_deref(), Some("Handle§main"));
     // A tag over a union with a linear arm is that union.
     let inside = Ty::tagged("Good", Ty::Union(vec![handle, Ty::named("Int")]));
-    assert!(linear::ty_own_linear(&symbols, &own, &inside));
+    assert!(linear::ty_own_linear(&env, &own, &inside));
 }
 
 #[test]

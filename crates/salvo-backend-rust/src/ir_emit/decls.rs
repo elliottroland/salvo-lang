@@ -138,7 +138,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()) {
                     if let Some(target) = alias.alias.as_ref() {
                         let subst: std::collections::HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                        if let Some(expanded) = salvo_core::approx_ty(target, &subst, self.s.symbols) {
+                        if let Some(expanded) = self.s.env().lowered(target, &subst) {
                             return self.ty(&salvo_core::ir::build::erase_positional(&expanded));
                         }
                     }
@@ -791,7 +791,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             UnionForm::One(Ty::Named { name, args, .. }) => match self.s.struct_decl(name) {
                 Some(sd) => sd.has_wire_form && args.iter().all(|a| self.wire_capable(a, depth + 1)),
                 None if name == "List" => args.iter().all(|a| self.wire_capable(a, depth + 1)),
-                None => salvo_core::wire::wire_blocker(self.s.symbols, t).is_none(),
+                None => salvo_core::wire::wire_blocker(&self.s.env(), t).is_none(),
             },
             _ => false,
         }

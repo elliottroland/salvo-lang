@@ -38,16 +38,8 @@ impl<'p> Ctx<'p> {
         if let Some(t) = self.checked.written_types.get(&crate::check::written_type_key(ty)) {
             return erase(t);
         }
-        // [proj-root-slot] The approximation drops links and struct roots,
-        // so a type that writes them is not approximated: the signature
-        // facts read off it would be silently empty.
-        if writes_roots(ty) {
-            return Ty::Unknown;
-        }
-        match self.approx_keyed(ty, &HashMap::new(), 0) {
-            Some(t) => erase(&t),
-            None => Ty::Unknown,
-        }
+        // A node the checker recorded no row for is one it reported as an error: unknown here.
+        Ty::Unknown
     }
 
     /// [default-predicate] A written type as the checker lowered it, **before
@@ -66,75 +58,18 @@ impl<'p> Ctx<'p> {
         crate::abi::wire_allow(&t, &mut |name, args| self.struct_fields_at(name, args)).unwrap_or(Some(crate::abi::Allow::Refuse))
     }
 
-    /// The fields of the struct `name` at `args`, typed at them.
+    /// [decl-env] The symbols and the checker's lowering of every written type.
+    pub(crate) fn decl_env(&self) -> crate::wire::DeclEnv<'_, '_> {
+        crate::wire::DeclEnv::new(self.symbols, &self.checked.written_types)
+    }
+
+    /// The fields of the struct `name` at `args`, typed at them: the checker's lowering of each
+    /// field's written type with the struct's generics replaced.
     pub fn struct_fields_at(&self, name: &str, args: &[Ty]) -> Option<Vec<(String, Ty)>> {
         let decl = *self.symbols.structs.get(name)?;
         let subst: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-        decl.fields.iter().filter_map(|f| f.ty.as_ref().map(|t| (f.name.name.clone(), t))).map(|(n, t)| self.approx_keyed(t, &subst, 0).map(|t| (n, t))).collect()
-    }
-
-    /// A written type the checker never lowered (a struct field only ever
-    /// read through a substitution, say): approximated from the AST with
-    /// every name resolved to its key and every alias expanded
-    /// [type-identity], which is what the checker's lowering would give.
-    fn approx_keyed(&self, t: &ast::Type, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
-        if depth > 32 {
-            return None;
-        }
-        match t {
-            ast::Type::Literal { value, .. } | ast::Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
-            ast::Type::Named { qualifiers, base } => {
-                if qualifiers.is_empty() && base.args.is_empty() {
-                    if let Some(ty) = subst.get(&base.name.name) {
-                        return Some(ty.clone());
-                    }
-                }
-                let args: Vec<Ty> = base.args.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?;
-                let key = self.checked.written_key(base).to_string();
-                // A name that is no declaration and no builtin is a generic
-                // parameter in scope.
-                let builtin = matches!(key.as_str(), "None" | "Str" | "List" | "Array" | "Bytes" | "Eff" | "Reply" | "Pool" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap");
-                if args.is_empty() && !builtin && !self.symbols.key_modules.contains_key(key.as_str()) && !self.symbols.intrinsic_types.contains_key(key.as_str()) && !self.symbols.structs.contains_key(key.as_str()) && !self.symbols.type_aliases.contains_key(key.as_str()) && !self.symbols.effects.contains_key(key.as_str()) {
-                    return Some(crate::types::qualify_written(self.symbols, Ty::Var(key), qualifiers));
-                }
-                let named = match self.symbols.type_aliases.get(key.as_str()).copied().and_then(|a| a.alias.as_ref().map(|t| (a, t))) {
-                    Some((alias, target)) => {
-                        let inner: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                        self.approx_keyed(target, &inner, depth + 1)?
-                    }
-                    None => Ty::named_plain(key, args),
-                };
-                // [union-tag-type] A tag among the qualifiers wraps the payload.
-                Some(crate::types::qualify_written(self.symbols, named, qualifiers))
-            }
-            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
-                let inner = self.approx_keyed(base, subst, depth + 1)?;
-                Some(crate::types::qualify_written(self.symbols, inner, qualifiers))
-            }
-            ast::Type::Union { arms, .. } => Some(Ty::union_of(arms.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?)),
-            ast::Type::Tuple { elems, .. } => Some(Ty::Tuple(elems.iter().map(|e| self.approx_keyed(e, subst, depth + 1)).collect::<Option<_>>()?)),
-            ast::Type::Array { elem, .. } => Some(Ty::Array(Box::new(self.approx_keyed(elem, subst, depth + 1)?))),
-            ast::Type::Nullable { inner, .. } => Some(Ty::union_of(vec![self.approx_keyed(inner, subst, depth + 1)?, Ty::none()])),
-            ast::Type::Spread { inner, .. } => self.approx_keyed(inner, subst, depth + 1),
-            ast::Type::Marked { inner, .. } => self.approx_keyed(inner, subst, depth + 1),
-            ast::Type::Fn { params, effects, ret, .. } => {
-                // [fn-effects] the effects a fn value performs lead its type.
-                let effects: Vec<Ty> = effects
-                    .iter()
-                    .flatten()
-                    .filter_map(|e| match e {
-                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::named_plain(self.checked.written_key(r).to_string(), r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect())),
-                        _ => None,
-                    })
-                    .collect();
-                Some(Ty::Fn {
-                    params: params.iter().map(|p| self.approx_keyed(p, subst, depth + 1)).collect::<Option<_>>()?,
-                    ret: Box::new(self.approx_keyed(ret, subst, depth + 1)?),
-                    contract: None,
-                    effects,
-                })
-            }
-        }
+        let env = self.decl_env();
+        decl.fields.iter().filter_map(|f| f.ty.as_ref().map(|t| (f.name.name.clone(), t))).map(|(n, t)| env.lowered(t, &subst).map(|t| (n, t))).collect()
     }
 
     pub fn ty_of(&self, file_idx: usize, span: Span) -> Option<Ty> {
@@ -522,23 +457,6 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
             }
         }
     }
-}
-
-/// Whether a written type names a root: a projection's, or any value
-/// argument (a struct's roots, and deliberately also an identity binder
-/// such as `Sorted<T>(?cmp)`, which the approximation would drop too).
-fn writes_roots(t: &ast::Type) -> bool {
-    struct Find(bool);
-    impl salvo_syntax::visit::Visitor for Find {
-        fn visit_type_ref(&mut self, r: &ast::TypeRef) {
-            if (is_proj_name(&r.name.name) && !r.from.is_empty()) || !r.value_args.is_empty() {
-                self.0 = true;
-            }
-        }
-    }
-    let mut find = Find(false);
-    salvo_syntax::visit::walk_type(&mut find, t);
-    find.0
 }
 
 thread_local! {

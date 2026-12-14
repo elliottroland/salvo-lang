@@ -1464,6 +1464,50 @@ mod tests {
         }
     }
 
+    /// [actor-protocol-hash] The hashes are read off every file's rows and recomputed each check:
+    /// a struct changed in another file moves an actor's hash, and a check that takes the struct's
+    /// file from the cache gives what a cold check gives.
+    #[test]
+    fn a_changed_struct_in_another_file_moves_the_hash_in_the_cached_check() {
+        let warm = warm();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let src = repo.join("tmp/check_cache_test/protocol");
+        let _ = std::fs::remove_dir_all(&src);
+        std::fs::create_dir_all(&src).unwrap();
+        let files = [
+            ("t.sv", "export struct Load {\n    n: Int\n}\n"),
+            ("a.sv", "import t\n\nexport actor effect Counter {\n    send fn bump(l: Load) => !l\n}\n"),
+            ("c.sv", "fn alone() [] -> Int {\n    return 2\n}\n"),
+        ];
+        for (name, text) in files {
+            std::fs::write(src.join(name), text).unwrap();
+        }
+        let root = src.canonicalize().unwrap();
+        let mut checks = warm.clone();
+        let analyze = |overlay: &HashMap<PathBuf, String>, checks: Option<&mut salvo_core::CheckCache>| {
+            analyze_project_with(&src, None, "", overlay, checks, Examples::All).expect("analysis")
+        };
+        let tables = |a: &Analysis| {
+            let c = a.checked.as_ref().expect("checked");
+            (c.protocol_hashes.clone(), c.wire_effects.clone())
+        };
+        let key = salvo_core::typekey::keyed("Counter", "a");
+        let before = tables(&analyze(&HashMap::new(), Some(&mut checks)));
+        assert!(before.0.contains_key(key) && before.1.contains(key), "{before:?}");
+        let edits = [
+            ("c.sv", files[2].1.replace("return 2", "return 3")),
+            ("t.sv", files[0].1.replace("n: Int", "n: Str")),
+        ];
+        for (name, text) in edits {
+            let overlay: HashMap<PathBuf, String> = [(root.join(name), text)].into_iter().collect();
+            let cached = tables(&analyze(&overlay, Some(&mut checks)));
+            let cold = tables(&analyze(&overlay, Some(&mut warm.clone())));
+            assert_eq!(cached, cold, "editing {name}");
+            assert_eq!(cached.0[key] == before.0[key], name == "c.sv", "editing {name}");
+            analyze(&HashMap::new(), Some(&mut checks));
+        }
+    }
+
     // [lsp-check-cache] An interface edit walks the edited file and what can
     // see it, through imports and on through what those see: a leaf's
     // signature its own file; a type `b` reads through `a`'s signature,

@@ -16,23 +16,22 @@
 use std::collections::HashSet;
 
 use crate::linear::{linear_arms, linear_type_name, ty_own_linear};
-use crate::program::Symbols;
 use crate::types::Ty;
 
 use super::nodes::*;
 
 /// Annotate every fn body in `program` with obligation directives.
-pub fn annotate(program: &mut Program, symbols: &Symbols) {
+pub fn annotate(program: &mut Program, env: &crate::wire::DeclEnv<'_, '_>) {
     for module in &mut program.modules {
         for decl in &mut module.decls {
             match decl {
-                Decl::Fn(f) => annotate_fn(f, symbols),
+                Decl::Fn(f) => annotate_fn(f, env),
                 Decl::Impl(h) => {
                     if let Some(init) = &mut h.init {
-                        annotate_fn(init, symbols);
+                        annotate_fn(init, env);
                     }
                     for m in &mut h.members {
-                        annotate_fn(m, symbols);
+                        annotate_fn(m, env);
                     }
                 }
                 Decl::Static(_) | Decl::Struct(_) | Decl::Union(_) | Decl::Interface(_) | Decl::PlatformType(_) | Decl::Enum(_) => {}
@@ -41,7 +40,7 @@ pub fn annotate(program: &mut Program, symbols: &Symbols) {
     }
 }
 
-fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
+fn annotate_fn(f: &mut FnDecl, env: &crate::wire::DeclEnv<'_, '_>) {
     let own: HashSet<String> = f.type_params.iter().filter(|p| p.canbe_linear).map(|p| p.name.clone()).collect();
     let discharges = f.fate.discharges.clone();
     let Some(body) = &mut f.body else { return };
@@ -56,7 +55,7 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
         .map(|p| p.local.0.clone())
         .collect();
     let tys = std::cell::RefCell::new(f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect());
-    let a = Annotator { symbols, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms };
+    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms };
 
     // [ir-obligation] GainParams: declared params (not effects/implicits)
     // that are linear and moved into the fn. A lent/kept parameter's
@@ -80,7 +79,7 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
 }
 
 struct Annotator<'a, 'p> {
-    symbols: &'a Symbols<'p>,
+    env: &'a crate::wire::DeclEnv<'a, 'p>,
     own: &'a HashSet<String>,
     borrowed: &'a HashSet<String>,
     /// The written assignments of a whole local, by the value's span.
@@ -108,21 +107,21 @@ impl Annotator<'_, '_> {
             return false;
         }
         if ty.strip_quals().is_union_like() {
-            return linear_arms(self.symbols, self.own, ty).is_some();
+            return linear_arms(self.env, self.own, ty).is_some();
         }
-        ty_own_linear(self.symbols, self.own, ty)
+        ty_own_linear(self.env, self.own, ty)
     }
 
     fn ref_of(&self, place: Place, ty: &Ty) -> ObligationRef {
-        let arms = linear_arms(self.symbols, self.own, ty);
+        let arms = linear_arms(self.env, self.own, ty);
         // Only a whole-value (non-projection, non-union) linear struct is
         // settled by decomposition; a projection or union carries its own key.
         let container_fields = if arms.is_none() && place.steps.is_empty() {
-            crate::linear::linear_fields(self.symbols, self.own, ty)
+            crate::linear::linear_fields(self.env, self.own, ty)
         } else {
             Vec::new()
         };
-        ObligationRef { place, arms, container_fields, ty_name: linear_type_name(self.symbols, self.own, ty), arm_names: crate::linear::linear_arm_names(self.symbols, self.own, ty) }
+        ObligationRef { place, arms, container_fields, ty_name: linear_type_name(self.env, self.own, ty), arm_names: crate::linear::linear_arm_names(self.env, self.own, ty) }
     }
 
     /// Rewrite a block's statements, inserting `Gain`/`Release`/`Discharge`
@@ -472,5 +471,5 @@ fn held_arm_ty(ty: &Ty, held: Option<usize>) -> Ty {
 /// by decomposition as anywhere else).
 fn discharges_whole(discharges: &[String], ty: &Ty, a: &Annotator<'_, '_>) -> bool {
     let Ty::Named { name, .. } = ty.strip_quals() else { return false };
-    discharges.iter().any(|d| d == name) && crate::linear::linear_fields(a.symbols, a.own, ty).is_empty()
+    discharges.iter().any(|d| d == name) && crate::linear::linear_fields(a.env, a.own, ty).is_empty()
 }

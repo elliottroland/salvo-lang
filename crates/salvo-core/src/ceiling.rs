@@ -542,7 +542,7 @@ fn build_arms<'p>(
                 Derived::No => (type_text(&bare(inner)), true),
             },
         };
-        let payload_ty = if r.unit { Ty::unit_payload() } else { crate::wire::approx_ty(&r.payload, subst, symbols).unwrap_or(Ty::Unknown) };
+        let payload_ty = if r.unit { Ty::unit_payload() } else { payload_approx(&r.payload, subst, symbols).unwrap_or(Ty::Unknown) };
         let erased = if r.unit { String::new() } else { claimed_text(&r.payload, scope) };
         let payload = (!r.unit).then(|| r.payload.clone());
         arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, declared: r.unit || r.fresh, erased, payload, span: r.ty.span() });
@@ -1055,5 +1055,57 @@ impl Declared<'_> {
             .iter()
             .position(|a| a.auto_tagged && a.erased == w.erased)
             .or_else(|| w.name.as_ref().and_then(|n| self.arms.iter().position(|a| a.unit && &a.tag == n)))
+    }
+}
+
+/// A declaration payload's written type, lowered structurally with generics from `subst`: the
+/// table is built before any type is lowered, so a payload cannot read the checker's rows yet.
+// Transitional: the table's payload types are the checker's lowering of the declaration body
+// (the arm list of the declaration), and this goes with them.
+fn payload_approx(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -> Option<Ty> {
+    match t {
+        Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
+        Type::Named { qualifiers, base } => {
+            // A parameter under projections only (`T in s`, `Option`'s arm) is the parameter,
+            // projected; under another qualifier (`Good T`) it stays approximated by its name.
+            if base.args.is_empty() && qualifiers.iter().all(|q| crate::types::is_proj_name(&q.name.name)) {
+                if let Some(ty) = subst.get(&base.name.name) {
+                    return Some(if qualifiers.is_empty() { ty.clone() } else { crate::types::qualify_written(symbols, ty.clone(), qualifiers) });
+                }
+            }
+            let args: Option<Vec<Ty>> = base.args.iter().map(|a| payload_approx(a, subst, symbols)).collect();
+            // [type-identity] The key of what the name means where it was
+            // written: a field `token: Token` in `runtime` is runtime's
+            // `Token`, whichever module holds the plain key (ROADMAP §2d
+            // item 8: it was judged by `args.lex`'s, which can cross the
+            // wire, and given a codec that asked for one runtime's lacks).
+            let named = Ty::named_plain(symbols.ref_key(base).to_string(), args?);
+            // [union-tag-type] A tag among the qualifiers wraps the payload.
+            Some(crate::types::qualify_written(symbols, named, qualifiers))
+        }
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            let inner = payload_approx(base, subst, symbols)?;
+            Some(crate::types::qualify_written(symbols, inner, qualifiers))
+        }
+        Type::Union { arms, .. } => {
+            let arms: Option<Vec<Ty>> = arms.iter().map(|a| payload_approx(a, subst, symbols)).collect();
+            Some(crate::union_probe::built("approx", Ty::Union(arms?)))
+        }
+        Type::Tuple { elems, .. } => {
+            let elems: Option<Vec<Ty>> = elems.iter().map(|e| payload_approx(e, subst, symbols)).collect();
+            Some(Ty::Tuple(elems?))
+        }
+        Type::Array { elem, .. } => Some(Ty::Array(Box::new(payload_approx(elem, subst, symbols)?))),
+        Type::Nullable { inner, .. } => {
+            Some(crate::union_probe::built("approx", Ty::Union(vec![payload_approx(inner, subst, symbols)?, Ty::none()])))
+        }
+        Type::Spread { inner, .. } => payload_approx(inner, subst, symbols),
+        Type::Marked { inner, .. } => payload_approx(inner, subst, symbols),
+        Type::Fn { .. } => Some(Ty::Fn {
+            contract: None,
+            effects: Vec::new(),
+            params: Vec::new(),
+            ret: Box::new(Ty::Unknown),
+        }),
     }
 }

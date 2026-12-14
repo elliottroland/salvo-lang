@@ -1034,6 +1034,51 @@ fn a_changed_protocol_needs_a_version_bump() {
     assert!(lock.contains("version = \"0.2.0\""), "{lock}");
 }
 
+/// [actor-protocol-lock] [actor-protocol-hash] The lock reads the checker's interfaces, not its
+/// bodies: a body error does not stop a changed protocol from being refused, and a build whose
+/// interfaces have errors neither writes nor compares the lock, so its entry survives the error.
+#[test]
+fn a_lock_reads_the_interfaces_alone() {
+    let dir = work_dir("lock-interfaces");
+    let sources = dir.join("salvo");
+    fs::create_dir_all(&sources).unwrap();
+    let program = |member: &str, body: &str| {
+        format!(
+            "struct Load {{\n    n: {member}\n}}\n\
+             actor effect Counter {{\n    send fn bump(l: Load) => !l\n}}\n\
+             handler Counting() for Counter {{\n    mailbox {{ capacity: 4 }}\n    send fn bump(l: Load) {{ }}\n}}\n\
+             fn main() [use] {{\n    use StdConsole()\n    {body}\n}}\n"
+        )
+    };
+    fs::write(dir.join("salvo.toml"), "[project]\nname = \"lock\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"salvo\"\nbackend = \"rust\"\n").unwrap();
+    fs::write(sources.join("main.sv"), program("Int", "println(\"ok\")")).unwrap();
+    let out = salvo_in(&dir, &["compile", "--target", "out"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let locked = fs::read_to_string(dir.join("salvo.lock")).unwrap();
+    assert!(locked.contains("Counter = "), "{locked}");
+
+    // A body error: the changed protocol is still refused.
+    fs::write(sources.join("main.sv"), program("Str", "println(nope)")).unwrap();
+    let out = salvo_in(&dir, &["compile", "--target", "out"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(stderr.contains("protocol changed without a version bump") && stderr.contains("`Counter`"), "{stderr}");
+
+    // An interface error: the build fails on it, and the lock is left alone.
+    fs::write(sources.join("main.sv"), program("Nope", "println(\"ok\")")).unwrap();
+    let out = salvo_in(&dir, &["compile", "--target", "out"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(!stderr.contains("protocol changed"), "{stderr}");
+    assert_eq!(fs::read_to_string(dir.join("salvo.lock")).unwrap(), locked, "the entry survives the error");
+
+    // Restored: the same hash, so the build passes.
+    fs::write(sources.join("main.sv"), program("Int", "println(\"ok\")")).unwrap();
+    let out = salvo_in(&dir, &["compile", "--target", "out"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(fs::read_to_string(dir.join("salvo.lock")).unwrap(), locked);
+}
+
 /// [manifest-deps] A project's `[dependencies]` are loaded from `[build]
 /// modules` by name and compile into the program like any module: the
 /// dependency's `main` is not an entry point, its actor protocols do not

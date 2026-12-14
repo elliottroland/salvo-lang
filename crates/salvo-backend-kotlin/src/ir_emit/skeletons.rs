@@ -40,6 +40,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         program,
         decl_index: &resolution.decls,
         symbols: &symbols,
+        written: &checked.written_types,
         erased: &erased,
         abi: true,
         ir: &ir,
@@ -235,7 +236,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .map(|a| {
                     let fi = file_idx.unwrap_or(0);
                     // The element under the places it is in (`T in self`).
-                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
+                    let ctx_ty = self.s.env().lowered(a, &HashMap::new()).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
                     let _ = fi;
                     if ctx_ty.is_unknown() { "Any".to_string() } else { self.ty(&ctx_ty) }
                 })

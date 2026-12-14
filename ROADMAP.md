@@ -549,10 +549,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   remaining union arm" on the `is Count` branch): `is Int` matches the `Count Int` arm too ([union-tag-test]), so it takes
   both; with `is Count` first both branches are accepted, and `if u is Int` narrows neither side. The rule works as written;
   the message could say that the earlier type test already took the tagged arm.
-- **A tag-qualified type parameter in a declaration is approximated by its name** (`wire::approx_ty`): `Done T`'s payload is
-  substituted, but `Fail ...E` and a claimed `Good T` stay `Named("E")` / `Named("T")` in the union table's record, so the actor
-  protocol fingerprint of `Outcome<Int, ParseError | HttpError>` hashes `E`, not the row. Substituting them is right but
-  moves `__PROTO_*` constants (measured: `run/named_unions/free_object#2`), so it waits for a package whose gate allows it.
 - **A narrowed `Mut` field of an optional ends its narrowing at a write**: with `struct S canbe Mut { f: Int? }`, `if s.f is Int
   { s.f++  return s.f }` is `expected return type Int, found Int?` (also at e20e692b7).
 
@@ -1045,9 +1041,6 @@ Parked (user, 2026-10-14): the user expects to move away from state structs and 
   Rust backend's platform-alias expansion (`ir_emit/mod.rs`,
   `ir_emit/decls.rs`): a backend erasing a type itself (D3.4 left it as
   found). The builder's erasure goes through `ir/build/erased.rs` only.
-- **`approx_keyed` stays, small**: 16 lowerings a suite run (a variadic
-  tail's element type, an `Iter` obligation's element, three signature
-  types) where the checker recorded no written type (D3.3(f)).
 - **The `@whynot` message** is assembled by the IR from the doc template,
   a presentation question rather than a re-derivation (D3.3).
 - **What the round trip still skips** [round-trip]: `for` (its calls are
@@ -5590,9 +5583,10 @@ reproduced in a scratch project; the repros are below.
    another tree (address miss), and the by-span fallback
    (`type_ref_span_keys`), keyed by span and name but not file, which drops
    an entry two references disagree on. Emitters read `written_key`, so a
-   clashing name in emitted code may be affected the same way. Repro: route
-   `wire::approx_ty`'s key through `ctx.checked.written_key` and compile
-   `examples/time`.
+   clashing name in emitted code may be affected the same way. (The wire
+   predicates have read the checker's rows since N17b-3 S4e-1, 2027-01-19, and
+   `examples/time` emits as before, so the old repro no longer exists; the
+   by-span fallback is still the suspect.)
 
 - **9.** **`?: unreachable!(…)` is not the old `!`** (left by [assert-op],
    2026-10-20): it keeps the subject's **first** value arm,

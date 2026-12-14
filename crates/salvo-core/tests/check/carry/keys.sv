@@ -152,3 +152,9 @@ fn run_settled() [] -> Int {
     let m: Mut SortedSet<Str>(by_len@main) = Mut SortedSet("a", cmp = by_len@main)
     return size(m)
 }
+
+// A declaration's written identity is reported where it is written, once: a struct field.
+struct Shelf {
+    //~ error[cmp-carry:ambiguous]
+    names: SortedSet<Str>(by_len)
+}

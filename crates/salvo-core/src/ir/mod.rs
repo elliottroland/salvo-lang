@@ -103,7 +103,7 @@ pub fn dump_program_over(
     // [ir-obligation] The ledger is for reading and checking, not emission, so
     // it is inserted only here (and before `ir::check`), never in the IR the
     // backends consume.
-    obligations::annotate(&mut ir, &symbols);
+    obligations::annotate(&mut ir, &crate::wire::DeclEnv::new(&symbols, &checked.written_types));
     // [ir-linear-check] D4b: the IR dump (`salvo dump --phase generate-ir`) dumps even an invalid program and
     // reports each linear leak inline — on the line that produced it (the
     // dumper matches the leak's span against each statement). The dump is a
