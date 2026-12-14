@@ -253,13 +253,18 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
 
 /// [ir-union-instance] The optional of the IR type `ty`: an instance stays
 /// that instance, its view gaining the `None` arm (as `instance` writes an
-/// optional named union); any other type is the flat optional.
+/// optional named union), and one whose view already holds `None` is its own
+/// optional; any other type is the flat optional.
 pub fn optional_of(ty: &Ty) -> Ty {
     match ty {
         Ty::Inst { key, args, view } if !view.has_none_arm() && view.union_arms().is_some() => {
             let arms = view.union_arms().unwrap_or_default().iter().cloned().chain(std::iter::once(Ty::none())).collect();
             Ty::inst(key.clone(), args.clone(), crate::union_probe::built("inst-view", Ty::Union(arms)))
         }
+        // [option-arms] An instance already holding `None` (an `Option` of a
+        // subset, held in its ceiling's runtime form) is its own optional:
+        // `T?` and `None` are `T?`, never `T??`.
+        Ty::Inst { view, .. } if view.has_none_arm() => ty.clone(),
         _ => Ty::union_of(vec![ty.clone(), Ty::none()]),
     }
 }

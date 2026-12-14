@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-20 — `salvo test` on the demo: no warnings on the harness, a pick over an optional subset ([diag-generated-hidden] [option-arms])
+
+Two defects the user hit running `salvo test --src demo`.
+- **Warnings on the generated harness.** `__salvo_test_main_.sv` calls each test as `__salvo_test_…@json.test(config)`
+  (the selector guards against name clashes), and `fn-overload-at:not-needed` fired once per test. A user must never see
+  a diagnostic about code the compiler wrote, so `diag::render_shown` (every path that shows compile diagnostics: compile,
+  run, test, build, `ir`) now drops every non-error diagnostic located in an `is_harness` file
+  (`hidden_generated_warning`), covering every warning class (unused, needless `::`, …) by the one mechanism; an error
+  there is still shown, as a compiler bug. New rule [diag-generated-hidden]; CLI test
+  `the_generated_harness_draws_no_warning`.
+- **`matches!(value, )` on Rust** (was ROADMAP §0dz): two causes, both in core. (1) `union_test_for` matched a pick's
+  kept hole (`exact` = `[Json.(Bool | Null)]`, the `Option`'s payload as one arm) against the runtime union's arms
+  (`Array … | Str | Bool | Null`), where that subset is several arms: no arm matched. A hole arm that is a proper multi-arm
+  subset is now flattened to its ceiling arms first. (2) Behind it, the `for` loop's value slot was `T??`:
+  `ir::unions::optional_of` gave an `Inst` whose view already holds `None` (an `Option` of a subset held in its ceiling's
+  form) a second `None`, so Rust wrote `Some(Some(json))` and `unwrap`ped a `None` when nothing broke, and Kotlin refused
+  `Any?` for `Json?`. Such an instance is now its own optional. Run-data
+  `named_unions/option_of_subset.sv` (present, absent and thrown, both backends).
+- **Found, not fixed**: a third defect behind these in the demo (ROADMAP §0ea).
+
 ### 2027-01-19 — N17b-3 S4e-1: predicates over declared shapes read the checker's types ([decl-env] [actor-protocol-hash] [actor-protocol-lock])
 
 Q88 (a) (fifty-eighth batch) built for the walkers, and Q94 (a) (sixty-ninth batch, user): actor protocol hashes are

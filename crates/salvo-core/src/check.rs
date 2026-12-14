@@ -44490,6 +44490,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         if crate::literal::mentions_lit(repr) {
             return self.literal_union_test(repr, pat);
         }
+        // [option-arms] A hole over an `Option` of a proper subset holds the
+        // subset as one arm; the test reads the runtime union, where that
+        // arm is the subset's arms of its ceiling.
+        if let Some(exact) = pat.exact.as_ref().filter(|e| e.iter().any(Ty::is_proper_multi_subset)) {
+            let flat = exact
+                .iter()
+                .flat_map(|a| match a.strip_quals() {
+                    Ty::Subset { ceiling, arms, .. } if a.is_proper_multi_subset() => arms.iter().map(|i| ceiling.arm_ty(i)).collect(),
+                    other => vec![other.clone()],
+                })
+                .collect();
+            return self.union_test_for(repr, &CheckPat { exact: Some(flat), ..pat.clone() });
+        }
         // [union-ceiling] A set's arms sit where its ceiling's do (T4): the test is
         // over the runtime union.
         let runtime = repr.runtime_view();

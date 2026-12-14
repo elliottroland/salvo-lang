@@ -319,6 +319,26 @@ fn a_green_run_succeeds() {
     );
 }
 
+/// [diag-generated-hidden] A project whose tests are in a non-main module
+/// gets a harness calling `__salvo_test_…@mod.test(config)`; nothing the
+/// compiler wrote there is the user's to see.
+#[test]
+fn the_generated_harness_draws_no_warning() {
+    if !have("rustc") {
+        eprintln!("skipping: rustc not found on PATH");
+        return;
+    }
+    let dir = work_dir("harness_no_warning");
+    fs::create_dir_all(dir.join("a")).unwrap();
+    fs::write(dir.join("a/b.sv"), "fn one() -> Int {\n    return 1\n}\n").unwrap();
+    fs::write(dir.join("a/b.test.sv"), "test \"one\" {\n    expect_eq(one(), 1)\n}\n\ntest \"again\" {\n    expect_eq(one(), 1)\n}\n").unwrap();
+    let out = salvo_in(&dir, &["test", "--src", "."]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("__salvo_test_"), "{stderr}");
+    assert!(!stderr.contains("warning"), "{stderr}");
+}
+
 /// [std-shadow] std's own suite, run the way a session runs it: the checkout's
 /// `lib/` replaces the copy compiled into the binary, so these tests exercise
 /// the working tree. Once per backend, each gated on its own toolchain.

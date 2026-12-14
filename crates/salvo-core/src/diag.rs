@@ -212,6 +212,13 @@ pub fn hidden_std_file(file: &SourceFile) -> bool {
     file.is_std && !file.is_shadow
 }
 
+/// [diag-generated-hidden] Whether `d` is a warning (or a report) located in
+/// the test harness, which the compiler wrote: the program's author cannot
+/// act on it. An error there is still shown, as a compiler bug.
+pub fn hidden_generated_warning(d: &FileDiagnostic, files: &[SourceFile]) -> bool {
+    !d.is_error() && files[d.file].is_harness
+}
+
 /// [diag-std-hidden] The one line shown in place of hidden errors, so a
 /// program the embedded std does not check with never fails silently. It
 /// names no std position: an error there is the compiler's, not the
@@ -242,6 +249,9 @@ pub fn render_shown<'d>(diags: impl IntoIterator<Item = &'d FileDiagnostic>, fil
     let mut out = Vec::new();
     let mut hidden = 0;
     for d in diags {
+        if hidden_generated_warning(d, files) {
+            continue;
+        }
         if !hidden_std_file(&files[d.file]) {
             out.push(d.render(files));
         } else if d.is_error() {
@@ -310,6 +320,25 @@ mod tests {
         // Only warnings hidden: nothing to say.
         let warnings = vec![FileDiagnostic::warning(0, span, (None, "a warning in the embedded std".to_string()))];
         assert!(render_shown(&warnings, &files).is_empty());
+    }
+
+    // [diag-generated-hidden] A warning in the generated test harness is
+    // dropped; an error there (a compiler bug) is still shown.
+    #[test]
+    fn harness_warnings_are_hidden_and_its_errors_shown() {
+        let mut harness = file("__salvo_test_main_.sv", false, false);
+        harness.is_harness = true;
+        let files = vec![harness, file("main.sv", false, false)];
+        let span = Span::new(0, 2);
+        let diags = vec![
+            FileDiagnostic::warning(0, span, (None, "a warning in the harness".to_string())),
+            FileDiagnostic::error(0, span, (None, "an error in the harness".to_string())),
+            FileDiagnostic::warning(1, span, (None, "a warning in the project".to_string())),
+        ];
+        let rendered = render_shown(&diags, &files);
+        assert_eq!(rendered.len(), 2, "{rendered:#?}");
+        assert!(rendered[0].contains("an error in the harness"), "{rendered:#?}");
+        assert!(rendered[1].contains("a warning in the project"), "{rendered:#?}");
     }
 }
 

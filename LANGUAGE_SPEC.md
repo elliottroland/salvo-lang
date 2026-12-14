@@ -22276,6 +22276,14 @@ replaced the working document TESTING.md).
     `comptime`, …) at the start of a line.
   The parse errors themselves still fail `salvo compile`, `build` and
   `run`, which stop after parsing and report them alone.
+* [diag-generated-hidden] **A warning located in the test harness is not
+  shown.** `salvo test` synthesizes `__salvo_test_main_.sv` (`is_harness`);
+  the program's author cannot act on a warning there (the needless-`@`
+  selector it keeps against name clashes, an unused name, …), so
+  `salvo_core::diag::render_shown` drops every non-error diagnostic in a
+  harness file. An error there is still shown (it is a compiler bug). The
+  harness is parsed apart from the program (`run_test_pass`), and its parse
+  diagnostics are printed only when one is an error, with its source.
 * [diag-std-hidden] **Diagnostics located in the embedded standard library
   are not shown** (user decision 2026-10-14, ROADMAP 0s): std is a fixed
   point the program works around, so a std position is never the program's

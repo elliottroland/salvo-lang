@@ -552,13 +552,18 @@ works on both, which is what `run/tags/payload.sv` uses.
 - **A narrowed `Mut` field of an optional ends its narrowing at a write**: with `struct S canbe Mut { f: Int? }`, `if s.f is Int
   { s.f++  return s.f }` is `expected return type Int, found Int?` (also at e20e692b7).
 
+### 0ea — Left by the demo `salvo test` fix (2027-01-20)
+
+- **A narrowed arm passed to a free tag parameter is passed whole** (`demo/json.sv`'s `to_str`, rustc E0308; Kotlin "a
+  value of type `List<List<J> | Str | Null>` reached kotlin code generation"): `type J = Arr List<J> | Str | Null`, `fn
+  arr_to_str(j: Arr List<J>) -> Str { return "[${j.size()}]" }`, and in `J`'s body `fn to_str(j: J) -> Str { return
+  when j { is Arr { j.arr_to_str() } is Str { "s" } is Null { "null" } } }`. The IR reads `j` (the whole union) at the
+  call, not the narrowed `j~1`, and the parameter's erasure is `List<List<J> | Str | Null>` (the inner `J` as its view,
+  not the instance). With the parameter written `J.Arr` it runs. Either the checker records the unwrap a `J.Arr` needs
+  into `Arr List<J>`, or the two are one type; both erasures should agree.
+
 ### 0dz — Left by N17f slice 2, narrowed views (2027-01-14)
 
-- **A pick over an optional of a written subset fails on Rust** (also at 6d4a7abd2, rustc E0308; `demo/json.sv`'s
-  `next_bool_or_null` has the shape): `type Json = Str | Bool | Null`; `let value = for (literal, json) in
-  List<(Str, Json.(Bool | Null))>(("true", Json.Bool true), ("null", Null)) { if literal == text { break json } }` then
-  `return value ?: Null` from a fn `-> Json.(Bool | Null)`. The emitted test is `matches!(value, )` over a
-  `Option<Json>`.
 - **A compiler stack overflow** (also at 6d4a7abd2): `type Expr = Lit Int | Neg Expr`, `fn depth(e: Expr) -> Int => e
   { return 0 }`, `fn f(xs: List<Expr>) -> Int => xs { let first = get(xs, 0) ?: return 0  return depth(first) }`.
 - **A view's root is the variable's name**, not its local id: a shadowing `let` of the same name inside the narrowed
