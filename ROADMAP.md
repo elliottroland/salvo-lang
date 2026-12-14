@@ -534,6 +534,19 @@ works on both, which is what `run/tags/payload.sv` uses.
 - *(N17d-2 built the tag argument under an expected one-arm element and the borrowed one-arm value into its union:
   COMPLETED.md, 2027-01-10.)*
 
+### 0ea — Left by N17f slice 3, `Option` as a named union (2027-01-16)
+
+- **`is Int` before `is Count` in a `when` over `type U = Int | Count Int` is refused** ("this `when` branch matches no
+  remaining union arm" on the `is Count` branch): `is Int` matches the `Count Int` arm too ([union-tag-test]), so it takes
+  both; with `is Count` first both branches are accepted, and `if u is Int` narrows neither side. The rule works as written;
+  the message could say that the earlier type test already took the tagged arm.
+- **A tag-qualified type parameter in a declaration is approximated by its name** (`wire::approx_ty`): `Done T`'s payload is
+  substituted, but `Fail ...E` and a claimed `Good T` stay `Named("E")` / `Named("T")` in the union table's record, so the actor
+  protocol fingerprint of `Outcome<Int, ParseError | HttpError>` hashes `E`, not the row. Substituting them is right but
+  moves `__PROTO_*` constants (measured: `run/named_unions/free_object#2`), so it waits for a package whose gate allows it.
+- **A narrowed `Mut` field of an optional ends its narrowing at a write**: with `struct S canbe Mut { f: Int? }`, `if s.f is Int
+  { s.f++  return s.f }` is `expected return type Int, found Int?` (also at e20e692b7).
+
 ### 0dz — Left by N17f slice 2, narrowed views (2027-01-14)
 
 - **A pick over an optional of a written subset fails on Rust** (also at 6d4a7abd2, rustc E0308; `demo/json.sv`'s

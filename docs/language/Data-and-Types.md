@@ -655,10 +655,10 @@ holding `List<Dir>`).
 ## Optional values: `T?`
 
 Salvo has no null value. A value that may be missing is an
-[Option](../../lib/std/core/option.sv#type-option), the union `Some T ?| None`
-std declares, and `T?` is how it is written: `Str?` is `Option<Str>`, a `Str`
-or `None`. A value of the payload lifts into `Some` by itself, so `Some` is
-written only where lifting cannot decide:
+[Option](../../lib/std/core/option.sv#type-option), the union
+`Option<T>(s) = Some (T in s) ?| None` std declares, and `T?` is how it is
+written: `Str?` is `Option<Str>`, a `Str` or `None`. A value of the payload lifts into `Some` by
+itself, so `Some` is written only where lifting cannot decide:
 
 ```salvo
 let person: Person = Person {name: "Roland", age: 36}
@@ -673,6 +673,26 @@ is `(A | B)?`, and the set `A | B` names its union as any written set does.
 A join with `None` is an `Option` too (`if c { 1 } else { None }` is an `Int?`),
 and a join with an optional reuses it: `if c { a } else { None }` with `a: Int?`
 is `Int?`, not `Int??`.
+
+The root `s` is the payload's: an element of a list `names` that may be
+missing, `(Str in names)?`, may also be written `Option<Str>(names)`, and
+without a root the payload is a value of its own:
+
+```salvo
+fn first_name(names: List<Str>) -> Option<Str>(names) {
+    return get(names, 0)        // the same type as `(Str in names)?`
+}
+```
+
+`Some` is the name of the arm that holds the value, used to build one where
+lifting cannot decide (`Some None`) and to test for it (`x is Some`). `None` is
+`Option`'s other arm where an optional is expected, and the value of a function
+that returns nothing elsewhere: `Ok None` into a `Result<None, Str>` holds that
+value, `Some None` into an `Int??` holds the inner `None`. A plain value
+passed where one overload takes an optional and another a union (`f(1)` with
+`f(Int?)` and `f(Number)`) reaches each by a conversion, and the call is
+ambiguous; an overload on the payload itself (`f(Int)`) still wins over
+`f(Int?)`.
 
 Optionals nest: `Int??` is an `Option<Option<Int>>`, whose values are `None`,
 `Some None` and `Some (Some 3)`. Looking up an `Int?` stored in a list answers

@@ -1460,7 +1460,7 @@ impl Ty {
     /// [option-arms] Whether this is a subset of `Option` (the whole of it, or the arm `Some` or
     /// `None` of it).
     pub fn is_option(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.key == salvo_syntax::known::OPTION_TYPE && ceiling.info.arms.iter().all(|a| a.transparent))
+        matches!(self.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.info.is_option())
     }
 
     /// [option-arms] Whether this is an `Option` with no claim over it.
@@ -1607,7 +1607,7 @@ impl Ty {
     /// that takes an arm's payload as a value's type reads [`Ty::union_view`].
     pub fn walk_view(&self) -> &Ty {
         match self {
-            Ty::Subset { ceiling, arms, view } if !ceiling.info.arms.iter().any(|a| a.transparent) => view
+            Ty::Subset { ceiling, arms, view } if !ceiling.info.is_option() => view
                 .walk_or_init(|| crate::union_probe::in_view(|| ceiling.info.is_recursive().then(|| Ty::union_of_arms(arms.iter().map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect()))))
                 .unwrap_or_else(|| self.union_view()),
             _ => self.union_view(),
@@ -1624,7 +1624,7 @@ impl Ty {
         match self {
             // [option-arms] An `Option` reads as the legacy optional it replaces, flat: `Number?`
             // as `Int | Long | Double | None`, which is also what it erases to.
-            Ty::Subset { ceiling, arms, view } if ceiling.info.arms.iter().all(|a| a.transparent) => view.get_or_init(|| crate::union_probe::in_view(|| option_view(ceiling, arms))),
+            Ty::Subset { ceiling, arms, view } if ceiling.info.is_option() => view.get_or_init(|| crate::union_probe::in_view(|| option_view(ceiling, arms))),
             // [lit-subset] A set of literals reads as its literals, in the order written.
             Ty::Subset { ceiling, view, .. } if ceiling.key.starts_with(LITERAL_CEILING) => view.get_or_init(|| crate::union_probe::in_view(|| Ty::Union(ceiling.args.clone()))),
             Ty::Subset { ceiling, arms, view } => view.get_or_init(|| crate::union_probe::in_view(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
@@ -1746,8 +1746,8 @@ impl Ty {
                     .enumerate()
                     .map(|(i, (decl, arm))| {
                         let param = format!("{REWRITTEN_PARAM}{i}");
-                        let (tag, auto_tagged, payload) = match (decl.auto_tagged || decl.transparent, arm) {
-                            (_, arm) if decl.transparent => (decl.tag.clone(), decl.auto_tagged, arm),
+                        let (tag, auto_tagged, payload) = match (decl.auto_tagged || info.is_option(), arm) {
+                            (_, arm) if info.is_option() => (decl.tag.clone(), decl.auto_tagged, arm),
                             (false, Ty::Tagged { tag, payload }) => (tag, false, *payload),
                             (auto, arm) => {
                                 debug_assert!(auto, "a walker took the tag off the arm `{}`", decl.tag);
@@ -1799,7 +1799,7 @@ impl Ty {
             // [option-arms] An `Option` erases to the flat legacy optional.
             // A payload that is a proper subset of a wider union is held in that union's runtime
             // form (`Number` for an `(Int | Long)?`), as a value of the subset is: one arm.
-            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
+            Ty::Subset { ceiling, .. } if ceiling.info.is_option() && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
                 let quals = ceiling.args[0].quals().to_vec();
                 let payload = ceiling.args[0].strip_quals().runtime_union();
                 if !quals.is_empty() {
@@ -1810,7 +1810,7 @@ impl Ty {
                 std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", Ty::Union(arms)))
             }
             // The flat optional an `Option` erases to is recorded: it is a construction the IR keeps, not a reader's cache.
-            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", crate::union_probe::in_view(|| option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))))),
+            Ty::Subset { ceiling, .. } if ceiling.info.is_option() => std::borrow::Cow::Owned(crate::union_probe::built("runtime-option", crate::union_probe::in_view(|| option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))))),
             // [union-narrow-payload] A narrowed payload is the declared one at run time.
             Ty::Subset { ceiling, arms, .. } if !ceiling.narrowed.is_empty() => std::borrow::Cow::Owned(Ty::subset(ceiling.plain(), arms.clone()).runtime_view().into_owned()),
             Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(crate::union_probe::in_view(|| Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect()))),
@@ -1821,7 +1821,7 @@ impl Ty {
     /// [option-arms] Whether this is a subset of two or more of a wider union's arms (`Number.Int |
     /// Long`, not `Option`): a value of it is held in the wider union's runtime form.
     pub fn is_proper_multi_subset(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && arms.len() < ceiling.info.arms.len() && !ceiling.info.arms.iter().any(|a| a.transparent))
+        matches!(self.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && arms.len() < ceiling.info.arms.len() && !ceiling.info.is_option())
     }
 
     /// [option-arms] Whether an `Option`'s payload of this type is held in its ceiling's runtime
@@ -1836,7 +1836,7 @@ impl Ty {
     /// proper subset of a wider union (`(Int | Long)?` is held as `Number?`), `i` otherwise.
     pub fn option_runtime_arm(&self, i: usize) -> usize {
         match self.strip_quals() {
-            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match ceiling.args.first().map(Ty::strip_quals) {
+            Ty::Subset { ceiling, .. } if ceiling.info.is_option() => match ceiling.args.first().map(Ty::strip_quals) {
                 Some(Ty::Subset { arms, .. }) if ceiling.args[0].held_in_its_ceiling() => arms.iter().nth(i).unwrap_or(i),
                 _ => i,
             },
@@ -1853,7 +1853,7 @@ impl Ty {
     /// arm whole, a payload-less arm and a row arm handed on whole: each is its payload.
     pub fn tagged_arm(&self) -> Option<usize> {
         let Ty::Subset { ceiling, arms, .. } = self else { return None };
-        if arms.len() != 1 || arms.len() == ceiling.info.arms.len() || ceiling.info.arms.iter().any(|a| a.transparent) {
+        if arms.len() != 1 || arms.len() == ceiling.info.arms.len() || ceiling.info.is_option() {
             return None;
         }
         // A union with a literal arm collapses its literals into one base arm at run time, so a
@@ -1903,7 +1903,7 @@ impl Ty {
     pub fn unviewed(&self) -> Ty {
         match self {
             Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.unviewed()) },
-            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !self.is_option() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::written() },
+            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::written() },
             other => other.clone(),
         }
     }
@@ -1942,7 +1942,7 @@ impl Ty {
     pub fn viewing(&self, root: &str) -> Ty {
         match self {
             Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.viewing(root)) },
-            Ty::Subset { ceiling, arms, view } if arms.len() == 1 && !self.is_option() && !view.is_written() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::viewing(root) },
+            Ty::Subset { ceiling, arms, view } if arms.len() == 1 && !view.is_written() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::viewing(root) },
             other => other.clone(),
         }
     }
@@ -4630,14 +4630,6 @@ fn spec_cmp_inner(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
     if b.is_one_arm_subset() && !a.is_set() && b.union_view().untag() == a {
         return Some(Less);
     }
-    // [union-rank-option] A named union outranks the `Option` of one of its arms: for a `Json`
-    // argument, `eq(Pair, Pair)` beats `eq(Json?, Json?)`, which is reached by lifting.
-    if arm_beats_option(a, b) {
-        return Some(Greater);
-    }
-    if arm_beats_option(b, a) {
-        return Some(Less);
-    }
     // [proj-type-var] A rooted variable (`It(?i)`) ranks as its variable.
     let var = |t: &Ty| matches!(t, Ty::Var(_) | Ty::RootedVar { .. });
     match (a.union_form(), b.union_form()) {
@@ -4719,16 +4711,6 @@ fn spec_cmp_inner(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
         ),
         _ => None,
     }
-}
-
-/// [union-rank-option] Whether `set` is a named union (not an `Option`) and `opt` an `Option` of
-/// one of its arms.
-fn arm_beats_option(set: &Ty, opt: &Ty) -> bool {
-    if !matches!(set, Ty::Subset { .. }) || set.is_option() {
-        return false;
-    }
-    let Some(payload) = opt.option_payload() else { return false };
-    set.arms().iter().any(|arm| arm == payload)
 }
 
 /// The qualifier names of a type, sorted (`Ty::Qualified` keeps them

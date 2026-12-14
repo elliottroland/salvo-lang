@@ -818,7 +818,7 @@ pub struct NarrowedRead {
 impl NarrowedRead {
     fn flow(stored: Ty, narrowed: &Ty) -> NarrowedRead {
         let bare = narrowed.strip_quals();
-        let arm = ((bare.is_one_arm_subset() && !bare.is_option() && !narrowed.is_option()) || matches!(bare, Ty::Tagged { .. })).then(|| narrowed.clone());
+        let arm = (bare.is_one_arm_subset() || matches!(bare, Ty::Tagged { .. })).then(|| narrowed.clone());
         NarrowedRead { stored, by: NarrowBy::Flow, arm }
     }
 }
@@ -13317,6 +13317,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [option-arms] Whether `alias` is the declaration of std's `Option` (`std.core.option`).
+    fn is_std_option(&self, alias: &ast::TypeDecl) -> bool {
+        self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.info.is_option()))
+    }
+
+    /// [union-root] Whether the use `r` of `alias` is a view: the alias declares roots, and it is
+    /// not std's `Option` written without one ([option-arms]: `Option<Int>` is `Int?`).
+    fn alias_views(&self, alias: &ast::TypeDecl, r: &TypeRef) -> bool {
+        !alias_roots(alias).is_empty() && !(self.is_std_option(alias) && self.split_roots(r).0.is_empty())
+    }
+
     /// [proj-root-slot] Refuses a view struct written in a signature
     /// without its roots (`-> Mut ListIter<Int>`, `c: Cursor`); the message
     /// shows slots named after the struct's declared roots.
@@ -13327,7 +13338,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-root] A named union's roots are written as a struct's are.
         let (slots, generics, root_idents): (&[ast::SlotDecl], &[Ident], Vec<&Ident>) = match (meaning.structure, meaning.alias) {
             (Some(decl), _) => (&decl.fn_slots, &decl.generics, struct_roots(decl)),
-            (None, Some(alias)) if !alias_roots(alias).is_empty() => (&alias.fn_slots, &alias.generics, alias_roots(alias)),
+            // [option-arms] `Option<T>` without its root is over the root `None`: `Int?`.
+            (None, Some(alias)) if !alias_roots(alias).is_empty() && !self.is_std_option(alias) => (&alias.fn_slots, &alias.generics, alias_roots(alias)),
             _ => return,
         };
         let declared: Vec<String> = root_idents.iter().map(|i| format!("?{}", i.name)).collect();
@@ -14361,6 +14373,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 proj_refs(rt).into_iter().find(|r| !r.from.is_empty() && !held.contains(&r.span) && !own_slots.contains(&r.span))
             })
             .map(|r| slot_params(&r.from, f.params.iter().chain(extra_params.iter())))
+            .or_else(|| {
+                // [option-arms] `-> Option<Str>(xs)` is `-> (Str in xs)?`: its root is what the
+                // result projects.
+                let ast::Type::Named { base, .. } = f.return_type.as_ref()? else { return None };
+                if !self.named(base).alias.is_some_and(|a| self.is_std_option(a)) {
+                    return None;
+                }
+                let roots: Vec<Ident> = self.split_roots(base).0.iter().flat_map(root_bases).map(|b| b.name.clone()).collect();
+                (!roots.is_empty()).then(|| slot_params(&roots, f.params.iter().chain(extra_params.iter())))
+            })
             .unwrap_or_default();
         // [proj-infer] What this fn's result holds borrows of: declared with
         // nested roots (`List<T in p>`), else every kept non-Copy parameter — from the
@@ -14522,6 +14544,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let roots = self.split_roots(r).0;
                 // Root slots (`p: Mut ListIter<T>(?l)`), bound at each call.
                 if roots.is_empty() || roots.iter().all(|w| matches!(w, ast::Type::Named { base: b, .. } if b.binder)) {
+                    continue;
+                }
+                // [option-arms] `Option<Int>(None)` is `Int?`: no root.
+                if self.named(r).alias.is_some_and(|a| self.is_std_option(a)) && roots.iter().flat_map(root_bases).all(|b| b.name.name == "None") {
                     continue;
                 }
                 let anchors = Some(r.span) == top
@@ -17231,7 +17257,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let qual = |q: &TypeRef| (q.name.name == "proj" || q.name.name == "ref") && !names_slot(q);
         let in_base = |b: &TypeRef| -> bool {
             let m = self.named(b);
-            if m.structure.is_some_and(|d| !struct_roots(d).is_empty()) || m.alias.is_some_and(|a| !alias_roots(a).is_empty()) {
+            if m.structure.is_some_and(|d| !struct_roots(d).is_empty()) || m.alias.is_some_and(|a| self.alias_views(a, b)) {
                 let (written, _) = self.split_roots(b);
                 if !written.iter().flat_map(root_bases).any(|x| slots.contains(&x.name.name.as_str())) {
                     return true;
@@ -20536,7 +20562,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-root] Whether a written type names a union generic over a root
     /// (`Text(r)`): its arms project, as a written `in` does.
     fn names_rooted_union(&self, t: &ast::Type) -> bool {
-        all_type_refs(t).into_iter().any(|r| self.named(r).alias.is_some_and(|a| !alias_roots(a).is_empty()))
+        all_type_refs(t).into_iter().any(|r| self.named(r).alias.is_some_and(|a| self.alias_views(a, r)))
     }
 
     /// [actor-sendable] [`Self::ty_holds_proj`], and through type arguments
@@ -22669,7 +22695,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // operand that is the subset records its widening (user decision 2026-12, NAMED_UNIONS.md
         // thirty-second batch (4)).
         let (lt, rt) = match (lt.strip_quals(), rt.strip_quals()) {
-            (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) if a == b && x != y && !a.info.arms.iter().any(|t| t.transparent) => {
+            (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) if a == b && x != y && !a.info.is_option() => {
                 let whole = Ty::subset(a.clone(), crate::types::ArmSet::all(a.info.arms.len()));
                 let (lr, rr) = (self.repr_of(lhs, &lt), self.repr_of(rhs, &rt));
                 if x.len() < a.info.arms.len() {
@@ -24207,7 +24233,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     // [free-union] A whole named union of one arm (`type Count = Num Int`) is a member of a
                     // row by its declaration, which its erased payload would not say.
-                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && ceiling.info.arms.len() == 1 && !ceiling.info.arms.iter().any(|a| a.transparent) && !ty.is_option() => {
+                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && ceiling.info.arms.len() == 1 && !ceiling.info.is_option() && !ty.is_option() => {
                         straight = Some((a.span(), ty.clone()));
                         ty
                     }
@@ -30009,7 +30035,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if args.len() == alias.generics.len() && matches!(args[at], Ty::Never) {
                 let row = &alias.generics[at].name;
                 let held: Vec<usize> = declared.info.arms.iter().enumerate().filter(|(_, a)| !matches!(a.payload.untag(), Ty::Var(v) if v == row)).map(|(i, _)| i).collect();
-                if held.is_empty() || held.len() == declared.info.arms.len() || declared.info.arms.iter().any(|a| a.transparent) {
+                if held.is_empty() || held.len() == declared.info.arms.len() || declared.info.is_option() {
                     return None;
                 }
                 let info = self.ceiling_info_for(alias, key, depth)?;
@@ -30717,9 +30743,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             .iter()
             .zip(marks)
             .map(|(a, marked)| match a {
-                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked, auto_tagged: false, home: String::new(), transparent: false },
-                Ty::Lit(lit) => crate::types::ArmDecl { tag: lit.to_string(), payload: a.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
-                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
+                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked, auto_tagged: false, home: String::new() },
+                Ty::Lit(lit) => crate::types::ArmDecl { tag: lit.to_string(), payload: a.clone(), marked, auto_tagged: true, home: String::new() },
+                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new() },
             })
             .collect();
         Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm }))
@@ -31016,12 +31042,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolution; user decision 2026-10-19). Saved/restored
                 // around the recursive lowering, since an alias may itself
                 // reference another alias in a different namespace.
-                // [option-arms] std's `Option<T>` written by its name is `T?`.
-                if meaning.key(self.symbols) == Some(known::OPTION_TYPE) && self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.module.to_string() == "std.core.option")) {
-                    return match args.as_slice() {
-                        [inner] => Ty::optional(inner.clone()),
-                        _ => Ty::Unknown,
+                // [option-arms] std's `Option<T>` written by its name is `T?`, and its root parameter
+                // is the argument's root: `Option<Str>(xs)` is `(Str in xs)?`, `Option<Int>(None)`
+                // (the root left out, or `None`) is `Int?`.
+                if self.is_std_option(alias) {
+                    let [inner] = args.as_slice() else { return Ty::Unknown };
+                    let (written, _) = self.split_roots(base);
+                    let rooted = match written {
+                        [] => inner.clone(),
+                        [_] => match self.written_root_links(written, true) {
+                            Some(links) if links.iter().all(|l| crate::types::link_roots(l).is_empty()) => inner.clone(),
+                            Some(links) => inner.clone().qualify(vec![crate::types::Qual { links, ..crate::types::Qual::plain("proj", Vec::new()) }]),
+                            None => return Ty::Unknown,
+                        },
+                        _ => return Ty::Unknown,
                     };
+                    return Ty::optional(rooted);
                 }
                 // [union-recursive] A union whose payload names it: inside its own
                 // expansion the reference is the union's name (finite), read back as the
@@ -31407,7 +31443,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for a in &sets {
             // [lit-subset] A set of literals is no declared union: it joins by its literals.
             if let Ty::Subset { ceiling, .. } = a {
-                if ceiling.info.arms.iter().any(|x| x.transparent) || a.is_lit_set() {
+                if ceiling.info.is_option() || a.is_lit_set() {
                     return None;
                 }
                 if !keys.contains(&ceiling.key.as_str()) {
@@ -48577,7 +48613,7 @@ fn kept_payload_param(subject: &Ty) -> Option<usize> {
     let kept: Vec<usize> = arms.iter().filter(|&i| !ceiling.info.arms[i].marked).collect();
     let [one] = kept.as_slice() else { return None };
     let decl = &ceiling.info.arms[*one];
-    if decl.auto_tagged || decl.transparent {
+    if decl.auto_tagged {
         return None;
     }
     match &decl.payload {
@@ -48760,9 +48796,6 @@ fn arm_reading(arg: &Ty, pattern: &Ty, param: &Ty) -> Option<ArmReading> {
     }
     let i = arms.iter().next()?;
     let decl = &ceiling.info.arms[i];
-    if decl.transparent {
-        return None;
-    }
     let arm = ceiling.arm_ty(i);
     if arm.is_unit_tag() {
         return None;
@@ -56261,7 +56294,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value (`is Neg` on an `Expr` reads the `Expr` it holds); a payload-less arm has
             // none, so it is the same value (`is Null` handed back to `Json`'s own `eq`).
             let unit = local.narrowed.strip_quals().is_unit_tag() || local.narrowed.strip_quals().is_one_arm_subset() && local.narrowed.strip_quals().union_view().is_unit_tag();
-            if !unit && (matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !a.transparent)))) {
+            if !unit && (matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !ceiling.info.is_option())))) {
                 return;
             }
             let Some(k) = own_params.iter().position(|q| q.name.span == local.decl_span) else { return };

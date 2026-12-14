@@ -335,7 +335,8 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
   as a free union widens.
-- **Optionals.** `T?` is the union `Option<T> = Some T ?| None` from std, and every union with `None`
+- **Optionals.** `T?` is the union `Option<T>(s) = Some (T in s) ?| None` from std (`(Str in xs)?` is
+  `Option<Str>(xs)`), and every union with `None`
   among its arms is one: `A | B | None` is `(A | B)?`, whose set `A | B` names its union like any other.
   A value of the payload lifts into `Some` (`let n: Number? = 1` is `Some (Number.Int 1)`), at a call
   too, and `Some` is written only where lifting cannot decide. A join with `None` is the `Option` of the
@@ -380,7 +381,8 @@ remove it. It is kept on a union read from a place, where it copies and the bare
 conversion that copies every element of a container (`List<Int>` into `List<Number>`) is not implicit.
 With two overloads, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
 and the candidate that takes the argument's own type wins over one that converts it (`f(Str)` for a `Str`,
-`f(Code)` for a `Code`, with `type Code = "A" | Other Str`).
+`f(Code)` for a `Code`, with `type Code = "A" | Other Str`). An optional is no exception: with `f(Number)` and
+`f(Int?)`, `f(1)` is ambiguous (each converts the `Int`), and `f(Int)` beside `f(Int?)` takes it.
 
 ### Subsets in containers and function types
 

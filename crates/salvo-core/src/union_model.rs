@@ -24,10 +24,6 @@ pub struct ArmDecl {
     pub auto_tagged: bool,
     /// The module that declares the arm.
     pub home: String,
-    /// [option-arms] The arm reads as its payload: `Option`'s arms are `T` and
-    /// `None`, so a subset of it reads as the legacy optional it replaces
-    /// (`Int?` as `Int | None`) and erases to it.
-    pub transparent: bool,
 }
 
 /// What a named union declares, built once where the union is collected.
@@ -44,12 +40,19 @@ pub struct UnionInfo {
 }
 
 impl UnionInfo {
+    /// [option-arms] Whether this is the declaration of `std.core.option.Option`: its arms read as
+    /// `T` and `None` (the arm keyed here reads as its bare payload), so a subset of it reads as
+    /// the optional `T | None` and erases to it.
+    pub fn is_option(&self) -> bool {
+        self.key == salvo_syntax::known::OPTION_TYPE && self.arms.first().is_some_and(|a| a.home == "std.core.option")
+    }
+
     /// Arm `i` as a type, its payload under `args` (one per type parameter):
     /// the payload itself for an auto-tagged arm, the tag over it otherwise.
     pub fn arm_ty(&self, i: usize, args: &[Ty]) -> Ty {
         let decl = &self.arms[i];
         let payload = subst_params(&decl.payload, &self.params, args);
-        if decl.auto_tagged || decl.transparent {
+        if decl.auto_tagged || self.is_option() {
             payload
         } else {
             Ty::tagged(decl.tag.clone(), payload)
@@ -57,10 +60,37 @@ impl UnionInfo {
     }
 }
 
-/// [option-arms] The declaration of `std.core.option.Option<T> = Some T ?| None`:
-/// the one ceiling every `T?` is over. Its arms are transparent, so `Option<T>`
-/// reads as `T | None`.
+static OPTION_INFO: std::sync::RwLock<Option<Arc<UnionInfo>>> = std::sync::RwLock::new(None);
+
+/// [option-arms] Records the declaration of `std.core.option.Option` as the ceiling every `T?`
+/// built from here on is over. The last std read wins, so an edit of `option.sv` in a long-lived
+/// process (the LSP) is seen; a type built earlier keeps the record it was built with.
+pub fn register_option(info: &Arc<UnionInfo>) {
+    let mut cell = OPTION_INFO.write().unwrap_or_else(|e| e.into_inner());
+    if cell.as_ref().is_none_or(|old| **old != **info) {
+        *cell = Some(info.clone());
+    }
+}
+
+/// [option-arms] The declaration of `std.core.option.Option`, as the union table read it: the one
+/// ceiling every `T?` is over. A program checked without std (a unit test of the type model) gets
+/// [`option_without_std`], the record the declaration gives (`option_record_is_the_declarations`
+/// holds the two together).
 pub fn option_info() -> Arc<UnionInfo> {
+    match &*OPTION_INFO.read().unwrap_or_else(|e| e.into_inner()) {
+        Some(info) => info.clone(),
+        None => option_without_std(),
+    }
+}
+
+/// [option-arms] The declaration of `std.core.option.Option`, when a program with std was read.
+pub fn declared_option() -> Option<Arc<UnionInfo>> {
+    OPTION_INFO.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// [option-arms] The record `type Option<T> = Some T ?| None` in `std.core.option` gives, for a
+/// program that has no std to read it from.
+pub fn option_without_std() -> Arc<UnionInfo> {
     static INFO: OnceLock<Arc<UnionInfo>> = OnceLock::new();
     INFO.get_or_init(|| {
         let home = "std.core.option".to_string();
@@ -68,8 +98,8 @@ pub fn option_info() -> Arc<UnionInfo> {
             key: salvo_syntax::known::OPTION_TYPE.to_string(),
             params: vec!["T".to_string()],
             arms: vec![
-                ArmDecl { tag: salvo_syntax::known::SOME_TAG.to_string(), payload: Ty::Var("T".to_string()), marked: false, auto_tagged: false, home: home.clone(), transparent: true },
-                ArmDecl { tag: "None".to_string(), payload: Ty::none(), marked: true, auto_tagged: false, home, transparent: true },
+                ArmDecl { tag: salvo_syntax::known::SOME_TAG.to_string(), payload: Ty::Var("T".to_string()), marked: false, auto_tagged: false, home: home.clone() },
+                ArmDecl { tag: "None".to_string(), payload: Ty::none(), marked: true, auto_tagged: true, home },
             ],
             none_arm: false,
         })
@@ -89,7 +119,7 @@ pub fn literal_info(key: String, n: usize) -> Arc<UnionInfo> {
             let params: Vec<String> = (0..n).map(|i| format!("{}{i}", crate::types::REWRITTEN_PARAM)).collect();
             let arms = params
                 .iter()
-                .map(|p| ArmDecl { tag: String::new(), payload: Ty::Var(p.clone()), marked: false, auto_tagged: true, home: String::new(), transparent: false })
+                .map(|p| ArmDecl { tag: String::new(), payload: Ty::Var(p.clone()), marked: false, auto_tagged: true, home: String::new() })
                 .collect();
             Arc::new(UnionInfo { key, params, arms, none_arm: false })
         })
@@ -161,7 +191,7 @@ impl Ceiling {
     pub fn arm_ty(&self, i: usize) -> Ty {
         if let Some((_, payload)) = self.narrowed.iter().find(|(j, _)| *j == i) {
             let decl = &self.info.arms[i];
-            return if decl.auto_tagged || decl.transparent { payload.clone() } else { Ty::tagged(decl.tag.clone(), payload.clone()) };
+            return if decl.auto_tagged || self.info.is_option() { payload.clone() } else { Ty::tagged(decl.tag.clone(), payload.clone()) };
         }
         unfold_self(&self.info.arm_ty(i, &self.args), &self.info)
     }

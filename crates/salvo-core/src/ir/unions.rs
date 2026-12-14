@@ -49,7 +49,7 @@ pub struct IrUnion {
     pub positional_only: bool,
     /// An arm holds its payload lent (`Mut P`, `proj P`): a mixed or projection-rooted union (not an `Option`).
     pub borrowed: bool,
-    /// The union is `Option` (every arm transparent): a backend spells it as
+    /// The union is std's `Option` (`UnionInfo::is_option`, keyed by its declaration): a backend spells it as
     /// its own optional, never as a declared union.
     pub option: bool,
     /// The declaration itself writes an arm lent (`View (Str in l)`, `Mut
@@ -183,7 +183,7 @@ pub fn quiet<R>(f: impl FnOnce() -> R) -> R {
 /// the instance of its declaration over its erased payload: `Ty::Inst { key, args, view: payload }`.
 fn one_arm_member(m: &Ty) -> Option<Ty> {
     let Ty::Subset { ceiling, arms, .. } = m.strip_quals() else { return None };
-    if ceiling.info.arms.len() != 1 || arms.len() != 1 || ceiling.info.arms.iter().any(|a| a.transparent) {
+    if ceiling.info.arms.len() != 1 || arms.len() != 1 || ceiling.info.is_option() {
         return None;
     }
     let args = ceiling.args.iter().map(super::build::erased::erase).collect();
@@ -214,7 +214,7 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
     match ty {
         // [option-arms] An optional of a proper subset is held in its ceiling's runtime form (`Number?` for an
         // `(Int | Long)?`): the optional of the whole ceiling's instance.
-        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
+        Ty::Subset { ceiling, .. } if ceiling.info.is_option() && ceiling.args.first().is_some_and(|p| p.held_in_its_ceiling()) => {
             let quals = ceiling.args[0].quals().to_vec();
             match ceiling.args[0].strip_quals() {
                 Ty::Subset { ceiling: payload, .. } => {
@@ -228,7 +228,7 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
         // instance's arms and `None`. The payload is erased where the optional is, not quietly:
         // the optional's flat view never names the payload union, so this records its instance,
         // under the optional's own lent state and parent.
-        Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => match (ty.option_payload().map(super::build::erased::erase), view.union_arms()) {
+        Ty::Subset { ceiling, .. } if ceiling.info.is_option() => match (ty.option_payload().map(super::build::erased::erase), view.union_arms()) {
             (Some(Ty::Inst { key, args, view: inner }), Some(arms))
                 if !inner.has_none_arm() && arms.iter().any(Ty::is_none_ty) && inner.union_arms().is_some_and(|i| i.iter().eq(arms.iter().filter(|a| !a.is_none_ty()))) =>
             {
@@ -280,7 +280,7 @@ pub struct ArmRef {
 /// named union whose runtime arms are its ceiling's. Records the instance.
 pub fn arm_ref(ty: &Ty, arm: usize) -> Option<ArmRef> {
     let Ty::Subset { ceiling, .. } = ty else { return None };
-    if ty.is_lit_set() || ceiling.info.arms.iter().any(|a| a.transparent) || ceiling.info.arms.len() != ty.runtime_union().union_arms().map_or(0, <[Ty]>::len) {
+    if ty.is_lit_set() || ceiling.info.is_option() || ceiling.info.arms.len() != ty.runtime_union().union_arms().map_or(0, <[Ty]>::len) {
         return None;
     }
     // The runtime arm must be the ceiling's arm at that position, not merely as many arms.
@@ -359,7 +359,7 @@ fn note_named(ceiling: &Ceiling) {
     let decl_payloads: Vec<Ty> = (0..ceiling.info.arms.len()).map(|k| super::build::erased::erase(&crate::union_model::unfold_self(&ceiling.info.arm_ty(k, &vars), &ceiling.info))).collect();
     let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
     let decl_lent = ceiling.info.arms.iter().any(|a| arm_lends(&a.payload));
-    let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
+    let is_option = ceiling.info.is_option();
     let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));
     let name = if args.is_empty() { ceiling.key.clone() } else { format!("{}<{}>", ceiling.key, args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")) };
     COLLECT.with(|c| {

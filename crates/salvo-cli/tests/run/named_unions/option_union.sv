@@ -1,0 +1,102 @@
+// [option-arms] `Option` as std's named union `Option<T>(s)`: a narrowed optional is its
+// payload, written in place (`if o is Int { o++ }`) and copied by `let`; nested optionals keep
+// their levels; an optional of a projection (`Option<Str>(xs)`, `(Str in xs)?`) reads the element
+// where it is.
+
+//--- a_narrowed_optional_is_written_in_place
+fn main() [use] -> None {
+    use StdConsole()
+    let o: Int? = 3
+    if o is Int {
+        o++
+        let n = o
+        o++
+        println("${n} ${o}")
+    }
+    println("${o ?: 0}")
+    let none: Int? = None
+    println("${none ?: 0}")
+}
+//= stdout
+//= 4 5
+//= 5
+//= 0
+
+//--- nested_optionals_keep_their_levels
+fn level(x: Int??) -> Str {
+    if x is Some None {
+        return "some none"
+    }
+    if x is None {
+        return "none"
+    }
+    if x is Int {
+        return "some ${x}"
+    }
+    return "unreachable"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = Some(Some 3)
+    let d: Int?? = 4
+    println(level(a))
+    println(level(b))
+    println(level(c))
+    println(level(d))
+    println("${flat(c) ?: 0} ${flat(b) ?: 7}")
+}
+//= stdout
+//= none
+//= some none
+//= some 3
+//= some 4
+//= 3 7
+
+//--- an_optional_of_a_projection_reads_in_place
+fn head_of(xs: List<Str>) -> Option<Str>(xs) {
+    return get(xs, 0)
+}
+
+fn second(xs: List<Str>) -> (Str in xs)? {
+    return get(xs, 1)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("alpha", "beta")
+    let a: (Str in xs)? = head_of(xs)
+    let b: Option<Str>(xs) = second(xs)
+    if a !is None {
+        println("${a} ${size(a)}")
+    }
+    println(b ?: "-")
+    let ys = List<Str>()
+    println(head_of(ys) ?: "empty")
+}
+//= stdout
+//= alpha 5
+//= beta
+//= empty
+
+//--- a_narrowed_optional_is_assigned_the_other_arm
+fn main() [use] -> None {
+    use StdConsole()
+    let o: Int? = None
+    if o is None {
+        o = 3
+    }
+    let m: Int? = 4
+    if m is Int {
+        m = None
+    }
+    let n: Int?? = Some None
+    if n is Some None {
+        n = Some 5
+    }
+    println("${o ?: 0} ${m ?: 10} ${flat(n) ?: 0}")
+}
+//= stdout
+//= 3 10 5

@@ -437,11 +437,25 @@ fn analyze<'p>(
             .arms
             .iter()
             .zip(&built.payloads)
-            .map(|(a, payload)| ArmDecl { tag: a.tag.clone(), payload: payload.clone(), marked: a.marked, auto_tagged: a.auto_tagged, home: module.to_string(), transparent: false })
+            .map(|(a, payload)| ArmDecl { tag: a.tag.clone(), payload: payload.clone(), marked: a.marked, auto_tagged: a.auto_tagged, home: module.to_string() })
             .collect(),
         none_arm: false,
     };
-    Some(Declared { decl: t, key, module: module.clone(), file, info: Arc::new(info), arms: built.arms, new_style: built.new_style, recursive, problems })
+    let mut info = info;
+    if info.is_option() {
+        // [option-arms] `Option`'s root parameter (`type Option<T>(s) = Some (T in s) ?| None`) is
+        // folded into its argument: `Option<Str>(xs)` is the ceiling over `Str in xs`, `(Str in
+        // xs)?`, and `Option<Int>` (the root `None`) the one over `Int`. So the arm's payload is
+        // the parameter itself.
+        if let Some(some) = info.arms.first_mut() {
+            some.payload = some.payload.strip_top_proj();
+        }
+    }
+    let info = Arc::new(info);
+    if info.is_option() {
+        crate::union_model::register_option(&info);
+    }
+    Some(Declared { decl: t, key, module: module.clone(), file, info, arms: built.arms, new_style: built.new_style, recursive, problems })
 }
 
 /// An arm's leading qualifier and the payload after it. A tag written before

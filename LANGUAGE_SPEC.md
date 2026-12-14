@@ -668,7 +668,7 @@ Conventions:
     type is the parameter's when every candidate still in the running takes
     the same concrete type there (N8d): `take(Err "x")` into `fn take(r:
     Result<Int, Str>)`; candidates that disagree give none (`union-tag-apply:no-expected`).
-    Tests: `check/named_unions/rank_union_over_option.sv`.
+    Tests: `check/named_unions/union_and_option_unranked.sv`.
   * **Transitional**: the tag of an arm that is no tag of its own and not an
     auto-tagged arm (the arm of a provenance qualifier such as `Ok`), and every tag of
     a union with a row or a recursive payload, wait for their packages
@@ -1342,10 +1342,12 @@ Conventions:
     (`union-claim:mut-on-union`), so call (3)'s "a `Mut` call ends the narrowing" has no
     program to apply to; a union of `Mut` arms passed whole (`bump(u)` with `bump(u: U)`) is
     written through and keeps its arm.
-  * **`Option` is not changed here**: its `x !is None` / `?:` narrowing keeps the `transparent`
-    path (`Ty::viewing` skips an `Option`) until N17f slice 3.
+  * **`Option`** narrows by the same model (N17f slice 3): its `Some` arm reads as its bare
+    payload [option-arms], so `x !is None` gives the payload, rooted where the optional was
+    (`Str in xs` for a `(Str in xs)?`), a place for writes (`if o is Int { o++ }`) that a `let`
+    copies when scalar; `type?` shows the payload (`Int`), with no `(Option.Some narrowed)`.
   Tests: `check/named_unions/narrow_view.sv`, `narrow_reading.sv`, `over_arm_rank.sv`,
-  `rank_union_over_option.sv`, `check/overloads/rank.sv`; run data `named_unions/narrow_view.sv`;
+  `union_and_option_unranked.sv`, `check/overloads/rank.sv`; run data `named_unions/narrow_view.sv`;
   `lsp_tests.rs` (`hover_renders_doc_comments`).
 * [union-narrow-reading] **A written type says otherwise** (fortieth batch, 45; the sixty-fourth
   batch made the narrowed name's own reading the payload [union-narrow-view]): a binding
@@ -1812,13 +1814,37 @@ Conventions:
   claim, a literal or a type variable among the branch types, one tag over two payloads
   (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
   (`Good Int` and `Int`, the one-arm unwrap).
-* [option-arms] **`T?` is std's `Option<T> = Some T ?| None`** (N7a; NAMED_UNIONS.md 2 (Q1,
-  Q7), 4.3, 4.5, 4.6). `std.core.option` declares it (`@compilerknown`, in the prelude), and
+* [option-arms] **`T?` is std's `Option<T>(s) = Some (T in s) ?| None`** (N7a; NAMED_UNIONS.md 2
+  (Q1, Q7), 4.3, 4.5, 4.6; fifty-fourth batch, N17f slice 3). `std.core.option` declares it
+  (`@compilerknown`, in the prelude), and
   every type with a `None` arm is an `Option`: `T?` lowers to it (`Ty::optional`), so does a
   written `X | None`, and `A | B | None` is `Option` of the written set `A | B`, which names
   its union as any written set does ([union-set]: `union-set:none`, `union-set:ambiguous`;
   `Work.RunActor | RunTask | None`). Over a named union it is an `Option` of it, never flat:
   `Number?` is `Option<Number>`, `Key?` with `Key = Json | Str` keeps `Json` one arm.
+  - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
+    reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
+    `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks
+    that record, not a flag on its arms. Its `Some` arm reads as its bare payload (`arm_ty`),
+    which is what makes `Int?` read as `Int | None`. A program checked without std (a unit
+    test of the type model) uses `option_without_std`, the same record
+    (`ceiling_tests::option_record_is_the_declarations`).
+  - **The root parameter `(s)`** is folded into the argument: `Option<Str>(xs)` is `(Str in
+    xs)?` (the ceiling over `Str in xs`), and `Option<Int>`, the root left out or written
+    `None`, is `Int?`, so `Option` written without a root is no view
+    (`proj-root-slot:unsaid` does not apply) and `-> Option<Str>(xs)` projects `xs` as `->
+    (Str in xs)?` does. `Str in (xs | None)` ([proj-mixed]) is a `Str` that may be owned,
+    never absent: no `Option` (`proj-root-slot:mismatch` between them).
+  - **`Some` and `None`** (Q77, Q75): `Some` stays the arm's name for construction and tests
+    (`Some None`, `is Some`); `None` is read by the expected type as `Option`'s arm or the
+    void value: `Ok None` into a `Result<None, E>` holds void, `Some None` into an `Int??`
+    holds the inner `Option.None`.
+  - **Ranking** (Q76): a plain value that reaches a named union by a conversion and an
+    `Option` by lifting is ambiguous between them (`f(1)` with `f(Number)` and `f(Int?)`;
+    `eq(j, j)` for a `Json` with `eq(Pair, Pair)` and `eq(Json?, Json?)`); the payload's own
+    type still beats its optional (`f(Int)` over `f(Int?)`). This replaces the twenty-third
+    batch's rule that the union outranks the optional. Tests: `check/named_unions/option_union.sv`,
+    `union_and_option_unranked.sv`; run data `named_unions/option_union.sv`.
   - **A declaration with a `None` arm** beside two or more others (`type Source = Manual | Imported
     | None`, `None` at any position) is the `Option` of the ceiling of the others: the ceiling
     leaves `None` out (`UnionInfo::none_arm`), a written set's arm positions are the declaration's
@@ -7680,15 +7706,9 @@ Conventions:
   4. with the slots otherwise equal, a **fixed** parameter list beats a
      variadic one, which is what lets `List()` pick a no-argument overload
      over `List(...elems)`.
-  * [union-rank-option] **A named union outranks the `Option` of one of its
-    arms** (the user, NAMED_UNIONS.md twenty-third batch, option (b)): a
-    parameter `Pair` (`type Pair = Json | Str`) is more specific than `Json?`,
-    so for a `Json` argument `eq(Pair, Pair)` beats `eq(Json?, Json?)`, which
-    reaches it by lifting into the optional; in a stamp or not. Only where
-    the optional's payload is an arm of the union itself (`Num`, an arm of
-    `Json`, does not make `Num | Str` outrank `Json?`), and never a union
-    against an `Option` (`types::arm_beats_option`, checked before the sets
-    compare). Tests: `check/named_unions/rank_union_over_option.sv`.
+  * **A named union and an `Option` are not ranked** against each other for a plain value
+    that reaches each by a conversion (Q76, [option-arms]): `f(1)` with `f(Number)` and
+    `f(Int?)` is ambiguous. Tests: `check/named_unions/union_and_option_unranked.sv`.
   * [union-rank-payload] **An `over` leaf hands its part to the function for that arm**: in
     `f(v) over *`, the copy for `Verdict.Good` takes `f(Verdict.Good)` over `f(Int)` over
     `f(Verdict)` (the arm's own, then the payload's, then the union's, which is the call being

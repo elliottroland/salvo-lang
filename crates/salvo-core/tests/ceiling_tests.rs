@@ -308,3 +308,13 @@ fn a_name_the_checker_knows_is_not_a_unit_arm() {
         assert!(seen.new_style && seen.arms[0].unit);
     });
 }
+
+/// [option-arms] The record a program without std uses for `T?` is the one std's declaration of
+/// `Option` gives.
+#[test]
+fn option_record_is_the_declarations() {
+    let checked = front::check(&[("main.sv", "fn f(x: Int?) -> Int { return x ?: 0 }")]);
+    let declared = salvo_core::union_model::declared_option().expect("std's Option was read");
+    assert!(checked.errors().is_empty(), "{:?}", checked.errors());
+    assert_eq!(*declared, *salvo_core::union_model::option_without_std());
+}

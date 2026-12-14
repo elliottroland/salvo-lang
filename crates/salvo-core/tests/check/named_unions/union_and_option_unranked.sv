@@ -1,9 +1,9 @@
-// [union-rank-option] For an argument that is an arm of a named union, the union's function
-// outranks one reached by lifting the argument into an `Option`: `eq(Pair, Pair)` beats
-// `eq(Json?, Json?)` for a `Json`, in a stamp or not. [union-tag-apply] A tag application
-// at a call argument takes the parameter's type when every candidate agrees on it.
+// [fn-overload-rank] [option-arms] A named union and the `Option` of one of its arms are not
+// ranked against each other: each is reached by a conversion (into the union, or lifting into the
+// optional), and nothing says which, so a call both take is ambiguous. [union-tag-apply] A tag
+// application at a call argument takes the parameter's type when every candidate agrees on it.
 
-//--- the_union_outranks_the_optional
+//--- the_union_and_the_optional_are_not_ranked
 struct Num {
     value: Int
 }
@@ -25,10 +25,9 @@ fn eq(a: Pair, b: Pair) [] -> Int => a, b {
 }
 
 fn arm(j: Json) [] -> Int => j {
-    let r = eq(j, j)
-    //~ type[Int]
-    type?(r)
-    return r
+    //~ error[fn-overload-ambiguous:call]
+    let _r = eq(j, j)
+    return 0
 }
 
 // An optional argument is not an arm of `Pair`: only `Json?`'s takes it.

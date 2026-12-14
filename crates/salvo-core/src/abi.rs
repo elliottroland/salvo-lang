@@ -327,7 +327,7 @@ fn holds_subset(ty: &crate::types::Ty, depth: usize) -> Option<crate::types::Ty>
         return Some(ty.clone());
     }
     if let Ty::Subset { ceiling, arms, .. } = ty.strip_quals() {
-        if arms.len() < ceiling.info.arms.len() || ceiling.info.arms.iter().all(|a| a.transparent) && ceiling.args.first().is_some_and(|p| holds_subset(p, depth + 1).is_some()) {
+        if arms.len() < ceiling.info.arms.len() || ceiling.info.is_option() && ceiling.args.first().is_some_and(|p| holds_subset(p, depth + 1).is_some()) {
             return Some(ty.strip_quals().clone());
         }
         // A closed literal union is a restriction of its base too.
@@ -394,7 +394,7 @@ fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) 
             let names = arms
                 .iter()
                 .map(|i| match &ceiling.info.arms[i] {
-                    decl if decl.transparent => crate::wire::member_name(&ceiling.arm_ty(i)),
+                    _ if ceiling.info.is_option() => crate::wire::member_name(&ceiling.arm_ty(i)),
                     decl => decl.tag.clone(),
                 })
                 .collect();

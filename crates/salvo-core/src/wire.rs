@@ -310,9 +310,11 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
     match t {
         Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
         Type::Named { qualifiers, base } => {
-            if qualifiers.is_empty() && base.args.is_empty() {
+            // A parameter under projections only (`T in s`, `Option`'s arm) is the parameter,
+            // projected; under another qualifier (`Good T`) it stays approximated by its name.
+            if base.args.is_empty() && qualifiers.iter().all(|q| crate::types::is_proj_name(&q.name.name)) {
                 if let Some(ty) = subst.get(&base.name.name) {
-                    return Some(ty.clone());
+                    return Some(if qualifiers.is_empty() { ty.clone() } else { crate::types::qualify_written(symbols, ty.clone(), qualifiers) });
                 }
             }
             let args: Option<Vec<Ty>> = base.args.iter().map(|a| approx_ty(a, subst, symbols)).collect();
@@ -437,7 +439,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
                     match a.strip_quals() {
                         Ty::Named { name, .. } if symbols.structs.contains_key(name.as_str()) => part.push_str(name),
                         // A whole union of one arm is a member by its declaration's key, as on the wire.
-                        Ty::Subset { ceiling, arms: held, .. } if arms.iter().filter(|x| !x.is_none_ty()).count() >= 2 && ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.arms.iter().any(|x| x.transparent) => part.push_str(&ceiling.key),
+                        Ty::Subset { ceiling, arms: held, .. } if arms.iter().filter(|x| !x.is_none_ty()).count() >= 2 && ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.is_option() => part.push_str(&ceiling.key),
                         _ => {}
                     }
                     canonical_ty(symbols, a, &mut part, depth + 1);

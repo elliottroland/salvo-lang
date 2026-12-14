@@ -166,7 +166,7 @@ pub fn erase(ty: &Ty) -> Ty {
         // reference is the instance with its name for a view (finite), which equality and
         // hashing read as the instance whole (`Ty::is_recursive_ref`).
         let recursive = match ty {
-            Ty::Subset { ceiling, .. } if !ceiling.info.arms.iter().any(|a| a.transparent) && ceiling.info.is_recursive() => Some(ceiling.clone()),
+            Ty::Subset { ceiling, .. } if !ceiling.info.is_option() && ceiling.info.is_recursive() => Some(ceiling.clone()),
             _ => None,
         };
         if let Some(c) = &recursive {
@@ -348,7 +348,7 @@ pub fn erase_message(ty: &Ty) -> Ty {
 
 /// [free-union] Whether a union arm is a whole named union of one arm, not transparent.
 fn is_whole_one_arm(ceiling: &crate::union_model::Ceiling, held: &crate::union_model::ArmSet) -> bool {
-    ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.arms.iter().any(|a| a.transparent)
+    ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.is_option()
 }
 
 /// [tag-erasure] The written name of a payload-less tag type.

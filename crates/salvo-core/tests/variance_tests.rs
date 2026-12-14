@@ -7,7 +7,7 @@ use std::sync::Arc;
 use salvo_core::types::{is_subtype, ArmDecl, ArmSet, Ceiling, Qual, Ty, UnionInfo};
 
 fn arm(tag: &str, payload: Ty) -> ArmDecl {
-    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged: true, home: "main".to_string(), transparent: false }
+    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged: true, home: "main".to_string() }
 }
 
 fn number(arms: &[usize]) -> Ty {

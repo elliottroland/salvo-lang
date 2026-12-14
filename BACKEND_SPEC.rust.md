@@ -365,6 +365,9 @@ Conventions:
   * `strings.rs` holds only the float-text helpers [rs-float-text].
 * [kt-none-unit]-equivalent: `None` as a return type is `()` (omitted);
   `None` as a union arm is `Option` [rs-option].
+* [option-arms] std's `Option<T>(s)` (a named union since N17f slice 3) is Rust's `Option`,
+  marked by its declaration (`IrUnion::option`); its root parameter is the payload's
+  (`Option<Str>(xs)` is the `Option` of the borrowed element).
 * [rs-option] `T?` maps to `Option<T>`: `None`→`None`, `is None`→
   `.is_none()`, `x ?: unreachable!()`→ the test-and-unwrap block [rs-assert-trap]. Optionals
   are *physical* in Rust, so the checker's `WrapOption` coercion emits

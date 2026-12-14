@@ -288,6 +288,9 @@ Conventions:
   bound to `None`; an `Option`'s `None` is `null` at every level, and the `None`
   value as an `Option`'s payload (`Some None` of a `None?`) is the inner `null`
   ([kt-option-box]).
+* [option-arms] std's `Option<T>(s)` (a named union since N17f slice 3) keeps this form: the IR
+  marks a union as the optional by its declaration (`IrUnion::option`), never by a flag on
+  its arms, and an `Option<Str>(xs)` is the nullable of the element it views.
 * [kt-option-box] **A nested optional** (NAMED_UNIONS.md 9.1): `None` is `null`;
   `Some v` is `v` itself unless `v` is `null` or already a box, when it is
   `salvo.SomeBox(v)` (runtime `option.kt`, emitted with every program: `some`,

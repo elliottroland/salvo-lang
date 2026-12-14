@@ -18,7 +18,7 @@ fn long() -> Ty {
 }
 
 fn arm(tag: &str, payload: Ty, auto_tagged: bool) -> ArmDecl {
-    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged, home: "main".to_string(), transparent: false }
+    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged, home: "main".to_string() }
 }
 
 /// `type Number = Int | Long | Double`, auto-tagged.
