@@ -464,8 +464,21 @@ fn free_member_ok(t: &Ty, bad: &HashSet<String>) -> bool {
         t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad))),
         Ty::Array(e) => free_member_ok(e, bad),
         Ty::Tagged { payload, .. } => free_member_ok(payload, bad),
+        // [free-union] A member that is an arm of a named union keeps its tag (`Good Int`); a
+        // user qualifier is erased, so the tag is what names its variant.
+        Ty::Qualified { quals, base } => tag_name(quals).is_some() && free_member_ok(base, bad),
         _ => false,
     }
+}
+
+/// The name a qualified member's variant takes: its first qualifier, where every qualifier is a
+/// plain user one (no borrow, no `Mut`, no arguments or links).
+fn tag_name(quals: &[salvo_core::types::Qual]) -> Option<&str> {
+    let plain = |q: &salvo_core::types::Qual| q.args.is_empty() && q.links.is_empty() && !q.effect && !matches!(q.name.as_str(), "Mut" | "Linear" | "linear" | "once" | "lent") && !salvo_core::types::is_proj_name(&q.name);
+    if quals.is_empty() || !quals.iter().all(plain) {
+        return None;
+    }
+    Some(salvo_core::typekey::plain(&quals[0].name))
 }
 
 /// The identifier a member contributes to a name, and whether it is the member's own name
@@ -511,6 +524,7 @@ fn member_label(t: &Ty) -> (String, bool) {
         Ty::Array(e) => joined("Array".to_string(), false, std::slice::from_ref(e)),
         t if t.union_arms().is_some() => joined("Union".to_string(), false, t.union_arms().unwrap_or_default()),
         Ty::Tagged { payload, .. } => (member_label(payload).0, false),
+        Ty::Qualified { quals, .. } if tag_name(quals).is_some() => (mangle(tag_name(quals).unwrap_or_default()).0, false),
         _ => ("Member".to_string(), false),
     }
 }
@@ -712,6 +726,20 @@ mod tests {
         // [literal-other] An arm over the literals' base may join their run-time arm: positional.
         let u = union(vec![lit("a"), arm("Other", "Str"), arm("Valid", "Str")]);
         assert!(!representable(&u));
+    }
+
+    /// [rs-free-enum] [free-union] Members that are tagged arms of a named union (`Good Int | Bad
+    /// Int`) are variants named by their tags, where two share a payload type.
+    #[test]
+    fn tagged_members_take_their_tags_as_variant_names() {
+        let tagged = |t: &str| Ty::Qualified { quals: vec![salvo_core::types::Qual { name: t.to_string(), args: Vec::new(), links: Vec::new(), effect: false }], base: Box::new(Ty::named("Int")) };
+        let tables = UnionTables::default();
+        let (_, variants) = free_names(&[Ty::named("Timeout"), tagged("Good"), tagged("Bad")], &HashSet::new(), &tables).expect("a free enum");
+        assert_eq!(variants, ["Timeout", "Good", "Bad"]);
+        let borrowed = Ty::Qualified { quals: vec![salvo_core::types::Qual { name: "proj".to_string(), args: Vec::new(), links: Vec::new(), effect: false }], base: Box::new(Ty::named("Str")) };
+        assert!(free_names(&[Ty::named("Timeout"), borrowed], &HashSet::new(), &tables).is_none());
+        let lent = Ty::Qualified { quals: vec![salvo_core::types::Qual { name: "lent".to_string(), args: Vec::new(), links: Vec::new(), effect: false }], base: Box::new(Ty::named("Str")) };
+        assert!(free_names(&[Ty::named("Timeout"), lent], &HashSet::new(), &tables).is_none());
     }
 
     /// [rs-free-enum] Two different member sets never share an enum name: a `_` inside a member's
