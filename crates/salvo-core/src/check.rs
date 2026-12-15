@@ -2802,7 +2802,7 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
     // when `None` is among them).
     let none = arms.iter().any(Ty::is_none_ty);
     let rest: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
-    if let Some(part) = declared.part_holding(&rest) {
+    if let Some(part) = declared.part_holding(&rest).or_else(|| declared.part_covering(&rest)) {
         return if none { Ty::optional(part) } else { part };
     }
     Ty::union_of(arms)
@@ -3995,10 +3995,15 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
         .filter(|q| q.args.iter().any(|a| matches!(a, Ty::ValueRef { .. } | Ty::Const(_))))
         .map(|q| q.name.clone())
         .collect();
-    let base = match ty.strip_quals().union_form() {
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(strip_dependent_deep).collect()),
-        UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
-        UnionForm::One(other) => other.clone(),
+    // A set read through qualifiers (`Number in xs`) is still its ceiling's subset.
+    let set_base = if matches!(ty, Ty::Qualified { .. }) { ty.strip_quals().rebuild_set(strip_dependent_deep) } else { None };
+    let base = match set_base {
+        Some(set) => set,
+        None => match ty.strip_quals().union_form() {
+            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(strip_dependent_deep).collect()),
+            UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
+            UnionForm::One(other) => other.clone(),
+        },
     };
     let kept: Vec<Qual> = ty.quals().iter().filter(|q| !dependent.contains(&q.name)).cloned().collect();
     base.qualify(kept)
@@ -32074,7 +32079,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // A type written for the value that holds every arm and has no ceiling of its own
         // (a set with `None` in it) is what the join is.
-        if let Some(expected) = self.value_expected.as_ref().map(Ty::strip_quals) {
+        // An optional of a set (`StrOrInt?`) asks for the set: the join of its present values.
+        let expected_core: Option<Ty> = self.value_expected.as_ref().map(|e| {
+            let e = e.strip_quals();
+            e.option_payload().map(Ty::strip_quals).filter(|p| p.is_set()).cloned().unwrap_or_else(|| e.clone())
+        });
+        if let Some(expected) = expected_core.as_ref() {
             if expected.is_union_like() && !expected.is_set() && arms.iter().all(|a| expected.value_arms().contains(&a)) {
                 return None;
             }
@@ -32085,7 +32095,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (name, d) in visible {
             // [union-row] A union with a row is found only by the expected type, which says
             // what the row holds (a `Result<Int, Str>` an `Ok 1` and an `Err "x"` join in).
-            let expects_it = matches!(self.value_expected.as_ref().map(Ty::strip_quals), Some(Ty::Subset { ceiling, .. }) if ceiling.key == d.key);
+            let expects_it = matches!(expected_core.as_ref(), Some(Ty::Subset { ceiling, .. }) if ceiling.key == d.key);
             if d.decl.row.is_some() && !expects_it {
                 continue;
             }
@@ -32123,7 +32133,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             found.push((name, Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(used))));
         }
         let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
-        if let Some(Ty::Subset { ceiling, .. }) = self.value_expected.as_ref().map(|e| e.strip_quals().clone()) {
+        if let Some(Ty::Subset { ceiling, .. }) = expected_core.clone() {
             if let Some((_, set)) = found.iter().find(|(_, t)| matches!(t, Ty::Subset { ceiling: c, .. } if c.key == ceiling.key && c.args == ceiling.args)) {
                 // [union-recursive] The expected type's own ceiling: the one looked up here may
                 // be another reading of a union that names itself.
@@ -44159,6 +44169,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let reach = if pat.unresolved || is_predicate || inner.is_some() { Ok(None) } else { self.reach_through(narrow_subject, &repr, &pat, *span) };
         let pat = CheckPat { unresolved: pat.unresolved || reach.is_err(), ..pat };
         let reached = reach.ok().flatten();
+        // [union-narrow-view] The sides of a test inside one arm's payload set are parts of that
+        // set, not of the arms' structural reading of it.
+        let part_source = if inner.is_some() { subj_ty.strip_quals().one_arm_payload_set() } else { None };
         let set_split = if pat.unresolved || is_predicate || reached.is_some() { None } else { self.split_set(narrow_subject, &pat, *span) };
         let (matched, remaining) = match narrow_subject.union_form() {
             // An unresolved check name was already reported: keep the
@@ -44192,7 +44205,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(*span, messages::is_union_no_arm_matches());
                 }
                 // The sides of a free union's split are parts of it.
-                let part = |c: &mut Self, arms: Vec<Ty>| narrow_subject.part_holding(&arms).unwrap_or_else(|| c.mk_union(arms));
+                let part = |c: &mut Self, arms: Vec<Ty>| part_source.as_ref().unwrap_or(narrow_subject).part_holding(&arms).unwrap_or_else(|| c.mk_union(arms));
                 let matched = part(self, m);
                 (matched, Some(part(self, r)))
             }
@@ -44210,7 +44223,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if m.is_empty() {
                     self.error(*span, messages::is_union_no_arm_matches());
                 }
-                let whole = base.as_ref();
+                let whole = part_source.as_ref().unwrap_or(base.as_ref());
                 let m = whole.part_holding(&m).unwrap_or_else(|| self.mk_union(m)).qualify(quals.clone());
                 let r = whole.part_holding(&r).unwrap_or_else(|| self.mk_union(r)).qualify(quals.clone());
                 (m, Some(r))

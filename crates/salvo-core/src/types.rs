@@ -1361,6 +1361,16 @@ impl Ty {
     /// at their positions, or the free union of those members. `None` when `arms` are not its
     /// arms read in order, or for any other type.
     pub fn part_holding(&self, arms: &[Ty]) -> Option<Ty> {
+        self.part_holding_by(arms, false)
+    }
+
+    /// [union-narrow] [`Ty::part_holding`] where an arm narrowed to a literal is the part's arm
+    /// of its base (`Int | "s"` is the part `Int | Str` of an `IntOrStr`).
+    pub fn part_covering(&self, arms: &[Ty]) -> Option<Ty> {
+        self.part_holding_by(arms, true)
+    }
+
+    fn part_holding_by(&self, arms: &[Ty], literals: bool) -> Option<Ty> {
         if arms.len() < 2 {
             return None;
         }
@@ -1371,16 +1381,21 @@ impl Ty {
                 let view = base.union_arms()?;
                 if view.len() != held.len() {
                     // [union-nominal] A named-union arm reads as its own arms: the arms are a part of it.
-                    return held.iter().map(|&i| ceiling.arm_ty(i)).filter(|a| matches!(a, Ty::Subset { .. }) && !a.is_option()).find_map(|a| if a.union_arms() == Some(arms) { Some(a) } else { a.part_holding(arms) });
+                    return held.iter().map(|&i| ceiling.arm_ty(i)).filter(|a| matches!(a, Ty::Subset { .. }) && !a.is_option()).find_map(|a| if a.union_arms() == Some(arms) { Some(a) } else { a.part_holding_by(arms, literals) });
                 }
                 let mut at = Vec::new();
+                let mut out = ceiling.clone();
                 let mut from = 0;
                 for a in arms {
-                    let i = (from..view.len()).find(|&i| view[i] == *a)?;
+                    let i = (from..view.len()).find(|&i| view[i] == *a || (literals && matches!(a, Ty::Lit(l) if matches!(&view[i], Ty::Named { name, args, .. } if args.is_empty() && name == l.base()))))?;
+                    // [union-narrow-payload] A literal keeps its arm narrowed to it.
+                    if view[i] != *a {
+                        out = out.with_narrowed(held[i], a.clone());
+                    }
                     at.push(held[i]);
                     from = i + 1;
                 }
-                Ty::subset(ceiling.clone(), ArmSet::of(at))
+                Ty::subset(out, ArmSet::of(at))
             }
             Ty::Free { members, .. } if arms.iter().all(|a| members.contains(a)) => Ty::free_of(arms.to_vec()),
             _ => return None,
@@ -2099,6 +2114,19 @@ impl Ty {
             Ty::Subset { ceiling, arms, view } if arms.len() == 1 && !view.is_written() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::viewing(root) },
             other => other.clone(),
         }
+    }
+
+    /// [union-narrow-view] The set one arm of a named union holds as its payload (`Number` for
+    /// `Json.Number`), as the set it is rather than as the arms it reads as. `None` for anything else.
+    pub fn one_arm_payload_set(&self) -> Option<Ty> {
+        let t = self.strip_quals();
+        let Ty::Subset { ceiling, arms, .. } = t else { return None };
+        if !t.is_one_arm_subset() || t.is_option() || t.is_lit_set() {
+            return None;
+        }
+        let payload = ceiling.arm_ty(arms.iter().next()?);
+        let payload = payload.untag_tags();
+        (payload.is_set() && payload.quals().is_empty()).then(|| payload.clone())
     }
 
     /// [union-unwrap] The union a one-arm subset holds as its payload (`Wide.Good` over `Good

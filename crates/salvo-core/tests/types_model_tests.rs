@@ -351,3 +351,18 @@ fn an_option_is_its_flat_optional_to_equality_and_hashing() {
     assert!(nested.nested_option().is_some());
     assert!(Ty::optional(int()).nested_option().is_none());
 }
+
+#[test]
+fn a_literal_covered_by_an_arm_is_that_arm_narrowed_to_it() {
+    // [union-narrow-payload] A path join of `1` and a `Long` on a `Number` is the part
+    // `Number.(Int | Long)` with its `Int` arm narrowed to `1`: the literal is kept.
+    use salvo_syntax::ast::TypeLit;
+    let one = Ty::Lit(TypeLit::Int(1));
+    let whole = number(&[0, 1, 2]);
+    let part = whole.part_covering(&[one.clone(), long()]).expect("a part covers the literal");
+    assert_eq!(part.union_arms().map(|a| a.to_vec()), Some(vec![one.clone(), long()]));
+    let Ty::Subset { arms, .. } = &part else { panic!("a subset: {part}") };
+    assert_eq!(arms.iter().collect::<Vec<_>>(), vec![0, 1]);
+    // Without covering, a literal is no arm of the set.
+    assert_eq!(whole.part_holding(&[one, long()]), None);
+}

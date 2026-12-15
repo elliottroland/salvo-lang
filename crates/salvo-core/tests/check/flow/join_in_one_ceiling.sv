@@ -15,3 +15,37 @@ fn go(s: Step) [] -> Int => s {
     type?(s)
     return 1
 }
+
+//--- an_elvis_join_of_a_declared_sets_arms_is_that_set
+type StrOrInt = Str | Int
+
+fn pick(n: Int) -> Str | Int | None {
+    return n
+}
+
+fn elvis() [] -> None {
+    let _v = pick(2) ?: "none"
+    //~ type[StrOrInt]
+    type?(_v)
+}
+
+//--- a_test_inside_an_arms_payload_set_splits_that_set
+struct Null {}
+type Number = Int | Long | Double
+type Json = Str | Num Number | Null
+
+fn num(j: Json) [] -> Int {
+    when j {
+        is Num {
+            if j is Int {
+                //~ type[Int in j]
+                type?(j)
+                return 1
+            }
+            //~ type[Number.(Long | Double) in j]
+            type?(j)
+            return 2
+        }
+        is Str | Null { return 0 }
+    }
+}

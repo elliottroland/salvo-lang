@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-12 — N17b-3 S4f, part 2b-7: narrowings and joins inside a declared set stay that set's part ([union-narrow-view] [union-join] [union-narrow-payload])
+
+An `is` test inside one arm's payload set (`Json.Num Number`, then `if j is Int`) splits the payload set, so the other
+side is `Number.(Long | Double)` rather than a structural `Long | Double` (`Ty::one_arm_payload_set`); an elvis join
+whose expected type is an optional of a set (`pick(2) ?: "none"` over `Str | Int | None` with `type StrOrInt` declared)
+finds the set; a path join of narrowed states takes the declared type's part with a literal state kept as its arm's
+narrowed payload (`Ty::part_covering`); `strip_dependent_deep` keeps a qualified set (`Number in xs`) as its subset.
+What fell out: making a `when` branch over a free union (`message[A, B]`) a `Ty::Free` part was tried and **dropped**: on
+Kotlin a free-union part erases to `Any` while the narrowed local the IR binds is still a `Union2`, so `send(inv, m)` after
+`is .Restock | .Report` tested members on a `Union2` value ("unreachable arm" at run time); it waits for S8, where the two
+erase alike. Gates: reviewer r2 APPROVED; nextest 1058/1058 352 s warm; aws ok 130 s; docs current; lib analyze clean; std
+tests in the suite; compare-generated against 2625023ff: 1 of 1181 programs differs, `implicits/implicit_parameters#5`
+on Kotlin, where the elvis default is now built as `StrOrInt.Str("none")` instead of a `Union2` converted to `StrOrInt`
+(the program no longer needs `Union2.kt`); the same output.
+
 ### 2027-02-11 — N17b-3 S4f, part 2b-6: literal collapse and a nullable payload build no union (R-Lit, S4e-2 `Nullable`)
 
 `literal::collapse_ty` and `widen` of a set of a ceiling (`Subset`, `Free`) read the ceiling's runtime arms as a view
