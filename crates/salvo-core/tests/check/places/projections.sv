@@ -316,6 +316,9 @@ fn take<T>(v: T) -> Int {
 
 struct Holder(r) { elem: Str in r }
 
+// Holds the join of `v` below: a view of `xs` beside a view struct.
+type Got(l) = Text (Str in l) | Box Holder(l)
+
 // A view struct's arm may hold a projection though its type spells none,
 // and a tail naming a block's local is linked through it: both poisoned.
 fn views_and_block_tails() -> None {

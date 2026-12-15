@@ -32061,6 +32061,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && !self.out.errors.iter().any(|e| e.span == at)
             {
                 self.report_join_none(&arms, at);
+            } else if self.names_places_that_differ(arms) && self.value_expected.is_none() && at.is_written() && !self.judging_annotation && !self.out.errors.iter().any(|e| e.span == at) {
+                // [union-join] Values that name places and differ in type are held by a declared
+                // union over the root, or refused.
+                if let Some(held) = self.rooted_union_holding(arms) {
+                    return Some(held);
+                }
+                self.report_join_none(arms, at);
             }
             return None;
         }
@@ -32163,6 +32170,83 @@ impl<'p, 'r> Checker<'p, 'r> {
                 None
             }
         }
+    }
+
+    /// [union-join] [union-root] The subset of the visible declaration over one root that holds
+    /// `arms`, the declaration's root read as the places the arms name (`Str in (xs | ys)` and
+    /// `Str` join to `Text(xs | ys)` of `type Text(l) = View (Str in l) | Owned Str`). Each arm
+    /// takes one arm of the declaration: the tag it carries, else the type it has.
+    fn rooted_union_holding(&mut self, arms: &[Ty]) -> Option<Ty> {
+        let unions = self.unions?;
+        let live: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty() && !a.is_unknown() && !matches!(a, Ty::Never)).collect();
+        let places: Vec<Ty> = live.iter().flat_map(|a| a.roots_of()).fold(Vec::new(), |mut out, r| {
+            if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                out.push(r);
+            }
+            out
+        });
+        if places.is_empty() {
+            return None;
+        }
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        let mut found: Vec<Ty> = Vec::new();
+        for (_, d) in unions.visible(self.scope, &writer) {
+            let alias = d.decl;
+            let declared_roots = alias_roots(alias);
+            let [root] = declared_roots.as_slice() else { continue };
+            if !alias.generics.is_empty() || !alias.is_named_union() {
+                continue;
+            }
+            let Some(target) = alias.alias.as_ref() else { continue };
+            let head = root.name.clone();
+            let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+            let saved_ns = self.own_alias_namespace.take();
+            self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+            let body = self.lower_body(target, &HashMap::new(), 1);
+            self.own_alias_namespace = saved_ns;
+            self.out.errors.truncate(mark);
+            self.refusals.truncate(refused);
+            let mut respell = |r: &Ty| {
+                let Ty::ValueRef { path, .. } = r else { return None };
+                (path.split('.').next().unwrap_or(path) == head).then(|| places.clone())
+            };
+            let body = match body {
+                UnionFormOwned::Arms(arms) => UnionFormOwned::Arms(arms.iter().map(|a| crate::types::map_roots_outside_fns(a, &mut respell)).collect()),
+                UnionFormOwned::One(one) => UnionFormOwned::One(crate::types::map_roots_outside_fns(&one, &mut respell)),
+            };
+            let declared: Vec<Ty> = match &body {
+                UnionFormOwned::Arms(arms) => arms.clone(),
+                UnionFormOwned::One(one) => one.union_arms().map(<[Ty]>::to_vec).unwrap_or_default(),
+            };
+            let mut used: Vec<usize> = Vec::new();
+            // An arm names the roots it views, a subset of the roots the declaration is read in.
+            let rootless = |t: &Ty| crate::types::map_roots_outside_fns(t, &mut |_| Some(Vec::new()));
+            let tag_of = |t: &Ty| if let Ty::Tagged { tag, .. } = t { Some(tag.clone()) } else { None };
+            let holds = live.iter().all(|a| {
+                // An arm of a type another branch has taken enters that declared arm too.
+                let takes = |d: &Ty| (tag_of(a).is_none() || tag_of(a) == tag_of(d)) && rootless(a).untag() == rootless(d).untag();
+                let at = declared.iter().enumerate().position(|(i, d)| !used.contains(&i) && takes(d)).or_else(|| declared.iter().position(|d| takes(d)).filter(|i| used.contains(i)));
+                at.inspect(|i| used.push(*i)).is_some()
+            });
+            if !holds {
+                continue;
+            }
+            let Some(Ty::Subset { ceiling, .. }) = self.whole_ceiling(alias, d.key, &[], &body, 0) else { continue };
+            found.push(Ty::subset(ceiling, crate::types::ArmSet::of(used)));
+        }
+        (found.len() == 1).then(|| found.remove(0))
+    }
+
+    /// [union-join] Whether `arms` include a place (a projection, a `ref`, a `Mut`), some arm names
+    /// roots, and they differ in type once the places are stripped.
+    fn names_places_that_differ(&self, arms: &[Ty]) -> bool {
+        let live: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty() && !a.is_unknown() && !a.is_set() && !matches!(a, Ty::Never)).collect();
+        if live.len() < 2 || !live.iter().any(|a| a.is_proj() || a.is_ref() || a.is_mut()) || !live.iter().any(|a| !a.roots_of().is_empty()) {
+            return false;
+        }
+        let names: std::collections::HashSet<String> = ["Mut".to_string()].into_iter().chain(crate::types::proj_names()).collect();
+        let bare: Vec<Ty> = live.iter().map(|a| (*a).clone().remove_quals(&names)).collect();
+        bare.iter().any(|b| *b != bare[0])
     }
 
     /// [union-join] `union-join:none` for values no union holds, naming their types.

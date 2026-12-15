@@ -1867,7 +1867,14 @@ Conventions:
   found is recorded at the application's node (`tag_app_unions`), which the join reads, so
   `Two.Num 1` and `Three.Num 1` (both `Num Int`) are `union-join:none` naming `Two.Num`,
   `Three.Num`, while `Sign.Pos 1` and `Sign.Neg 1` join to `Sign`; a one-arm union's application
-  is the union itself (`Count.Num 1` beside `Other.Num 1`: `Count`, `Other`). Subsets of one ceiling merge into one subset as before
+  is the union itself (`Count.Num 1` beside `Other.Num 1`: `Count`, `Other`). **Branches that name places and differ in type** (a projection, a `ref`, a `Mut`: `Str in xs` beside `Int`) are
+  `union-join:none` when no type is written for the value (`names_places_that_differ`, the early return of
+  `join_arms_in_ceiling`), unless one declared union over a root holds them (user decision 2026-12, Q100 (a);
+  `rooted_union_holding`): each branch takes the one arm of a visible one-root, non-generic declaration (`type
+  Got(l) = Text (Str in l) | Num Int`) whose type, roots left out, it has (and whose tag, when it carries one), the
+  declaration's root read as every place the branches name, so `Str in xs` and `Str in ys` join to `Got(xs | ys)`.
+  Several such declarations, a declaration over several roots or with type parameters are not found: the join is
+  refused. Subsets of one ceiling merge into one subset as before
   (`Ty::union_of`). A join with `None` is `Option` of the join of the rest [option-arms]
   (`1`, `1L` and `None` are `Number.(Int | Long)?`). Kept as the structural union they
   are: a type written for the value that holds every arm and has no ceiling, a `Mut`, a

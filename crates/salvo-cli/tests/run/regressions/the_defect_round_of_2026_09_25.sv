@@ -2097,8 +2097,10 @@ fn bump(x: MAB) -> None => x: None {
 }
 
 fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
-    let v = if flag { get(xs, 0) ?: unreachable!() } else { b }
-    return relay(v)
+    if flag {
+        return maybe(get(xs, 0))
+    }
+    return maybe(b)
 }
 
 fn main() [use] {
@@ -2115,17 +2117,17 @@ fn main() [use] {
     let w: MAB = Mut A { n: 0 }
     bump(w)
     println("${describe_m(m)} ${describe_m(w)} ${(get(xs, 0) ?: unreachable!()).n}")
-    let c = copy(if true { get(xs, 0) ?: unreachable!() } else { b })
-    println(describe(c))
+    let c = copy(get(xs, 0))
+    println(maybe(c))
     let _ = h
 }
 
 type AOrB = A | B
 //= stdout
-//= a1/a1 bx/bx
+//= A1 other
 //= a7 a7/a7 A7 none A1 none
 //= bq++ a1 1
-//= a1
+//= A1
 
 //--- a_union_interpolates_by_the_text_of_its_arm
 

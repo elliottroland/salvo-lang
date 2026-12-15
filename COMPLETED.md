@@ -168,6 +168,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-15 — N17b-3 Q100 (a): a join of places that differ in type needs a declared union over the root ([union-join] [union-root])
+
+User decision Q100 (a). With no type written for the value, a join whose branches name places (a projection, a `ref`, a `Mut`,
+some branch naming roots) and differ in type once the places are stripped is `union-join:none` (`names_places_that_differ`,
+the early return of `join_arms_in_ceiling`), unless one visible declaration over one root with no type parameters holds it
+(`rooted_union_holding`): each branch takes the arm that has its type with the roots left out (its tag, when it carries one),
+the declaration's root read as every place the branches name, so `Str in xs` and `Str in ys` beside an `Int` join to
+`Got(xs | ys)` of `type Got(l) = Text (Str in l) | Num Int`, and `two_roots_join` stays accepted. Several holding declarations,
+several roots or type parameters: refused with `union-join:none`. A written type still holds the join as before.
+Tests: check data `named_unions/root_generic.sv` +3 cases. Rewritten: `places/projections.sv` (declares `Got`); the borrow-as unit test,
+run data `regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows` and Rust emit data `types/borrowed_slots.sv#unions_of_borrows`
+no longer join a borrow with an owned value (each arm is passed on its own; the by-reference `Union2` golden and the unit test's third
+assertion are gone: such a value cannot enter a rootless `AOrB`, `no arm of AOrB accepts Mut A in xs`, and `let v: AOrB = <join>` is refused).
+Left refused on purpose, as check cases: `places/body_roots.sv` `tested` and `syntax/in_spelling.sv` (`is Str in xs` over a
+`Str in xs`/`Int` join), whose point is a test of the type `Str in …`, which a tagged declaration would turn into a tag test.
+Gates: gpu-reviewer round 1 (0 blocking, 6 non-blocking, all addressed), round 2 APPROVED; warm nextest 1058, 313 s, 1 failed
+(`docs_tests::the_wiki_is_current_when_present`, wiki regenerated, passes); aws check ok; lib analyze clean.
+User decision: the tests are the gate; byte-identical generated code is no longer required (compare-generated optional).
+
 ### 2027-02-14 — N17b-3: a narrowed message is forwarded by the arms it holds ([actor-sent] [actor-message])
 
 Found by the Q99 build (ROADMAP 0ed) and checked against its base `44c63d984`: a message narrowed to a strict subset of its

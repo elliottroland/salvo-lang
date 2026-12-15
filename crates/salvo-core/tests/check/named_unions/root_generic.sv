@@ -248,3 +248,56 @@ actor effect Peek {
     send fn texts(ts: List<Text(?r)>) => !ts
     send fn plain(p: Plain) => !p
 }
+
+//--- a_rooted_declaration_holds_a_join_of_places
+// [union-join] Values that name places and differ in type join in a declaration over the
+// root: the projection is its arm in the root the join names, an owned value its owned arm.
+type Got(l) = Text (Str in l) | Num Int
+
+struct Holder(r) { elem: Str in r }
+
+type Seen(l) = Word (Str in l) | Box Holder(l)
+
+fn main() -> Int {
+    let xs = List("a", "b")
+    let ys = List("c")
+    let n = size(xs)
+    let g = if n > 1 { get(xs, 0) ?: unreachable!() } else { 7 }
+    //~ type[Got(xs)]
+    type?(g)
+    let s = if n > 1 { get(ys, 0) ?: unreachable!() } else { Holder { elem: get(xs, 0) ?: unreachable!() } }
+    //~ type[Seen(xs | ys)]
+    type?(s)
+    let _s = s
+    let _three = if n > 2 { get(xs, 0) ?: unreachable!() } else { if n > 1 { get(ys, 0) ?: unreachable!() } else { 7 } }
+    //~ type[Got(xs | ys)]
+    type?(_three)
+    let _w = when g {
+        is Text { 1 }
+        is Num { 2 }
+    }
+    return n
+}
+
+//--- a_join_of_places_of_different_types_needs_a_declared_union
+// [union-join] With no declaration over the root that holds them, such a join is refused,
+// naming its types; a type written for the value holds it, and values of one type join as they did.
+fn main() -> Int {
+    let xs = List("a", "b")
+    let n = size(xs)
+    //~ error[union-join:none]
+    let _g = if n > 1 { get(xs, 0) ?: unreachable!() } else { 7 }
+    let same = if n > 1 { get(xs, 0) ?: unreachable!() } else { "x" }
+    return n + size(same)
+}
+
+//--- a_written_type_holds_a_join_of_places
+// [union-join] A type written for the value holds the join, as before.
+type Got(l) = Text (Str in l) | Num Int
+
+fn main() -> Int {
+    let xs = List("a")
+    let g: Got(xs) = if size(xs) > 0 { get(xs, 0) ?: unreachable!() } else { 7 }
+    let _h = g
+    return 0
+}

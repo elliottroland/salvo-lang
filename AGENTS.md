@@ -215,16 +215,19 @@ run after a relink.)
 - **`SALVO_SKIP_E2E=1` is for the inner loop, never for the final check.**
   It skips the toolchain tests — and those tests still report as *passing*,
   so a skipped run looks identical in the summary. The wall time is the tell.
-- **A change meant to leave generated code byte-identical is proven by
-  `python3 tools/compare-generated.py <base-commit>`, not by a green suite**:
-  the suite's stamps and golden files can pass while some program's output
-  moved. The tool builds the base commit in a worktree under `target/`
+- **The tests are what a change is judged by; byte-identical generated
+  code is not a gate** (user decision 2027-02): nothing depends on the exact
+  output yet, and representation is to be optimised later as its own work, so
+  a commit is not held back because some program's generated code moved.
+  `python3 tools/compare-generated.py <base-commit>` stays available as an
+  optional tool, for when knowing what moved helps (a refactor whose output
+  is suspect, a reviewer's question): the suite's stamps and golden files can
+  pass while some program's output moved, and this shows it. The tool builds the base commit in a worktree under `target/`
   (its own `CARGO_TARGET_DIR`, kept for the next run), compiles every run-data
   case and every example on both backends with the base and with the current
   tree, and prints each program whose generated tree or whose IR dump
   (`salvo dump --phase generate-ir --all`, also for `lib/`) differs. About 10
-  minutes on 8 threads; `--only actors,examples` narrows it. Run it before
-  committing a package whose gate is "no output moved".
+  minutes on 8 threads; `--only actors,examples` narrows it.
 - **A test over the real std builds its program with `salvo_testkit::front`**
   (2026-10-28, TESTS.md T3): std is parsed, expanded and checked once per
   test process, and `front::program` / `check` / `project` / `dump_ir` /
@@ -522,9 +525,8 @@ unattended over many commits):
    - a **traceability table** from every decision the change builds to the
      package that builds it (or "already built", or "out of scope");
    - **work packages**, each with an entry gate, the code it changes, grep
-     checks, **acceptance tests named in advance**, and an exit gate (a
-     byte-identical gate on goldens and generated code where the package is
-     meant to change no output);
+     checks, **acceptance tests named in advance**, and an exit gate (the
+     tests; not byte-identical generated code);
    - a dependency graph and which packages may run in parallel;
    - a **transitional list**: every temporary workaround with the package
      that introduces it and the package that removes it;

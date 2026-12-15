@@ -133,10 +133,10 @@ fn describe_mab(x: MAB) -> Str => x {
 }
 
 fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
-    let v = if flag { get(xs, 0) ?: unreachable!() } else { b }
-    // A union of borrows is copied into the enum by reference, arm by arm.
-    //~ emits: crate::relay(&(match &(v.clone()) { crate::unions::Union2::U1(__v_) => crate::AOrB::A((**__v_).clone()), crate::unions::Union2::U2(__v_) => crate::AOrB::B((*__v_).clone()),
-    return relay(v)
+    if flag {
+        return maybe(get(xs, 0))
+    }
+    return maybe(b)
 }
 
 fn main() [use] {
@@ -155,8 +155,8 @@ fn main() [use] {
     let w: MAB = Mut A { n: 0 }
     bump(w)
     println("${describe_mab(m)} ${describe_mab(w)} ${(get(xs, 0) ?: unreachable!()).n}")
-    let c = copy(if true { get(xs, 0) ?: unreachable!() } else { b })
-    println(describe(c))
+    let c = copy(get(xs, 0))
+    println(maybe(c))
     let _ = h
 }
 

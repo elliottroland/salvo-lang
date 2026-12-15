@@ -51,8 +51,10 @@ fn replied() [spawn] -> Int {
     return size(r)
 }
 
-// A type test asks about a type, not a place: it names no roots.
+// A type test asks about a type, not a place: it names no roots. (Its subject is a join of a place and
+// an `Int`, which no declaration holds, so the join is refused.)
 fn tested(xs: List<Str>) -> Int => xs {
+    //~ error[union-join:none]
     let o = get(xs, 0) ?: 0
     if o is Str in _ {
         return size(o)

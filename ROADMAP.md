@@ -103,7 +103,7 @@ name, as for self-recursion. Not needed by S4f.
 Part 2a landed (COMPLETED.md). Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~105 records left. By cause:
 sets with an arm that names a place (`Mut A in xs | B`, `Owned Str | View Str in xs`, `Num Int | Word Str in out`: kept
 structural and unreported by `written_subset`) and the rebuilds over them (substitutions check.rs ~48099/48126, `strip_*_proj`
-~58050/58085/55422, `when` over such a union ~45469 (`borrowed`'s fallback; over a free union of messages it waits for S8, see COMPLETED 2b-7), the `Str in xs | Holder(xs)` join ~32036; the
+~58050/58085/55422, `when` over such a union ~45469 (`borrowed`'s fallback; over a free union of messages it waits for S8, see COMPLETED 2b-7); the
 `Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); `collapse_ty` of a declared body read as a type (S4f step 3); `approx` of a written set inside a payload (S4e-2: `Wrapped (Int | Str)`);
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.

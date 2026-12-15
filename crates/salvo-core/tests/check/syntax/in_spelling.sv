@@ -43,11 +43,13 @@ fn spellings(squad: Mut List<Mut Player>, xs: List<Str>, ys: List<Str>) -> None 
 // [proj-mixed] `is Str in xs` names the arm's roots exactly; `is Str in _`
 // is the projection arm in any root. A value borrowed on one path and
 // owned on another is one value, not a union: its roots are not tested.
+// (The subjects here join a place and an `Int`, which no declaration holds: the join is refused.)
 fn label() -> Str {
     return "owned"
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
+    //~ error[union-join:none]
     let v = get(xs, 0) ?: 7
     let n = 0
     if v is Str in xs {
@@ -134,6 +136,7 @@ fn either(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? => a, b {
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
+    //~ error[union-join:none]
     let v = get(xs, 0) ?: 7
     let n = 0
     if v is Str in xs s {
@@ -151,12 +154,14 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     if v is Str in ?r {
         n++
     }
+    //~ error[union-join:none]
     let u = substr("hey", 0, 1) ?: 7
     if u is Str in const {
         //~ type[Str in const]
         type?(u)
         n++
     }
+    //~ error[union-join:none]
     let e = either(xs, ys, true) ?: 0
     //~ error[is-union:no-arm-matches]
     if e is Str in xs & ys {

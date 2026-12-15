@@ -252,11 +252,14 @@ maybe_print(get(counters, 5))      // `None`; prints nothing
 let mine = copy(get(counters, 1))  // `Counter?`, a value of your own
 ```
 
-The same goes for any union, arm by arm: a value that is a `get` in one
-branch and an owned value in another
-(`if c { get(xs, 0) ?: unreachable!() } else { b }`, typed
-`A in xs | B`) is lent to a parameter `x: A | B`. Such a join is a
-value, not a place, so it may only be read.
+A union holding such a value is declared over the root. A value that is a `get`
+in one branch and an owned value of another type in the other
+(`if c { get(xs, 0) ?: unreachable!() } else { b }`, a `Str in xs` beside an
+`Int`) is a join only a declaration over the root holds
+(`type Got(l) = Text (Str in l) | Num Int` makes it a `Got(xs)`, see
+[Unions](Unions.md#lifting-widening-and-joining-inside-one-union)); with none
+in scope it is `union-join:none`, asking for the declaration or a written type.
+Such a join is a value, not a place, so it may only be read.
 
 Any number of projections that are only read coexist, whatever they
 project:

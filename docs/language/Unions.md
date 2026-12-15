@@ -346,6 +346,13 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   subset of the one union in scope that holds them all (`1` and `1L` to `Int | Long` of `Number`). With
   none, or with several and no written type to choose (`let x: Number = …` chooses), it is an error
   asking for the type.
+- **Joining places.** Branches that name places (a projection such as `Str in xs`, a `ref`, a `Mut`)
+  and differ in type are a join only a union declared over the root holds, and with no type written
+  for the value they are `union-join:none` otherwise. With `type Got(l) = Text (Str in l) | Num Int`,
+  `if c { get(xs, 0) ?: unreachable!() } else { 7 }` is a `Got(xs)`, and branches that view
+  different places (`Str in xs`, `Str in ys`) are one `Got(xs | ys)`. Each branch takes the arm
+  of the declaration that has its type (its tag, if it carries one). With a type written for the
+  value the join is held by that type as before. (Two branches of one type join to it, places or not.)
 - **Joining rows.** Two instances of one union that differ only in their row join to the instance whose
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it

@@ -28,8 +28,7 @@ fn main() [use] -> None {
     let b = B { s: "b" }
     let n = one(get(xs, 0) ?: unreachable!())
     bump(get(xs, 0) ?: unreachable!())
-    let v = if n > 0 { get(xs, 0) ?: unreachable!() } else { b }
-    let m = either(v)
+    let m = either(b)
 }
 
 type AOrB = A | B
@@ -48,5 +47,4 @@ fn a_borrow_at_a_kept_position_is_a_borrow_as_arm_by_arm() {
     let ir = dump(SRC);
     assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> A@main]("), "{ir}");
     assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> Mut A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[Mut A@main in xs -> A@main, B@main -> B@main]("), "{ir}");
 }
