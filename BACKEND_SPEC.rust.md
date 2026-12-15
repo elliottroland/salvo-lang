@@ -3778,19 +3778,20 @@ the blanket rule:
     `Union3<A, B, C>`). A generic callee's row (`[Throw<...E>]`) is substituted at
     the call's type arguments first, so `__m_` is read as the row the call binds.
 * [throw-try] [rs-try-label] `try { ... }` is a **labelled block**
-  (`('try_N: { ... })`), not a closure. A closure would have to capture the
+  (`('tryN_: { ... })`), not a closure. A closure would have to capture the
   fn's effect parameters and any local the body mutates — an exclusivity
   trap; a labelled block captures nothing.
   * Every may-throw call in the body takes the `match` form above with the
     break arm leaving the label with the outcome's thrown arm
-    (`break 'try_1 crate::unions::Union2::U2(__m_)`, wrapped further when the
-    thrown arm is itself a union:
-    `break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U1(__m_))`).
-    The body's tail is wrapped into the `Ok` arm (arm 0,
-    `crate::unions::Union2::U1(…)`); a body that always leaves still needs a
-    value for the block, which the checker made `Ok None` [throw-try].
+    (`break 'try1_ crate::std_core_result::Result::Err(__m_)`, wrapped further
+    when the thrown arm is itself a union: the member's variant inside `Err`).
+    The body's tail is wrapped into the `Ok` arm (`Result::Ok(…)`); a body that
+    always leaves still needs a value for the block, which the checker made
+    `Ok None` [throw-try]. The outcome is std's `Result` enum
+    [rs-union-enum]: its module is emitted with any program that holds a
+    `Result`, even where only a `try` makes one.
   * Nesting needs no token: the label decides where a `break` lands
-    (`'try_3` around `'try_4`), so an inner delimiter cannot swallow an
+    (`'try3_` around `'try4_`), so an inner delimiter cannot swallow an
     outer throw [throw-try-innermost].
 
 ## Qualifiers

@@ -56,7 +56,7 @@ whole design in one file:
 - **Rust propagates by value.** `parse_port` is
   `pub fn parse_port(text: &String) -> ControlFlow<String, i32>`, `throw` is
   `return ControlFlow::Break(…)`, and `try` is a **labelled block** —
-  `break 'try_1 Union2::U2(__m)` — rather than a closure, so nothing is
+  `break 'try1_ Result::Err(__m_)` — rather than a closure, so nothing is
   captured.
 - **Kotlin propagates by unwinding.** `throw ThrowSignal("not a number: …",
   "Str")` — a stack-trace-less signal carrying the Salvo *type name* of the

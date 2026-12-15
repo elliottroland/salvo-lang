@@ -74,12 +74,30 @@ fn run(
 ) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
     let (_erased_program, erased, mut checked, warnings) = salvo_backend::driver::check_for_emission_over(program, std)?;
     let (symbols, resolution) = salvo_backend::driver::resolve_for_emission(program, &mut checked);
-    let reach = salvo_backend::driver::reach(program, &resolution, &symbols, &checked, abi);
-    let wanted: HashSet<&ModulePath> = reach.emitted.iter().copied().collect();
-    let (mut ir, build_errors) = salvo_core::ir::build::build_program_spelling(program, &symbols, &resolution, &checked, Some(&wanted), true, true);
-    if !build_errors.is_empty() {
-        return Err(build_errors);
-    }
+    let mut reach = salvo_backend::driver::reach(program, &resolution, &symbols, &checked, abi);
+    // [rs-union-enum] Every union the program holds is its declaration's
+    // enum, so the module declaring one is emitted with the program even
+    // where nothing else reaches it (`try` makes a `Result`); in ABI mode,
+    // where the declaration is in the host closure.
+    let mut ir = loop {
+        let wanted: HashSet<&ModulePath> = reach.emitted.iter().copied().collect();
+        let (ir, build_errors) = salvo_core::ir::build::build_program_spelling(program, &symbols, &resolution, &checked, Some(&wanted), true, true);
+        if !build_errors.is_empty() {
+            return Err(build_errors);
+        }
+        let missing: Vec<&ModulePath> = ir
+            .unions
+            .unions
+            .iter()
+            .filter(|u| !u.option && reach.closure.as_ref().is_none_or(|c| c.contains(&u.key)))
+            .filter_map(|u| symbols.key_modules.get(u.key.as_str()).copied())
+            .filter(|m| !reach.emitted.contains(m))
+            .collect();
+        if missing.is_empty() {
+            break ir;
+        }
+        reach.emitted.extend(missing);
+    };
     // [rs-union-enum] The unions that are enums keep their instances; every
     // other union is positional for every pass below.
     let declared: HashSet<String> = ir.modules.iter().flat_map(|m| &m.decls).filter_map(|d| match d {
@@ -115,7 +133,7 @@ fn run(
     let features = {
         let mut f = salvo_core::features::RuntimeFeatures::default();
         for (file_idx, unit) in program.units().enumerate() {
-            if wanted.contains(&unit.file.module) {
+            if reach.emitted.contains(&unit.file.module) {
                 let keep = if abi && !reach.abi_full.contains(&unit.file.module) { reach.closure.as_ref() } else { None };
                 f.or(salvo_core::features::module_features(&symbols, &checked, file_idx, unit.ast, keep.is_some(), |i| salvo_backend::emit_util::abi_emits(&symbols, i, keep)));
             }
