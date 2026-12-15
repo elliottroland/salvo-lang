@@ -113,16 +113,6 @@ set is); a join that names owned paths still builds the union before
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.
 
-**Open defect: a borrowed optional of a set held in its ceiling (2027-02).** `Option`'s runtime view of a payload under a
-projection that is held in its ceiling (`(Verdict<StrOrBool>.Bad in vs)?`, `(Number.(Int | Long) in vs)?`, what `get`
-answers over a `List` of either) is one qualified arm, the whole union `in vs`, beside `None`, where the owned optional's
-is the ceiling's arms. So `is Bad` over `get(vs, 0)` with `vs: List<Bad (Str | Bool)>` tests no arm (IR `is arms []`,
-Rust `matches!(y, )`, kotlinc refuses it), `when x = get(vs, 1) { is None {…} is Bad b {…} }` binds `b` to the
-optional itself (Kotlin `val b: StrOrBool = x!!`), and `when z = get(vs, 0) { is None {…} is Int {…} is Long {…} }` over
-`vs: List<Number.(Int | Long)>` is refused as non-exhaustive (`unhandled union arm (Number.(Int | Long)) in vs`). The
-owned forms (`(Bad (Str | Bool))?` returned by a fn) work. The `?:` form passes only because its hole takes the arm whole.
-Fix in `Ty::runtime_view` (the quals branch of the held payload) with `union_test_for` and `check_when_body`'s arm list.
-
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload
   (`Ty::Tagged`: `find_tag`, `check_tag_application`, `tag_applied`), so `List(Bad x)` is no `List<Bad X>` (List is

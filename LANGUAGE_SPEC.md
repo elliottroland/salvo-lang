@@ -7106,6 +7106,16 @@ Conventions:
   * The lowered `?.` and `?:` [when-lowered] over a borrowed optional
     (`(A?) in _`, an element of a `List<A?>`) go through the same path: the
     rest arm reads as `None` ([ir-narrow]).
+  * **An optional of a borrowed union** (`(ABC in xs)?`, `((Number.(Int |
+    Long)) in xs)?`, `(Verdict.Bad in xs)?`: what `get` answers over a list of
+    a union) holds the borrowed union as its one runtime arm beside `None`
+    [option-arms]. Written heads match the union's arms, each borrowed, beside
+    `None`, with this rule's subsets and exhaustiveness; `is A` and a head
+    test `Some` and then the arm of the borrowed union, as a nested optional's
+    payload is tested, and narrow through both (`check.rs`
+    `borrowed_optional_union`, `borrowed_optional_test`; the IR's chain of
+    tests, `when_chain`). One arm held as its union (`is Bad b`) reads the
+    union out of the optional, then binds the arm's payload.
   * **Only a read-only `proj` reads through**: a handle to a union (`ref
     MAB`, what `get` answers over a `List<MAB>`, `type MAB = Mut A | Mut B`), or a
     borrow carrying `Mut`, is refused with `when-proj-subject:mutable` —

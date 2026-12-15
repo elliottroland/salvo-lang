@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-10 — N17b-3 S4f, part 2b-4: an optional of a borrowed union is matched by the union's arms ([when-proj-subject] [option-arms])
+
+`get` over a list of a union answers an optional that holds the borrowed union as its one runtime arm (`(ABC in xs)?`,
+`((Number.(Int | Long)) in vs)?`, `(Verdict<StrOrBool>.Bad in vs)?`). Checks on it read that one arm as the union
+it holds: `is Bad` over `get(vs, 0)` of a `List<Bad (Str | Bool)>` tested no arm (Rust `matches!(y, )`, kotlinc
+refused), `is Bad b` bound the optional itself as the payload (rustc E0308), and `when z = get(vs, 0)` with `is
+Int`/`is Long` (or `is A`/`is B` over a `List<AB>`) was refused as non-exhaustive. Now a check is `Some`, then the
+arm of the borrowed union, as a nested optional's payload is tested (`check.rs` `borrowed_optional_test`,
+`borrowed_optional_union`); `split_option` narrows through both levels; `check_when_body` spreads the union's arms,
+each borrowed, beside `None` for a `when` of written heads (holes keep the one arm) and gathers several taken arms back
+into the union's subset under the borrow. The IR is the chain of tests the free-union reach already built
+(`when_chain`, which now narrows a binding-form subject level by level), and `is Bad b` reads the union out of the
+optional before binding the arm's payload (`held_optional_payload`), as `?:` already did. The runtime form is
+unchanged: an attempt to spread the projection over the ceiling's arms in `Ty::runtime_view` made the IR build a
+structural union of borrows (`Union4<LongToken, …>` in std.args on Kotlin) and was dropped. Tests: run
+`tags/borrowed_union_payload.sv` `a_borrowed_optional_of_a_tag_over_a_union_is_tested_by_its_arms`,
+`a_borrowed_optional_of_a_subset_is_matched_by_its_arms`; run `deductions/a_when_over_a_borrowed_union.sv`
+`a_when_over_a_borrowed_optional_of_a_union`; check `flow/narrowing.sv` `a_borrowed_optional_of_a_union`.
+Gates: reviewer r1 BLOCKED (a doubled `regather`, a type spelling), r2 BLOCKED (the same shape at the after-`when` join; fixed after); nextest 1057/1057, 348 s warm; aws ok 113 s; docs current; lib analyze clean; std 175/175; compare-generated against 97ba66222: 3 of 1181 programs differ, the three new run cases (two refused by the base, the third emitted by the base with `is Bad b` bound to the optional, rustc E0308).
+
 ### 2027-02-09 — N17b-3 S4f, part 2b-3: a declared union's body with `None` is its body row
 
 The written set the probe found through `type Pick = Two | Tag Int | None` (comptime `Pick.arms`, check data

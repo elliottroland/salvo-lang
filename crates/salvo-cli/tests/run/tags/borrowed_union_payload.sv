@@ -58,3 +58,49 @@ fn main() [use] {
 //= stdout
 //= k str a
 //= k other
+
+//--- a_borrowed_optional_of_a_tag_over_a_union_is_tested_by_its_arms
+// [tag-claims] [option-arms] `get` over a list of `Bad (Str | Bool)` answers an optional whose
+// payload is held in its union; the tag and the union's arms are read through it.
+type StrOrBool = Str | Bool
+type Verdict<T> = Bad T | Int
+
+fn f(vs: List<Bad (Str | Bool)>) [Console] -> None {
+    let x = get(vs, 0)
+    if x is Bad { println("bad") } else { println("none") }
+    when y = get(vs, 1) {
+        is None { println("no second") }
+        is Bad b { println(if b is Bool { "second bool" } else { "second other" }) }
+    }
+    let z = get(vs, 5)
+    if z is None { println("no sixth") }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let vs: List<Bad (Str | Bool)> = List(Bad("a" :: StrOrBool), Bad(true :: StrOrBool))
+    f(vs)
+}
+//= stdout
+//= bad
+//= second bool
+//= no sixth
+
+//--- a_borrowed_optional_of_a_subset_is_matched_by_its_arms
+fn g(vs: List<Number.(Int | Long)>) [Console] -> None {
+    when z = get(vs, 0) {
+        is None { println("none") }
+        is Int { println("int ${z}") }
+        is Long { println("long ${z}") }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let vs: List<Number.(Int | Long)> = List<Number.(Int | Long)>(3, 4L)
+    g(vs)
+    g(List<Number.(Int | Long)>())
+}
+//= stdout
+//= int 3
+//= none

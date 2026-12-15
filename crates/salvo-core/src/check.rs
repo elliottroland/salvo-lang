@@ -44563,6 +44563,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Some((m, Some(subj.clone())));
             }
         }
+        // [option-arms] [when-proj-subject] An optional of a borrowed union (`((Number.(Int | Long))
+        // in vs)?`): a check no flat arm passes reaches into the union, and takes the arms it
+        // names, each borrowed; the other side keeps the whole type, as a nested optional's does.
+        if let Some((quals, base, arms)) = borrowed_optional_union(subj) {
+            let all: Vec<&Ty> = flat.iter().collect();
+            let through = !pat.some && !pat.is_none && pat.exact.is_none() && !flat.iter().any(|a| self.arm_matches_among(a, &all, pat));
+            let refs: Vec<&Ty> = arms.iter().collect();
+            let taken: Vec<usize> = if through { (0..arms.len()).filter(|&k| self.arm_matches_among(&arms[k], &refs, pat)).collect() } else { Vec::new() };
+            if !taken.is_empty() {
+                let m = match taken.as_slice() {
+                    [one] => arms[*one].clone(),
+                    _ => {
+                        let base_arms = base.union_arms().map(<[Ty]>::to_vec).unwrap_or_default();
+                        let picked: Vec<Ty> = taken.iter().filter_map(|&k| base_arms.get(k).cloned()).collect();
+                        match Self::arms_as_set(&base, &base_arms, &picked) {
+                            Some(set) => set.qualify(quals),
+                            None => subj.clone(),
+                        }
+                    }
+                };
+                return Some((m, Some(subj.clone())));
+            }
+        }
         let all: Vec<&Ty> = flat.iter().collect();
         let (m, r): (Vec<Ty>, Vec<Ty>) = flat.iter().cloned().partition(|a| self.arm_matches_among(a, &all, pat));
         if m.is_empty() {
@@ -44956,6 +44979,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect();
             return self.union_test_for(repr, &CheckPat { exact: Some(flat), ..pat.clone() });
         }
+        if let Some(t) = self.borrowed_optional_test(repr, pat) {
+            return Some(t);
+        }
         // [union-ceiling] A set's arms sit where its ceiling's do (T4): the test is
         // over the runtime union.
         let runtime = repr.runtime_view();
@@ -45000,6 +45026,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             inner: false,
             reach: None,
         })
+    }
+
+    /// [option-arms] [when-proj-subject] A check on an optional that holds a borrowed union as its
+    /// one runtime arm (`((Number.(Int | Long)) in vs)?`, `(Verdict.Bad in vs)?`, what `get` answers
+    /// over a list of either): `Some`, then, when the check takes only some of the union's arms,
+    /// the check on the borrowed union, as a nested optional's payload is tested. `None` for a
+    /// check the flat optional answers (`is None`, a hole).
+    fn borrowed_optional_test(&mut self, repr: &Ty, pat: &CheckPat) -> Option<UnionTest> {
+        if pat.is_none || pat.exact.is_some() {
+            return None;
+        }
+        let (_, base, logical) = borrowed_optional_union(repr)?;
+        if repr.runtime_view().value_arms().len() != 1 {
+            return None;
+        }
+        let refs: Vec<&Ty> = logical.iter().collect();
+        let took = logical.iter().filter(|a| self.arm_matches_among(a, &refs, pat)).count();
+        if took == 0 {
+            return None;
+        }
+        let outer = UnionTest { size: 1, arms: vec![0], nullable: true, match_none: false, values: Vec::new(), set: false, inner: false, reach: None };
+        if took == logical.len() {
+            return Some(outer);
+        }
+        let inner = self.union_test_for(&base, pat)?;
+        Some(UnionTest { reach: Some(Box::new(inner)), ..outer })
     }
 
     /// [type-literal] [type-union-arm-identity] An `is` test against a union with
@@ -45463,6 +45515,32 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
         };
+        // [option-arms] [when-proj-subject] Written heads over an optional of a borrowed union
+        // (`get(vs, 0)` of a `List<Number.(Int | Long)>`) take the union's arms, each borrowed,
+        // beside `None`; the test reaches through the optional's one runtime arm.
+        let spread = if borrow.is_empty() && branches.iter().all(|b| b.hole.is_none()) { borrowed_optional_union(subj_ty).filter(|(_, _, arms)| arms.len() >= 2) } else { None };
+        let spread_arms: Vec<Ty>;
+        let all_arms: &[Ty] = match &spread {
+            Some((_, _, arms)) => {
+                spread_arms = arms.iter().cloned().chain(std::iter::once(Ty::none())).collect();
+                &spread_arms
+            }
+            None => all_arms,
+        };
+        // The arms of the spread union some branches took, as the union's subset under its borrow.
+        let regather = |taken: &[Ty]| -> Option<Ty> {
+            let (quals, base, arms) = spread.as_ref()?;
+            let at: Vec<usize> = taken.iter().map(|t| arms.iter().position(|a| a == t)).collect::<Option<_>>()?;
+            if at.len() < 2 {
+                return None;
+            }
+            if at.len() == arms.len() {
+                return Some(base.clone().qualify(quals.clone()));
+            }
+            let base_arms = base.union_arms()?.to_vec();
+            let picked: Vec<Ty> = at.iter().map(|&k| base_arms[k].clone()).collect();
+            Self::arms_as_set(base, &base_arms, &picked).map(|s| s.qualify(quals.clone()))
+        };
         // [when-proj-subject] The arms a branch takes, as the subject reads
         // there: borrowed when the subject is (`None` borrows nothing).
         let borrowed = |c: &mut Self, arms: Vec<Ty>| -> Ty {
@@ -45568,14 +45646,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-narrow] A set narrows to the subset of its arms the branch takes, and the
             // IR binds no narrowed copy of it.
-            let narrow_ty = match (&reach, Self::arms_as_set(&subj_ty, all_arms, &matched)) {
-                (Some(r), _) => r.narrowed.clone(),
+            let gathered = regather(&matched);
+            let narrow_ty = match (&reach, Self::arms_as_set(&subj_ty, all_arms, &matched), gathered) {
+                (Some(r), _, _) => r.narrowed.clone(),
+                (None, _, Some(set)) => set,
                 // [option-arms] [arm-marked] An `Option`'s side is its payload part, a hole's too;
                 // the side of a pick over a named union is its subset of the arms.
-                (None, Some(set)) if borrow.is_empty() => set,
+                (None, Some(set), None) if borrow.is_empty() => set,
                 // [when-proj-subject] Over a borrowed subject, a branch of several arms is the subset under
                 // its borrow; a branch of one arm is that arm's borrow, as a bare `is` narrows.
-                (None, _) if !borrow.is_empty() && !subj_ty.is_option() && matched.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &matched) {
+                (None, _, _) if !borrow.is_empty() && !subj_ty.is_option() && matched.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &matched) {
                     Some(set) => set.qualify(borrow.clone()),
                     None => borrowed(self, matched.clone()),
                 },
@@ -45657,15 +45737,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         if some_exit && binding.is_none() && !through_arms.is_empty() && !unresolved_check {
             // [flow-join] In the subject's arm order.
             let through: Vec<&Ty> = through_arms.iter().collect();
-            // [when-proj-subject] Over a borrowed subject, the subset of several arms under its borrow.
-            let joined = match Self::arms_as_set(&subj_ty, all_arms, &through_arms) {
-                Some(set) if borrow.is_empty() => set,
-                // `borrowed` below puts the borrow on it.
-                _ if !borrow.is_empty() && !subj_ty.is_option() && through_arms.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &through_arms) {
+            // [option-arms] Over an optional of a borrowed union, the arms of the union the branches
+            // left, gathered into its subset under the borrow, beside `None` when that is left too.
+            let values: Vec<Ty> = through_arms.iter().filter(|a| !a.is_none_ty()).cloned().collect();
+            let gathered = match values.as_slice() {
+                [one] if spread.is_some() => Some(one.clone()),
+                _ => regather(&values),
+            }
+            .map(|v| if values.len() < through_arms.len() { Ty::optional(v) } else { v });
+            let joined = match (gathered, Self::arms_as_set(&subj_ty, all_arms, &through_arms)) {
+                (Some(g), _) => g,
+                (None, Some(set)) if borrow.is_empty() => set,
+                // [when-proj-subject] Over a borrowed subject, the subset of several arms under its
+                // borrow: `borrowed` below puts the borrow on it.
+                (None, _) if !borrow.is_empty() && !subj_ty.is_option() && through_arms.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &through_arms) {
                     Some(set) => set,
                     None => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
                 },
-                _ => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
+                (None, _) => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
             };
             let narrowed = borrowed(self, vec![joined]);
             if narrowed != repr {
@@ -58706,6 +58795,23 @@ impl NotMut {
             NotMut::Mut | NotMut::Var(_) => messages::generic_canbe_mut_top(),
         }
     }
+}
+
+/// [option-arms] [when-proj-subject] The borrowed union an optional holds as its one runtime arm
+/// (`(Number.(Int | Long)) in vs`, `Verdict.Bad in vs` held as its union, `ABC in xs`): its
+/// borrow, the union, and the arms a check reads it by, each borrowed (the union's arms, or the
+/// one arm held as its union).
+fn borrowed_optional_union(subj: &Ty) -> Option<(Vec<crate::types::Qual>, Ty, Vec<Ty>)> {
+    let Ty::Qualified { quals, base } = subj.strip_quals().option_payload()? else { return None };
+    if quals.is_empty() || !quals.iter().all(|q| crate::types::is_proj_name(&q.name)) || !matches!(**base, Ty::Subset { .. } | Ty::Free { .. }) {
+        return None;
+    }
+    let arms: Vec<Ty> = match base.union_arms() {
+        Some(arms) => arms.to_vec(),
+        None if base.tagged_arm().is_some() => vec![(**base).clone()],
+        None => return None,
+    };
+    Some((quals.clone(), (**base).clone(), arms.into_iter().map(|a| a.qualify(quals.clone())).collect()))
 }
 
 /// [union-ceiling] Arm `i` of `target` (an index among its own value arms) as a

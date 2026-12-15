@@ -3188,6 +3188,16 @@ impl<'a, 'p> Lower<'a, 'p> {
         Some(crate::ir::build::erased::erase(&Ty::optional(one)))
     }
 
+    /// [union-arm-reading] The arm (its ceiling position) of the one arm held as its union that the
+    /// optional `subject` holds as its one runtime arm, `arm_ty` (`Verdict<StrOrBool>.Bad in vs`
+    /// of a `get` over a `List<Bad (Str | Bool)>`): a binding of it reads that union out first.
+    fn held_optional_payload(&self, subject: &AExpr, arm_ty: &Ty) -> Option<usize> {
+        let sty = self.ctx.checked.ty_of(self.file_idx, subject.span())?;
+        let payload = sty.strip_quals().option_payload()?;
+        let arm = payload.strip_quals().tagged_arm()?;
+        crate::types::same_repr(&crate::ir::build::erased::erase(payload), arm_ty).then_some(arm)
+    }
+
     pub(crate) fn narrowed_ty_of_test(&self, subject: &Ty, test: &UnionTest) -> Option<Ty> {
         if test.match_none && test.arms.is_empty() && test.values.is_empty() {
             return Some(Ty::none());
@@ -3861,7 +3871,21 @@ impl<'a, 'p> Lower<'a, 'p> {
                             let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
                             let local = self.binding_local(&name, bty.clone());
                             let b = br.binding.as_ref().unwrap();
-                            stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
+                            let because = Justification::Arm { switch: id, arm: i };
+                            // [union-arm-reading] One arm held as its union, the optional's one runtime
+                            // arm (`is Bad b` over `get(vs, 0)` of a `List<Bad (Str | Bool)>`): the
+                            // binding reads the union out first, then the arm's payload.
+                            if let Some(held) = self.held_optional_payload(subject, &arm_ty).filter(|_| !crate::types::same_repr(&bty, &arm_ty)) {
+                                let step = self.fresh("__arm");
+                                let nid = self.id();
+                                stmts.push(Stmt::Narrow { id: nid, local: step.clone(), ty: arm_ty.clone(), from: place, from_ty: subj_ty.clone(), because });
+                                let bid = self.id();
+                                self.note_narrow_bind(bid, b);
+                                stmts.push(Stmt::Narrow { id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held } });
+                                self.held_union.insert(local, (step, arm_ty.clone()));
+                            } else {
+                                stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), because, b));
+                            }
                         } else {
                             stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
                         }
@@ -3929,7 +3953,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
                 AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
-                _ => None,
+                // [when-bind] The binding form narrows its binding, level by level.
+                _ => binding.map(|b| b.name.clone()),
             });
             self.push_scope();
             let (cond, mut stmts) = self.reach_chain(subject_read.clone(), place.clone(), test, name.as_deref(), br.binding.as_ref(), br.span);

@@ -287,3 +287,42 @@ type IntOrStr = Int | Str
 //= 4
 //= 3
 //= -1
+
+//--- a_when_over_a_borrowed_optional_of_a_union
+// [option-arms] [when-proj-subject] `get` over a list of a union answers an optional of the
+// borrowed union: written heads take its arms, each borrowed, and `is` reaches them too.
+struct A { x: Int }
+struct B { s: Str }
+type AB = A | B
+
+fn g(vs: List<AB>, i: Int) [Console] -> None {
+    when z = get(vs, i) {
+        is None { println("none") }
+        is A { println("a ${z.x}") }
+        is B { println("b ${z.s}") }
+    }
+    let w = get(vs, i)
+    if w is B { println("is b ${w.s}") }
+}
+
+fn h(vs: List<Number.(Int | Long)>) [Console] -> None {
+    let w = get(vs, 1)
+    if w is Long { println("long ${w}") } else { println("not long") }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let vs = List<AB>(B { s: "q" }, A { x: 1 })
+    g(vs, 0)
+    g(vs, 1)
+    g(vs, 2)
+    h(List<Number.(Int | Long)>(1, 2L))
+    h(List<Number.(Int | Long)>(1, 2))
+}
+//= stdout
+//= b q
+//= is b q
+//= a 1
+//= none
+//= long 2
+//= not long

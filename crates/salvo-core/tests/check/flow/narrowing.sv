@@ -235,3 +235,25 @@ fn a_borrowed_union_narrowed_to_several_arms(xs: List<NABC>) [] -> None => xs {
         type?(v)
     }
 }
+
+// [option-arms] [when-proj-subject] An optional of a borrowed union (what `get` answers over a
+// list of a union) is matched by the union's arms, each borrowed; several taken together are
+// the union's subset under the borrow, and a missing one is reported.
+fn a_borrowed_optional_of_a_union(xs: List<NABC>) [] -> None => xs {
+    when z = get(xs, 0) {
+        is None {}
+        is NB | NC {
+            //~ type[(NABC.(NB | NC)) in xs]
+            type?(z)
+        }
+        is NA {
+            //~ type[NA in xs]
+            type?(z)
+        }
+    }
+    //~ error[when-exhaustive:missing-arms]
+    when y = get(xs, 0) {
+        is None {}
+        is NA {}
+    }
+}
