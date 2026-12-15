@@ -208,7 +208,8 @@ pub struct UnionDecl {
     pub name: String,
     pub exported: bool,
     pub type_params: Vec<TypeParam>,
-    pub ty: Ty,
+    /// The declaration's body as it erases: its arms, or the one type it is.
+    pub ty: crate::types::InstView,
     /// [platform-factory] the factories a host builds this union with, when
     /// a platform signature reaches it.
     pub factories: Option<crate::abi::Factories>,

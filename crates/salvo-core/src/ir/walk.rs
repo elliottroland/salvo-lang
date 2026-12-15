@@ -306,7 +306,7 @@ pub fn decl_tys_mut(d: &mut Decl, f: &mut impl FnMut(&mut Ty)) {
                 field_tys(fl, f);
             }
         }
-        Decl::Union(u) => f(&mut u.ty),
+        Decl::Union(u) => u.ty.rewrite(|t| f(t)),
         Decl::Interface(i) => {
             for m in &mut i.members {
                 for p in &mut m.params {

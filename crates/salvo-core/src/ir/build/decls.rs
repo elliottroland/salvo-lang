@@ -164,7 +164,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                             name: t.name.name.clone(),
                             exported: t.exported,
                             type_params: type_params(&t.generics, &t.generic_canbe),
-                            ty: ctx.written_ty(file_idx, alias),
+                            ty: crate::types::InstView::from_ty(ctx.written_ty(file_idx, alias)),
                             factories: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, t.name.span)).and_then(|b| b.factories.clone()),
                             span: t.span,
                         }));
