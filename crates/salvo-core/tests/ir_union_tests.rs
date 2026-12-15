@@ -521,3 +521,47 @@ fn arm_nodes_carry_the_type_of_their_side() {
     });
     assert!(unwraps >= 4 && wraps >= 3, "{unwraps} {wraps}");
 }
+
+/// [ir-union-instance] An instance's view stores the arms of its positional union, and the type
+/// the instance is when it has fewer than two: a one-arm member keeps its payload as the view.
+#[test]
+fn a_one_arm_member_keeps_its_payload_view() {
+    use salvo_core::types::{InstView, Ty};
+    let two = InstView::arms(vec![Ty::named("Int"), Ty::named("Long")]);
+    assert_eq!(two.inst_arms().map(<[Ty]>::len), Some(2));
+    assert_eq!(&*two, &Ty::Union(vec![Ty::named("Int"), Ty::named("Long")]));
+    let one = InstView::from_ty(Ty::named("Int"));
+    assert!(one.inst_arms().is_none());
+    assert_eq!(&*one, &Ty::named("Int"));
+    let member = Ty::inst("K", Vec::new(), Ty::named("Int"));
+    let Ty::Inst { view, .. } = &member else { panic!("{member:?}") };
+    assert!(view.inst_arms().is_none());
+    assert_eq!(member, Ty::named("Int"));
+    assert_eq!(member.to_string(), "Int");
+    assert!(member.union_arms().is_none());
+    assert!(member.same_instance(&member) && !member.same_instance(&Ty::named("Int")));
+    // A rewrite builds a new view: the mapped arms, never a stale filled cell.
+    let inst = Ty::inst("K", Vec::new(), two);
+    let _ = inst.union_arms();
+    let mapped = inst.map_set(|t| match t {
+        Ty::Union(_) => Ty::Union(vec![Ty::named("Float"), Ty::named("Long")]),
+        other => other.clone(),
+    }).expect("an instance maps");
+    assert_eq!(mapped.to_string(), "Float | Long");
+}
+
+/// [union-recursive] A recursive position is the instance whose view is its own name: it reads as
+/// its name, is a recursive reference, and holds no arms.
+#[test]
+fn a_recursive_position_is_its_name() {
+    use salvo_core::types::Ty;
+    let src = "type Tree = Leaf Int | Node List<Tree>\nexport fn f(t: Tree) -> Int { return 1 }\n";
+    let f = param_ty(src, "f");
+    let (key, args) = f.instance().expect("instance");
+    let inner = Ty::inst(key, args.to_vec(), Ty::Named { name: key.to_string(), roots: Vec::new(), args: args.to_vec() });
+    assert!(inner.is_recursive_ref(), "{inner:?}");
+    let Ty::Inst { view, .. } = &inner else { panic!() };
+    assert!(view.inst_arms().is_none());
+    assert!(inner.inst_is_recursive());
+    assert_eq!(inner, f, "one type whether it holds its view or its name");
+}

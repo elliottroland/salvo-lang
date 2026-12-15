@@ -27,3 +27,4 @@ crates/salvo-core/src/types.rs :: join_arms :: the join of values read as `union
 crates/salvo-core/src/types.rs :: expand_instances_where :: rebuilds every type with the instances it is told to expand written as their positional unions
 crates/salvo-core/src/types.rs :: of :: reads the one view cell as arms or the one type; the only place a view is split
 crates/salvo-core/src/types.rs :: fmt :: `Arms` brackets an optional of a legacy union arm, as the printer always did; goes with the variant
+crates/salvo-core/src/types.rs :: from_ty :: splits a raw positional union into the arms an instance stores; goes with the variant

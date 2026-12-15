@@ -681,7 +681,7 @@ pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
 /// the bare `v` for another (`T in ?s | T`).
 pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
     let t = match t.strip_quals() {
-        Ty::Inst { view, .. } => view.as_ref(),
+        Ty::Inst { view, .. } => &**view,
         other => other,
     };
     let Ty::Union(arms) = t.strip_quals() else { return false };

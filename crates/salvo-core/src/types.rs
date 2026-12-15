@@ -516,7 +516,7 @@ pub enum Ty {
     /// printing are the view's, so every comparison that read the positional
     /// union reads this identically; [`Ty::same_instance`] is the one that
     /// also reads the instance.
-    Inst { key: String, args: Vec<Ty>, view: Box<Ty> },
+    Inst { key: String, args: Vec<Ty>, view: InstView },
     Tuple(Vec<Ty>),
     Array(Box<Ty>),
     /// A function/lambda type; `contract` carries the written per-param
@@ -756,6 +756,80 @@ impl<'a> UnionForm<'a> {
 pub enum UnionFormOwned {
     Arms(Vec<Ty>),
     One(Ty),
+}
+
+/// [ir-union-instance] What an instance erased to: the arms of its positional union, or the one
+/// type it is (a one-arm member, an optional the union model reads, a recursive position's own
+/// name). The arms are what is stored; the positional [`Ty::Union`] a reader of
+/// [`Ty::union_view`] sees is filled once, on first read, beside them (as a [`Ty::Subset`]'s is),
+/// so a rewrite builds a new view and never changes the arms under a filled cell.
+#[derive(Clone, Debug)]
+pub struct InstView(InstViewRepr);
+
+#[derive(Clone, Debug)]
+enum InstViewRepr {
+    Arms(Vec<Ty>, ViewCell),
+    One(Box<Ty>),
+}
+
+impl InstView {
+    /// The positional union of `arms` (two or more).
+    pub fn arms(arms: Vec<Ty>) -> InstView {
+        debug_assert!(arms.len() >= 2, "an instance view of fewer than two arms is one type");
+        InstView(InstViewRepr::Arms(arms, ViewCell::default()))
+    }
+
+    /// The one type `t` as a view, kept as written.
+    pub fn one(t: Ty) -> InstView {
+        InstView(InstViewRepr::One(Box::new(t)))
+    }
+
+    /// `t` as a view: a raw [`Ty::Union`] is its arms, any other type is one type, kept as it is.
+    pub fn from_ty(t: Ty) -> InstView {
+        match t {
+            Ty::Union(arms) if arms.len() >= 2 => InstView::arms(arms),
+            other => InstView::one(other),
+        }
+    }
+
+    /// The arms when the view is a raw positional union; `None` for one type (an optional the union
+    /// model reads still answers [`Ty::union_arms`] through the view).
+    pub fn inst_arms(&self) -> Option<&[Ty]> {
+        match &self.0 {
+            InstViewRepr::Arms(arms, _) => Some(arms),
+            InstViewRepr::One(_) => None,
+        }
+    }
+
+    /// The view rewritten by `f`, which reads the positional type and answers whatever it makes
+    /// of it; a raw union answered is stored as its arms.
+    pub fn map(&self, f: impl FnOnce(&Ty) -> Ty) -> InstView {
+        InstView::from_ty(f(self))
+    }
+
+    /// The view rewritten in place by `f` over a copy of the positional type, so the filled cell
+    /// never outlives the arms it was built from.
+    pub fn rewrite(&mut self, f: impl FnOnce(&mut Ty)) {
+        let mut t: Ty = (**self).clone();
+        f(&mut t);
+        *self = InstView::from_ty(t);
+    }
+}
+
+impl std::ops::Deref for InstView {
+    type Target = Ty;
+    fn deref(&self) -> &Ty {
+        match &self.0 {
+            InstViewRepr::Arms(arms, cell) => cell.get_or_init(|| crate::union_probe::in_view(|| Ty::Union(arms.clone()))),
+            InstViewRepr::One(t) => t,
+        }
+    }
+}
+
+impl From<Ty> for InstView {
+    fn from(t: Ty) -> InstView {
+        InstView::from_ty(t)
+    }
 }
 
 /// [union-join] What [`Ty::join_arms`] makes of a join's values: the arms still to be placed in a
@@ -1812,8 +1886,8 @@ impl Ty {
     /// [ir-union-instance] An IR type naming a union instance: `view` is its
     /// positional union, `key` the declaration (empty for a free union) and
     /// `args` the erased type arguments (the members, for a free union).
-    pub fn inst(key: impl Into<String>, args: Vec<Ty>, view: Ty) -> Ty {
-        Ty::Inst { key: key.into(), args, view: Box::new(view) }
+    pub fn inst(key: impl Into<String>, args: Vec<Ty>, view: impl Into<InstView>) -> Ty {
+        Ty::Inst { key: key.into(), args, view: view.into() }
     }
 
     /// [ir-union-instance] The instance this type names, as its key and
@@ -1845,7 +1919,7 @@ impl Ty {
         match self {
             Ty::Subset { ceiling, arms, .. } => Some(Ty::subset(ceiling.map_args(&mut f), arms.clone())),
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(&mut f).collect())),
-            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: Box::new(f(view)) }),
+            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: view.map(&mut f) }),
             _ => None,
         }
     }
@@ -1932,7 +2006,7 @@ impl Ty {
                 Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
             }
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
-            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: Box::new(f(view)) }),
+            Ty::Inst { key, args, view } => Some(Ty::Inst { key: key.clone(), args: args.iter().map(&mut f).collect(), view: view.map(&mut f) }),
             _ => None,
         }
     }
@@ -3128,7 +3202,7 @@ pub fn expand_instances_where(t: &Ty, expand: &dyn Fn(&Ty) -> bool) -> Ty {
     let rec = |x: &Ty| expand_instances_where(x, expand);
     match t {
         Ty::Inst { view, .. } if expand(t) => rec(view),
-        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(&rec).collect(), view: Box::new(rec(view)) },
+        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(&rec).collect(), view: view.map(&rec) },
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(&rec).collect() },
         Ty::Union(xs) => Ty::Union(xs.iter().map(&rec).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(&rec).collect()),

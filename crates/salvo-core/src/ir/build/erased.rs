@@ -334,7 +334,7 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     let rec = |t: &Ty| rename_links(t, local);
     match ty {
         Ty::Subset { .. } | Ty::Free { .. } => rec(&ty.runtime_union()),
-        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(rec).collect(), view: Box::new(rec(view)) },
+        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(rec).collect(), view: view.map(|v| rec(v)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
             base: Box::new(rec(base)),

@@ -50,7 +50,7 @@ pub(super) fn flat_optional(t: &Ty) -> Ty {
     if let Ty::Union(arms) = t {
         if let [Ty::Inst { key, args, view }, n] | [n, Ty::Inst { key, args, view }] = arms.as_slice() {
             if n.is_none_ty() && !key.is_empty() {
-                if let Ty::Union(xs) = view.as_ref() {
+                if let Ty::Union(xs) = &**view {
                     return Ty::inst(key.clone(), args.clone(), Ty::Union(xs.iter().cloned().chain(std::iter::once(Ty::none())).collect()));
                 }
             }

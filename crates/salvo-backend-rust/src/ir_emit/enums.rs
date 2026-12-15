@@ -339,7 +339,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
         }
         // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
         Ty::Inst { key, args, view } if key.is_empty() => {
-            let view = match view.as_ref() {
+            let view = match &**view {
                 Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
                 other => rec(other),
             };
@@ -350,7 +350,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
             }
         }
         Ty::Inst { key, args, view } => {
-            let view = match view.as_ref() {
+            let view = match &**view {
                 Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
                 other => rec(other),
             };
