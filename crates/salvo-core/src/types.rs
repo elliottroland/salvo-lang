@@ -1342,17 +1342,8 @@ impl Ty {
         // [option-arms] [union-join] A union with `None` among its arms is `Option` of the rest:
         // an `Option` arm gives its payload and its `None`, so `Int?` and `None` are `Int?`
         // (never `Int??`) and `Double?` and `Int?` are `(Double | Int)?`.
-        let optional = |a: &Ty| matches!(a, Ty::Subset { .. }) && a.is_option();
         if Ty::has_none_part(&arms) {
-            let mut rest: Vec<Ty> = Vec::new();
-            for a in arms {
-                match a {
-                    a if a.is_none_ty() => {}
-                    a if optional(&a) => rest.extend(a.option_payload().cloned()),
-                    Ty::Union(xs) => rest.extend(xs.into_iter().filter(|x| !x.is_none_ty())),
-                    other => rest.push(other),
-                }
-            }
+            let mut rest = Ty::option_rest(arms);
             let payload = match rest.len() {
                 1 => rest.pop().unwrap(),
                 _ => Ty::union_of_in(rest, keep_named),
@@ -1416,6 +1407,41 @@ impl Ty {
         match Ty::flat_form(arms, keep_named) {
             UnionFormOwned::Arms(flat) => crate::union_probe::built_at(std::panic::Location::caller(), Ty::Union(flat)),
             UnionFormOwned::One(one) => one,
+        }
+    }
+
+    /// [option-arms] The arms of a union with `None` among them that make its `Option`'s payload:
+    /// `None` dropped, an `Option` arm giving its payload.
+    fn option_rest(arms: Vec<Ty>) -> Vec<Ty> {
+        let optional = |a: &Ty| matches!(a, Ty::Subset { .. }) && a.is_option();
+        let mut rest: Vec<Ty> = Vec::new();
+        for a in arms {
+            match a {
+                a if a.is_none_ty() => {}
+                a if optional(&a) => rest.extend(a.option_payload().cloned()),
+                Ty::Union(xs) => rest.extend(xs.into_iter().filter(|x| !x.is_none_ty())),
+                other => rest.push(other),
+            }
+        }
+        rest
+    }
+
+    /// [union-nominal] [option-arms] A declared union's body with `None` among its arms read as a
+    /// type: [`Ty::union_of_arms`]'s `Option` of the rest, whose row is the declaration's body row
+    /// (the transitional form the IR reads as the declaration's, as a body without `None` is).
+    pub fn body_row_with_none(arms: Vec<Ty>) -> Ty {
+        let mut rest = Ty::option_rest(arms);
+        let payload = match rest.len() {
+            1 => rest.pop().unwrap(),
+            _ if Ty::has_none_part(&rest) => Ty::union_of_arms(rest),
+            _ => match Ty::flat_form(rest, true) {
+                UnionFormOwned::Arms(flat) => crate::union_probe::built("body-row", Ty::Union(flat)),
+                UnionFormOwned::One(one) => one,
+            },
+        };
+        match payload {
+            Ty::Never => Ty::none(),
+            p => Ty::optional(p),
         }
     }
 

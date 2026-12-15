@@ -168,6 +168,18 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-09 — N17b-3 S4f, part 2b-3: a declared union's body with `None` is its body row
+
+The written set the probe found through `type Pick = Two | Tag Int | None` (comptime `Pick.arms`, check data
+`comptime/qualifiers.sv`) was no written set: it is the declaration's own body read as a type, which a body without `None`
+builds as the transitional `body-row` the IR reads as the declaration's form (removed by S5). A body with `None` built the
+same row inside `Ty::union_of_arms`'s `Option`, unrecorded as such; `Ty::body_row_with_none` builds it the same way and
+records it as `body-row` (the shared `None` loop is `Ty::option_rest`). Nothing a program sees changes: nextest 1057/1057,
+268 s warm; compare-generated against the previous commit 0 of 1178 programs differ. Found while looking, not fixed (ROADMAP 0ed): a borrowed optional
+of a set held in its ceiling (`get(vs, 0)` over a `List<Bad (Str | Bool)>` or a `List<Number.(Int | Long)>`) tests and
+binds its arms wrongly; and `message[Inventory] | Int` (even declared) still lowers to a structural union, waiting on the
+user.
+
 ### 2027-02-09 — N17b-3 S4f, part 2b-2: a borrowed union narrowed by `when` to several arms is its subset ([when-proj-subject])
 
 Under the orchestrator's call of part 2b-1 (a borrowed written set is the holding union's subset under the projection), the

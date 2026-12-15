@@ -28824,7 +28824,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-nominal] A declared union's body read as a type: the declaration's row, which
             // the IR reads as the union's declared form.
             ast::Type::Union { .. } if self.unions.is_some_and(|u| u.is_body(ty)) => match self.lower_body(ty, subst, depth) {
-                UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::union_of_arms(arms),
+                UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::body_row_with_none(arms),
                 UnionFormOwned::Arms(arms) => crate::union_probe::built("body-row", Ty::Union(arms)),
                 UnionFormOwned::One(one) => one,
             },
