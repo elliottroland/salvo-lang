@@ -2038,6 +2038,16 @@ Reported as codegen errors, never silent wrong code:
   no writable projection of a scalar exists and Kotlin never needs a path
   (docs/compiler/Projection-Rendering.md).
 
+* [kt-message-union] **A `message[E]` is its struct, tested by a marker** [actor-message]:
+  the interface of an actor effect also nests `interface Message` (`Message_` when an arm
+  is called `Message`), and every message arm class implements it. A `message[E]` value
+  is the arm's own object, typed `Any` (no box, no sealed interface: the union has no
+  declaration, `is_sealed_decl` refuses a `@message` key), a test of an arm is `is
+  Inventory.Restock`, and the member test of `message[A, B]` — a free union with one
+  member per protocol [kt-free-union] — is `is Inventory.Message`, which the other
+  protocol's structs do not satisfy. The marker is never an arm's type and the union's
+  name never spells the effect's interface (`free::message_marker`).
+
 * [kt-message-arms] **An actor effect's message arms nest in its
   interface** [actor-message]: `interface Inventory { fun reserve(…); class
   Reserve(…) }`. The arms are the members of a namespace named after the

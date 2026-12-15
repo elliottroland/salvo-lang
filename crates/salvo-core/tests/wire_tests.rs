@@ -131,7 +131,8 @@ fn a_claimed_union_field_is_its_declaration_on_the_wire() {
 }
 
 /// [actor-protocol-hash] [actor-message] A protocol that carries another's messages hashes their
-/// arms, as the checker types `message[E]`: a member added to `Inventory` changes `Relay`'s hash.
+/// arms, as the checker types `message[E]`: a member added to `Inventory` changes `Relay`'s hash. A set of
+/// several protocols is one member per protocol, each the arms of that protocol.
 #[test]
 fn a_message_set_in_a_protocol_hashes_its_arms() {
     let relay = |restock: &str| {
@@ -141,10 +142,10 @@ fn a_message_set_in_a_protocol_hashes_its_arms() {
     let hash = relay("qty: Int");
     assert_eq!(
         hash,
-        salvo_core::protocol_hash("one((Inventory.Clear§main{}|Inventory.Restock§main{Int}));pass((Inventory.Clear§main{}|Inventory.Restock§main{Int}|Payments.Charge§main{Long}));"),
+        salvo_core::protocol_hash("one((Inventory.Clear§main{}|Inventory.Restock§main{Int}));pass(((Inventory.Clear§main{}|Inventory.Restock§main{Int})|Payments.Charge§main{Long}));"),
         "the members' message structs, by key"
     );
-    assert_eq!(hash, "bca3231842605e05", "the pinned hash");
+    assert_eq!(hash, "96bc6bbf44b1ca82", "the pinned hash");
     assert_ne!(hash, relay("qty: Long"), "a carried message's payload is part of the protocol");
 }
 

@@ -245,10 +245,11 @@ object __Codec_Fired_ : salvo.WireCodec<Fired> {
 
 interface Timer {
     fun after(wait: Duration, done: salvo.SalvoReply)
+    interface Message
     data class After(
         val wait: Duration,
         val done: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Timer_After_ : salvo.WireCodec<Timer.After> {
@@ -314,9 +315,10 @@ class __Actor_DefaultTimer_(private val handler: DefaultTimer) : salvo.SalvoActo
 
 interface TimerCtl {
     fun advance(by: Duration)
+    interface Message
     data class Advance(
         val by: Duration,
-    )
+    ) : Message
 }
 
 object __Codec_TimerCtl_Advance_ : salvo.WireCodec<TimerCtl.Advance> {

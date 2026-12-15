@@ -38,9 +38,10 @@ object __Codec_Fault_ : salvo.WireCodec<Fault> {
 
 interface Faults {
     fun faulted(fault: Fault)
+    interface Message
     data class Faulted(
         val fault: Fault,
-    )
+    ) : Message
 }
 
 object __Codec_Faults_Faulted_ : salvo.WireCodec<Faults.Faulted> {

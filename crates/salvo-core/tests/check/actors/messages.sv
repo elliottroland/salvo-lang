@@ -181,8 +181,8 @@ handler Written() for Inventory, Payments {
 }
 
 //--- several protocols' messages are one free union
-// [actor-message] [free-union] `message[A, B]` is one set of every arm of both,
-// in canonical order: the same type however the protocols are listed.
+// [actor-message] [free-union] `message[A, B]` is the free union of the two protocols'
+// message unions, in canonical order: the same type however the protocols are listed.
 actor effect Inventory {
     send fn restock(qty: Int)
     send fn clear()
@@ -193,7 +193,7 @@ actor effect Payments {
 }
 
 fn both(m: message[Inventory, Payments]) [] -> message[Payments, Inventory] => !m {
-    //~ type[Inventory.Clear | Inventory.Restock | Payments.Charge]
+    //~ type[message[Inventory] | message[Payments]]
     type?(m)
     return m
 }
@@ -215,22 +215,48 @@ fn arm(m: message[Inventory, Payments]) [] -> Int => m {
 }
 
 //--- a message set inside a larger union
-// [actor-message] A message set as an arm of a larger union or an optional: its
-// members join the other arms.
+// [actor-message] [union-set] `message[E]` is a named union: written beside another arm it is
+// held by a declaration, as any named union is, with `message[E]` as one arm whose tags
+// are reached through it. Written with no declaration holding it, it is refused.
 actor effect Inventory {
     send fn restock(qty: Int)
     send fn clear()
 }
 
-fn f(m: message[Inventory] | Int) [] -> None => m {
-    //~ type[Inventory.Clear | Inventory.Restock | Int]
+type InvOrInt = message[Inventory] | Int
+
+fn f(m: InvOrInt) [] -> Int => !m {
+    //~ type[InvOrInt]
+    type?(m)
+    if m is Inventory.Restock {
+        return m.qty
+    }
+    if m is Int {
+        return m
+    }
+    return 0
+}
+
+// Written as the declaration's arms, the set is the declared union.
+fn written(m: message[Inventory] | Int) [] -> None => m {
+    //~ type[InvOrInt]
     type?(m)
 }
 
 fn g(m: message[Inventory]?) [] -> None => m {
-    //~ type[(Inventory.Clear | Inventory.Restock)?]
+    //~ type[message[Inventory]?]
     type?(m)
 }
+
+//--- a message set beside another arm no declaration holds
+// [actor-message] [union-set] `message[E] | Int` with no declaration holding it is a free
+// union with a member that is not a named type: refused as any other.
+actor effect Inventory {
+    send fn restock(qty: Int)
+}
+
+//~ error[union-set:none]
+fn undeclared(m: message[Inventory] | Int) [] -> None => m {}
 
 //--- the old spelling
 // [actor-message] `message[E]` is the spelling; `Message<E>` is the

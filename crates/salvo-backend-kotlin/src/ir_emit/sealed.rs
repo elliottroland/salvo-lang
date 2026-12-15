@@ -90,6 +90,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// Whether the union declared under `key` is a sealed interface: every
     /// instance of it is free of the host paths and of unit and literal arms.
     pub(super) fn is_sealed_decl(&mut self, key: &str) -> bool {
+        // [kt-message-union] A `message[E]` is no sealed interface: its value is the struct.
+        if salvo_core::union_model::message_union_effect(key).is_some() {
+            return false;
+        }
         if let Some(&b) = self.s.named_decls.get(key) {
             return b;
         }

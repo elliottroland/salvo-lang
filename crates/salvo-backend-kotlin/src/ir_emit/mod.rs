@@ -1017,11 +1017,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The class line(s) of a struct, by its last name segment.
     fn struct_class(&mut self, s: &StructDecl, indent: usize) {
+        self.struct_class_of(s, indent, None);
+    }
+
+    /// A struct's class, implementing `sup` when it is given.
+    fn struct_class_of(&mut self, s: &StructDecl, indent: usize, sup: Option<&str>) {
+        let sup = sup.map(|m| format!(" : {m}")).unwrap_or_default();
         let pad = "    ".repeat(indent);
         let tps = self.decl_type_params(&s.name, &s.type_params);
         let name = s.name.rsplit('.').next().unwrap_or(&s.name).to_string();
         if s.fields.is_empty() {
-            self.out.push_str(&format!("{pad}class {name}{tps}\n"));
+            self.out.push_str(&format!("{pad}class {name}{tps}{sup}\n"));
         } else {
             self.out.push_str(&format!("{pad}data class {name}{tps}(\n"));
             for f in &s.fields {
@@ -1044,7 +1050,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 self.out.push_str(&format!("{pad}    {kw} {}: {ty}{default},\n", kt_ident(&f.name)));
             }
-            self.out.push_str(&format!("{pad})\n"));
+            self.out.push_str(&format!("{pad}){sup}\n"));
         }
     }
 
@@ -1075,9 +1081,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Decl::Struct(s) if s.name.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')) => Some(s),
             _ => None,
         }).collect();
+        // [kt-message-union] The structs implement the marker of the effect's `message[E]`,
+        // which is how a set of messages is told from another at run time.
+        let marker = if arms.is_empty() { None } else { self.s.symbols.key_of_id(i.id).and_then(|k| self.message_marker_name(k)) };
         let saved = std::mem::take(&mut self.out);
+        if let Some(m) = &marker {
+            self.out.push_str(&format!("    interface {m}\n"));
+        }
         for a in &arms {
-            self.struct_class(a, 1);
+            self.struct_class_of(a, 1, marker.as_deref());
         }
         let nested = std::mem::replace(&mut self.out, saved);
         self.out.push_str(&nested);

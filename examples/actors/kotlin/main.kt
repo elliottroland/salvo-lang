@@ -3,12 +3,13 @@ package salvo.main
 interface Counter {
     fun bump(n: Int)
     fun total(out: salvo.SalvoReply)
+    interface Message
     data class Bump(
         val n: Int,
-    )
+    ) : Message
     data class Total(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Counter_Bump_ : salvo.WireCodec<Counter.Bump> {
@@ -92,15 +93,16 @@ class __Actor_Counting_(private val handler: Counting) : salvo.SalvoActor {
 interface Ledger {
     fun report(label: String, out: salvo.SalvoReply)
     fun reported(label: String, out: salvo.SalvoReply, total: Int)
+    interface Message
     data class Report(
         val label: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Reported(
         val label: String,
         val out: salvo.SalvoReply,
         val total: Int,
-    )
+    ) : Message
 }
 
 object __Codec_Ledger_Report_ : salvo.WireCodec<Ledger.Report> {
@@ -187,15 +189,16 @@ interface Desk {
     fun ticket(out: salvo.SalvoReply)
     fun serve(name: String)
     fun closeUp(reason: String)
+    interface Message
     data class Ticket(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Serve(
         val name: String,
-    )
+    ) : Message
     data class CloseUp(
         val reason: String,
-    )
+    ) : Message
 }
 
 object __Codec_Desk_Ticket_ : salvo.WireCodec<Desk.Ticket> {
@@ -309,7 +312,8 @@ class __Actor_Desking_(private val handler: Desking) : salvo.SalvoActor {
 
 interface Fragile {
     fun crash()
-    class Crash
+    interface Message
+    class Crash : Message
 }
 
 object __Codec_Fragile_Crash_ : salvo.WireCodec<Fragile.Crash> {

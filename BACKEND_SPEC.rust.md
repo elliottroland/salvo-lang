@@ -3456,6 +3456,13 @@ the blanket rule:
     `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
     `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
     above; `Option` is Rust's own.
+* [rs-message-union] **A `message[E]` is the positional union of its structs, and `message[A, B]` a
+  free enum with a member per protocol** [actor-message]: the synthesized named union has no
+  declaration, so its instance is the `UnionN` of the arm structs (a protocol of one send is
+  the struct), and the free set of several protocols is the enum of [rs-free-enum] whose
+  variants hold those unions (`Free_Inventory_Payments_…::Inventory(Union2<…>)`). A `sent` over
+  a set builds a message through each level.
+
 * [rs-free-enum] **A free union is an enum of its member set** (2026-12, NAMED_UNIONS_BUILD.md
   N17b-1, NAMED_UNIONS.md 6.3): one `enum` per distinct set of members, declared once in the
   shared module `free_unions` (`free_unions.rs`; `salvo/free_unions.sv.rs` in a host project's

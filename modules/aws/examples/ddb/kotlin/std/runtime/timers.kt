@@ -159,7 +159,8 @@ fun answerAll(due: salvo.platform.std.core.list.MutList<salvo.SalvoReply>, now: 
 
 interface Wheel {
     fun run()
-    class Run
+    interface Message
+    class Run : Message
 }
 
 object __Codec_Wheel_Run_ : salvo.WireCodec<Wheel.Run> {

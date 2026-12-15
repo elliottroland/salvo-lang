@@ -86,7 +86,7 @@ pub(super) struct FreeUnion {
 pub(super) fn is_free(ty: &Ty) -> bool {
     match ty.strip_quals() {
         Ty::Free { .. } => true,
-        Ty::Inst { key, view, .. } => key.is_empty() && view.value_arms().len() >= 2,
+        Ty::Inst { key, view, .. } => (key.is_empty() || salvo_core::union_model::message_union_effect(key).is_some()) && view.value_arms().len() >= 2,
         Ty::Union(arms) => matches!(arms.as_slice(), [Ty::Inst { key, .. }, n] | [n, Ty::Inst { key, .. }] if key.is_empty() && n.is_none_ty()),
         _ => false,
     }
@@ -121,7 +121,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (i, a) in arms.iter().enumerate() {
             let one_arm = match members.get(i).map(Ty::strip_quals) {
-                Some(Ty::Inst { key, view, .. }) if !key.is_empty() && view.union_arms().is_none() => Some(key.clone()),
+                Some(Ty::Inst { key, view, .. }) if !key.is_empty() && view.union_arms().is_none() && salvo_core::union_model::message_union_effect(key).is_none() => Some(key.clone()),
                 _ => None,
             };
             match one_arm {
@@ -164,10 +164,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [kt-message-union] The marker interface of the message union keyed `key`, nested in the
+    /// effect's interface beside its structs, which implement it.
+    pub(super) fn message_marker(&mut self, key: &str) -> Option<String> {
+        let effect = salvo_core::union_model::message_union_effect(key)?;
+        let name = self.message_marker_name(effect)?;
+        Some(format!("{}.{name}", self.type_path(effect)))
+    }
+
+    /// The marker's own name: `Message`, unless a struct of the effect is named so.
+    pub(super) fn message_marker_name(&self, effect: &str) -> Option<String> {
+        let arms = self.s.symbols.message_arms.get(effect)?;
+        let taken = |n: &str| arms.iter().any(|a| salvo_core::typekey::plain(a).rsplit('.').next() == Some(n));
+        let mut name = "Message".to_string();
+        while taken(&name) {
+            name.push('_');
+        }
+        Some(name)
+    }
+
     /// The member `a` as a class, or `None` when it has none the IR names.
     fn free_member(&mut self, a: &Ty) -> Option<FreeArm> {
         let a = a.strip_quals();
         match a {
+            // [kt-message-union] A message set is tested by the marker its structs implement.
+            Ty::Inst { key, .. } if salvo_core::union_model::message_union_effect(key).is_some() => {
+                let star = self.message_marker(key)?;
+                Some(FreeArm { star, open: false, boxed: None })
+            }
             Ty::Inst { key, .. } if !key.is_empty() => self.sealed(a).map(|n| FreeArm { star: n.star_ty(), open: false, boxed: None }),
             Ty::Named { name, args, .. } if self.s.symbols.structs.contains_key(name.as_str()) => {
                 let erased = self.s.erased.is_erased(salvo_core::typekey::plain(name));

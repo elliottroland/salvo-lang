@@ -60,6 +60,14 @@ impl UnionInfo {
     }
 }
 
+/// [actor-message] The suffix of the key of the named union that is `message[E]`.
+pub const MESSAGE_UNION_SUFFIX: &str = "@message";
+
+/// [actor-message] The effect key whose messages the union keyed `key` is, when it is a `message[E]`.
+pub fn message_union_effect(key: &str) -> Option<&str> {
+    key.strip_suffix(MESSAGE_UNION_SUFFIX)
+}
+
 static OPTION_INFO: std::sync::RwLock<Option<Arc<UnionInfo>>> = std::sync::RwLock::new(None);
 
 /// [option-arms] Records the declaration of `std.core.option.Option` as the ceiling every `T?`

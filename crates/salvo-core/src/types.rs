@@ -5170,6 +5170,13 @@ impl fmt::Display for Ty {
             return if bracket { write!(f, "({payload})?") } else { write!(f, "{payload}?") };
         }
         if let Ty::Subset { ceiling, arms, .. } = self {
+            // [actor-message] `message[E]` reads as written, a part of it as its arms.
+            if let Some(effect) = crate::union_model::message_union_effect(&ceiling.key) {
+                if arms.len() == ceiling.info.arms.len() {
+                    return write!(f, "message[{}]", crate::typekey::plain(effect));
+                }
+                return write!(f, "{}", self.union_view());
+            }
             let name = Ty::Named { name: ceiling.key.clone(), roots: Vec::new(), args: ceiling.args.clone() };
             // A set a walker rewrote ([`Ty::rebuild_set`]) reads as its arms.
             if ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)) {

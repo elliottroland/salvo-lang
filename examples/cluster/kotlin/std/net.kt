@@ -73,10 +73,11 @@ fun toStr__NetError_(e: NetError): String {
 
 interface Inbound {
     fun receiveFrame(from: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes)
+    interface Message
     data class ReceiveFrame(
         val from: NodeEndpoint,
         val frame: salvo.platform.std.core.bytes.Bytes,
-    )
+    ) : Message
 }
 
 object __Codec_Inbound_ReceiveFrame_ : salvo.WireCodec<Inbound.ReceiveFrame> {
@@ -219,10 +220,11 @@ fun credits(a: Int): Int? {
 
 interface Outbound {
     fun sendFrame(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes)
+    interface Message
     data class SendFrame(
         val to: NodeEndpoint,
         val frame: salvo.platform.std.core.bytes.Bytes,
-    )
+    ) : Message
 }
 
 object __Codec_Outbound_SendFrame_ : salvo.WireCodec<Outbound.SendFrame> {
@@ -365,13 +367,14 @@ interface NodeGroup {
     fun members(out: salvo.SalvoReply)
     fun subscribe(w: Int)
     fun leave()
+    interface Message
     data class Members(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Subscribe(
         val w: Int,
-    )
-    class Leave
+    ) : Message
+    class Leave : Message
 }
 
 object __Codec_NodeGroup_Members_ : salvo.WireCodec<NodeGroup.Members> {
@@ -418,13 +421,14 @@ class __Mon_NodeGroup_(
 interface NodeGroupWatcher {
     fun joined(n: Node)
     fun left(n: Node, why: String)
+    interface Message
     data class Joined(
         val n: Node,
-    )
+    ) : Message
     data class Left(
         val n: Node,
         val why: String,
-    )
+    ) : Message
 }
 
 object __Codec_NodeGroupWatcher_Joined_ : salvo.WireCodec<NodeGroupWatcher.Joined> {
@@ -1406,32 +1410,33 @@ interface MemNet {
     fun heal(a: NodeEndpoint, b: NodeEndpoint)
     fun kill(node: NodeEndpoint)
     fun delivered(out: salvo.SalvoReply)
+    interface Message
     data class Attach(
         val at: NodeEndpoint,
         val sink: Int,
-    )
+    ) : Message
     data class Detach(
         val at: NodeEndpoint,
-    )
+    ) : Message
     data class Route(
         val from: NodeEndpoint,
         val to: NodeEndpoint,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Partition(
         val a: NodeEndpoint,
         val b: NodeEndpoint,
-    )
+    ) : Message
     data class Heal(
         val a: NodeEndpoint,
         val b: NodeEndpoint,
-    )
+    ) : Message
     data class Kill(
         val node: NodeEndpoint,
-    )
+    ) : Message
     data class Delivered(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_MemNet_Attach_ : salvo.WireCodec<MemNet.Attach> {

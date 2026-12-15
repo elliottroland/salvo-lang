@@ -2,9 +2,10 @@ package salvo.main
 
 interface Sequencer {
     fun next(out: salvo.SalvoReply)
+    interface Message
     data class Next(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Sequencer_Next_ : salvo.WireCodec<Sequencer.Next> {
@@ -27,11 +28,12 @@ class __Mon_Sequencer_(
 
 interface Inventory {
     fun reserve(sku: String, qty: Int, out: salvo.SalvoReply)
+    interface Message
     data class Reserve(
         val sku: String,
         val qty: Int,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Inventory_Reserve_ : salvo.WireCodec<Inventory.Reserve> {
@@ -60,10 +62,11 @@ fun key(m: Inventory.Reserve): Long? {
 
 interface Search {
     fun query(word: String, out: salvo.SalvoReply)
+    interface Message
     data class Query(
         val word: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Search_Query_ : salvo.WireCodec<Search.Query> {
@@ -87,10 +90,11 @@ class __Mon_Search_(
 
 interface Lookup {
     fun lookup(key: String, out: salvo.SalvoReply)
+    interface Message
     data class Lookup(
         val key: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Lookup_Lookup_ : salvo.WireCodec<Lookup.Lookup> {
@@ -392,11 +396,12 @@ class __Actor_Scattering_(private val handler: Scattering) : salvo.SalvoActor {
 
 interface Gather {
     fun scatter(word: String, members: List<Int>, out: salvo.SalvoReply)
+    interface Message
     data class Scatter(
         val word: String,
         val members: List<Int>,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Gather_Scatter_ : salvo.WireCodec<Gather.Scatter> {
@@ -544,11 +549,12 @@ class __Actor_Hedging_(private val handler: Hedging) : salvo.SalvoActor {
 
 interface Race {
     fun race(key: String, members: List<Int>, out: salvo.SalvoReply)
+    interface Message
     data class Race(
         val key: String,
         val members: List<Int>,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Race_Race_ : salvo.WireCodec<Race.Race> {
@@ -812,12 +818,13 @@ fun shop(console_: salvo.std.core.console.Console, stock: Int) {
 interface Boot {
     fun boot(done: salvo.SalvoReply)
     fun stop(done: salvo.SalvoReply)
+    interface Message
     data class Boot(
         val done: salvo.SalvoReply,
-    )
+    ) : Message
     data class Stop(
         val done: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Boot_Boot_ : salvo.WireCodec<Boot.Boot> {

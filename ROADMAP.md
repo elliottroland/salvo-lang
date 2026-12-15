@@ -104,12 +104,17 @@ Part 2a landed (COMPLETED.md). Probe (salvo-core nextest, clean programs, `SALVO
 sets with an arm that names a place (`Mut A in xs | B`, `Owned Str | View Str in xs`, `Num Int | Word Str in out`: kept
 structural and unreported by `written_subset`) and the rebuilds over them (substitutions check.rs ~48099/48126, `strip_*_proj`
 ~58050/58085/55422, `when` over such a union ~45469 (`borrowed`'s fallback; over a free union of messages it waits for S8, see COMPLETED 2b-7), the `Str in xs | Holder(xs)` join ~32036; the
-`Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); a message
-set beside other arms (`message[Inventory] | Int`, ~44010/50436: a free union with a non-message member; even a declared
-`type InvOrInt = message[Inventory] | Int` lowers to the structural union, so it waits on the user's call on what that
-set is); `collapse_ty` of a declared body read as a type (S4f step 3); `approx` of a written set inside a payload (S4e-2: `Wrapped (Int | Str)`);
+`Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); `collapse_ty` of a declared body read as a type (S4f step 3); `approx` of a written set inside a payload (S4e-2: `Wrapped (Int | Str)`);
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.
+
+**Found by the message-set build (2027-02), not fixed:** a message narrowed to a strict subset that holds no `Reply`, passed on
+with `send(to, m)` where the protocol has a message with a `Reply` (a `Count(out: Reply<Int>)` arm beside `Add`, `Remove`),
+is widened to the whole `message[E]` at the call and the forward switches over every arm: on Rust that arm's `out` is read
+as `.clone()` (`SalvoReply` has none, rustc E0599) though the arm cannot be reached. Repro: `handler Relay(shop: eff[Shop])
+for Shop { send fn sent(m: message[Shop]) => !m { when m { is .Add | .Remove { send(shop, m) } is .Count { send(shop, m) } } } }`
+over `actor effect Shop { send fn add(n: Int)  send fn remove(n: Int)  send fn count(out: Reply<Int>) => !out }`. Not checked
+against the base commit: the same widening existed when the set was a flat free union.
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

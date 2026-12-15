@@ -168,6 +168,42 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-13 — N17b-3 Q99 (a): `message[E]` is a named union (user decision Q99 (a); [actor-message] [kt-message-union] [rs-message-union])
+
+`message[E]` is the named union the compiler synthesizes for `E` (a `Ty::Subset` of a `UnionInfo` keyed `<effect>@message`,
+one arm per send member tagged by its struct, no declaration); `message[A, B]` is the free union of the two unions; `message[E]
+| Int` is `union-set:none` unless a declaration with those arms is in scope (`type InvOrInt = message[Inventory] | Int`
+reads it as one arm, `is Inventory.Clear` reaching through it). The checker half is `expand_message_in`/`message_union`, a
+`when` over a free union reaching a named-union member by its tags (`when_reach_named`), `resolve_dot_ref` through a named arm,
+and the display (`message[Inventory]` whole, a part by its arms). The backend half: the IR keeps the nested type through
+erasure, and `sent`'s construction and `forward_stmts` read it with `message_leaves` (each struct with its path of arms) and
+build through each level / switch through each level (`switch_over`); Kotlin marks each effect's message arms with a nested
+`interface Message` (`Message_` when an arm is called so) that the arm classes implement: a value stays the struct itself,
+typed `Any`, a member test is `is Inventory.Message`, an arm test `is Inventory.Restock`, and the union's name never resolves
+to the effect interface (no sealed declaration is made for an `@message` key); Rust spells `message[E]` as the positional
+`UnionN` of the structs and `message[A, B]` as the free enum with a variant per protocol.
+What fell out: (1) the protocol hash of a protocol that carries `message[A, B]` moved (the canonical form is now a member per
+protocol, `(( Clear|Restock )|Charge)`, not one flat set; `message[E]` alone and every other hash are unchanged), and a one-message
+member prints as its struct, not as the internal `@message` key; (2) item 2 of the S4f list (a `when` branch over a free
+union as a `Ty::Free` part) was re-tried with the nested form: nothing in the suite reaches it (the branch is the named
+member), so it stays with S8 un-built; (3) a one-message face inside a free set needs no box (`free.rs` no longer boxes a
+message key); (4) found, not fixed: ROADMAP 0ed's `Reply` `.clone()` on a widened narrowed message on Rust. comptime
+`World::message_arms` reads the syntax and is unaffected. New check data: `actors/messages.sv` (`several protocols' messages…`
+as `message[Inventory] | message[Payments]`, `a message set beside another arm no declaration holds`); new run data
+`actors/messages.sv`: `sent_over_a_one_message_face`, `a_strict_subset_of_a_protocol_is_sent_on`,
+`a_message_set_travels_as_a_parameter`, and `a_message_set_inside_a_larger_union` through `InvOrInt`. Gates: gpu-reviewer
+round 1 BLOCKED (message_leaves dropped a non-struct arm silently; one-message members could be boxed; test gaps), fixed, round 2
+APPROVED; warm nextest 1058 tests, 323 s, 5 failed (the checked-in Kotlin examples, the wiki, the std host project, the
+`ir_cluster` snapshot, the pinned protocol hash), all five fixed by regenerating (examples, `salvo docs` incl. `lib/platform`,
+aws examples and host files, snapshot) and by the new pinned hash `96bc6bbf44b1ca82`, then the 84 tests of the affected
+binaries re-run green; aws check ok (after regenerating its Kotlin examples and `salvo/platform`); docs written; lib analyze
+clean; std tests 175/175; check data 70/70. compare-generated vs 44c63d984 (log: notes/NU-s4f-probe/compare-Q99.log): 1184
+programs, 85 differ: every program through std on Kotlin (std's actor interfaces gained `interface Message`, and most of them differ only
+there), the actors programs that name a message (Kotlin `main.kt`: the marker, `Any` for a set, member tests), on Rust
+only the 6 `actors/messages`/`claims` programs that name `message[…]` (their `free_unions.rs` is replaced by `unions/unionN.rs`,
+the positional union of the structs), the IR dump of `examples/cluster` and of `lib/` (one more union table, `Inventory@message`),
+and 3 new programs that had no base.
+
 ### 2027-02-12 — N17b-3 S4f, part 2b-7: narrowings and joins inside a declared set stay that set's part ([union-narrow-view] [union-join] [union-narrow-payload])
 
 An `is` test inside one arm's payload set (`Json.Num Number`, then `if j is Int`) splits the payload set, so the other

@@ -56,10 +56,11 @@ object NetErrors {
 
 interface Inbound {
     fun receiveFrame(from: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes)
+    interface Message
     data class ReceiveFrame(
         val from: NodeEndpoint,
         val frame: salvo.platform.std.core.bytes.Bytes,
-    )
+    ) : Message
 }
 
 object __Codec_Inbound_ReceiveFrame_ : salvo.WireCodec<Inbound.ReceiveFrame> {

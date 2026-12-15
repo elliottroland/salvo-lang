@@ -476,6 +476,12 @@ fn canonical_ty(env: &DeclEnv<'_, '_>, ty: &Ty, out: &mut String, depth: usize) 
                     let mut part = String::new();
                     match a.strip_quals() {
                         Ty::Named { name, .. } if env.symbols.structs.contains_key(name.as_str()) => part.push_str(name),
+                        // [actor-message] A protocol's message set of one message is that struct, a member by its key.
+                        Ty::Subset { ceiling, .. } if ceiling.info.arms.len() == 1 && crate::union_model::message_union_effect(&ceiling.key).is_some() => {
+                            if let Some(Ty::Named { name, .. }) = ceiling.info.arms.first().map(|x| x.payload.strip_quals()) {
+                                part.push_str(name);
+                            }
+                        }
                         // A whole union of one arm is a member by its declaration's key, as on the wire.
                         Ty::Subset { ceiling, arms: held, .. } if arms.iter().filter(|x| !x.is_none_ty()).count() >= 2 && ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.is_option() => part.push_str(&ceiling.key),
                         _ => {}

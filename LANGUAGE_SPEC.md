@@ -14691,19 +14691,25 @@ between endpoints and delivers what arrives into the scheduler.
   `message[E]` (user decision 2026-11-05: written as the compiler form it is,
   beside `eff[…]`; internally std.core.actor's `@compilerknown` `intrinsic
   type Message<E>`, whose written `Message<…>` is `actor-message:old-spelling`,
-  as `Eff<…>` is refused for `eff[…]`) lowers to the free union of `E`'s arms
-  ([free-union]; NAMED_UNIONS.md R-Msg, 2026-12: the arms are named types, so
-  the set needs no declaration) — the one arm itself for a protocol of one
-  send — so a message is narrowed, matched and built as any free union of
-  structs is: `is .Reserve`, `is Inventory.Reserve`, `Inventory.Restock {
-  qty: 2 }`. Its members are in canonical order, and a backend spells it as
-  any free union (one enum per member set on Rust, [rs-free-enum]; the
-  member's own object on Kotlin, [kt-free-union]): never a positional union. Over a
-  type parameter it stays `message[E]` until an instantiation names `E`.
-  **The list form** `message[A, B]` is the parser's union `message[A] |
-  message[B]` — the messages of both protocols, merged into one free union of
-  every arm of both (one member set, so `message[A, B]` and `message[B, A]` are
-  one type) — and is displayed back as the list; a claim inside (`actor-message:claim`) and `message[]`
+  as `Eff<…>` is refused for `eff[…]`) is **a named union** the compiler
+  synthesizes for `E` (user decision Q99 (a), 2026-12): one arm per send
+  member, tagged by the struct's own name, in send order, whose payload is
+  the arm struct — the one struct itself for a protocol of one send. Its
+  arms are named types, so no declaration is written; it is no declaration
+  either (`check::message_union_key`, `union_model::MESSAGE_UNION_SUFFIX`).
+  A message is narrowed, matched and built as any value of a named union
+  is: `is .Reserve`, `is Inventory.Reserve`, `Inventory.Restock { qty: 2 }`.
+  Over a type parameter it stays `message[E]` until an instantiation names
+  `E`. **The list form** `message[A, B]` is the parser's union `message[A] |
+  message[B]`: the free union of the two named unions, one member per protocol
+  ([free-union]; the set is canonical, so `message[A, B]` and `message[B, A]`
+  are one type), displayed back as the list. A test by a struct is a test of
+  its member then of its arm; a test naming every arm of one protocol is the
+  member's own. A message set beside any other arm is a set no declaration
+  holds (`union-set:none`): it is written in a declaration
+  (`type InvOrInt = message[Inventory] | Int`), where `message[Inventory]` is
+  one arm and a test by a struct reaches through it. A claim inside
+  (`actor-message:claim`) and `message[]`
   (`actor-message:empty`) are refused
   (`expand_message_in`, also applied to a substituted parameter type in
   `arg_fits_param`, and `unify` defers `message[E]` to the call's other

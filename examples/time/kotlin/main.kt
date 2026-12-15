@@ -23,17 +23,18 @@ class SteppingTicker(private val step: salvo.std.time.Duration) : salvo.std.time
 interface Session {
     fun open(started: salvo.std.time.Tick, budget: salvo.std.time.Duration, out: salvo.SalvoReply)
     fun expire(started: salvo.std.time.Tick, budget: salvo.std.time.Duration, out: salvo.SalvoReply, f: salvo.std.time.Fired)
+    interface Message
     data class Open(
         val started: salvo.std.time.Tick,
         val budget: salvo.std.time.Duration,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Expire(
         val started: salvo.std.time.Tick,
         val budget: salvo.std.time.Duration,
         val out: salvo.SalvoReply,
         val f: salvo.std.time.Fired,
-    )
+    ) : Message
 }
 
 object __Codec_Session_Open_ : salvo.WireCodec<Session.Open> {
@@ -134,15 +135,16 @@ class TestTicker(private val timer: Int) : salvo.std.time.Ticker {
 interface Sleeper {
     fun nap(wait: salvo.std.time.Duration, out: salvo.SalvoReply)
     fun woke(started: salvo.std.time.Tick, out: salvo.SalvoReply, f: salvo.std.time.Fired)
+    interface Message
     data class Nap(
         val wait: salvo.std.time.Duration,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Woke(
         val started: salvo.std.time.Tick,
         val out: salvo.SalvoReply,
         val f: salvo.std.time.Fired,
-    )
+    ) : Message
 }
 
 object __Codec_Sleeper_Nap_ : salvo.WireCodec<Sleeper.Nap> {

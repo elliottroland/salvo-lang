@@ -279,14 +279,16 @@ fn main() [use, spawn] {
 //= 50
 
 //--- a_message_set_inside_a_larger_union
-// [actor-message] [free-union] A message set as one arm of a larger union or an
-// optional: its members join the other arms, and each is narrowed by its struct.
+// [actor-message] A message set as one arm of a declared union, or of an optional: the
+// set is one arm, and a test by one of its structs narrows it.
 actor effect Inventory {
     send fn restock(qty: Int)
     send fn clear()
 }
 
-fn f(m: message[Inventory] | Int) [] -> Int => !m {
+type InvOrInt = message[Inventory] | Int
+
+fn f(m: InvOrInt) [] -> Int => !m {
     if m is Inventory.Restock {
         return m.qty
     }
@@ -314,3 +316,152 @@ fn main() [use] -> None {
 //= stdout
 //= 4 7 0
 //= 5 -1 0
+
+//--- sent_over_a_one_message_face
+// [actor-message] A face with one message is one struct, not a union of one: beside another
+// face it is still a member the `sent` tells apart.
+actor effect Ping {
+    send fn ping(n: Int)
+}
+
+actor effect Duo {
+    send fn left(n: Int)
+    send fn right(n: Int)
+}
+
+actor effect Tally {
+    send fn tally(out: Reply<Str>) => !out
+}
+
+handler Sink() for Ping, Duo, Tally {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn sent(m: message[Ping, Duo]) => !m {
+        when m {
+            is .Ping { log = "${log}ping; " }
+            is .Left | .Right { log = "${log}duo; " }
+        }
+    }
+    send fn tally(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let (ping, duo, tally) = spawn Sink() on p
+    ping.ping(1)
+    duo.left(2)
+    duo.right(3)
+    println(waitfor out: Reply<Str> { tally.tally(out) })
+}
+//= stdout
+//= ping; duo; duo; 
+
+//--- a_strict_subset_of_a_protocol_is_sent_on
+// [actor-message] A message narrowed to some of its protocol's messages, not all, is sent on
+// as the member it is; so is one narrowed to a single message, and a message of a
+// one-message face beside it is its own member.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn remove(n: Int)
+    send fn clear()
+}
+
+actor effect Bell {
+    send fn ring(n: Int)
+}
+
+actor effect Peek {
+    send fn peek(out: Reply<Str>) => !out
+}
+
+handler Cart() for Shop, Peek {
+    mailbox { capacity: 16 }
+    state { total: Int = 0 }
+    send fn add(n: Int) { total = total + n }
+    send fn remove(n: Int) { total = total - n }
+    send fn clear() { total = 0 }
+    send fn peek(out: Reply<Str>) => !out { out.send("${total}") }
+}
+
+handler Relay(shop: eff[Shop]) for Shop, Bell, Peek {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn sent(m: message[Shop]) => !m {
+        when m {
+            is .Add | .Remove {
+                log = "${log}change; "
+                send(shop, m)
+            }
+            is .Clear {
+                log = "${log}clear; "
+                send(shop, m)
+            }
+        }
+    }
+    send fn sent(m: message[Bell]) => !m {
+        log = "${log}bell; "
+    }
+    send fn peek(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let (cart, peek) = spawn Cart() on p
+    let (shop, bell, seen) = spawn Relay(copy(cart)) on p
+    shop.add(5)
+    shop.remove(2)
+    bell.ring(1)
+    println(waitfor out: Reply<Str> { seen.peek(out) })
+    println(waitfor out: Reply<Str> { peek.peek(out) })
+    shop.clear()
+    println(waitfor out: Reply<Str> { seen.peek(out) })
+}
+//= stdout
+//= change; change; bell; 
+//= 3
+//= change; change; bell; clear; 
+
+//--- a_message_set_travels_as_a_parameter
+// [actor-message] A `message[E]` is a parameter of another send member, and what arrives is
+// the message it was sent as, on the wire codec of each backend.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+actor effect Hub {
+    send fn relay(m: message[Inventory]) => !m
+    send fn seen(out: Reply<Str>) => !out
+}
+
+handler Store() for Inventory {
+    mailbox { capacity: 8 }
+    state { log: Str = "" }
+    send fn restock(qty: Int) { log = "${log}restock ${qty}; " }
+    send fn clear() { log = "${log}clear; " }
+}
+
+handler Front() for Hub {
+    mailbox { capacity: 8 }
+    state { log: Str = "" }
+    send fn relay(m: message[Inventory]) => !m {
+        when m {
+            is .Restock { log = "${log}restock ${m.qty}; " }
+            is .Clear { log = "${log}clear; " }
+        }
+    }
+    send fn seen(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let front = spawn Front() on p
+    front.relay(Inventory.Restock { qty: 4 })
+    front.relay(Inventory.Clear {})
+    println(waitfor out: Reply<Str> { front.seen(out) })
+}
+//= stdout
+//= restock 4; clear; 

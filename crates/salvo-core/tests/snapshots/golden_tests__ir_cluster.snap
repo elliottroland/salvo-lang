@@ -789,6 +789,9 @@ fn __dispatch_Booting_Boot_(lent_mut __handler_: Booting@main, moved __msg_: __M
   }
 }
 
+union Inventory§main@message
+  0 Reserve Inventory.Reserve
+
 union Option<Long>
   0 Some Long
   1 ?None ()

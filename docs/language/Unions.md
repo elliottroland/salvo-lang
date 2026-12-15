@@ -974,6 +974,16 @@ signature type-checks, and both backends generate it (Rust rebuilds the result a
 at a call to a function generic over the row. A row is no type of a value: writing it without `...` (`x: E`) is
 `union-row:bare`.
 
+### Message sets *(new)*
+
+An actor effect's messages are a union the compiler writes for you: `message[Inventory]` is a named union with one arm per
+send member, each arm the struct of that member's parameters, so `m is .Restock` and `m is Inventory.Restock` test an arm as for
+any named union ([Concurrency](Concurrency.md)). `message[Inventory, Payments]` is the free union of the two sets, one
+member per protocol. A test that names every message of one protocol is the member's own and narrows to that
+`message[Inventory]`; a test of one struct narrows to the struct. A message set beside another arm is a set no
+declaration holds, so `message[Inventory] | Int` is `union-set:none` unless `type InvOrInt = message[Inventory] | Int` is in scope, the
+declaration that holds it with the set as one arm (the written set then reads as `InvOrInt`).
+
 ### Widening a row
 
 `Outcome<Int, ParseError | HttpError>` and `Outcome<Int, ParseError | HttpError | Timeout>` are two types: each
