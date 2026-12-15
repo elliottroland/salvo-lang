@@ -107,9 +107,7 @@ structural and unreported by `written_subset`) and the rebuilds over them (subst
 `Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); a message
 set beside other arms (`message[Inventory] | Int`, ~44010/50436: a free union with a non-message member; even a declared
 `type InvOrInt = message[Inventory] | Int` lowers to the structural union, so it waits on the user's call on what that
-set is); a join that names owned paths still builds the union before
-`join_in_ceiling` (`name_owned_paths` -> `name_owned_arms`; probe record check.rs ~31861, e.g. `if c { o } else { get(xs, 0)
-?: o }` with `o: Str`, shown `Str in xs | Holder(xs)` in check data `places/mixed_pins.sv`); literal sets (R-Lit, literal.rs:178/231); `approx` (S4e-2);
+set is); literal sets (R-Lit, literal.rs:178/231); `approx` (S4e-2);
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.
 

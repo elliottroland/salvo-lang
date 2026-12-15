@@ -32221,36 +32221,37 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !owns || !tails.iter().any(|t| t.named.is_some()) {
             return joined;
         }
-        JoinArms::One(self.name_owned_arms(joined.into_ty(), tails))
+        // The arms are named one by one, and the join keeps its shape: the caller finds the
+        // ceiling that holds them, as for any join.
+        let name_all = |arms: Vec<Ty>| -> Vec<Ty> { arms.into_iter().map(|a| self.name_owned_arm(a, tails)).collect() };
+        match joined {
+            JoinArms::Arms(arms) => JoinArms::Arms(name_all(arms)),
+            JoinArms::Option(arms) => JoinArms::Option(name_all(arms)),
+            JoinArms::One(t) if !t.is_union_like() => JoinArms::One(self.name_owned_arm(t, tails)),
+            JoinArms::One(t) => {
+                let arms: Vec<Ty> = t.arms().to_vec();
+                JoinArms::One(if arms.iter().any(Ty::may_own) { Ty::union_of(name_all(arms)) } else { t })
+            }
+        }
     }
 
-    fn name_owned_arms(&self, joined: Ty, tails: &[&TailInfo]) -> Ty {
-        if !joined.arms().iter().any(Ty::may_own) {
-            return joined;
+    /// [proj-mixed] One arm of a join, read as the value its named tails give when it is owned
+    /// on some path; any other arm as it is.
+    fn name_owned_arm(&self, a: Ty, tails: &[&TailInfo]) -> Ty {
+        if !a.may_own() {
+            return a;
         }
-        let one = !joined.is_union_like();
-        let arms: Vec<Ty> = joined.arms().iter().cloned()
-            .map(|a| {
-                if !a.may_own() {
-                    return a;
-                }
-                let of_arm = |t: &Ty| t.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && crate::types::same_but_spelling(&a.strip_top_proj(), &crate::literal::widen(o)));
-                let names: Vec<Ty> = tails.iter().filter(|t| of_arm(&t.logical)).filter_map(|t| t.named.clone()).collect();
-                if names.is_empty() {
-                    return a;
-                }
-                let unheld = tails.iter().any(|t| {
-                    t.named.is_none()
-                        && !self.lit_spans.contains_key(&self.key(t.span))
-                        && t.logical.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && !matches!(o.strip_quals(), Ty::Lit(_)) && crate::types::same_but_spelling(&a.strip_top_proj(), o))
-                }) || tails.iter().any(|t| t.logical.arms().iter().any(|o| o.may_own() && crate::types::same_but_spelling(&a.strip_top_proj(), &o.strip_top_proj())));
-                with_named_roots(&a, &names, unheld)
-            })
-            .collect();
-        match one {
-            true => arms.into_iter().next().unwrap_or(joined),
-            false => Ty::union_of(arms),
+        let of_arm = |t: &Ty| t.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && crate::types::same_but_spelling(&a.strip_top_proj(), &crate::literal::widen(o)));
+        let names: Vec<Ty> = tails.iter().filter(|t| of_arm(&t.logical)).filter_map(|t| t.named.clone()).collect();
+        if names.is_empty() {
+            return a;
         }
+        let unheld = tails.iter().any(|t| {
+            t.named.is_none()
+                && !self.lit_spans.contains_key(&self.key(t.span))
+                && t.logical.arms().iter().any(|o| !o.is_proj() && !o.is_none_ty() && !matches!(o.strip_quals(), Ty::Lit(_)) && crate::types::same_but_spelling(&a.strip_top_proj(), o))
+        }) || tails.iter().any(|t| t.logical.arms().iter().any(|o| o.may_own() && crate::types::same_but_spelling(&a.strip_top_proj(), &o.strip_top_proj())));
+        with_named_roots(&a, &names, unheld)
     }
 
     /// [proj-mixed] The root `e` is when it names an owned value: a local

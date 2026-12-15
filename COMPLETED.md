@@ -168,6 +168,16 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-10 — N17b-3 S4f, part 2b-5: a join that names owned paths keeps its arms for the ceiling ([proj-mixed] [union-join])
+
+`name_owned_paths` built the structural union of a join's arms (`JoinArms::into_ty`) before naming each owned path's
+roots, so the ceiling lookup in `join_in_ceiling` never saw the arms. It now names the arms one by one
+(`name_owned_arm`) and hands the join on in its shape (`JoinArms::Arms`/`Option`); a join held as one union is
+rebuilt with its arms named, as before. Nothing a program sees changes. The probe over the check data (clean
+programs) now records the remaining place-naming join (`Str in xs | Holder(xs)`) at `join_in_ceiling`'s fallback,
+which waits on the representation question for sets with an arm that names a place (ROADMAP 0ed).
+Gates: reviewer r1 BLOCKED (the one-union branch returned the union unrebuilt where an arm may own; made strict), r2 APPROVED; nextest 1057/1057, 350 s warm; aws ok 110 s; docs current; lib analyze clean; std 175/175; compare-generated against 8012c2ecd: 0 of 1181 programs differ.
+
 ### 2027-02-10 — N17b-3 S4f, part 2b-4: an optional of a borrowed union is matched by the union's arms ([when-proj-subject] [option-arms])
 
 `get` over a list of a union answers an optional that holds the borrowed union as its one runtime arm (`(ABC in xs)?`,
