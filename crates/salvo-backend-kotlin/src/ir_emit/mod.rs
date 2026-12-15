@@ -1900,6 +1900,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::WrapArm { value, arm, .. } => {
                 let v = self.expr(value, indent);
+                // [kt-union-class] A payload of another class than the arm holds (a declared
+                // union's value into an arm over the written union) is converted first.
+                let v = match e.ty.strip_quals().value_arms().get(*arm).map(|a| ir_arm_payload(a)) {
+                    Some(payload) if self.sealed(&e.ty).is_some() => self.bridge(&v, &value.ty, &payload),
+                    _ => v,
+                };
                 let v = box_into_slot(v, &value.ty);
                 match self.union_arm(&e.ty, *arm) {
                     Some((ctor, _)) => format!("{ctor}({v})"),
@@ -3771,5 +3777,18 @@ fn kt_mentions_var(t: &Ty, v: &str) -> bool {
         }
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
+    }
+}
+
+/// [tag-ir] The payload an arm of an IR union holds: the arm with its tag (a qualifier of the
+/// payload in the IR) taken off.
+fn ir_arm_payload(arm: &Ty) -> Ty {
+    let is_tag = |q: &salvo_core::types::Qual| q.name != "Mut" && !salvo_core::types::is_proj_name(&q.name) && !q.effect;
+    match arm {
+        Ty::Qualified { quals, base } if quals.first().is_some_and(is_tag) => {
+            let rest: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !is_tag(q)).cloned().collect();
+            if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } }
+        }
+        other => other.clone(),
     }
 }

@@ -2527,6 +2527,11 @@ fn retag_like(like: &Ty, narrowed: Ty) -> Ty {
 fn same_base_under_tags(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && same_base_under_tags(pa, pb),
+        // [tag-claims] One arm whose payload is narrowed differently (a claim dropped by an
+        // assignment) is one base, as the payloads under a tag are.
+        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) if xa == xb && ca.plain() == cb.plain() && (!ca.narrowed.is_empty() || !cb.narrowed.is_empty()) => {
+            xa.iter().all(|i| same_base_under_tags(&ca.arm_payload(i), &cb.arm_payload(i)))
+        }
         _ => a.strip_quals() == b.strip_quals(),
     }
 }
@@ -2699,6 +2704,31 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
         }).collect();
         if let (Some(payloads), Ty::Tagged { payload: declared_payload, .. }) = (payloads, declared) {
             return Ty::tagged(tag.clone(), join_types_on_paths(&payloads, declared_payload));
+        }
+    }
+    // [union-narrow-payload] [tag-claims] Paths holding the same arms of one ceiling whose payloads
+    // are narrowed differently (`Good NonEmpty List<Int>` and `Good List<Int>`) join arm by arm:
+    // each payload is the join of the paths' payloads, so a claim is kept only where every path
+    // keeps it.
+    if let Ty::Subset { ceiling: c0, arms: a0, .. } = first.strip_quals() {
+        let alike = states.iter().all(|t| matches!(t.strip_quals(), Ty::Subset { ceiling, arms, .. } if ceiling.plain() == c0.plain() && arms == a0));
+        let differ = states.iter().any(|t| matches!(t.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.narrowed != c0.narrowed));
+        if alike && differ && !first.is_option() {
+            let plain = c0.plain();
+            let mut out = plain.clone();
+            for i in a0.iter() {
+                let payloads: Vec<Ty> = states.iter().map(|t| match t.strip_quals() {
+                    Ty::Subset { ceiling, .. } => ceiling.arm_payload(i),
+                    _ => plain.arm_payload(i),
+                }).collect();
+                let refs: Vec<&Ty> = payloads.iter().collect();
+                let declared_payload = plain.arm_payload(i);
+                let joined = join_types_on_paths(&refs, &declared_payload);
+                if joined != declared_payload {
+                    out = out.with_narrowed(i, joined);
+                }
+            }
+            return Ty::subset(out, a0.clone());
         }
     }
     if states.iter().all(|t| t.strip_quals() == first.strip_quals()) {
@@ -22796,10 +22826,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 match lr.cmp(&rr) {
                     std::cmp::Ordering::Less => {
+                        // [union-arm-reading] A promoted operand of one arm is widened as its payload.
+                        self.record_unwrap_arm(lhs.span(), l);
                         self.record_promotion(lhs.span(), &rb);
                         (rb.clone(), rw.clone())
                     }
                     std::cmp::Ordering::Greater => {
+                        self.record_unwrap_arm(rhs.span(), r);
                         self.record_promotion(rhs.span(), &lb);
                         (lw.clone(), lb.clone())
                     }
@@ -23008,10 +23041,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 match lr.cmp(&rr) {
                     std::cmp::Ordering::Less => {
+                        // [union-arm-reading] A promoted operand of one arm is widened as its payload.
+                        self.record_unwrap_arm(lhs.span(), l);
                         self.record_promotion(lhs.span(), &rb);
                         (rb.clone(), rw.clone())
                     }
                     std::cmp::Ordering::Greater => {
+                        self.record_unwrap_arm(rhs.span(), r);
                         self.record_promotion(rhs.span(), &lb);
                         (lw.clone(), lb.clone())
                     }
@@ -28735,15 +28771,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                // [union-tag-param] A bare tag written over its payload where a type is used, and held by
-                // one union with that arm, is the union's one-arm subset (`Object Map<Str, Json>` is
-                // `Json.Object`).
-                if let [q] = qualifiers.as_slice() {
-                    if !lowered.is_unknown() && self.set_arm != Some(ty.span()) {
-                        if let Some(arm) = self.bare_tag_arm(q, &lowered, subst, depth) {
-                            return arm;
-                        }
-                    }
+                // [union-tag-param] [tag-claims] A tag written over its payload where a type is used is its
+                // union's arm (`Object Map<Str, Json>` is `Json.Object`), and a claim beside it is the claim
+                // inside it (`NonEmpty Branch List<Node>` is `Branch NonEmpty List<Node>`).
+                let payload_ast = ast::Type::Named { qualifiers: Vec::new(), base: base.clone() };
+                if let Some(arm) = self.tag_as_arm(ty, qualifiers, &payload_ast, &lowered, subst, depth) {
+                    return arm;
                 }
                 // [union-tag-type] The tags of the run wrap the payload, the
                 // leftmost outermost; every claim goes inside them.
@@ -28766,6 +28799,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let lowered = self.lower_type_subst(base, subst, depth);
                 self.structural_sets = saved;
                 let (tags, claims) = self.split_tags(qualifiers);
+                // [union-tag-param] A tag over a bracketed or optional payload (`Held Int?`, `Bad (Str | Bool)`)
+                // is its union's arm as one over a plain payload is. A tag over a row (`Fail ...E`) is
+                // refused where it is checked.
+                if !tags.is_empty() && !matches!(**base, ast::Type::Spread { .. }) {
+                    if let Some(arm) = self.tag_as_arm(ty, qualifiers, base, &lowered, subst, depth) {
+                        return arm;
+                    }
+                }
+                // [tag-claims] A claim written outside a grouped arm is the claim inside it, read against
+                // the arm's payload: no type has a claim on an arm (`NonEmpty (Branch List<Node>)` is
+                // `Branch NonEmpty List<Node>`).
+                if tags.is_empty() && !claims.is_empty() && !claims.iter().any(|c| c.name.name == "Mut" || crate::types::is_proj_name(&c.name.name)) {
+                    if let Some(subject) = one_tagged_arm_payload(&lowered) {
+                        let quals = self.lower_quals(&claims, subst, depth, Some(&subject));
+                        if let Some(inside) = claims_inside_arm(&lowered, &quals) {
+                            return inside;
+                        }
+                    }
+                }
                 let quals = self.lower_quals(&claims, subst, depth, Some(&lowered));
                 let quals = match self.mut_on_union(ty, &lowered, quals, subst) {
                     Some(quals) => quals,
@@ -28831,7 +28883,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // [tag-optional-payload] `Held Int?` is the tag over `Int?`, as in a declaration.
                 if let Some(rewritten) = self.tag_over_optional(inner, ty.span()) {
-                    return self.lower_type_subst(&rewritten, subst, depth);
+                    // A tag leading an arm of its own declaration stays that arm's tag (`tag_written_at`
+                    // knows the written qualifier, not the rewritten copy).
+                    let saved = self.set_arm;
+                    if self.set_arm == Some(ty.span()) || self.written_tag_in(inner) {
+                        self.set_arm = Some(rewritten.span());
+                    }
+                    let lowered = self.lower_type_subst(&rewritten, subst, depth);
+                    self.set_arm = saved;
+                    return lowered;
                 }
                 let inner_ast = inner;
                 let inner = self.lower_type_subst(inner, subst, depth);
@@ -28842,7 +28902,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::optional(inner)
             }
             // [union-decl] A marked arm is the arm it marks.
-            ast::Type::Marked { inner, .. } => self.lower_type_subst(inner, subst, depth),
+            ast::Type::Marked { inner, .. } => {
+                // A set's arm (a declaration's arm) stays one when marked.
+                let saved = self.set_arm;
+                if self.set_arm == Some(ty.span()) {
+                    self.set_arm = Some(inner.span());
+                }
+                let lowered = self.lower_type_subst(inner, subst, depth);
+                self.set_arm = saved;
+                lowered
+            }
             // [union-generic] A `...T` lowers as `T`; `validate_type` is the only guard that
             // refuses it (a retired span spread), and a row's `...E` is read where the row is.
             ast::Type::Spread { inner, .. } => self.lower_type_subst(inner, subst, depth),
@@ -28915,6 +28984,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         None
     }
 
+    /// Whether a qualifier of the run `inner?` is written over (a tag leading an arm of its own
+    /// declaration), through every `?`.
+    fn written_tag_in(&self, inner: &ast::Type) -> bool {
+        let mut inner = inner;
+        while let ast::Type::Nullable { inner: i, .. } = inner {
+            inner = i;
+        }
+        let qualifiers = match inner {
+            ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+            _ => return false,
+        };
+        self.unions.is_some_and(|u| qualifiers.iter().any(|q| u.tag_written_at(q).is_some()))
+    }
+
     /// [tag-optional-payload] The type `inner?` written as the tags of `inner`'s qualifier
     /// run over the optional of what they qualify (`Held Int?` as `Held (Int?)`), when the
     /// run holds a tag and is not bracketed (`(Held Int)?` is an optional of the tag); `None`
@@ -28983,6 +29066,73 @@ impl<'p, 'r> Checker<'p, 'r> {
             return UnionFormOwned::One(self.mk_union(lowered));
         }
         Ty::arms_form(lowered)
+    }
+
+    /// [union-tag-param] [tag-claims] A run of tags written over `payload`, read as arms of declared
+    /// unions (`Object Map<Str, Json>` is `Json.Object`; `Good Good Int` is the arm `Good` over the arm
+    /// `Good Int`: the innermost tag first, each over the arm the one inside it gives). Every claim written
+    /// beside the tags is the claim inside the innermost one (`NonEmpty Branch List<Node>` is `Branch
+    /// NonEmpty List<Node>`); one about how the payload is held or used (`Mut`, a projection, `once`, a
+    /// dependent claim) is part of the payload, as if grouped with it. A refusal (`union-set:none`,
+    /// `union-set:ambiguous`, an argument left open) is the unknown type. `None` keeps the run tags over
+    /// their payload: no tag, an unknown payload, a set's arm, or a tag that is no arm of a union (a
+    /// one-arm union naming its tag as itself).
+    fn tag_as_arm(&mut self, ty: &ast::Type, qualifiers: &[TypeRef], payload_ast: &ast::Type, payload: &Ty, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
+        if payload.is_unknown() || self.set_arm == Some(ty.span()) {
+            return None;
+        }
+        // The written qualifier itself, not a copy: a tag leading an arm of its own declaration is told
+        // by where it is written (`tag_written_at`).
+        let (tags, claims): (Vec<&TypeRef>, Vec<&TypeRef>) = qualifiers.iter().partition(|q| self.tag_name_of(q).is_some());
+        if tags.is_empty() {
+            return None;
+        }
+        // A claim about how the payload is held or used (`Mut`, a projection, `once`, a dependent claim)
+        // is part of the payload, as written grouped (`Good Mut List<Int>` is `Good (Mut List<Int>)`); a
+        // plain claim narrows the arm's payload.
+        let carried = |q: &TypeRef| q.name.name == "Mut" || q.name.name == "once" || crate::types::is_proj_name(&q.name.name) || !q.value_args.is_empty();
+        let (held_claims, inner): (Vec<&TypeRef>, Vec<&TypeRef>) = claims.into_iter().partition(|q| carried(q));
+        let inner: Vec<TypeRef> = inner.into_iter().cloned().collect();
+        let mut spelled = payload_ast.clone();
+        let mut held = payload.clone();
+        if !held_claims.is_empty() {
+            let held_claims: Vec<TypeRef> = held_claims.into_iter().cloned().collect();
+            spelled = match payload_ast {
+                ast::Type::Named { qualifiers, base } if qualifiers.is_empty() => ast::Type::Named { qualifiers: held_claims, base: base.clone() },
+                other => ast::Type::QualifiedGroup { qualifiers: held_claims, base: Box::new(other.clone()), span: other.span() },
+            };
+            held = self.lower_type_subst(&spelled, subst, depth);
+            if held.is_unknown() {
+                return Some(held);
+            }
+        }
+        let inner_quals = if inner.is_empty() { Vec::new() } else { self.lower_quals(&inner, subst, depth, Some(&held)) };
+        for (i, tag) in tags.iter().rev().enumerate() {
+            // The refusal names the tag over what it is written over, and a `let`'s annotation may leave
+            // arguments open.
+            let bare = match &spelled {
+                ast::Type::Named { qualifiers, base } if qualifiers.is_empty() => ast::Type::Named { qualifiers: vec![(*tag).clone()], base: base.clone() },
+                other => ast::Type::QualifiedGroup { qualifiers: vec![(*tag).clone()], base: Box::new(other.clone()), span: ty.span() },
+            };
+            let saved_hole = self.hole_site;
+            if self.hole_site == Some(ty.span()) {
+                self.hole_site = Some(bare.span());
+            }
+            let arm = self.bare_tag_arm(&bare, tag, &held, subst, depth);
+            self.hole_site = saved_hole;
+            // A run is arms or tags throughout, never a tag over an arm.
+            let mut next = match arm {
+                Some(arm) if arm.is_unknown() => return Some(arm),
+                Some(arm) => arm,
+                None => return None,
+            };
+            if i == 0 && !inner_quals.is_empty() {
+                next = claims_inside_arm(&next, &inner_quals)?;
+            }
+            held = next;
+            spelled = bare;
+        }
+        Some(held)
     }
 
     /// [union-tag-type] A written qualifier run split into its tags (by name) and
@@ -30508,7 +30658,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `Json.Object` is. `None` keeps the tag a type of its own over the payload (no such union, a generic
     /// or ambiguous one, a payload that is no reading of the arm's, the tag leading an arm of its own
     /// declaration).
-    fn bare_tag_arm(&mut self, q: &TypeRef, payload: &Ty, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
+    fn bare_tag_arm(&mut self, ty: &ast::Type, q: &TypeRef, payload: &Ty, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
         let unions = self.unions?;
         let name = q.name.name.as_str();
         if name.contains('.') || unions.tag_written_at(q).is_some() {
@@ -30516,12 +30666,27 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let module = self.resolution.file_of(q).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
         let writer = crate::ceiling::Writer { module };
-        let crate::ceiling::Looked::Hit(hit) = unions.any_tag(self.scope_of(q), &writer, name) else { return None };
+        // [union-tag-param] A tag exists only as an arm of a declared union: a bare tag over a payload
+        // its arm does not hold, of a generic union, or of several unions, is read as the written set
+        // of that one arm (`Full Int` is `Box<Int>.Full`; `Branch Str` and an ambiguous `Pair Int` are
+        // refused there).
+        let as_set = |c: &mut Self| {
+            let arm = Ty::tagged(name.to_string(), payload.clone());
+            Some(c.written_subset(ty, std::slice::from_ref(ty), &[arm], depth).unwrap_or(Ty::Unknown))
+        };
+        let hit = match unions.any_tag(self.scope_of(q), &writer, name) {
+            crate::ceiling::Looked::Hit(hit) => hit,
+            crate::ceiling::Looked::Ambiguous(_) => return as_set(self),
+            _ => return None,
+        };
         // [union-tag-scope] A one-arm union naming its tag as itself (`type Code = Code Int`) keeps `Code Int`
         // the tag, the member a free union holds.
         let own_name = hit.declared.decl.name.name.rsplit('.').next().unwrap_or_default() == name;
-        if !hit.declared.decl.generics.is_empty() || hit.arm().unit || hit.arm().auto_tagged || own_name {
+        if hit.arm().unit || hit.arm().auto_tagged || own_name {
             return None;
+        }
+        if !hit.declared.decl.generics.is_empty() {
+            return as_set(self);
         }
         let head = ast::Type::Named {
             qualifiers: Vec::new(),
@@ -30531,7 +30696,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let idx = ceiling.info.arms.iter().position(|a| a.tag == name)?;
         // [union-narrow-payload] A payload narrowed to part of the declared payload union reads that arm
         // narrowed, as `Json.Number Int` does.
-        let ceiling = if ceiling.arm_payload(idx) == *payload { ceiling } else { self.narrow_payload(&ceiling, idx, payload)? };
+        let ceiling = if ceiling.arm_payload(idx) == *payload {
+            ceiling
+        } else {
+            match self.narrow_payload(&ceiling, idx, payload) {
+                Some(narrowed) => narrowed,
+                None => return as_set(self),
+            }
+        };
         Some(Ty::subset(ceiling, crate::types::ArmSet::of(vec![idx])))
     }
 
@@ -30753,13 +30925,29 @@ impl<'p, 'r> Checker<'p, 'r> {
         if found.len() > 1 {
             let fits: Vec<bool> = found
                 .iter()
-                .map(|(d, idx)| match self.ceiling_info_for(d.decl, d.key, depth) {
-                    Some(info) => {
-                        let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
-                        let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
-                        idx.iter().zip(lowered).all(|(arm, actual)| crate::union_model::bind_params(&info.arm_ty(ceiling_index(&d.info, &info, *arm), &vars), actual, &info.params, &mut bound))
+                .map(|(d, idx)| {
+                    let addr = d.decl as *const ast::TypeDecl as usize;
+                    // A union whose body is being read (the set is written inside it) is matched by
+                    // its arms' written payloads: its lowering is not there to bind against.
+                    let expanding = self.recursive_expanding.iter().any(|(a, _)| *a == addr);
+                    let by_text = || {
+                        idx.iter().zip(lowered).all(|(arm, actual)| {
+                            let src = &d.arms[*arm];
+                            let generic = src.payload.as_ref().is_some_and(|p| matches!(p, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && d.decl.generics.iter().any(|g| g.name == base.name.name)));
+                            generic || src.erased == actual.untag().strip_quals().to_string()
+                        })
+                    };
+                    if expanding {
+                        return by_text();
                     }
-                    _ => true,
+                    match self.ceiling_info_for(d.decl, d.key, depth) {
+                        Some(info) => {
+                            let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+                            let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
+                            idx.iter().zip(lowered).all(|(arm, actual)| crate::union_model::bind_params(&info.arm_ty(ceiling_index(&d.info, &info, *arm), &vars), actual, &info.params, &mut bound))
+                        }
+                        _ => by_text(),
+                    }
                 })
                 .collect();
             if fits.iter().any(|f| *f) {
@@ -36354,8 +36542,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let arm_payload = info.arms[hit.arm].payload.clone();
         // [union-tag-apply] A generic union's arguments the payload does not fix come from
         // the expected type; with none, there is nothing to take them from.
+        // An expected type an earlier error left unknown says nothing more: one mistake, one
+        // diagnostic [type-unknown-lenient].
         if info.params.iter().any(|p| !mentions_this_var(&arm_payload, p)) && expected.is_none_or(|e| e.is_unknown()) {
-            self.error(at, messages::union_tag_apply_no_expected(&bare, &hit.visible));
+            if expected.is_none() {
+                self.error(at, messages::union_tag_apply_no_expected(&bare, &hit.visible));
+            }
             return Some(None);
         }
         // [union-row] The row's arm takes the payload the expected type's row argument is:
@@ -44212,10 +44404,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Tagged { payload, .. } if exact && !matches!(&**payload, Ty::Free { .. }) => {}
                 Ty::Tagged { tag, payload }
                     if (matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() || matches!(&**payload, Ty::Free { .. }))
-                        && (pat.tags.is_empty() || pat.tags == [tag.clone()] || matches!(&**payload, Ty::Free { .. })) =>
+                        && (pat.tags.first().is_none_or(|t| t == tag) || matches!(&**payload, Ty::Free { .. })) =>
                 {
                     // [free-union] A tag other than the row arm's is a member's (`r is UnexpectedEnd`).
-                    let through = if pat.tags == [tag.clone()] || pat.tags.is_empty() { CheckPat { tags: Vec::new(), ..pat.clone() } } else { pat.clone() };
+                    // [union-tag-test] The tags after the arm's own are the payload's (`is Good Bad` on
+                    // `Verdict<Verdict<Int>>` is the `Bad` arm of the `Good` arm's payload).
+                    let through = if pat.tags.first().is_none_or(|t| t == tag) { CheckPat { tags: pat.tags.get(1..).map(<[String]>::to_vec).unwrap_or_default(), ..pat.clone() } } else { pat.clone() };
                     if inside(self, payload, &through) {
                         hits.push((a.clone(), (**payload).clone(), through, true));
                     }
@@ -44658,7 +44852,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// type of its payload, both there, are two arms [union-nominal].
     fn arm_matches_with(&self, arm: &Ty, pat: &CheckPat, all: &[&Ty]) -> bool {
         if let Some(exact) = &pat.exact {
-            return exact.contains(arm);
+            // [option-arms] An `Option` holding one arm of a declared union holds the union (a
+            // runtime arm of its own): the hole's one-arm subset is that arm, whole.
+            return exact.iter().any(|e| {
+                e == arm
+                    || matches!(e.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ceiling.info.is_option() && e.tagged_arm().is_none())
+                        && e.strip_quals().runtime_view().into_owned().qualify(e.quals().to_vec()) == *arm
+            });
         }
         if pat.is_none {
             return arm.is_none_ty();
@@ -44669,18 +44869,29 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-tag-test] An arm over exactly these tags, outermost first; the
         // rest of the check is about what it holds.
         if !pat.tags.is_empty() {
-            let mut payload = arm;
+            let mut payload = arm.clone();
             for tag in &pat.tags {
-                match payload.strip_quals() {
-                    Ty::Tagged { tag: have, payload: inner } if have == tag => payload = inner,
+                let next = match payload.strip_quals() {
+                    Ty::Tagged { tag: have, payload: inner } if have == tag => (**inner).clone(),
+                    // [union-tag-test] A payload that is one arm of a declared union (`Good (Bad Int)`, the
+                    // payload `Verdict.Bad Int`) is known to be that arm: a nested tag names it, with no
+                    // test of its own at run time.
+                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ceiling.info.is_option() => {
+                        let i = arms.iter().next().unwrap_or(0);
+                        match ceiling.arm_ty(i) {
+                            Ty::Tagged { tag: have, .. } if &have == tag => ceiling.arm_payload(i),
+                            _ => return false,
+                        }
+                    }
                     _ => return false,
-                }
+                };
+                payload = next;
             }
             let rest = CheckPat { tags: Vec::new(), ..pat.clone() };
             if rest.base.is_none() && rest.quals.is_empty() && rest.roots.is_empty() {
                 return true;
             }
-            return self.arm_matches_with(payload, &rest, all);
+            return self.arm_matches_with(&payload, &rest, all);
         }
         if let Some(base) = &pat.base {
             if !crate::types::converts_into(arm.strip_quals(), base) {
@@ -49207,6 +49418,42 @@ pub fn view_text(ty: &Ty) -> Option<String> {
         shown = format!("{} {shown}", quals.join(" "));
     }
     Some(shown)
+}
+
+/// [tag-claims] The payload of `ty` when it is one tagged arm of a declared union, the type a claim
+/// written beside it is about.
+fn one_tagged_arm_payload(ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Tagged { payload, .. } => one_tagged_arm_payload(payload).or_else(|| Some((**payload).clone())),
+        Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ceiling.info.is_option() => {
+            let idx = arms.iter().next()?;
+            let arm = ceiling.arm_ty(idx);
+            (matches!(arm, Ty::Tagged { .. }) && !arm.is_unit_tag()).then(|| {
+                let payload = ceiling.arm_payload(idx);
+                one_tagged_arm_payload(&payload).unwrap_or(payload)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// [tag-claims] `ty` with `quals` written inside its tag: a one-arm subset of a tagged arm takes them on
+/// its payload (under any tags it holds), so no type has a claim on an arm. `None` when `ty` is no such arm.
+fn claims_inside_arm(ty: &Ty, quals: &[Qual]) -> Option<Ty> {
+    if let Ty::Tagged { tag, payload } = ty {
+        let inner = claims_inside_arm(payload, quals)?;
+        return Some(Ty::tagged(tag.clone(), inner));
+    }
+    let Ty::Subset { ceiling, arms, .. } = ty else { return None };
+    let idx = arms.iter().next().filter(|_| arms.len() == 1)?;
+    if ceiling.info.is_option() || !matches!(ceiling.arm_ty(idx), Ty::Tagged { .. }) || ceiling.arm_ty(idx).is_unit_tag() {
+        return None;
+    }
+    let payload = ceiling.arm_payload(idx);
+    let narrowed = claims_inside_arm(&payload, quals).unwrap_or_else(|| payload.qualify(quals.to_vec()));
+    let plain = ceiling.plain();
+    let ceiling = if narrowed == plain.arm_payload(idx) { plain } else { ceiling.with_narrowed(idx, narrowed) };
+    Some(Ty::subset(ceiling, arms.clone()))
 }
 
 /// [union-arm-reading] The payload a value typed `ty`, one arm of a named union, is read as

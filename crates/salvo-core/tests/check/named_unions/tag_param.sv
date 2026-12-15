@@ -60,20 +60,27 @@ fn both_spellings(a: Branch List<Node>, b: Node.Branch, c: Node.Branch List<Node
     return 0
 }
 
-// The tag keeps its own reading where no one union has the arm over that payload.
+// A tag exists only as an arm of a declared union: over a payload its arm does not hold it is refused, over a
+// generic union's arm it is that arm with the arguments its payload fixes, and in two unions it asks to be qualified.
 type Box<T> = Full T | Empty
 
 type Left = Pair Int | LeftOther Str
 
 type Right = Pair Int | RightOther Str
 
-fn other_payload(b: Branch Str, f: Full Int, p: Pair Int, claimed: NonEmpty Branch List<Node>) -> Int {
-    //~ type[Branch Str]
-    type?(b)
-    //~ type[Full Int]
+//~ error[union-set:none]
+fn other_payload(b: Branch Str) -> Int { return 0 }
+
+fn generic_arm(f: Full Int) -> Int {
+    //~ type[Box<Int>.Full]
     type?(f)
-    //~ type[Pair Int]
-    type?(p)
+    return 0
+}
+
+//~ error[union-set:ambiguous]
+fn two_unions(p: Pair Int) -> Int { return 0 }
+
+fn claim_inside_the_tag(claimed: NonEmpty Branch List<Node>) -> Int {
     //~ type[Branch NonEmpty List<Node>]
     type?(claimed)
     return 0

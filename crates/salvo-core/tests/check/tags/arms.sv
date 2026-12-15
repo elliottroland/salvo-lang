@@ -21,10 +21,10 @@ fn same_payload(ok: Bool) [] -> Good Int | Bad Int {
 }
 
 fn applied() [] -> Int {
-    let g: Good Int = Good 3
-    let b: Bad Str = Bad "x"
-    let _t: Good Int = g
-    let _u: Bad Str = b
+    let g: Verdict<Int, Str>.Good Int = Good 3
+    let b: Verdict<Int, Str>.Bad Str = Bad "x"
+    let _t: Verdict<Int, Str>.Good Int = g
+    let _u: Verdict<Int, Str>.Bad Str = b
     return 1
 }
 
@@ -53,10 +53,15 @@ fn join(c: Bool) [] -> Int {
 }
 
 fn claims(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>) -> Int {
-    //~ error[union-join:none]
-    let _g = if c { a } else { b }
-    return 0
+    let g = if c { a } else { b }
+    //~ type[Verdict.Good List<Int>]
+    type?(g)
+    // The join keeps only the claims every path holds.
+    //~ error[call-resolve:no-overload]
+    return first_of(g)
 }
+
+fn first_of(xs: Good NonEmpty List<Int>) -> Int { return 1 }
 
 //--- a_join_of_one_tag_over_payloads_no_union_holds
 type Verdict<T> = Good T
@@ -75,8 +80,8 @@ fn nested(x: Good (Good Int)) [] -> Good Int => !x {
     return x
 }
 
+// A tag over a tag is the union at the payload `Good Int`; the value wraps into it as any payload does.
 fn nested_back(x: Good Int) [] -> Good (Good Int) => !x {
-    //~ error[fn-syntax:return-mismatch]
     return x
 }
 
@@ -100,7 +105,7 @@ fn swap(x: Good (Bad Int)) [] -> Bad (Good Int) => !x {
 fn same(x: Good (Bad Int)) [] -> Good (Bad Int) => !x { return x }
 
 //--- a_tag_over_a_union_payload
-type Verdict<T, E> = Good T | Bad E
+type Verdict = Good Int | Bad StrOrBool
 
 fn wrapped() [] -> Bad (Str | Bool) {
     return Bad "x"
@@ -177,17 +182,17 @@ fn through_aliases(u: A | B) [] -> Int { return 1 }
 type Verdict<T, E> = Good T | Bad E
 
 fn plain(n: Int) [] -> Int { return n }
-fn wide(g: Good (Int | Str | Bool)) [] -> Int { return 1 }
+fn wide(g: Verdict<AnyIntStrBool, Int>.Good) [] -> Int { return 1 }
 fn rewrap(u: Good (Int | Str) | Bad Int) [] -> Good (Int | Str | Bool) | Bad Int => !u {
     return u
 }
 
-fn arm_wise(g: Good (Bad Int | Good Int)) [] -> Int {
+fn arm_wise(g: Verdict<Verdict<Int, Int>, Int>.Good) [] -> Int {
     //~ error[type-union:no-whole]
     return plain(g)
 }
 
-fn widening(g: Good (Int | Str)) [] -> Int {
+fn widening(g: Verdict<AnyIntStrBool.(Int | Str), Int>.Good) [] -> Int {
     let _w = wide(g)
     return wide(g ::)
 }

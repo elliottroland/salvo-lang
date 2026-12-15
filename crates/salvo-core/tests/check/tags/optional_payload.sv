@@ -30,12 +30,11 @@ fn h() [] -> Int {
     return f(Held n) + f(Empty)
 }
 
-fn k(v: Held Int??, w: (Held Int)?) [] -> Int => v, w {
-    // Every `?` after an unbracketed payload is the payload's; brackets make an optional of the
-    // tag application.
-    //~ type[Held (Int??)]
-    type?(v)
-    //~ type[(Held Int)?]
+// Every `?` after an unbracketed payload is the payload's, so `Held Int??` is the tag over `Int??`,
+// which no arm of `Slot` holds; brackets make an optional of the tag application.
+//~ error[union-set:none]
+fn k(v: Held Int??, w: (Held Int?)?) [] -> Int => v, w {
+    //~ type[(Held (Int?))?]
     type?(w)
     return 0
 }
@@ -83,7 +82,8 @@ fn f(r: Good (Int?) | Str | None) [] -> Str {
     return "x"
 }
 
-fn g(r: Good (Int?)) [] -> Str {
+// Held by both unions, a lone arm names the one it is.
+fn g(r: GoodOrStr.Good (Int?)) [] -> Str {
     return "x"
 }
 

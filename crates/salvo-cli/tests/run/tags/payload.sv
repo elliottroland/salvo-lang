@@ -73,7 +73,6 @@ fn main() [use] -> None {
 //= int
 
 //--- a_payload_union_beside_none_and_inside_an_optional
-type Verdict<T> = Bad T
 
 fn a(r: Bad (Str | Bool) | Int | None) -> Str {
     if r is None { return "none" }

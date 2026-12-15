@@ -304,7 +304,7 @@ fn close_or<T canbe linear>(e: Result<T, Str>.Err Str) [use] -> None {
 }
 
 fn settle(r: Result<Lines, Str>) [] -> None => !r {
-    close_or(r) over Ok Lines | Err Str
+    close_or(r) over Result<Lines, Str>.Ok Lines | Result<Lines, Str>.Err Str
 }
 
 struct P { n: Int }

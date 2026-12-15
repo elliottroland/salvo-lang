@@ -68,6 +68,10 @@ pub struct Lower<'a, 'p> {
     /// The storage local (and its declared type) behind each narrowing
     /// alias, for assignments through a narrowed name.
     pub(crate) storage: HashMap<Local, (Local, Ty)>,
+    /// [union-arm-reading] A narrowing of one arm's payload read out of the union a narrowing
+    /// reached first (`Builder::narrowed_local`): that union's local and type, read instead of
+    /// a new union built around the payload.
+    pub(crate) held_union: HashMap<Local, (Local, Ty)>,
     /// Inside a condition, where an `is` test narrows what follows.
     pub(crate) in_condition: bool,
     /// [ir-narrow] Projection places an enclosing safe call bound.
@@ -113,6 +117,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             pending_after_test: Vec::new(),
             placeholder: None,
             storage: HashMap::new(),
+            held_union: HashMap::new(),
             in_condition: false,
             place_aliases: Vec::new(),
             scoped_aliases: Vec::new(),
@@ -391,6 +396,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn reread_wrapped_arms(&self, body: &mut Block) {
         crate::ir::walk::block_exprs_mut(body, &mut |e| {
             let ExprKind::WrapArm { value, .. } = &e.kind else { return };
+            // [union-arm-reading] The payload of an arm read out of its union is that union read
+            // back, moved as the payload is.
+            if let ExprKind::Read { place, consume, moved } = &value.kind {
+                if let Some((union, _)) = self.held_union.get(&place.root).filter(|(_, t)| place.steps.is_empty() && crate::types::same_repr(t, &e.ty)) {
+                    e.kind = ExprKind::Read { place: Place { root: union.clone(), steps: Vec::new() }, consume: *consume, moved: *moved };
+                    return;
+                }
+            }
             let ExprKind::Read { place, consume: false, moved: false } = &value.kind else { return };
             if !place.steps.is_empty() {
                 return;
@@ -845,8 +858,25 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// binding of the arm).
     fn held_payload_place(&mut self, base: &AExpr, p: Place) -> Place {
         let Some(raw) = self.ctx.checked.expr_ty.get(&self.key(base.span())).cloned() else { return p };
+        let mut raw = raw;
+        let mut p = p;
+        // An arm whose payload is itself one arm (`Verdict<Verdict<(Int, Str)>.Bad>.Good`) is
+        // narrowed level by level, outermost first, to the payload a reader sees.
+        loop {
+            let next = level_payload(&raw).filter(|t| t.strip_quals().tagged_arm().is_some());
+            p = self.held_level_place(&raw, p);
+            match next {
+                Some(inner) => raw = inner,
+                None => return p,
+            }
+        }
+    }
+
+    /// One level of [`Self::held_payload_place`]: `p`, typed `raw`, narrowed to the arm it holds.
+    fn held_level_place(&mut self, raw: &Ty, p: Place) -> Place {
+        let raw = raw.clone();
         let Some(arm) = raw.strip_quals().tagged_arm() else { return p };
-        let Some(payload) = crate::check::arm_payload(&raw).map(|t| super::erased::erase(&t)) else { return p };
+        let Some(payload) = level_payload(&raw).map(|t| super::erased::erase(&t)) else { return p };
         if p.steps.is_empty() && self.is_narrowing(&p.root) && self.bound_ty(&p.root).is_some_and(|t| crate::types::same_repr(&t, &payload)) {
             return p;
         }
@@ -1057,6 +1087,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         // backend reads one level of a union at a time.
         let mut from = Place { root: bound.local.clone(), steps: Vec::new() };
         let mut from_ty = bound.ty.clone();
+        // [union-arm-reading] One arm held as its union, read out of a value holding that union
+        // as one of its own arms (the optional a `?:` narrows past `None`): the narrowing reaches
+        // the union first, then reads the arm's payload out of it.
+        let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned();
+        if let Some((raw, arm)) = raw.as_ref().and_then(|r| r.strip_quals().tagged_arm().map(|a| (r, a))) {
+            let union = super::erased::erase(raw);
+            let held: Vec<Ty> = bound.ty.strip_quals().value_arms().into_iter().cloned().collect();
+            if !same_repr(&bound.ty, &union) && held.len() == 1 && same_repr(&held[0], &union) {
+                let step = self.fresh("__arm");
+                let id = self.id();
+                self.pending.push(Stmt::Narrow { id, local: step.clone(), ty: held[0].clone(), from, from_ty, because });
+                let id = self.id();
+                self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm } });
+                self.held_union.insert(local.clone(), (step, held[0].clone()));
+                self.rebind(name, local.clone(), logical);
+                return local;
+            }
+        }
         // [union-narrow-arm] A narrowing to one tagged arm (`w` after `w = u`, `u` of `Count Int` in
         // `Int | Count Int`) goes through the arm itself: its payload's type alone can name another
         // arm.
@@ -1297,4 +1345,17 @@ fn nested_arm_path(from: &Ty, to: &Ty) -> Vec<Ty> {
         return Vec::new();
     }
     walk(from, to, 0).unwrap_or_default()
+}
+
+/// [union-arm-reading] The payload one arm `raw` holds, one level down: a payload that is itself one
+/// arm held as its union is that arm, read out by a narrowing of its own.
+fn level_payload(raw: &Ty) -> Option<Ty> {
+    let full = crate::check::arm_payload(raw)?;
+    Some(match raw.strip_quals() {
+        Ty::Subset { ceiling, arms, .. } => match arms.iter().next() {
+            Some(i) if ceiling.arm_payload(i).strip_quals().tagged_arm().is_some() => ceiling.arm_payload(i),
+            _ => full,
+        },
+        _ => full,
+    })
 }

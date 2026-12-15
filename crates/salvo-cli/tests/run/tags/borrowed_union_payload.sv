@@ -24,7 +24,7 @@ fn k(v: Bad ((Str | Bool) in ?r)) [Console] -> Int {
 
 fn main() [use] {
     use StdConsole()
-    let vs = List(Bad("a" :: StrOrBool), Bad(true :: StrOrBool), Bad("b" :: StrOrBool))
+    let vs: List<Bad (Str | Bool)> = List(Bad("a" :: StrOrBool), Bad(true :: StrOrBool), Bad("b" :: StrOrBool))
     println(f(vs))
     let w = get(vs, 1) ?: unreachable!()
     k(w)

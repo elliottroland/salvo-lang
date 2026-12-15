@@ -135,7 +135,10 @@ fn f(n: Number) -> Int {
 ```
 
 A tag works the same way: `v is Good` on a `Verdict` narrows `v` to its `Good` arm, and `is Verdict.Good` names the union
-when the tag alone would be ambiguous.
+when the tag alone would be ambiguous. What follows the tag tests the payload: on a `Verdict<Verdict<Int>>`, `v is Good Bad`
+is true when `v` is a `Good` whose payload is a `Bad`, and narrows `v` to that payload, as `x is Some None` does on an `Int??`;
+`v is Good Str` on a `Verdict<IntOrStr>` tests the payload's arm in the same way. A `when` arm does not reach into a tag's
+payload yet: write the arm `is Good` and a `when` over its payload inside it.
 
 **A name narrowed to one arm is a view of that arm's payload.** After `n is Int`, `n` is `Int in n`: the `Int` stored in the
 variable `n`, a projection of the payload rooted in the variable ([Projections](Projections.md)). It reads, ranks and is called
@@ -175,7 +178,17 @@ union at run time, as Rust would hand an `&Number` and Kotlin a `Number`, and in
 payload's: with `fn next_str(…) -> Json.Str`, `expect_eq(next_str(p), "hello")` compares with `Json`'s `eq`, and a function
 declared on an arm (`fn size_of(json: Json.Object)`) is one of `Json`'s. A tag written bare with its payload is the same type
 when one union in scope declares that arm: `fn obj_to_str(json: Object Map<Str, Json>)` takes `Json.Object`, and a `json`
-narrowed by `is Object` passes to it as the arm. Such a value still **passes where only the payload is
+narrowed by `is Object` passes to it as the arm. A tag exists only as an arm of a declared union, so a bare tag is refused where
+no arm is it: `Branch Str` over `type Node = Leaf Int | Branch List<Node>` is `union-set:none`, a tag two unions declare asks to be
+qualified (`Left.Pair Int`), and a tag of a generic union is the arm with the arguments its payload fixes (`Full Int` is
+`Box<Int>.Full`) or is refused when it leaves one open (`Good Int` over `Verdict<T, E>` asks for `Verdict<Int, E>.Good`). A claim
+written beside the tag is the claim inside it: `NonEmpty Branch List<Node>` is `Branch NonEmpty List<Node>`. Every spelling of a
+tag reads this way: over a bracketed or optional payload (`Bad (Str | Bool)` is `Verdict<StrOrBool>.Bad`, `Held Int?` is
+`Slot.Held`), two tags in a row (`Good (Bad Int)` and `Good Bad Int` are both `Verdict.Good (Verdict.Bad Int)`), and beside `Mut`,
+`once` or a projection, which describe how the payload is held (`Good Mut List<Int>` is `Good (Mut List<Int>)`). A tag
+*applied* to a value with no type expected of it (`let x = Bad y`, an element of `List(Bad y)`) is still typed as the older
+tag over its payload for now: annotate it (`let x: Bad Int = Bad y`, `let vs: List<Bad Int> = …`) where it must pass as the
+arm. Such a value still **passes where only the payload is
 wanted**, read out of the arm on the way: as an operand, a field read, an argument no union function takes, the subject of a
 `for`, a condition, a called fn value. It passes where its union or any subset holding its arm is wanted as it is, with no copy;
 a payload passes where the one-arm subset is wanted, put into the arm. `Either.Left Int` names the one arm of a generic union,

@@ -185,11 +185,11 @@ fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
 fn spend<T canbe linear>(l: Result<T, Lines>.Err Lines) -> None => !l {}
 
 fn settle(r: Result<Lines, Str>) -> None => !r {
-    close_or(r) over Ok Lines | Err Str
+    close_or(r) over Result<Lines, Str>.Ok Lines | Result<Lines, Str>.Err Str
 }
 
 fn spent(r: Result<Lines, Lines>) -> None => !r {
-    spend(r) over Ok Lines | Err Lines
+    spend(r) over Result<Lines, Lines>.Ok Lines | Result<Lines, Lines>.Err Lines
 }
 
 // [fn-must-return] A chain whose every leaf diverges, its trap included,
@@ -252,7 +252,7 @@ fn pairing<E>(a: Result<Int, E>.Ok, b: Eof) [] -> Int { return 2 }
 fn pairing<T>(a: Result<T, Str>.Err, b: Valid Int | Eof) [] -> Int { return 3 }
 
 fn pairs(r: Result<Int, Str>, l: Valid Int | Eof) [] -> Int {
-    return pairing(r, l) over (Ok Int, Valid Int) | (Ok Int, Eof) | (Err Str, *)
+    return pairing(r, l) over (Result<Int, Str>.Ok Int, Valid Int) | (Result<Int, Str>.Ok Int, Eof) | (Result<Int, Str>.Err Str, *)
 }
 
 //--- a_leaf_takes_a_strict_part_of_the_union

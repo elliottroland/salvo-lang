@@ -25,12 +25,37 @@ fn g(r: Good Int | Bad Int) -> Str {
     }
 }
 
-//--- a_nested_check_names_every_tag
-type Verdict<T, E> = Good T | Bad E
+//--- a_when_over_a_union_of_unions_names_every_tag
+type Verdict<T> = Good T | Bad T
 
-fn g(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+fn g(r: Verdict<Verdict<Int>>) -> Str {
     return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+    }
+}
+
+// [union-tag-test] A nested tag over a payload that is the whole union tests the payload's arm
+// at run time, as `is Some None` does; the check narrows to that arm's payload.
+fn nested(r: Verdict<Verdict<Int>>) -> Int {
+    if r is Good Bad {
+        //~ type[Int in r]
+        type?(r)
+        return r + 1
+    }
+    //~ type[Verdict<Verdict<Int>>]
+    type?(r)
+    return 0
+}
+
+// A `when` arm does not reach into a tag's payload yet (`is Good Bad`, `is Good Str`): each such
+// arm matches no arm of the subject.
+fn nested_when(r: Verdict<Verdict<Int>>) -> Str {
+    //~ error[when-exhaustive:missing-arms]
+    return when r {
+        //~ error[when-exhaustive:dead-branch]
         is Good Bad { "good bad" }
+        //~ error[when-exhaustive:dead-branch]
         is Bad Good { "bad good" }
     }
 }
@@ -83,11 +108,11 @@ fn g(x: Bad (Str | Bool) | Int) -> Str {
 
 fn h(r: Bad (Str | Bool)) -> Str {
     if r is Str {
-        //~ type[Bad Str]
+        //~ type[Str in r]
         type?(r)
         return "str"
     }
-    //~ type[Bad Bool]
+    //~ type[Bool in r]
     type?(r)
     return "bool"
 }

@@ -75,7 +75,7 @@ fn reads() [] -> Int {
 //--- err_is_no_qualifier
 // `Err` is only a tag: a set with a third arm beside it is held by no union, `:: -Err` unwraps
 // a value known to be that arm to its payload (no claim is dropped), and written alone it is a
-// tag over its payload, as any union's tag is.
+// arm of the union with its other argument open, which is refused.
 struct Eof {}
 
 //~ error[union-set:none]
@@ -91,9 +91,12 @@ fn claims(r: Result<Int, Str>) [] -> Int => !r {
     return r
 }
 
+//~ error[union-subset:open-argument]
 fn lone(e: Err Str) [] -> Int {
-    //~ type[Err Str]
-    type?(e)
+    return 1
+}
+
+fn lone_full(e: Result<Int, Str>.Err Str) [] -> Int {
     return 1
 }
 

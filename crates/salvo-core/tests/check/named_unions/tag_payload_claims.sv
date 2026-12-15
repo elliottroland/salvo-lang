@@ -47,7 +47,7 @@ fn kept(xs: List<Int>, i: Good (Idx(xs) Int)) [] -> Int {
 
 fn dropped_from_a_parameter(xs: Mut List<Int>, i: Good (Idx(xs) Int)) [] -> Int => xs: Mut {
     let _gone = remove_last(xs)
-    //~ type[Good Int]
+    //~ type[Int]
     type?(i)
     //~ error[call-resolve:no-overload]
     return need(xs, i)
@@ -73,15 +73,13 @@ type Verdict<T> = Good T | Bad T
 
 fn first_of(xs: Good NonEmpty List<Int>) [] -> Int { return 1 }
 
-// One path assigns a payload without the claim: the join keeps the tag and
+// One path assigns a payload without the claim: the join keeps the arm and
 // drops the claim, as it would of the plain payload.
 fn assigned_on_one_path(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>) [] -> Int {
     let g = a
     if c {
         g = b
     }
-    //~ type[Good List<Int>]
-    type?(g)
     //~ error[call-resolve:no-overload]
     return first_of(g)
 }
@@ -135,10 +133,10 @@ type Verdict<T> = Bad T | Int
 fn f(vs: List<Bad (Str | Bool)>) [] -> Int {
     let n = 0
     for v in vs {
-        //~ type[Bad ((Str | Bool) in vs)]
+        //~ type[(Bad (Str | Bool)) in vs]
         type?(v)
         if v is Str {
-            //~ type[Bad (Str in vs)]
+            //~ type[Str in vs]
             type?(v)
             n = n + size(v)
         }

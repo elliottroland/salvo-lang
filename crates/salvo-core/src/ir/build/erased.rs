@@ -370,7 +370,12 @@ pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {
 /// itself where it is its payload.
 pub fn wrap_arm(to: &Ty, value: Expr, span: Span) -> Expr {
     let Some(arm) = to.strip_quals().tagged_arm() else { return value };
-    let ty = erase(to).qualify(value.ty.quals().to_vec());
+    // A payload borrowed from where it stands is the borrowed value's own (the union is a borrow of
+    // it) unless the arm holds the borrow itself (`Bad (StrOrBool in ?r)`): the union is a new value
+    // then, holding the borrow.
+    let holds_borrow = crate::check::arm_payload(to).is_some_and(|p| p.is_proj());
+    let quals: Vec<_> = value.ty.quals().iter().filter(|q| !(holds_borrow && crate::types::is_proj_name(&q.name))).cloned().collect();
+    let ty = erase(to).qualify(quals);
     let union = crate::ir::unions::arm_ref(to.strip_quals(), arm);
     Expr { ty, span, kind: ExprKind::WrapArm { value: Box::new(value), arm, union } }
 }

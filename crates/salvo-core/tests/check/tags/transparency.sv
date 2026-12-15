@@ -33,18 +33,18 @@ fn precedence() [] -> Int {
     return n
 }
 
-//--- a_plain_value_is_no_tagged_value
+//--- a_plain_value_wraps_into_the_arm_a_tag_is
+// [union-tag-param] A bare tag is its union's arm, so a plain payload wraps into it as it does into
+// `Verdict<Int>.Good`.
 type Verdict<T> = Good T
 
 fn wants(g: Good Int) [] -> Int { return 1 }
 
 fn gives() [] -> Int {
-    //~ error[call-resolve:no-overload]
     return wants(3)
 }
 
 fn lets() [] -> Int {
-    //~ error[var-let-infer:annotation-mismatch]
     let _g: Good Int = 3
     return 1
 }

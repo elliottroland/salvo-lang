@@ -1300,6 +1300,18 @@ impl Ty {
                     Ty::Qualified { quals, base }
                 }
             }
+            // [tag-claims] The claims of a one-arm subset are its arm's narrowed payload's: they come
+            // out of it, and a payload that is the declared one again is no narrowing.
+            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ceiling.narrowed.is_empty() => {
+                let mut out = ceiling.plain();
+                for (i, payload) in &ceiling.narrowed {
+                    let stripped = payload.clone().remove_quals(names);
+                    if stripped != out.arm_payload(*i) {
+                        out = out.with_narrowed(*i, stripped);
+                    }
+                }
+                Ty::subset(out, arms)
+            }
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
             other => other,
         }
@@ -5099,7 +5111,7 @@ impl fmt::Display for Ty {
             if ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)) {
                 return write!(f, "{}", self.union_view());
             }
-            if arms.len() == ceiling.info.arms.len() {
+            if arms.len() == ceiling.info.arms.len() && (ceiling.narrowed.is_empty() || arms.len() != 1) {
                 return write!(f, "{name}");
             }
             // [union-subset-spelling] `Number.(Int | Long)`, one arm as `Number.Int`.

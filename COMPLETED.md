@@ -168,6 +168,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-07 — a bare tag is only an arm of a declared union ([union-tag-param] [tag-claims] [union-tag-test])
+
+User decisions (NAMED_UNIONS.md, seventy-second and seventy-fourth batches): Q96 (b), a bare tag whose payload is not its
+arm's is refused (`Branch Str` over `type Node = Leaf Int | Branch List<Node>` is `union-set:none`, as `Node.Branch Str` is);
+`Full Int` over `type Box<T> = Full T | Empty` is `Box<Int>.Full`; `Pair Int` held by two unions is `union-set:ambiguous`.
+Q97 (A): `[tag-claims]` stays, a claim written beside a tag is the claim inside it, so `NonEmpty Branch List<Node>`,
+`Branch NonEmpty List<Node>` and `NonEmpty (Branch List<Node>)` are one type and no type has a claim on an arm. Q98 (a): a
+bare tag of a generic union whose payload leaves an argument open is refused with the existing ids
+(`union-subset:open-argument`, `union-set:cannot-infer`), naming the full spelling (`Verdict<Int, E>.Good`); `Result`'s
+zero-row reading is unchanged (`Result<Int>` is still `Result<Int>`), and `Ok Int` written alone asks for `Result<Int, E>.Ok`.
+
+What was built: `Checker::tag_as_arm` reads a tag with plain claims beside it as the arm (`bare_tag_arm`, which now reads a
+generic, ambiguous or mismatched payload through `written_subset`) and puts the claims inside the arm's payload
+(`claims_inside_arm`, a narrowed ceiling); a grouped arm (`NonEmpty (Branch List<Node>)`) does the same with the claims read
+against the payload. A narrowed one-arm subset drops claims (`remove_quals`), joins arm by arm on paths
+(`join_types_on_paths`, so a claim is kept only where every path keeps it) and keeps its base across an assignment that
+dropped a claim (`same_base_under_tags`); it prints as `Verdict.Good NonEmpty List<Int>` even when the subset is the
+whole one-arm union. A union whose body is being read is matched by its arms' written payloads (`written_subset`'s fit),
+so `type Nested = Good (Bad Int) | Bad (Good Int)` reads `Bad Int` as `Verdict`'s arm, and a nested tag test names the arm
+a payload is known to be (`is Good Bad` there, no run-time test). A promoted arithmetic operand of one arm is unwrapped
+first (`Good Int + Long`). A tag application whose expected type an earlier error left unknown reports nothing more.
+
+Every spelling of a tag is now the arm. `tag_as_arm` has no early return for `Mut`, `once`, a projection or a dependent
+claim, and no one-tag limit: a run of tags is read innermost first, each through `bare_tag_arm` over the arm the inner one
+gave, and a run with any tag that is no arm stays the tag type whole. Claims about how the payload is held (`Mut`, `once`, a
+projection, a value-argument claim) fold into the payload before the tags (`Good Mut List<Int>` binds `T = Mut List<Int>`);
+plain claims go inside the innermost arm. The `QualifiedGroup` lowering reads a bracketed or optional payload the same way
+(`Bad (Str | Bool)`, `Held Int?`, whose `Nullable` rewrite keeps the declaration's arm). A first attempt at this was backed
+out over conversion defects of the explicit spelling; those were fixed first (the entry below), and the rest fell out here:
+- **The IR reads a held payload level by level** (`held_payload_place`, `level_payload`): `g.1` on `Good (Bad (Int, Str))`
+  was rustc E0609 and a Kotlin ClassCastException.
+- **`?:` over a list of one arm built a test of no arm** (`get(vs, 1) ?: unreachable!()` over `List<Verdict<X>.Bad>`:
+  `matches!(__pick1_, )` on Rust, a Kotlin syntax error; it predates this work and held for the explicit spelling). The
+  hole's exact arm is the one-arm subset, while the optional's runtime arm is the whole union: `arm_matches_with` matches
+  them. The narrowing of the kept value then reaches the union before the payload (`Builder::narrowed_local`, a
+  `Held` narrowing), and the kept value reads that union back (`held_union`, `reread_wrapped_arms`), not a new one built
+  around the payload (which Rust could not borrow).
+- **An arm over a declared union's value entering an arm over a borrowed set** (`k(w)` with `fn k(v: Bad ((Str | Bool) in
+  ?r))`, `w: Verdict.Bad StrOrBool in vs`; refused on main): a borrowed set stays structural (`structural_sets`), so its
+  payload is another class on Kotlin. Kotlin's `WrapArm` bridges the payload into the arm's (`ir_arm_payload`), and a sealed
+  instance with no table of its own compares its arms with the declaration's payloads at its arguments; the IR's `wrap_arm`
+  no longer marks the rebuilt union as borrowed when the arm holds the borrow itself (Rust lent `Verdict::Bad(…)` without
+  `&`).
+- **`is Good Bad` on `Verdict<Verdict<Int>>` tests the payload's arm at run time**, as `is Some None` does
+  (`reach_through` takes the tags after the arm's own as the payload's), and narrows to that payload; `is Good Str` on a
+  `Verdict<IntOrStr>` was built already. A `when` arm does not reach into a tag's payload yet (ROADMAP §0ed).
+- **What stays** (ROADMAP §0ed): a tag *applied* with no expected type keeps the old tag type, so `List(Bad x)` is no
+  `List<Bad X>` without an annotation.
+
+Tests rewritten (the refusals newly reject test programs only; none in std, examples or modules/aws): over/subjects.sv
+`linear` and `a_result_position_beside_a_legacy_position` (the `over` arms spell `Result<Lines, Str>.Ok Lines`), run
+functions/over.sv `settle`, tags/arms.sv `a_tag_is_an_arm` (four annotations spelled `Verdict<Int, Str>.Good Int`) and
+`a_tag_over_a_tag` / `a_join_of_one_tag_over_two_payloads`, tags/selection.sv (the nested-check case now over
+`Verdict<Verdict<Int>>`), tags/transparency.sv (`a_plain_value_wraps_into_the_arm_a_tag_is`: a
+plain `3` passes to `Good Int` as it does to `Verdict<Int>.Good`), tags/optional_payload.sv (`(Held Int?)?`), tags/wire.sv
+(generic messages spelled in full, plus a bare-tag struct field), elvis.sv (`Multi.Num Int`), named_unions/result.sv
+(`lone` refused), tag_param.sv (the three refusals), tag_payload_claims.sv. New: named_unions/tag_param_arms.sv (7 cases:
+open argument, generic arm, mismatched payload, two unions, claims beside a tag, a refusal in every type position, a
+bracketed tag). Second part's test changes: tags/arms.sv `a_tag_over_a_union_payload` over a non-generic `Verdict` and the two-parameter case
+spelled `Verdict<…, Int>.Good`; tags/optional_payload.sv (`Held Int??` is `union-set:none`, `g` spelled `GoodOrStr.Good (Int?)`);
+tags/selection.sv (the nested check now narrows; `nested_when` pins the `when` gap); named_unions/tag_payload_claims.sv (views
+`Str in r`, `(Bad (Str | Bool)) in vs`); salvo-core `tag_tests.rs` (each conversion now ends in the arm, `arm Verdict.Good …`);
+run tags/payload.sv (the second union holding `Bad` dropped), run tags/borrowed_union_payload.sv (`List<Bad (Str | Bool)>`
+annotated). New run data tags/arm_spellings.sv (a nested tag tested at run time, `3` and `Good Int` entering `Good Int` and
+`Good (Good Int)`, `Left (Left Int)` read through, both backends).
+Gates: warm `cargo nextest run --no-fail-fast` 1057 tests, all passed, 364 s wall (328 s in nextest, after a `salvo-core`
+rebuild, machine loaded); `modules/aws/check.sh` passed; `salvo docs` current; `salvo analyze` in `lib/` clean; std's tests
+175 passed. `compare-generated.py 63d639cd9`: 11 of 1176 programs differ, all tag programs and each for this change: a tag
+over a bracketed payload, a run of tags or a tagged struct field is now held as its union's arm (`Verdict<StrOrBool>` for
+`Bad (Str | Bool)` where it was the payload) in run named_unions/narrow_use#4, tags/basics#4, tags/borrowed_union_payload,
+tags/fields#0, tags/nested#0 and #1, tags/payload#3, tags/shape_reads#0, tags/arm_spellings#2; and tags/arm_spellings#0 and
+#1, refused on main, now compile.
+
 ### 2027-02-07 — N17b-3 S4f, part 2b-0: six conversion defects of the explicit arm spelling fixed ([union-arm-reading] [union-narrow-payload] [fn-once] [qual-depend])
 
 Orchestrator's call under the user's standing permission (seventy-fifth batch, answer 1, option (b)): before every bare tag
@@ -272,7 +345,7 @@ Map<...>`, and expected the union arm to be passed there", as the fiftieth batch
   spellings, both backends).
 - **Open**: a bare tag whose payload is not the arm's (`Branch Str` with `Branch List<Node>` declared) still is a tag
   of its own, accepted, rather than `union-set:none`; whether it should be refused is the user's, and a claim beside a bare
-  tag keeps it a tag of its own (ROADMAP §0ec).
+  tag keeps it a tag of its own (decided and built 2027-02-07: a bare tag is only an arm).
 
 ### 2027-01-20 — `salvo test` on the demo: no warnings on the harness, a pick over an optional subset ([diag-generated-hidden] [option-arms])
 

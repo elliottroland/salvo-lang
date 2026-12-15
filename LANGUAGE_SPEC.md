@@ -909,7 +909,14 @@ Conventions:
   tags in the check (`is Good Int`) is about the payload. The arm's own
   payload may be anything (`is Good` on `Good (Int | Str)`). A union's
   arms are selected by identity, so `Good (Bad Int) | Bad (Good Int)` is
-  two arms, and `is Good` and `is Bad` name them. A tag test on a value that is
+  two arms, and `is Good` and `is Bad` name them. A nested tag names the arm a
+  payload is known to be (`is Good Bad` on that union's `Good` arm, whose payload
+  is `Verdict.Bad Int`) and needs no test of its own at run time; over a payload
+  that is a whole union (`is Good Bad` on a `Verdict<Verdict<Int>>`, `is Good Str`
+  on a `Verdict<IntOrStr>`) it is a test of the outer arm, then of the payload's
+  arm, at run time, as `is Some None` is, and narrows to that payload
+  (`Checker::reach_through`). A `when` arm does not reach into a tag's payload
+  yet (each such arm is `when-exhaustive:dead-branch`; ROADMAP §0ed). A tag test on a value that is
   no union is decided by its type: a value of one tag is never another
   (`is-union:no-arm-matches`, "this check can never succeed"). `is Int` on a
   `Good Int` arm still matches it, since a tag is transparent
@@ -1111,19 +1118,35 @@ Conventions:
   other arm or an optional body (`type K = A | None`, `type M = A?`) is that optional; a row of
   no types below an arm (`Box<...E> = Kept Outcome<Int, ...E> | Empty` at `Box<>`); one with
   a recursive payload and a row stays `union-decl:not-yet`.
-* [union-tag-param] **A bare tag over its payload is the arm of the union that declares it** (user,
-  2027-01-21: "I wrote `Object Map<...>` as shorthand for `Json.Object Map<...>`"; NAMED_UNIONS.md's fiftieth
-  batch lists `Object Map<Str, Json>` among the arm's names): written as a type outside its declaration, a
-  lone tag over its payload (`Object Map<Str, Json>`, `Count Int` for `type Value = Count Num | …`) is the
-  one-arm subset of the one non-generic union in scope declaring the tag, when the payload is the declared
-  one, a recursive reference reading as the union (`List<Json>` in `Array List<Json>`), or a narrowing of a
-  payload union [union-narrow-payload]. It is the type `Json.Object` is: the same overload per union instance
-  [fn-overload-same-union], the same home [op-unique-shape], and a name narrowed to the arm passes to it as
-  the arm. Otherwise (no such union, a generic or ambiguous one, a payload that is no reading of the arm's,
-  the tag leading an arm of its own declaration, a one-arm union naming its tag as itself, whose `Code Str` is the tag
-  [union-tag-scope]) the tag stays a type of its own over the payload
-  [union-tag-type]. `Checker::bare_tag_arm`. A set qualified with its union reads a recursive payload the
-  same way, so `Json.Array List<Json>` is accepted too (`written_subset` unfolds the declared arm).
+* [union-tag-param] **A tag exists only as an arm of a declared union** (user, 2027-01-21: "I wrote `Object Map<...>`
+  as shorthand for `Json.Object Map<...>`"; NAMED_UNIONS.md's fiftieth, seventy-second to seventy-fourth batches): written
+  as a type outside its declaration, a lone tag over its payload (`Object Map<Str, Json>`, `Count Int` for `type Value =
+  Count Num | …`) is the one-arm subset of the union in scope declaring the tag. It is the type `Json.Object` is: the
+  same overload per union instance [fn-overload-same-union], the same home [op-unique-shape], and a name narrowed to
+  the arm passes to it as the arm. The payload is the declared one, a recursive reference reading as the union
+  (`List<Json>` in `Array List<Json>`), or a narrowing of a payload union [union-narrow-payload]. A tag of a generic union is the
+  arm with the arguments its payload fixes (`Full Int` over `type Box<T> = Full T | Empty` is `Box<Int>.Full`), and one
+  whose payload leaves an argument open is refused as a written set is (`Good Int` over `type Verdict<T, E> = Good T |
+  Bad E`: `union-subset:open-argument` or `union-set:cannot-infer`, naming `Verdict<Int, E>.Good`; std's `Result` is
+  generic too, so `Ok Int` asks for `Result<Int, E>.Ok`). A payload that is no reading of the arm's (`Branch Str`
+  over `type Node = Leaf Int | Branch List<Node>`) is `union-set:none`, as `Node.Branch Str` is, and a tag two unions
+  declare over that payload is `union-set:ambiguous`, asking to qualify (`Left.Pair Int`); a union whose arm cannot hold
+  the payload does not count (inside `type Nested = Good (Bad Int) | Bad (Good Int)`, `Bad Int` is `Verdict`'s). A
+  claim beside the tag, before it or after it, is the claim inside [tag-claims]: `NonEmpty Branch List<Node>`, `Branch
+  NonEmpty List<Node>` and `NonEmpty (Branch List<Node>)` are one type, the arm with its payload narrowed, so no type
+  has a claim on an arm. `Checker::tag_as_arm`, `Checker::bare_tag_arm`. A set qualified with its union reads a
+  recursive payload the same way, so `Json.Array List<Json>` is accepted too (`written_subset` unfolds the declared arm).
+  Every spelling is the arm: a tag over a bracketed or optional payload (`Held (Int?)`, `Held Int?`, `Bad (Str |
+  Bool)`), a run of tags read innermost first (`Good Good Int`, `Good (Bad Int)`: the outer tag's payload is the inner
+  arm), and a tag beside `Mut`, `once`, a projection or a dependent claim, which are claims on how the payload is held
+  and are folded into it (`Good Mut List<Int>` is `Good (Mut List<Int>)`, binding `T = Mut List<Int>`); a run with any
+  tag that is no arm stays the tag type whole [union-tag-type], and a tag over a row (`Fail ...E`) is refused where it
+  is checked [union-row]. `Checker::tag_as_arm`, `Checker::claims_inside_arm`, `tag_over_optional`; the IR reads a
+  payload held level by level (`held_payload_place`). A one-arm union naming its tag as itself (`Code Str`,
+  [union-tag-scope]) keeps the tag by design.
+  - **Not built yet** (ROADMAP §0ed): a tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still
+    typed as the tag over its payload (`Ty::Tagged`, `check_tag_application`), so such a list is no `List<Bad Y>`
+    (List is invariant) until annotated.
 * [union-subset-spelling] **A set of arms of one union is written through its union**
   (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
   `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the

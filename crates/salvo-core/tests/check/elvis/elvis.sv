@@ -73,7 +73,7 @@ fn multi_arm(r: Multi) [] -> Multi
 // the kept side is two arms, which a one-arm slot refuses.
 fn first_only(r: Multi) [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
-    let _kept: Num Int = r ?: return
+    let _kept: Multi.Num Int = r ?: return
 }
 
 // [op-elvis-last] `None` is the last arm wherever it is written: it holds no

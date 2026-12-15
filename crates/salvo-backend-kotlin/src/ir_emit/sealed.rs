@@ -181,7 +181,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // An arm held otherwise than the declaration holds it (`Mut Str` where
             // the union has `Str`: a builder, not a string) is not this
             // union's class: the type stays positional.
-            if !is_unit(&u.decl_payloads[k]) && self.ty(a) != self.ty(&u.arms[k].payload) {
+            // A table of other arguments (none was recorded for these) holds the declaration's
+            // payload at its own: the arm is compared with the declaration's at these.
+            let held = if u.args.as_slice() == args.as_slice() {
+                u.arms[k].payload.clone()
+            } else {
+                let at: std::collections::HashMap<String, Ty> = u.params.iter().cloned().zip(args.iter().cloned()).collect();
+                super::subst_ty_raw(&u.decl_payloads[k], &at)
+            };
+            if !is_unit(&u.decl_payloads[k]) && self.ty(a) != self.ty(&held) {
                 return None;
             }
             tags.push(class_name(&u.arms[k].tag));
