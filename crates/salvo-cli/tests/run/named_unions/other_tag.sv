@@ -143,3 +143,39 @@ fn main() [use] -> None {
 //= code
 //= A
 //= other B
+
+//--- an_open_arm_beside_another_arm_is_the_literals_variant
+// [literal-other] `Other Str` joins the literals' run-time arm; `Code Int` is its own. A value is
+// classified by what it holds, and reads back as the arm it entered.
+type Reply = "ok" | "wait" | Other Str | Code Int
+
+fn describe(r: Reply) -> Str {
+    return when r {
+        is "ok" { "ok" }
+        is "wait" { "wait" }
+        is Other { "other ${r}" }
+        is Code { "code ${r}" }
+    }
+}
+
+fn from_text(s: Str) -> Reply => !s {
+    return s
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(describe("ok"))
+    println(describe(Other "late"))
+    println(describe(Code 7))
+    println(describe(from_text("wait")))
+    println(describe(from_text("never")))
+    let r: Reply = "ok"
+    println(describe(r))
+}
+//= stdout
+//= ok
+//= other late
+//= code 7
+//= wait
+//= other never
+//= ok

@@ -596,9 +596,6 @@ fn representable(u: &IrUnion) -> bool {
         && u.decl_payloads.len() == u.arms.len()
         && rt.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
         && rt.iter().all(|a| !salvo_core::literal::mentions_lit(&a.decl_payload))
-        // [literal-other] An arm over a literals' base may join their run-time arm (`"us" |
-        // Other Str`), which `runtime_arms` does not model: such a union stays positional.
-        && !rt.iter().any(|a| !a.literal && rt.iter().any(|l| l.literal && salvo_core::literal::collapse_ty(bare(&a.payload).strip_quals()) == l.payload))
         // A declaration with `Mut` arms holds them owned and is lent as its
         // lent enum of its arms' borrows (`Enums::mut_armed`), which needs
         // every arm to have a borrow of its own: an arm the declaration
@@ -619,22 +616,51 @@ struct RuntimeArm {
 /// arms, except that a base's literal arms are one arm, where the first of them is, holding the
 /// base and named by it (`Str`). Such a name taken by another arm is numbered (`Str_2`).
 fn runtime_arms(u: &IrUnion) -> Vec<RuntimeArm> {
+    // The arms as the checker wrote them, for the one layout every phase shares: a tag that is its
+    // payload's own name is no written tag.
+    let written: Vec<Ty> = u
+        .arms
+        .iter()
+        .map(|a| match &a.payload {
+            // A literal arm holds its base; only the base takes part in the layout.
+            Ty::Named { name, .. } if a.literal => match name.as_str() {
+                "Str" => Ty::Lit(salvo_syntax::ast::TypeLit::Str(String::new())),
+                "Int" => Ty::Lit(salvo_syntax::ast::TypeLit::Int(0)),
+                "Long" => Ty::Lit(salvo_syntax::ast::TypeLit::Long(0)),
+                "Bool" => Ty::Lit(salvo_syntax::ast::TypeLit::Bool(false)),
+                _ => a.payload.clone(),
+            },
+            p if a.literal || (a.tag != salvo_syntax::known::OTHER_TAG && p.arm_tag() == Some(a.tag.as_str())) => p.clone(),
+            p => Ty::tagged(a.tag.clone(), p.clone()),
+        })
+        .collect();
+    let refs: Vec<&Ty> = written.iter().collect();
     let mut out: Vec<RuntimeArm> = Vec::new();
-    for (i, a) in u.arms.iter().enumerate() {
-        if !a.literal {
-            let decl_payload = u.decl_payloads.get(i).cloned().unwrap_or(Ty::Unknown);
-            out.push(RuntimeArm { tag: a.tag.clone(), payload: a.payload.clone(), decl_payload, literal: false });
+    for group in salvo_core::literal::runtime_groups(&refs) {
+        let Some(&first) = group.first() else { continue };
+        let literals: Vec<usize> = group.iter().copied().filter(|i| u.arms[*i].literal).collect();
+        if literals.is_empty() {
+            let decl_payload = u.decl_payloads.get(first).cloned().unwrap_or(Ty::Unknown);
+            out.push(RuntimeArm { tag: u.arms[first].tag.clone(), payload: u.arms[first].payload.clone(), decl_payload, literal: false });
             continue;
         }
-        let base = salvo_core::literal::collapse_ty(&a.payload);
-        if out.iter().any(|x| x.literal && x.payload == base) {
-            continue;
+        // [literal-other] A non-literal arm over the literals' base joins their arm (`"us" | Other
+        // Str`): the variant is that arm, named by its tag.
+        match group.iter().copied().find(|i| !u.arms[*i].literal) {
+            Some(joiner) => {
+                let payload = salvo_core::literal::collapse_ty(&u.arms[joiner].payload);
+                let decl_payload = u.decl_payloads.get(joiner).map(salvo_core::literal::collapse_ty).unwrap_or_else(|| payload.clone());
+                out.push(RuntimeArm { tag: u.arms[joiner].tag.clone(), payload, decl_payload, literal: false });
+            }
+            None => {
+                let base = salvo_core::literal::collapse_ty(&u.arms[literals[0]].payload);
+                let tag = match &base {
+                    Ty::Named { name, .. } => salvo_core::typekey::plain(name).to_string(),
+                    _ => "Literal".to_string(),
+                };
+                out.push(RuntimeArm { tag, payload: base.clone(), decl_payload: base, literal: true });
+            }
         }
-        let tag = match &base {
-            Ty::Named { name, .. } => salvo_core::typekey::plain(name).to_string(),
-            _ => "Literal".to_string(),
-        };
-        out.push(RuntimeArm { tag, payload: base.clone(), decl_payload: base, literal: true });
     }
     for i in 0..out.len() {
         if !out[i].literal {
@@ -726,9 +752,14 @@ mod tests {
         assert!(representable(&u));
         let u = union(vec![arm("Snd", "Int"), arm("Str", "Bool"), lit("x")]);
         assert_eq!(tags(&u)[2].0, "Str_2");
-        // [literal-other] An arm over the literals' base may join their run-time arm: positional.
-        let u = union(vec![lit("a"), arm("Other", "Str"), arm("Valid", "Str")]);
-        assert!(!representable(&u));
+        // [literal-other] An arm over the literals' base joins their run-time arm (`Other Str`):
+        // its variant is that arm; with two such arms none joins.
+        let u = union(vec![lit("a"), arm("Other", "Str"), arm("Fst", "Int")]);
+        assert_eq!(tags(&u), [("Other".to_string(), "Str".to_string()), ("Fst".to_string(), "Int".to_string())]);
+        let u = union(vec![lit("a"), arm("Str", "Str"), arm("Fst", "Int")]);
+        assert_eq!(tags(&u), [("Str".to_string(), "Str".to_string()), ("Fst".to_string(), "Int".to_string())]);
+        let u = union(vec![lit("a"), arm("Ok", "Str"), arm("Err", "Str")]);
+        assert_eq!(tags(&u).len(), 3);
     }
 
     /// [rs-free-enum] [free-union] Members that are tagged arms of a named union (`Good Int | Bad

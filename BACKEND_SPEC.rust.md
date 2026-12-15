@@ -3389,9 +3389,22 @@ the blanket rule:
     there: elsewhere the parameter's type infers them, and a written
     argument could disagree with a lent form (`Arm<String, i32>` where
     `&Arm<&str, i32>` is wanted).
+  * **An enum is lent as a reference to it.** A union of borrows whose arms
+    are one enum's, each read through a projection of one root (`Num Int |
+    Word (Str in src) | Gap (Str in src)`, the borrowed form of `Cell`), is
+    that enum borrowed (`Cell in src`) and spelled `&Cell`
+    (`enums.rs` `lent_enum`, comparing arms apart from an instance's view, and
+    only where exactly one enum has the arms); an enum with `Mut` arms is
+    lent as its lent enum instead. A `Rewrap` of an enum into its own borrowed
+    form is a borrow of the value, and an owned copy of the borrow is
+    the enum's clone.
   * **Per declaration, the same in every program.** A declaration is an enum
-    unless it is `Option` (Rust's own), has a literal arm,
-    or has tags that do not name distinct variants. A root-generic union
+    unless it is `Option` (Rust's own), or has tags that do not name distinct
+    variants. Where a union has literal arms, a non-literal arm over the
+    literals' base joins their variant when it is the only such arm (`"us" |
+    Other Str | Code Int` is `enum { Other(String), Code(i32) }`); the
+    grouping is `salvo_core::literal::runtime_groups`, the layout every phase
+    shares. A root-generic union
     (`type Text(l) = View (Str in l) | Owned Str`, Q29) is an enum generic
     over its arms' types, `enum Text<A_arm0, A_arm1> { View(A_arm0),
     Owned(A_arm1) }`, whose instances name their payloads (`Text<&str,
@@ -3425,7 +3438,7 @@ the blanket rule:
     decides alike) spell one union one way, and a hand-written host file
     meets the generated enum by its variants (`FsError::NotFound(…)`,
     `Result::Ok(…)`, U11). A free union with concrete members is an enum of its member set
-    ([rs-free-enum]); a literal union stays positional.
+    ([rs-free-enum]).
   * **Derives, lent forms and codec as a struct's** [rs-lent] [rs-wire]:
     `Clone, Debug, PartialEq` unless an arm holds a fn or a host value,
     lent as a borrow of the whole (`lent_by_clone!`, `lent_by_ref!` when an
@@ -3494,6 +3507,10 @@ the blanket rule:
     (`Program::unions.free`): a set of two or more members that are concrete, owned and spelled
     with no lifetime (no type variable, `Mut` or projection, fn, literal or `Eff`,
     and no struct holding one) is an enum; every other set stays the positional `UnionN`.
+    A generic struct's own type parameters do not count against it (`Box<T> { value: T }`
+    is a member as `Box<Int?>`; the arguments are checked where it is a member). A member that
+    is an arm of a named union keeps its tag as a plain user qualifier (`Timeout | Good Int |
+    Bad Int`), erased at run time, and its variant is named by the tag.
     A `Reply` (an actor message's answer, so every `message[E]` whose arm takes one) is an
     owned value and may be held: the enum then derives what `Reply` allows ([rs-host-fields]).
     `Enums::expand_others` writes a free union instance, and a structural union with exactly a
@@ -3514,9 +3531,12 @@ the blanket rule:
     IR, marked with its declaration (`ir::unions::member_decl`): the member set is an enum when
     the payload may be a member, the variant named by the declaration (`Count(i32)`,
     `B1_Int(i32)`), and the codec writes the declaration's name, never the payload's (`rs-wire`).
-  * **Still positional**: sets with a type variable, a lent member or a member holding a
-    borrow; a union of borrows (the lent form); the anonymous erased unions `erase` makes;
-    literal unions; the `Mut`-armed enums' lent enums; the platform factories' sets.
+  * **Still positional** (S7 is open, notes/NU-N17b-3.md 8.34.4): sets with a type variable
+    (`E | Timeout`), a lent member or a member holding a borrow (a lifetime: `ListIter | Int`;
+    `Mut List<Int> in _ | Str in _`); claim-qualified members no free-union table lists
+    (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`); a subset narrowing of an enum's arms; the
+    declaration with a projection arm (`Text(l)`); the anonymous erased unions `erase`
+    makes; the `Mut`-armed enums' lent enums; the platform factories' sets.
 * [union-arm-reading] Rust: **a value of one arm is its union's enum.** Before emission the
   program's arm nodes are rewritten (`salvo_backend::arms::arm_nodes_as_narrowings`, called from
   `ir_emit::run`): an `UnwrapArm` becomes a `Switch` over the value whose one arm is a
