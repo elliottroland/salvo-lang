@@ -9,7 +9,8 @@ crates/salvo-backend-kotlin/src/ir_emit/sealed.rs :: * :: an emitter reads IR ty
 crates/salvo-backend-rust/src/ir_emit/body.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/bundle.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/decls.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
-crates/salvo-backend-rust/src/ir_emit/enums.rs :: collect_instances :: reads the IR's instance types and the positional unions beside them, which `erase` has already lowered
+crates/salvo-backend/src/set_names.rs :: collect_instances :: reads the IR's instance types and the positional unions beside them, which `erase` has already lowered
+crates/salvo-backend-kotlin/src/ir_emit/sets.rs :: canonical :: rewrites the bare unions of IR types, which `erase` has already lowered, as the sealed interface of the same arms
 crates/salvo-backend-rust/src/ir_emit/enums.rs :: canonical :: rewrites the positional unions of IR types, which `erase` has already lowered, as the enum instance of the same arms
 crates/salvo-backend-rust/src/ir_emit/generic_proj.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-backend-rust/src/ir_emit/lent.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables

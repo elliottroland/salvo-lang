@@ -79,7 +79,12 @@ impl Resolver {
 
     pub(super) fn canonical(&self, t: &Ty) -> Ty {
         match t {
-            opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| self.rec(x)).unwrap_or_else(|| opt.clone()),
+            // An optional is a two-arm subset; any other subset (a boundary plan's checker type, which
+            // may be recursive) is not unfolded.
+            opt if matches!(opt, Ty::Subset { arms, .. } if arms.len() == 2) && opt.is_bare_option() => {
+                salvo_core::ir::unions::map_optional(opt, |x| self.rec(x)).unwrap_or_else(|| opt.clone())
+            }
+            Ty::Subset { .. } | Ty::Free { .. } => t.clone(),
             Ty::Union(xs) => {
                 let mut u = Ty::Union(xs.iter().map(|x| self.rec(x)).collect());
                 // [lit-subset] A union of literals is held by its run-time arms: a base's literals are one.
@@ -190,6 +195,22 @@ fn normalize_literal_unions(ir: &mut IrProgram) {
         let rt = runtime_arms(u, super::sealed::class_name);
         u.arms = rt.iter().map(|a| IrArm { tag: a.tag.clone(), payload: a.payload.clone(), marked: false, unit: a.payload.strip_quals().is_none_ty(), literal: false }).collect();
         u.decl_payloads = rt.into_iter().map(|a| a.decl_payload).collect();
+    }
+}
+
+/// Whether `t` holds a checker union a boundary plan may keep unerased (a `Ty::Subset` other than an
+/// optional, a `Ty::Free`), read structurally: reading its arms may unfold a recursive union without
+/// end, so such a type is left as it is (its unions are the declaration's own, never a set).
+fn holds_checker_union(t: &Ty) -> bool {
+    match t {
+        Ty::Subset { arms, .. } if arms.len() != 2 => true,
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().any(holds_checker_union),
+        Ty::Free { .. } => true,
+        Ty::Named { args, .. } | Ty::Inst { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_checker_union),
+        Ty::Qualified { base, .. } | Ty::Array(base) => holds_checker_union(base),
+        Ty::Tagged { payload, .. } => holds_checker_union(payload),
+        Ty::Fn { params, ret, .. } => params.iter().any(holds_checker_union) || holds_checker_union(ret),
+        _ => false,
     }
 }
 
@@ -312,7 +333,7 @@ pub(super) fn respell(ir: &mut IrProgram) -> (HashSet<String>, Resolver) {
     for m in &mut ir.modules {
         for d in &mut m.decls {
             walk::decl_tys_mut(d, &mut |t| *t = pass.rec(t));
-            boundary_tys(d, &|t| pass.rec(t));
+            boundary_tys(d, &|t| if holds_checker_union(t) { t.clone() } else { pass.rec(t) });
         }
     }
     for u in &mut ir.unions.unions {
