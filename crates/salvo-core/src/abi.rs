@@ -207,8 +207,9 @@ pub enum BoundaryCheck {
     /// A value that may be `None`: the check applies otherwise.
     Nullable(Box<BoundaryCheck>),
     /// A runtime union of `arity` value arms: the check of each arm that has
-    /// one, with the arm's runtime type.
-    Union { arity: usize, arms: Vec<(usize, crate::types::Ty, BoundaryCheck)> },
+    /// one, with the arm's runtime type. `ty` is the union's type, for a
+    /// backend that names an arm by its union.
+    Union { arity: usize, ty: crate::types::Ty, arms: Vec<(usize, crate::types::Ty, BoundaryCheck)> },
     /// A struct's fields that need checking.
     Struct { name: String, fields: Vec<(String, BoundaryCheck)> },
     /// A tuple's elements that need checking, by position.
@@ -243,7 +244,7 @@ impl BoundaryCheck {
             C::Elems(c) => C::Elems(Box::new(c.map_wire_ty(f))),
             C::Entries(k, v) => C::Entries(k.map(|c| Box::new(c.map_wire_ty(f))), v.map(|c| Box::new(c.map_wire_ty(f)))),
             C::Nullable(c) => C::Nullable(Box::new(c.map_wire_ty(f))),
-            C::Union { arity, arms } => C::Union { arity, arms: arms.into_iter().map(|(i, t, c)| (i, t, c.map_wire_ty(f))).collect() },
+            C::Union { arity, ty, arms } => C::Union { arity, ty: f(&ty), arms: arms.into_iter().map(|(i, t, c)| (i, t, c.map_wire_ty(f))).collect() },
             C::Struct { name, fields } => C::Struct { name, fields: fields.into_iter().map(|(n, c)| (n, c.map_wire_ty(f))).collect() },
             C::Tuple { arity, elems } => C::Tuple { arity, elems: elems.into_iter().map(|(i, c)| (i, c.map_wire_ty(f))).collect() },
             other => other,

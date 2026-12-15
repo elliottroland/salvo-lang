@@ -22,7 +22,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -50,7 +49,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -178,7 +177,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -206,7 +204,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -334,7 +332,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -362,7 +359,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {

@@ -3368,6 +3368,13 @@ the blanket rule:
   keyed `Inventory@message`) has no declaration: its enum is
   `Inventory__Message`, a variant per message holding the message's struct,
   declared beside the effect's `__Msg_` enum; a face's subset is that enum.
+  A declaration with literal arms (`type Lit = "x" | "y" | Fst Int`) has a
+  variant per *run-time* arm [type-union-arm-identity]: a base's literals
+  are one variant, where the first of them is, named by the base (`Str`,
+  numbered `Str_2` when another arm has that name) and holding it. A host
+  boundary check names the arm by the enum's variant
+  (`if let crate::Found::Str(s) = …`), and a host file spells the union
+  as its enum (`fn find(&self, key: &str) -> crate::Found`).
   ```rust
   #[derive(Clone, Debug, PartialEq)]
   pub enum Shape {

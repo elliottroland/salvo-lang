@@ -7287,7 +7287,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .enumerate()
                         .filter_map(|(i, p)| p.map(|p| (i, runtime_tys[i].clone(), p)))
                         .collect();
-                    (!arms.is_empty()).then_some(C::Union { arity, arms })
+                    (!arms.is_empty()).then_some(C::Union { arity, ty: ty.strip_quals().clone(), arms })
                 };
                 match inner {
                     Some(c) if has_none => Some(C::Nullable(Box::new(c))),

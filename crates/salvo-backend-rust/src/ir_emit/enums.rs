@@ -21,6 +21,9 @@ use salvo_core::types::{Ty, UnionForm};
 #[derive(Default)]
 pub(crate) struct Enums {
     tags: HashMap<String, Vec<String>>,
+    /// [rs-union-enum] Each enum's declared payloads (over its parameters), one per variant:
+    /// per run-time arm, a base's literal arms being one ([`runtime_arms`]).
+    payloads: HashMap<String, Vec<Ty>>,
     /// The enums whose declaration writes an arm `Mut`: lent as the union
     /// of their arms' borrows, not as a borrow of the whole (an arm's borrow
     /// can be lent as one, and a `&mut A` is no `&mut Enum`).
@@ -59,14 +62,16 @@ impl Enums {
             if u.key.is_empty() || refused.contains(u.key.as_str()) || !declared.contains(&u.key) {
                 continue;
             }
-            let tags: Vec<String> = u.arms.iter().map(|a| a.tag.clone()).collect();
+            let rt = runtime_arms(u);
+            let tags: Vec<String> = rt.iter().map(|a| a.tag.clone()).collect();
             match out.tags.get(&u.key) {
                 Some(t) if *t != tags => {
                     refused.insert(&u.key);
                 }
                 _ => {
                     out.tags.insert(u.key.clone(), tags);
-                    for (i, p) in u.decl_payloads.iter().enumerate() {
+                    let decl: Vec<Ty> = rt.iter().map(|a| a.decl_payload.clone()).collect();
+                    for (i, p) in decl.iter().enumerate() {
                         if u.recursive && mentions_key(p, &u.key) {
                             out.boxed.insert((u.key.clone(), i));
                         }
@@ -74,18 +79,21 @@ impl Enums {
                     if u.decl_borrowed {
                         out.mut_armed.insert(u.key.clone());
                     }
+                    out.payloads.insert(u.key.clone(), decl);
                 }
             }
         }
         out.tags.retain(|k, _| !refused.contains(k.as_str()));
         out.boxed.retain(|(k, _)| out.tags.contains_key(k));
         out.mut_armed.retain(|k| out.tags.contains_key(k));
+        out.payloads.retain(|k, _| out.tags.contains_key(k));
         for u in &tables.unions {
             if !out.mut_armed.contains(&u.key) {
                 continue;
             }
-            let inst: Vec<Ty> = u.arms.iter().map(|a| bare(&a.payload)).collect();
-            let decl: Vec<Ty> = u.decl_payloads.iter().map(bare).collect();
+            let rt = runtime_arms(u);
+            let inst: Vec<Ty> = rt.iter().map(|a| bare(&a.payload)).collect();
+            let decl: Vec<Ty> = rt.iter().map(|a| bare(&a.decl_payload)).collect();
             for (shape, params) in [(inst, Vec::new()), (decl, u.params.clone())] {
                 if !out.lent_shapes.iter().any(|(k, s, _)| *k == u.key && *s == shape) {
                     out.lent_shapes.push((u.key.clone(), shape, params));
@@ -165,9 +173,8 @@ impl Enums {
 
     /// The declared payloads of enum `key` (over its type parameters), in
     /// arm order.
-    pub fn declared<'t>(&self, ir: &'t IrProgram, key: &str) -> Option<&'t [Ty]> {
-        self.tags.get(key)?;
-        ir.unions.unions.iter().find(|u| u.key == key).map(|u| u.decl_payloads.as_slice())
+    pub fn declared<'t>(&'t self, _ir: &'t IrProgram, key: &str) -> Option<&'t [Ty]> {
+        self.payloads.get(key).map(Vec::as_slice)
     }
 
     /// The type parameters `declared`'s payloads are over.
@@ -519,20 +526,66 @@ fn free_names(members: &[Ty], bad: &HashSet<String>, tables: &UnionTables) -> Op
 /// generic over its arms. An instance's arguments never decide: a `Mut`
 /// argument is a variant holding a borrow (`Result<&'a mut Chunks, E>`).
 fn representable(u: &IrUnion) -> bool {
+    let rt = runtime_arms(u);
     let mut seen = HashSet::new();
     !u.option
-        && u.arms.len() >= 2
-        && u.arms.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
+        && rt.len() >= 2
         && u.decl_payloads.len() == u.arms.len()
-        && u.decl_payloads.iter().all(|p| !salvo_core::literal::mentions_lit(p))
-        // [lit-subset] A declaration's literal arms share their base's run-time arm: the enum of
-        // such a union is not built, it stays positional ([rs-union-enum]).
-        && !u.arms.iter().any(|a| a.literal)
+        && rt.iter().all(|a| !a.tag.is_empty() && seen.insert(crate::emit::rs_ident(&a.tag)))
+        && rt.iter().all(|a| !salvo_core::literal::mentions_lit(&a.decl_payload))
+        // [literal-other] An arm over a literals' base may join their run-time arm (`"us" |
+        // Other Str`), which `runtime_arms` does not model: such a union stays positional.
+        && !rt.iter().any(|a| !a.literal && rt.iter().any(|l| l.literal && salvo_core::literal::collapse_ty(bare(&a.payload).strip_quals()) == l.payload))
         // A declaration with `Mut` arms holds them owned and is lent as its
         // lent enum of its arms' borrows (`Enums::mut_armed`), which needs
         // every arm to have a borrow of its own: an arm the declaration
         // itself writes as a projection has none.
         && !(u.decl_borrowed && u.decl_payloads.iter().any(lends_proj))
+}
+
+/// [rs-union-enum] One variant of a union's enum: a run-time arm.
+struct RuntimeArm {
+    tag: String,
+    payload: Ty,
+    decl_payload: Ty,
+    /// The arm is a base's literals.
+    literal: bool,
+}
+
+/// [rs-union-enum] [type-union-arm-identity] [lit-subset] The run-time arms of `u`, in order: its
+/// arms, except that a base's literal arms are one arm, where the first of them is, holding the
+/// base and named by it (`Str`). Such a name taken by another arm is numbered (`Str_2`).
+fn runtime_arms(u: &IrUnion) -> Vec<RuntimeArm> {
+    let mut out: Vec<RuntimeArm> = Vec::new();
+    for (i, a) in u.arms.iter().enumerate() {
+        if !a.literal {
+            let decl_payload = u.decl_payloads.get(i).cloned().unwrap_or(Ty::Unknown);
+            out.push(RuntimeArm { tag: a.tag.clone(), payload: a.payload.clone(), decl_payload, literal: false });
+            continue;
+        }
+        let base = salvo_core::literal::collapse_ty(&a.payload);
+        if out.iter().any(|x| x.literal && x.payload == base) {
+            continue;
+        }
+        let tag = match &base {
+            Ty::Named { name, .. } => salvo_core::typekey::plain(name).to_string(),
+            _ => "Literal".to_string(),
+        };
+        out.push(RuntimeArm { tag, payload: base.clone(), decl_payload: base, literal: true });
+    }
+    for i in 0..out.len() {
+        if !out[i].literal {
+            continue;
+        }
+        let taken = |out: &[RuntimeArm], t: &str| out.iter().enumerate().any(|(j, x)| j != i && crate::emit::rs_ident(&x.tag) == crate::emit::rs_ident(t));
+        let mut n = 2;
+        let base = out[i].tag.clone();
+        while taken(&out, &out[i].tag) {
+            out[i].tag = format!("{base}_{n}");
+            n += 1;
+        }
+    }
+    out
 }
 
 /// [rs-union-recursive] Whether `t` holds a value of the union `key` inline: directly, in a
@@ -593,6 +646,28 @@ mod tests {
         let other = Ty::inst("Number", Vec::new(), Ty::Union(vec![Ty::named("Int"), Ty::named("Long"), Ty::named("Double")]));
         assert!(e.of_ty(&other).is_none());
     }
+    /// [rs-union-enum] [lit-subset] A base's literals are one variant, where the first of them
+    /// is, named by the base; a tag spelled like the base numbers it.
+    #[test]
+    fn a_literal_arm_before_and_after_a_tag_maps_to_its_runtime_variant() {
+        use salvo_core::ir::unions::IrArm;
+        let lit = |v: &str| IrArm { tag: format!("{v:?}"), payload: Ty::Lit(salvo_syntax::ast::TypeLit::Str(v.to_string())), marked: false, unit: false, literal: true };
+        let arm = |t: &str, p: &str| IrArm { tag: t.to_string(), payload: Ty::named(p), marked: false, unit: false, literal: false };
+        let union = |arms: Vec<IrArm>| {
+            let decl_payloads = arms.iter().map(|a| a.payload.clone()).collect();
+            IrUnion { key: "U".to_string(), name: "U".to_string(), args: Vec::new(), arms, params: Vec::new(), decl_payloads, recursive: false, positional_only: false, borrowed: false, option: false, decl_borrowed: false }
+        };
+        let tags = |u: &IrUnion| runtime_arms(u).into_iter().map(|a| (a.tag, a.payload.to_string())).collect::<Vec<_>>();
+        let u = union(vec![lit("x"), arm("Fst", "Int"), lit("y"), arm("Snd", "Int")]);
+        assert_eq!(tags(&u), [("Str".to_string(), "Str".to_string()), ("Fst".to_string(), "Int".to_string()), ("Snd".to_string(), "Int".to_string())]);
+        assert!(representable(&u));
+        let u = union(vec![arm("Snd", "Int"), arm("Str", "Bool"), lit("x")]);
+        assert_eq!(tags(&u)[2].0, "Str_2");
+        // [literal-other] An arm over the literals' base may join their run-time arm: positional.
+        let u = union(vec![lit("a"), arm("Other", "Str"), arm("Valid", "Str")]);
+        assert!(!representable(&u));
+    }
+
     /// [rs-free-enum] Two different member sets never share an enum name: a `_` inside a member's
     /// name, or a tag, makes the name carry the hash of the members as written.
     #[test]

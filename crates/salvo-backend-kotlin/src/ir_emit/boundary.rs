@@ -64,7 +64,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let body = self.boundary_check(inner, v, what, indent + 1);
                 format!("{pad}if ({v} != null) {{\n{body}{pad}}}\n")
             }
-            C::Union { arity, arms } => {
+            C::Union { arity, arms, .. } => {
                 self.s.union_sizes.insert(*arity);
                 let stars = vec!["*"; *arity].join(", ");
                 let mut out = format!("{pad}when ({v}) {{\n");

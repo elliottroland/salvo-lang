@@ -1357,8 +1357,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-union-recursive] A recursive enum's arm takes its declared payload, whose
                 // self-references name the enum (a checker type would spell them out).
                 let recursive_decl = enum_key.and_then(|k| {
-                    let u = self.s.ir.unions.unions.iter().find(|u| u.key == k && u.recursive && u.params.is_empty())?;
-                    u.decl_payloads.get(f.arm).cloned()
+                    self.s.ir.unions.unions.iter().find(|u| u.key == k && u.recursive && u.params.is_empty())?;
+                    self.s.enums.declared(self.s.ir, k).and_then(|d| d.get(f.arm)).cloned()
                 });
                 let param = match (&arm_ty, &recursive_decl) {
                     (Some(a), _) => self.ty(a),
@@ -2608,13 +2608,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let body = self.boundary_check(inner, &n, what, indent + 1);
                 format!("{pad}if let Some({n}) = {v} {{\n{body}{pad}}}\n")
             }
-            C::Union { arity, arms } => {
-                self.s.union_sizes.insert(*arity);
+            C::Union { arity, ty, arms } => {
                 let mut out = String::new();
                 for (i, _, inner) in arms {
                     let a = format!("__a{d}_{i}_");
                     let body = self.boundary_check(inner, &a, what, indent + 1);
-                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
+                    // [rs-union-enum] The arm of the union's enum.
+                    let path = self.arm_path_raw(ty, *arity, *i);
+                    out.push_str(&format!("{pad}if let {path}({a}) = {v} {{\n{body}{pad}}}\n"));
                 }
                 out
             }
