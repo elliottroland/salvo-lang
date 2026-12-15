@@ -168,6 +168,16 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-11 — N17b-3 S4f, part 2b-6: literal collapse and a nullable payload build no union (R-Lit, S4e-2 `Nullable`)
+
+`literal::collapse_ty` and `widen` of a set of a ceiling (`Subset`, `Free`) read the ceiling's runtime arms as a view
+(`union_probe::in_view`) instead of building a union of new arms; `ceiling::payload_approx` of `Expr?` is
+`Ty::optional(payload)`. Nothing a program sees changes. What the probe still records after it: `collapse_ty` of a
+`Ty::Union` input (a declared body read as a type, `plan_factories` over `type Wider = "a" | Other Str | Valid Str`:
+S4f step 3, the body as an arm list), `approx` of a written set inside a payload (`Wrapped (Int | Str)`: the checker's
+lowering, S4e-2's second pass), and the check sites of ROADMAP 0ed.
+Gates: reviewer r1 APPROVED; nextest 1057/1057 322 s warm; aws ok 111 s; docs current; lib analyze clean; std tests in the suite; compare-generated against 5f0e8bdfb: 0 of 1181 programs differ.
+
 ### 2027-02-10 — N17b-3 S4f, part 2b-5: a join that names owned paths keeps its arms for the ceiling ([proj-mixed] [union-join])
 
 `name_owned_paths` built the structural union of a join's arms (`JoinArms::into_ty`) before naming each owned path's

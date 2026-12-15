@@ -160,7 +160,8 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
     // whose literal arms may be ones the subset does not hold.
     if matches!(ty, Ty::Subset { .. }) {
         let whole = ty.runtime_union();
-        return if mentions_lit(&whole) { collapse_ty(&whole) } else { ty.clone() };
+        // The collapsed arms are the ceiling's runtime view, not a union built of new arms.
+        return if mentions_lit(&whole) { crate::union_probe::in_view(|| collapse_ty(&whole)) } else { ty.clone() };
     }
     if !mentions_lit(ty) {
         return ty.clone();
@@ -203,6 +204,14 @@ pub fn widen(ty: &Ty) -> Ty {
     if !mentions_lit(ty) {
         return ty.clone();
     }
+    // A set of a ceiling widens to a view of the ceiling's runtime arms, not a union built of new ones.
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        return crate::union_probe::in_view(|| widen_arms(ty));
+    }
+    widen_arms(ty)
+}
+
+fn widen_arms(ty: &Ty) -> Ty {
     match ty.union_form() {
         UnionForm::One(Ty::Lit(l)) => Ty::named(l.base()),
         UnionForm::Arms(arms) => {

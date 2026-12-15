@@ -1111,9 +1111,7 @@ fn payload_approx(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) 
             Some(Ty::Tuple(elems?))
         }
         Type::Array { elem, .. } => Some(Ty::Array(Box::new(payload_approx(elem, subst, symbols)?))),
-        Type::Nullable { inner, .. } => {
-            Some(crate::union_probe::built("approx", Ty::Union(vec![payload_approx(inner, subst, symbols)?, Ty::none()])))
-        }
+        Type::Nullable { inner, .. } => Some(Ty::optional(payload_approx(inner, subst, symbols)?)),
         Type::Spread { inner, .. } => payload_approx(inner, subst, symbols),
         Type::Marked { inner, .. } => payload_approx(inner, subst, symbols),
         Type::Fn { .. } => Some(Ty::Fn {
