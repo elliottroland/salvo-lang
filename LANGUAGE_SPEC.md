@@ -1265,8 +1265,11 @@ Conventions:
   and a union of other runtime arms in a position no conversion reaches do not
   fit (`repr_agrees`). A set that keeps the structural union: a `None` arm, a
   claim (below an arm's top, or on an arm without a tag), literal, variable or projection arm, a nested or named-union
-  arm, a spread, a duplicate tag, a `message[..]` arm, a declaration's own body,
-  and a borrowed `(A | B) in _` (`structural_sets`). A `?:`, `?.` or `?>` over a
+  arm, a spread, a duplicate tag, a `message[..]` arm and a declaration's own body.
+  A borrowed set (`(A | B) in _`) is its holder's subset under the projection; a borrow
+  of one arm entering the same arm whose argument holds the borrow
+  (`Verdict<StrOrBool>.Bad in vs` into `Verdict<StrOrBool in ?r>.Bad`) is unwrapped and
+  wrapped again, since the two are different values at run time. A `?:`, `?.` or `?>` over a
   set removes the arms its union marks with `?|` ([arm-marked]): a set's arms are in its
   union's order, not as written.
 * [union-subset] **A one-arm subset** (the plan's N4b; NAMED_UNIONS.md 4.2, 4.3,

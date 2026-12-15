@@ -168,6 +168,20 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-08 — N17b-3 S4f, part 2b-1: a borrowed written set is its union's subset ([union-ceiling])
+
+Orchestrator call, confirmed by the user (NAMED_UNIONS.md, seventy-first and seventy-second batches, (1)): a borrowed written
+set (`(A | B) in ?root`, `(Str | Bool) in ?r`) is the holding union's subset carrying the projection, a representation
+choice with no change in meaning. Built: the `structural_sets` flag of the checker is gone, so the base of a borrowed group
+is lowered as any written set (`written_subset`), and joins under it look for a ceiling as elsewhere. What fell out: a borrow
+of one arm entering the same arm whose type argument holds the borrow (`get(vs, 1) ?: …` over `List<Bad (Str | Bool)>`, a
+`Verdict<StrOrBool>.Bad in vs`, passed to `k(v: Bad ((Str | Bool) in ?r))`) was passed as it was, a `&Verdict<StrOrBool>`
+where Rust wants a `&Verdict<&StrOrBool>` (rustc E0308). The explicit spelling `Verdict<StrOrBool in ?r>.Bad` did the same
+before this change; the structural payload had hidden it for the bare tag. `coerce_repr_inner` now unwraps the arm and wraps
+it again there (`borrow_moves_into_arm`), as the structural path did. Test: run `tags/borrowed_union_payload.sv`
+`a_borrow_of_an_arm_enters_the_arm_that_holds_the_borrow` (both backends). Left (ROADMAP 0ed): sets with an arm that names a
+place (`Mut A in xs | B`, `Str in xs | Holder(xs)`) stay structural.
+
 ### 2027-02-07 — a bare tag is only an arm of a declared union ([union-tag-param] [tag-claims] [union-tag-test])
 
 User decisions (NAMED_UNIONS.md, seventy-second and seventy-fourth batches): Q96 (b), a bare tag whose payload is not its

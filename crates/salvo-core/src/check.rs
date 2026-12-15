@@ -5100,9 +5100,6 @@ struct Checker<'p, 'r> {
     /// the arguments of the expansion: a reference to one inside its own expansion is the
     /// union's name, which [`crate::types::Ceiling::arm_ty`] reads back as the union.
     recursive_expanding: Vec<(usize, Vec<Ty>)>,
-    /// [union-set] The written sets already reported: a type is lowered more than once.
-    /// [union-ceiling] Lowering the base of a borrowed group: its set stays structural.
-    structural_sets: bool,
     /// [option-arms] The text of a written set with `None` without its `None`, while that set
     /// is looked up (`A | B` of `A | B | None`): what a diagnostic about the lookup names.
     set_without_none: Option<String>,
@@ -5877,7 +5874,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             tag_app_unions: HashMap::new(),
             ceiling_infos: HashMap::new(),
             recursive_expanding: Vec::new(),
-            structural_sets: false,
             set_without_none: None,
             set_arm: None,
             let_pattern: false,
@@ -28791,13 +28787,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedGroup {
                 qualifiers, base, ..
             } => {
-                // [union-ceiling] A borrowed set (`(A | B) in _`) keeps the structural union
-                // until projection-rooted unions are built.
-                let borrowed = qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) && matches!(**base, ast::Type::Union { .. });
-                let saved = self.structural_sets;
-                self.structural_sets |= borrowed;
+                // [union-ceiling] A borrowed set (`(A | B) in _`) is its holder's subset under the
+                // projection, as any written set is.
                 let lowered = self.lower_type_subst(base, subst, depth);
-                self.structural_sets = saved;
                 let (tags, claims) = self.split_tags(qualifiers);
                 // [union-tag-param] A tag over a bracketed or optional payload (`Held Int?`, `Bad (Str | Bool)`)
                 // is its union's arm as one over a plain payload is. A tag over a row (`Fail ...E`) is
@@ -30855,11 +30847,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// reported.
     fn written_subset(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
         let unions = self.unions?;
-        if !self.structural_sets && !unions.is_body(ty) && lowered.len() == written.len() && !written.iter().any(|a| matches!(a, ast::Type::Spread { .. })) {
+        if !unions.is_body(ty) && lowered.len() == written.len() && !written.iter().any(|a| matches!(a, ast::Type::Spread { .. })) {
             self.check_written_arms(ty, lowered);
         }
-        if self.structural_sets
-            || unions.is_body(ty)
+        if unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
             || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || matches!(a, Ty::Lit(_) | Ty::Var(_)) || (!plain_union_arm(a) && !matches!(a, Ty::Tagged { .. }) && !matches!(a, Ty::Qualified { quals, .. } if quals.iter().all(|q| q.name == "Mut")) && !self.claimed_arm(a) && !self.claims_payload_arm(a)))
@@ -32052,14 +32043,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn join_arms_in_ceiling(&mut self, arms: &[Ty], at: Span) -> Option<Ty> {
         let Some(unions) = self.unions else { return None };
         if arms.len() < 2
-            || self.structural_sets
             || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !self.ceiling_arm_ok(a))
         {
             // [union-join] Values told apart by a claim (`NonEmpty List<Int>` beside `List<Int>`)
             // join in no union and no type is written for the value: the join asks for one.
             if arms.len() >= 2
                 && self.value_expected.is_none()
-                && !self.structural_sets
                 && at.is_written()
                 && !self.judging_annotation
                 && arms.iter().all(|a| !a.is_none_ty() && !a.is_unknown() && !a.is_set() && !matches!(a, Ty::Never) && (self.ceiling_arm_ok(a) || self.claim_only_arm(a)))
@@ -46655,6 +46644,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
             return;
         }
+        // [union-ceiling] A borrow of one arm (`Verdict<StrOrBool>.Bad in vs`) where the arm is
+        // to hold the borrow (`Verdict<StrOrBool in ?r>.Bad`) is another value at run time: the
+        // payload is borrowed out and the arm built over it.
+        if borrow_moves_into_arm(logical, expected) {
+            let from = logical.strip_quals().clone();
+            self.out.converts.insert(self.key(span), Convert { steps: vec![ConvertStep::UnwrapArm { from }, ConvertStep::WrapArm { to: expected.strip_quals().clone() }] });
+            return;
+        }
         // [union-narrow-arm] A borrowed value of one arm of a named union into a set of that union
         // converts as the value it borrows does.
         if let Some(base) = borrowed_arm_value(logical, expected) {
@@ -57651,6 +57648,18 @@ fn binds_a_union(t: &Ty) -> bool {
         }
     }
     outer(t) || t.strip_quals().is_one_arm_subset() || (t.is_union_like() && !t.is_option())
+}
+
+/// [union-ceiling] Whether `arg`, one arm of a union, enters `want`, the same arm of the same
+/// union whose type arguments borrow what `arg`'s hold (the projection moved inside the arm).
+fn borrow_moves_into_arm(arg: &Ty, want: &Ty) -> bool {
+    let (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) = (arg.strip_quals(), want.strip_quals()) else { return false };
+    x.len() == 1
+        && x == y
+        && a.key == b.key
+        && a.args.len() == b.args.len()
+        && a.args.iter().zip(&b.args).all(|(p, q)| p.strip_quals() == q.strip_quals())
+        && a.args.iter().zip(&b.args).any(|(p, q)| !ty_mentions_proj(p) && ty_mentions_proj(q))
 }
 
 /// [union-narrow-arm] A borrowed value of one arm of a named union (`Json.Number in xs`, an element
