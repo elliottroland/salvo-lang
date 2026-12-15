@@ -2,7 +2,7 @@
 // arm tests and `when`s a program's unions lower to.
 
 //--- unions_emit_sealed_wrappers
-// [kt-union-wrappers] [type-union-arm-identity]
+// [kt-union-set] [type-union-arm-identity]
 // The M3 demo (`UNIONS_DEMO` in codegen_tests.rs): Result-style unions with
 // qualifiers, `when` exhaustiveness, precise `is NoStr` checks, and flow
 // narrowing.
@@ -102,16 +102,8 @@ export fn main() [use] -> None {
 }
 
 //--- union_coercion_in_array_tuple_lambda
-// One file per arity [kt-union-wrappers] for the unions that are not named.
-//~ emits(unions/Union2.kt): sealed interface Union2
-// [kt-union-wrappers] The arms nest in the interface: `Union2.U1`, as
-// Rust's `Union2::U1` (user decision 2026-10-01, ABI D5).
-//~ emits(unions/Union2.kt): sealed interface Union2<out T1, out T2> {
-//~|     val value: Any?
-//~|     data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
-//~|
-//~ !emits(unions/Union2.kt): U2_1
-//~ !emits(unions/Union2Codec.kt): U2_1
+// [kt-union-set] No positional union is emitted: a union no declaration names is a set's interface.
+//~ !emits: salvo.Union
 // [type-union] Constructor arguments, tuple elements and lambda tail returns
 // receive expected types, so union wrapping is recorded and emitted.
 // (`NESTED_COERCION_DEMO` in codegen_tests.rs.)

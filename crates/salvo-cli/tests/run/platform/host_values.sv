@@ -79,7 +79,7 @@ fun open(p: String): salvo.std.core.result.Result<String, Problem> {
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -234,7 +234,7 @@ fun open(p: String): salvo.std.core.result.Result<String, Problem> {
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -389,7 +389,7 @@ fun open(p: String): salvo.std.core.result.Result<String, Problem> {
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {

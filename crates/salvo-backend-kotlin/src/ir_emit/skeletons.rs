@@ -35,6 +35,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         return Err(build_errors);
     }
     salvo_backend::retype::spell_as_narrowings(&mut ir);
+    let (set_keys, resolver) = super::sets::respell(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
     let mut shared = Shared {
         program,
@@ -45,7 +46,9 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         abi: true,
         ir: &ir,
         fn_names: &fn_names,
-        union_sizes: BTreeSet::new(),
+        sets: set_keys,
+        resolver,
+        used_sets: Default::default(),
         tuple_sizes: BTreeSet::new(),
         needs_throw: false,
         needs_compare: false,
@@ -71,22 +74,14 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         if !wanted.contains(&m.path) {
             continue;
         }
-        let before = shared.union_sizes.len();
         let mut em = ModuleEmitter::new(&mut shared, m);
         let (body, imports) = em.skeleton(m);
-        let mentions_root = em.s.union_sizes.len() != before;
         if body.is_empty() {
             continue;
         }
         let mut all_imports: BTreeSet<String> = BTreeSet::new();
         all_imports.insert(format!("import {}.*", kotlin_package(&m.path)));
         all_imports.extend(imports);
-        // [kt-platform-host] The signatures name the union wrappers
-        // `salvo.UnionN` [kt-runtime-qualified]; the import lets the code the
-        // host's author adds write `UnionN` bare, as host files do.
-        if mentions_root {
-            all_imports.insert("import salvo.*".to_string());
-        }
         let module = &m.path;
         let mut content = format!(
             "// Host implementation of the platform declarations of Salvo module \

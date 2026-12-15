@@ -85,8 +85,13 @@ should be its own type too is the user's call; nothing changed in S4m2.
 - **`Mixed."x"` does not read back.** `type?` of a `Mixed = "x" | "y" | Fst Int` narrowed by `is "x"` prints
   `Mixed."x"`, but the written annotation `Mixed."x"` lowers to another type (check data `named_unions/
   literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
-- **Literal arms stay positional on Kotlin** (`IrArm::literal`): S8 gives a union with literal arms its sealed
-  interface (Rust's enum has one variant per base since S7).
+- **Two literal-armed declarations with the same run-time arms are one bare union in the IR** (found by S8, 2027-02,
+  both backends). `type Mixed = "on" | "off" | Fst Int`, `type Reply = "ok" | Other Str | Code Int` (both run-time `Str | Int`),
+  `struct Row { m: Mixed, r: Reply? }` and `encode(Row { m: "off", r: Other "x" })`: the IR types the literal values as the bare
+  `Str | Int`, which neither declaration claims (two have those arms), so each backend builds its structural set
+  (`Free_Str_Int`) where `Mixed`/`Reply` is expected (rustc E0308, kotlinc "argument type mismatch"). One such declaration in the
+  program works (`named_unions/wire_names.sv#a_literal_armed_union_is_its_runtime_arm`). The fix is the IR's: keep the
+  instance (`Ty::Inst`) for a literal-armed union's values.
 
 ### 0dw — Mutual recursion between declared unions has no finite row (found by N17b-3 S4e-1, 2027-02)
 
@@ -932,9 +937,6 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 - **An `is Int n` arm after `is Count` on `Int | Count Int` leaves `n` unbound in the IR** (`main.sv: unresolved identifier n` at
   emission, both backends). `is Int` matches a `Count Int` arm too (a tag is transparent to a type test [union-tag-test]), so the
   test's arms and the binding's arm disagree. `is Int { … }` without a binding works.
-- **A decided `is Int` on a value narrowed to `U.Count` narrows through Kotlin's positional union.** `type U = Int | Count Int`,
-  `if u is Count { w = u; if w is Int { println("${w + 1}") } }`: Rust prints 6; kotlinc refuses `val w: Union2<Int, Int> = w`
-  (the IR narrows `w` to the whole `Int | Count Int` first, which the Kotlin emitter spells positionally).
 
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 

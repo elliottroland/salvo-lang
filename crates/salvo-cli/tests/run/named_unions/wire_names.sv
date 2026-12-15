@@ -138,3 +138,34 @@ fn main() [use] {
 //= stdout
 //= 000000034e656700000003506f73000000034e6567000000034e756d00000005
 //= 5
+
+// [union-wire] [lit-subset] A literal-armed union crosses the wire by its run-time arm: a base's literals
+// are one arm named by the base (`Str`), a joining open arm by its tag (`Other`); an optional is a
+// presence byte. Both backends write the same bytes.
+//--- a_literal_armed_union_is_its_runtime_arm
+import std.codec
+
+type Mixed = "on" | "off" | Fst Int
+type Reply = "ok" | Other Str | Code Long
+struct Row { m: Mixed, r: Reply?, s: Mixed? }
+
+fn show(m: Mixed) -> Str {
+    return when m {
+        is "on" { "on" }
+        is "off" { "off" }
+        is Fst { "fst ${m}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a = encode(Row { m: "off", r: Other "x", s: None })
+    println(to_hex(a))
+    let b = encode(Row { m: Mixed.Fst 2, r: None, s: "on" })
+    println(to_hex(b))
+    println(show(Row { m: Mixed.Fst 2, r: None, s: "on" }.m))
+}
+//= stdout
+//= 00000003537472000000036f666601000000054f74686572000000017800
+//= 0000000346737400000002000100000003537472000000026f6e
+//= fst 2

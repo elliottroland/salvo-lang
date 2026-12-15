@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-19 — N17b-3 S8: Kotlin has no positional `UnionN`; a structural union is its set's sealed interface ([kt-union-set] [kt-union-positional] [kt-union-class])
+The Kotlin backend no longer generates `unions/UnionN.kt` or `UnionNCodec.kt`; a union that reaches the emitter without an
+interface is the internal error `kt-union-positional:no-set` (`note_positional_union`, once, a path that does not compile).
+Built, mirroring Rust's S7: before emission `ir_emit/sets.rs` respells every bare union of two or more value arms as the named
+instance with those arms (a named instance wins, unless its tags are not its payloads' labels and a checker-written free set has
+the arms, the Q-amb rule of S7) or as its set, `salvo.free.Free_<labels>` in `free/<name>.kt`, one `data class` per arm,
+whose table is added beside the named unions' so `sealed`, `bridge`, the boundary checks, the factories and the codec serve
+sets unchanged. A union with literal arms is held by its run-time arms (its table normalized by `runtime_arms`), so `Mixed = "x"
+| Fst Int` is a sealed interface `Mixed { Str, Fst }`, and a union of literals collapses before it is respelled. The naming
+(`set_labels`, `member_label`, `runtime_arms`, `collect_instances`) moved from Rust's `enums.rs` to
+`salvo_backend::set_names`, shared (Rust output unchanged: no example's `rust/` tree moved). A host now returns the union's
+interface (`platform/host_values.sv` returns `Found`, `boundary.sv`'s host `Wider`); `import salvo.*` is gone from skeletons.
+Orchestrator call: the `salvo.unions` codec package stays (a codec file is no `UnionN`). Measured first (the funnel, B1 of the
+plan review): no example and no run-data case named `UnionN` in its code; aws `ddb`'s `Union10.kt` files came from a type
+`rewrap_inner` rendered and dropped (`AttributeValue`'s ten arms), so a set's interface is shipped only when the emitted text
+names it (read off the text, to a fixed point), and `ddb` ships none. Fell out: ROADMAP's "decided `is Int` on `U.Count` narrows through Kotlin's positional
+union" runs (new case `narrow_alias.sv#a_decided_type_test_on_a_tagged_arm_reads_its_payload`). Found, not fixed: two
+literal-armed declarations with the same run-time arms are one bare union in the IR (both backends; ROADMAP). Not built: the
+plan's free-to-set rebuild (B6) and `E | Str` growth have no program that reaches them (the checker refuses an untagged type
+variable arm and a free union entering a named set); a type-variable member gives no set, so it would end in the internal
+error. ABI revision stays 2 (no host-file text changed in `lib/platform`). Tests: emit data `unions/sets.sv`, run data
+`named_unions/wire_names.sv#a_literal_armed_union_is_its_runtime_arm` (same bytes on both backends), unit test
+`a_union_with_no_interface_is_an_internal_error_once`.
+
 ### 2027-02-18 — N17b-3 S7: Rust has no positional `UnionN`; every union is an enum ([rs-union-positional] [rs-free-enum] [rs-union-enum])
 The Rust backend no longer generates `unions/unionN.rs`; a union that reaches the emitter without an enum is the internal error
 `rs-union-positional:no-enum` (`Shared::positional_union`, one record per message, a path that does not compile as the

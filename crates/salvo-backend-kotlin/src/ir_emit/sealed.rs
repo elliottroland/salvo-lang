@@ -3,8 +3,8 @@
 //! The IR types name the union by `Ty::Inst` (the declaration's key and
 //! arguments); a subset shares its ceiling's class, and the position of an
 //! arm of the type's own union is turned into the declared arm by tag, or by
-//! payload type in order. Unions the IR does not name (free, anonymous, with
-//! a `None` arm) and the declarations a host reaches stay `salvo.UnionN`.
+//! payload type in order. A structural union is its set's interface
+//! ([kt-union-set], `sets.rs`), read through the same code.
 
 use salvo_core::ir::unions::IrUnion;
 use salvo_core::types::Ty;
@@ -24,6 +24,8 @@ pub(super) struct NamedUnion {
     pub units: Vec<bool>,
     /// The type is the union or `None` (Kotlin's `Shape?`).
     pub nullable: bool,
+    /// [kt-union-set] The interface is a structural union's set: its class names are labels, not tags.
+    pub set: bool,
 }
 
 impl NamedUnion {
@@ -127,6 +129,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The sealed union `ty` is, if it is one.
     pub(super) fn sealed(&mut self, ty: &Ty) -> Option<NamedUnion> {
+        // [kt-union-set] A bare union met outside the walked IR (a boundary's or a factory's type) is its set.
+        if let Ty::Union(_) = ty.strip_quals() {
+            let r = self.s.resolver.canonical(ty.strip_quals());
+            if matches!(r, Ty::Inst { .. }) && !matches!(ty.strip_quals(), Ty::Inst { .. }) {
+                return self.sealed(&r);
+            }
+        }
         if matches!(ty.strip_quals(), Ty::Subset { .. } | Ty::Free { .. }) {
             let erased = salvo_core::ir::build::erase(ty.strip_quals());
             // An optional of no instance is no sealed union (and erases to itself).
@@ -149,7 +158,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let units = u.decl_payloads.iter().map(is_unit).collect();
             let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
             let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
-            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false });
+            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false, set: self.s.sets.contains(key) });
         }
         let u = self.table_of(key, args)?;
         let view_arms: Vec<&Ty> = view.value_arms();
@@ -160,7 +169,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let units = u.decl_payloads.iter().map(is_unit).collect();
             let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
             let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
-            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false });
+            return Some(NamedUnion { path: self.type_path(key), args, tags, units, nullable: false, set: self.s.sets.contains(key) });
         }
         let mut tags = Vec::new();
         let mut units = Vec::new();
@@ -195,7 +204,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let at: std::collections::HashMap<String, Ty> = u.params.iter().cloned().zip(args.iter().cloned()).collect();
                 super::subst_ty_raw(&u.decl_payloads[k], &at)
             };
-            if !is_unit(&u.decl_payloads[k]) && self.ty(a) != self.ty(&held) {
+            if !is_unit(&u.decl_payloads[k]) && self.ty(a.untag_tags()) != self.ty(&held) {
                 return None;
             }
             tags.push(class_name(&u.arms[k].tag));
@@ -204,7 +213,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let erased = self.s.erased.is_erased(salvo_core::typekey::plain(key));
         let args: Vec<String> = if erased { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect::<Vec<_>>().iter().map(|a| self.ty(a)).collect() };
         let path = self.type_path(key);
-        Some(NamedUnion { path, args, tags, units, nullable: view.has_none_arm() })
+        Some(NamedUnion { path, args, tags, units, nullable: view.has_none_arm(), set: self.s.sets.contains(key) })
     }
 
     /// `ty`'s arm `arm` as a pattern for `is` and `as`: the arm's class with
@@ -216,9 +225,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(star) = self.free_star(ty, arm) {
             return star;
         }
-        let n = ty.strip_quals().value_arms().len();
-        self.s.union_sizes.insert(n);
-        format!("salvo.Union{n}.U{}<{}>", arm + 1, vec!["*"; n].join(", "))
+        let _ = arm;
+        self.s.positional(ty.strip_quals().value_arms().len())
     }
 
     /// `ty` as the interface with every argument starred.
@@ -229,9 +237,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.free(ty).is_some() {
             return "Any".to_string();
         }
-        let n = ty.strip_quals().value_arms().len();
-        self.s.union_sizes.insert(n);
-        format!("salvo.Union{n}<{}>", vec!["*"; n].join(", "))
+        self.s.positional(ty.strip_quals().value_arms().len())
     }
 
     /// The sealed interface of a declaration, and its arm classes.
@@ -379,6 +385,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .map(|(i, a)| BridgeArm {
                         ty: a.clone(),
                         tag: match n {
+                            // A set's classes are its labels: an arm's own tag pairs only where it is its class's name.
+                            Some(n) if n.set => arm_tag(a).map(class_name).filter(|t| *t == n.tags[i]),
                             Some(n) => Some(n.tags[i].clone()),
                             None => arm_tag(a).map(class_name),
                         },
@@ -399,7 +407,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return code.to_string();
             };
             let at = self.ty(a);
-            cases.push(format!("is {pat} -> {ctor}(it.value as {at})"));
+            // [kt-free-union] A free union's member is its own object; any other arm holds it in `value`.
+            let read = self.arm_value(from, i);
+            cases.push(format!("is {pat} -> {ctor}(it{read} as {at})"));
         }
         cases.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
         format!("((({code}) as Any?).let {{ when (it) {{ {} }} }} as {target})", cases.join("; "))

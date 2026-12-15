@@ -1372,14 +1372,13 @@ package salvo.platform.main
 
 import salvo.*
 import salvo.main.*
-fun wider(n: Int): salvo.Union2<String, String> {
-    @Suppress("UNCHECKED_CAST")
-    return (when (n) { 1 -> Wider.str("a"); 2 -> Wider.str("zz"); else -> Wider.valid("v") }) as salvo.Union2<String, String>
+fun widen(n: Int): Wider {
+    return when (n) { 1 -> Widen.str("a"); 2 -> Widen.str("zz"); else -> Widen.valid("v") }
 }
 // FILE: main.sv
 type Wider = "a" | Other Str | Valid Str
 
-platform fn wider(n: Int) [] -> Wider
+platform fn widen(n: Int) [] -> Wider
 
 fn wide(w: Wider) -> Str {
     return when w {
@@ -1391,7 +1390,7 @@ fn wide(w: Wider) -> Str {
 
 fn main() [use] {
     use StdConsole()
-    println("${wide(wider(1))} ${wide(wider(2))} ${wide(wider(3))}")
+    println("${wide(widen(1))} ${wide(widen(2))} ${wide(widen(3))}")
 }
 //= stdout
 //= A other zz valid v

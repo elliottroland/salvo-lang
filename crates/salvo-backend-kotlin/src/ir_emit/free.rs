@@ -4,8 +4,8 @@
 //! member a value is. A member that is a union of one arm is its payload at run
 //! time, so it is boxed in a class of its declaration (`__Member_Count_`), which
 //! the IR names in the free instance's arguments. A member with no class is
-//! refused, `kt-free-union:member`: a free union is never the positional
-//! `salvo.UnionN`.
+//! refused, `kt-free-union:member`: a free union is never a set's sealed
+//! interface ([kt-union-set]).
 
 use salvo_core::types::Ty;
 

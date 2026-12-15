@@ -58,15 +58,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let inner = match arms.len() {
                     0 => "salvo.UnitCodec".to_string(),
                     1 => self.codec(&arms[0]),
-                    n => {
-                        let names: Vec<String> = arms.iter().map(|a| format!("{:?}", self.wire_name(a))).collect();
-                        let mut cs: Vec<String> = vec![format!("listOf({})", names.join(", "))];
-                        cs.extend(arms.iter().map(|a| self.codec(a)));
-                        if let Some(a) = &allow {
-                            cs.push(format!("allow = setOf({})", a.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", ")));
-                        }
-                        format!("salvo.Union{n}Codec({})", cs.join(", "))
-                    }
+                    // [kt-union-positional] Every union of several arms has an interface, whose codec is above.
+                    n => self.s.positional(n),
                 };
                 self.optional_codec(ty, &arms, inner)
             }

@@ -113,6 +113,12 @@ salvo_syntax::messages! {
         "intrinsic handler `{handler}` is not supported by the kotlin backend"
     );
 
+    // [kt-union-positional]
+    /// A union no interface spells reached the emitter (an internal error: every union has one).
+    kt_union_positional_no_set = "kt-union-positional:no-set" (what: &str) => format!(
+        "internal error: {what} reached the Kotlin emitter without an interface of its own; every union is one (a declared union's, a structural union's set, a free union or a message set), so this is a compiler bug. Please report the program"
+    );
+
     // [kt-union-namespaced]
     /// A named union declared in a namespace.
     kt_union_namespaced_unsupported = "kt-union-namespaced:unsupported" (union: &dyn std::fmt::Display) => format!(

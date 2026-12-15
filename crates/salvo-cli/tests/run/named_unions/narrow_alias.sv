@@ -159,6 +159,23 @@ fn main() [use] -> None {
 //= count 5
 //= count 7
 
+//--- a_decided_type_test_on_a_tagged_arm_reads_its_payload
+// [kt-union-set] `w` narrowed to `Count` and tested `is Int` (a tag is transparent to a type test) reads its
+// payload; on Kotlin the IR's whole `Int | Count Int` is the declaration's interface, not a positional union.
+type U = Int | Count Int
+
+fn main() [use] {
+    use StdConsole()
+    let u: U = Count 5
+    let w: U = 0
+    if u is Count {
+        w = u
+        if w is Int { println("${w + 1}") }
+    }
+}
+//= stdout
+//= 6
+
 //--- a_recursive_arm_of_a_field_is_bound_by_name
 // A field narrowed to a recursive arm is read through an `is` binding, which says the arm.
 type Expr = Num Int | Neg Expr | Pos Expr

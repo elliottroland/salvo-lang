@@ -10,6 +10,7 @@ pub mod arms;
 pub mod emit_util;
 pub mod derived_names;
 pub mod names;
+pub mod set_names;
 
 use std::collections::BTreeMap;
 use std::fmt;
