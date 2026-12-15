@@ -3364,6 +3364,10 @@ the blanket rule:
   String>`) and a subset is its ceiling's enum. The variants come from the
   IR's union tables (`Program::unions`, `IrUnion::declared`), and an IR type
   names the instance (`Ty::Inst`); `ir_emit/enums.rs` decides which.
+  An actor effect's message set (`Inventory.Restock | Inventory.Report`,
+  keyed `Inventory@message`) has no declaration: its enum is
+  `Inventory__Message`, a variant per message holding the message's struct,
+  declared beside the effect's `__Msg_` enum; a face's subset is that enum.
   ```rust
   #[derive(Clone, Debug, PartialEq)]
   pub enum Shape {

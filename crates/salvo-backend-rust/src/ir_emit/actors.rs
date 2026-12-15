@@ -103,6 +103,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             salvo_core::ir::EnumKind::Continuation { .. } if e.variants.is_empty() => return,
             _ => {}
         }
+        // [rs-union-enum] The effect's message set, an enum of its message structs.
+        if let salvo_core::ir::EnumKind::Message { interface } = &e.kind {
+            if let Some(i) = self.iface_by_id(interface) {
+                let key = format!("{}{}", self.s.key_of(&i.id, &i.name), salvo_core::union_model::MESSAGE_UNION_SUFFIX);
+                if self.s.enums.tags(&key).is_some() {
+                    let name = format!("{}__Message", rs_ident(&i.name));
+                    self.union_enum_named(&key, &i.name, &name, Vec::new());
+                }
+            }
+        }
         let mut out = format!("\npub enum {name} {{\n");
         for v in &e.variants {
             let payload: Vec<String> = v.fields.iter().map(|(_, t)| self.ty(t)).collect();

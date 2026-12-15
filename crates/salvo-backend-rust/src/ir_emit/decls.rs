@@ -552,11 +552,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// whole, owned by `clone`.
     fn enum_union_decl(&mut self, u: &salvo_core::ir::UnionDecl) {
         let key = self.s.key_of(&u.id, &u.name);
+        let tps: Vec<String> = u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+        self.union_enum_named(&key, &u.name, &rs_ident(&u.name), tps);
+    }
+
+    /// [rs-union-enum] The enum of the union keyed `key` (written `shown`), named `name`, over
+    /// the declaration's own type parameters `own_tps`.
+    pub(super) fn union_enum_named(&mut self, key: &str, shown: &str, name: &str, own_tps: Vec<String>) {
+        let key = key.to_string();
         let tags: Vec<String> = self.s.enums.tags(&key).map(<[String]>::to_vec).unwrap_or_default();
         // The declaration's arms over its own parameters, in arm order.
         let arms: Vec<Ty> = self.s.enums.declared(self.s.ir, &key).map(<[Ty]>::to_vec).unwrap_or_default();
         if arms.len() != tags.len() {
-            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its declaration has {} arms, its instances {}", u.name, arms.len(), tags.len())));
+            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its declaration has {} arms, its instances {}", shown, arms.len(), tags.len())));
             return;
         }
         // [rs-proj-held] An arm holding a writable projection owned on some
@@ -569,14 +577,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let declared_ps: Vec<String> = self.s.enums.declared_params(self.s.ir, &key).map(<[String]>::to_vec).unwrap_or_default();
         // A root-generic union is generic over its arms' types.
         let arm_generic = declared_ps.iter().any(|p| p.starts_with('#'));
-        let tps: Vec<String> = if arm_generic { declared_ps.iter().map(|p| p.replace('#', "A_")).collect() } else { u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect() };
+        let tps: Vec<String> = if arm_generic { declared_ps.iter().map(|p| p.replace('#', "A_")).collect() } else { own_tps };
         // The payloads must be over the declaration's own parameters, or the variants would name others.
         if !arm_generic && self.s.enums.declared_params(self.s.ir, &key).is_some_and(|ps| ps != tps.as_slice()) {
-            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its payloads are not over its declared type parameters", u.name)));
+            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its payloads are not over its declared type parameters", shown)));
             return;
         }
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
-        let name = rs_ident(&u.name);
         let (mut opaque, mut no_clone) = (false, false);
         let mut variants = String::new();
         let arm_vars: std::collections::HashMap<String, Ty> = declared_ps.iter().filter(|p| p.starts_with('#')).map(|p| (p.clone(), Ty::Var(p.replace('#', "A_")))).collect();
@@ -794,8 +801,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.s.enums.free_members(key).is_some_and(|ms| ms.iter().all(|m| self.wire_capable(m, depth + 1)));
         }
         if let Some((key, args, _)) = self.s.enums.of_ty(t) {
-            let Some(u) = self.s.union_decl(key) else { return false };
             let declared = self.s.enums.declared(self.s.ir, key).unwrap_or_default();
+            if salvo_core::union_model::message_union_effect(key).is_some() {
+                return declared.iter().all(|a| self.wire_capable(a, depth + 1));
+            }
+            let Some(u) = self.s.union_decl(key) else { return false };
             return u.type_params.len() == args.len() && args.iter().all(|a| self.wire_capable(a, depth + 1)) && declared.iter().all(|a| self.wire_capable(a, depth + 1));
         }
         match t.walk_form() {

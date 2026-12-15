@@ -100,8 +100,22 @@ fn run(
     };
     // [rs-union-enum] The unions that are enums keep their instances; every
     // other union is positional for every pass below.
-    let declared: HashSet<String> = ir.modules.iter().flat_map(|m| &m.decls).filter_map(|d| match d {
+    // An actor effect's message set has no declaration: it is an enum where the
+    // effect's message enum is emitted (its interface non-generic, and kept in ABI mode; the
+    // message enum lives in its interface's module).
+    let interfaces: HashMap<salvo_core::DeclId, &salvo_core::ir::InterfaceDecl> = ir.modules.iter().flat_map(|m| &m.decls).filter_map(|d| match d {
+        Decl::Interface(i) => Some((i.id, i)),
+        _ => None,
+    }).collect();
+    let declared: HashSet<String> = ir.modules.iter().flat_map(|m| m.decls.iter().map(move |d| (m, d))).filter_map(|(m, d)| match d {
         Decl::Union(u) => Some(symbols.key_of_id(u.id).unwrap_or(&u.name).to_string()),
+        Decl::Enum(e) => {
+            let salvo_core::ir::EnumKind::Message { interface } = &e.kind else { return None };
+            let i = interfaces.get(interface).filter(|i| i.type_params.is_empty())?;
+            let key = symbols.key_of_id(i.id).unwrap_or(&i.name);
+            let keep = if abi && !reach.abi_full.contains(&m.path) { reach.closure.as_ref() } else { None };
+            keep.is_none_or(|k| k.contains(key)).then(|| format!("{key}{}", salvo_core::union_model::MESSAGE_UNION_SUFFIX))
+        }
         _ => None,
     }).collect();
     let enums = enums::Enums::of(&ir, &declared);
@@ -1478,6 +1492,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.s.enums.is_free(key) {
             self.s.enums.use_free(key);
             return format!("crate::free_unions::{key}");
+        }
+        // [rs-union-enum] A message set's enum is its effect's, beside it.
+        if let Some(effect) = salvo_core::union_model::message_union_effect(key) {
+            return format!("{}__Message", self.type_path(effect));
         }
         let plain = salvo_core::typekey::plain(key);
         match self.s.symbols.key_modules.get(key) {

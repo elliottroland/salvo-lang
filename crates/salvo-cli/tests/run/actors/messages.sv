@@ -514,3 +514,38 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= 3
+
+//--- a_message_named_message_beside_its_set
+// [rs-union-enum] A message set is its effect's enum on Rust, `Parcel__Message`, apart from the
+// struct of a message named `message` (`ParcelMessage`).
+actor effect Parcel {
+    send fn message(n: Int)
+    send fn other(n: Int)
+}
+
+actor effect Tally {
+    send fn tally(out: Reply<Str>) => !out
+}
+
+handler Sink() for Parcel, Tally {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn sent(m: message[Parcel]) => !m {
+        when m {
+            is .Message { log = "${log}message ${m.n}; " }
+            is .Other { log = "${log}other ${m.n}; " }
+        }
+    }
+    send fn tally(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let (b, tally) = spawn Sink() on p
+    b.message(1)
+    b.other(2)
+    println(waitfor out: Reply<Str> { tally.tally(out) })
+}
+//= stdout
+//= message 1; other 2; 
