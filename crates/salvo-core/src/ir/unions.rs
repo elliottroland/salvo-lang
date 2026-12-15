@@ -419,10 +419,21 @@ fn note_named(ceiling: &Ceiling) {
     });
 }
 
+/// [union-set] Records a written union of tagged arms, its arms erased, as a free set.
+pub fn note_tagged_set(erased: &[Ty]) {
+    COLLECT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            if c.free_seen.insert(erased.iter().map(Ty::key_display).collect()) {
+                c.free.push(IrFreeUnion { members: erased.iter().filter(|a| !a.is_none_ty()).cloned().collect() });
+            }
+        }
+    });
+}
+
 fn note_free(members: &[Ty]) {
     // Erased every time: a member that is a named union takes the lent flag and the parent edge of this occurrence.
     // [free-union] As the union's view spells them: a one-arm member keeps its declaration there.
-    let view = super::build::erased::erase(&crate::union_probe::built("note-free", Ty::Union(members.to_vec())));
+    let view = super::build::erased::erase_view(&crate::union_probe::built("note-free", Ty::Union(members.to_vec())));
     let erased: Vec<Ty> = match view.union_arms() {
         Some(arms) if arms.len() == members.len() => arms.to_vec(),
         _ => members.iter().map(super::build::erased::erase).collect(),

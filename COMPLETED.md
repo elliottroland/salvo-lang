@@ -65929,6 +65929,12 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **`erase` meets a union's own view and a written set alike, as `Ty::Union`** (N17b-3 S7): an instance's or a free set's
+  positional view is erased by the same function that erases a written union of tagged arms, so the tables note the second as
+  a free set (`ir::unions::note_tagged_set`) only when the caller did not say the type is a view (`erased::erase_view`, a flag
+  `erase` takes on entry so it never reaches a payload). A union that collapses literals re-enters `erase` and must pass the
+  flag on.
+
 - **A checker walker that reads `written_types` sees only the rows written so far** (N17b-3 S4e-1): a header of file A that
   asks about file B's declaration (a message arm's linearity) found no row when B's headers had not run, and a missing row
   reads as "no block / not linear", so the check failed open. Declared types are recorded in the facts step

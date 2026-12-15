@@ -83,9 +83,20 @@ pub fn erase_positional(ty: &Ty) -> Ty {
     erase(ty).expand_instances()
 }
 
+/// [ir-union-tables] `erase` of a union's own view, the positional union of an instance's arms
+/// or a free set's members: that union is no written set of tagged arms, so it is not noted as one.
+pub fn erase_view(ty: &Ty) -> Ty {
+    let before = VIEW_UNION.with(|v| v.replace(true));
+    let out = erase(ty);
+    VIEW_UNION.with(|v| v.set(before));
+    out
+}
+
 /// [ir-types] Qualifiers are erased from every type the IR carries, except
 /// `Mut`, the one a backend may represent as a different type.
 pub fn erase(ty: &Ty) -> Ty {
+    // Only the type `erase_view` was given is a union's own view, not what it holds.
+    let is_view = VIEW_UNION.with(|v| v.replace(false));
     // [union-model] A named or a free union is the positional union of its
     // ceiling's arms (or its members) at this boundary, whatever its own arms
     // are: lowered first, since a literal arm of the ceiling collapses there.
@@ -112,7 +123,7 @@ pub fn erase(ty: &Ty) -> Ty {
             ERASING.with(|e| e.borrow_mut().push(c.clone()));
         }
         crate::ir::unions::note(ty);
-        let out = crate::ir::unions::instance(ty, erase(&ty.runtime_union()));
+        let out = crate::ir::unions::instance(ty, erase_view(&ty.runtime_union()));
         if recursive.is_some() {
             ERASING.with(|e| e.borrow_mut().pop());
         }
@@ -121,7 +132,8 @@ pub fn erase(ty: &Ty) -> Ty {
     // [type-literal] literals collapse into their base first, so a union of
     // literals of one base is that base.
     if crate::literal::mentions_lit(ty) {
-        return erase(&crate::literal::collapse_ty(ty));
+        let collapsed = crate::literal::collapse_ty(ty);
+        return if is_view { erase_view(&collapsed) } else { erase(&collapsed) };
     }
     match ty {
         s @ Ty::Subset { .. } if s.is_lit_set() => erase(s.union_view()),
@@ -193,7 +205,7 @@ pub fn erase(ty: &Ty) -> Ty {
                 .collect();
             let erased: Vec<Ty> = arms.iter().map(erase).collect();
             let values = arms.iter().filter(|a| !a.is_none_ty()).count();
-            Ty::Union(
+            let out = Ty::Union(
                 arms.iter()
                     .zip(&erased)
                     .map(|(orig, e)| {
@@ -231,7 +243,20 @@ pub fn erase(ty: &Ty) -> Ty {
                         }
                     })
                     .collect(),
-            )
+            );
+            // [union-set] [ir-union-tables] A written union of tagged arms that erase alike (`ByA
+            // Idx(a.str) Int | ByB Idx(b.str) Int`: a claim on each payload) keeps each tag as the
+            // mark of its arm. It is neither a declared union's subset nor a free set of named
+            // types, so the tables hold it as the free set of its arms: a backend sees it there.
+            let all_tagged = |arms: &[Ty], erased: &[Ty]| {
+                arms.iter().zip(erased).filter(|(a, _)| !a.is_none_ty()).all(|(a, e)| matches!((a.clone().strip_quals(), e), (Ty::Tagged { tag, .. }, Ty::Qualified { quals, .. }) if quals.first().is_some_and(|q| q.name == *tag)))
+            };
+            if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
+                if all_tagged(&arms, members) {
+                    crate::ir::unions::note_tagged_set(members);
+                }
+            }
+            out
         }
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(erase).collect()),
         Ty::Array(e) => Ty::Array(Box::new(erase(e))),
@@ -472,6 +497,8 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
 }
 
 thread_local! {
+    /// The next union `erase` meets is a union's own view (`erase_view`).
+    static VIEW_UNION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// [union-recursive] The recursive unions being erased.
     static ERASING: std::cell::RefCell<Vec<crate::types::Ceiling>> = const { std::cell::RefCell::new(Vec::new()) };
 }

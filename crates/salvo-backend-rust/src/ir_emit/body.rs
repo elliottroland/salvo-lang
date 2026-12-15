@@ -9917,7 +9917,12 @@ fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
 /// holding a type variable (a row that may grow: `E | Timeout`).
 fn mentions_free(t: &Ty) -> bool {
     match t {
-        Ty::Inst { args, .. } => args.iter().any(|a| matches!(a.flat_view(), Ty::Union(xs) if xs.iter().any(|x| matches!(x, Ty::Var(_))))),
+        Ty::Inst { args, .. } => args.iter().any(|a| match a.flat_view() {
+            Ty::Union(xs) => xs.iter().any(|x| matches!(x, Ty::Var(_))),
+            // A free enum generic over the row (`Free_E_Timeout<E>`).
+            Ty::Inst { view, .. } => view.union_arms().is_some_and(|xs| xs.iter().any(|x| matches!(x, Ty::Var(_)))),
+            _ => false,
+        }),
         _ => false,
     }
 }

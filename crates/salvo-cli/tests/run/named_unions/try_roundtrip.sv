@@ -200,3 +200,42 @@ fn main() [use] -> None {
 //= Good 2
 //= Timeout 3
 //= ok 2
+
+//--- a_result_and_a_thrown_set_of_the_same_arms_are_two_types
+// `Result<AB, C>` and the thrown `AB | C` have the same arms and different tags: a value of one
+// is read as its own (`Ok`, `Err`), the other by its members.
+import std.throw
+
+struct A { x: Int }
+struct B { y: Int }
+struct C { z: Int }
+
+type AB = A | B
+
+fn kind(r: Result<AB, C>) -> Str {
+    return when r {
+        is Ok { "ok" }
+        is Err { "err" }
+    }
+}
+
+fn pick(r: Result<AB, C>) [Throw<AB | C>] -> Int => !r {
+    let e = r ?: return 0
+    throw(e)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(kind(Ok(A { x: 1 })))
+    println(kind(Err(C { z: 2 })))
+    let o = try { pick(Ok(B { y: 3 })) }
+    when o {
+        is Ok { println("ok ${o :: -Ok}") }
+        is AB { println("ab") }
+        is C { println("c") }
+    }
+}
+//= stdout
+//= ok
+//= err
+//= ab

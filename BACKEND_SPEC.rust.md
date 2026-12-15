@@ -3505,8 +3505,13 @@ the blanket rule:
   ```
   * **Which sets.** `ir_emit/enums.rs` reads the IR's free-union table
     (`Program::unions.free`): a set of two or more members that are concrete, owned and spelled
-    with no lifetime (no type variable, `Mut` or projection, fn, literal or `Eff`,
-    and no struct holding one) is an enum; every other set stays the positional `UnionN`.
+    with no lifetime (no `Mut` or projection, fn, literal or `Eff`, and no struct holding
+    one) is an enum; every other set stays the positional `UnionN`.
+    A set naming type variables (a row that grows in a generic fn, `...E | Timeout`) is an
+    enum generic over them in order of first appearance (`pub enum Free_E_Timeout<E> { E(E),
+    Timeout(Timeout) }`, instances `Free_E_Timeout<X>`; its codec is bounded `E: Clone + 'static
+    + __Wire_`). At a call that binds `E`, the caller's flat set is a different enum from the
+    callee's, so the result is rebuilt arm by arm ([rs-row-grow]).
     A generic struct's own type parameters do not count against it (`Box<T> { value: T }`
     is a member as `Box<Int?>`; the arguments are checked where it is a member). A member that
     is an arm of a named union keeps its tag as a plain user qualifier (`Timeout | Good Int |
@@ -3516,6 +3521,11 @@ the blanket rule:
     `Enums::expand_others` writes a free union instance, and a structural union with exactly a
     set's members, as `Ty::Inst` of the enum's name, unless a named union instance has the same
     arms (that instance is what they are spelled as); a host's bodiless fn is spelled the same.
+    A named instance whose tags are not its payloads' own (`Result<AB, C>`: `Ok`, `Err`) is not
+    what a structural `AB | C` is spelled as: a structural union carries no tags, so where such
+    an instance and a free set share the arms (a thrown `AB | C` beside a `Result<AB, C>`) it is
+    the free set. A written union of tagged arms (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`)
+    is a free set of its arms in the IR's tables (`ir::unions::note_tagged_set`).
     The enum is an enum only while its view is its members: a union of their borrows, a lent
     form, is the positional union as before (`Enums::fits`).
   * **The named enum's machinery.** It is read as a named union that is not `Mut`-armed
@@ -3531,10 +3541,8 @@ the blanket rule:
     IR, marked with its declaration (`ir::unions::member_decl`): the member set is an enum when
     the payload may be a member, the variant named by the declaration (`Count(i32)`,
     `B1_Int(i32)`), and the codec writes the declaration's name, never the payload's (`rs-wire`).
-  * **Still positional** (S7 is open, notes/NU-N17b-3.md 8.34.4): sets with a type variable
-    (`E | Timeout`), a lent member or a member holding a borrow (a lifetime: `ListIter | Int`;
-    `Mut List<Int> in _ | Str in _`); claim-qualified members no free-union table lists
-    (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`); a subset narrowing of an enum's arms; the
+  * **Still positional** (S7 is open, notes/NU-N17b-3.md 8.34.5): a lent member or a member
+    holding a borrow (a lifetime: `ListIter | Int`; `Mut List<Int> in _ | Str in _`); the
     declaration with a projection arm (`Text(l)`); the anonymous erased unions `erase`
     makes; the `Mut`-armed enums' lent enums; the platform factories' sets.
 * [union-arm-reading] Rust: **a value of one arm is its union's enum.** Before emission the

@@ -3205,6 +3205,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(crate) fn narrowed_ty_of_test(&self, subject: &Ty, test: &UnionTest) -> Option<Ty> {
+        self.narrowed_ty_of_arms(subject, test, true)
+    }
+
+    /// `narrowed_ty_of_test`; `whole` where the test is the whole head, not the arms a head with
+    /// `None` is read from.
+    fn narrowed_ty_of_arms(&self, subject: &Ty, test: &UnionTest, whole: bool) -> Option<Ty> {
         if test.match_none && test.arms.is_empty() && test.values.is_empty() {
             return Some(Ty::none());
         }
@@ -3212,7 +3218,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // in the subject's order.
         if test.match_none {
             let rest = UnionTest { match_none: false, ..test.clone() };
-            let arms = self.narrowed_ty_of_test(subject, &rest)?;
+            let arms = self.narrowed_ty_of_arms(subject, &rest, false)?;
             let picked = match arms.union_form() {
                 UnionForm::Arms(v) => v.clone(),
                 UnionForm::One(one) => vec![one.clone()],
@@ -3239,6 +3245,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             // [union-narrow] A subset of a ceiling is the ceiling's runtime union: the subject
             // narrows to several of its arms without a new value.
             _ if test.set => None,
+            // [option-arms] Several arms of an optional named instance (`Json.(Bool | Null)?` kept
+            // past `None`) are a subset of its union: the instance in its ceiling's runtime form,
+            // which keeps its key.
+            _ if whole && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty()) && subject.has_none_arm() => Some(subject.strip_quals().without_none()),
             _ => Some(Ty::Union(picked)),
         }
     }

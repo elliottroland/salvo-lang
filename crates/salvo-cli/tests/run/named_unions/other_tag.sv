@@ -179,3 +179,35 @@ fn main() [use] -> None {
 //= wait
 //= other never
 //= ok
+
+//--- an_open_arm_written_before_the_literals_is_their_variant
+// The open arm is where it is written: before the literals it still joins their run-time arm.
+type Reply = Other Str | "ok" | "wait" | Code Int
+
+fn describe(r: Reply) -> Str {
+    return when r {
+        is "ok" { "ok" }
+        is "wait" { "wait" }
+        is Other { "other ${r}" }
+        is Code { "code ${r}" }
+    }
+}
+
+fn from_text(s: Str) -> Reply => !s {
+    return s
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(describe("ok"))
+    println(describe(Other "late"))
+    println(describe(Code 7))
+    println(describe(from_text("wait")))
+    println(describe(from_text("never")))
+}
+//= stdout
+//= ok
+//= other late
+//= code 7
+//= wait
+//= other never

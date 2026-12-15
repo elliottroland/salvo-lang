@@ -78,6 +78,30 @@ fn a_free_union_has_a_member_line() {
     assert!(tables(&text).contains("free A | B"), "{text}");
 }
 
+/// [union-set] [ir-union-tables] A written union of tagged arms that erase alike (a claim on each
+/// payload) is a free set of its arms in the tables, with each tag kept as the mark of its arm.
+#[test]
+fn a_written_union_of_claimed_tagged_arms_is_a_free_set() {
+    let src = "type Which = ByA Int | ByB Int\nstruct Cursor(r) {\n    str: Str in r\n    pos: Idx(str) Int\n}\nexport fn f(a: Cursor(?r), b: Cursor(?r2), x: ByA Idx(a.str) Int | ByB Idx(b.str) Int) [] -> Int => a, b, x {\n    return 1\n}\n";
+    let text = dump(src);
+    assert!(tables(&text).contains("free ByA Int | ByB Int"), "{text}");
+}
+
+/// [option-arms] [ir-union-instance] Several arms of an optional named instance, kept past `None`,
+/// narrow to the instance in its ceiling's runtime form, which keeps its key (a bare `Bool | Null`
+/// would lose the subset's union).
+#[test]
+fn a_kept_subset_of_an_optional_instance_keeps_its_key() {
+    let src = "type Json = Array List<Json> | Str | Bool | Null\nexport fn f(o: Json.(Bool | Null)?) -> Str {\n    let v = o ?: return \"none\"\n    return when v {\n        is Bool { \"b\" }\n        is Null { \"n\" }\n    }\n}\n";
+    let text = dump(src);
+    assert!(!text.contains(": Bool | Null = o"), "{text}");
+    // The narrowed local is the instance, which a union of the same two arms is converted from.
+    let into_free = "type Json = Array List<Json> | Str | Bool | Null\nfn show(j: Json.(Bool | Null)) -> Str {\n    return when j {\n        is Bool { \"b\" }\n        is Null { \"n\" }\n    }\n}\nexport fn f(o: Json.(Bool | Null)?) -> Str {\n    let v = o ?: return \"none\"\n    return show(v)\n}\n";
+    let text = dump(into_free);
+    assert!(!text.contains(": Bool | Null = o"), "{text}");
+    assert!(text.contains("call show@main("), "{text}");
+}
+
 /// [ir-union-instance] The type of the first parameter of `name` in the IR a backend is handed.
 fn param_ty(src: &str, name: &str) -> salvo_core::types::Ty {
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);

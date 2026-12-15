@@ -1891,7 +1891,9 @@ Conventions:
   `Number?` is `Option<Number>`, `Key?` with `Key = Json | Str` keeps `Json` one arm.
   - **In the IR** (N17b-3 S6): an optional whose erased payload is no instance (`Int?`, `T?`) stays
     an `Option` there (`Ty::optional`), which a backend reads as `payload | None` (`Ty::flat_view`);
-    an instance payload is the instance with a `None` arm.
+    an instance payload is the instance with a `None` arm. Two or more arms of a named optional
+    instance kept past `None` (`Json.(Bool | Null)?` after `?:`) are that instance in its
+    ceiling's runtime form, which keeps its key, never a bare union of the arms.
   - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
     reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
     `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks
@@ -21739,7 +21741,9 @@ replaced the working document TESTING.md).
   projection, a lend or a host signature, directly or as the payload of a union
   that does (the Kotlin backend reads it; the Rust one decides per declaration,
   BACKEND_SPEC.rust.md [rs-union-enum]). A free
-  union's table is its members in canonical order. The tables are collected as
+  union's table is its members in canonical order; a written union of tagged arms that erase alike
+  (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`, a claim on each payload) is one too, each arm keeping
+  its tag as its mark. The tables are collected as
   `erase` lowers the checker's types (`ir::unions`), so they cover every type
   that reaches the IR. `MakeUnion` names its arm by instance and tag when its
   union is a named one whose runtime arms are its ceiling's. Each table also

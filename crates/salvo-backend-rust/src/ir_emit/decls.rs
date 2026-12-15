@@ -662,9 +662,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             "#[derive(Clone)]\n"
         };
-        let mut out = format!("\n{derives}pub enum {key} {{\n{body}}}\n");
+        let tps: Vec<String> = self.s.enums.free_params(key).to_vec();
+        let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
+        let mut out = format!("\n{derives}pub enum {key}{generics} {{\n{body}}}\n");
         let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
-        out.push_str(&format!("crate::lent::{by}!([] {key});\n"));
+        out.push_str(&format!("crate::lent::{by}!([{}] {key}{generics});\n", tps.join(", ")));
         if self.s.needs_wire && members.iter().all(|m| self.wire_capable(m, 0)) {
             let mut enc = String::new();
             let mut dec = String::new();
@@ -681,13 +683,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 arms.push_str(&format!("            {key}::{v}(_) => {n},\n"));
             }
             out.push_str(&format!(
-                "\nimpl crate::wire::__Wire_ for {key} {{\n    \
+                "\nimpl{g} crate::wire::__Wire_ for {key}{generics} {{\n    \
                  fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
                  fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
                  fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
                  let __n_ = r.name()?;\n{dec}        None\n    }}\n    \
                  fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }})\n    }}\n}}\n",
-                names.join(", ")
+                names.join(", "),
+                g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire_")).collect::<Vec<_>>().join(", ")) },
             ));
         }
         out

@@ -700,6 +700,14 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   format and a file holding one is not its own print (`print_tests`). The aws generator writes the arms' descriptions in the
   union's doc comment instead.
 
+### 0ee — Open defect: two non-literal arms over the literals' base index the wrong arm (found 2027-02, N17b-3 S7)
+
+- `type Reply = "ok" | Other Str | Str` (two arms over `Str` beside a literal) compiles on both backends but the arm of a plain `Str` is
+  built as `Union2::U3` on a two-arm union (Rust: `no variant U3`; Kotlin: `unresolved reference 'U3'`). The declared arm index is used
+  where the runtime layout (`salvo_core::literal::runtime_groups`: with two joiners none joins the literals) has fewer or other arms.
+  Repro: the program above with `when r { is "ok" … is Other … is Str … }` and `describe(s)` of a `Str` local. The backends'
+  `runtime_arms` unit test covers the Rust enum layout; the IR's arm index for the third arm is what is wrong.
+
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
 - **A named union in a Rust host position** is refused, `rs-platform-factory:named-like-type` (its factories would be named like the
