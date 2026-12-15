@@ -290,7 +290,7 @@ impl Enums {
 /// instance, or `None` where two instances share the arms.
 fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>) {
     let rec = |x: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>| collect_instances(x, out);
-    match t {
+    match t.flat_view() {
         Ty::Inst { key, args, view } => {
             if view.union_arms().is_some() {
                 let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
@@ -328,6 +328,7 @@ fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)
 fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>) -> Ty {
     let rec = |x: &Ty| canonical(x, by_arms, free);
     match t {
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => {
             let u = Ty::Union(xs.iter().map(rec).collect());
             let arms: Vec<Ty> = u.value_arms().into_iter().cloned().collect();

@@ -62,6 +62,14 @@ pub fn storage(ty: &Ty) -> Ty {
 }
 
 fn set_container(ty: &mut Ty, c: &Ty) {
+    if let Some(o) = crate::ir::unions::map_optional(ty, |p| {
+        let mut p = p.clone();
+        set_container(&mut p, c);
+        p
+    }) {
+        *ty = o;
+        return;
+    }
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
         *ty = ty.runtime_union();
     }
@@ -89,6 +97,14 @@ fn is_scalar(t: &Ty) -> bool {
 /// A fn type lending a handle answers one into its first non-scalar,
 /// non-fn parameter (the locator convention [col-locate]); fixed throughout `ty`.
 fn fix_fn_types(ty: &mut Ty) {
+    if let Some(o) = crate::ir::unions::map_optional(ty, |p| {
+        let mut p = p.clone();
+        fix_fn_types(&mut p);
+        p
+    }) {
+        *ty = o;
+        return;
+    }
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
         *ty = ty.runtime_union();
     }

@@ -24,7 +24,7 @@ pub(super) enum RowCallee {
 
 /// The row variables `t` grows: each type variable that is a member of a free union in it.
 fn grown_rows(t: &Ty, out: &mut Vec<String>) {
-    match t.strip_quals() {
+    match t.strip_quals().flat_view() {
         Ty::Inst { key, args, view } if key.is_empty() => {
             out.extend(args.iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }));
             grown_rows(view, out);
@@ -84,7 +84,7 @@ pub(super) struct FreeUnion {
 
 /// Whether `ty` is the IR's name of a free union, before any member is looked at.
 pub(super) fn is_free(ty: &Ty) -> bool {
-    match ty.strip_quals() {
+    match ty.strip_quals().flat_view() {
         Ty::Free { .. } => true,
         Ty::Inst { key, view, .. } => (key.is_empty() || salvo_core::union_model::message_union_effect(key).is_some()) && view.value_arms().len() >= 2,
         Ty::Union(arms) => matches!(arms.as_slice(), [Ty::Inst { key, .. }, n] | [n, Ty::Inst { key, .. }] if key.is_empty() && n.is_none_ty()),
@@ -102,7 +102,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Ty::Free { .. } = t {
             return self.free(&salvo_core::ir::build::erase(t));
         }
-        if let Ty::Union(arms) = t {
+        if let Ty::Union(arms) = t.flat_view() {
             let inner = arms.iter().find(|a| !a.is_none_ty())?;
             let mut f = self.free(inner)?;
             f.nullable = true;

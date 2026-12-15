@@ -18,7 +18,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if salvo_core::literal::mentions_lit(ty) {
             return self.codec(&salvo_core::literal::collapse_ty(ty));
         }
-        match ty {
+        match ty.flat_view() {
             Ty::Qualified { quals, base } => {
                 if quals.iter().any(|q| q.name == "Mut") {
                     if let Ty::Named { name, args, .. } = base.as_ref() {
@@ -225,7 +225,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (key, args) = (key.to_string(), args.to_vec());
             return if args.is_empty() { key } else { format!("{key}<{}>", args.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join(",")) };
         }
-        match ty {
+        match ty.flat_view() {
             Ty::Qualified { base, .. } => self.wire_name(base),
             Ty::Var(name) | Ty::RootedVar { name, .. } => {
                 self.error(messages::kt_wire_generic_member_name(&name));

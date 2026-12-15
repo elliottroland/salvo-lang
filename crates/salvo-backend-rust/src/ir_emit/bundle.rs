@@ -20,7 +20,7 @@ use super::ModuleEmitter;
 
 /// Whether `t` names the struct `name` anywhere.
 fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Named { name, args, .. } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
         Ty::Inst { view, .. } => names_struct(view, pred),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
@@ -279,7 +279,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// when `in_scope` (a body's pre-scan, before its locals are typed,
     /// does not).
     pub fn handed_places_in(&self, t: &Ty, out: &mut Vec<String>, in_scope: bool) -> bool {
-        match t {
+        match t.flat_view() {
             Ty::Named { name, roots, args } => {
                 if self.bundled_struct(name) {
                     for (ri, _) in self.s.slotted.handed_over(name) {

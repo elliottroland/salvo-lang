@@ -41,7 +41,7 @@ pub fn is_bare_var(t: &Ty, v: &str) -> bool {
 
 /// Whether `t` mentions the type parameter `v` anywhere.
 pub fn mentions(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions(a, v)),
         Ty::Inst { view, .. } => mentions(view, v),

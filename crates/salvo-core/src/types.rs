@@ -787,10 +787,13 @@ impl InstView {
         InstView(InstViewRepr::One(Box::new(t)))
     }
 
-    /// `t` as a view: a raw [`Ty::Union`] is its arms, any other type is one type, kept as it is.
+    /// `t` as a view: a raw [`Ty::Union`] is its arms, and so is an erased `Option` (the IR's
+    /// optional of a payload that is no instance, whose arms are the payload's and `None`); any
+    /// other type is one type, kept as it is.
     pub fn from_ty(t: Ty) -> InstView {
         match t {
             Ty::Union(arms) => InstView::arms(arms),
+            t if t.is_bare_option() && t.union_arms().is_some() => InstView::arms(t.union_arms().unwrap_or_default().to_vec()),
             other => InstView::one(other),
         }
     }
@@ -1712,6 +1715,14 @@ impl Ty {
     /// [option-arms] Whether this is an `Option` with no claim over it.
     pub fn is_bare_option(&self) -> bool {
         matches!(self, Ty::Subset { .. }) && self.is_option()
+    }
+
+    /// [option-arms] This type as an IR walker that matches `Ty::Union(..)` reads it: an `Option`
+    /// with no claim over it is its flat `T | None` list, anything else is itself. A reader of the
+    /// grouping (`Int??` is an optional of an optional) reads [`Ty::option_payload`] instead. Transitional:
+    /// it goes with [`Ty::Union`].
+    pub fn flat_view(&self) -> &Ty {
+        if self.is_bare_option() { self.union_view() } else { self }
     }
 
     /// [option-arms] The payload `T` of an `Option<T>` subset (whichever of its arms it holds).
@@ -3207,6 +3218,7 @@ pub fn expand_instances_where(t: &Ty, expand: &dyn Fn(&Ty) -> bool) -> Ty {
         Ty::Inst { view, .. } if expand(t) => rec(view),
         Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(&rec).collect(), view: view.map(&rec) },
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(&rec).collect() },
+        opt if opt.is_bare_option() => crate::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => Ty::Union(xs.iter().map(&rec).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(&rec).collect()),
         Ty::Array(x) => Ty::Array(Box::new(rec(x))),

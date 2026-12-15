@@ -206,7 +206,7 @@ fn read_fn_slots(slotted: &Slotted, fd: &mut FnDecl, handed: &HashMap<String, Ha
 
 /// The links of every projection in `t` outside fn types.
 fn proj_links(t: &Ty, out: &mut Vec<Ty>) {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
                 out.extend(q.links.iter().cloned());
@@ -269,7 +269,7 @@ pub struct Handed {
 /// Calls `f` with each projection's links and the type variable it sits
 /// right over, anywhere in `t`, fn types included.
 fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => {
             if let Ty::Var(v) | Ty::RootedVar { name: v, .. } = base.as_ref() {
                 for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
@@ -320,6 +320,7 @@ fn with_handed_args(t: &Ty, handed: &HashMap<String, Handed>) -> Ty {
             Ty::Named { name: name.clone(), roots: roots.clone(), args }
         }
         inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, un).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
@@ -362,6 +363,7 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
         }
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(un).collect() },
         inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, un).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
@@ -378,7 +380,7 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
 fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut dyn FnMut(&Ty)) {
         f(t);
-        match t {
+        match t.flat_view() {
             Ty::Qualified { quals, base } => {
                 quals.iter().for_each(|q| q.args.iter().for_each(|a| walk(a, f)));
                 walk(base, f);
@@ -467,7 +469,7 @@ fn slots_in(t: &Ty, out: &mut Vec<String>) {
             out.push(s.to_string());
         }
     };
-    match t {
+    match t.flat_view() {
         Ty::RootSlot(s) => add(s),
         Ty::RootedVar { slot, .. } => add(slot),
         Ty::Link(rs) => rs.iter().for_each(|r| slots_in(r, out)),
@@ -499,7 +501,7 @@ fn slots_of(t: &Ty) -> Vec<String> {
 /// chain's links, and a struct's root slots with the slots of its type
 /// arguments.
 fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals {
                 let chain: Vec<String> = q.links.iter().flat_map(slots_of).collect();
@@ -547,7 +549,7 @@ pub fn slot_groups(sig: Sig<'_>, vars: &[String], is_step: &dyn Fn(&Ty) -> bool)
     // A rooted variable's slot, by variable.
     let mut rooted: Vec<(String, String)> = Vec::new();
     fn rooted_in(t: &Ty, out: &mut Vec<(String, String)>) {
-        match t {
+        match t.flat_view() {
             Ty::RootedVar { name, slot } => out.push((name.clone(), slot.clone())),
             Ty::Qualified { quals, base } => {
                 quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_in(a, out));
@@ -669,7 +671,7 @@ pub enum TopRefusal {
 /// Whether `t` is the slot `s` right over the variable `v` at its top
 /// (`T in ?s`, `Mut T in ?s`, `(T in ?s)?`).
 pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
-    let t = match t {
+    let t = match t.flat_view() {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
@@ -684,13 +686,13 @@ pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
         Ty::Inst { view, .. } => &**view,
         other => other,
     };
-    let Ty::Union(arms) = t.strip_quals() else { return false };
+    let Ty::Union(arms) = t.strip_quals().flat_view() else { return false };
     arms.iter().any(|a| top_slot_at(a, s, v)) && arms.iter().any(|a| bare_at(a, v))
 }
 
 /// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
 pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
-    let t = match t {
+    let t = match t.flat_view() {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
@@ -700,7 +702,7 @@ pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
 /// Whether `t` writes through `v`: `Mut T` at its top, or under a `Mut`
 /// element (`List<Mut T>`).
 fn writes_var(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && matches!(base.as_ref(), Ty::Var(x) if x == v)) || writes_var(base, v),
         Ty::Inst { view, .. } => writes_var(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
@@ -1064,7 +1066,7 @@ mod tests {
         let proj = |links: Vec<Ty>, t: Ty| t.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links, effect: false }]);
         let var = |v: &str| Ty::Var(v.into());
         let rooted = |v: &str, s: &str| Ty::RootedVar { name: v.into(), slot: s.into() };
-        let optional = |e: Ty| Ty::Union(vec![e, Ty::none()]);
+        let optional = Ty::optional;
         let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it).qualify(vec![Qual::plain("Mut", Vec::new())])], ret: Box::new(optional(e)), contract: None, effects: Vec::new() };
         let param = |n: &str, ty: Ty| Param { local: salvo_core::ir::nodes::Local(n.into()), ty, mode: PassMode::Lent, variadic: false, check: None, span: salvo_syntax::Span::default() };
         let is_step = |t: &Ty| super::super::bundle::is_step(t);

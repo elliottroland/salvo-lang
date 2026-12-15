@@ -333,6 +333,7 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     };
     let rec = |t: &Ty| rename_links(t, local);
     match ty {
+        opt if opt.is_bare_option() => crate::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
         Ty::Subset { .. } | Ty::Free { .. } => rec(&ty.runtime_union()),
         Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(rec).collect(), view: view.map(|v| rec(v)) },
         Ty::Qualified { quals, base } => Ty::Qualified {

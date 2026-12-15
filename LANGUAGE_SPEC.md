@@ -1889,6 +1889,9 @@ Conventions:
   its union as any written set does ([union-set]: `union-set:none`, `union-set:ambiguous`;
   `Work.RunActor | RunTask | None`). Over a named union it is an `Option` of it, never flat:
   `Number?` is `Option<Number>`, `Key?` with `Key = Json | Str` keeps `Json` one arm.
+  - **In the IR** (N17b-3 S6): an optional whose erased payload is no instance (`Int?`, `T?`) stays
+    an `Option` there (`Ty::optional`), which a backend reads as `payload | None` (`Ty::flat_view`);
+    an instance payload is the instance with a `None` arm.
   - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
     reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
     `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks

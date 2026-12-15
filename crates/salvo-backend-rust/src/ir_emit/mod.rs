@@ -638,7 +638,7 @@ impl<'p> Shared<'p> {
     /// Whether a value of this type holds a borrow (`proj`/`ref` anywhere
     /// but under a fn type, or a borrowing struct).
     pub fn holds_proj(&self, t: &Ty) -> bool {
-        match t {
+        match t.flat_view() {
             Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && !is_copy_ty(base)) || self.holds_proj(base),
             Ty::Named { name, args, .. } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
             Ty::Inst { view, .. } => self.holds_proj(view),
@@ -768,7 +768,7 @@ impl<'p> Shared<'p> {
         // [rs-path] So is a container a handle parameter is a path in.
         let containers: Vec<Ty> = ModuleEmitter::generic_path_pairs(f).into_iter().map(|(c, _)| c).collect();
         for (i, p) in ps.iter_mut().enumerate() {
-            let held_lent = is_lent(&p.ty) || matches!(&p.ty, Ty::Union(arms) if arms.iter().any(is_lent));
+            let held_lent = is_lent(&p.ty) || matches!(p.ty.flat_view(), Ty::Union(arms) if arms.iter().any(is_lent));
             let slotted_var = slotted.iter().any(|v| mentions_var(&f.params[i].ty, v.as_str()))
                 || f.type_params.iter().any(|t| mentions_var(&f.params[i].ty, &t.name) && (located.iter().any(|q| mentions_var(&q.ty, &t.name)) || containers.iter().any(|c| mentions_var(c, &t.name))));
             if self.plain_kept.contains(&(f.id.clone(), i)) || (slotted_var && held_lent) {
@@ -841,7 +841,7 @@ impl<'p> Shared<'p> {
             None => ty,
         };
         let ty = salvo_core::types::spread_union_quals(ty);
-        let Ty::Union(arms) = &ty else { return None };
+        let Ty::Union(arms) = ty.flat_view() else { return None };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
         if values.is_empty() || !values.iter().any(|v| !is_copy_ty(v)) {
             return None;
@@ -851,7 +851,7 @@ impl<'p> Shared<'p> {
         let mutable = mutable || upgraded;
         // [rs-lent] A type variable's arm is its lent form; an arm holding
         // a variable keeps the union whole, as it was.
-        if values.iter().any(|v| matches!(v.strip_quals(), Ty::Fn { .. } | Ty::Union(_)) || (salvo_core::types::mentions_var(v) && !lends_var(v)) || (!is_proj(v) && self.holds_proj(v))) {
+        if values.iter().any(|v| matches!(v.strip_quals().flat_view(), Ty::Fn { .. } | Ty::Union(_)) || (salvo_core::types::mentions_var(v) && !lends_var(v)) || (!is_proj(v) && self.holds_proj(v))) {
             return None;
         }
         if values.iter().any(|v| is_proj(v) && (mutable != is_mut_borrow(v))) {
@@ -953,7 +953,7 @@ impl<'p> Shared<'p> {
                 return true;
             }
         }
-        match t.strip_quals() {
+        match t.strip_quals().flat_view() {
             Ty::Named { args, .. } => args.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
             Ty::Array(e) => self.concrete_proj_inside(e, vars, true),
             Ty::Tuple(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
@@ -1082,7 +1082,7 @@ fn host_imports(body: &str) -> String {
 }
 
 pub(crate) fn mentions_var(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
         Ty::Qualified { base, .. } => mentions_var(base, v),
@@ -1110,6 +1110,7 @@ pub(crate) fn strip_nested_var_proj_in(t: &Ty, nested: bool, generics: &HashSet<
         }
         Ty::Named { .. } => t.map_args(|a| strip_nested_var_proj(a, true)),
         inst @ Ty::Inst { .. } => inst.rebuild_set(|x| strip_nested_var_proj(x, nested)).unwrap_or_else(|| inst.clone()),
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| strip_nested_var_proj(x, nested)).unwrap_or_else(|| opt.clone()),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_nested_var_proj(x, nested)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_nested_var_proj(x, true)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_nested_var_proj(e, true))),
@@ -1134,6 +1135,7 @@ pub(crate) fn strip_plain_proj(t: &Ty, vars: &HashSet<String>) -> Ty {
         }
         Ty::Named { .. } => t.map_args(|a| strip_plain_proj(a, vars)),
         inst @ Ty::Inst { .. } => inst.rebuild_set(|x| strip_plain_proj(x, vars)).unwrap_or_else(|| inst.clone()),
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| strip_plain_proj(x, vars)).unwrap_or_else(|| opt.clone()),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_plain_proj(e, vars))),
@@ -1190,14 +1192,14 @@ pub(crate) fn is_ref(t: &Ty) -> bool {
 /// [rs-opt-borrow] Whether `t` is a union of borrows: some value arm a
 /// borrow (`Option<&T>`, `Union2<&A, B>`, `Option<&mut T>`).
 pub(crate) fn is_borrowed_union(t: &Ty) -> bool {
-    matches!(t, Ty::Union(arms) if arms.iter().any(|a| is_proj(a) || is_lent(a)))
+    matches!(t.flat_view(), Ty::Union(arms) if arms.iter().any(|a| is_proj(a) || is_lent(a)))
 }
 
 /// [rs-opt-borrow] A union with each non-`Copy`, owned value arm borrowed —
 /// `proj` to read, `ref` (with the arm's `Mut`) to mutate.
 pub(crate) fn borrowed_arms(t: &Ty, mutable: bool) -> Ty {
     let t = salvo_core::types::spread_union_quals(t);
-    let Ty::Union(arms) = &t else { return t };
+    let Ty::Union(arms) = t.flat_view() else { return t };
     let q = if mutable { "ref" } else { "proj" };
     Ty::Union(
         arms.iter()
@@ -1255,7 +1257,7 @@ pub(crate) fn param_lends_mut(p: &salvo_core::ir::Param) -> bool {
 /// argument mutably: an arm is a `&mut` borrow or a lent form lent mutably
 /// (`Mut<'_, T>`).
 pub(crate) fn union_lends_mut(slot: &Ty) -> bool {
-    matches!(slot, Ty::Union(arms) if arms.iter().any(|x| (is_proj(x) && is_mut_borrow(x)) || (is_lent(x) && is_mut(x))))
+    matches!(slot.flat_view(), Ty::Union(arms) if arms.iter().any(|x| (is_proj(x) && is_mut_borrow(x)) || (is_lent(x) && is_mut(x))))
 }
 
 /// [rs-lent] [rs-mut-arg-hoist] `param_lends_mut` where the parameter's
@@ -1474,13 +1476,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 /// [option] Whether `t` is an optional whose payload is the `None` value itself (`None?`, the IR's
 /// `None | None`): Rust spells it `Option<()>`, and its `Some None` is `Some(())`.
 pub(crate) fn unit_payload(t: &Ty) -> bool {
-    matches!(t.strip_quals(), Ty::Union(arms) if arms.len() >= 2 && arms.iter().all(Ty::is_none_ty))
+    matches!(t.strip_quals().flat_view(), Ty::Union(arms) if arms.len() >= 2 && arms.iter().all(Ty::is_none_ty))
 }
 
 /// [option] An optional's payload, in the IR's shapes: the one value arm beside `None`, or the
 /// `None` value itself for a `None?` (`None | None`).
 pub(crate) fn option_payload(t: &Ty) -> Option<&Ty> {
-    let Ty::Union(arms) = t.strip_quals() else { return None };
+    let Ty::Union(arms) = t.strip_quals().flat_view() else { return None };
     if !arms.iter().any(Ty::is_none_ty) {
         return None;
     }

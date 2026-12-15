@@ -168,6 +168,27 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-17 — N17b-3 S6: the IR's optional of a non-instance payload stays an `Option` ([option-arms] [ir-union-instance])
+`unions::instance` and `optional_of` now answer `Ty::optional(payload)` (a `Ty::Subset` of `Option`, no longer the flat
+`X | None` `Ty::Union`) for an optional whose erased payload is no instance (`Int?`, `T?`, `(Str, Str)?`, `Int??`), kept
+only where its flat arms equal what the flat form held (a payload under a qualifier that hides an instance's arms stays
+flat). An instance payload still gives the instance with a `None` arm. Every walker of the emitters reads it through
+`Ty::flat_view` (a bare `Option` is its `union_view()`, anything else itself; goes with `Ty::Union`), every IR rebuilder
+through `ir::unions::map_optional` (`Ty::optional` of the rebuilt payload; a payload that was no union and became one
+(`T` bound to `A | B`) stays the nested `[payload, None]` the generic-union-span code reads). Core rebuilders:
+`expand_instances_where`, `rename_links`, refs.rs `set_container` / `fix_fn_types`; emitters: Kotlin `sealed` / `ty` /
+`subst_ty_raw` and every predicate of `mod.rs`, Rust `ty`, `subst_ty`, `canonical`, the `strip_*` walkers and the lent
+machinery (whose unions of borrows stay flat, built flat). The three erase entries test the erased result
+(`is_bare_option()`), since `erase` is idempotent on the IR optional and a checker `Option` at a host boundary still
+meets it unerased (Rust `ty` expands instances in a checker payload only). Generated code and every run-data program are
+unchanged (the stamps all hit); Rust's `ty()` first spelled an IR `Option` of a qualified instance with the instance
+expanded (`examples/cli`), found by the examples test. **Left flat on purpose** (check-phase rebuilders that flatten an
+`Option` before erasure; S9): types.rs `un`, `map_roots_outside_fns`; ir/build body.rs `remove_quals`, exprs.rs
+`ir-pick` / `subst_vars` / `bind_slots`, actors.rs `subst_ty`; unions.rs `note-free`. `bind_walk`'s flat branch and
+`union_of_legacy` stay for the same reason. New tests: `a_non_instance_optional_is_the_option_subset`,
+`erasing_an_erased_optional_is_idempotent`, `the_ir_walkers_rebuild_an_optional_as_an_option`,
+`no_flat_optional_reaches_a_signature`, run data `named_unions/option_at_union.sv` (generic and lent `T?` at `T = Num`).
+
 ### 2027-02-16 — N17b-3: a declaration's payload set is the checker's lowering, not an approximation ([union-decl] [union-tag-apply])
 `ceiling::payload_approx` no longer builds a structural `Ty::Union` for a written set in a declaration's payload
 (`Wrapped = Boxed (Int | Str) | Plain Bool`): the table, built before any type is lowered, leaves that payload `Unknown`,

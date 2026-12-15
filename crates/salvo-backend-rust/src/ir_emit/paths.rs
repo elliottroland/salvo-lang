@@ -410,7 +410,7 @@ impl<'p> Shared<'p> {
 }
 
 fn mentions_var(t: &Ty) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
         Ty::Inst { view, .. } => mentions_var(view),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
@@ -423,7 +423,7 @@ fn mentions_var(t: &Ty) -> bool {
 
 /// Every (container, element) pair of the handle types inside `t`.
 pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => {
             if let Some(c) = quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()) {
                 out.push((c.clone(), storage(base)));

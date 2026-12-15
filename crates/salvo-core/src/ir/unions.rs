@@ -234,6 +234,12 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
             {
                 Ty::inst(key, args, view)
             }
+            // The optional of an erased payload that is no instance, kept as an `Option` where it reads as
+            // the flat optional `view` (a payload under a qualifier that hides an instance's arms does not).
+            (Some(payload), _) if !matches!(payload, Ty::Inst { .. }) => {
+                let opt = Ty::optional(payload);
+                if opt.union_arms() == view.union_arms() { opt } else { view }
+            }
             _ => view,
         },
         Ty::Subset { ceiling, .. } => {
@@ -265,8 +271,34 @@ pub fn optional_of(ty: &Ty) -> Ty {
         // subset, held in its ceiling's runtime form) is its own optional:
         // `T?` and `None` are `T?`, never `T??`.
         Ty::Inst { view, .. } if view.has_none_arm() => ty.clone(),
-        _ => Ty::union_of(vec![ty.clone(), Ty::none()]),
+        _ if ty.has_none_arm() => ty.clone(),
+        _ => {
+            let flat = Ty::union_of(vec![ty.clone(), Ty::none()]);
+            let opt = Ty::optional(ty.clone());
+            if opt.union_arms() == flat.union_arms() { opt } else { flat }
+        }
     }
+}
+
+/// [option-arms] `ty` rebuilt over `f` of its payload when it is the IR's optional (an `Option` of no
+/// instance), `None` otherwise. A payload that is an instance keeps the instance with a `None` arm
+/// ([`optional_of`]); any other payload is the `Option` of it, so `Int??` keeps its two levels, and a
+/// payload that became a union is the nested `[payload, None]` it was.
+pub fn map_optional(ty: &Ty, f: impl FnOnce(&Ty) -> Ty) -> Option<Ty> {
+    if !matches!(ty, Ty::Subset { arms, .. } if arms.len() == 2) || !ty.is_bare_option() {
+        return None;
+    }
+    let before = ty.option_payload()?;
+    let payload = f(before);
+    if matches!(payload, Ty::Inst { .. }) {
+        return Some(optional_of(&payload));
+    }
+    // A payload that rebuilt into a union (a type variable bound to `A | B`) stays one arm beside `None`,
+    // as the flat optional it replaces held it.
+    if !matches!(before, Ty::Union(_)) && matches!(&payload, Ty::Union(xs) if xs.len() >= 2) {
+        return Some(Ty::Union(vec![payload, Ty::none()]));
+    }
+    Some(Ty::optional(payload))
 }
 
 /// Whether a qualifier set makes what it holds lent.

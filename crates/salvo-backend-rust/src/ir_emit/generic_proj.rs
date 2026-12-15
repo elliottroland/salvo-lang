@@ -140,7 +140,7 @@ impl<'p> Shared<'p> {
     /// Whether a fn type `what` looks for occurs in `t`, struct fields
     /// expanded (`seen` guards a cycle by struct name).
     fn holds_fn(&self, t: &Ty, what: FnSearch<'_>, seen: &mut Vec<String>) -> bool {
-        match t {
+        match t.flat_view() {
             Ty::Fn { .. } => match what {
                 FnSearch::Any => true,
                 FnSearch::Over(v) | FnSearch::OverFns(v) => super::rooted::mentions(t, v),
@@ -208,7 +208,7 @@ impl<'p> Shared<'p> {
     }
 
     fn holds_projection_in(&self, ty: &Ty, own_proj: &HashSet<String>, seen: &mut Vec<String>) -> bool {
-        match ty {
+        match ty.flat_view() {
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => own_proj.contains(v),
             Ty::Qualified { quals, base } => quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) || self.holds_projection_in(base, own_proj, seen),
             Ty::Named { name, roots, args } => {
@@ -242,7 +242,7 @@ pub(crate) fn bare_or_optional(t: &Ty, v: &str) -> bool {
 
 /// Whether `t` mentions the type variable `v` outside fn types.
 fn mentions(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Var(n) | Ty::RootedVar { name: n, .. } => n == v,
         Ty::Named { name, args, .. } => (name == v && args.is_empty()) || args.iter().any(|a| mentions(a, v)),
         Ty::Qualified { quals, base } => mentions(base, v) || quals.iter().any(|q| q.args.iter().any(|a| mentions(a, v))),
@@ -384,7 +384,7 @@ pub(crate) fn bare_plain(t: &Ty, v: &str) -> bool {
 /// Whether `t` writes through `v`: `Mut T`, `T` under a `Mut` element, or a
 /// fn type's `(x: Mut T)`.
 fn writes_var(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && super::rooted::is_bare_var(base, v)) || writes_var(base, v),
         Ty::Inst { view, .. } => writes_var(view, v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
@@ -396,7 +396,7 @@ fn writes_var(t: &Ty, v: &str) -> bool {
 
 /// Whether a fn type mentioning `v` occurs in `t` (a kept callback).
 fn holds_fn_over(t: &Ty, v: &str) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Fn { .. } => super::rooted::mentions(t, v),
         Ty::Qualified { base, .. } => holds_fn_over(base, v),
         Ty::Inst { view, .. } => holds_fn_over(view, v),
@@ -410,7 +410,7 @@ fn holds_fn_over(t: &Ty, v: &str) -> bool {
 /// over writable elements, `ListIter<Mut Player>(squad)`).
 fn writable_args(t: &Ty) -> bool {
     fn has_mut(t: &Ty) -> bool {
-        match t {
+        match t.flat_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || has_mut(base),
             Ty::Inst { view, .. } => has_mut(view),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_mut),
@@ -423,7 +423,7 @@ fn writable_args(t: &Ty) -> bool {
 
 /// Whether `t` holds a writable projection outside fn types.
 pub(crate) fn holds_mut_proj(t: &Ty) -> bool {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && quals.iter().any(|q| q.name == "Mut")) || holds_mut_proj(base),
         Ty::Inst { view, .. } => holds_mut_proj(view),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_mut_proj),
@@ -449,7 +449,7 @@ pub(crate) fn elem_of(b: &Ty) -> Ty {
 
 /// The locals (Rust names) the projection links in `t` name.
 fn collect_link_roots(t: &Ty, out: &mut Vec<String>) {
-    match t {
+    match t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals {
                 for l in &q.links {

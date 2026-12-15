@@ -134,6 +134,91 @@ fn an_option_and_a_free_union_member_keep_their_forms() {
     assert!(args[1].instance().is_some_and(|(k, members)| k.is_empty() && members.len() == 2), "{args:?}");
 }
 
+/// [option-arms] An optional of no instance stays an `Option` in the IR: it reads as the flat
+/// `X | None`, erasing it again gives it back, and `Int??` keeps its two levels.
+#[test]
+fn a_non_instance_optional_is_the_option_subset() {
+    use salvo_core::types::Ty;
+    let o = param_ty("export fn f(o: Int?) -> Int { return 1 }\n", "f");
+    assert!(o.is_bare_option() && o.instance().is_none(), "{o:?}");
+    assert_eq!(o.union_arms().map(<[Ty]>::len), Some(2), "{o:?}");
+    assert!(matches!(o.flat_view(), Ty::Union(xs) if xs.len() == 2 && xs[1].is_none_ty()), "{o:?}");
+    let t = param_ty("export fn f<T>(o: T?) -> Int { return 1 }\n", "f");
+    assert!(t.is_bare_option() && matches!(t.option_payload(), Some(Ty::Var(_))), "{t:?}");
+    let pair = param_ty("export fn f(o: (Str, Str)?) -> Int { return 1 }\n", "f");
+    assert!(pair.is_bare_option() && matches!(pair.option_payload(), Some(Ty::Tuple(_))), "{pair:?}");
+    let nested = Ty::optional(Ty::optional(Ty::named("Int")));
+    assert!(nested.option_payload().is_some_and(Ty::is_bare_option), "{nested:?}");
+    assert_eq!(nested.flat_view().union_arms().map(|a| a.iter().filter(|x| x.is_none_ty()).count()), Some(1), "{nested:?}");
+    let rebuilt = salvo_core::ir::unions::map_optional(&nested, |p| p.clone()).expect("an optional");
+    assert_eq!(rebuilt, nested);
+}
+
+/// [option-arms] The optionals the IR carries for fn signatures are `Option`s, never the flat `X |
+/// None` union: the signature of a plain optional, a list of optionals and a tuple's optional.
+#[test]
+fn no_flat_optional_reaches_a_signature() {
+    use salvo_core::types::Ty;
+    fn flat(t: &Ty, out: &mut Vec<String>) {
+        match t {
+            Ty::Union(xs) if xs.iter().any(Ty::is_none_ty) => out.push(format!("{t:?}")),
+            _ => {}
+        }
+        match t {
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| flat(x, out)),
+            Ty::Named { args, .. } => args.iter().for_each(|x| flat(x, out)),
+            Ty::Qualified { base, .. } | Ty::Array(base) => flat(base, out),
+            Ty::Inst { args, .. } => args.iter().for_each(|x| flat(x, out)),
+            Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(|x| flat(x, out)),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().for_each(|x| flat(x, out));
+                flat(ret, out);
+            }
+            _ => {}
+        }
+    }
+    let src = "struct S { o: Int? }\ntype Num = Int | Str\nexport fn f(a: Int?, b: List<Str?>, c: (Str, Str)?, d: Num?, s: S, g: (x: Int?) -> Str?) -> Int? { return None }\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let ir = salvo_testkit::front::build_ir("kt", &program).expect("ir");
+    let mut found = Vec::new();
+    for m in &ir.modules {
+        for d in &m.decls {
+            if let salvo_core::ir::Decl::Fn(f) = d {
+                f.params.iter().for_each(|p| flat(&p.ty, &mut found));
+                flat(&f.ret, &mut found);
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// [option-arms] The walkers over IR types keep an optional an `Option`: expansion reaches an instance in
+/// its payload, and a payload that rebuilt into a union stays
+/// one arm beside `None`.
+#[test]
+fn the_ir_walkers_rebuild_an_optional_as_an_option() {
+    use salvo_core::types::Ty;
+    let inst = Ty::inst("Shape", Vec::new(), Ty::Union(vec![Ty::named("Int"), Ty::named("Str")]));
+    let list = Ty::Named { name: "List".into(), roots: Vec::new(), args: vec![inst.clone()] };
+    let opt = Ty::optional(list.clone());
+    let expanded = salvo_core::types::expand_instances(&opt);
+    assert!(expanded.is_bare_option(), "{expanded:?}");
+    assert!(matches!(expanded.option_payload(), Some(Ty::Named { args, .. }) if matches!(args[0], Ty::Union(_))), "{expanded:?}");
+    let spanned = salvo_core::ir::unions::map_optional(&Ty::optional(Ty::Var("T".into())), |_| Ty::Union(vec![Ty::named("Int"), Ty::named("Str")])).expect("an optional");
+    assert!(matches!(&spanned, Ty::Union(xs) if xs.len() == 2 && matches!(xs[0], Ty::Union(_))), "{spanned:?}");
+}
+
+/// [option-arms] The IR optional erases to itself, and `map_optional` rebuilds it over its payload.
+#[test]
+fn erasing_an_erased_optional_is_idempotent() {
+    use salvo_core::types::Ty;
+    let o = param_ty("export fn f(o: Int?) -> Int { return 1 }\n", "f");
+    assert_eq!(salvo_core::ir::build::erase(&o), o);
+    let again = salvo_core::ir::unions::map_optional(&o, |p| Ty::named(if matches!(p, Ty::Named { name, .. } if name == "Int") { "Long" } else { "Int" })).expect("an optional");
+    assert!(again.is_bare_option() && again.option_payload().is_some_and(|p| matches!(p, Ty::Named { name, .. } if name == "Long")), "{again:?}");
+    assert!(salvo_core::ir::unions::map_optional(&Ty::named("Int"), |p| p.clone()).is_none());
+}
+
 /// [ir-union-instance] Expansion reaches an instance at any depth; an instance hashes and
 /// compares as its view; a mapper over sets keeps the instance.
 #[test]
