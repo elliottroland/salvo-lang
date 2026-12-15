@@ -21741,9 +21741,11 @@ replaced the working document TESTING.md).
   projection, a lend or a host signature, directly or as the payload of a union
   that does (the Kotlin backend reads it; the Rust one decides per declaration,
   BACKEND_SPEC.rust.md [rs-union-enum]). A free
-  union's table is its members in canonical order; a written union of tagged arms that erase alike
-  (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`, a claim on each payload) is one too, each arm keeping
-  its tag as its mark. The tables are collected as
+  union's table is its members in canonical order. A structural union of several arms the checker
+  built that is no instance's or free union's view (a thrown row of a struct and a `Str`, a union
+  holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as the marks of its
+  arms) is tabled too, as a `set` (`IrFreeUnion::structural`): a declared union with the same arms
+  is still what they mean. The tables are collected as
   `erase` lowers the checker's types (`ir::unions`), so they cover every type
   that reaches the IR. `MakeUnion` names its arm by instance and tag when its
   union is a named one whose runtime arms are its ceiling's. Each table also

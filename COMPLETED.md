@@ -65931,7 +65931,7 @@ snapshot diffs.
 
 - **`erase` meets a union's own view and a written set alike, as `Ty::Union`** (N17b-3 S7): an instance's or a free set's
   positional view is erased by the same function that erases a written union of tagged arms, so the tables note the second as
-  a free set (`ir::unions::note_tagged_set`) only when the caller did not say the type is a view (`erased::erase_view`, a flag
+  a structural set (`ir::unions::note_tagged_set`, `IrFreeUnion::structural`) only when the caller did not say the type is a view (`erased::erase_view`, a flag
   `erase` takes on entry so it never reaches a payload). A union that collapses literals re-enters `erase` and must pass the
   flag on.
 

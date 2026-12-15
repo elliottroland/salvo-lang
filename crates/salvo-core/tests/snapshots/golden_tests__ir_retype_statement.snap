@@ -44,3 +44,5 @@ union Nested§main
 union Result<Int, Str>
   0 Ok Int
   1 ?Err Str
+
+set Int | Str | Str

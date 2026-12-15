@@ -244,20 +244,13 @@ pub fn erase(ty: &Ty) -> Ty {
                     })
                     .collect(),
             );
-            // [union-set] [ir-union-tables] A written union of tagged arms that erase alike (`ByA
-            // Idx(a.str) Int | ByB Idx(b.str) Int`: a claim on each payload) keeps each tag as the
-            // mark of its arm. It is neither a declared union's subset nor a free set of named
-            // types, so the tables hold it as the free set of its arms: a backend sees it there.
-            let all_tagged = |arms: &[Ty], erased: &[Ty]| {
-                arms.iter().zip(erased).filter(|(a, _)| !a.is_none_ty()).all(|(a, e)| matches!((a.clone().strip_quals(), e), (Ty::Tagged { tag, .. }, Ty::Qualified { quals, .. }) if quals.first().is_some_and(|q| q.name == *tag)))
-            };
+            // [union-set] [ir-union-tables] A union the checker built of several arms that is not
+            // the view of a declared union or a free set (a thrown row of a struct and a `Str`, a
+            // union holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as
+            // the marks of its arms) is held in the tables as a structural set of its arms: a
+            // backend's only sight of it. A declared union with those arms is still what they mean.
             if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
-                // [union-set] A union holding a borrow (`Mut List<Int> in _ | Str in _`, `Str in xs |
-                // Str`) is no declared union's subset either: its arms' types are the set.
-                let borrows = |m: &Ty| matches!(m, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "Mut" || is_proj_name(&q.name)));
-                if all_tagged(&arms, members) || members.iter().any(borrows) {
-                    crate::ir::unions::note_tagged_set(members);
-                }
+                crate::ir::unions::note_tagged_set(members);
             }
             out
         }

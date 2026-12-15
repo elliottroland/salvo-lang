@@ -56,3 +56,5 @@ union Option<Str | Int>
 union StrOrInt§main
   0 Str Str
   1 Int Int
+
+set Str | Int

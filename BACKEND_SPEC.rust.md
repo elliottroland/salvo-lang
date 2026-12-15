@@ -3534,8 +3534,9 @@ the blanket rule:
     A named instance whose tags are not its payloads' own (`Result<AB, C>`: `Ok`, `Err`) is not
     what a structural `AB | C` is spelled as: a structural union carries no tags, so where such
     an instance and a free set share the arms (a thrown `AB | C` beside a `Result<AB, C>`) it is
-    the free set. A written union of tagged arms (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`)
-    is a free set of its arms in the IR's tables (`ir::unions::note_tagged_set`).
+    the free set. A structural union of several arms (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`, a
+    thrown `Boom | Str`) is a structural set in the IR's tables (`ir::unions::note_tagged_set`),
+    an enum like a free set's, except that a named instance with its arms always wins over it.
     The enum is an enum only while its view is its members (`Enums::fits`): a union of borrows
     that is no `Mut`-armed enum's lent form is the set's `_B` enum below.
   * **A set holding a borrow is generic over its arms' types.** `Mut List<Int> in _ | Str in _`,
@@ -3543,8 +3544,8 @@ the blanket rule:
     borrows taken off (`Free_List_Int_Str_…_B<A_0, A_1> { List_Int(A_0), Str(A_1) }`, derives
     without `Copy`), instantiated at the arms as written (`Free_…_B<&mut Vec<i32>, &str>`), as a
     root-generic union is; a member may be a struct with a lifetime, since the declaration never
-    spells it. The IR's tables hold such a union as a free set (`erase` notes a union with a
-    `Mut` or projection arm); a `Mut`-armed enum's lent form keeps its lent enum
+    spells it. The IR's tables hold such a union as a structural set (`erase` notes every
+    structural union of several arms that is no view, [ir-union-tables]); a `Mut`-armed enum's lent form keeps its lent enum
     (`Enums::lent_of` first).
   * **The named enum's machinery.** It is read as a named union that is not `Mut`-armed
     ([rs-union-enum]): `arm_path` spells `crate::free_unions::Free_A_C_6cd877a9::A`, a kept

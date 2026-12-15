@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -854,3 +853,7 @@ union Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexp
 union ServeOrFetch§main
   0 Serve Serve
   1 Fetch Fetch
+
+set FromUrl | FromFile | FromStdin
+
+set Serve | Fetch

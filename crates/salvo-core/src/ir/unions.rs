@@ -61,6 +61,9 @@ pub struct IrUnion {
 #[derive(Clone, Debug, PartialEq)]
 pub struct IrFreeUnion {
     pub members: Vec<Ty>,
+    /// [union-set] A structural union of several arms the checker built (no `Ty::Free`): a named
+    /// union with the same arms is what they mean.
+    pub structural: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -139,10 +142,12 @@ pub fn finish() -> UnionTables {
             None => unions.push(u),
         }
     }
+    // A set that is also a free union's is that free union's.
     let mut free: Vec<IrFreeUnion> = Vec::new();
     for f in c.free {
-        if !free.contains(&f) {
-            free.push(f);
+        match free.iter_mut().find(|x| x.members == f.members) {
+            Some(x) => x.structural &= f.structural,
+            None => free.push(f),
         }
     }
     UnionTables { unions, free }
@@ -419,12 +424,12 @@ fn note_named(ceiling: &Ceiling) {
     });
 }
 
-/// [union-set] Records a written union of tagged arms, its arms erased, as a free set.
+/// [union-set] Records a structural union of several arms, its arms erased, as a set.
 pub fn note_tagged_set(erased: &[Ty]) {
     COLLECT.with(|c| {
         if let Some(c) = c.borrow_mut().as_mut() {
-            if c.free_seen.insert(erased.iter().map(Ty::key_display).collect()) {
-                c.free.push(IrFreeUnion { members: erased.iter().filter(|a| !a.is_none_ty()).cloned().collect() });
+            if c.free_seen.insert(erased.iter().map(Ty::key_display).chain(["(structural)".to_string()]).collect()) {
+                c.free.push(IrFreeUnion { members: erased.iter().filter(|a| !a.is_none_ty()).cloned().collect(), structural: true });
             }
         }
     });
@@ -441,7 +446,7 @@ fn note_free(members: &[Ty]) {
     COLLECT.with(|c| {
         if let Some(c) = c.borrow_mut().as_mut() {
             if c.free_seen.insert(members.iter().map(Ty::key_display).collect()) {
-                c.free.push(IrFreeUnion { members: erased });
+                c.free.push(IrFreeUnion { members: erased, structural: false });
             }
         }
     });
@@ -471,7 +476,8 @@ pub fn render(tables: &UnionTables) -> String {
         }
         blocks.push(b);
     }
-    let mut free: Vec<String> = tables.free.iter().map(|f| format!("free {}", f.members.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(" | "))).collect();
+    // [union-set] A structural set is shown as `set`, a free union's as `free`.
+    let mut free: Vec<String> = tables.free.iter().map(|f| format!("{} {}", if f.structural { "set" } else { "free" }, f.members.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(" | "))).collect();
     free.sort();
     blocks.extend(free);
     if blocks.is_empty() {

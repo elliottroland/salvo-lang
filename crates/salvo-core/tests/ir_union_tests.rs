@@ -84,7 +84,7 @@ fn a_free_union_has_a_member_line() {
 fn a_written_union_of_claimed_tagged_arms_is_a_free_set() {
     let src = "type Which = ByA Int | ByB Int\nstruct Cursor(r) {\n    str: Str in r\n    pos: Idx(str) Int\n}\nexport fn f(a: Cursor(?r), b: Cursor(?r2), x: ByA Idx(a.str) Int | ByB Idx(b.str) Int) [] -> Int => a, b, x {\n    return 1\n}\n";
     let text = dump(src);
-    assert!(tables(&text).contains("free ByA Int | ByB Int"), "{text}");
+    assert!(tables(&text).contains("set ByA Int | ByB Int"), "{text}");
 }
 
 /// [option-arms] [ir-union-instance] Several arms of an optional named instance, kept past `None`,
@@ -682,7 +682,7 @@ fn a_recursive_position_is_its_name() {
 fn a_union_holding_a_borrow_is_a_free_set() {
     let src = "type Text(l) = View (Str in l) | Owned Str\nfn label(n: Int) [] -> Str {\n    return \"#${n}\"\n}\nfn say(v: Text(?root)) [Console] -> None {\n    when v {\n        is View { println(\"view ${v}\") }\n        is Owned { println(\"own ${v}\") }\n    }\n}\nfn main() [use] {\n    use StdConsole()\n    let xs = List(\"a\", \"b\")\n    let c = size(xs) > 1\n    let joined: Text(xs) = if c { Owned label(4) } else { View(get(xs, 0) ?: unreachable!()) }\n    say(joined)\n}\n";
     let text = dump(src);
-    assert!(tables(&text).lines().any(|l| l.starts_with("free ") && l.contains(" in ")), "{text}");
+    assert!(tables(&text).lines().any(|l| l.starts_with("set ") && l.contains(" in ")), "{text}");
 }
 
 /// [option-arms] Several arms of an optional named instance beside `None` (`is Str | None | Int`) are

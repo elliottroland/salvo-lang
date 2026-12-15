@@ -48,6 +48,9 @@ pub(crate) struct Enums {
     free_arms: HashMap<Vec<Ty>, String>,
     /// The keys of `free_arms`' enums.
     free_arm_keys: HashSet<String>,
+    /// [union-set] The free enums of structural sets only (no `Ty::Free` has the members): a
+    /// named union with the same arms is what they are spelled as.
+    structural: HashSet<String>,
     /// [rs-free-enum] The free enums the emitted text names, for the shared
     /// module to declare.
     used: RefCell<BTreeSet<String>>,
@@ -123,6 +126,15 @@ impl Enums {
             }
             if out.tags.contains_key(&key) && out.free.get(&key) != Some(&bare_members) {
                 continue;
+            }
+            if out.free.contains_key(&key) {
+                if !f.structural {
+                    out.structural.remove(&key);
+                }
+                continue;
+            }
+            if f.structural {
+                out.structural.insert(key.clone());
             }
             out.free.insert(key.clone(), bare_members.clone());
             if generic {
@@ -318,9 +330,9 @@ impl Enums {
         let free_by: HashMap<Vec<Ty>, String> = self
             .free
             .iter()
-            .filter(|(_, members)| match seen.get(*members) {
+            .filter(|(fkey, members)| match seen.get(*members) {
                 None => true,
-                Some(Some((key, _))) => tagged.contains(key),
+                Some(Some((key, _))) => tagged.contains(key) && !self.structural.contains(*fkey),
                 // Two named instances share the arms: neither is what they are spelled as.
                 Some(None) => true,
             })

@@ -1325,10 +1325,11 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stamped = lib.join("salvo/platform/lib.sv.rs");
     let text = fs::read_to_string(&stamped).unwrap();
-    assert!(text.contains("// salvo-abi 1 "), "{text}");
-    fs::write(&stamped, text.replace("// salvo-abi 1 ", "// salvo-abi 0 ")).unwrap();
+    let revision = text.split("// salvo-abi ").nth(1).and_then(|r| r.split(' ').next()).unwrap_or_default().to_string();
+    assert!(!revision.is_empty() && revision != "0", "{text}");
+    fs::write(&stamped, text.replace(&format!("// salvo-abi {revision} "), "// salvo-abi 0 ")).unwrap();
     let (ok, stderr) = compile();
-    assert!(!ok && stderr.contains("was generated for ABI 0, and this compiler's is 1"), "{stderr}");
+    assert!(!ok && stderr.contains(&format!("was generated for ABI 0, and this compiler's is {revision}")), "{stderr}");
 }
 
 /// [platform-value-type] A set or map the host returns is std's own host

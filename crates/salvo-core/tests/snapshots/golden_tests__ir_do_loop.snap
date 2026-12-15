@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 644
 expression: text
 ---
 module main
@@ -41,3 +40,5 @@ union IntOrStr = Int | Str
 union IntOrStr§main
   0 Int Int
   1 Str Str
+
+set Int | Str
