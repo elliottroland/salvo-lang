@@ -139,11 +139,27 @@ fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
     return maybe(b)
 }
 
+// A declared union over the root holds a borrow beside an owned value: the enum is generic over its arms.
+//~ emits: pub fn describe_lent(x: &mut crate::Lend<&crate::A, crate::B>) -> String
+//~ emits: pub enum Lend<A_arm0, A_arm1>
+fn describe_lent(x: Lend(?l)) -> Str => x {
+    return when x {
+        is Lent { "a${x.n}" }
+        is Own { "b${x.s}" }
+    }
+}
+
+fn pick_lent(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
+    let v = if flag { get(xs, 0) ?: unreachable!() } else { b }
+    return describe_lent(v)
+}
+
 fn main() [use] {
     use StdConsole()
     let xs: List<Mut A> = List(Mut A { n: 1 })
     let b = B { s: "x" }
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
+    println("${pick_lent(true, xs, b)} ${pick_lent(false, xs, b)}")
     let own: A | B = A { n: 7 }
     // An optional borrow of one arm lands in the optional enum's variant.
     //~ emits: { Some(__v_) => Some(crate::AOrB::A((**__v_).clone())), None => None }
@@ -161,6 +177,7 @@ fn main() [use] {
 }
 
 type AOrB = A | B
+type Lend(l) = Lent (Mut A in l) | Own B
 type MAB = Mut A | Mut B
 
 //--- mut_optional_slots

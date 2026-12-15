@@ -2103,11 +2103,29 @@ fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
     return maybe(b)
 }
 
+fn describe_lent(x: Lend(?l)) -> Str => x {
+    return when x {
+        is Lent { "a${x.n}" }
+        is Own { "b${x.s}" }
+    }
+}
+
+fn relay_lent(x: Lend(?l)) -> Str => x {
+    let y = x
+    return "${describe_lent(y)}/${describe_lent(x)}"
+}
+
+fn pick_lent(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
+    let v = if flag { get(xs, 0) ?: unreachable!() } else { b }
+    return relay_lent(v)
+}
+
 fn main() [use] {
     use StdConsole()
     let xs: List<Mut A> = List(Mut A { n: 1 })
     let b = B { s: "x" }
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
+    println("${pick_lent(true, xs, b)} ${pick_lent(false, xs, b)}")
     let own: A | B = A { n: 7 }
     println("${describe(own)} ${relay(own)} ${maybe(own ::)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
     let m: MAB = Mut B { s: "q" }
@@ -2123,8 +2141,10 @@ fn main() [use] {
 }
 
 type AOrB = A | B
+type Lend(l) = Lent (Mut A in l) | Own B
 //= stdout
 //= A1 other
+//= a1/a1 bx/bx
 //= a7 a7/a7 A7 none A1 none
 //= bq++ a1 1
 //= A1

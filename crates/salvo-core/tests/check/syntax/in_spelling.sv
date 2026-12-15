@@ -172,3 +172,38 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     }
     return n
 }
+
+//--- is_tests_name_roots_of_a_join_a_declaration_holds
+// [proj-mixed] [union-join] The same tests over a join that stays valid: a declared union over
+// the root holding a place beside an owned value; its tag tests name the root exactly.
+type Got(l) = Text (Str in l) | Num Int
+
+fn tests(xs: List<Str>, ys: List<Str>, left: Bool) -> Int => xs, ys {
+    let g = if left { get(xs, 0) ?: unreachable!() } else { 7 }
+    //~ type[Got(xs)]
+    type?(g)
+    let n = 0
+    if g is Text in xs t {
+        //~ type[Str in xs]
+        type?(t)
+        n = n + size(t)
+    }
+    //~ error[is-union:no-arm-matches]
+    if g is Text in ys {
+        n++
+    }
+    if g is Text in _ {
+        n++
+    }
+    if g is Num {
+        n++
+    }
+    //~ error[proj-mixed:unknown-root]
+    if g is Text in nosuch {
+        n++
+    }
+    let h = if left { get(xs, 0) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
+    //~ type[Str in (xs | ys)]
+    type?(h)
+    return n + size(h)
+}
