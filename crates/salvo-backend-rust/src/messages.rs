@@ -414,6 +414,12 @@ salvo_syntax::messages! {
         "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
     );
 
+    // [rs-union-positional]
+    /// A union no enum spells reached the emitter (an internal error: every union has an enum).
+    rs_union_positional_no_enum = "rs-union-positional:no-enum" (what: &str) => format!(
+        "internal error: {what} reached the Rust emitter without an enum of its own; every union is an enum (a declared union's, a free set's or a message set's), so this is a compiler bug. Please report the program"
+    );
+
     // [rs-row-grow]
     /// A grown row met inside a generic body, where its members cannot be told apart.
     rs_row_grow_open = "rs-row-grow:open" (ty: &str) => format!(
@@ -641,11 +647,6 @@ salvo_syntax::messages! {
     /// A `protocol<E>` of an effect without a wire form.
     rs_wire_protocol_no_wire_form = "rs-wire:protocol-no-wire-form" () =>
         "`protocol<E>`: `E` has no wire form, so it cannot be a group's protocol";
-    /// A positional union on the wire with a member that is a whole union of one arm.
-    rs_wire_positional_member = "rs-wire:positional-member" (ty: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`{ty}` crosses the wire as a positional union, which names a member by its payload's type, so `{member}` would be \
-         written as its payload and read back as whichever member shares it; the rust backend refuses it"
-    );
 
     // [runtime-sched]
     /// A program using actors whose runtime module was not reached.

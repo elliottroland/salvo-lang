@@ -1079,11 +1079,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return Some((format!("({code}).map(|__v_| {o})"), owned));
         }
         let n = values.len();
-        self.s.union_sizes.insert(n);
         let mut out = Vec::new();
         for (k, a) in values.iter().enumerate() {
             let o = own_arm(self, a);
-            let u = format!("crate::unions::Union{n}::U{}", k + 1);
+            let u = self.s.positional_union(n, k);
             out.push(if t.has_none_arm() { format!("Some({u}(__v_)) => Some({u}({o}))") } else { format!("{u}(__v_) => {u}({o})") });
         }
         if t.has_none_arm() {
@@ -1147,21 +1146,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return Some(v);
         }
         let n = groups.iter().map(Vec::len).sum::<usize>();
-        self.s.union_sizes.insert(n);
-        self.s.union_sizes.insert(groups.len());
         let some = |p: String| if opt { format!("Some({p})") } else { p };
         let mut out = Vec::new();
         let mut k = 0;
         for (g, inner) in groups.iter().enumerate() {
             for j in 0..inner.len() {
                 k += 1;
-                let leaf = if inner.len() >= 2 {
-                    self.s.union_sizes.insert(inner.len());
-                    format!("crate::unions::Union{}::U{}(__v_)", inner.len(), j + 1)
-                } else {
-                    "__v_".to_string()
-                };
-                out.push(format!("{} => {}", some(format!("crate::unions::Union{n}::U{k}(__v_)")), some(format!("crate::unions::Union{}::U{}({leaf})", groups.len(), g + 1))));
+                let leaf = if inner.len() >= 2 { format!("{}(__v_)", self.s.positional_union(inner.len(), j)) } else { "__v_".to_string() };
+                let (from, to) = (self.s.positional_union(n, k - 1), self.s.positional_union(groups.len(), g));
+                out.push(format!("{} => {}", some(format!("{from}(__v_)")), some(format!("{to}({leaf})"))));
             }
         }
         if opt {

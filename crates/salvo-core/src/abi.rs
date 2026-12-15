@@ -552,7 +552,7 @@ pub fn upper_camel(name: &str) -> String {
 /// root may rely on about this compiler's emission. Bumped by hand when a
 /// change to the generated declarations, interfaces, adapters or factories
 /// would break implementation files written against the old ones (ABI D9).
-pub const ABI_REVISION: u32 = 1;
+pub const ABI_REVISION: u32 = 2;
 
 /// [platform-stamp] The stamp every generated file of a platform root carries
 /// (ABI D9 (b)): `salvo-abi <revision> <signature hash>`, the hash over the

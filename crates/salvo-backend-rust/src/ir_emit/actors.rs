@@ -148,7 +148,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         .iter()
                         .enumerate()
                         .map(|(k, (_, t))| {
-                            self.refuse_positional_member(t);
                             let fty = self.ty(t);
                             self.rs_checked_dec(&fty, v.allow.get(k).and_then(Option::as_ref))
                         })
@@ -617,7 +616,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn actor_intrinsic(&mut self, e: &Expr, name: &str, recv: Option<&str>, type_args: &[Ty], args: &[Expr], indent: usize) -> Option<String> {
         match (name, args.len()) {
             ("encode", 1) => {
-                self.refuse_positional_member(&args[0].ty);
                 if matches!(args[0].kind, ExprKind::Read { .. }) {
                     let v = self.raw(&args[0], indent);
                     return Some(format!("crate::wire::salvo_encode(&{v})"));
@@ -630,7 +628,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ("decode", 1) => {
                 let t = type_args.first().cloned().unwrap_or_else(|| e.ty.strip_quals().without_none());
-                self.refuse_positional_member(&t);
                 let rs = self.ty(&t);
                 let v = self.raw(&args[0], indent);
                 // [union-wire] A subset is checked as it is decoded: a value outside it is `None`.

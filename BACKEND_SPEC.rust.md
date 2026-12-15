@@ -24,7 +24,7 @@ Conventions:
   facts, and **alias groups**. The AST is consulted only for intrinsic
   lowering, keyed by the declaration the checker resolved
   ([platform-intrinsic-fn]). What the emitter itself decides is representation and
-  Rust idiom: the `UnionN` enums and `Option`, references for `proj` values
+  Rust idiom: the union enums and `Option`, references for `proj` values
   and lent parameters, a `.clone()` where a non-consuming read needs a value
   of its own, the effect handle, and the spelling below.
   * **Every path is fully qualified**: `crate::<mounted module>::Name`, or
@@ -143,8 +143,9 @@ Conventions:
     as `pub mod std_core_console` (path parts joined with `_`): Rust module
     paths are flat, and generated code names its items
     `crate::std_core_console::println__Str_`.
-  * The generated union enums live under `unions/`, mounted as
-    `#[path = "unions/mod.rs"] pub mod unions;` [rs-union-enums], and the
+  * The free unions' enums live in `free_unions.rs`, mounted as `pub mod free_unions;`
+    [rs-free-enum] (there is no positional `UnionN` and no `unions` module any more,
+    [rs-union-positional]), and the
     float-text helpers in `strings.rs` [rs-float-text], each emitted only
     when the program needs it. Iteration needs no runtime file: it emits
     inline pass drives [rs-iter-pass].
@@ -157,7 +158,7 @@ Conventions:
   `use crate::<mod>::<Name>;` per name its text mentions as
   `crate::<mod>::<Name>` from exactly one foreign module — not names it
   declares itself, not `__`-prefixed ones, and not the runtime modules
-  (`unions`, `lent`, `scheduler`, `wire`, `seq`, `strings`, `index`,
+  (`free_unions`, `lent`, `scheduler`, `wire`, `seq`, `strings`, `index`,
   `hosttime`, `hoststreams`) or host modules (`platform_*`). The runtime files carry no
   `use crate::…` at all. An aliased Salvo import changes nothing in the
   output: a call names the declaration's path, not the alias.
@@ -178,11 +179,7 @@ Conventions:
   `try` block labels (`'try1_`), and items (`__Stateless_E_`,
   `__Stateful_E_`, `__Msg_E_`, `__Actor_H_`, `__Proj_A__B_`, a qualifier's
   `Small_holds_` and `Small_qualifies_`, the runtime's `__Wire_` trait with
-  `__enc_`/`__dec_`). The union enums are the exception: `Union2`, `Union3`,
-  … keep their names without the `_` (user decision 2026-11-14), since host
-  code writes them, and generated code names them by path,
-  `crate::unions::Union2` [rs-imports], so a program's own `Union2` (a
-  `crate::Union2` or `crate::<module>::Union2`) is a different item. A raw identifier
+  `__enc_`/`__dec_`). A raw identifier
   (`r#match`) cannot meet a source name either. A keyword that cannot be raw
   (`self`, `Self`, `super`, `crate`) is renamed `__self_`: a name the
   compiler makes, and not `super_`, which an effect `Super`'s parameter is.
@@ -3320,6 +3317,18 @@ the blanket rule:
 
 ## Unions [rs-union-enums]
 
+* [rs-union-positional] **Every union is an enum; there is no positional `UnionN`** (N17b-3 S7,
+  `ABI_REVISION` 2). A declared union is its own enum ([rs-union-enum]), a free set of members is
+  one enum in the shared module ([rs-free-enum]), an actor's message set is its effect's message
+  enum, and a free set holding borrows (`Mut List<Int> in _ | Str in _`, `Str in xs | Str`) is the
+  enum of its bare members generic over its arms' types (`Free_List_Int_Str_…_B<&mut Vec<i32>,
+  &str>`: the arm types are the instance's arguments, as a root-generic union's are). A union that
+  reaches the emitter with none of these is an internal error, `rs-union-positional:no-enum`
+  (`Shared::positional_union`, `ModuleEmitter::ty`), never a different spelling; the run data and
+  the examples measure that no accepted program hits it. Where two named unions share a free
+  set's arms, the set keeps its own enum (neither is what the arms are spelled as). The sections
+  below that show `Union2::U1(…)` spell the pre-S7 positional form (their bodies are being swept);
+  the variants are now the enum's.
 * [rs-union-recursive] **A recursive union's arms that hold it are boxed**
   (2026-12-31, N13c; [union-recursive]): a variant whose declared payload holds
   the union inline (directly, in a tuple, an optional or a struct's arguments;
@@ -3480,11 +3489,11 @@ the blanket rule:
     `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
     `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
     above; `Option` is Rust's own.
-* [rs-message-union] **A `message[E]` is the positional union of its structs, and `message[A, B]` a
+* [rs-message-union] **A `message[E]` is its effect's message enum, and `message[A, B]` a
   free enum with a member per protocol** [actor-message]: the synthesized named union has no
-  declaration, so its instance is the `UnionN` of the arm structs (a protocol of one send is
-  the struct), and the free set of several protocols is the enum of [rs-free-enum] whose
-  variants hold those unions (`Free_Inventory_Payments_…::Inventory(Union2<…>)`). A `sent` over
+  declaration, so its instance is the effect's `<Effect>__Message` enum of the arm structs (a
+  protocol of one send is the struct), and the free set of several protocols is the enum of
+  [rs-free-enum] whose variants hold those enums (`Free_Inventory_Payments_…::Inventory(InventoryMessage)`). A `sent` over
   a set builds a message through each level.
 
 * [rs-free-enum] **A free union is an enum of its member set** (2026-12, NAMED_UNIONS_BUILD.md
@@ -3506,7 +3515,8 @@ the blanket rule:
   * **Which sets.** `ir_emit/enums.rs` reads the IR's free-union table
     (`Program::unions.free`): a set of two or more members that are concrete, owned and spelled
     with no lifetime (no `Mut` or projection, fn, literal or `Eff`, and no struct holding
-    one) is an enum; every other set stays the positional `UnionN`.
+    one) is an enum; a set holding a borrow is the enum generic over its arms' types (below),
+    and any other set is the internal error of [rs-union-positional].
     A set naming type variables (a row that grows in a generic fn, `...E | Timeout`) is an
     enum generic over them in order of first appearance (`pub enum Free_E_Timeout<E> { E(E),
     Timeout(Timeout) }`, instances `Free_E_Timeout<X>`; its codec is bounded `E: Clone + 'static
@@ -3526,8 +3536,16 @@ the blanket rule:
     an instance and a free set share the arms (a thrown `AB | C` beside a `Result<AB, C>`) it is
     the free set. A written union of tagged arms (`ByA Idx(a.str) Int | ByB Idx(b.str) Int`)
     is a free set of its arms in the IR's tables (`ir::unions::note_tagged_set`).
-    The enum is an enum only while its view is its members: a union of their borrows, a lent
-    form, is the positional union as before (`Enums::fits`).
+    The enum is an enum only while its view is its members (`Enums::fits`): a union of borrows
+    that is no `Mut`-armed enum's lent form is the set's `_B` enum below.
+  * **A set holding a borrow is generic over its arms' types.** `Mut List<Int> in _ | Str in _`,
+    `Str in xs | Str` and `Mut ListIter<Int>(qs) | Int` are the enum of their members with the
+    borrows taken off (`Free_List_Int_Str_…_B<A_0, A_1> { List_Int(A_0), Str(A_1) }`, derives
+    without `Copy`), instantiated at the arms as written (`Free_…_B<&mut Vec<i32>, &str>`), as a
+    root-generic union is; a member may be a struct with a lifetime, since the declaration never
+    spells it. The IR's tables hold such a union as a free set (`erase` notes a union with a
+    `Mut` or projection arm); a `Mut`-armed enum's lent form keeps its lent enum
+    (`Enums::lent_of` first).
   * **The named enum's machinery.** It is read as a named union that is not `Mut`-armed
     ([rs-union-enum]): `arm_path` spells `crate::free_unions::Free_A_C_6cd877a9::A`, a kept
     parameter is a borrow of the whole, a narrowing matches the variant, derives and lent forms
@@ -3541,10 +3559,9 @@ the blanket rule:
     IR, marked with its declaration (`ir::unions::member_decl`): the member set is an enum when
     the payload may be a member, the variant named by the declaration (`Count(i32)`,
     `B1_Int(i32)`), and the codec writes the declaration's name, never the payload's (`rs-wire`).
-  * **Still positional** (S7 is open, notes/NU-N17b-3.md 8.34.5): a lent member or a member
-    holding a borrow (a lifetime: `ListIter | Int`; `Mut List<Int> in _ | Str in _`); the
-    declaration with a projection arm (`Text(l)`); the anonymous erased unions `erase`
-    makes; the `Mut`-armed enums' lent enums; the platform factories' sets.
+  * **Nothing is positional** [rs-union-positional]: the declaration with a projection arm
+    (`Text(l)`) is generic over its arms' types, a `Mut`-armed enum is lent as its lent enum, and a
+    host factory builds its set's enum.
 * [union-arm-reading] Rust: **a value of one arm is its union's enum.** Before emission the
   program's arm nodes are rewritten (`salvo_backend::arms::arm_nodes_as_narrowings`, called from
   `ir_emit::run`): an `UnwrapArm` becomes a `Switch` over the value whose one arm is a
@@ -3553,10 +3570,11 @@ the blanket rule:
   place), and the other arm traps; a `WrapArm` becomes the `MakeUnion` that builds the variant.
   The emitter therefore never meets an arm node. A place narrowed to the arm it is held at
   (`Justification::Held`) is a `match` on the place.
-* [kt-union-wrappers]-equivalent: wrapper unions emit as generated
+* [kt-union-wrappers]-equivalent (removed, N17b-3 S7: no `UnionN` is emitted, [rs-union-positional]):
+  wrapper unions emitted as generated
   enums, one file per arity (`unions/unionN.rs`) under a `unions/mod.rs`
   that mounts and re-exports them (as Kotlin's; a host project's runtime
-  copy stays one `unions.rs`):
+  copy stayed one `unions.rs`):
   `pub enum UnionN<T1..TN> { U1(T1), .., UN(TN) }` with
   `#[derive(Clone, Debug, PartialEq)]`, per-arm accessor methods
   (`pub fn u1(&self) -> &T1`, `pub fn u1_mut(&mut self) -> &mut T1`,
@@ -4286,14 +4304,14 @@ effects" keeps the history).
   `crate::wire::salvo_decode::<T>(&b)` with `T` from the call's checked type
   argument.
   * **A member that is a whole union of one arm is named by its declaration**
-    [union-wire]: `UnionN`'s codec names an arm by `<T as __Wire_>::__name_()`, which for
+    [union-wire]: a payload-named codec would name an arm by `<T as __Wire_>::__name_()`, which for
     `type Count = Num Int` is `Int`, shared with `type Other = Num Int`; so such a set is a
     free enum ([rs-free-enum]) whose codec writes the declaration's key (`"Count§main"`,
     `format!("B1§main<{}>", ..)` over its arguments; `member_wire_name`). A wire struct's
-    field, a union's payload, a message parameter, or an `encode`/`decode` type that still
-    holds such a member in a positional `UnionN` is refused, `rs-wire:positional-member`
-    (`refuse_positional_member`): the set is left positional where two named unions have its arms
-    (`type Both = Count | Other` and `type Also = Count | Other` beside a free `Count | Other`).
+    field, a union's payload, a message parameter and an `encode`/`decode` type reach such a set
+    only as that enum: where two named unions have its arms (`type Both = Count | Other` and
+    `type Also = Count | Other` beside a free `Count | Other`) the set keeps its own enum, so its
+    members are still named by their declarations.
   * **A thrown one-arm member is passed on by its mark** [throw-row]: the IR marks the message
     (`erase_message`), and `into_union` takes the arm of the same member mark before an alike one, so a lone
     `Throw<Other>` or a generic callee bound to `Other` lands in `Count | Other`'s `Other` variant.
@@ -4417,7 +4435,7 @@ effects" keeps the history).
   | `Deque<T>`, `Bytes` | `std::collections::VecDeque<T>`, `Vec<u8>` (std's host aliases) [rs-deque] [type-bytes] |
   | a union, to build | its factories: `FsError::not_found(…)`, `ReadToStr::ok(…)` [platform-factory] |
   | `T?` | `Option<T>` [rs-option] |
-  | a union of *n* ≥ 2 runtime arms | `crate::unions::UnionN<A, …>` with variants `U1`…`Un` in runtime-arm order [type-union-arm-identity]; `Some(…)` around it when it has a `None` arm |
+  | a union of *n* ≥ 2 runtime arms | its enum: a declared union's, a free set's (`crate::free_unions::Free_…`) or a message set's, a variant per runtime arm in order [type-union-arm-identity]; `Some(…)` around it when it has a `None` arm |
   | `struct S { f: T }` | `pub struct S { pub f: T }`, built with a literal of every field; a namespaced name `A.B` is `AB`; a field that is a Rust keyword is `r#f` |
   | `Checked<T>` | `crate::std_core_checked::Checked { value: T }` |
   | `Reply<T>` parameter | `crate::scheduler::SalvoReply`; `.hosted()` answers the `SalvoHostReply` whose `send(v)` may run on any thread, exactly once [platform-reply] |

@@ -147,7 +147,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let n = vs.len();
-        self.s.union_sizes.insert(n);
         // A fill's parameters are erased (`Str | Str`): which arm is the
         // borrow is not written, so each arm is borrowed in a form that
         // takes either.
@@ -158,6 +157,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             None
         };
+        let paths: Vec<String> = (0..n).map(|i| self.s.positional_union(n, i)).collect();
         let mut arms: Vec<String> = vs
             .iter()
             .enumerate()
@@ -175,7 +175,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     "__a_".to_string()
                 };
-                let pat = format!("crate::unions::Union{n}::U{}(__a_)", i + 1);
+                let pat = format!("{}(__a_)", paths[i]);
                 if src_opt { format!("Some({pat}) => Some({x})") } else { format!("{pat} => {x}") }
             })
             .collect();

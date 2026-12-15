@@ -252,7 +252,10 @@ pub fn erase(ty: &Ty) -> Ty {
                 arms.iter().zip(erased).filter(|(a, _)| !a.is_none_ty()).all(|(a, e)| matches!((a.clone().strip_quals(), e), (Ty::Tagged { tag, .. }, Ty::Qualified { quals, .. }) if quals.first().is_some_and(|q| q.name == *tag)))
             };
             if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
-                if all_tagged(&arms, members) {
+                // [union-set] A union holding a borrow (`Mut List<Int> in _ | Str in _`, `Str in xs |
+                // Str`) is no declared union's subset either: its arms' types are the set.
+                let borrows = |m: &Ty| matches!(m, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "Mut" || is_proj_name(&q.name)));
+                if all_tagged(&arms, members) || members.iter().any(borrows) {
                     crate::ir::unions::note_tagged_set(members);
                 }
             }

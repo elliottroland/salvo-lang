@@ -60,9 +60,9 @@ fn main() [use] -> None {
     println(to_hex(encode(Row { r: Fail(other(3)) })))
 }
 
-//--- a_one_arm_member_left_positional_is_refused_on_the_wire
-// [rs-wire] Two named unions with the free set's arms leave the set a positional `UnionN`, whose codec
-// would name `Count` and `Other` both by their payload `Int`: refused rather than written so.
+//--- two_named_unions_with_the_free_sets_arms_leave_it_its_own_enum
+// [rs-wire] Two named unions with the free set's arms are neither what the set is spelled as: it is its
+// own enum, whose codec names `Count` and `Other` by their declarations, not by their payload `Int`.
 import std.codec
 
 type Count = Num Int
@@ -70,7 +70,6 @@ type Other = Num Int
 type Both = Count | Other
 type Also = Count | Other
 type Outcome<T, ...E> = Done T ?| Fail ...E
-//~ refused[rs-wire:positional-member]
 struct Row { r: Outcome<Int, Count | Other> }
 
 fn count(n: Int) -> Count {
@@ -80,6 +79,10 @@ fn other(n: Int) -> Other {
     return Other.Num n
 }
 
+//~ emits(free_unions.rs):     Count(i32),
+//~ emits(free_unions.rs):     Other(i32),
+//~ emits(free_unions.rs): crate::wire::__enc_name_(&"Count§main".to_string(), out);
+//~ !emits: crate::unions::
 fn main() [use] -> None {
     use StdConsole()
     let b: Both = count(1)

@@ -3227,6 +3227,11 @@ impl<'a, 'p> Lower<'a, 'p> {
                 UnionForm::Arms(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
                 _ => Vec::new(),
             };
+            // [option-arms] Several arms of an optional named instance beside `None` are a subset of
+            // its union: the instance in its ceiling's runtime form, which keeps its key.
+            if picked.len() >= 2 && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty()) && subject.has_none_arm() {
+                return Some(subject.strip_quals().clone());
+            }
             let parts = if ordered.iter().filter(|a| !a.is_none_ty()).count() == picked.len() && ordered.iter().any(|a| a.is_none_ty()) {
                 ordered
             } else {

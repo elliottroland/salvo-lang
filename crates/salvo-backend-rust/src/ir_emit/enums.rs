@@ -2,8 +2,8 @@
 //! per arm named by its tag (a root-generic one generic over its arms'
 //! types), and one with `Mut` arms is lent as its lent enum
 //! (`Abc__Lent<&mut A, &mut B, &mut C>`); a recursive one boxes the arms that
-//! hold it; a free union's member set is an enum of its own ([rs-free-enum]),
-//! and what neither covers stays a positional `UnionN`.
+//! hold it; a free union's member set is an enum of its own ([rs-free-enum]), and a
+//! union no enum spells is an internal error ([rs-union-positional]).
 //!
 //! The choice is per declaration, never per program, so every build and the
 //! host project's ABI files agree: a generic union is one generic enum for
@@ -42,6 +42,12 @@ pub(crate) struct Enums {
     /// [rs-free-enum] The type variables a free enum is generic over (those its members name, in
     /// order of first appearance): a row that grows in a generic fn (`E | Timeout`).
     free_params: HashMap<String, Vec<String>>,
+    /// [rs-free-enum] The free enums generic over their arms' types, by the set's members with
+    /// their borrows taken off (the instance's arguments are the arms as spelled): a union of
+    /// borrows (`Mut List<Int> in _ | Str in _`) or a borrow beside an owned value (`Str in xs | Str`).
+    free_arms: HashMap<Vec<Ty>, String>,
+    /// The keys of `free_arms`' enums.
+    free_arm_keys: HashSet<String>,
     /// [rs-free-enum] The free enums the emitted text names, for the shared
     /// module to declare.
     used: RefCell<BTreeSet<String>>,
@@ -105,13 +111,27 @@ impl Enums {
         }
         // [rs-free-enum] A free union's member set is an enum of its own.
         let bad = bad_structs(ir);
+        let no_bad = HashSet::new();
         for f in &tables.free {
-            let Some((key, variants)) = free_names(&f.members, &bad, tables) else { continue };
-            if out.tags.contains_key(&key) && out.free.get(&key) != Some(&f.members) {
+            let bare_members: Vec<Ty> = f.members.iter().map(bare_borrow).collect();
+            let generic = bare_members != f.members;
+            // A set generic over its arms' types never spells a member, so a struct with a
+            // lifetime or a bundle may be one.
+            let Some((mut key, variants)) = free_names(&bare_members, if generic { &no_bad } else { &bad }, tables) else { continue };
+            if generic {
+                key.push_str("_B");
+            }
+            if out.tags.contains_key(&key) && out.free.get(&key) != Some(&bare_members) {
                 continue;
             }
-            out.free.insert(key.clone(), f.members.clone());
-            out.free_params.insert(key.clone(), vars_in(&f.members));
+            out.free.insert(key.clone(), bare_members.clone());
+            if generic {
+                out.free_params.insert(key.clone(), (0..bare_members.len()).map(|i| format!("A_{i}")).collect());
+                out.free_arm_keys.insert(key.clone());
+                out.free_arms.insert(bare_members, key.clone());
+            } else {
+                out.free_params.insert(key.clone(), vars_in(&f.members));
+            }
             out.tags.insert(key, variants);
         }
         out
@@ -125,6 +145,25 @@ impl Enums {
     /// [rs-free-enum] The type variables free enum `key` is generic over.
     pub fn free_params(&self, key: &str) -> &[String] {
         self.free_params.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    /// [rs-free-enum] The free enum generic over its arms' types that the union of borrows `t`
+    /// is (its arms as the instance's arguments), where no `Mut`-armed enum is lent as it.
+    pub fn free_arms_of(&self, t: &Ty) -> Option<(&str, Vec<Ty>)> {
+        if self.lent_of(t).is_some() {
+            return None;
+        }
+        let arms: Vec<Ty> = t.strip_quals().value_arms().into_iter().cloned().collect();
+        if arms.len() < 2 {
+            return None;
+        }
+        let key = self.free_arms.get(&arms.iter().map(bare_borrow).collect::<Vec<_>>())?;
+        Some((key.as_str(), arms))
+    }
+
+    /// [rs-free-enum] Whether free enum `key` is generic over its arms' types (it holds borrows).
+    pub fn free_arm_generic(&self, key: &str) -> bool {
+        self.free_arm_keys.contains(key)
     }
 
     /// [rs-free-enum] Whether `key` names a free enum.
@@ -239,6 +278,11 @@ impl Enums {
         }
         // [rs-free-enum] A free enum's view has exactly its members, in order.
         if let Some(members) = self.free.get(key) {
+            // [rs-free-enum] A union of borrows is its set's enum under the arms as spelled.
+            if self.free_arm_generic(key) {
+                let arms: Vec<&Ty> = view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).collect();
+                return arms.len() == members.len() && arms.iter().zip(members).all(|(a, m)| bare_borrow(a) == *m) && args.iter().eq(arms.iter().copied());
+            }
             // Its members over its variables, the variables bound to the instance's arguments.
             let bound: HashMap<String, Ty> = self.free_params(key).iter().cloned().zip(args.iter().cloned()).collect();
             return view.union_arms().is_some_and(|arms| arms.iter().filter(|a| !a.is_none_ty()).eq(members.iter().map(|m| super::decls::subst_ty(m, &bound)).collect::<Vec<_>>().iter()));
@@ -269,7 +313,7 @@ impl Enums {
         }
         // [rs-free-enum] A free set is its enum where no named instance has
         // its arms (the two are one type to the checker, and the named one
-        // is what the arms are spelled as).
+        // is what the arms are spelled as), or where several do.
         let tagged: HashSet<String> = ir.unions.unions.iter().filter(|u| u.arms.iter().any(|a| !a.literal && a.payload.arm_tag() != Some(a.tag.as_str()) && member_label(&a.payload).0 != a.tag)).map(|u| u.key.clone()).collect();
         let free_by: HashMap<Vec<Ty>, String> = self
             .free
@@ -277,7 +321,8 @@ impl Enums {
             .filter(|(_, members)| match seen.get(*members) {
                 None => true,
                 Some(Some((key, _))) => tagged.contains(key),
-                Some(None) => false,
+                // Two named instances share the arms: neither is what they are spelled as.
+                Some(None) => true,
             })
             .map(|(key, members)| (members.clone(), key.clone()))
             .collect();
@@ -285,9 +330,9 @@ impl Enums {
             .into_iter()
             .filter_map(|(arms, v)| v.filter(|(key, _)| self.tags.get(key).is_some_and(|t| t.len() == arms.len())).map(|v| (arms, v)))
             .collect();
-        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms, &free_by, &self.mut_armed, &tagged), &expand);
+        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms, &free_by, self, &tagged), &expand);
         let no_named = HashMap::new();
-        let respell_host = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &no_named, &free_by, &self.mut_armed, &tagged), &expand);
+        let respell_host = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &no_named, &free_by, self, &tagged), &expand);
         for m in &mut ir.modules {
             for d in &mut m.decls {
                 let host = matches!(d, salvo_core::ir::Decl::Fn(f) if f.body.is_none());
@@ -346,8 +391,8 @@ fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)
 /// instance's (and no other instance's) written as that instance. An
 /// instance's own view is left as it is: a positional instance stays the
 /// union it expands to.
-fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>, mut_armed: &HashSet<String>, tagged: &HashSet<String>) -> Ty {
-    let rec = |x: &Ty| canonical(x, by_arms, free, mut_armed, tagged);
+fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>, en: &Enums, tagged: &HashSet<String>) -> Ty {
+    let rec = |x: &Ty| canonical(x, by_arms, free, en, tagged);
     match t {
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => {
@@ -361,7 +406,16 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
                     _ => Ty::inst(key.clone(), args.clone(), u),
                 },
                 (None, Some(key)) if arms.len() >= 2 => Ty::inst(key.clone(), vars_of(&arms), u),
-                _ => lent_enum(&arms, by_arms, mut_armed).unwrap_or(u),
+                _ => match lent_enum(&arms, by_arms, &en.mut_armed) {
+                    Some(lent) => lent,
+                    // [rs-free-enum] A union of borrows no named enum lends (a `Mut`-armed enum's lent
+                    // form stays its lent enum) is its set's enum, generic over the arms.
+                    None if arms.len() >= 2 && en.lent_of(&u).is_none() => match en.free_arms.get(&arms.iter().map(bare_borrow).collect::<Vec<_>>()) {
+                        Some(fk) => Ty::inst(fk.clone(), arms.clone(), u),
+                        None => u,
+                    },
+                    None => u,
+                },
             }
         }
         // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
@@ -740,6 +794,19 @@ fn mentions_key(t: &Ty, key: &str) -> bool {
         UnionForm::One(Ty::Qualified { base, .. }) => mentions_key(base, key),
         UnionForm::One(Ty::Tagged { payload, .. }) => mentions_key(payload, key),
         _ => false,
+    }
+}
+
+/// [rs-free-enum] A free member with its borrows taken off (`Mut`, projection, `ref`), the plain
+/// tags it carries kept.
+fn bare_borrow(t: &Ty) -> Ty {
+    match t {
+        Ty::Qualified { quals, base } => {
+            let kept: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !(q.name == "Mut" || q.name == "ref" || q.name == super::LENT || salvo_core::types::is_proj_name(&q.name))).cloned().collect();
+            let inner = bare_borrow(base);
+            if kept.is_empty() { inner } else { Ty::Qualified { quals: kept, base: Box::new(inner) } }
+        }
+        other => other.clone(),
     }
 }
 

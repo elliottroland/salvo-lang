@@ -73,7 +73,7 @@ fn main() [use] {
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     // The union arm.
-    //~ emits: let mut q__4_ = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut q__4_ = match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() };
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))

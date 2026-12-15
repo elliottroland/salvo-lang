@@ -1526,7 +1526,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.partials.insert(local.0.clone(), p);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.kinds.insert(local.0.clone(), Kind::Owned);
-        Some(format!("{pad}let mut {name}: crate::unions::Union{n}<{}> = {code};\n", rendered.join(", ")))
+        self.s.positional_union(n, 0);
+        Some(format!("{pad}let mut {name}: crate::__positional_union_<{}> = {code};\n", rendered.join(", ")))
     }
 
     pub(crate) fn fresh(&mut self, base: &str) -> String {
@@ -5186,7 +5187,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if arms >= 2 && !ft.has_none_arm() && ty.strip_quals().value_arms().len() == 1 && !ty.strip_quals().has_none_arm() {
                     let i = arm_of(&ft, ty).unwrap_or(0);
                     let src = rs_local(&from.root.0);
-                    let u = self.s.union_arm_path(arms, i);
+                    let u = self.s.positional_union(arms, i);
                     if let Some(Some(root)) = p.arms.get(&i) {
                         self.f.kinds.insert(local.0.clone(), Kind::Ref);
                         return format!("{pad}let mut {n} = match &{src} {{ {u}(__v_) => __v_.of(&{root}), _ => unreachable!() }};\n");
@@ -6972,7 +6973,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             && ta.iter().all(|t| is_proj(t) && super::is_mut_borrow(t) == mutable)
             && (topt || !fo);
         if whole {
-            self.s.union_sizes.insert(fa.len());
             return if fo {
                 format!("({code}).{m}().map(|__u_| __u_.{m}())")
             } else if topt {
@@ -9415,15 +9415,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return if mutable { format!("({v}).as_deref().cloned()") } else { format!("({v}).cloned()") };
                 }
                 let opt = st.has_none_arm();
-                self.s.union_sizes.insert(arms.len());
                 // [proj-mixed] Arms alike but for a borrow are one arm of the
                 // copy (`copy(Str in xs | Str)` is a `Str`): each lands in
                 // the result's arm it is alike to.
                 let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let collapsed = res.len() < arms.len();
-                if collapsed && res.len() >= 2 {
-                    self.s.union_sizes.insert(res.len());
-                }
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
                     let p = format!("{}(__v_)", self.positional_arm(&st, arms.len(), i));

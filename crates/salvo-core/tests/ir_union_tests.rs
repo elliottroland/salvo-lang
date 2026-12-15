@@ -674,3 +674,22 @@ fn a_recursive_position_is_its_name() {
     assert!(inner.inst_is_recursive());
     assert_eq!(inner, f, "one type whether it holds its view or its name");
 }
+
+/// [union-set] [ir-union-tables] A union holding a borrow beside an owned value (`Str in xs | Str`,
+/// what a join of a view and a computed value is) is no declared union's subset: the tables hold it
+/// as the free set of its arms.
+#[test]
+fn a_union_holding_a_borrow_is_a_free_set() {
+    let src = "type Text(l) = View (Str in l) | Owned Str\nfn label(n: Int) [] -> Str {\n    return \"#${n}\"\n}\nfn say(v: Text(?root)) [Console] -> None {\n    when v {\n        is View { println(\"view ${v}\") }\n        is Owned { println(\"own ${v}\") }\n    }\n}\nfn main() [use] {\n    use StdConsole()\n    let xs = List(\"a\", \"b\")\n    let c = size(xs) > 1\n    let joined: Text(xs) = if c { Owned label(4) } else { View(get(xs, 0) ?: unreachable!()) }\n    say(joined)\n}\n";
+    let text = dump(src);
+    assert!(tables(&text).lines().any(|l| l.starts_with("free ") && l.contains(" in ")), "{text}");
+}
+
+/// [option-arms] Several arms of an optional named instance beside `None` (`is Str | None | Int`) are
+/// the optional instance in its ceiling's runtime form, not a bare union of the arms.
+#[test]
+fn a_head_of_several_arms_and_none_keeps_the_optional_instance() {
+    let src = "struct A { n: Int }\ntype Any3 = A | Str | Int\nexport fn kind(x: Any3?) -> Str {\n    return when x {\n        is Str | None | Int { \"sni\" }\n        is A { \"a\" }\n    }\n}\n";
+    let text = dump(src);
+    assert!(!text.contains(": Str | Int | None = x") && !text.contains(": Str | Int = x"), "{text}");
+}
