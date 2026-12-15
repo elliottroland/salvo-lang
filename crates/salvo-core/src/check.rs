@@ -5101,6 +5101,9 @@ struct Checker<'p, 'r> {
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
     ceiling_infos: HashMap<usize, Option<std::sync::Arc<crate::types::UnionInfo>>>,
+    /// The declared unions whose table payload is unknown (a written set in it), with the
+    /// checker's lowering in its place, by declaration address; built on first use.
+    filled_infos: Option<std::rc::Rc<HashMap<usize, std::sync::Arc<crate::types::UnionInfo>>>>,
     /// [union-recursive] The recursive unions being expanded, by declaration address, with
     /// the arguments of the expansion: a reference to one inside its own expansion is the
     /// union's name, which [`crate::types::Ceiling::arm_ty`] reads back as the union.
@@ -5878,6 +5881,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             found_tag_info: None,
             tag_app_unions: HashMap::new(),
             ceiling_infos: HashMap::new(),
+            filled_infos: None,
             recursive_expanding: Vec::new(),
             set_without_none: None,
             set_arm: None,
@@ -31157,6 +31161,45 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [union-decl] The table's declarations whose payload holds a written set, read as the checker
+    /// lowers it: the table is built before any type is lowered, so such a payload is unknown there.
+    fn filled_infos(&mut self) -> std::rc::Rc<HashMap<usize, std::sync::Arc<crate::types::UnionInfo>>> {
+        if let Some(filled) = &self.filled_infos {
+            return filled.clone();
+        }
+        let mut out = HashMap::new();
+        if let Some(unions) = self.unions {
+            for d in unions.iter().filter(|d| d.info.arms.iter().any(|a| a.payload.is_unknown())) {
+                let vars: HashMap<String, Ty> = d.info.params.iter().map(|p| (p.clone(), Ty::Var(p.clone()))).collect();
+                let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+                let saved_ns = self.own_alias_namespace.take();
+                self.own_alias_namespace = d.decl.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+                let addr = d.decl as *const ast::TypeDecl as usize;
+                self.recursive_expanding.push((addr, d.info.params.iter().map(|p| Ty::Var(p.clone())).collect()));
+                let mut info = (*d.info).clone();
+                for (arm, src) in info.arms.iter_mut().zip(&d.arms) {
+                    if let (true, Some(payload)) = (arm.payload.is_unknown(), &src.payload) {
+                        arm.payload = self.lower_type_subst(payload, &vars, 1);
+                    }
+                }
+                self.recursive_expanding.pop();
+                self.own_alias_namespace = saved_ns;
+                self.out.errors.truncate(mark);
+                self.refusals.truncate(refused);
+                out.insert(addr, std::sync::Arc::new(info));
+            }
+        }
+        let filled = std::rc::Rc::new(out);
+        self.filled_infos = Some(filled.clone());
+        filled
+    }
+
+    /// The declaration's arms with the payloads the checker lowers ([`Self::filled_infos`]).
+    fn declared_info(&mut self, d: &crate::ceiling::Declared<'p>) -> std::sync::Arc<crate::types::UnionInfo> {
+        let addr = d.decl as *const ast::TypeDecl as usize;
+        self.filled_infos().get(&addr).cloned().unwrap_or_else(|| d.info.clone())
+    }
+
     /// [union-ceiling] The record of `alias`'s arms over its type parameters,
     /// from the alias lowered once with each parameter left a variable, kept
     /// per declaration. The use already reported what is wrong with the body,
@@ -36581,7 +36624,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let writer = crate::ceiling::Writer { module: self.writer_module() };
         let arms = expected_tagged_arms(expected);
-        let fits = |d: &crate::ceiling::Declared<'p>| union_fits_expected(d, &arms);
+        let filled = self.filled_infos();
+        let fits = |d: &crate::ceiling::Declared<'p>| union_fits_expected(d, &filled, &arms);
         let looked = if name.contains('.') { unions.any_tag(self.scope, &writer, name) } else { unions.declared_tag(self.scope, &writer, name, expected_ceiling_key(expected), Some(&fits)) };
         let hit = match looked {
             crate::ceiling::Looked::Hit(hit) => hit,
@@ -36609,11 +36653,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let at_arm = ceiling_index(&hit.declared.info, &info, hit.arm);
                     (info, at_arm)
                 }
-                None => (hit.declared.info.clone(), hit.arm),
+                None => (self.declared_info(hit.declared), hit.arm),
             };
             let ceiling = crate::types::Ceiling::new(info, Vec::new());
             self.auto_arm_subset = Some(Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![at_arm])));
-            let payload = hit.declared.info.arms[hit.arm].payload.clone();
+            let payload = self.declared_info(hit.declared).arms[hit.arm].payload.clone();
             return Some(Some((bare, Some(payload))));
         }
         if !hit.arm().declared {
@@ -36626,7 +36670,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(at, messages::union_tag_apply_no_payload(&bare));
             return Some(None);
         }
-        let info = &hit.declared.info;
+        let info = &self.declared_info(hit.declared);
         if info.arms.len() == 1 && info.params.is_empty() {
             self.one_arm_tag = Some((hit.declared.decl, hit.declared.key.to_string()));
         }
@@ -36668,7 +36712,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let writer = crate::ceiling::Writer { module: self.writer_module() };
         let arms = expected_tagged_arms(expected);
-        let fits = |d: &crate::ceiling::Declared<'p>| union_fits_expected(d, &arms);
+        let filled = self.filled_infos();
+        let fits = |d: &crate::ceiling::Declared<'p>| union_fits_expected(d, &filled, &arms);
         match unions.declared_tag(self.scope, &writer, &id.name, expected_ceiling_key(expected), Some(&fits)) {
             crate::ceiling::Looked::Hit(hit) => {
                 self.record_def_ref(id.span, &id.name);
@@ -61039,10 +61084,11 @@ fn expected_ceiling_key(expected: Option<&Ty>) -> Option<&str> {
 /// position expects: each tag is one of its arms, over the same payload where the
 /// union is not generic (a generic one's payload is open). Nothing expected fits no
 /// union, so an ambiguity stays one.
-fn union_fits_expected(d: &crate::ceiling::Declared<'_>, arms: &[(String, Ty)]) -> bool {
+fn union_fits_expected(d: &crate::ceiling::Declared<'_>, filled: &HashMap<usize, std::sync::Arc<crate::types::UnionInfo>>, arms: &[(String, Ty)]) -> bool {
+    let info = filled.get(&(d.decl as *const ast::TypeDecl as usize)).unwrap_or(&d.info);
     !arms.is_empty()
         && arms.iter().all(|(tag, payload)| {
-            d.info.arms.iter().any(|a| &a.tag == tag && (!d.info.params.is_empty() || a.payload.is_unknown() || crate::types::same_but_spelling(&a.payload, payload)))
+            info.arms.iter().any(|a| &a.tag == tag && (!info.params.is_empty() || a.payload.is_unknown() || crate::types::same_but_spelling(&a.payload, payload)))
         })
 }
 

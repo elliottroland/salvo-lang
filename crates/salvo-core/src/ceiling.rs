@@ -742,6 +742,11 @@ impl<'p> UnionTable<'p> {
         self.by_decl.get(&(decl as *const TypeDecl as usize))
     }
 
+    /// Every declared union of the table.
+    pub fn iter(&self) -> impl Iterator<Item = &Declared<'p>> {
+        self.by_decl.values()
+    }
+
     /// Whether `decl` declares a union with a tag, a `?` arm, a row or a unit
     /// arm: one whose uses are not built yet.
     pub fn is_new_style(&self, decl: &TypeDecl) -> bool {
@@ -1102,10 +1107,10 @@ fn payload_approx(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) 
             let inner = payload_approx(base, subst, symbols)?;
             Some(crate::types::qualify_written(symbols, inner, qualifiers))
         }
-        Type::Union { arms, .. } => {
-            let arms: Option<Vec<Ty>> = arms.iter().map(|a| payload_approx(a, subst, symbols)).collect();
-            Some(crate::union_probe::built("approx", Ty::Union(arms?)))
-        }
+        // A written set needs the declaration it is a subset of, which only the checker's
+        // lowering finds: the payload stays unknown here and the checker fills it
+        // (`Checker::filled_infos`).
+        Type::Union { .. } => None,
         Type::Tuple { elems, .. } => {
             let elems: Option<Vec<Ty>> = elems.iter().map(|e| payload_approx(e, subst, symbols)).collect();
             Some(Ty::Tuple(elems?))

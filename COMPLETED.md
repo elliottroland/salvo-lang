@@ -168,6 +168,14 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-16 — N17b-3: a declaration's payload set is the checker's lowering, not an approximation ([union-decl] [union-tag-apply])
+`ceiling::payload_approx` no longer builds a structural `Ty::Union` for a written set in a declaration's payload
+(`Wrapped = Boxed (Int | Str) | Plain Bool`): the table, built before any type is lowered, leaves that payload `Unknown`,
+and the checker lowers it (`Checker::filled_infos`, once per checker, over the declarations that have such a payload;
+`declared_info` reads it) where the table's payload was read: tag application (`find_tag`, the auto-arm subset) and
+`union_fits_expected`. The `approx` probe kind is gone. Acceptance is unchanged (check data `named_unions/nested_set_in_payload.sv`
+passes on the base and on this change). salvo-core: 482 tests (check data 825 programs) green.
+
 ### 2027-02-15 — N17b-3 Q100 (a): a join of places that differ in type needs a declared union over the root ([union-join] [union-root])
 
 User decision Q100 (a). With no type written for the value, a join whose branches name places (a projection, a `ref`, a `Mut`,
