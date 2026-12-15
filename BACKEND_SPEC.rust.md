@@ -245,7 +245,7 @@ Conventions:
   correct on every shape ([backend-never-wrong]); the chain is the idiomatic
   rendering of the common case. So does a receiver
   stored as a wrapper of several value arms ([op-safe-nav]): an
-  `Option<UnionN<…>>` has no field to chain to.
+  `Option<Free_…<…>>` has no field to chain to.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   block as `?.`, but its present arm wraps an arbitrary pipe expression, not a
   `SafeNav`-justified field read, so the combinator-chain matcher never fires:
@@ -509,7 +509,7 @@ Conventions:
     Sync` because a struct may cross a spawn, and a Salvo lambda captures by
     value, so every value the program can build satisfies them;
   * its kept parameters are their lent forms, as at every position of a fn
-    type ([rs-lent], 2026-12-02): `(v: A | B) -> Int` is `Fn(Union2<&A, &B>)
+    type ([rs-lent], 2026-12-02): `(v: A | B) -> Int` is `Fn(Free_AB<&A, &B>)
     -> i32`, `(x: T) -> Int` `Fn(crate::lent::Ref<'_, T>) -> i32`, `(x: Mut
     T)` `Fn(crate::lent::Mut<'_, T>)`. A struct whose fn field lends a type
     parameter bounds it by the lent form (`pub struct Weigher<T:
@@ -829,7 +829,7 @@ The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 are the one place Salvo's source states a borrow, and this backend has
 **one rendering rule**: `X in _` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
-(`Option<&str>`, `Union2<&str, String>`), a type argument (`Vec<&str>`), a struct
+(`Option<&str>`, `Free_AB<&str, String>`), a type argument (`Vec<&str>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
 `&'s X` / `&'a X`. Everything below is the machinery that names the
 lifetimes and adapts call sites; nothing here clones. Two exceptions to
@@ -840,7 +840,7 @@ the blanket rule:
 * [rs-str-borrow] **A read-only borrow of a string is `&str`** (2026-11-17,
   Q6 of the scopes-and-projections design record (COMPLETED.md), with [str-slice]): a kept `Str` parameter, a
   `Str in _` result, local, list element (`Vec<&str>`) or union arm
-  (`Option<&str>`, `Union2<i32, &str>`), and a fn type's lent `Str`
+  (`Option<&str>`, `Free_AB<i32, &str>`), and a fn type's lent `Str`
   parameter (`&mut dyn FnMut(&str)`), so an owned `String` and a slice of
   one (`substr`'s `&s[a..b]`, the host turning character indices into byte
   offsets) pass alike. A `Mut Str` stays `String`, lent `&mut String`, since
@@ -869,7 +869,7 @@ the blanket rule:
   poisoning needs its value held as positions** (Q5, 2026-11-17,
   [fate-position]; per arm since R2, [fate-mixed-arm]; refined R3,
   2026-11-18): a value borrowing several roots (`zip`'s `Vec<(&'a T, &'a
-  U)>`, a `Pair<'s_, T, U>`) or a mixed one (`Union2<&str, String>`) has one
+  U)>`, a `Pair<'s_, T, U>`) or a mixed one (`Free_AB<&str, String>`) has one
   lifetime for all of them, so after a change to one root rustc refuses any
   later read of it, at whatever position. The flow pass names the locals
   read so (`Decision::spared_locals`); each binding of one is held as
@@ -891,7 +891,7 @@ the blanket rule:
   is read out of it (`need_positions`, through the bindings' fate links),
   and where its value is one of:
   * **a mixed pick over a list locator** (`get(xs, i) ?: label(n)`): a
-    `Union2<At<str>, String>`, the projection arm `At::Ix` of the locator's
+    `Free_AB<At<str>, String>`, the projection arm `At::Ix` of the locator's
     index, the owned arm the value (`partial_pick`);
   * **a tuple of picks or literals** (`(get(xs, 0) ?: unreachable!(),
     get(ys, 0) ?: "none")`): `(At<str>, At<str>)` (`proj_position`);
@@ -910,7 +910,7 @@ the blanket rule:
     the element, a tuple of positions in the list's roots
     (`partial_list_pick`); and a **`for` element** over one, or over a call
     answering a list of tuples (converted first, `partial_for`).
-  Reads: a narrowing to the projection arm is `match &p { U1(__v_) =>
+  Reads: a narrowing to the projection arm is `match &p { V1(__v_) =>
   __v_.of(&xs), … }`, a borrow of `xs` alone; to another arm, the value it
   holds; a tag test reads the tag; a tuple element or field `t.1.of(&ys)`.
   Values crossing a fn boundary are unchanged: a fn's parameters and
@@ -944,7 +944,7 @@ the blanket rule:
   path enters as `Cow::Owned` of the local; held in a local first and then
   answered, it is `rs-proj-mixed:named-local` (the `&str` says not which
   root it borrows). Generated code for these values
-  changed from the old `Union2<&str, String>` (behaviour unchanged, run
+  changed from the old `Free_AB<&str, String>` (behaviour unchanged, run
   data `types/mixed_unions.sv`, emit data `types/mixed_cow.sv`). Four
   shapes rustc still refuses are ROADMAP's open defect "`Cow` shapes rustc
   refuses"; their run cases are Kotlin-only. An owned optional or
@@ -1024,8 +1024,8 @@ the blanket rule:
   empty one is annotated `Vec<&str>` so a `for` element's `&String` is
   lent so too), `let v: Str in (xs | d) = d` is `let mut v: &str =
   &(&d)[..]`, and a named mixed value
-  is lent arm by arm, `(match &e { Union2::U1(__a_) => *__a_,
-  Union2::U2(__a_) => __a_.as_str() })` (`held`). A string literal is a
+  is lent arm by arm, `(match &e { Free_AB::V1(__a_) => *__a_,
+  Free_AB::V2(__a_) => __a_.as_str() })` (`held`). A string literal is a
   `&'static str`. Nothing is owned by a slot, so there is no `Slot` and no
   hidden owner (the Q1b/Q3b-2 `crate::seq::Slot`, its `Holds` reader and
   the per-site owner are retired; COMPLETED.md, R3).
@@ -1186,7 +1186,7 @@ the blanket rule:
   entry's parameter or one the result borrows keeps the lifetime those
   give it; a claim (`i: Idx(xs) Int`) ties nothing.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
-  the shared enum with a reference arm (`Union2<&'s T, String>`); an
+  the shared enum with a reference arm (`Free_AB<&'s T, String>`); an
   optional one is `Option<&'s T>`. At a
   call filling `?Next<It, T>` from a borrowing `next`, the element generic
   is **retagged** to `&T` in the turbofish
@@ -1269,7 +1269,7 @@ the blanket rule:
     so one call takes two (it was two `&mut`, E0499). With a default
     that is not an element (`get(squad, i) ?: d`) the pick is a union
     whose projection arm is `&T`, and the element is borrowed shared
-    into it (`Union2::U1(&squad[__h2__])`), never `&mut`; with another
+    into it (`Free_AB::V1(&squad[__h2__])`), never `&mut`; with another
     element as default (`get(squad, i) ?: get(squad, 0) ?: return 0`,
     which the checker lets only be read) both are borrowed shared
     (`Some(&squad[__h2__])`). Generally a place handed to a slot holding
@@ -2410,7 +2410,7 @@ the blanket rule:
   (WP-J6 of the roots-in-types build, the Rust rendering record §6; [proj-root-slot]
   [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
   `top_slots` loop). A mixed union is `Str in xs | Str`, arms alike but
-  for a projection, `Union2<&str, String>` on Rust.
+  for a projection, `Free_AB<&str, String>` on Rust.
   * **Every occurrence top-level lent** (`T in ?r` or `(T in ?r)?`,
     read-only; `top_slots` with a read-only `top_rep`), no bare `T`
     beside it, none in the result, and every fn value over `T` given not
@@ -2421,8 +2421,8 @@ the blanket rule:
     `&crate::P` for a struct), and each argument that is a mixed union is
     lent first as the union (`mixed_params`) and then as its arm's value,
     `Some(…)` at an optional parameter, a `None` arm kept (a single arm's
-    value is lent as the element, as at any `T := &B`): `&Some(match &u { crate::unions::Union2::U1(__a_) => *__a_,
-    crate::unions::Union2::U2(__a_) => __a_.as_str() })`. Callbacks over
+    value is lent as the element, as at any `T := &B`): `&Some(match &u { Free_AB::V1(__a_) => *__a_,
+    Free_AB::V2(__a_) => __a_.as_str() })`. Callbacks over
     `T` are over `&B` (`&mut |__a0_: &&str, __a1_: &&str| …`), which is
     what the checker's choice of `eq@std.core.string` for the inner `?eq`
     means. The arms are the binding's `arms`; where it records none (a
@@ -2448,8 +2448,8 @@ the blanket rule:
     the variable is the union for the whole callee, as the checker lets
     the container decide (`Shared::slot_reps` spells `arms`): a lone
     argument is lent as the union, a single arm's value wrapped into its
-    arm (`contains::<Union2<&str, String>, …>(&ms,
-    &crate::unions::Union2::U2(crate::label(4i32)), …)`); the `?Eq<T>`
+    arm (`contains::<Free_AB<&str, String>, …>(&ms,
+    &Free_AB::V2(crate::label(4i32)), …)`); the `?Eq<T>`
     fill over the union calls std's `eq` by the first rule inside. An
     unslotted variable bound to a mixed union (`count_all<T>(xs:
     List<T>)` given `ms`) is the union too, as the caller holds it
@@ -2862,45 +2862,45 @@ the blanket rule:
 * [rs-opt-borrow] **A kept union is a union of borrows** (user decisions
   2026-10-10, with [proj-opt-slot]): a kept parameter of a union type
   renders each non-`Copy` value arm borrowed and takes the union by value —
-  `Option<&str>`, `Union2<&A, &B>`, `Union2<i32, &str>` (a `Copy`
+  `Option<&str>`, `Free_AB<&A, &B>`, `Free_AB<i32, &str>` (a `Copy`
   arm stays by value) — and a mutated one (`Mut T?`, a union declared with `Mut` arms, `type MAB = Mut A | Mut B`)
-  borrows each arm mutably: `Option<&mut Entity>`, `Union2<&mut Vec<i32>,
+  borrows each arm mutably: `Option<&mut Entity>`, `Free_AB<&mut Vec<i32>,
   &str>` (a read-only string arm; a `Mut Str` arm is `&mut String`). Nothing needs the `&mut Option<T>`: a parameter is never
   reassigned [fn-param-const]. On fns, effect members and handler members
   alike; the parameter is re-typed inside the emitter
   (`Shared::unalias_params`, `borrowed_arms`), so the signature, the body
   and the call sites agree. A type-variable arm is taken in its lent form
-  ([rs-lent]: `T | S` is `Union2<Ref<'_, T>, Ref<'_, S>>`); a union with a
-  fn or nested-union arm keeps `&UnionN<…>`. A fn type's kept union
+  ([rs-lent]: `T | S` is `Free_AB<Ref<'_, T>, Ref<'_, S>>`); a union with a
+  fn or nested-union arm keeps `&Free_…<…>`. A fn type's kept union
   parameter is the union of borrows too, wherever the fn type is written
-  ([rs-lent] "Fn types": `(v: A | B) -> Int` is `Fn(Union2<&A, &B>)`), so a
+  ([rs-lent] "Fn types": `(v: A | B) -> Int` is `Fn(Free_AB<&A, &B>)`), so a
   fn and a fn value of its type agree.
   * **Unions are `Copy`** where their payloads are (the derive is
     conditional), so a union of shared borrows is read any number of times;
-    each `UnionN` has `as_ref` and `as_mut`, the union of borrows of itself.
+    each a free-set enum has `as_ref` and `as_mut`, the union of borrows of itself.
   * **Arguments** (`lend_value`): the IR's `BorrowAs` says which arm lands
     where. An owned union lends whole with `(&x).as_ref()` (`as_mut`, and
     `.as_ref().map(|__u_| __u_.as_ref())` for an optional of one); an owned
     optional of one arm with `Option::as_ref`/`as_mut`; anything else is a
-    per-arm `match` — `match &v { U1(__v) => U1(&**__v), U2(__v) =>
-    U2(__v) }` — by value when every arm is already a borrow, so a
+    per-arm `match` — `match &v { V1(__v_) => U1(&**__v), V2(__v_) =>
+    V2(__v_) }` — by value when every arm is already a borrow, so a
     temporary may go. A union bound ahead of its call
     [rs-mut-arg-hoist] binds what owns its arms and lends from the binding
     (`hoist_lend`). `None` is `None`; a wrap into one arm wraps the borrow.
     A mutable binding is reborrowed (`&mut **__v_`, `.as_deref_mut()`), an
     optional handle walked mutably.
   * [when-proj-subject] **A borrowed union** (`(A | B) in _`, an
-    `&UnionN<A, B>` — a `for` element, an entry's value) lends to a union of
+    `&Free_…<A, B>` — a `for` element, an entry's value) lends to a union of
     borrows as the owned union it refers to, `(v).as_ref()`: its arms are
-    owned, so the per-arm `&**__v_` (which assumes `&UnionN<&A, &B>`) would
+    owned, so the per-arm `&**__v_` (which assumes `&Free_…<&A, &B>`) would
     dereference an `&A` twice. A `when` or `is` over one matches it in place
-    (`match v { U1(__v_) => __v_, … }` binds `&A`), and a `?.` over a borrowed
+    (`match v { V1(__v_) => __v_, … }` binds `&A`), and a `?.` over a borrowed
     optional (`&Option<A>`) walks `(o).as_ref().map(…)` — a kept parameter,
     stored as `Option<&A>` already, walks `o.map(…)`.
   * **The body**: a read of the parameter is stored as the union of
     borrows even where the IR types it as the owned union (`storage_ty`):
     another name for it copies it, a narrowing takes the borrow its arm
-    holds (`match x { U1(__v_) => __v_, … }`, `s.unwrap()`, a mutable one
+    holds (`match x { V1(__v_) => __v_, … }`, `s.unwrap()`, a mutable one
     through `match &mut x` or `.as_deref_mut()`), and `copy` of it clones
     arm by arm (`.cloned()` for an optional of one). Another name that is
     **reassigned** later owns its value from the start — it is cloned arm by
@@ -2911,13 +2911,13 @@ the blanket rule:
     `if u is A | B`, a `when` head `is A | B`, `if o !is None` on an `A | B |
     None`, and a `?:`'s kept arms bind the narrowed name as the union of
     borrows of the arms it keeps, held as a kept parameter of that type is.
-    From a union of shared borrows the references move (`match u { U1(__v_) =>
-    Union2::U1(__v_), …, U3(__v_) => unreachable!(…) }`); from one of `&mut`
-    borrows each is reborrowed (`match &mut u { U1(__v_) =>
-    Union2::U1(&mut **__v_), … }`), so a write through the narrowed name
+    From a union of shared borrows the references move (`match u { V1(__v_) =>
+    Free_AB::V1(__v_), …, V3(__v_) => unreachable!(…) }`); from one of `&mut`
+    borrows each is reborrowed (`match &mut u { V1(__v_) =>
+    Free_AB::V1(&mut **__v_), … }`), so a write through the narrowed name
     reaches the original; an owned or borrowed union (a local, a field, a
-    `for` element) is matched by reference where it stands (`match &u { U1(__v_)
-    => Union2::U1(__v_), … }`, `&mut u` when the narrowed name, or a narrowing
+    `for` element) is matched by reference where it stands (`match &u { V1(__v_)
+    => Free_AB::V1(__v_), … }`, `&mut u` when the narrowed name, or a narrowing
     of it, is lent `Mut` or written through). Nothing is copied
     (`ModuleEmitter::borrow_rewrap`; it was a deep copy, and for `Mut` arms a
     lost write). Exceptions: a narrowed name consumed from an owned root
@@ -2942,7 +2942,7 @@ the blanket rule:
   part of every program as `crate::lent` (always, in the ABI crate too: every
   emitted type implements it). For a concrete type `Ref` normalizes to
   today's kept-parameter rendering, so it is [rs-opt-borrow] extended to type
-  variables: `Ref<'a, Union2<A, B>>` is `Union2<&'a A, &'a B>`.
+  variables: `Ref<'a, Free_AB<A, B>>` is `Free_AB<&'a A, &'a B>`.
   * **The traits.** `LentAt<'a, _B = &'a Self>` (`type Ref: Copy`, `lend`),
     `Lent: for<'a> LentAt<'a>` (`shorten`, since a lent `T` is invariant in
     its lifetime), `Own: Lent + Clone` (`own`, what `copy` of a lent value
@@ -2961,7 +2961,7 @@ the blanket rule:
     holding something that cannot be cloned, a message or continuation enum,
     a stateful handler, a platform adapter. A
     path enum ([rs-path]) is `Copy` and lent as itself
-    (`crate::lent::lent_by_value!`). Each `UnionN` lends, owns, lends
+    (`crate::lent::lent_by_value!`). Each a free-set enum lends, owns, lends
     mutably, reborrows and reads arm by arm (`unions/unionN.rs`). In
     `lent.rs`: the Copy scalars lent as themselves (`Mut` is `&'a mut i32`);
     `String` as `&'a str` (`Mut` `&'a mut String`, `own` `to_string`);
@@ -3010,7 +3010,7 @@ the blanket rule:
     other held fn value (a field of a struct without roots, a local) is
     lent, since that fn type takes the lent forms (below).
   * A kept parameter that is a union of two or more lent arms names **one
-    lifetime** for them (`x: Union3<Ref<'u0_, T>, Ref<'u0_, S>, Ref<'u0_,
+    lifetime** for them (`x: Free_AB<Ref<'u0_, T>, Ref<'u0_, S>, Ref<'u0_,
     U>>`): a lent form is invariant in its lifetime, and regrouping the arms
     into a nested slot (`pair<T | S, U>(x)`) needs them alike.
   * **Fn types** (2026-12-02, the lent form's package 4): a kept parameter of a
@@ -3019,10 +3019,10 @@ the blanket rule:
     R`), a stored one (`Arc<dyn Fn(Ref<'_, T>) + Send + Sync>`, a struct's
     field, [rs-fn-field]), an owned one (`impl Fn(Ref<'_, T>) + Send + Sync
     + 'static`), a local fn value, and a concrete kept union (`(v: A | B) ->
-    Int` is `FnMut(Union2<&A, &B>)`, a `T | S` `FnMut(Union2<Ref<'_, T>,
+    Int` is `FnMut(Free_AB<&A, &B>)`, a `T | S` `FnMut(Free_AB<Ref<'_, T>,
     Ref<'_, S>>)`), so a fn of that type fits it as it is and a held fn value
     passes where a fn of its type is expected with no copy. A `Mut`
-    parameter is its lent-mutably form (`Mut<'_, T>`, `Union2<&mut A, &mut
+    parameter is its lent-mutably form (`Mut<'_, T>`, `Free_AB<&mut A, &mut
     B>`). Plain borrows (`&T`) stay in a lending (locator) callback, over a
     rooted variable ([rs-canbe-proj]), and in a kept fn type handed a bundle
     of roots ([rs-root-bundle]: a bundled struct's field, a bundled fn's
@@ -3035,34 +3035,34 @@ the blanket rule:
     field, a handler's constructor parameter) hands its arguments in those
     forms. A kept closure's lent capture is its own copy (`Own::own`) and an
     owned value inside it; a captured union of lent arms is owned arm by arm
-    (`match x { U1(__v_) => U1(<T as Own>::own(__v_)), … }`), and one with a
+    (`match x { V1(__v_) => U1(<T as Own>::own(__v_)), … }`), and one with a
     plain borrow beside its lent arms is refused (`rs-lent:kept-capture`). A
     `Mut` arm makes a fn type's union parameter lent mutably (`(v: Mut A |
-    Mut B)` is `Fn(Union2<&mut A, &mut B>)`), as a fn's parameter of that
+    Mut B)` is `Fn(Free_AB<&mut A, &mut B>)`), as a fn's parameter of that
     type is.
   * **Call sites** (`lent_arg`): an argument at a lent slot is lent at the
     call's instantiation: as a kept parameter of that concrete type
-    (`Union2<&A, &B>`, `&str`, `i32`), or, at the caller's own variable, with
+    (`Free_AB<&A, &B>`, `&str`, `i32`), or, at the caller's own variable, with
     `crate::lent::LentAt::lend(&*x)` (`LentMutAt::lend_mut(&mut *x)`), from
     a borrow through `crate::lent::Peel` (one or two `&` deep), and a held
     `Ref` passed on as it is. A variable bound to a union makes the slot
     nested ([generic-union-span]: `T | S` at `T = A | B` is
-    `Union2<Union2<&A, &B>, &C>`): the argument is lent flat and each lent
+    `Free_AB<Free_AB<&A, &B>, &C>`): the argument is lent flat and each lent
     arm moved into its group (`lend_nested`). An optional slot nests the same
     way, its `None` beside the groups; `T?` at `T = A | B` is
-    `Option<Union2<&A, &B>>`, the flat `A | B | None`'s kept form, so the
+    `Option<Free_AB<&A, &B>>`, the flat `A | B | None`'s kept form, so the
     flat lend is passed as it is, and a closure for a `(v: T?) -> R` slot
     takes that form (`lent_arrival`). A call the IR gives no type arguments
     (an implicit's forwarding lambda) binds a union pattern's one bare
     variable arm to the arms its other arms leave (`bind_type_vars`), as the
     checker did ([union-generic]). A span slot that is kept but not lent
-    (`x: T | Box<C>`, a plain `&Union2<T, Box<C>>`) takes a borrow of the
+    (`x: T | Box<C>`, a plain `&Free_AB<T, Box<C>>`) takes a borrow of the
     regrouped copy: the nested union owns its arms. A call of an effect member
     lends at the instance's arguments the same way (`Measure<A, B>`'s `x: T
-    | S` takes `Union2<&A, &B>`), which is the handler's own parameter type
+    | S` takes `Free_AB<&A, &B>`), which is the handler's own parameter type
     once its trait's lent forms normalize. A union of lent arms lent
     mutably (`Mut T | Mut S`) is reborrowed arm by arm at every call
-    (`match &mut x { U1(__v_) => U1(<T as LentMut>::reborrow(__v_)), … }`),
+    (`match &mut x { V1(__v_) => U1(<T as LentMut>::reborrow(__v_)), … }`),
     and a handler member taking one rebinds it `mut`. Nothing is copied.
   * **Lent results** (2026-12-02, the lent form's prototype case 3): a fn
     answering a value it was lent, no locator (`fn pick<T>(a: T in ?r, b: T
@@ -3074,7 +3074,7 @@ the blanket rule:
     fn value's result, `-> T in ?s | T`) keeps an owned `T`, `Own::own` of
     the lent value, as before. The caller holds the answer as a kept
     parameter of the bound type is held (`let q = pick(x, y, c)` at `T = A`
-    is `&A`, at `A | B` `Union2<&A, &B>`, at `Str` `&str`, at its own `T` a
+    is `&A`, at `A | B` `Free_AB<&A, &B>`, at `Str` `&str`, at its own `T` a
     `Ref<'_, T>`; `bind_kept_local`), hands it as it is to a slot keeping
     that type (`show(pick(k, l, c))`), and copies it only where an owned
     value is wanted (`add(list, pick(x, y, c))` is `<A as
@@ -3153,7 +3153,7 @@ the blanket rule:
     the runtime file ([backend-derived-names]).
 * [rs-row-grow] **A call whose result row grows is rebuilt at the call.** A generic fn
   returning `Outcome<T, ...E | Timeout>` is one Rust fn, so its result is the nested
-  `Union2<E, Timeout>`; at `E = A | B` the caller's type is the flat `Union3<A, B, Timeout>`.
+  `Free_AB<E, Timeout>`; at `E = A | B` the caller's type is the flat `Free_AB<A, B, Timeout>`.
   The call site rebuilds the value arm by arm (`convert_growth`: the same declared union is
   rebuilt per arm, a payload that differs by its own rebuild, a source arm that is a union
   spread across the target's arms). Where the call's own result still holds the row variable
@@ -3166,7 +3166,7 @@ the blanket rule:
   core's [ir-coerce] [union-arm-entry] (`convert_union_by`, 2026-12): source
   arm `i` enters `arms[i]`, a reshape is a no-op only when the map is the
   identity (a tag swap, `Ok Int | Err Int` into `Err Int | Ok Int`, renders
-  as the same `Union2<i32, i32>` and still swaps), and an arm with no entry
+  as the same `Free_AB<i32, i32>` and still swaps), and an arm with no entry
   takes one of the nested shapes below. A conversion this backend builds
   itself (a narrowing, a generic span, an owned copy) has no map and pairs by
   the same **arm identity** [type-union-arm-identity] — exact type, then
@@ -3182,7 +3182,7 @@ the blanket rule:
   *collapses into* (wrap the payload into the inner union first), and no match
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
-  where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
+  where the callee is monomorphised over `Free_AB<T, …>` with `T` one arm.
   * **A rebuild across ceilings** [union-convert] is `convert_union_by` over the core's
     map, by tag; where an arm's payload is rebuilt too (`Rewrap.inner`), the payload is
     converted in turn, one `match` down, inside the target arm (`convert_union_inner`).
@@ -3190,12 +3190,12 @@ the blanket rule:
     `Rewrap` handed to a kept union parameter (`fn pass(v: A | B) { take(v)
     }` with `take(v: A | B | C)`, `v: AB` alike) builds the slot's union of
     borrows straight from the value (`borrow_rewrap`): a kept union of shared
-    borrows moves its references (`match v { U1(__v_) => Union3::U1(__v_), …
-    }`), a `Mut` one reborrows them (`match &mut v { U1(__v_) =>
-    Union3::U1(&mut **__v_), … }`), an owned union is matched by reference
+    borrows moves its references (`match v { V1(__v_) => Free_AB::V1(__v_), …
+    }`), a `Mut` one reborrows them (`match &mut v { V1(__v_) =>
+    Free_AB::V1(&mut **__v_), … }`), an owned union is matched by reference
     (`match &w { … }`). It was the re-wrap of a clone, lent (`&(match v.clone()
     { … }).as_ref()`), which failed rustc from a kept source (E0308,
-    `Union3<&&A, …>`). Arms land where the core's arm map says when the slot
+    `Free_AB<&&A, …>`). Arms land where the core's arm map says when the slot
     has the target's arms (`borrow_rewrap`'s `arms`); a `BorrowAs` (and a
     `Rewrap` lent into a field of borrowed arms) lends by the core's pairing
     (`BorrowArm.from_arm`, handed to `lend_union` through
@@ -3326,9 +3326,9 @@ the blanket rule:
   reaches the emitter with none of these is an internal error, `rs-union-positional:no-enum`
   (`Shared::positional_union`, `ModuleEmitter::ty`), never a different spelling; the run data and
   the examples measure that no accepted program hits it. Where two named unions share a free
-  set's arms, the set keeps its own enum (neither is what the arms are spelled as). The sections
-  below that show `Union2::U1(…)` spell the pre-S7 positional form (their bodies are being swept);
-  the variants are now the enum's.
+  set's arms, the set keeps its own enum (neither is what the arms are spelled as). Examples below
+  write a free set's enum as `Free_AB<…>` with variants `V1`, `V2`, …; the generated names are
+  the set's ([rs-free-enum]).
 * [rs-union-recursive] **A recursive union's arms that hold it are boxed**
   (2026-12-31, N13c; [union-recursive]): a variant whose declared payload holds
   the union inline (directly, in a tuple, an optional or a struct's arguments;
@@ -3359,7 +3359,7 @@ the blanket rule:
   the whole value. The recursive reference inside the union's payloads is an
   instance whose view is its own name, an enum by key (`Enums::fits`), so its
   spelling never expands the view.
-  A recursive union is never positional (its `UnionN` would not end): a lend
+  A recursive union is never positional (its a free-set enum would not end): a lend
   that would make an instance `positional_only` leaves a recursive one its
   enum (`ir::unions::finish`), a self-reference left unexpanded in a view
   renders as the enum, and a recursive enum's host factory takes each arm's
@@ -3427,7 +3427,7 @@ the blanket rule:
     matching any type variable, and `positional_arm` spells its variants, so
     a free union with those arms is spelled the same; where two `Mut`-armed
     declarations have the same arms neither is chosen, and the union of
-    borrows stays a positional `UnionN`): an arm's own borrow can be
+    borrows stays a positional a free-set enum): an arm's own borrow can be
     lent as the union, and a `&mut A` is no `&mut Abc`. An arm that is
     itself a `Mut`-armed enum is lent as that enum's lent enum
     (`Wide__Lent<Ab__Lent<&mut A, &mut B>, &mut Q>`), built from the caller's
@@ -3461,7 +3461,7 @@ the blanket rule:
     copied into it, matched by reference arm by arm (`own_into_enum`), and
     the copy lent.
   * **Construction, tests, narrowings and conversions** spell the variant
-    where a positional union spells `UnionN::Uk` (`ModuleEmitter::arm_path`):
+    where a positional union spells `a free-set enum::Uk` (`ModuleEmitter::arm_path`):
     `crate::Shape::Circle(c)`, `matches!(s, crate::Shape::Square(_))`,
     `match &s { crate::Shape::Circle(__v_) => __v_, _ => unreachable!() }`;
     an optional enum is `Option<Enum>`. A conversion between an enum and a
@@ -3478,7 +3478,7 @@ the blanket rule:
     a positional union's) are no enum's, and a host's bodiless fn keeps its
     written spelling.
   * **What only a positional union is built for** — unions of borrows of
-    a free or legacy union, boundary checks — spells `UnionN` through
+    a free or legacy union, boundary checks — spells a free-set enum through
     `ModuleEmitter::positional_arm` (a `Mut`-armed enum's lent form spells
     its lent enum there). A
     read-only projection of an enum is a borrow of it, as a struct's is, and
@@ -3571,41 +3571,30 @@ the blanket rule:
   place), and the other arm traps; a `WrapArm` becomes the `MakeUnion` that builds the variant.
   The emitter therefore never meets an arm node. A place narrowed to the arm it is held at
   (`Justification::Held`) is a `match` on the place.
-* [kt-union-wrappers]-equivalent (removed, N17b-3 S7: no `UnionN` is emitted, [rs-union-positional]):
-  wrapper unions emitted as generated
-  enums, one file per arity (`unions/unionN.rs`) under a `unions/mod.rs`
-  that mounts and re-exports them (as Kotlin's; a host project's runtime
-  copy stayed one `unions.rs`):
-  `pub enum UnionN<T1..TN> { U1(T1), .., UN(TN) }` with
-  `#[derive(Clone, Debug, PartialEq)]`, per-arm accessor methods
-  (`pub fn u1(&self) -> &T1`, `pub fn u1_mut(&mut self) -> &mut T1`,
-  panicking on the wrong arm) for host code — generated code never calls
-  them — a `Display` impl (bounded on every arm being `Display`), and an
-  `impl … crate::wire::__Wire_` when the wire is mounted [rs-wire].
-* [type-union-arm-identity] Arm indices from the IR map 1:1 onto the `Ui`
+* [type-union-arm-identity] Arm indices from the IR map 1:1 onto the enum's
   variants (positional over the runtime union's non-`None` arms,
   qualifiers erased; literals collapse [type-literal]).
-  * Wrap at boundaries: `crate::unions::UnionN::Ui(code)` — the other type
+  * Wrap at boundaries: `Free_…::Vk(code)` — the other type
     parameters come from the annotated `let`, the parameter or the return
     type — wrapped in `Some(...)` when the target union has a `None` arm
-    (`return Some(crate::unions::Union3::U2(String::from("one")));`).
+    (`return Some(Free_AB::V2(String::from("one")));`).
   * **A narrowed read binds a local** at the top of the branch, named for the
     subject with a counter, reading the arm out of the storage by a `match`
     — a reference into it, or the value for a Copy payload:
 
     ```rust
-    if matches!(result, crate::unions::Union2::U1(_)) {
-        let mut result_1 = match &result { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
+    if matches!(result, Free_AB::V1(_)) {
+        let mut result_1 = match &result { Free_AB::V1(__v) => *__v, _ => unreachable!() };
         …
     } else {
-        let mut result_2 = match &result { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
+        let mut result_2 = match &result { Free_AB::V2(__v) => __v, _ => unreachable!() };
         …
     };
     ```
 
-    A nullable repr's pattern carries the `Some` (`Some(crate::unions::Union3::U1(__v_))`).
+    A nullable repr's pattern carries the `Some` (`Some(Free_AB::V1(__v_))`).
     A narrowed **field** binds `__narrowed__N_`
-    (`let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };`)
+    (`let mut __narrowed__4_ = match &h.result { Free_AB::V1(__v_) => *__v_, _ => unreachable!() };`)
     [flow-place]. Unlike Kotlin, Rust also unwraps a `T?` narrowed to its
     value arm: `let mut n_1 = n.unwrap();` for a Copy scalar,
     `let mut s = o.as_ref().unwrap();` otherwise — there is no smart cast to
@@ -3614,8 +3603,8 @@ the blanket rule:
 * [rs-narrow-mut] A **mutable** use of a narrowed place binds the local
   through the mutable form instead, so it is a `&mut` *into the storage*:
   `let mut p_3 = p.as_mut().unwrap();` for a nullable repr,
-  `let mut q_4 = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`
-  for a wrapper arm, `match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, … }`
+  `let mut q_4 = match &mut q { Free_AB::V1(__v_) => __v_, _ => unreachable!() };`
+  for a wrapper arm, `match &mut e { Some(Free_AB::V1(__v_)) => __v_, … }`
   for the two composed, `__p_.inner.as_mut().unwrap()` for a field. Every
   site that mutates through the narrowing reads that binding: a `&mut`
   argument (`crate::std_core_list::add_platform::<i32>(&mut *a_5, 9i32)`), the
@@ -3640,7 +3629,7 @@ the blanket rule:
     arm** (`pub fn eat(mut o: …)`), or the peel cannot borrow it.
   * **The one refused shape** [backend-never-wrong]: a union-typed parameter
     the frame received **borrowed** (`fn f(o: Ok Mut List<Int> | Err Str)`
-    is `&Union2<…>`) whose arm is mutated. There is no `&mut` to give and
+    is `&Free_AB<…>`) whose arm is mutated. There is no `&mut` to give and
     nothing can ask for one — a written `=> o: Mut` is refused, since the
     `Mut` is the arm's claim and not the parameter's — so it is **reported**
     ("read-only here … union arm"), naming the remedy (take the payload as
@@ -3657,11 +3646,11 @@ the blanket rule:
     2026-09-10); the tests assert the clone-then-mutate shapes appear
     nowhere.
   * `is` lowering ([is-narrowing]): single arm →
-    `matches!(subj, crate::unions::UnionN::Ui(_))`; all arms →
+    `matches!(subj, Free_…::Vk(_))`; all arms →
     `subj.is_some()` when nullable, `true` otherwise; `is None` →
-    `subj.is_none()`; nullable wrappers test `Some(UnionN::Ui(_))` patterns.
+    `subj.is_none()`; nullable wrappers test `Some(Free_…::Vk(_))` patterns.
   * Re-wraps between reprs ([var-let-infer]): a `match` mapping arms by type
-    equality — `(match x.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
+    equality — `(match x.clone() { Free_AB::V1(__v_) => Free_AB::V1(__v_), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
     — with `None => None` when both sides are nullable.
 * [when-union-subject] `when` over a subject lowers to the `if`/`else if`
   chain of its arms' tests, each branch opening with its narrowing binding as
@@ -3746,20 +3735,20 @@ the blanket rule:
   `Mut` drop's `DropMut` step is the nothing every later read renders. A
   `::=` with a written type or the bare form is an assignment of the
   converted value, emitted as any assignment is: `s ::= Str` on a `s:
-  NonEmpty Str | Str` is `s = crate::unions::Union2::U2((match s.clone() {
+  NonEmpty Str | Str` is `s = Free_AB::V2((match s.clone() {
   … }))`, the collapse entering the union's `Str` arm. Where it *peels a wrapper arm* after
   an arm test (`if nested is Good { nested ::= -Good … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
-  (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
+  (`let mut nested_7 = match &nested { Free_AB::V1(__v_) => __v_, _ => unreachable!() };`),
   a reference into the storage, so reads of the subject and any nested
-  `when` see the inner value (`if matches!(nested_7, crate::unions::Union2::U1(_)) { … }`).
+  `when` see the inner value (`if matches!(nested_7, Free_AB::V1(_)) { … }`).
   * **When the peeled payload is mutated** the binding is the mutable form
-    (`let mut c_9 = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
+    (`let mut c_9 = match &mut c { Free_AB::V1(__v_) => __v_, _ => unreachable!() };`),
     so a mutation inside the branch reaches the storage and survives the
     branch, as Kotlin's cast of the storage does. [rs-narrow-mut] carries
     the whole set of mutable sites and the one shape still refused.
   * A re-typed *projection* (`h.result ::= -Good` after `if h.result is Good`)
-    tests the field in place (`if matches!(h.result, crate::unions::Union2::U1(_))`)
+    tests the field in place (`if matches!(h.result, Free_AB::V1(_))`)
     and binds `__narrowed__N_` (or the re-typing's `__retyped__N_`) where the
     branch reads it [flow-place].
   * Without the narrowing the emitted code would compile and be **wrong**: a
@@ -3832,8 +3821,8 @@ the blanket rule:
     A lambda whose slot cannot throw has no `Throw` to propagate.
   * [throw-row] **The break arm rebuilds the message into the landing row**
     (`propagate`, `into_union`): a member is wrapped into its arm of the caller's
-    row, a smaller row is rewrapped member by member (`Union2<A, B>` into
-    `Union3<A, B, C>`). A generic callee's row (`[Throw<...E>]`) is substituted at
+    row, a smaller row is rewrapped member by member (`Free_AB<A, B>` into
+    `Free_AB<A, B, C>`). A generic callee's row (`[Throw<...E>]`) is substituted at
     the call's type arguments first, so `__m_` is read as the row the call binds.
 * [throw-try] [rs-try-label] `try { ... }` is a **labelled block**
   (`('tryN_: { ... })`), not a closure. A closure would have to capture the
@@ -4297,7 +4286,7 @@ effects" keeps the history).
   (`SalvoArray<T>`, coded as its `Vec`, [rs-array]),
   `Option<T>`, and tuples to arity 8, each with `__name_()`, the name the type has as a member of a free union, and a union's `__arm_()`, the name of the arm a value holds, which the check of a subset reads [union-wire] (after a decode, a message parameter, a field, a `decode<T>` call (`.filter(..)`) and a host result (`BoundaryCheck::Wire`, panicking on a violation) all test the value with the same expression; a struct instance is walked by field name, `Allow::Struct`); `salvo_encode`/`salvo_decode` (the
   latter refusing trailing bytes). Unions get `impl<T1: __Wire, …> __Wire for
-  UnionN` in the unions file when the wire is mounted. Every struct with a
+  a free-set enum` in the unions file when the wire is mounted. Every struct with a
   wire form gets `impl __Wire_ for S` beside it (generic ones conditional on
   `T: __Wire_`), every actor protocol with one gets `impl __Wire_ for __Msg_E_`
   plus `pub const __PROTO_E_: &str`. `encode(v)` lowers to
@@ -4524,8 +4513,8 @@ effects" keeps the history).
 * [rs-platform-factory] [platform-factory] A named union that is an enum
   [rs-union-enum] gets `impl FsError { pub fn not_found(value: NotFound) ->
   Self { crate::std_fs::FsError::NotFound(value) } … }` beside its variants; a
-  positional one gets `pub type Name = UnionN<…>;` and the same impl, building
-  `crate::unions::UnionN::Uk(value)` — an inherent impl on one instantiation of
+  positional one gets `pub type Name = Free_…<…>;` and the same impl, building
+  `Free_…::Vk(value)` — an inherent impl on one instantiation of
   a crate-local type. A signature's union gets `pub struct ReadToStr;` with an
   `impl`, returning and building the enum when the signature's union is one
   (`Open::err(value: Problem) -> Result<String, Problem>`). Two positional
@@ -4542,7 +4531,7 @@ effects" keeps the history).
   (or `*v` for numbers and `Bool`), a state qualifier as a call of its
   `qualifies` by crate path (`*v` for a Copy subject), elements through
   `.iter()`, a nullable value through `if let Some(..)`, a union arm through
-  `if let crate::unions::UnionN::Uk(a) = v`. A reply is passed as
+  `if let Free_…::Vk(a) = v`. A reply is passed as
   `reply.checked(Arc::new(|any: &dyn Any| …))`, downcasting to the payload's
   Rust type; `SalvoReply`'s `check` runs in `send` and in
   `SalvoHostReply::send`.
@@ -4572,7 +4561,7 @@ effects" keeps the history).
     naming `salvo platform generate` [backend-never-wrong]; std's companion
     is shipped in `lib/platform/std/` rather than generated [platform-tree].
   * The skeleton opens with the **`use` lines its own signatures need**: the
-    declaring module's items, `crate::unions::*` when a member's result is a
+    declaring module's items, `*` when a member's result is a
     union, the ordered collections when one appears, and the module of the
     effect being implemented when that is elsewhere. A host file is a module
     of the same crate, so without them the skeleton does not compile — which

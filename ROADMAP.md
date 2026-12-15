@@ -85,8 +85,8 @@ should be its own type too is the user's call; nothing changed in S4m2.
 - **`Mixed."x"` does not read back.** `type?` of a `Mixed = "x" | "y" | Fst Int` narrowed by `is "x"` prints
   `Mixed."x"`, but the written annotation `Mixed."x"` lowers to another type (check data `named_unions/
   literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
-- **Literal arms stay positional on both backends** (`IrArm::literal`): S7/S8 give a union with literal arms its
-  enum (one variant per base, the literals tested by value), or keep it positional with a reason.
+- **Literal arms stay positional on Kotlin** (`IrArm::literal`): S8 gives a union with literal arms its sealed
+  interface (Rust's enum has one variant per base since S7).
 
 ### 0dw — Mutual recursion between declared unions has no finite row (found by N17b-3 S4e-1, 2027-02)
 
@@ -938,17 +938,6 @@ All are loud (a refusal or a toolchain error), none silently wrong.
 
 ### 0dh — Left by N14b and N14c, Kotlin free unions (2026-12)
 
-- **Rust free unions that stay positional** (N17b-1 leftovers; each is loud, none wrong): a free set that holds a type
-  variable (`Union2<E, Timeout>` in a row-generic fn) is the positional `UnionN` (a member that is a one-arm named
-  union is an enum, its view arm marked with its declaration; a positional set holding one is refused on the wire,
-  `rs-wire:positional-member`); the platform factories' sets (`decls.rs` `factory_impl`) and `mixed.rs` stay positional with
-  the lent forms. N17b-3 gives them an erased form or an enum.
-
-- **Loud on Rust (2026-12, member names): a free set with a one-arm member that two named unions also spell.** `type
-  Both = Count | Other`, `type Also = Count | Other` and a wire struct holding the free `Count | Other`: the two
-  instances share the arms, so `Enums::expand_others` leaves the free set a positional `UnionN`, whose codec would name
-  both members `Int`; it is refused, `rs-wire:positional-member`. Kotlin runs it. Making such a set its own enum
-  would lift it. Owner: unassigned (Rust backend).
 - **Open defect, loud on both backends (found by N17b-2, present before it): a one-arm member whose payload is a union.**
   `type IS = Int | Str`, `type Wrap = W IS`, `Outcome<Int, Wrap | Timeout>`: Kotlin `kt-ir:unrenderable-type` (`Int | Str`),
   rustc E0308. Kotlin boxes only a one-arm member whose payload is not a union. Owner: unassigned.

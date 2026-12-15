@@ -167,7 +167,7 @@ pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
 }
 
 /// [generic-union-span] An optional whose one other arm is a union (`T?`
-/// instantiated at `T = A | B`), flat: in Rust both are `Option<UnionN<…>>`.
+/// instantiated at `T = A | B`), flat: in Rust both are `Option<Free_…<…>>`.
 pub(crate) fn opt_group_flat(t: &Ty) -> Option<Ty> {
     let Ty::Union(arms) = t else { return None };
     let (some, none): (Vec<&Ty>, Vec<&Ty>) = arms.iter().partition(|a| !a.is_none_ty());
@@ -440,7 +440,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-lent] A closure's parameter for a kept type variable's slot at
     /// `inst`: its Rust type, the mode it arrives in, and how it is held.
     pub(crate) fn lent_arrival(&mut self, inst: &Ty, mode: PassMode) -> (String, PassMode, Arrival) {
-        // [generic-union-span] `T?` at `T = A | B` is `Option<Union2<&A,
+        // [generic-union-span] `T?` at `T = A | B` is `Option<Free_AB<&A,
         // &B>>`, the flat `A | B | None`'s kept form.
         let flat;
         let inst = match opt_group_flat(inst) {
@@ -1061,7 +1061,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("<{var} as crate::lent::Own>::own({code})")
     }
 
-    /// [rs-lent] A union of lent arms (`Union2<Ref<'_, T>, Ref<'_, S>>`,
+    /// [rs-lent] A union of lent arms (`Free_AB<Ref<'_, T>, Ref<'_, S>>`,
     /// `Option<Ref<'_, T>>`) owned arm by arm, `Own::own` each lent arm, a
     /// `Copy` arm as it is: the owned union it lends, and that union's type.
     /// `None` where an arm is neither (a plain borrow, which no `Own`
@@ -1108,8 +1108,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-lent] [generic-union-span] `a` lent at the nested union of borrows
     /// `slot` (an arm bound to a union: `T | S` at `T = A | B` is
-    /// `Union2<Union2<&A, &B>, &C>`, and `T?` at `T = A | B` is
-    /// `Option<Union2<&A, &B>>`): lent as the flat union first, then each
+    /// `Free_AB<Free_AB<&A, &B>, &C>`, and `T?` at `T = A | B` is
+    /// `Option<Free_AB<&A, &B>>`): lent as the flat union first, then each
     /// lent arm moved into its group. `None` where `slot` is not nested.
     pub(crate) fn lend_nested(&mut self, a: &Expr, slot: &Ty, indent: usize) -> Option<String> {
         let Ty::Union(arms) = slot.flat_view() else { return None };
@@ -1141,7 +1141,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved = std::mem::take(&mut self.f.call_subst);
         let v = self.lend_value(a, &flat, indent);
         self.f.call_subst = saved;
-        // One group beside `None`: `Option<UnionN<…>>` both ways.
+        // One group beside `None`: `Option<Free_…<…>>` both ways.
         if groups.len() == 1 {
             return Some(v);
         }

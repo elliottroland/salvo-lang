@@ -1,7 +1,7 @@
 //! [rs-ir] The Rust emitter: it reads the IR (IR record) and nothing of the AST
 //! but the intrinsic tables keyed off a declaration.
 //!
-//! What it decides is representation and ownership idiom: `UnionN` enums and
+//! What it decides is representation and ownership idiom: a free-set enum enums and
 //! `Option` for unions, references for `proj` values and lent parameters,
 //! clones where a non-consuming read needs its own value, the handle struct
 //! of an effect, and fully qualified paths (`crate::std_core_list::get`), so it
@@ -621,6 +621,16 @@ pub(crate) struct Shared<'p> {
     pub root_enums: HashSet<String>,
 }
 
+/// [rs-union-positional] Records the internal error once and answers the path that does not
+/// compile.
+fn note_positional_union(errors: &mut Vec<String>, n: usize, arm: usize) -> String {
+    let msg = salvo_syntax::messages::rendered(&messages::rs_union_positional_no_enum(&format!("a union of {n} arms")));
+    if !errors.contains(&msg) {
+        errors.push(msg);
+    }
+    format!("crate::__positional_union_::U{}", arm + 1)
+}
+
 impl<'p> Shared<'p> {
     /// [decl-env] The symbols with the checker's lowering of every written type.
     pub fn env(&self) -> salvo_core::DeclEnv<'p, 'p> {
@@ -681,11 +691,7 @@ impl<'p> Shared<'p> {
     /// [rs-union-positional] A union that is no enum (an internal error): records it and answers
     /// a path that does not compile, so the error is the program's only output.
     pub fn positional_union(&mut self, n: usize, arm: usize) -> String {
-        let msg = salvo_syntax::messages::rendered(&messages::rs_union_positional_no_enum(&format!("a union of {n} arms")));
-        if !self.errors.contains(&msg) {
-            self.errors.push(msg);
-        }
-        format!("crate::__positional_union_::U{}", arm + 1)
+        note_positional_union(&mut self.errors, n, arm)
     }
 
     /// [actor-msg] The generated enum a type key names, and its module.
@@ -800,7 +806,7 @@ impl<'p> Shared<'p> {
                 }
                 // [rs-opt-borrow] A kept union (an optional included) is
                 // read, never moved: it is the union *of borrows*,
-                // `Union2<&A, &B>` / `Option<&T>`, taken by value — what a
+                // `Free_AB<&A, &B>` / `Option<&T>`, taken by value — what a
                 // `get` answers, and what an owned union lends arm by arm.
                 // A mutated one borrows each arm mutably.
                 if let Some(t) = self.kept_as(&ty, p.mode, p.variadic) {
@@ -1200,7 +1206,7 @@ pub(crate) fn is_ref(t: &Ty) -> bool {
 }
 
 /// [rs-opt-borrow] Whether `t` is a union of borrows: some value arm a
-/// borrow (`Option<&T>`, `Union2<&A, B>`, `Option<&mut T>`).
+/// borrow (`Option<&T>`, `Free_AB<&A, B>`, `Option<&mut T>`).
 pub(crate) fn is_borrowed_union(t: &Ty) -> bool {
     matches!(t.flat_view(), Ty::Union(arms) if arms.iter().any(|a| is_proj(a) || is_lent(a)))
 }
@@ -1449,7 +1455,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-union-enum] The path of arm `arm` of a union that is positional by
     /// construction (a union of borrows, the lent form of a union): the
     /// variant of the lent enum of the `Mut`-armed enum it lends, or
-    /// `UnionN::Uk`.
+    /// `a free-set enum::Uk`.
     pub fn positional_arm(&mut self, u: &Ty, n: usize, arm: usize) -> String {
         if let Some(key) = self.s.enums.lent_of(u).map(str::to_string) {
             if let Some(tag) = self.s.enums.tags(&key).filter(|t| t.len() == n).and_then(|t| t.get(arm)) {
@@ -1517,4 +1523,22 @@ pub(crate) fn option_payload(t: &Ty) -> Option<&Ty> {
 /// [option] [rs-option-nested] The payload of a nested optional (`Int??`, `None?`): one that may be `None` itself.
 pub(crate) fn nested_payload(t: &Ty) -> Option<&Ty> {
     option_payload(t).filter(|p| p.is_none_ty() || option_payload(p).is_some())
+}
+
+#[cfg(test)]
+mod positional_union_tests {
+    use super::*;
+
+    /// [rs-union-positional] A union with no enum is recorded once as the internal error and
+    /// spelled as a path that cannot compile, so the program yields no output.
+    #[test]
+    fn a_union_with_no_enum_is_an_internal_error_once() {
+        let mut errors = Vec::new();
+        assert_eq!(note_positional_union(&mut errors, 2, 0), "crate::__positional_union_::U1");
+        assert_eq!(note_positional_union(&mut errors, 2, 1), "crate::__positional_union_::U2");
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("without an enum of its own"), "{}", errors[0]);
+        note_positional_union(&mut errors, 3, 0);
+        assert_eq!(errors.len(), 2);
+    }
 }

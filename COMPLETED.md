@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-18 — N17b-3 S7: Rust has no positional `UnionN`; every union is an enum ([rs-union-positional] [rs-free-enum] [rs-union-enum])
+The Rust backend no longer generates `unions/unionN.rs`; a union that reaches the emitter without an enum is the internal error
+`rs-union-positional:no-enum` (`Shared::positional_union`, one record per message, a path that does not compile as the
+output). What was built, in the commits that landed it: the declaration of every union a program holds is emitted (`764bdd867`,
+the `try` outcome is `std_core_result::Result`); an actor's message set is the `<Effect>__Message` enum (`a8c0a6673`); a union
+with literal arms is the enum of its runtime arms, a base's literals one variant named by the base, and a joiner (`"us" | Other
+Str`) is that variant (`6c1a7eb30`, `31b21ba5c`, using `salvo_core::literal::runtime_groups`); a union of an enum's borrows is
+`&Enum` (`f8678d2c9`); free sets of tagged arms and of generic structs are enums (`b51156f16`, `c066e8716`); a row that grows in
+a generic fn is an enum generic over its variables (`9ed563205`); every structural union of two or more value arms is noted in
+the IR as a free set of its own (`6031ef050`; a named instance with the same arms still wins); `generate_unions_file`,
+`union_sizes`, `union_arm_path`, `refuse_positional_member` are deleted (`ac30a7ef9`). Core grew: `erase` notes written tagged
+sets and non-view unions with a `Mut`/`proj` arm as free sets; `narrowed_ty_of_arms` keeps a named optional instance when two
+or more arms are picked; `BoundaryCheck::Union` carries its `ty`.
+Representation calls (orchestrator, for the questions the build raised): **D1** a free set whose members mention type variables
+is an enum generic over them (`Outcome<T, E | Timeout>`); **E1/E2** a free set holding borrows (`Mut List<Int> in _ | Str in _`,
+`ListIter<'_, Int> | Int`, `Text(l)`) is an enum generic over its arms' types, instantiated at the arms as written (the
+root-generic `Text(l)` already was one), so no lifetime parameter on enums and no `Free_X__Lent`; **Q-amb** where a structural
+union could be a named instance or a free set, tags decide (`Result<AB, C>` and the thrown `AB | C` stay apart), and a named
+instance beats a structural set of the same arms. **ABI revision 2** (`salvo-abi 2` stamp; host glue of `lib/platform` and
+`modules/aws` regenerated). Found and recorded, not fixed: ROADMAP 0ee (`"ok" | Other Str | Str` indexes the wrong arm on both
+backends). Kotlin still emits `UnionN` (S8). Tests: nextest 1072/1072, `modules/aws/check.sh`, std tests 175/175; new run data
+`named_unions/other_tag.sv`, `free_two_named.sv`, `actors/messages.sv`; unit tests for `runtime_arms`, free enums, and
+`note_positional_union`.
+
 ### 2027-02-17 — N17b-3 S6: the IR's optional of a non-instance payload stays an `Option` ([option-arms] [ir-union-instance])
 `unions::instance` and `optional_of` now answer `Ty::optional(payload)` (a `Ty::Subset` of `Option`, no longer the flat
 `X | None` `Ty::Union`) for an optional whose erased payload is no instance (`Int?`, `T?`, `(Str, Str)?`, `Int??`), kept

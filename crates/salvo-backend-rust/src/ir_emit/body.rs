@@ -2526,7 +2526,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-opt-borrow] Another name for a union of borrows: a copy of
-        // it (`Option<&T>`, `Union2<&A, &B>` are `Copy`) — unless the name is
+        // it (`Option<&T>`, `Free_AB<&A, &B>` are `Copy`) — unless the name is
         // reassigned later, which stores an owned value of the IR type in it:
         // such a local owns its value from the start [rs-borrow-locals]
         // (ROADMAP §2d item 11: `let k = key` then `k = up(here)` was E0308).
@@ -2597,7 +2597,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-lent] A call answering a lent result is held as it answers, as
-        // a kept parameter of the type it lends is (`&A`, `Union2<&A, &B>`,
+        // a kept parameter of the type it lends is (`&A`, `Free_AB<&A, &B>`,
         // `&str`, a `Ref<'_, T>`): passed on as it is, copied where an owned
         // value is wanted.
         let call_value = match &value.kind {
@@ -3636,7 +3636,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("&{v}");
         }
         // [rs-opt-borrow] A union of borrows lent as the owned union its IR
-        // type is (a generic slot, `&Union2<T, S>`): a copy of it, lent.
+        // type is (a generic slot, `&Free_AB<T, S>`): a copy of it, lent.
         if let (Some(st), Some(r)) = (self.stored_borrowed(e), bare(e)) {
             let text = rs_local(&r.0);
             let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
@@ -3907,7 +3907,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let ps = self.s.unalias_params(&m.params);
                 // [rs-lent] A lent slot over the effect's variables is lent
                 // at the instance's arguments (`Measure<A, B>`'s `T | S`
-                // is `Union2<&A, &B>`), as a generic fn's is at its call.
+                // is `Free_AB<&A, &B>`), as a generic fn's is at its call.
                 let saved_subst = std::mem::take(&mut self.f.call_subst);
                 if let (Some(i), Ty::Named { args: targs, .. }) = (self.s.interface_by_id(&member.interface), instance.ty.strip_quals()) {
                     if i.type_params.len() == targs.len() {
@@ -4543,7 +4543,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-row-grow] A call of a fn whose result row grows (`...E | Timeout`)
-    /// returns the row nested (`Union2<E, Timeout>` at `E = Union2<A, B>`);
+    /// returns the row nested (`Free_AB<E, Timeout>` at `E = Free_AB<A, B>`);
     /// the caller's type holds the flat set, so the result is rebuilt.
     fn grown_result(&mut self, code: String, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr]) -> String {
         let FnRef::Decl(id) = target else { return code };
@@ -4649,7 +4649,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `None` when no such nesting arises. The caller's value is physically
     /// flat (`union_of` never nests), so when a declared arm is a type
     /// variable the call bound to a multi-arm union, the callee's
-    /// monomorphised slot nests (`Union2<Union2<A,B>, C>`) and the argument
+    /// monomorphised slot nests (`Free_AB<Free_AB<A,B>, C>`) and the argument
     /// must be rewrapped. Only a *bare* type-variable arm counts — a tagged
     /// payload (`Ok T`) stays one arm whatever `T` is, so it never nests.
     fn span_nested_slot(&self, declared: &Ty) -> Option<Ty> {
@@ -5423,7 +5423,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mutable = self.f.narrowed_mut.contains(&local.0);
             // [rs-opt-borrow] Only lent or read: the union of borrows of the
             // arms kept, each borrowed where it stands in the storage
-            // (`match &u { U1(__v_) => Union2::U1(__v_), … }`, `&mut u` for
+            // (`match &u { V1(__v_) => Free_AB::V1(__v_), … }`, `&mut u` for
             // a mutable use, so writes reach the storage). It is then held
             // as a kept parameter of that type is.
             if !moving && self.lends_narrow(local, from, ty) {
@@ -6470,8 +6470,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.lent_arg(a, p, fn_pos, indent);
         }
         // [generic-union-span] A type parameter bound to a *span* of ≥2
-        // union arms makes the callee's slot nested (`Union2<Union2<A,B>,
-        // C>`) where the argument is flat (`Union3<A,B,C>`): the arg is
+        // union arms makes the callee's slot nested (`Free_AB<Free_AB<A,B>,
+        // C>`) where the argument is flat (`Free_AB<A,B,C>`): the arg is
         // rewrapped flat→nested here, and the result nested→flat in `call`.
         if let Some(nested) = self.span_nested_slot(&p.ty) {
             let flat = a.ty.strip_quals().clone();
@@ -6615,7 +6615,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-opt-borrow] [proj-opt-slot] An argument for a union-of-borrows
-    /// slot (`Option<&T>`, `Union2<&A, &mut B>`): each arm borrowed where
+    /// slot (`Option<&T>`, `Free_AB<&A, &mut B>`): each arm borrowed where
     /// it is owned, passed on where it is a borrow already — the IR's
     /// `BorrowAs` says which arm lands where.
     pub(crate) fn lend_value(&mut self, a: &Expr, slot: &Ty, indent: usize) -> String {
@@ -6898,7 +6898,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// as the union of borrows `to`, arm by arm.
     fn lend_union(&mut self, code: &str, from: &Ty, to: &Ty, mutable: bool) -> String {
         // [when-proj-subject] [rs-proj] A borrowed union (`(A | B) in _`) is
-        // `&UnionN<A, B>`: `code` refers to the owned union itself, whose
+        // `&Free_…<A, B>`: `code` refers to the owned union itself, whose
         // arms are owned, so it lends as one (`as_ref`), not as a union of
         // borrows reborrowed (`&**__v` on an `&A`).
         let owned_base;

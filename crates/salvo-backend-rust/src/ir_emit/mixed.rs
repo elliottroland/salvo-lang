@@ -118,7 +118,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-mixed-arg] `code`, a borrow of a mixed value of type `src` (`&Union2<&str,
+    /// [rs-mixed-arg] `code`, a borrow of a mixed value of type `src` (`&Free_AB<&str,
     /// String>`), as a borrow of its arm's value (`&str`): a projection arm
     /// is already one, an owned arm is borrowed where it is. Optional
     /// (`Some(…)`) where `opt`; a source with a `None` arm stays `None`.

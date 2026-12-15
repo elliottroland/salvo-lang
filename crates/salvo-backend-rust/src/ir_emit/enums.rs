@@ -197,7 +197,7 @@ impl Enums {
     /// of borrows (every arm that is not `Copy` a borrow) whose arms are the
     /// enum's, read through their qualifiers. Spelled as that enum's lent
     /// enum (`Abc__Lent<&mut A, &mut B, &mut C>`) rather than a positional
-    /// `UnionN`. `None` where no `Mut`-armed enum, or more than one, has
+    /// a free-set enum. `None` where no `Mut`-armed enum, or more than one, has
     /// those arms.
     pub fn lent_of(&self, t: &Ty) -> Option<&str> {
         let arms = t.strip_quals().union_arms()?;

@@ -403,7 +403,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-lent] [rs-opt-borrow] A kept parameter arrives in its kept
             // form at every position, as a fn's own kept parameter does: a
             // type variable lent (`Ref<'_, T>`), a union as its union of
-            // borrows (`Union2<&A, Ref<'_, T>>`).
+            // borrows (`Free_AB<&A, Ref<'_, T>>`).
             let rooted_vars = self.f.rooted_vars.clone();
             if let Some(k) = self.fn_ty_kept(p, mode, lends || handed, &|v| rooted_vars.contains(v)) {
                 let tie = if super::is_lent(&k) { self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| l.clone()) } else { None };
