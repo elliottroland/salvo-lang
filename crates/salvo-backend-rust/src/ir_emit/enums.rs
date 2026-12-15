@@ -438,7 +438,7 @@ fn bad_structs(ir: &IrProgram) -> HashSet<String> {
     loop {
         let before = bad.len();
         for (name, fields) in &structs {
-            if !bad.contains(*name) && fields.iter().any(|f| !free_member_ok(&f.ty, &bad)) {
+            if !bad.contains(*name) && fields.iter().any(|f| !free_member_ok(&f.ty, &bad, true)) {
                 bad.insert((*name).to_string());
             }
         }
@@ -449,24 +449,27 @@ fn bad_structs(ir: &IrProgram) -> HashSet<String> {
 }
 
 /// [rs-free-enum] Whether `t` can be a member of a free enum in the shared
-/// module: concrete, owned, and spelled with no lifetime.
-fn free_member_ok(t: &Ty, bad: &HashSet<String>) -> bool {
+/// module: concrete, owned, and spelled with no lifetime. `vars` lets a type variable pass (a
+/// generic struct's field).
+fn free_member_ok(t: &Ty, bad: &HashSet<String>, vars: bool) -> bool {
     if salvo_core::literal::mentions_lit(t) {
         return false;
     }
     match t {
         Ty::Named { name, args, .. } => {
             let plain = salvo_core::typekey::plain(name);
-            !matches!(plain, "Eff") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad))
+            !matches!(plain, "Eff") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad, vars))
         }
-        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad)) && free_member_ok(view, bad),
-        Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad)),
-        t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad))),
-        Ty::Array(e) => free_member_ok(e, bad),
-        Ty::Tagged { payload, .. } => free_member_ok(payload, bad),
+        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad, vars)) && free_member_ok(view, bad, vars),
+        Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad, vars)),
+        t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad, vars))),
+        Ty::Array(e) => free_member_ok(e, bad, vars),
+        Ty::Tagged { payload, .. } => free_member_ok(payload, bad, vars),
         // [free-union] A member that is an arm of a named union keeps its tag (`Good Int`); a
         // user qualifier is erased, so the tag is what names its variant.
-        Ty::Qualified { quals, base } => tag_name(quals).is_some() && free_member_ok(base, bad),
+        Ty::Qualified { quals, base } => tag_name(quals).is_some() && free_member_ok(base, bad, vars),
+        // A generic struct's own type parameter: its arguments are checked where it is used.
+        Ty::Var(_) => vars,
         _ => false,
     }
 }
@@ -539,7 +542,7 @@ fn free_names(members: &[Ty], bad: &HashSet<String>, tables: &UnionTables) -> Op
         Some(_) => m.strip_quals().clone(),
         None => m.clone(),
     };
-    if members.len() < 2 || !members.iter().all(|m| free_member_ok(&payload(m), bad)) {
+    if members.len() < 2 || !members.iter().all(|m| free_member_ok(&payload(m), bad, false)) {
         return None;
     }
     let labels: Vec<(String, bool)> = members
@@ -740,6 +743,17 @@ mod tests {
         assert!(free_names(&[Ty::named("Timeout"), borrowed], &HashSet::new(), &tables).is_none());
         let lent = Ty::Qualified { quals: vec![salvo_core::types::Qual { name: "lent".to_string(), args: Vec::new(), links: Vec::new(), effect: false }], base: Box::new(Ty::named("Str")) };
         assert!(free_names(&[Ty::named("Timeout"), lent], &HashSet::new(), &tables).is_none());
+    }
+
+    /// [rs-free-enum] A generic struct's own type parameter in a field does not make the struct
+    /// one a free enum cannot hold (its arguments are checked where it is a member); a variable
+    /// as a member itself does.
+    #[test]
+    fn a_type_parameter_is_a_fine_field_but_no_member() {
+        let bad = HashSet::new();
+        assert!(free_member_ok(&Ty::Var("T".to_string()), &bad, true));
+        assert!(!free_member_ok(&Ty::Var("T".to_string()), &bad, false));
+        assert!(!free_member_ok(&Ty::named_plain("List", vec![Ty::Var("T".to_string())]), &bad, false));
     }
 
     /// [rs-free-enum] Two different member sets never share an enum name: a `_` inside a member's
