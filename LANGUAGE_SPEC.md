@@ -7096,9 +7096,11 @@ Conventions:
     (A | B) in _` takes one — predates this rule, and both backends run it
     (Rust stores both as the union of borrows).
   * Exhaustive over the arms like any `when` [when-exhaustive]; an arm
-    head may be a union, whose subject is the borrowed union of its
-    alternatives (`(B | C) in _`); a branch that leaves takes its arms with
-    it [is-narrow-guard]; the binding form [when-bind] and a binding (`is A
+    head may be a union, whose subject is the borrowed subset of its
+    alternatives (`(ABC.(B | C)) in _`, held in the subject's union, so
+    passing it on to an `ABC.(B | C)` converts nothing); a branch that
+    leaves takes its arms with it [is-narrow-guard], the rest likewise the
+    borrowed subset; the binding form [when-bind] and a binding (`is A
     a`) bind the borrowed arm. A `None` arm is `None` (it borrows nothing).
     A Copy-scalar arm is the value (`Int in _` is `Int`, [copy-scalar-free]).
   * The lowered `?.` and `?:` [when-lowered] over a borrowed optional

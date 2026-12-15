@@ -2117,6 +2117,16 @@ impl Ty {
         matches!(self, Ty::Subset { .. } | Ty::Free { .. }) && !self.is_option() && !self.is_lit_set()
     }
 
+    /// [union-ceiling] A set (under its qualifiers) as the whole of its ceiling, with the same
+    /// qualifiers: the type whose arms are its run-time positions. `None` for anything else.
+    pub fn at_ceiling(&self) -> Option<Ty> {
+        match self {
+            Ty::Qualified { quals, base } => base.at_ceiling().map(|t| t.qualify(quals.clone())),
+            Ty::Subset { ceiling, .. } if self.is_set() => Some(Ty::subset(ceiling.clone(), ArmSet::all(ceiling.info.arms.len()))),
+            _ => None,
+        }
+    }
+
     /// [union-model] This type as a reader that tells a union from any other type sees it:
     /// the arm list of a union of two or more arms, else the type [`Ty::union_view`] reads.
     pub fn union_form(&self) -> UnionForm<'_> {

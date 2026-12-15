@@ -168,6 +168,23 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-09 — N17b-3 S4f, part 2b-2: a borrowed union narrowed by `when` to several arms is its subset ([when-proj-subject])
+
+Under the orchestrator's call of part 2b-1 (a borrowed written set is the holding union's subset under the projection), the
+narrowings `when` makes over a borrowed subject follow it: a branch whose head names several arms (`is B | C` over an
+`ABC in xs`), and the rest after a branch that leaves, are `(ABC.(B | C)) in xs`, no longer a structural union of borrows;
+a branch of one arm stays that arm's borrow (`Double in xs` is the `Double`). What fell out: the reading of a borrowed
+subset into a set of its own ceiling (`show_sub(v)` with `v: (AnyABC.(A | B)) in xs` into `AnyABC.(A | B)`) paired arms at
+the subset's own positions while the IR reads them at the ceiling's; it now pairs both sides at the ceiling's arms
+(`Ty::at_ceiling`), so Kotlin passes the value as it is and Rust lends the reference (a `B | C` subset would otherwise have
+been read at the `A` and `B` positions). A borrowed subset read into another union keeps the runtime-union reading.
+Tests: run `types/narrow_several_arms.sv` `a_borrowed_union_narrowed_to_later_arms_is_its_subset`; check data
+`flow/narrowing.sv` `a_borrowed_union_narrowed_to_several_arms`. Suite: 1057 under `cargo nextest`, all green, 355 s warm
+after a `salvo-core` rebuild. compare-generated against the previous commit: 7 of 1178 programs differ, all on Kotlin and all
+a rebuild through a structural `Union2`/`Union3`/`Union4` gone (`deductions/a_when_over_a_borrowed_union` #2 and #4,
+`named_unions/recursive_union` #2, `named_unions/tag_param` #0, `types/lent_results` #1, `types/narrow_several_arms` #1 and
+the new #3).
+
 ### 2027-02-08 — N17b-3 S4f, part 2b-1: a borrowed written set is its union's subset ([union-ceiling])
 
 Orchestrator call, confirmed by the user (NAMED_UNIONS.md, seventy-first and seventy-second batches, (1)): a borrowed written

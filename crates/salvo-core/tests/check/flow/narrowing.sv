@@ -214,3 +214,24 @@ fn operands_stay_bool(a: Int?) [] -> Bool {
 }
 
 type IntOrStr = Int | Str
+
+// [when-proj-subject] A borrowed union narrowed by `when` to several of its arms
+// is the subset of its union under the borrow, in a branch and after one.
+struct NA {}
+struct NB {}
+struct NC {}
+type NABC = NA | NB | NC
+
+fn a_borrowed_union_narrowed_to_several_arms(xs: List<NABC>) [] -> None => xs {
+    for v in xs {
+        when v {
+            is NB | NC {
+                //~ type[(NABC.(NB | NC)) in xs]
+                type?(v)
+            }
+            is NA { continue }
+        }
+        //~ type[(NABC.(NB | NC)) in xs]
+        type?(v)
+    }
+}

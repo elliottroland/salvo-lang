@@ -45573,10 +45573,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [option-arms] [arm-marked] An `Option`'s side is its payload part, a hole's too;
                 // the side of a pick over a named union is its subset of the arms.
                 (None, Some(set)) if borrow.is_empty() => set,
+                // [when-proj-subject] Over a borrowed subject, a branch of several arms is the subset under
+                // its borrow; a branch of one arm is that arm's borrow, as a bare `is` narrows.
+                (None, _) if !borrow.is_empty() && !subj_ty.is_option() && matched.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &matched) {
+                    Some(set) => set.qualify(borrow.clone()),
+                    None => borrowed(self, matched.clone()),
+                },
                 _ => borrowed(self, matched.clone()),
             };
             if let Some(test) = test {
-                let set = reach.is_none() && matches!(narrow_ty, Ty::Subset { .. }) && !subj_ty.is_option();
+                let set = reach.is_none() && matches!(narrow_ty.strip_quals(), Ty::Subset { .. }) && !subj_ty.is_option();
                 self.out.tests.insert(self.key(branch.span), Test::Arms(UnionTest { set, ..test }));
             }
             if branch.hole.is_some() {
@@ -45651,8 +45657,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         if some_exit && binding.is_none() && !through_arms.is_empty() && !unresolved_check {
             // [flow-join] In the subject's arm order.
             let through: Vec<&Ty> = through_arms.iter().collect();
+            // [when-proj-subject] Over a borrowed subject, the subset of several arms under its borrow.
             let joined = match Self::arms_as_set(&subj_ty, all_arms, &through_arms) {
                 Some(set) if borrow.is_empty() => set,
+                // `borrowed` below puts the borrow on it.
+                _ if !borrow.is_empty() && !subj_ty.is_option() && through_arms.len() >= 2 => match Self::arms_as_set(&subj_ty.strip_top_proj(), all_arms, &through_arms) {
+                    Some(set) => set,
+                    None => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
+                },
                 _ => self.join_on_paths(&through, &Ty::union_of(all_arms.to_vec())),
             };
             let narrowed = borrowed(self, vec![joined]);
@@ -46303,8 +46315,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             && !crate::types::is_copy_scalar(logical.shape());
         if (single || crate::types::has_borrowed_arm(logical)) && !expected.is_proj() {
             // [union-ceiling] A set is read at its ceiling's positions (T4).
+            // A borrowed subset read into a set of its own ceiling pairs the ceiling's arms with
+            // themselves: both sides are the ceiling's union at run time.
             let to = crate::types::spread_union_quals(expected);
-            let to = if to.is_set() { to.runtime_union() } else { to };
+            let (from, to) = match (logical.at_ceiling(), to.at_ceiling()) {
+                (Some(from), Some(at)) if matches!((from.strip_quals(), &at), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key == b.key && a.args == b.args) => (from, at),
+                _ if to.is_set() => (logical.clone(), to.runtime_union()),
+                _ => (logical.clone(), to),
+            };
             let owned = |a: &Ty| !(a.is_proj() || crate::types::mentions_var(a) || matches!(a.shape(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. }));
             // A single borrow wrapped into a union arm keeps its wrap: the
             // node is the one-arm reading, `X in _` → `X`.
@@ -46313,9 +46331,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 UnionForm::One(t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => owned(t),
                 UnionForm::One(t) => owned(t),
             };
-            if let Some(arms) = crate::literal::borrow_arm_map(logical, &to).filter(|_| plain) {
+            if let Some(arms) = crate::literal::borrow_arm_map(&from, &to).filter(|_| plain) {
                 let key = self.key(span);
-                self.out.converts.insert(key, Convert::one(ConvertStep::BorrowAs { from: logical.clone(), to, arms }));
+                self.out.converts.insert(key, Convert::one(ConvertStep::BorrowAs { from, to, arms }));
                 // [union-arm-reading] The reading replaces the steps; a payload reading stays.
                 self.note_arm_slot(span, logical, expected);
                 return;

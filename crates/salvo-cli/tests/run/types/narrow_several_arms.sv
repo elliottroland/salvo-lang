@@ -298,3 +298,52 @@ type MAbc = Mut A | Mut B | Mut C
 //= local: Bw
 //= narrowed: A2
 //= written: 2
+
+//--- a_borrowed_union_narrowed_to_later_arms_is_its_subset
+// [when-proj-subject] A borrowed union narrowed by `when` to several arms, in
+// a branch and after one, is the subset of its union under the borrow, held
+// in the union itself: arms after the first pass on at their own positions.
+struct A { n: Int }
+struct B { s: Str }
+struct C { n: Int }
+type ABC = A | B | C
+
+fn later(v: ABC.(B | C)) -> Str {
+    return when v {
+        is B { v.s }
+        is C { "c${v.n}" }
+    }
+}
+
+fn in_branch(xs: List<A | B | C>) -> Str {
+    let out = ""
+    for v in xs {
+        when v {
+            is B | C { out = "${out}${later(v)};" }
+            is A { out = "${out}a${v.n};" }
+        }
+    }
+    return out
+}
+
+fn after(v: ABC in ?root) -> Str {
+    when v {
+        is A { return "a${v.n}" }
+        is B | C { }
+    }
+    return later(v)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List<ABC>(A { n: 1 }, B { s: "b" }, C { n: 3 })
+    println(in_branch(xs))
+    for v in xs {
+        println(after(v))
+    }
+}
+//= stdout
+//= a1;b;c3;
+//= a1
+//= b
+//= c3

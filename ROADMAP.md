@@ -103,11 +103,9 @@ name, as for self-recursion. Not needed by S4f.
 Part 2a landed (COMPLETED.md). Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~105 records left. By cause:
 sets with an arm that names a place (`Mut A in xs | B`, `Owned Str | View Str in xs`, `Num Int | Word Str in out`: kept
 structural and unreported by `written_subset`) and the rebuilds over them (substitutions check.rs ~48099/48126, `strip_*_proj`
-~58050/58085/55422, `when` over such a union ~45469, the `Str in xs | Holder(xs)` join ~32036, ~2808; the
+~58050/58085/55422, `when` over such a union ~45469 (`borrowed`'s fallback), the `Str in xs | Holder(xs)` join ~32036, ~2808; the
 `Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); a message
-set beside other arms (`message[Inventory] | Int`, ~44010/50436: a free union with a non-message member); a `when` branch's
-arms (`borrowed` in `check_when_body`: reading them as `part_holding` of the subject broke the IR's arm mapping, run
-`types/narrow_several_arms` and `actors/messages`); a written set with
+set beside other arms (`message[Inventory] | Int`, ~44010/50436: a free union with a non-message member); a written set with
 `None` (`Two | Tag Int | None` read through `type Pick`, ~28783); a join that names owned paths still builds the union before
 `join_in_ceiling` (`name_owned_paths` -> `name_owned_arms`; probe record check.rs ~31861, e.g. `if c { o } else { get(xs, 0)
 ?: o }` with `o: Str`, shown `Str in xs | Holder(xs)` in check data `places/mixed_pins.sv`); literal sets (R-Lit, literal.rs:178/231); `approx` (S4e-2);
