@@ -273,9 +273,9 @@ impl Enums {
             .into_iter()
             .filter_map(|(arms, v)| v.filter(|(key, _)| self.tags.get(key).is_some_and(|t| t.len() == arms.len())).map(|v| (arms, v)))
             .collect();
-        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms, &free_by), &expand);
+        let respell = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &by_arms, &free_by, &self.mut_armed), &expand);
         let no_named = HashMap::new();
-        let respell_host = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &no_named, &free_by), &expand);
+        let respell_host = |t: &Ty| salvo_core::types::expand_instances_where(&canonical(t, &no_named, &free_by, &self.mut_armed), &expand);
         for m in &mut ir.modules {
             for d in &mut m.decls {
                 let host = matches!(d, salvo_core::ir::Decl::Fn(f) if f.body.is_none());
@@ -332,8 +332,8 @@ fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)
 /// instance's (and no other instance's) written as that instance. An
 /// instance's own view is left as it is: a positional instance stays the
 /// union it expands to.
-fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>) -> Ty {
-    let rec = |x: &Ty| canonical(x, by_arms, free);
+fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashMap<Vec<Ty>, String>, mut_armed: &HashSet<String>) -> Ty {
+    let rec = |x: &Ty| canonical(x, by_arms, free, mut_armed);
     match t {
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
         Ty::Union(xs) => {
@@ -342,7 +342,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
             match (by_arms.get(&arms), free.get(&arms)) {
                 (Some((key, args)), _) if arms.len() >= 2 => Ty::inst(key.clone(), args.clone(), u),
                 (None, Some(key)) if arms.len() >= 2 => Ty::inst(key.clone(), Vec::new(), u),
-                _ => u,
+                _ => lent_enum(&arms, by_arms, mut_armed).unwrap_or(u),
             }
         }
         // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
@@ -372,6 +372,52 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.iter().map(rec).collect() },
         other => other.clone(),
     }
+}
+
+/// Whether `a` and `b` are one type, an instance's view (a recursive union's payload unrolled
+/// once where another spells it by name) not read.
+fn same_mod_views(a: &Ty, b: &Ty) -> bool {
+    let all = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_mod_views(x, y));
+    match (a, b) {
+        (Ty::Inst { key: k1, args: a1, .. }, Ty::Inst { key: k2, args: a2, .. }) => k1 == k2 && all(a1, a2),
+        (Ty::Named { name: n1, args: a1, .. }, Ty::Named { name: n2, args: a2, .. }) => n1 == n2 && all(a1, a2),
+        (Ty::Qualified { quals: q1, base: b1 }, Ty::Qualified { quals: q2, base: b2 }) => q1.len() == q2.len() && q1.iter().zip(q2).all(|(x, y)| x.name == y.name) && same_mod_views(b1, b2),
+        (Ty::Tuple(x), Ty::Tuple(y)) => all(x, y),
+        (Ty::Array(x), Ty::Array(y)) => same_mod_views(x, y),
+        _ => a == b,
+    }
+}
+
+/// [rs-union-enum] [rs-lent] A union of borrows whose arms are one enum's, each read through one
+/// projection of one root (`Num Int | Word (Str in src)`), is that enum borrowed (`Cell in src`),
+/// spelled `&Cell`. An enum with `Mut` arms is lent as its lent enum instead.
+fn lent_enum(arms: &[Ty], by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, mut_armed: &HashSet<String>) -> Option<Ty> {
+    let mut link: Option<Vec<Ty>> = None;
+    let mut owned: Vec<Ty> = Vec::new();
+    for a in arms {
+        match a {
+            Ty::Qualified { quals, base } if quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) => {
+                let (proj, rest): (Vec<_>, Vec<_>) = quals.iter().cloned().partition(|q| salvo_core::types::is_proj_name(&q.name));
+                if proj.len() != 1 {
+                    return None;
+                }
+                match &link {
+                    Some(l) if format!("{l:?}") != format!("{:?}", proj[0].links) => return None,
+                    _ => link = Some(proj[0].links.clone()),
+                }
+                owned.push(if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } });
+            }
+            other => owned.push(other.clone()),
+        }
+    }
+    let links = link?;
+    let mut found = by_arms.iter().filter(|(k, _)| k.len() == owned.len() && k.iter().zip(&owned).all(|(a, b)| same_mod_views(a, b)));
+    let (_, (key, args)) = found.next().filter(|_| found.next().is_none())?;
+    if mut_armed.contains(key) {
+        return None;
+    }
+    let proj = salvo_core::types::Qual { name: "proj".to_string(), args: Vec::new(), links, effect: false };
+    Some(Ty::Qualified { quals: vec![proj], base: Box::new(Ty::inst(key.clone(), args.clone(), Ty::Union(owned))) })
 }
 
 /// [rs-free-enum] The names of the structs a free enum cannot hold: one with a

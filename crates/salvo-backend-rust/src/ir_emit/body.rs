@@ -3958,6 +3958,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if matches!(value.kind, ExprKind::MakeNone) && e.ty.strip_quals().has_none_arm() {
                     return "None".to_string();
                 }
+                // [rs-union-enum] [rs-lent] An enum borrowed as itself is a borrow of it.
+                let same_enum = is_proj(&e.ty)
+                    && self.s.enums.of_ty(&e.ty).zip(self.s.enums.of_ty(from)).is_some_and(|((k, _, tv), (fk, _, fv))| k == fk && tv.has_none_arm() == fv.has_none_arm())
+                    && arms.iter().enumerate().all(|(i, j)| *j == Some(i))
+                    && inner.iter().all(Option::is_none);
+                if same_enum {
+                    let st = self.storage_ty(value);
+                    return if is_proj(&st) { self.value(value, indent) } else { self.borrow(value, indent) };
+                }
                 let v = self.value(value, indent);
                 self.convert_union_inner(&v, from, &e.ty, false, Some(arms), Some(inner))
             }
