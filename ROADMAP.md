@@ -108,13 +108,13 @@ structural and unreported by `written_subset`) and the rebuilds over them (subst
 `Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
 salvo-core tests, the CLI tests and aws, then S5.
 
-**Found by the message-set build (2027-02), not fixed:** a message narrowed to a strict subset that holds no `Reply`, passed on
-with `send(to, m)` where the protocol has a message with a `Reply` (a `Count(out: Reply<Int>)` arm beside `Add`, `Remove`),
-is widened to the whole `message[E]` at the call and the forward switches over every arm: on Rust that arm's `out` is read
-as `.clone()` (`SalvoReply` has none, rustc E0599) though the arm cannot be reached. Repro: `handler Relay(shop: eff[Shop])
-for Shop { send fn sent(m: message[Shop]) => !m { when m { is .Add | .Remove { send(shop, m) } is .Count { send(shop, m) } } } }`
-over `actor effect Shop { send fn add(n: Int)  send fn remove(n: Int)  send fn count(out: Reply<Int>) => !out }`. Not checked
-against the base commit: the same widening existed when the set was a flat free union.
+**Left by the message-set build (2027-02):** a message narrowed to a strict subset of its protocol and sent on with
+`send(to, m)` is forwarded by a switch over the arms the part holds, when the call is in a handler for a concrete protocol
+(`message_send` reads the part from the checker's type of `m`). In a handler generic over its face (`lower_forwards`, after
+instantiation) the part is not known: the switch covers every arm, and on Rust an arm that holds a `Reply` reads it as
+`.clone()` (`SalvoReply` has none, rustc E0599) though it cannot be reached. The same holds for a narrowed `message[A, B]` (a free union) and a nested message set narrowed below its outer arm: the switch covers every arm. A rustc error, never wrong output. Fix: the
+instantiated call needs the held arms of its `m` (the checker's type of the argument, kept per call span, or the enclosing
+switch arm's test).
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

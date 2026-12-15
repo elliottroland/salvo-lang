@@ -168,6 +168,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-14 — N17b-3: a narrowed message is forwarded by the arms it holds ([actor-sent] [actor-message])
+
+Found by the Q99 build (ROADMAP 0ed) and checked against its base `44c63d984`: a message narrowed to a strict subset of its
+protocol (`is .Add | .Remove`), sent on with `send(shop, m)` where the protocol has an arm with a `Reply`, built and ran on the base
+(its narrowing was a copy typed as the part) and failed rustc E0599 after Q99 (`m` stays the protocol's union, so the forward
+switched over every arm and read the unreachable `Count`'s `out` as `.clone()`). `message_send` now reads the checker's type of
+`m`, and when it is a subset of fewer arms than its ceiling, `forward_stmts` takes the held positions and `switch_over` emits an
+arm for each of those only. Left open (ROADMAP 0ed): a handler generic over its face, whose call `lower_forwards` lowers after
+instantiation with erased types. New run data `actors/messages.sv` `a_message_narrowed_beside_a_reply_is_sent_on`.
+Gates: gpu-reviewer round 1 BLOCKED (no guard on the held positions, 0ed limits incomplete, one-arm paths untested), fixed,
+round 2 APPROVED; warm nextest 1058 tests, 640 s on a machine at load 100+, 1 failed (`a_doubled_std_analysis_finishes_promptly`,
+its 60 s timing bound under that load; passes alone in 15 s); aws check ok; docs written; lib analyze clean; std tests in the
+suite. compare-generated vs f42afcafc: 1185 programs, 2 differ, both from this change: run `actors/messages`
+`a_strict_subset_of_a_protocol_is_sent_on` (Kotlin and Rust: the forward's switch has the held arms only) and the new
+`a_message_narrowed_beside_a_reply_is_sent_on` (no base output of the same program that builds).
+
 ### 2027-02-13 — N17b-3 Q99 (a): `message[E]` is a named union (user decision Q99 (a); [actor-message] [kt-message-union] [rs-message-union])
 
 `message[E]` is the named union the compiler synthesizes for `E` (a `Ty::Subset` of a `UnionInfo` keyed `<effect>@message`,

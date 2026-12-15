@@ -2149,6 +2149,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// (`actors::lower_forwards`).
     fn message_send(&mut self, decl: DeclId, type_args: Vec<Ty>, to: &AExpr, m: &AExpr, ty: Ty, span: Span) -> Expr {
         let to = self.expr(to);
+        // [actor-message] The message's own type, before erasure: narrowed to part of its protocol it
+        // holds some of the arms.
+        let held = match self.ctx.checked.ty_of(self.file_idx, m.span()) {
+            Some(Ty::Subset { arms, ceiling, .. }) if arms.len() < ceiling.info.arms.len() => Some(arms.iter().collect::<Vec<usize>>()),
+            _ => None,
+        };
         let m = self.expr(m);
         if crate::ir::build::actors::addr_effect_key(&to.ty).is_none() {
             return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
@@ -2163,7 +2169,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut ids: Vec<NodeId> = (0..64).map(|_| self.id()).collect();
         let mut id = || ids.pop().unwrap_or(NodeId(u32::MAX - 2));
-        match crate::ir::build::actors::forward_stmts(self.ctx, self.file_idx, to, m, span, &mut fresh, &mut id) {
+        match crate::ir::build::actors::forward_stmts(self.ctx, self.file_idx, to, m, span, held, &mut fresh, &mut id) {
             Ok(stmts) => {
                 // Statements ahead of the one the call is in, as every
                 // lowering that needs them makes them.

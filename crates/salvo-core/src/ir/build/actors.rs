@@ -475,13 +475,16 @@ pub(crate) fn addr_effect_key(ty: &Ty) -> Option<String> {
 /// [actor-sent] `send(to, m)` as statements: `to` and `m` bound once,
 /// then the send of the member `m` is a message of, with `m`'s fields as its
 /// arguments — a `Switch` over the arms, each narrowed and sent; one arm is
-/// sent as it is. The effect is `to`'s, which must be concrete.
+/// sent as it is. The effect is `to`'s, which must be concrete. `held` is the
+/// positions of the arms `m` is known to be in, when it is narrowed to part of its protocol:
+/// that part is the protocol's union at run time, and the switch has an arm for each of them only.
 pub(crate) fn forward_stmts(
     ctx: &Ctx<'_>,
     file_idx: usize,
     to: Expr,
     m: Expr,
     span: Span,
+    held: Option<Vec<usize>>,
     fresh: &mut dyn FnMut(&str) -> Local,
     id: &mut dyn FnMut() -> NodeId,
 ) -> Result<Vec<Stmt>, &'static str> {
@@ -524,7 +527,12 @@ pub(crate) fn forward_stmts(
         stmts.push(Stmt::Expr(send_of(k, &msg_l).ok_or("`send` of an unknown message")?));
         return Ok(stmts);
     }
-    let sw = switch_over(&union_ty, &msg_l, &read, &send_of, &arm_of, fresh, id, span)?;
+    if let (Some(h), UnionForm::Arms(level)) = (held.as_deref(), union_ty.strip_quals().union_form()) {
+        if h.iter().any(|&p| p >= level.len()) {
+            return Err("`send` of a message narrowed to arms its union does not have");
+        }
+    }
+    let sw = switch_over(&union_ty, held.as_deref(), &msg_l, &read, &send_of, &arm_of, fresh, id, span)?;
     stmts.push(Stmt::Expr(sw));
     Ok(stmts)
 }
@@ -534,6 +542,7 @@ pub(crate) fn forward_stmts(
 #[allow(clippy::too_many_arguments)]
 fn switch_over(
     ty: &Ty,
+    held: Option<&[usize]>,
     subject: &Local,
     read: &dyn Fn(&Local, &Ty, Vec<Step>, bool) -> Expr,
     send_of: &dyn Fn(usize, &Local) -> Option<Expr>,
@@ -546,6 +555,9 @@ fn switch_over(
     let UnionForm::Arms(level) = ty.strip_quals().union_form() else { return Err("`send` of a value that is not a message of its protocol") };
     let mut switch_arms = Vec::new();
     for (pos, x) in level.iter().enumerate() {
+        if held.is_some_and(|h| !h.contains(&pos)) {
+            continue;
+        }
         let nar = fresh("__fwd_arm");
         let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: x.clone(), from: Place { root: subject.clone(), steps: Vec::new() }, from_ty: ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
         let inner = match x.strip_quals().union_form() {
@@ -553,7 +565,7 @@ fn switch_over(
                 let k = arm_of(name).ok_or("`send` of a message that is not an arm of its union")?;
                 send_of(k, &nar).ok_or("`send` of an unknown message")?
             }
-            UnionForm::Arms(_) => switch_over(x, &nar, read, send_of, arm_of, fresh, id, span)?,
+            UnionForm::Arms(_) => switch_over(x, None, &nar, read, send_of, arm_of, fresh, id, span)?,
             UnionForm::One(_) => return Err("`send` of a value that is not a message of its protocol"),
         };
         switch_arms.push(SwitchArm { test: ArmTest::Arm(pos), body: Block { stmts: vec![narrow, Stmt::Expr(inner)], value: None, span } });
@@ -587,7 +599,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
                         next_id -= 1;
                         NodeId(next_id)
                     };
-                    match forward_stmts(ctx, 0, to, m, span, &mut fresh, &mut id) {
+                    match forward_stmts(ctx, 0, to, m, span, None, &mut fresh, &mut id) {
                         Ok(more) => stmts.extend(more),
                         Err(what) => stmts.push(Stmt::Expr(crate::ir::build::unsupported(ty, span, what))),
                     }

@@ -465,3 +465,52 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= restock 4; clear; 
+
+//--- a_message_narrowed_beside_a_reply_is_sent_on
+// [actor-sent] A message narrowed to arms that hold no `Reply`, sent on while the protocol has an
+// arm that does: the forward switches over the narrowed arms only.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn remove(n: Int)
+    send fn count(out: Reply<Int>) => !out
+}
+
+handler Real() for Ordered Shop {
+    mailbox { capacity: 8 }
+    state { total: Int = 0 }
+    send fn add(n: Int) { total = total + n }
+    send fn remove(n: Int) { total = total - n }
+    send fn count(out: Reply<Int>) => !out { out.send(total) }
+}
+
+handler Relay(shop: eff[Shop]) for Shop {
+    mailbox { capacity: 8 }
+    send fn sent(m: message[Shop]) => !m {
+        when m {
+            is .Add | .Remove { send(shop, m) }
+            is .Count { send(shop, m) }
+        }
+    }
+}
+
+handler Narrow(shop: eff[Shop]) for Shop {
+    mailbox { capacity: 8 }
+    send fn sent(m: message[Shop]) => !m {
+        when m {
+            is .Add { send(shop, m) }
+            is .Remove { send(shop, m) }
+            is .Count { send(shop, m) }
+        }
+    }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let real = spawn Real() on p
+    let relay = spawn Relay(copy(real)) on p
+    relay.add(3)
+    println("${waitfor out: Reply<Int> { relay.count(out) }}")
+}
+//= stdout
+//= 3
