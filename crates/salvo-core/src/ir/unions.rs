@@ -259,7 +259,7 @@ pub fn optional_of(ty: &Ty) -> Ty {
     match ty {
         Ty::Inst { key, args, view } if !view.has_none_arm() && view.union_arms().is_some() => {
             let arms = view.union_arms().unwrap_or_default().iter().cloned().chain(std::iter::once(Ty::none())).collect();
-            Ty::inst(key.clone(), args.clone(), crate::union_probe::built("inst-view", Ty::Union(arms)))
+            Ty::inst(key.clone(), args.clone(), crate::types::InstView::arms(arms))
         }
         // [option-arms] An instance already holding `None` (an `Option` of a
         // subset, held in its ceiling's runtime form) is its own optional:

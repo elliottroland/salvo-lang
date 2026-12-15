@@ -453,7 +453,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if mode == PassMode::Lent {
             if let Some((key, args, view)) = self.s.enums.of_ty(inst).filter(|(_, _, v)| v.has_none_arm()) {
                 let arms: Vec<Ty> = view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect();
-                let whole = Ty::inst(key.to_string(), args.to_vec(), Ty::Union(arms)).qualify(vec![salvo_core::types::Qual::plain("proj", Vec::new())]);
+                let whole = Ty::inst(key.to_string(), args.to_vec(), salvo_core::types::InstView::arms(arms)).qualify(vec![salvo_core::types::Qual::plain("proj", Vec::new())]);
                 let t = Ty::Union(vec![whole, Ty::none()]);
                 let saved = self.f.lt.take();
                 let r = self.ty(&t);

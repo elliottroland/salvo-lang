@@ -9625,7 +9625,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
             }
         }
         (Ty::Union(ps), Ty::Inst { key, args, view }) if ps.len() == 2 && ps.iter().any(Ty::is_none_ty) && view.has_none_arm() => {
-            let whole = Ty::inst(key.clone(), args.clone(), Ty::Union(view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect()));
+            let whole = Ty::inst(key.clone(), args.clone(), salvo_core::types::InstView::arms(view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect()));
             if let Some(p) = ps.iter().find(|p| !p.is_none_ty()) {
                 bind_type_vars(p, &whole, tps, map);
             }

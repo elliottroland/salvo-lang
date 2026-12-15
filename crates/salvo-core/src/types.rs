@@ -773,9 +773,12 @@ enum InstViewRepr {
 }
 
 impl InstView {
-    /// The positional union of `arms` (two or more).
+    /// The positional union of `arms`. Fewer than two are no union: they stay the raw
+    /// [`Ty::Union`] they were built as, one type.
     pub fn arms(arms: Vec<Ty>) -> InstView {
-        debug_assert!(arms.len() >= 2, "an instance view of fewer than two arms is one type");
+        if arms.len() < 2 {
+            return InstView::one(Ty::Union(arms));
+        }
         InstView(InstViewRepr::Arms(arms, ViewCell::default()))
     }
 
@@ -787,7 +790,7 @@ impl InstView {
     /// `t` as a view: a raw [`Ty::Union`] is its arms, any other type is one type, kept as it is.
     pub fn from_ty(t: Ty) -> InstView {
         match t {
-            Ty::Union(arms) if arms.len() >= 2 => InstView::arms(arms),
+            Ty::Union(arms) => InstView::arms(arms),
             other => InstView::one(other),
         }
     }
@@ -2358,7 +2361,7 @@ impl Ty {
         // [ir-union-instance] An optional instance without its `None` is the instance.
         if let Ty::Inst { key, args, view } = self {
             return match view.union_arms() {
-                Some(arms) if arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 => Ty::inst(key.clone(), args.clone(), crate::union_probe::built("inst-view", Ty::Union(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect()))),
+                Some(arms) if arms.iter().filter(|a| !a.is_none_ty()).count() >= 2 => Ty::inst(key.clone(), args.clone(), InstView::arms(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
                 _ => view.without_none(),
             };
         }

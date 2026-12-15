@@ -50,8 +50,8 @@ pub(super) fn flat_optional(t: &Ty) -> Ty {
     if let Ty::Union(arms) = t {
         if let [Ty::Inst { key, args, view }, n] | [n, Ty::Inst { key, args, view }] = arms.as_slice() {
             if n.is_none_ty() && !key.is_empty() {
-                if let Ty::Union(xs) = &**view {
-                    return Ty::inst(key.clone(), args.clone(), Ty::Union(xs.iter().cloned().chain(std::iter::once(Ty::none())).collect()));
+                if let Some(xs) = view.inst_arms() {
+                    return Ty::inst(key.clone(), args.clone(), salvo_core::types::InstView::arms(xs.iter().cloned().chain(std::iter::once(Ty::none())).collect()));
                 }
             }
         }
@@ -563,7 +563,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
-        let whole = Ty::inst(key.clone(), args.clone(), Ty::Union(arms.clone()));
+        let whole = Ty::inst(key.clone(), args.clone(), salvo_core::types::InstView::arms(arms.clone()));
         let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
         self.same_sealed_arms(&whole, &arms, &to_arms).then_some(whole)
     }
