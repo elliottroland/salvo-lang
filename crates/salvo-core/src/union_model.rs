@@ -1,14 +1,14 @@
 //! The type model of named unions and free unions, beside the legacy
 //! structural union [`Ty::Union`] [union-model]. A [`Ty::Subset`] is a named
 //! union or a subset of one, a [`Ty::Free`] a free union. Both read as a
-//! legacy union through [`Ty::union_view`] until a package gives a reader
+//! legacy union through [`Ty::union_form`] until a package gives a reader
 //! their own meaning, and both erase to a positional legacy union at the IR
 //! boundary.
 
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use crate::types::Ty;
+use crate::types::{Ty, UnionForm, UnionFormOwned};
 
 /// One declared arm of a named union.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -257,6 +257,42 @@ impl ArmSet {
     }
 }
 
+/// What a [`Ty::Subset`], [`Ty::Free`] or instance reads as: the arms of its union, or the one type
+/// it is (a one-arm set reads as its arm).
+#[derive(Clone, Debug)]
+pub enum View {
+    Arms(Vec<Ty>),
+    One(Ty),
+}
+
+impl View {
+    pub fn form(&self) -> UnionForm<'_> {
+        match self {
+            View::Arms(arms) => UnionForm::Arms(arms),
+            View::One(t) => UnionForm::One(t),
+        }
+    }
+}
+
+impl View {
+    /// Transitional (S9 C1): the view as a `Ty`, the raw union of the arms.
+    pub fn into_ty(self) -> Ty {
+        match self {
+            View::Arms(arms) => Ty::Union(arms),
+            View::One(t) => t,
+        }
+    }
+}
+
+impl From<UnionFormOwned> for View {
+    fn from(f: UnionFormOwned) -> View {
+        match f {
+            UnionFormOwned::Arms(arms) => View::Arms(arms),
+            UnionFormOwned::One(t) => View::One(t),
+        }
+    }
+}
+
 /// The legacy union a [`Ty::Subset`] or [`Ty::Free`] reads as, computed on
 /// first use and shared by its clones. It is a function of the type's other
 /// fields, so it takes no part in equality or hashing.
@@ -266,7 +302,7 @@ impl ArmSet {
 /// payload; a one-arm subset written as a type has none and is the union's, opaque. Like the
 /// cache, it takes no part in equality or hashing.
 #[derive(Clone, Default)]
-pub struct ViewCell(Arc<(OnceLock<Ty>, OnceLock<Option<Ty>>)>, Option<Arc<str>>);
+pub struct ViewCell(Arc<(OnceLock<View>, OnceLock<Option<View>>, OnceLock<Ty>)>, Option<Arc<str>>);
 
 impl ViewCell {
     /// [union-narrow-view] A fresh cell for a view of the payload in the variable or place `root`.
@@ -290,13 +326,18 @@ impl ViewCell {
         self.1.as_deref() == Some("")
     }
 
-    pub fn get_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
+    /// Transitional (S9 C1): the raw union a reader that wants a `Ty` sees, built once.
+    pub fn ty_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
+        self.0 .2.get_or_init(f)
+    }
+
+    pub fn get_or_init(&self, f: impl FnOnce() -> View) -> &View {
         self.0 .0.get_or_init(f)
     }
 
-    /// [union-recursive] The view a walker reads ([`Ty::walk_view`]), when it is not the
+    /// [union-recursive] The view a walker reads ([`Ty::walk_form`]), when it is not the
     /// reader's: `None` for a union that does not name itself.
-    pub fn walk_or_init(&self, f: impl FnOnce() -> Option<Ty>) -> Option<&Ty> {
+    pub fn walk_or_init(&self, f: impl FnOnce() -> Option<View>) -> Option<&View> {
         self.0 .1.get_or_init(f).as_ref()
     }
 }

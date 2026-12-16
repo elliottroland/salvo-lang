@@ -108,7 +108,7 @@ impl Resolver {
                 }
             }
             Ty::Inst { key, args, view } => {
-                let view = match &**view {
+                let view = match &*view.view_ty() {
                     Ty::Union(xs) => Ty::Union(xs.iter().map(|x| self.rec(x)).collect()),
                     other => self.rec(other),
                 };

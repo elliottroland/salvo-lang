@@ -410,9 +410,9 @@ impl<'p> Shared<'p> {
 }
 
 fn mentions_var(t: &Ty) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
-        Ty::Inst { view, .. } => mentions_var(view),
+        Ty::Inst { view, .. } => mentions_var(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
@@ -423,14 +423,14 @@ fn mentions_var(t: &Ty) -> bool {
 
 /// Every (container, element) pair of the handle types inside `t`.
 pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             if let Some(c) = quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()) {
                 out.push((c.clone(), storage(base)));
             }
             collect_handles(base, out);
         }
-        Ty::Inst { view, .. } => collect_handles(view, out),
+        Ty::Inst { view, .. } => collect_handles(&view.view_ty(), out),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| collect_handles(a, out)),
         Ty::Array(e) => collect_handles(e, out),

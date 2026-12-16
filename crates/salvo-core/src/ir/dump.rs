@@ -112,7 +112,7 @@ impl<'a> Dumper<'a> {
             Decl::Union(u) => {
                 let _ = write!(self.out, "{}union {}", if u.exported { "export " } else { "" }, u.name);
                 self.type_params(&u.type_params);
-                let _ = writeln!(self.out, " = {}", &*u.ty);
+                let _ = writeln!(self.out, " = {}", &u.ty);
             }
             Decl::Interface(i) => {
                 let _ = write!(

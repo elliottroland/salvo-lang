@@ -20,7 +20,7 @@ pub fn tag_name(quals: &[salvo_core::types::Qual]) -> Option<&str> {
 /// The type variables `ts` name, in order of first appearance.
 pub fn vars_in(ts: &[Ty]) -> Vec<String> {
     fn walk(t: &Ty, out: &mut Vec<String>) {
-        match t.flat_view() {
+        match &*t.flat_view() {
             Ty::Var(v) => {
                 if !out.contains(v) {
                     out.push(v.clone());
@@ -139,7 +139,7 @@ pub fn set_labels(members: &[Ty], tables: &UnionTables) -> (String, Vec<String>)
 /// instance, or `None` where two instances share the arms.
 pub fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>) {
     let rec = |x: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>| collect_instances(x, out);
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Inst { key, args, view } => {
             if view.union_arms().is_some() {
                 let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
@@ -157,7 +157,7 @@ pub fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<
                 }
             }
             args.iter().for_each(|a| rec(a, out));
-            rec(view, out);
+            rec(&view.view_ty(), out);
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| rec(a, out)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| rec(a, out)),

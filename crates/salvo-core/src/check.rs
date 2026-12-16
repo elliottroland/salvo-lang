@@ -24378,7 +24378,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // payload is the message, a free union's members included.
                 match &ty {
                     Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ty.is_option() && arms.iter().all(|i| ceiling.info.arms[i].marked) => {
-                        let payload = ty.union_view().untag().clone();
+                        let payload = ty.view_ty().untag().clone();
                         straight = Some((a.span(), payload.clone()));
                         if ty.tagged_arm().is_some() {
                             unwrap = Some((a.span(), ty.clone()));
@@ -30449,7 +30449,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let (1, Some(lowered @ Ty::Tagged { .. }), true) = (declared.info.arms.len(), lowered, alias_roots(alias).is_empty()) {
             let info = self.ceiling_info_for(alias, key, depth)?;
             let whole = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(1));
-            return (whole.union_view() == lowered).then_some(whole);
+            return (*whole.view_ty() == *lowered).then_some(whole);
         }
         // [option-arms] A `None` arm beside two or more others: the optional of the ceiling of the
         // others (`type Source = Manual | Imported | None`).
@@ -30459,7 +30459,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let set = Ty::subset(crate::types::Ceiling::new(info, args.to_vec()), crate::types::ArmSet::all(n));
             let rest = lowered.option_payload()?;
             // [option-arms] One other arm: the optional of the one-arm union, its own type.
-            let reads_back = if n == 1 { *set.union_view() == *rest } else { set.union_arms() == rest.union_arms() };
+            let reads_back = if n == 1 { *set.view_ty() == *rest } else { set.union_arms() == rest.union_arms() };
             return reads_back.then(|| Ty::optional(set));
         }
         let arms = match body {
@@ -31855,7 +31855,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let read = |t: &&TailInfo| -> Ty {
             if t.logical.is_one_arm_subset() && t.logical.payload_union().is_none() {
-                t.logical.union_view().untag().clone()
+                t.logical.view_ty().untag().clone()
             } else {
                 t.logical.clone()
             }
@@ -36799,7 +36799,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some((decl, key)) = one_arm {
             if let Some(info) = self.ceiling_info_for(decl, &key, 0) {
                 let whole = Ty::subset(crate::types::Ceiling::new(info, Vec::new()), crate::types::ArmSet::all(1));
-                if whole.union_view() == &ty {
+                if *whole.view_ty() == ty {
                     return whole;
                 }
             }
@@ -44276,7 +44276,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 self.error(*span, messages::type_literal_never_matches(&repr, &lit));
             }
-        } else if !pat.tags.is_empty() && !pat.unresolved && !subj_ty.is_unknown() && !self.arm_matches(subj_ty.strip_quals().union_view(), &pat) {
+        } else if !pat.tags.is_empty() && !pat.unresolved && !subj_ty.is_unknown() && !self.arm_matches(&subj_ty.strip_quals().view_ty(), &pat) {
             // [union-tag-test] A value of one tag is never another: no test is
             // recorded for a subject that is not a union, so the check is
             // refused rather than read as decided true.
@@ -44433,7 +44433,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             return Ty::subset(narrowed, arms.clone()).qualify(subj_ty.quals().to_vec());
                         }
                     }
-                    retag_like(subj_ty.union_view(), t)
+                    retag_like(&subj_ty.view_ty(), t)
                 };
                 (retag(matched), remaining.map(retag))
             }
@@ -45619,7 +45619,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-row] A union whose row holds no types is the arms it has left: a `when` over
         // `Outcome<Int>` takes `Done` alone.
         let zero_row_arm: Vec<Ty> = match subj_ty.strip_quals() {
-            t @ Ty::Subset { ceiling, arms, .. } if t.is_one_arm_subset() && !t.is_option() && zero_row_left_out(ceiling, arms) => vec![t.union_view().clone()],
+            t @ Ty::Subset { ceiling, arms, .. } if t.is_one_arm_subset() && !t.is_option() && zero_row_left_out(ceiling, arms) => vec![t.view_ty().into_owned()],
             _ => Vec::new(),
         };
         let (all_arms, borrow) = match subj_ty.union_form() {
@@ -48803,7 +48803,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     let one_arm_param = param.is_one_arm_subset();
     // [union-generic] A variable binds the one-arm subset itself, whose arm is no type of its own.
     let bound_arg = arg;
-    let (param, arg) = (if param.is_one_arm_subset() { param.union_view() } else { param }, if arg.is_one_arm_subset() { arg.union_view() } else { arg });
+    let (param, arg) = (if param.is_one_arm_subset() { param.view_ref() } else { param }, if arg.is_one_arm_subset() { arg.view_ref() } else { arg });
     if arg.is_unknown() || param.is_unknown() || *arg == Ty::Never {
         return true;
     }
@@ -49568,7 +49568,7 @@ enum ArgFit {
 fn runtime_union_arms(ty: &Ty) -> Option<Vec<Ty>> {
     // [union-unwrap] A tag over a union is the union where its payload is
     // read.
-    match (crate::literal::collapse_ty(&ty.shape().union_view().clone())).into_union_form() {
+    match (crate::literal::collapse_ty(&ty.shape().view_ty().clone())).into_union_form() {
         UnionFormOwned::Arms(arms) if arms.len() > 1 => Some(arms),
         _ => None,
     }
@@ -49798,7 +49798,8 @@ fn over_part_as_payload(arg: &Ty, param: &Ty) -> bool {
     let (a, p) = (arg.strip_quals(), param.strip_quals());
     // A keyed container's identities (`Map<K, V>(?hash, ?eq)`, trailing type arguments the
     // payload's own type does not carry) are no part of the payload's type.
-    let (a, p) = (a.union_view().untag(), p);
+    let a = a.view_ty();
+    let (a, p) = (a.untag(), p);
     let p = match (a, p) {
         (Ty::Named { name: an, args: aa, .. }, Ty::Named { name: pn, roots, args: pa }) if an == pn && pa.len() > aa.len() && pa[aa.len()..].iter().all(|t| matches!(t, Ty::FnName(_))) => {
             Ty::Named { name: pn.clone(), roots: roots.clone(), args: pa[..aa.len()].to_vec() }
@@ -49965,7 +49966,7 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         }
         return arm_entries(arg.untag(), param);
     }
-    let to = match (crate::literal::collapse_ty(&param.strip_quals().union_view().clone())).into_union_form() {
+    let to = match (crate::literal::collapse_ty(&param.strip_quals().view_ty().clone())).into_union_form() {
         UnionFormOwned::Arms(arms) => arms,
         _ => return None,
     };
@@ -57362,7 +57363,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-recursive] A name narrowed to a tagged arm is the arm's payload, another
             // value (`is Neg` on an `Expr` reads the `Expr` it holds); a payload-less arm has
             // none, so it is the same value (`is Null` handed back to `Json`'s own `eq`).
-            let unit = local.narrowed.strip_quals().is_unit_tag() || local.narrowed.strip_quals().is_one_arm_subset() && local.narrowed.strip_quals().union_view().is_unit_tag();
+            let unit = local.narrowed.strip_quals().is_unit_tag() || local.narrowed.strip_quals().is_one_arm_subset() && local.narrowed.strip_quals().view_ty().is_unit_tag();
             if !unit && (matches!(local.narrowed.strip_quals(), Ty::Tagged { .. }) || matches!(local.narrowed.strip_quals(), Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && arms.iter().all(|i| ceiling.info.arms.get(i).is_some_and(|a| !a.auto_tagged && !ceiling.info.is_option())))) {
                 return;
             }
@@ -58003,7 +58004,7 @@ fn borrowed_arm_value(arg: &Ty, want: &Ty) -> Option<Ty> {
 /// annotation (`Json.Object`) is its payload, anything else is itself without its qualifiers.
 fn expected_for_binding(exp: &Ty) -> Ty {
     if arm_value(exp) {
-        exp.strip_quals().union_view().untag().clone()
+        exp.strip_quals().view_ty().untag().clone()
     } else {
         exp.strip_quals().clone()
     }
@@ -58114,7 +58115,7 @@ fn op_numeric(ty: &Ty) -> Option<(bool, u8)> {
 fn reads_as_bool(ty: &Ty) -> bool {
     let t = ty.strip_quals();
     let payload = match t {
-        Ty::Subset { .. } if t.is_one_arm_subset() => t.union_view().untag(),
+        Ty::Subset { .. } if t.is_one_arm_subset() => t.view_ref().untag(),
         Ty::Tagged { .. } => t.untag(),
         _ => return false,
     };
@@ -61298,7 +61299,7 @@ fn option_levels(ty: &Ty) -> usize {
         // [tag-optional-payload] A tag is its payload at run time (`Held (Int??)`, one arm of a
         // union narrowed to it, has the payload's levels).
         Ty::Tagged { payload, .. } => option_levels(payload),
-        s @ Ty::Subset { .. } if s.is_one_arm_subset() && matches!(s.union_view().strip_quals(), Ty::Tagged { .. }) => option_levels(s.union_view()),
+        s @ Ty::Subset { .. } if s.is_one_arm_subset() && matches!(s.view_ty().strip_quals(), Ty::Tagged { .. }) => option_levels(s.view_ref()),
         // A flat reading of an optional (a narrowing's side): `None` beside its value arms.
         Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => 1 + arms.iter().filter(|a| !a.is_none_ty()).map(option_levels).max().unwrap_or(0),
         _ => 0,
@@ -61313,7 +61314,7 @@ fn option_some_test(pat: CheckPat, subj: &Ty) -> CheckPat {
     }
     let tags = pat.tags[1..].to_vec();
     if tags.is_empty() && pat.base.is_none() && pat.quals.is_empty() {
-        let values: Vec<Ty> = subj.union_view().value_arms().into_iter().cloned().collect();
+        let values: Vec<Ty> = subj.view_ty().value_arms().into_iter().cloned().collect();
         return CheckPat { tags, exact: Some(values), ..pat };
     }
     // [option] On a nested optional the rest of `is Some P` is about the payload `Some` holds

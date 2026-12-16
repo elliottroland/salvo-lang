@@ -136,7 +136,7 @@ pub fn erase(ty: &Ty) -> Ty {
         return if is_view { erase_view(&collapsed) } else { erase(&collapsed) };
     }
     match ty {
-        s @ Ty::Subset { .. } if s.is_lit_set() => erase(s.union_view()),
+        s @ Ty::Subset { .. } if s.is_lit_set() => erase(&s.view_ty()),
         Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
         // [ir-union-instance] Erased already.
         Ty::Inst { .. } => ty.clone(),

@@ -20,9 +20,9 @@ use super::ModuleEmitter;
 
 /// Whether `t` names the struct `name` anywhere.
 fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Named { name, args, .. } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
-        Ty::Inst { view, .. } => names_struct(view, pred),
+        Ty::Inst { view, .. } => names_struct(&view.view_ty(), pred),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
         Ty::Qualified { base, .. } => names_struct(base, pred),
         Ty::Array(e) => names_struct(e, pred),
@@ -279,7 +279,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// when `in_scope` (a body's pre-scan, before its locals are typed,
     /// does not).
     pub fn handed_places_in(&self, t: &Ty, out: &mut Vec<String>, in_scope: bool) -> bool {
-        match t.flat_view() {
+        match &*t.flat_view() {
             Ty::Named { name, roots, args } => {
                 if self.bundled_struct(name) {
                     for (ri, _) in self.s.slotted.handed_over(name) {
@@ -299,7 +299,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 args.iter().all(|a| self.handed_places_in(a, out, in_scope))
             }
             Ty::Qualified { base, .. } => self.handed_places_in(base, out, in_scope),
-            Ty::Inst { view, .. } => self.handed_places_in(view, out, in_scope),
+            Ty::Inst { view, .. } => self.handed_places_in(&view.view_ty(), out, in_scope),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|a| self.handed_places_in(a, out, in_scope)),
             Ty::Array(e) => self.handed_places_in(e, out, in_scope),
             _ => true,

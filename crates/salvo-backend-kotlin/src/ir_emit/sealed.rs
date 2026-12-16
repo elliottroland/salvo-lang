@@ -7,7 +7,7 @@
 //! ([kt-union-set], `sets.rs`), read through the same code.
 
 use salvo_core::ir::unions::IrUnion;
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 
 use super::ModuleEmitter;
 use crate::messages;
@@ -610,12 +610,12 @@ fn loose_eq(a: &Ty, b: &Ty, key: &str) -> bool {
         _ => false,
     };
     let (x, y) = (a.strip_quals(), b.strip_quals());
-    let spelled = |t: &Ty| names_self(t) || matches!(t.flat_view(), Ty::Union(_) | Ty::Inst { .. });
+    let spelled = |t: &Ty| names_self(t) || matches!(t.flat_union_form(), UnionForm::Arms(_) | UnionForm::One(Ty::Inst { .. }));
     if (names_self(x) && spelled(y)) || (names_self(y) && spelled(x)) {
         return true;
     }
     let each = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(p, q)| loose_eq(p, q, key));
-    match (x.flat_view(), y.flat_view()) {
+    match (&*x.flat_view(), &*y.flat_view()) {
         (Ty::Named { name: n, args: xs, .. }, Ty::Named { name: m, args: ys, .. }) => n == m && each(xs, ys),
         (Ty::Union(xs), Ty::Union(ys)) | (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys),
         (Ty::Array(p), Ty::Array(q)) => loose_eq(p, q, key),

@@ -162,11 +162,11 @@ fn an_option_and_a_free_union_member_keep_their_forms() {
 /// `X | None`, erasing it again gives it back, and `Int??` keeps its two levels.
 #[test]
 fn a_non_instance_optional_is_the_option_subset() {
-    use salvo_core::types::Ty;
+    use salvo_core::types::{Ty, UnionForm};
     let o = param_ty("export fn f(o: Int?) -> Int { return 1 }\n", "f");
     assert!(o.is_bare_option() && o.instance().is_none(), "{o:?}");
     assert_eq!(o.union_arms().map(<[Ty]>::len), Some(2), "{o:?}");
-    assert!(matches!(o.flat_view(), Ty::Union(xs) if xs.len() == 2 && xs[1].is_none_ty()), "{o:?}");
+    assert!(matches!(o.flat_union_form(), UnionForm::Arms(xs) if xs.len() == 2 && xs[1].is_none_ty()), "{o:?}");
     let t = param_ty("export fn f<T>(o: T?) -> Int { return 1 }\n", "f");
     assert!(t.is_bare_option() && matches!(t.option_payload(), Some(Ty::Var(_))), "{t:?}");
     let pair = param_ty("export fn f(o: (Str, Str)?) -> Int { return 1 }\n", "f");
@@ -638,10 +638,10 @@ fn a_one_arm_member_keeps_its_payload_view() {
     use salvo_core::types::{InstView, Ty};
     let two = InstView::arms(vec![Ty::named("Int"), Ty::named("Long")]);
     assert_eq!(two.inst_arms().map(<[Ty]>::len), Some(2));
-    assert_eq!(&*two, &Ty::Union(vec![Ty::named("Int"), Ty::named("Long")]));
+    assert_eq!(&*two.view_ty(), &Ty::Union(vec![Ty::named("Int"), Ty::named("Long")]));
     let one = InstView::from_ty(Ty::named("Int"));
     assert!(one.inst_arms().is_none());
-    assert_eq!(&*one, &Ty::named("Int"));
+    assert_eq!(&*one.view_ty(), &Ty::named("Int"));
     let member = Ty::inst("K", Vec::new(), Ty::named("Int"));
     let Ty::Inst { view, .. } = &member else { panic!("{member:?}") };
     assert!(view.inst_arms().is_none());

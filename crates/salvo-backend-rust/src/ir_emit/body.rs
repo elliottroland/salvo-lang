@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 use salvo_core::ir::sig;
 use salvo_core::ir::{ArmTest, Block, Expr, ExprKind, FnKind, FnRef, Justification, Lit, Local, Op, Param, PassMode, Place, Stmt, Step};
 
@@ -463,9 +463,9 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
 
 /// The first type variable of `scope` that `t` mentions.
 fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => scope.contains(v).then(|| v.clone()),
-        Ty::Inst { view, .. } => generic_var_in(view, scope),
+        Ty::Inst { view, .. } => generic_var_in(&view.view_ty(), scope),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| generic_var_in(a, scope)),
         Ty::Qualified { base, .. } => generic_var_in(base, scope),
         Ty::Array(e) => generic_var_in(e, scope),
@@ -477,9 +477,9 @@ fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
 /// Whether `t` names a type variable outside `scope` (an annotation would
 /// not resolve).
 pub(crate) fn foreign_var(t: &Ty, scope: &HashSet<String>) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => !scope.contains(v),
-        Ty::Inst { view, .. } => foreign_var(view, scope),
+        Ty::Inst { view, .. } => foreign_var(&view.view_ty(), scope),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| foreign_var(a, scope)),
         Ty::Qualified { base, .. } => foreign_var(base, scope),
         Ty::Array(e) => foreign_var(e, scope),
@@ -2858,10 +2858,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     fn annotatable(&self, t: &Ty) -> bool {
         fn has_fn(t: &Ty) -> bool {
-            match t.flat_view() {
+            match &*t.flat_view() {
                 Ty::Fn { .. } => true,
                 Ty::Qualified { base, .. } => has_fn(base),
-                Ty::Inst { view, .. } => has_fn(view),
+                Ty::Inst { view, .. } => has_fn(&view.view_ty()),
                 Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_fn),
                 Ty::Array(e) => has_fn(e),
                 Ty::Unknown | Ty::Any | Ty::Never => true,
@@ -3394,7 +3394,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 && !salvo_core::types::has_borrowed_arm(&sty)
                 && !is_proj(&sty)
                 && !is_copy_ty(&sty)
-                && matches!(sty.strip_quals().flat_view(), Ty::Union(_))
+                && matches!(sty.strip_quals().flat_union_form(), UnionForm::Arms(_))
                 && !slot.strip_quals().value_arms().iter().any(|a| is_mut_borrow(a))
             {
                 let code = self.borrow(src, indent);
@@ -4657,7 +4657,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let d = declared.strip_quals();
-        let Ty::Union(arms) = d.flat_view() else { return None };
+        let UnionForm::Arms(arms) = d.flat_union_form() else { return None };
         // A bare type-variable arm bound to a multi-arm union is the trigger.
         let nests = arms.iter().any(|arm| {
             matches!(arm, Ty::Var(g) if self.f.call_subst.get(g).is_some_and(|b| b.strip_quals().value_arms().len() >= 2))
@@ -4984,7 +4984,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let t = self.f.tys.get(&r.0)?;
-        (super::is_borrowed_union(t) && !super::is_borrowed_union(&e.ty) && matches!(e.ty.strip_quals().flat_view(), Ty::Union(_))).then(|| t.clone())
+        (super::is_borrowed_union(t) && !super::is_borrowed_union(&e.ty) && matches!(e.ty.strip_quals().flat_union_form(), UnionForm::Arms(_))).then(|| t.clone())
     }
 
     /// [rs-opt-borrow] `e` as stored: a union of borrows read where it
@@ -5011,10 +5011,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// variable.
     fn borrowable_union(t: &Ty) -> bool {
         let t = salvo_core::types::spread_union_quals(t);
-        let Ty::Union(arms) = t.flat_view() else { return false };
+        let UnionForm::Arms(arms) = t.flat_union_form() else { return false };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
         values.iter().any(|v| !is_copy_ty(v))
-            && !values.iter().any(|v| matches!(v.strip_quals().flat_view(), Ty::Fn { .. } | Ty::Union(_)) || salvo_core::types::mentions_var(v))
+            && !values.iter().any(|v| matches!(v.strip_quals().flat_union_form(), UnionForm::One(Ty::Fn { .. }) | UnionForm::Arms(_)) || salvo_core::types::mentions_var(v))
     }
 
     /// [rs-opt-borrow] [rs-union-convert] `scrut`, a union whose value arms
@@ -5249,7 +5249,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let lent_view;
             let ty = match self.s.enums.of_ty(ty) {
                 Some((_, _, view)) if !one_enum_arm && self.s.enums.mut_armed(ty) => {
-                    lent_view = view.clone();
+                    lent_view = view.view_ty().into_owned();
                     &lent_view
                 }
                 _ => ty,
@@ -6395,7 +6395,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // of the union: owned again, and that lent.
         if p.mode == PassMode::Lent && !super::is_lent(&p.ty) {
             if let ExprKind::Read { place, .. } = &a.kind {
-                if place.steps.is_empty() && self.f.tys.get(&place.root.0).is_some_and(|t| super::is_lent(t) && matches!(t.strip_quals().flat_view(), Ty::Union(_))) {
+                if place.steps.is_empty() && self.f.tys.get(&place.root.0).is_some_and(|t| super::is_lent(t) && matches!(t.strip_quals().flat_union_form(), UnionForm::Arms(_))) {
                     // `value` owns a lent form it reads.
                     let v = self.value(a, indent);
                     return format!("&{v}");
@@ -6404,7 +6404,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // form (`Option<&Enum>`, a kept `T?`), at a borrow of the
                 // owned optional: owned again, and that lent.
                 let held = self.f.tys.get(&place.root.0).cloned();
-                let borrowed_enum = |t: &Ty| matches!(t.flat_view(), Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) && arms.iter().any(|x| is_proj(x) && self.s.enums.of_ty(x).is_some()));
+                let borrowed_enum = |t: &Ty| matches!(t.flat_union_form(), UnionForm::Arms(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) && arms.iter().any(|x| is_proj(x) && self.s.enums.of_ty(x).is_some()));
                 if place.steps.is_empty() && self.s.enums.of_ty(&p.ty).is_some_and(|(_, _, v)| v.has_none_arm()) && held.as_ref().is_some_and(borrowed_enum) {
                     let (name, _) = self.place_text(place, indent);
                     return format!("&crate::lent::Own::own({name})");
@@ -6458,7 +6458,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        let kept_plain = p.mode == PassMode::Lent && !super::has_type_var(&p.ty) && !matches!(salvo_core::types::spread_union_quals(&p.ty).flat_view(), Ty::Union(_));
+        let kept_plain = p.mode == PassMode::Lent && !super::has_type_var(&p.ty) && !matches!(salvo_core::types::spread_union_quals(&p.ty).flat_union_form(), UnionForm::Arms(_));
         if p.mode != PassMode::LentMut && (kept_plain || super::is_lent(&p.ty) || super::is_borrowed_union(&p.ty)) {
             let slot = super::decls::subst_ty(&Self::unlent(&p.ty), &self.f.call_subst);
             let slot = super::lent::unlent_arms(&slot);
@@ -6601,7 +6601,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // [rs-lent] A mixed value (`Str in xs | Str`) arrived as its
                     // lent form: every arm a borrow.
                     let all_lent = |u: &Ty| u.value_arms().iter().all(|x| is_proj(x) || is_copy_ty(x) || super::is_lent(x));
-                    if super::is_borrowed_union(t) && all_lent(t) && !all_lent(&e.ty) && matches!(e.ty.strip_quals().flat_view(), Ty::Union(_)) {
+                    if super::is_borrowed_union(t) && all_lent(t) && !all_lent(&e.ty) && matches!(e.ty.strip_quals().flat_union_form(), UnionForm::Arms(_)) {
                         return t.clone();
                     }
                     // [rs-lent] A local held in its lent form.
@@ -6621,7 +6621,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(crate) fn lend_value(&mut self, a: &Expr, slot: &Ty, indent: usize) -> String {
         // [rs-lent] A union of lent arms, at the type the call binds them.
         let inst_slot;
-        let slot = if matches!(slot.flat_view(), Ty::Union(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
+        let slot = if matches!(slot.flat_union_form(), UnionForm::Arms(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
             inst_slot = self.lent_union_slot(slot);
             if super::lent::copy_union(&inst_slot) {
                 return self.value(a, indent);
@@ -6684,7 +6684,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Present { value } if super::unit_payload(slot) && matches!(value.kind, ExprKind::MakeNone) => return "Some(())".to_string(),
             ExprKind::Present { value } if slot.has_none_arm() => {
                 let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
-                let v = if matches!(inner.flat_view(), Ty::Union(_)) {
+                let v = if matches!(inner.flat_union_form(), UnionForm::Arms(_)) {
                     self.lend_value(value, &inner, indent)
                 } else if super::is_lent(&inner) {
                     self.lend_to_var(value, &inner, indent)
@@ -6786,7 +6786,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// outlive the `let`. A union holding only borrows is bound as lent.
     fn hoist_lend(&mut self, a: &Expr, slot: &Ty, code: &str, indent: usize) -> (String, String) {
         let inst_slot;
-        let slot = if matches!(slot.flat_view(), Ty::Union(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
+        let slot = if matches!(slot.flat_union_form(), UnionForm::Arms(arms) if arms.iter().any(super::is_lent)) && !self.f.call_subst.is_empty() {
             inst_slot = self.lent_union_slot(slot);
             &inst_slot
         } else {
@@ -6904,7 +6904,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let owned_base;
         let from = match from {
             Ty::Qualified { quals, base }
-                if matches!(base.flat_view(), Ty::Union(_) | Ty::Inst { .. }) && quals.iter().any(|q| q.name == "proj") && !quals.iter().any(|q| q.name == "ref") =>
+                if matches!(base.flat_union_form(), UnionForm::Arms(_) | UnionForm::One(Ty::Inst { .. })) && quals.iter().any(|q| q.name == "proj") && !quals.iter().any(|q| q.name == "ref") =>
             {
                 let rest: Vec<_> = quals.iter().filter(|q| q.name != "proj").cloned().collect();
                 owned_base = (**base).clone().qualify(rest);
@@ -7589,7 +7589,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-lent] A lent capture is the closure's own copy (below):
                 // inside it, an owned value.
                 if let Some(lt) = self.f.tys.get(c).filter(|t| super::lent::holds_lent(t)).cloned() {
-                    let owned = match lt.flat_view() {
+                    let owned = match &*lt.flat_view() {
                         Ty::Union(arms) => Ty::Union(arms.iter().map(Self::unlent).collect()),
                         other => Self::unlent(other),
                     };
@@ -9377,7 +9377,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // reach it (E0597, ROADMAP §2d item 9). Not for a union: an arm's
             // value is then wrapped into it, and a copy of the wrap alone
             // leaves rustc nothing to name the union's other arms by.
-            if matches!(args[0].kind, ExprKind::Branch { .. } | ExprKind::Switch { .. }) && !matches!(args[0].ty.flat_view(), Ty::Union(_)) {
+            if matches!(args[0].kind, ExprKind::Branch { .. } | ExprKind::Switch { .. }) && !matches!(args[0].ty.flat_union_form(), UnionForm::Arms(_)) {
                 let wrap = |v: Expr| Expr { ty: e.ty.clone(), span: v.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.to_vec(), root_bindings: Vec::new(), args: vec![v], moved: false } };
                 if let Some(pushed) = copy_into_tails(&args[0], &wrap, &e.ty) {
                     return self.raw(&pushed, indent);
@@ -9622,7 +9622,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         map.entry(v.clone()).or_insert_with(|| conc.clone().remove_quals(&own));
         return;
     }
-    match (pat.strip_quals().flat_view(), conc.strip_quals().flat_view()) {
+    match (&*pat.strip_quals().flat_view(), &*conc.strip_quals().flat_view()) {
         // [rs-union-enum] An instance meets an instance of its declaration
         // by its arguments; `T?` meets an optional instance with `T` the
         // instance itself.
@@ -9720,8 +9720,8 @@ fn demote_refs(t: &Ty) -> Ty {
 
 /// [rs-iter-place] Whether a type is a writable `ref`, or a union with one.
 fn ref_mut_arm(t: &Ty) -> bool {
-    match t.flat_view() {
-        Ty::Inst { view, .. } => ref_mut_arm(view),
+    match &*t.flat_view() {
+        Ty::Inst { view, .. } => ref_mut_arm(&view.view_ty()),
         Ty::Union(arms) => arms.iter().any(ref_mut_arm),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
         _ => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
@@ -9730,9 +9730,9 @@ fn ref_mut_arm(t: &Ty) -> bool {
 
 /// [rs-canbe-proj] Whether a type holds a position anywhere.
 fn holds_position(t: &Ty) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || holds_position(base),
-        Ty::Inst { view, .. } => holds_position(view),
+        Ty::Inst { view, .. } => holds_position(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_position),
         Ty::Array(e) => holds_position(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -9913,7 +9913,7 @@ fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
 /// holding a type variable (a row that may grow: `E | Timeout`).
 fn mentions_free(t: &Ty) -> bool {
     match t {
-        Ty::Inst { args, .. } => args.iter().any(|a| match a.flat_view() {
+        Ty::Inst { args, .. } => args.iter().any(|a| match &*a.flat_view() {
             Ty::Union(xs) => xs.iter().any(|x| matches!(x, Ty::Var(_))),
             // A free enum generic over the row (`Free_E_Timeout<E>`).
             Ty::Inst { view, .. } => view.union_arms().is_some_and(|xs| xs.iter().any(|x| matches!(x, Ty::Var(_)))),
@@ -9926,8 +9926,8 @@ fn mentions_free(t: &Ty) -> bool {
 /// [rs-row-grow] Whether a row that may grow sits below the top of `t` (in a list, a
 /// tuple, a field type or an argument): the call's rebuild covers the result itself only.
 fn grows_below(t: &Ty) -> bool {
-    match t.flat_view() {
-        Ty::Inst { args, view, .. } => args.iter().any(|a| mentions_free(a) || grows_below(a)) || grows_below(view),
+    match &*t.flat_view() {
+        Ty::Inst { args, view, .. } => args.iter().any(|a| mentions_free(a) || grows_below(a)) || grows_below(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_free(a) || grows_below(a)),
         Ty::Qualified { base, .. } => mentions_free(base) || grows_below(base),
         Ty::Array(e) => mentions_free(e) || grows_below(e),
@@ -9937,9 +9937,9 @@ fn grows_below(t: &Ty) -> bool {
 
 /// Whether `t` still names a type variable.
 fn has_var(t: &Ty) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(_) => true,
-        Ty::Inst { args, view, .. } => args.iter().any(has_var) || has_var(view),
+        Ty::Inst { args, view, .. } => args.iter().any(has_var) || has_var(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_var),
         Ty::Qualified { base, .. } => has_var(base),
         Ty::Array(e) => has_var(e),
@@ -10021,12 +10021,12 @@ pub(crate) fn holds_held_mixed(t: &Ty) -> bool {
         if held_mixed(t) {
             return true;
         }
-        match t.flat_view() {
+        match &*t.flat_view() {
             Ty::Qualified { base, .. } => inner(base),
             Ty::Tagged { payload, .. } => inner(payload),
             Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(inner),
             Ty::Array(e) => inner(e),
-            Ty::Subset { .. } | Ty::Free { .. } => t.union_view().value_arms().iter().any(|a| inner(a)),
+            Ty::Subset { .. } | Ty::Free { .. } => t.view_ty().value_arms().iter().any(|a| inner(a)),
             _ => false,
         }
     }

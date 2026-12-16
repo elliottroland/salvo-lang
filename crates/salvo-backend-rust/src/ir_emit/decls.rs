@@ -47,7 +47,7 @@ pub(crate) fn fn_ty_param_mode(t: &Ty, i: usize) -> PassMode {
 
 /// The names an `in …` qualifier says a type borrows from.
 pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
                 for a in &q.args {
@@ -59,7 +59,7 @@ pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
             proj_sources(base, out);
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| proj_sources(a, out)),
-        Ty::Inst { view, .. } => proj_sources(view, out),
+        Ty::Inst { view, .. } => proj_sources(&view.view_ty(), out),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| proj_sources(a, out)),
         Ty::Array(e) => proj_sources(e, out),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
@@ -92,7 +92,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // host boundary is positional.
             let checker = t.option_payload().is_some_and(holds_set);
             let erased = if checker || !erased.is_bare_option() { erased.expand_instances() } else { erased };
-            return if erased.is_bare_option() { self.ty(erased.flat_view()) } else { self.ty(&erased) };
+            return if erased.is_bare_option() { self.ty(&erased.flat_view()) } else { self.ty(&erased) };
         }
         if let Ty::Named { name, args, .. } = t {
             if args.is_empty() && self.f.render_subst.contains_key(name) {
@@ -122,7 +122,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let inner = if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) };
                     if view.has_none_arm() { format!("Option<{inner}>") } else { inner }
                 }
-                None => self.ty(view),
+                None => self.ty(&view.view_ty()),
             },
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             // [union-tag-type] The IR erases tags before a backend sees a type; a
@@ -947,7 +947,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if depth > 6 {
             return (false, false);
         }
-        match t.strip_quals().flat_view() {
+        match &*t.strip_quals().flat_view() {
             Ty::Named { name, args, .. } => {
                 let (mut o, mut u) = (false, false);
                 if name == "Reply" {
@@ -971,7 +971,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 (o, u)
             }
-            Ty::Inst { view, .. } => self.host_limits(view, depth + 1),
+            Ty::Inst { view, .. } => self.host_limits(&view.view_ty(), depth + 1),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().fold((false, false), |(o, u), a| {
                 let (x, y) = self.host_limits(a, depth + 1);
                 (o || x, u || y)
@@ -1045,7 +1045,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// keep theirs, and so does its group.
     fn params_rooted_in(&self, params: &[Param], anchors: &std::collections::HashMap<usize, usize>, holds: &[(usize, usize)], borrowed: &[String]) -> Vec<Option<usize>> {
         fn proj_roots(t: &Ty, out: &mut Vec<String>) {
-            match t.flat_view() {
+            match &*t.flat_view() {
                 // A writable projection is a position, which borrows nothing.
                 Ty::Qualified { quals, base } => {
                     let writable = quals.iter().any(|q| q.name == "Mut");
@@ -1058,7 +1058,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     proj_roots(base, out);
                 }
-                Ty::Inst { view, .. } => proj_roots(view, out),
+                Ty::Inst { view, .. } => proj_roots(&view.view_ty(), out),
                 Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_roots(a, out)),
                 Ty::Array(e) => proj_roots(e, out),
                 _ => {}
@@ -1376,7 +1376,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// with its `None` as the set's.
     fn factory_enum(&self, set: &salvo_core::abi::Factories, sig: &[Ty]) -> Option<Ty> {
         fn walk(t: &Ty, out: &mut Vec<Ty>) {
-            match t.strip_quals().flat_view() {
+            match &*t.strip_quals().flat_view() {
                 inst @ Ty::Inst { .. } => out.push(inst.clone()),
                 Ty::Named { args, .. } => args.iter().for_each(|a| walk(a, out)),
                 Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| walk(a, out)),
@@ -1386,7 +1386,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut found = Vec::new();
         sig.iter().for_each(|t| walk(t, &mut found));
         found.into_iter().find(|t| {
-            self.s.enums.of_ty(t).is_some_and(|(_, _, view)| view.has_none_arm() == set.nullable && view.value_arms().len() == set.arity && salvo_core::types::same_repr(&salvo_core::ir::build::erase_positional(&set.union), view))
+            self.s.enums.of_ty(t).is_some_and(|(_, _, view)| view.has_none_arm() == set.nullable && view.value_arms().len() == set.arity && salvo_core::types::same_repr(&salvo_core::ir::build::erase_positional(&set.union), &view.view_ty()))
         })
     }
 
@@ -2089,7 +2089,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // form is invariant in it, and its arms may be regrouped into a
             // nested slot (`T | S` at `T = X | Y`), which takes them alike.
             // A trait member's implementation keeps the trait's signature.
-            if self.f.lt.is_none() && recv.is_none() && matches!(p.ty.flat_view(), Ty::Union(arms) if arms.iter().filter(|a| super::is_lent(a)).count() >= 2) {
+            if self.f.lt.is_none() && recv.is_none() && matches!(p.ty.flat_union_form(), UnionForm::Arms(arms) if arms.iter().filter(|a| super::is_lent(a)).count() >= 2) {
                 let l = format!("'u{i}_");
                 tps.insert(0, l.clone());
                 self.f.lt = Some(l);
@@ -2711,8 +2711,8 @@ pub(crate) fn ty_carries_mut(ty: &Ty) -> bool {
     if ty.quals().iter().any(|q| q.name == "Mut") {
         return true;
     }
-    match ty.strip_quals().flat_view() {
-        Ty::Inst { view, .. } => ty_carries_mut(view),
+    match &*ty.strip_quals().flat_view() {
+        Ty::Inst { view, .. } => ty_carries_mut(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_carries_mut),
         Ty::Array(elem) => ty_carries_mut(elem),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -2775,8 +2775,8 @@ fn holds_pos_list(t: &Ty) -> bool {
     if super::body::is_pos_list(t) {
         return true;
     }
-    match t.flat_view() {
-        Ty::Inst { view, .. } => holds_pos_list(view),
+    match &*t.flat_view() {
+        Ty::Inst { view, .. } => holds_pos_list(&view.view_ty()),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_pos_list),
         Ty::Qualified { base, .. } => holds_pos_list(base),
         Ty::Array(e) => holds_pos_list(e),

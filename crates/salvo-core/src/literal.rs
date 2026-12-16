@@ -264,7 +264,7 @@ pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
                     .collect(),
             ),
             UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
-            UnionForm::Arms(_) => ty.union_view().clone(),
+            UnionForm::Arms(_) => ty.view_ty().into_owned(),
             UnionForm::One(other) => other.clone(),
         }
     }

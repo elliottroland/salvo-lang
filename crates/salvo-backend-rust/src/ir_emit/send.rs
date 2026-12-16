@@ -152,7 +152,7 @@ fn summarize(f: &FnDecl, generics: &HashSet<String>, fns: &HashMap<&DeclId, &FnD
 
 /// Adds to `out` every one of `generics` that `t` mentions.
 fn mentions(t: &Ty, generics: &HashSet<String>, out: &mut HashSet<String>) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => {
             if generics.contains(&v.to_string()) {
                 out.insert(v.to_string());
@@ -166,7 +166,7 @@ fn mentions(t: &Ty, generics: &HashSet<String>, out: &mut HashSet<String>) {
                 mentions(a, generics, out);
             }
         }
-        Ty::Inst { view, .. } => mentions(view, generics, out),
+        Ty::Inst { view, .. } => mentions(&view.view_ty(), generics, out),
         Ty::Union(args) | Ty::Tuple(args) => {
             for a in args {
                 mentions(a, generics, out);

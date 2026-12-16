@@ -662,7 +662,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 v
             }
-            UnionForm::Arms(_) => vec![part.union_view().clone()],
+            UnionForm::Arms(_) => vec![part.view_ty().into_owned()],
             UnionForm::One(t) => vec![t.clone()],
         };
         parts.iter().any(|p| {

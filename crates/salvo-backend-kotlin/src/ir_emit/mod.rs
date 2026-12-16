@@ -641,7 +641,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Subset { .. } | Ty::Free { .. } => {
                 let erased = salvo_core::ir::build::erase(t);
                 // An optional of no instance erases to itself: it is spelled as its flat form.
-                if erased.is_bare_option() { self.ty(erased.flat_view()) } else { self.ty(&erased) }
+                if erased.is_bare_option() { self.ty(&erased.flat_view()) } else { self.ty(&erased) }
             }
             Ty::Inst { view, .. } => match self.sealed(t) {
                 Some(n) => n.ty(),
@@ -655,7 +655,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         self.error(msg);
                         "Any".to_string()
                     }
-                    None => self.ty(view),
+                    None => self.ty(&view.view_ty()),
                 },
             },
             Ty::Named { name, args, .. } => {
@@ -3584,7 +3584,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 /// [kt-option-box] The payload of an optional IR type: its one value arm, or `None` for an
 /// optional of `None` (`None | None`).
 pub(crate) fn option_payload(t: &Ty) -> Option<&Ty> {
-    let Ty::Union(arms) = t.strip_quals().flat_view() else { return None };
+    let UnionForm::Arms(arms) = t.strip_quals().flat_union_form() else { return None };
     if !arms.iter().any(Ty::is_none_ty) {
         return None;
     }
@@ -3613,12 +3613,12 @@ fn mentions_box(t: &Ty) -> bool {
     if boxes(t) && !var_payload(t) {
         return true;
     }
-    match t.strip_quals().flat_view() {
+    match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_box),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_box),
         Ty::Array(e) => mentions_box(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_box) || mentions_box(ret),
-        Ty::Inst { view, .. } => mentions_box(view),
+        Ty::Inst { view, .. } => mentions_box(&view.view_ty()),
         _ => false,
     }
 }
@@ -3628,12 +3628,12 @@ fn mentions_free(t: &Ty) -> bool {
     if free::is_free(t) {
         return true;
     }
-    match t.strip_quals().flat_view() {
+    match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_free),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_free),
         Ty::Array(e) => mentions_free(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_free) || mentions_free(ret),
-        Ty::Inst { args, view, .. } => args.iter().any(mentions_free) || mentions_free(view),
+        Ty::Inst { args, view, .. } => args.iter().any(mentions_free) || mentions_free(&view.view_ty()),
         Ty::Tagged { payload, .. } => mentions_free(payload),
         _ => false,
     }
@@ -3645,12 +3645,12 @@ fn mentions_any_box(t: &Ty) -> bool {
     if boxes(t) {
         return true;
     }
-    match t.strip_quals().flat_view() {
+    match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_any_box),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_any_box),
         Ty::Array(e) => mentions_any_box(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_any_box) || mentions_any_box(ret),
-        Ty::Inst { view, .. } => mentions_any_box(view),
+        Ty::Inst { view, .. } => mentions_any_box(&view.view_ty()),
         _ => false,
     }
 }
@@ -3696,7 +3696,7 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
         Ty::Union(a) => Ty::Union(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         // An optional stays an `Option` of its substituted payload.
         Ty::Subset { .. } if t.is_bare_option() => salvo_core::ir::unions::map_optional(t, |p| subst_ty_raw(p, s)).unwrap_or_else(|| t.clone()),
-        Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(|x| subst_ty_raw(x, s)).collect(), subst_ty_raw(view, s)),
+        Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(|x| subst_ty_raw(x, s)).collect(), subst_ty_raw(&view.view_ty(), s)),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_ty_raw(e, s))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -3838,9 +3838,9 @@ fn top_var(t: &Ty) -> Option<String> {
 /// [throw] Whether `t` names the type variable `v` where Kotlin sees it: a fn
 /// type's throw is not rendered, so its effects do not count.
 fn kt_mentions_var(t: &Ty, v: &str) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
-        Ty::Inst { view, .. } => kt_mentions_var(view, v),
+        Ty::Inst { view, .. } => kt_mentions_var(&view.view_ty(), v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| kt_mentions_var(a, v)),
         Ty::Qualified { base, .. } | Ty::Array(base) => kt_mentions_var(base, v),
         Ty::Fn { params, ret, effects, .. } => {

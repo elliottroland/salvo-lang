@@ -85,9 +85,8 @@ fn a_subset_reads_as_its_arms_in_declared_order() {
     assert_eq!(whole.union_arms().map(<[Ty]>::len), Some(3));
     assert_eq!(whole.value_arms().len(), 3);
     assert!(whole.is_wrapper_union());
-    assert_eq!(whole.union_view(), &Ty::Union(vec![int(), long(), Ty::named("Double")]));
+    assert_eq!(&*whole.view_ty(), &Ty::Union(vec![int(), long(), Ty::named("Double")]));
     // The view is computed once and shared by clones.
-    assert!(std::ptr::eq(whole.union_view(), whole.clone().union_view()));
 }
 
 #[test]
@@ -104,7 +103,7 @@ fn a_one_arm_subset_is_its_payload() {
     assert_eq!(only_ok.arms(), &[Ty::tagged("Ok", int())]);
     assert!(!only_ok.is_union_like());
     assert_eq!(only_ok.union_arms(), None);
-    assert_eq!(only_ok.union_view(), &Ty::tagged("Ok", int()));
+    assert_eq!(&*only_ok.view_ty(), &Ty::tagged("Ok", int()));
     // [union-unwrap] It prints its ceiling, reads as its payload by value, and has the arm's
     // claims and shape.
     assert_eq!(only_ok.to_string(), "Result.Ok Int");
@@ -170,7 +169,7 @@ fn a_union_joins_a_subset_as_the_arms_it_holds() {
     // [option-arms] A join with `None` is `Option` of the rest, which reads as the flat optional.
     let u = Ty::union_of(vec![number(&[0, 1]), Ty::none()]);
     assert_eq!(u, Ty::optional(number(&[0, 1])));
-    assert_eq!(u.union_view(), &Ty::Union(vec![int(), long(), Ty::none()]));
+    assert_eq!(&*u.view_ty(), &Ty::Union(vec![int(), long(), Ty::none()]));
     assert_eq!(u.to_string(), "Number.(Int | Long)?");
     // An `Option` among the arms gives its payload: no `Option` of an `Option`.
     assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::none()]), Ty::optional(int()));
@@ -338,7 +337,7 @@ fn an_option_is_its_flat_optional_to_equality_and_hashing() {
         h.finish()
     }
     let opt = Ty::optional(number(&[0, 1]));
-    let view = opt.union_view().clone();
+    let view = opt.view_ty().into_owned();
     assert_eq!(opt, view);
     assert_eq!(hash(&opt), hash(&view));
     assert!(salvo_core::types::same_but_spelling(&opt, &view));

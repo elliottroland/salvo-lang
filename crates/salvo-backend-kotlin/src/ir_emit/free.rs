@@ -7,7 +7,7 @@
 //! refused, `kt-free-union:member`: a free union is never a set's sealed
 //! interface ([kt-union-set]).
 
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 
 use std::collections::HashMap;
 
@@ -24,14 +24,14 @@ pub(super) enum RowCallee {
 
 /// The row variables `t` grows: each type variable that is a member of a free union in it.
 fn grown_rows(t: &Ty, out: &mut Vec<String>) {
-    match t.strip_quals().flat_view() {
+    match &*t.strip_quals().flat_view() {
         Ty::Inst { key, args, view } if key.is_empty() => {
             out.extend(args.iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }));
-            grown_rows(view, out);
+            grown_rows(&view.view_ty(), out);
         }
         Ty::Inst { args, view, .. } => {
             args.iter().for_each(|a| grown_rows(a, out));
-            grown_rows(view, out);
+            grown_rows(&view.view_ty(), out);
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| grown_rows(a, out)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| grown_rows(a, out)),
@@ -59,7 +59,7 @@ fn member_vars(t: &Ty) -> Vec<String> {
 /// Whether the instance argument `m` is the view arm `a`: equal, or a one-arm member whose payload
 /// is the arm (which `erase` tags with the member's key where two members clash).
 fn same_member(m: &Ty, a: &Ty) -> bool {
-    m == a || matches!(m, Ty::Inst { key, view, .. } if !key.is_empty() && view.union_arms().is_none() && view.strip_quals() == a.strip_quals())
+    m == a || matches!(m, Ty::Inst { key, view, .. } if !key.is_empty() && view.union_arms().is_none() && view.view_ty().strip_quals() == a.strip_quals())
 }
 
 /// One member of a free union, as Kotlin tests and holds it.
@@ -84,7 +84,7 @@ pub(super) struct FreeUnion {
 
 /// Whether `ty` is the IR's name of a free union, before any member is looked at.
 pub(super) fn is_free(ty: &Ty) -> bool {
-    match ty.strip_quals().flat_view() {
+    match &*ty.strip_quals().flat_view() {
         Ty::Free { .. } => true,
         Ty::Inst { key, view, .. } => (key.is_empty() || salvo_core::union_model::message_union_effect(key).is_some()) && view.value_arms().len() >= 2,
         Ty::Union(arms) => matches!(arms.as_slice(), [Ty::Inst { key, .. }, n] | [n, Ty::Inst { key, .. }] if key.is_empty() && n.is_none_ty()),
@@ -102,7 +102,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Ty::Free { .. } = t {
             return self.free(&salvo_core::ir::build::erase(t));
         }
-        if let Ty::Union(arms) = t.flat_view() {
+        if let UnionForm::Arms(arms) = t.flat_union_form() {
             let inner = arms.iter().find(|a| !a.is_none_ty())?;
             let mut f = self.free(inner)?;
             f.nullable = true;

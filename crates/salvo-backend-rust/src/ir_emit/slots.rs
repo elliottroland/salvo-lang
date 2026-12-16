@@ -29,7 +29,7 @@ use std::collections::HashMap;
 
 use salvo_core::ir::nodes::{Decl, FnDecl, Member, MemberRef, Param, PassMode, Program, RootBinding, StructDecl};
 use salvo_core::ir::sig::Sig;
-use salvo_core::types::{Qual, Ty};
+use salvo_core::types::{Qual, Ty, UnionForm};
 use salvo_core::DeclId;
 
 use super::Shared;
@@ -206,14 +206,14 @@ fn read_fn_slots(slotted: &Slotted, fd: &mut FnDecl, handed: &HashMap<String, Ha
 
 /// The links of every projection in `t` outside fn types.
 fn proj_links(t: &Ty, out: &mut Vec<Ty>) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
                 out.extend(q.links.iter().cloned());
             }
             proj_links(base, out);
         }
-        Ty::Inst { view, .. } => proj_links(view, out),
+        Ty::Inst { view, .. } => proj_links(&view.view_ty(), out),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_links(a, out)),
         Ty::Array(x) => proj_links(x, out),
         _ => {}
@@ -269,7 +269,7 @@ pub struct Handed {
 /// Calls `f` with each projection's links and the type variable it sits
 /// right over, anywhere in `t`, fn types included.
 fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             if let Ty::Var(v) | Ty::RootedVar { name: v, .. } = base.as_ref() {
                 for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
@@ -279,7 +279,7 @@ fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| proj_over_vars(a, f)));
             proj_over_vars(base, f);
         }
-        Ty::Inst { view, .. } => proj_over_vars(view, f),
+        Ty::Inst { view, .. } => proj_over_vars(&view.view_ty(), f),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_over_vars(a, f)),
         Ty::Array(x) => proj_over_vars(x, f),
         Ty::Fn { params, ret, .. } => {
@@ -380,12 +380,12 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
 fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut dyn FnMut(&Ty)) {
         f(t);
-        match t.flat_view() {
+        match &*t.flat_view() {
             Ty::Qualified { quals, base } => {
                 quals.iter().for_each(|q| q.args.iter().for_each(|a| walk(a, f)));
                 walk(base, f);
             }
-            Ty::Inst { view, .. } => walk(view, f),
+            Ty::Inst { view, .. } => walk(&view.view_ty(), f),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
             Ty::Array(x) => walk(x, f),
             Ty::Fn { params, ret, .. } => {
@@ -469,7 +469,7 @@ fn slots_in(t: &Ty, out: &mut Vec<String>) {
             out.push(s.to_string());
         }
     };
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::RootSlot(s) => add(s),
         Ty::RootedVar { slot, .. } => add(slot),
         Ty::Link(rs) => rs.iter().for_each(|r| slots_in(r, out)),
@@ -480,7 +480,7 @@ fn slots_in(t: &Ty, out: &mut Vec<String>) {
             slots_in(base, out);
         }
         Ty::Named { roots, args, .. } => roots.iter().chain(args.iter()).for_each(|a| slots_in(a, out)),
-        Ty::Inst { view, .. } => slots_in(view, out),
+        Ty::Inst { view, .. } => slots_in(&view.view_ty(), out),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| slots_in(a, out)),
         Ty::Array(e) => slots_in(e, out),
         Ty::Fn { params, ret, .. } => {
@@ -501,7 +501,7 @@ fn slots_of(t: &Ty) -> Vec<String> {
 /// chain's links, and a struct's root slots with the slots of its type
 /// arguments.
 fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals {
                 let chain: Vec<String> = q.links.iter().flat_map(slots_of).collect();
@@ -522,7 +522,7 @@ fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
             }
             args.iter().for_each(|a| within_pairs(a, out));
         }
-        Ty::Inst { view, .. } => within_pairs(view, out),
+        Ty::Inst { view, .. } => within_pairs(&view.view_ty(), out),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| within_pairs(a, out)),
         Ty::Array(e) => within_pairs(e, out),
         Ty::Fn { params, ret, .. } => {
@@ -549,13 +549,13 @@ pub fn slot_groups(sig: Sig<'_>, vars: &[String], is_step: &dyn Fn(&Ty) -> bool)
     // A rooted variable's slot, by variable.
     let mut rooted: Vec<(String, String)> = Vec::new();
     fn rooted_in(t: &Ty, out: &mut Vec<(String, String)>) {
-        match t.flat_view() {
+        match &*t.flat_view() {
             Ty::RootedVar { name, slot } => out.push((name.clone(), slot.clone())),
             Ty::Qualified { quals, base } => {
                 quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_in(a, out));
                 rooted_in(base, out);
             }
-            Ty::Inst { view, .. } => rooted_in(view, out),
+            Ty::Inst { view, .. } => rooted_in(&view.view_ty(), out),
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| rooted_in(a, out)),
             Ty::Array(e) => rooted_in(e, out),
             Ty::Fn { params, ret, .. } => {
@@ -671,7 +671,8 @@ pub enum TopRefusal {
 /// Whether `t` is the slot `s` right over the variable `v` at its top
 /// (`T in ?s`, `Mut T in ?s`, `(T in ?s)?`).
 pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
-    let t = match t.flat_view() {
+    let flat = t.flat_view();
+    let t = match &*flat {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
@@ -683,16 +684,17 @@ pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
 /// the bare `v` for another (`T in ?s | T`).
 pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
     let t = match t.strip_quals() {
-        Ty::Inst { view, .. } => &**view,
-        other => other,
+        Ty::Inst { view, .. } => view.view_ty(),
+        other => std::borrow::Cow::Borrowed(other),
     };
-    let Ty::Union(arms) = t.strip_quals().flat_view() else { return false };
+    let UnionForm::Arms(arms) = t.strip_quals().flat_union_form() else { return false };
     arms.iter().any(|a| top_slot_at(a, s, v)) && arms.iter().any(|a| bare_at(a, v))
 }
 
 /// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
 pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
-    let t = match t.flat_view() {
+    let flat = t.flat_view();
+    let t = match &*flat {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
@@ -702,9 +704,9 @@ pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
 /// Whether `t` writes through `v`: `Mut T` at its top, or under a `Mut`
 /// element (`List<Mut T>`).
 fn writes_var(t: &Ty, v: &str) -> bool {
-    match t.flat_view() {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && matches!(base.as_ref(), Ty::Var(x) if x == v)) || writes_var(base, v),
-        Ty::Inst { view, .. } => writes_var(view, v),
+        Ty::Inst { view, .. } => writes_var(&view.view_ty(), v),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
         Ty::Array(e) => writes_var(e, v),
         _ => false,

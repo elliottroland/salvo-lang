@@ -273,7 +273,7 @@ impl Enums {
     /// The enum `t` is (looking through qualifiers): its key, its type
     /// arguments and its positional view, when `t` is an instance this
     /// backend represents as an enum.
-    pub fn of_ty<'t>(&self, t: &'t Ty) -> Option<(&'t str, &'t [Ty], &'t Ty)> {
+    pub fn of_ty<'t>(&self, t: &'t Ty) -> Option<(&'t str, &'t [Ty], &'t salvo_core::types::InstView)> {
         match t.strip_quals() {
             Ty::Inst { key, args, view } if self.fits(key, args, view) => Some((key, args, view)),
             _ => None,
@@ -283,10 +283,10 @@ impl Enums {
     /// Whether the instance `key` with positional `view` is an enum: its
     /// view has the declaration's arms (and possibly `None`, an optional of
     /// it).
-    fn fits(&self, key: &str, args: &[Ty], view: &Ty) -> bool {
+    fn fits(&self, key: &str, args: &[Ty], view: &salvo_core::types::InstView) -> bool {
         // [rs-union-recursive] A reference inside the union's own payloads names the union by
         // key, its view left unexpanded.
-        if matches!(view, Ty::Named { name, .. } if name == key) {
+        if matches!(view.form(), salvo_core::types::UnionForm::One(Ty::Named { name, .. }) if name == key) {
             return self.tags.contains_key(key);
         }
         // [rs-free-enum] A free enum's view has exactly its members, in order.
@@ -396,7 +396,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
         }
         // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
         Ty::Inst { key, args, view } if key.is_empty() => {
-            let view = match &**view {
+            let view = match &*view.view_ty() {
                 Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
                 other => rec(other),
             };
@@ -407,7 +407,7 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
             }
         }
         Ty::Inst { key, args, view } => {
-            let view = match &**view {
+            let view = match &*view.view_ty() {
                 Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
                 other => rec(other),
             };
@@ -509,7 +509,7 @@ fn free_member_ok(t: &Ty, bad: &HashSet<String>, vars: bool) -> bool {
             let plain = salvo_core::typekey::plain(name);
             !matches!(plain, "Eff") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad, vars))
         }
-        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad, vars)) && free_member_ok(view, bad, vars),
+        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad, vars)) && free_member_ok(&view.view_ty(), bad, vars),
         Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad, vars)),
         t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad, vars))),
         Ty::Array(e) => free_member_ok(e, bad, vars),
@@ -570,7 +570,7 @@ fn runtime_arms(u: &IrUnion) -> Vec<RuntimeArm> {
 /// indirection, which already has a size.
 fn mentions_key(t: &Ty, key: &str) -> bool {
     match t.union_form() {
-        UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(view, key)),
+        UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(&view.view_ty(), key)),
         UnionForm::One(Ty::Named { name, args, .. }) => {
             let container = matches!(salvo_core::typekey::plain(name), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
             name == key || (!container && args.iter().any(|a| mentions_key(a, key)))
