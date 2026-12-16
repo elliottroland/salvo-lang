@@ -2346,11 +2346,6 @@ pub enum UnwrapArms {
     Group(Type),
     /// `Expr.*`: every arm of the union.
     All(TypeRef),
-    /// What a stamp's copy for one arm of a union writes around a read of its subject: the
-    /// payload of the one arm the value is known to be, or, for a value that is no arm of a
-    /// named union, the value converted to this type as `x :: T` converts it. No surface syntax
-    /// spells it; it prints as `x :: T`.
-    Stamp(Type),
 }
 
 impl Retype {
@@ -2366,7 +2361,7 @@ impl Retype {
     /// The written type a conversion, a group unwrap or a stamp's unwrap names.
     pub fn written_type(&self) -> Option<&Type> {
         match &self.kind {
-            RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Group(ty) | UnwrapArms::Stamp(ty)) => Some(ty),
+            RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Group(ty)) => Some(ty),
             _ => None,
         }
     }

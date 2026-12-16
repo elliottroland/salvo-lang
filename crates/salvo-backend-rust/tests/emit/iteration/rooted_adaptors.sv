@@ -178,12 +178,12 @@ fn main() [use] {
     let bench = List(Player { name: "z", hp: 9 })
     //~ emits:     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let b0 = get(bench, 0) ?: return
-    //~ emits:     let mut __pass__4_ = crate::std_core_seq::mapping(crate::std_core_list::iter::<crate::Player>(&squad), move |mut __leff0_: &(), mut q: &&crate::Player, __b_: &_| -> &crate::Player {
+    //~ emits:     let mut __pass__3_ = crate::std_core_seq::mapping(crate::std_core_list::iter::<crate::Player>(&squad), move |mut __leff0_: &(), mut q: &&crate::Player, __b_: &_| -> &crate::Player {
     //~|         let bench = __b_.0;
     //~|         let q = *q;
     //~|         &bench[__h3__]
     //~ emits:     }, &(&bench, &squad));
-    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__4_, &(&bench, &squad));
+    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__3_, &(&bench, &squad));
     for p in mapping(iter(squad), (q) -> b0) {
         println(p.name)
     }

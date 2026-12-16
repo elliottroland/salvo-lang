@@ -16,8 +16,8 @@ fun fsResolve(root: String, path: String): String? {
             val __pick1_: String? = salvo.std.core.list.getPlatform_(segs, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: String = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: String = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.fs.restricted:78:35")
@@ -51,8 +51,8 @@ fun fsResolve(root: String, path: String): String? {
             val __pick2_: String? = salvo.std.core.list.getPlatform_(kept, j)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__2_: String = __pick2_!!
-                    __pick2__2_
+                    val __kept2_: String = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.fs.restricted:101:40")

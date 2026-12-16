@@ -1347,8 +1347,8 @@ fun leastLoaded(view: RouteView, preferLocal: Boolean): Int? {
     }
     val chosen: RouteMember = when {
         (best != null) -> {
-            val best__2_: RouteMember = best!!
-            best__2_
+            val __kept1_: RouteMember = best!!
+            __kept1_
         }
         else -> {
             return null
@@ -1383,8 +1383,8 @@ fun onLeader(leader_: Leader, view: RouteView): Int? {
         val __pick3_: NodeId? = leader_.leader()
         when {
             (__pick3_ != null) -> {
-                val __pick3__1_: NodeId = __pick3_!!
-                __pick3__1_
+                val __kept4_: NodeId = __pick3_!!
+                __kept4_
             }
             else -> {
                 return null

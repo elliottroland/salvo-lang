@@ -284,8 +284,8 @@ pub fn describe(t: &crate::Tool) -> String {
             format!("tls {}", tls__1_.cert)
         };
         return format!("serve {} on {}:{} as {}, {}, {} worker(s)", crate::std_core_string::join_platform_(&c_serve.files, &String::from(",")), c_serve.net.host, c_serve.port, c_serve.output, secure, if c_serve.net.workers.is_some() {
-            let mut __narrowed__2_ = c_serve.net.workers.unwrap();
-            __narrowed__2_
+            let mut __kept1_ = c_serve.net.workers.unwrap();
+            __kept1_
         } else {
             1i32
         });
@@ -299,7 +299,7 @@ pub fn describe(t: &crate::Tool) -> String {
             let mut s_fromfile = match &s { crate::InputSource::FromFile(__v_) => __v_, _ => unreachable!() };
             format!("file {}", s_fromfile.file)
         } else if matches!(s, crate::InputSource::FromStdin(_)) {
-            let mut s__3_ = match &s { crate::InputSource::FromStdin(__v_) => __v_, _ => unreachable!() };
+            let mut s__2_ = match &s { crate::InputSource::FromStdin(__v_) => __v_, _ => unreachable!() };
             String::from("standard input")
         } else {
             panic!("salvo: unhandled union arm at main:108:24");

@@ -1926,8 +1926,8 @@ pub fn least_loaded(view: &crate::std_net::RouteView, mut prefer_local: bool) ->
         };
     }
     let mut chosen: crate::std_net::RouteMember = if best.is_some() {
-        let mut best__2_ = best.as_ref().unwrap();
-        best__2_.clone()
+        let mut __kept1_ = best.as_ref().unwrap();
+        __kept1_.clone()
     } else {
         return None;
     };
@@ -2006,8 +2006,8 @@ pub fn on_leader(leader_: &crate::std_net::Leader, view: &crate::std_net::RouteV
     let mut l: crate::std_net::NodeId = {
         let mut __pick3_: Option<crate::std_net::NodeId> = leader_.leader();
         if __pick3_.is_some() {
-            let mut __pick3__1_ = __pick3_.unwrap();
-            __pick3__1_
+            let mut __kept4_ = __pick3_.unwrap();
+            __kept4_
         } else {
             return None;
         }

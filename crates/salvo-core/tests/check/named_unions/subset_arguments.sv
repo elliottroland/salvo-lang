@@ -72,8 +72,16 @@ fn read(n: Int) [] -> Result<Int, Str> {
 
 fn inferred_from_a_narrowing(n: Int) [] -> Int {
     let r = read(n)
-    let v: Result.Ok Int = r ?: return 0
+    let v: Result<Int, Str>.Ok Int = r ?: return 0
     return v
+}
+
+// [pick-kept-binder] A pick keeps the arm's payload, which holds no other argument: the subset
+// written over it must say them.
+fn not_inferred_from_a_pick(n: Int) [] -> None {
+    let r = read(n)
+    //~ error[union-set:cannot-infer]
+    let _v: Result.Ok Int = r ?: return
 }
 
 fn inferred_from_a_narrowed_name(r: Result<Int, Str>) [] -> None {

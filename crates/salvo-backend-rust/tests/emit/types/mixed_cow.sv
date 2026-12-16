@@ -16,7 +16,7 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "#3")
     //~ emits: let mut u: std::borrow::Cow<'_, str> = {
-    //~ emits: std::borrow::Cow::Borrowed(__pick1__3_)
+    //~ emits: std::borrow::Cow::Borrowed(__kept1_)
     //~ emits: std::borrow::Cow::Owned(crate::label(1i32))
     let u = get(xs, 1) ?: label(1)
     //~ emits: crate::take(&*u)

@@ -5798,17 +5798,24 @@ impl<'w> Expander<'w> {
                     if narrow_key.is_some() {
                         self.narrowed.pop();
                     }
-                    // [union-derive] A tagged arm's own function is its payload's: the subject
-                    // is the arm's one-arm subset here, which the ceiling's functions would
-                    // also take, so it is passed as the payload.
-                    // [union-narrow-arm] Any arm with a value: a value of one arm is taken both ways by
-                    // the site's functions for the union and for the arm, so the copy says which.
-                    // A protocol's message is no value of a union of its own (an arm is its send's struct).
-                    let message = self.world.message_arms(&subject_ty).is_some();
-                    let own = self.world.own_function_payload(arm, &self.generics()).or_else(|| (!is_none_type(arm) && !message).then(|| arm.clone()));
-                    if let (Some(k), Some(payload)) = (&narrow_key, own) {
-                        let mut wrap = UnwrapSubject { key: k.clone(), payload: self.splice(payload), skip: false };
-                        visit_mut::walk_block(&mut wrap, &mut body);
+                    // [union-derive] [pick-kept-binder] A tagged arm's own function is its payload's,
+                    // and any arm with a value is taken both ways by the site's functions for the
+                    // union and for the arm: the copy reads the payload, through a generated binder
+                    // of the arm bound as a `let` binds (a copy or a move), one per `[when]` it
+                    // unrolls. A protocol's message arm is its send's struct, read the same way; a
+                    // protocol of one send is that struct, and its copy is the code (below).
+                    let lone_message = n == 1 && self.world.message_arms(&subject_ty).is_some();
+                    let own = !lone_message && (self.world.own_function_payload(arm, &self.generics()).is_some() || !is_none_type(arm));
+                    let bspan = span.in_expansion(self.made().expn);
+                    let mut binding = None;
+                    if let (Some(k), true) = (&narrow_key, own) {
+                        let name = salvo_syntax::generated_name(&format!("__stamped{}", self.narrowed.len()));
+                        let binder = Ident { name, span: bspan };
+                        let mut reads = ReadThroughBinder { key: k.clone(), binder: binder.clone(), read: false };
+                        visit_mut::walk_block(&mut reads, &mut body);
+                        if reads.read {
+                            binding = Some(binder);
+                        }
                     }
                     // The check's spans come from the union's declaration; two
                     // stamps at one union would key the checker's `is` tables on
@@ -5819,12 +5826,11 @@ impl<'w> Expander<'w> {
                     for c in &mut check {
                         self.splice_ref(c);
                     }
-                    let bspan = span.in_expansion(self.made().expn);
                     branches.push(WhenBranch {
                         check,
                         or: Vec::new(),
                         hole: None,
-                        binding: None,
+                        binding,
                         head: bspan.ungrouped(),
                         body,
                         span: bspan,
@@ -6642,30 +6648,21 @@ impl Expander<'_> {
 /// [comptime-call] A `[when value]` subject or a comptime call's argument as
 /// written, for matching one against the other: a name, or a binder's read
 /// `base.[binder]` of one.
-/// [union-derive] Rewrites each read of a `[when]` subject in an arm's copy to the subject
-/// re-typed as the arm's payload.
-struct UnwrapSubject {
+/// [union-derive] [pick-kept-binder] Rewrites each read of a `[when]` subject in an arm's copy to a
+/// read of the arm's generated binder (its payload), and says whether there was one.
+struct ReadThroughBinder {
     key: String,
-    payload: Type,
-    skip: bool,
+    binder: Ident,
+    read: bool,
 }
 
-impl MutVisitor for UnwrapSubject {
+impl MutVisitor for ReadThroughBinder {
     fn visit_expr(&mut self, expr: &mut Expr) {
         if subject_key(expr).as_deref() != Some(self.key.as_str()) {
             return;
         }
-        if std::mem::take(&mut self.skip) {
-            return;
-        }
-        let span = expr.span();
-        let subject = std::mem::replace(expr, Expr::Placeholder { span });
-        *expr = Expr::Retype {
-            subject: Box::new(subject),
-            retype: Retype { kind: RetypeKind::Unwrap(salvo_syntax::ast::UnwrapArms::Stamp(self.payload.clone())), span },
-            span,
-        };
-        self.skip = true;
+        self.read = true;
+        *expr = Expr::Ident(Ident { name: self.binder.name.clone(), span: expr.span() });
     }
 }
 

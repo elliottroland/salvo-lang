@@ -755,8 +755,9 @@ fn declared<C>(t: Tri<Int, Str, C>.(X | Y)) -> Int { return 3 }   // `C` is the 
   only the union's arguments mention (`B` in `Either<Lines, B>.Left`) is bound from the argument's own type, and a call
   whose argument gives it nothing to bind is refused. It is checked as any generic is: bound to a linear type
   it needs `canbe linear` (`fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines)` for a `Result<Lines, Lines>`).
-- **A `let` infers what its initializer says.** `let v: Result.Ok Int = r ?: return 0` takes `E` from `r`; written
-  with nothing to take it from (`let v: Result.Ok Int = Ok(1)`) it is `union-set:cannot-infer`.
+- **A `let` infers what its initializer says.** `let v: Result.Ok Int = r`, where `r` is known to be `Ok`, takes `E`
+  from `r`; written with nothing to take it from (`let v: Result.Ok Int = Ok(1)`) it is `union-set:cannot-infer`. A
+  pick's kept value is the arm's payload, so `let v: Result.Ok Int = r ?: return 0` has nothing to take `E` from either.
 
 ### A named union inside another
 

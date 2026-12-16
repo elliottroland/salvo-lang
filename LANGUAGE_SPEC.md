@@ -3167,8 +3167,9 @@ Conventions:
 * [op-elvis] `subject ?: rhs` is the **pick**: it **keeps every arm of the
   subject but the last** (user decision 2026-11-13, replacing the first-arm
   pick of 2026-10-14, which had itself simplified a positional form with
-  `??:`/`:?`). The expression's value is the subject when it holds one of
-  the kept arms; otherwise `rhs` runs, with `_` bound to the last arm.
+  `??:`/`:?`). When the subject holds one of the kept arms, the expression's
+  value is that arm's payload [pick-kept-binder]; otherwise `rhs` runs, with
+  `_` bound to the last arm.
   `Str? ?: "x"` keeps `Str` and elides `None`; `(Ok Int | Err Str) ?: f(_)`
   keeps `Ok Int` and `_` is `Err Str`; `(A | B | None) ?: d` keeps `A | B`;
   and `j ?: d` over a `Json?` (`Json.Num | Json.Text | Json.Null | None`
@@ -3315,10 +3316,25 @@ Conventions:
   * **The placeholder `_`** reads only in a pick's right-hand side, where it is
     the last arm; reading it anywhere else is an error [expr-placeholder].
   * **It is a `when`** [when-lowered]: `s ?: rhs` means
-    `when s { is #{kept} { s } is #{last} { rhs } }`, `_` reading the
+    `when s { is #{kept} k { k } is #{last} { rhs } }`, `_` reading the
     last arm's narrowed subject. Its errors are its own (a one-arm subject,
     below), its checking and its IR are the `when`'s, and the backends see a
     switch [kt-elvis] [rs-elvis].
+  * [pick-kept-binder] **The kept value is a value, not a view** (eighty-third
+    batch (1), 2027-02): where the pick keeps one arm it is that arm's payload
+    (on an optional, the `Some` payload whole, even when that is one arm of a
+    named union); where it keeps several, the subset of them. The lowering
+    reads it through a generated binder on the kept branch (`__keptN_`, for
+    `?.` and `?>` too), bound as a `let` binds — a copy or a move, never a
+    projection of the subject — so `return xs.get(0) ?: d` is derived from
+    `xs` as before. Where the arm is wanted, the payload lifts back into it as
+    any value does; a written one-arm subset over a pick therefore needs its
+    other arguments (`let v: Result.Ok Int = r ?: return` is
+    `union-set:cannot-infer`; write `Result<Int, Str>.Ok Int`, or let the
+    `let` take the payload). A comptime stamp's copy for one arm of a
+    `[when v]` reads `v` the same way: through a generated let-mode binder
+    (`__stampedN_`) of that arm, one per `[when]` it unrolls, which a call
+    handing a parameter back still sees as the parameter [fn-recursion-same].
 * [op-elvis-guard] **A leaving right side takes its flow effects with it**: a
   `return elem` there moves `elem` on a path the fall-through never shares,
   so its consumptions are restored at the join (found on `std.heap`'s
@@ -11388,8 +11404,8 @@ Conventions:
   arm's position, then the payload; `hash` mixes a constant of the arm (its tag and payload
   type, [comptime-union-identity]); `to_str` is the payload's text, a tag with no payload its
   name. In the stamp, a tagged arm's `arm.type` is its payload's (`None` for a unit tag), the
-  subject is re-typed to the payload in the arm's copy (`UnwrapSubject`; a named-union arm
-  too, `own_function_payload`), and the arm's `is` check is its tag (`arm_check`). The call
+  arm's copy reads the subject's payload through a generated let-mode binder of the arm
+  (`ReadThroughBinder`, [pick-kept-binder]; a named-union arm too), and the arm's `is` check is its tag (`arm_check`). The call
   on an arm's value is `eq@[site](a, b)`, which leaves the stamp out [comptime-site-self]:
   an arm whose only other function is a lifted optional's (`Json` in `Pair = Json | Str`
   beside `eq(Json?, Json?)`) takes that one, and an arm with none is

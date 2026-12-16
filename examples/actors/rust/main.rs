@@ -553,8 +553,8 @@ impl crate::__Stateless_Fragile_ for Breaking {
         let mut boom: i32 = {
             let mut __pick1_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&empty, 7i32);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at main:151:37")
             }

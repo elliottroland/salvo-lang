@@ -118,8 +118,8 @@ fun describe(t: Tool): String {
             })
             return "serve ${salvo.std.core.string.joinPlatform_(cServe.files, ",")} on ${cServe.net.host}:${cServe.port} as ${cServe.output}, ${secure}, ${when {
                 (cServe.net.workers != null) -> {
-                    val __narrowed__2_: Int = cServe.net.workers!!
-                    __narrowed__2_
+                    val __kept1_: Int = cServe.net.workers!!
+                    __kept1_
                 }
                 else -> {
                     1
@@ -139,7 +139,7 @@ fun describe(t: Tool): String {
                     "file ${sFromfile.file}"
                 }
                 (s is InputSource.FromStdin) -> {
-                    val s__3_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
+                    val s__2_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
                     "standard input"
                 }
                 else -> {

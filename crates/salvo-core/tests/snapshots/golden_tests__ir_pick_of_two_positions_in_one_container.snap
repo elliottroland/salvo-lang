@@ -7,8 +7,8 @@ fn one@main(lent_mut squad: Mut List<Mut Player@main>, lent c: Bool) -> None {
     bind#2 let __pick1_: (Mut Player@main in squad<List<Mut Player@main>>)? = call get(List<T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 0)
     value switch#1 read __pick1_ {
       arm#0 (arm 0) {
-        narrow#3[switch#1.arm#0] __pick1~1: Mut Player@main in squad<List<Mut Player@main>> = __pick1_
-        value !read __pick1~1
+        narrow#3[switch#1.arm#0] __kept1_: Mut Player@main in squad<List<Mut Player@main>> = __pick1_
+        value !read __kept1_
       }
       arm#1 (else) {
         return
@@ -19,8 +19,8 @@ fn one@main(lent_mut squad: Mut List<Mut Player@main>, lent c: Bool) -> None {
     bind#7 let __pick2_: (Mut Player@main in squad<List<Mut Player@main>>)? = call get(List<T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 1)
     value switch#6 read __pick2_ {
       arm#0 (arm 0) {
-        narrow#8[switch#6.arm#0] __pick2~2: Mut Player@main in squad<List<Mut Player@main>> = __pick2_
-        value !read __pick2~2
+        narrow#8[switch#6.arm#0] __kept2_: Mut Player@main in squad<List<Mut Player@main>> = __pick2_
+        value !read __kept2_
       }
       arm#1 (else) {
         return

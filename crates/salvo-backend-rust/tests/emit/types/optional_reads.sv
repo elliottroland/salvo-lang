@@ -32,20 +32,20 @@ fn main() [use] {
     // [rs-read-mode] A **kept** parameter is a read: the unwrap answers the
     // `&String` straight into the position — no clone, and no second `&`.
     //~ emits: crate::len_of(if kept.is_some() {
-    //~ emits: let mut kept__5_ = kept.as_ref().unwrap();
-    //~|         kept__5_
+    //~ emits: let mut __kept3_ = kept.as_ref().unwrap();
+    //~|         __kept3_
     //~|
     println("kept ${len_of(kept ?: unreachable!())}")
     let owned: Str? = "hello"
     // …and a *consuming* one still gets a value of its own.
-    //~ emits: let mut owned__6_ = owned.as_ref().unwrap();
-    //~|         owned__6_.to_string()
+    //~ emits: let mut __kept4_ = owned.as_ref().unwrap();
+    //~|         __kept4_.to_string()
     //~|
     println("owned ${shout(owned ?: unreachable!())}")
     let n: Int? = 3
     // A Copy payload needs none of it: the `Option` is Copy, so `.unwrap`
     // moves nothing.
-    //~ emits: let mut n__7_ = n.unwrap();
+    //~ emits: let mut __kept5_ = n.unwrap();
     println("copy ${(n ?: 0) + (n ?: 0)}")
 }
 
@@ -61,8 +61,8 @@ fn main() [use] {
     let maybe: Str? = "hello"
     if contains(maybe ?: unreachable!(), "ell") { println("found") }
     // A kept parameter: the unwrap's `&String` goes straight into the template.
-    //~ emits: let mut maybe__3_ = maybe.as_ref().unwrap();
-    //~|         maybe__3_
+    //~ emits: let mut __kept1_ = maybe.as_ref().unwrap();
+    //~|         __kept1_
     //~|     } else {
     //~|         panic!("salvo: unreachable at main:10:26")
     //~|     }, &String::from("ell"))

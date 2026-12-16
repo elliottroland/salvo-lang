@@ -176,8 +176,8 @@ fun<T> min(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
         val __pick1_: T? = salvo.std.core.sorted.minPlatform_(set)
         when {
             (__pick1_ != null) -> {
-                val __pick1__1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
-                __pick1__1_
+                val __kept1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
+                __kept1_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.sorted:474:28")
@@ -192,8 +192,8 @@ fun<T> max(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
         val __pick2_: T? = salvo.std.core.sorted.maxPlatform_(set)
         when {
             (__pick2_ != null) -> {
-                val __pick2__1_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
-                __pick2__1_
+                val __kept2_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
+                __kept2_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.sorted:479:28")
@@ -208,8 +208,8 @@ fun<K, V> firstKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
         val __pick3_: K? = salvo.std.core.sorted.firstKeyPlatform_(map)
         when {
             (__pick3_ != null) -> {
-                val __pick3__1_: K = (salvo.unsome((__pick3_ as Any?)!!) as K)
-                __pick3__1_
+                val __kept3_: K = (salvo.unsome((__pick3_ as Any?)!!) as K)
+                __kept3_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.sorted:484:34")
@@ -224,8 +224,8 @@ fun<K, V> lastKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
         val __pick4_: K? = salvo.std.core.sorted.lastKeyPlatform_(map)
         when {
             (__pick4_ != null) -> {
-                val __pick4__1_: K = (salvo.unsome((__pick4_ as Any?)!!) as K)
-                __pick4__1_
+                val __kept4_: K = (salvo.unsome((__pick4_ as Any?)!!) as K)
+                __kept4_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.sorted:489:33")

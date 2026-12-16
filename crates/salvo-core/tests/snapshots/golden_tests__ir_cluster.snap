@@ -230,8 +230,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       bind#6 let __pick1_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
       value switch#5 read __pick1_ {
         arm#0 (arm 0) {
-          narrow#7[switch#5.arm#0] __pick1~1: Str in parts = __pick1_
-          value !read __pick1~1
+          narrow#7[switch#5.arm#0] __kept1_: Str in parts = __pick1_
+          value !read __kept1_
         }
         arm#1 (else) {
           value unreachable() at main:247:43
@@ -242,8 +242,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       bind#10 let __pick2_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
       value switch#9 read __pick2_ {
         arm#0 (arm 0) {
-          narrow#11[switch#9.arm#0] __pick2~2: Str in parts = __pick2_
-          value !read __pick2~2
+          narrow#11[switch#9.arm#0] __kept2_: Str in parts = __pick2_
+          value !read __kept2_
         }
         arm#1 (else) {
           value unreachable() at main:248:47
@@ -255,8 +255,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#14 let __pick3_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#13 read __pick3_ {
       arm#0 (arm 0) {
-        narrow#15[switch#13.arm#0] __pick3~3: Str in shards = __pick3_
-        value !read __pick3~3
+        narrow#15[switch#13.arm#0] __kept3_: Str in shards = __pick3_
+        value !read __kept3_
       }
       arm#1 (else) {
         value unreachable() at main:250:69
@@ -266,8 +266,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#18 let __pick4_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
     value switch#17 read __pick4_ {
       arm#0 (arm 0) {
-        narrow#19[switch#17.arm#0] __pick4~4: Str in shards = __pick4_
-        value !read __pick4~4
+        narrow#19[switch#17.arm#0] __kept4_: Str in shards = __pick4_
+        value !read __kept4_
       }
       arm#1 (else) {
         value unreachable() at main:250:103
@@ -278,8 +278,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#22 let __pick5_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#21 read __pick5_ {
       arm#0 (arm 0) {
-        narrow#23[switch#21.arm#0] __pick5~5: Str in shards = __pick5_
-        value !read __pick5~5
+        narrow#23[switch#21.arm#0] __kept5_: Str in shards = __pick5_
+        value !read __kept5_
       }
       arm#1 (else) {
         value unreachable() at main:251:67
@@ -289,8 +289,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#26 let __pick6_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
     value switch#25 read __pick6_ {
       arm#0 (arm 0) {
-        narrow#27[switch#25.arm#0] __pick6~6: Str in shards = __pick6_
-        value !read __pick6~6
+        narrow#27[switch#25.arm#0] __kept6_: Str in shards = __pick6_
+        value !read __kept6_
       }
       arm#1 (else) {
         value unreachable() at main:251:101
@@ -301,8 +301,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#30 let __pick7_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#29 read __pick7_ {
       arm#0 (arm 0) {
-        narrow#31[switch#29.arm#0] __pick7~7: Str in shards = __pick7_
-        value !read __pick7~7
+        narrow#31[switch#29.arm#0] __kept7_: Str in shards = __pick7_
+        value !read __kept7_
       }
       arm#1 (else) {
         value unreachable() at main:252:68
@@ -312,8 +312,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     bind#34 let __pick8_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
     value switch#33 read __pick8_ {
       arm#0 (arm 0) {
-        narrow#35[switch#33.arm#0] __pick8~8: Str in shards = __pick8_
-        value !read __pick8~8
+        narrow#35[switch#33.arm#0] __kept8_: Str in shards = __pick8_
+        value !read __kept8_
       }
       arm#1 (else) {
         value unreachable() at main:252:102

@@ -58,8 +58,8 @@ fn describe@main(lent t: Tool@main) -> Str {
       }
       return concat("serve ", call join@std.core.string(read c_serve.files, ","), " on ", read c_serve.net.host, ":", call to_str(Int)@std.core.basic(read c_serve.port), " as ", read c_serve.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c_serve.net.workers {
         arm#0 (arm 0) {
-          narrow#10[switch#9.arm#0] __narrowed~2: Int = c_serve.net.workers
-          value read __narrowed~2
+          narrow#10[switch#9.arm#0] __kept1_: Int = c_serve.net.workers
+          value read __kept1_
         }
         arm#1 (else) {
           value 1
@@ -79,7 +79,7 @@ fn describe@main(lent t: Tool@main) -> Str {
           value concat("file ", read s_fromfile.file)
         }
         arm#2 (arm 2) {
-          narrow#16[switch#13.arm#2] s~3: FromStdin@main = s
+          narrow#16[switch#13.arm#2] s~2: FromStdin@main = s
           value "standard input"
         }
         arm#3 (else) {

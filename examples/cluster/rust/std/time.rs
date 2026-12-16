@@ -591,17 +591,17 @@ impl crate::std_time::__Stateful_TimerCtl_ for ManualTime {
             let mut deadline: i64 = {
                 let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.deadlines, at);
                 if __pick1_.is_some() {
-                    let mut __pick1__2_ = __pick1_.unwrap();
-                    __pick1__2_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.time:694:55")
                 }
             };
             crate::std_core_list::remove_at_platform_::<i64>(&mut self.deadlines, at);
             self.now = deadline;
-            let mut __subject__3_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, at);
-            if __subject__3_.is_some() {
-                let mut token = __subject__3_.unwrap();
+            let mut __subject__2_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, at);
+            if __subject__2_.is_some() {
+                let mut token = __subject__2_.unwrap();
                 crate::scheduler::salvo_reply_wire::<crate::std_time::Fired>(token, crate::std_time::Fired { at: crate::std_time::Tick { nanos: deadline } });
             };
         }
@@ -675,8 +675,8 @@ pub fn earliest_due(deadlines: &Vec<i64>, mut target: i64) -> Option<i32> {
         let mut at: i64 = {
             let mut __pick2_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(deadlines, i);
             if __pick2_.is_some() {
-                let mut __pick2__1_ = __pick2_.unwrap();
-                __pick2__1_
+                let mut __kept2_ = __pick2_.unwrap();
+                __kept2_
             } else {
                 panic!("salvo: unreachable at std.time:719:44")
             }

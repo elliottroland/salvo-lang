@@ -112,7 +112,7 @@ fn main() [use] -> None {
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
     // A union-typed loop value keeps the declared arm order.
-    //~ emits: var __loop__20_: salvo.std.core.result.Result<Int, String>? = null
+    //~ emits: var __loop__19_: salvo.std.core.result.Result<Int, String>? = null
     let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
             break done(n)

@@ -94,8 +94,8 @@ impl Breaking() for Fragile@main {
       bind#3 let __pick1_: Int? = call get(List<T>, Int)@std.core.list<Int>(read empty, 7)
       value switch#2 read __pick1_ {
         arm#0 (arm 0) {
-          narrow#4[switch#2.arm#0] __pick1~1: Int = __pick1_
-          value !read __pick1~1
+          narrow#4[switch#2.arm#0] __kept1_: Int = __pick1_
+          value !read __kept1_
         }
         arm#1 (else) {
           value unreachable() at main:151:37

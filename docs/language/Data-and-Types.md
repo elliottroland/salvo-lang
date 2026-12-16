@@ -859,8 +859,10 @@ guards, so there is nothing to name.
 
 ### Defaults and early exits: `?:`
 
-`?:` **keeps every arm but the marked ones**. Its value is the subject when the
-subject holds any arm of its union that is not marked `?|`; otherwise the right side runs.
+`?:` **keeps every arm but the marked ones**. When the subject holds an arm its union does
+not mark `?|`, the value is that arm's payload (where it keeps one arm; the subset of the kept arms, where
+it keeps several); otherwise the right side runs. Where the arm is wanted instead, the payload lifts
+back into it as any value does.
 On an optional, `?:` keeps every value arm, as in `greet` above. It is the safe counterpart of
 Rust's `unwrap`: a path instead of a panic.
 
@@ -883,7 +885,7 @@ pick on one is an error (`arm-marked:none`):
 
 ```salvo
 fn twice(text: Str) -> Result<Int, Str> {
-    let n: Result.Ok Int = parse(text) ?: return _   // keep Ok Int, elide Err Str
+    let n = parse(text) ?: return _   // keep Ok's Int, elide Err Str
     return Ok(n * 2)
 }
 ```
@@ -900,7 +902,8 @@ through `Some`: `x is Int` on a `Number?` leaves `x` narrowed to `Number`'s `Int
 `x !is None` leaves it a `Number`.
 
 A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm its union does not
-mark with `?|`, `s`; otherwise `rhs`, with `_` as the marked arms". Everything a `when` does follows:
+mark with `?|`, a copy (or a move) of what that arm holds, as a `let` takes it; otherwise `rhs`, with `_` as the
+marked arms". Everything a `when` does follows:
 narrowing, the checks on what each path moves, and the code a backend writes.
 
 A pick whose right side leaves also **narrows its subject** below, because the
@@ -908,7 +911,7 @@ subject must have been one of the kept arms for the code to be running:
 
 ```salvo
 let v: Str = t ?: return        // `t` reads as `Str` from here on
-let r2: Ok Int = r ?: return    // `r` reads as `Ok Int`, the kept arm
+let n: Int = r ?: return        // `n` is the `Ok` payload; `r` reads as `Ok Int`, the kept arm
 ```
 
 A right side that yields a value narrows nothing, since that is the path where

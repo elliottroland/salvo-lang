@@ -329,8 +329,8 @@ fun mergeGroup(opts: salvo.platform.std.core.list.MutList<OptSpec>, groups: salv
     }
     salvo.std.core.list.addPlatform_(groups, GroupSpec(key = key, kind = kind, required = false, heading = when {
         (heading != null) -> {
-            val heading__1_: String = heading!!
-            heading__1_
+            val __kept1_: String = heading!!
+            __kept1_
         }
         else -> {
             child.about
@@ -343,8 +343,8 @@ fun mergeGroup(opts: salvo.platform.std.core.list.MutList<OptSpec>, groups: salv
         val group: String = (if ((o.group == null)) {
             key
         } else {
-            val __narrowed__2_: String = o.group!!
-            "${key}/${__narrowed__2_}"
+            val __narrowed__1_: String = o.group!!
+            "${key}/${__narrowed__1_}"
         })
         salvo.std.core.list.addPlatform_(opts, OptSpec(field = o.field, short = o.short, takesValue = o.takesValue, repeats = o.repeats, required = o.required, help = o.help, defaultText = o.defaultText, choices = o.choices, group = group))
     }
@@ -454,8 +454,8 @@ fun scan(spec: Spec, args: List<String>): Found {
             val __pick1_: salvo.std.args.lex.Token? = salvo.std.core.list.getPlatform_(tokens, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: salvo.std.args.lex.Token = __pick1_!!
-                    __pick1__1_
+                    val __kept2_: salvo.std.args.lex.Token = __pick1_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.args:721:40")
@@ -465,7 +465,7 @@ fun scan(spec: Spec, args: List<String>): Found {
         i = (i + 1)
         when {
             (t is salvo.std.args.lex.Token.EndToken) -> {
-                val t__2_: salvo.std.args.lex.EndToken = ((t as salvo.std.args.lex.Token.EndToken).value as salvo.std.args.lex.EndToken)
+                val t__1_: salvo.std.args.lex.EndToken = ((t as salvo.std.args.lex.Token.EndToken).value as salvo.std.args.lex.EndToken)
             }
             (t is salvo.std.args.lex.Token.WordToken) -> {
                 val tWordtoken: salvo.std.args.lex.WordToken = ((t as salvo.std.args.lex.Token.WordToken).value as salvo.std.args.lex.WordToken)
@@ -480,8 +480,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                                 val __pick2_: String? = salvo.std.core.list.getPlatform_(args, i)
                                 when {
                                     (__pick2_ != null) -> {
-                                        val __pick2__3_: String = __pick2_!!
-                                        __pick2__3_
+                                        val __kept3_: String = __pick2_!!
+                                        __kept3_
                                     }
                                     else -> {
                                         throw AssertionError("salvo: unreachable at std.args:732:60")
@@ -508,31 +508,31 @@ fun scan(spec: Spec, args: List<String>): Found {
                     if ((o == null)) {
                         salvo.std.core.list.addPlatform_(errors, ArgError.UnknownOption(UnknownOption(option = "--${tLongtoken.name}")))
                     } else {
-                        val o__4_: OptSpec = o!!
-                        val flag: String = salvo.std.args.longName(o__4_.field)
+                        val o__2_: OptSpec = o!!
+                        val flag: String = salvo.std.args.longName(o__2_.field)
                         val attached: String? = tLongtoken.value
-                        if ((!(o__4_.takesValue) && (attached == null))) {
-                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__4_.field, value = ""))
-                        } else if (!(o__4_.takesValue)) {
+                        if ((!(o__2_.takesValue) && (attached == null))) {
+                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__2_.field, value = ""))
+                        } else if (!(o__2_.takesValue)) {
                             salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = flag, value = when {
                                 (attached != null) -> {
-                                    val attached__5_: String = attached!!
-                                    attached__5_
+                                    val __kept4_: String = attached!!
+                                    __kept4_
                                 }
                                 else -> {
                                     ""
                                 }
                             }, reason = "the option takes no value")))
                         } else if (!((attached == null))) {
-                            val attached__6_: String = attached!!
-                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__4_.field, value = attached__6_))
+                            val attached__3_: String = attached!!
+                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__2_.field, value = attached__3_))
                         } else {
                             val v: String? = salvo.std.args.wordAt(tokens, i)
                             if ((v == null)) {
                                 salvo.std.core.list.addPlatform_(errors, ArgError.MissingValue(MissingValue(option = flag)))
                             } else {
-                                val v__7_: String = v!!
-                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__4_.field, value = v__7_))
+                                val v__4_: String = v!!
+                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__2_.field, value = v__4_))
                                 i = (i + 1)
                             }
                         }
@@ -552,8 +552,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                         val __pick3_: Char? = salvo.std.core.string.charAtPlatform_(letters, k)
                         when {
                             (__pick3_ != null) -> {
-                                val __pick3__8_: Char = __pick3_!!
-                                __pick3__8_
+                                val __kept5_: Char = __pick3_!!
+                                __kept5_
                             }
                             else -> {
                                 throw AssertionError("salvo: unreachable at std.args:785:52")
@@ -568,19 +568,19 @@ fun scan(spec: Spec, args: List<String>): Found {
                         if ((o == null)) {
                             salvo.std.core.list.addPlatform_(errors, ArgError.UnknownOption(UnknownOption(option = "-${c}")))
                         } else {
-                            val o__9_: OptSpec = o!!
-                            if (!(o__9_.takesValue)) {
-                                val o__10_: OptSpec = o!!
-                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__10_.field, value = ""))
+                            val o__5_: OptSpec = o!!
+                            if (!(o__5_.takesValue)) {
+                                val o__6_: OptSpec = o!!
+                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = ""))
                             } else {
                                 if ((k < len)) {
-                                    val o__11_: OptSpec = o!!
-                                    salvo.std.core.list.addPlatform_(hits, Hit(field = o__11_.field, value = kotlin.run {
+                                    val o__7_: OptSpec = o!!
+                                    salvo.std.core.list.addPlatform_(hits, Hit(field = o__7_.field, value = kotlin.run {
                                         val __pick4_: String? = salvo.std.core.string.substrPlatform_(letters, k, len)
                                         when {
                                             (__pick4_ != null) -> {
-                                                val __pick4__12_: String = __pick4_!!
-                                                __pick4__12_
+                                                val __kept6_: String = __pick4_!!
+                                                __kept6_
                                             }
                                             else -> {
                                                 throw AssertionError("salvo: unreachable at std.args:803:104")
@@ -593,9 +593,9 @@ fun scan(spec: Spec, args: List<String>): Found {
                                     if ((v == null)) {
                                         salvo.std.core.list.addPlatform_(errors, ArgError.MissingValue(MissingValue(option = "-${c}")))
                                     } else {
-                                        val o__13_: OptSpec = o!!
-                                        val v__14_: String = v!!
-                                        salvo.std.core.list.addPlatform_(hits, Hit(field = o__13_.field, value = v__14_))
+                                        val o__8_: OptSpec = o!!
+                                        val v__9_: String = v!!
+                                        salvo.std.core.list.addPlatform_(hits, Hit(field = o__8_.field, value = v__9_))
                                         i = (i + 1)
                                     }
                                 }
@@ -626,8 +626,8 @@ fun scan(spec: Spec, args: List<String>): Found {
         if (((count == 0) && o.required)) {
             val why: String? = salvo.std.args.unmetGroup(spec, hits, o.group)
             if ((why != null)) {
-                val why__15_: String = why!!
-                salvo.std.core.list.addPlatform_(errors, ArgError.Requires(Requires(option = why__15_, needs = flag)))
+                val why__10_: String = why!!
+                salvo.std.core.list.addPlatform_(errors, ArgError.Requires(Requires(option = why__10_, needs = flag)))
             } else if (salvo.std.args.live(spec, hits, o.group)) {
                 salvo.std.core.list.addPlatform_(errors, ArgError.Missing(Missing(what = flag)))
             } else {
@@ -644,12 +644,12 @@ fun scan(spec: Spec, args: List<String>): Found {
                     val here: String? = salvo.std.args.givenIn(spec, hits, a.key)
                     if (!((here == null))) {
                         if ((first == null)) {
-                            val here__16_: String = here!!
-                            first = here__16_
+                            val here__11_: String = here!!
+                            first = here__11_
                         } else {
-                            val here__17_: String = here!!
-                            val first__18_: String = first!!
-                            salvo.std.core.list.addPlatform_(errors, ArgError.Conflict(Conflict(option = here__17_, other = first__18_)))
+                            val here__12_: String = here!!
+                            val first__13_: String = first!!
+                            salvo.std.core.list.addPlatform_(errors, ArgError.Conflict(Conflict(option = here__12_, other = first__13_)))
                         }
                     }
                 }
@@ -674,8 +674,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                     val __pick5_: String? = salvo.std.core.list.getPlatform_(words, w)
                     when {
                         (__pick5_ != null) -> {
-                            val __pick5__19_: String = __pick5_!!
-                            __pick5__19_
+                            val __kept7_: String = __pick5_!!
+                            __kept7_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.args:891:84")
@@ -690,8 +690,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                     val __pick6_: String? = salvo.std.core.list.getPlatform_(words, w)
                     when {
                         (__pick6_ != null) -> {
-                            val __pick6__20_: String = __pick6_!!
-                            __pick6__20_
+                            val __kept8_: String = __pick6_!!
+                            __kept8_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.args:897:88")
@@ -713,8 +713,8 @@ fun scan(spec: Spec, args: List<String>): Found {
             val __pick7_: String? = salvo.std.core.list.getPlatform_(words, w)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__21_: String = __pick7_!!
-                    __pick7__21_
+                    val __kept9_: String = __pick7_!!
+                    __kept9_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.args:908:63")
@@ -1083,8 +1083,8 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
             val __pick8_: String? = salvo.std.core.list.getPlatform_(lefts, i)
             when {
                 (__pick8_ != null) -> {
-                    val __pick8__1_: String = __pick8_!!
-                    __pick8__1_
+                    val __kept10_: String = __pick8_!!
+                    __kept10_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.args:1346:34")
@@ -1095,8 +1095,8 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
             val __pick9_: String? = salvo.std.core.list.getPlatform_(rights, i)
             when {
                 (__pick9_ != null) -> {
-                    val __pick9__2_: String = __pick9_!!
-                    __pick9__2_
+                    val __kept11_: String = __pick9_!!
+                    __kept11_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.args:1347:35")

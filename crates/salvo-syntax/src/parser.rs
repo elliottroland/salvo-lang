@@ -7317,7 +7317,7 @@ impl<'s> Parser<'s> {
                 let kind = match (sign, arms) {
                     (Some(false), arms) => RetypeKind::Unwrap(arms),
                     (_, UnwrapArms::All(r)) => RetypeKind::Whole(r),
-                    (_, UnwrapArms::Group(_) | UnwrapArms::Stamp(_)) => unreachable!("a group without `-` is a written type"),
+                    (_, UnwrapArms::Group(_)) => unreachable!("a group without `-` is a written type"),
                 };
                 return Some(Retype { kind, span });
             }

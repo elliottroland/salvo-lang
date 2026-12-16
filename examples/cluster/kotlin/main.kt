@@ -689,8 +689,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             val __pick1_: String? = salvo.std.core.list.getPlatform_(parts, 0)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: String = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: String = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:247:43")
@@ -701,8 +701,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             val __pick2_: String? = salvo.std.core.list.getPlatform_(parts, 1)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__2_: String = __pick2_!!
-                    __pick2__2_
+                    val __kept2_: String = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:248:47")
@@ -714,8 +714,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick3_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick3_ != null) -> {
-                val __pick3__3_: String = __pick3_!!
-                __pick3__3_
+                val __kept3_: String = __pick3_!!
+                __kept3_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:250:69")
@@ -725,8 +725,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick4_: String? = salvo.std.core.list.getPlatform_(shards, 2)
         when {
             (__pick4_ != null) -> {
-                val __pick4__4_: String = __pick4_!!
-                __pick4__4_
+                val __kept4_: String = __pick4_!!
+                __kept4_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:250:103")
@@ -737,8 +737,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick5_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick5_ != null) -> {
-                val __pick5__5_: String = __pick5_!!
-                __pick5__5_
+                val __kept5_: String = __pick5_!!
+                __kept5_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:251:67")
@@ -748,8 +748,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick6_: String? = salvo.std.core.list.getPlatform_(shards, 3)
         when {
             (__pick6_ != null) -> {
-                val __pick6__6_: String = __pick6_!!
-                __pick6__6_
+                val __kept6_: String = __pick6_!!
+                __kept6_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:251:101")
@@ -760,8 +760,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick7_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick7_ != null) -> {
-                val __pick7__7_: String = __pick7_!!
-                __pick7__7_
+                val __kept7_: String = __pick7_!!
+                __kept7_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:252:68")
@@ -771,8 +771,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick8_: String? = salvo.std.core.list.getPlatform_(shards, 1)
         when {
             (__pick8_ != null) -> {
-                val __pick8__8_: String = __pick8_!!
-                __pick8__8_
+                val __kept8_: String = __pick8_!!
+                __kept8_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:252:102")
@@ -1082,8 +1082,8 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             val __pick1_: Long? = key(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: Long = __pick1_!!
-                    __pick1__1_
+                    val __kept2_: Long = __pick1_!!
+                    __kept2_
                 }
                 else -> {
                     0L
@@ -1104,8 +1104,8 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
                     val __pick2_: salvo.std.net.RouteMember? = salvo.std.core.list.getPlatform_(view.members, ((magnitude % (n).toLong())).toInt())
                     when {
                         (__pick2_ != null) -> {
-                            val __pick2__2_: salvo.std.net.RouteMember = __pick2_!!
-                            __pick2__2_
+                            val __kept3_: salvo.std.net.RouteMember = __pick2_!!
+                            __kept3_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.net:1796:83")

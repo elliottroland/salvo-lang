@@ -376,12 +376,13 @@ fn the_resolve_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} {\n            __pick1_#{10:18}\n        }\n        is #{last} {\n            0\n        }\n    }",
-        "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} {\n            __nav2_#{19:18}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
-        "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} {\n            __safe3_#{28:18} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
+        // [pick-kept-binder] The kept branch reads its generated binder.
+        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} __kept1_ {\n            __kept1_#{12:20}\n        }\n        is #{last} {\n            0\n        }\n    }",
+        "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} __kept2_ {\n            __kept2_#{21:20}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
+        "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} __kept3_ {\n            __kept3_#{30:20} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
         // A place is matched where it is: no temporary.
-        "    let s = when p#{9:24}.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept} {\n            p#{9:24}.name\n        }",
-        "    let b = when x#{9:6} {\n        // desugared from `x ?: (return 2)`\n        is #{kept} {\n            x#{9:6}\n        }\n        is #{last} {\n            return 2\n        }\n    }",
+        "    let s = when p#{9:24}.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept} __kept4_ {\n            __kept4_#{39:20}\n        }",
+        "    let b = when x#{9:6} {\n        // desugared from `x ?: (return 2)`\n        is #{kept} __kept5_ {\n            __kept5_#{48:20}\n        }\n        is #{last} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -450,19 +451,19 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} {\n            __pick1_#{narrowed from Int?}\n        }\n        is #{last: None} {\n            0\n        }\n    }",
-        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} {\n            __nav2_#{narrowed from Str?}.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
-        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} {\n            plus@std.core.basic(__safe3_#{narrowed from Int?}, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
-        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Str} {\n            p.name#{narrowed from Str?}\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
-        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Int} {\n            x#{narrowed from Int?}\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
+        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
+        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} __kept2_ {\n            __kept2_.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
+        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} __kept3_ {\n            plus@std.core.basic(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
+        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Str} __kept4_ {\n            __kept4_\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
+        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Int} __kept5_ {\n            __kept5_\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
-    assert!(typed.contains("is #{kept: Int} {\n            __pick1_#{narrowed from Int?}#{: Int}\n        }"), "{typed}");
+    assert!(typed.contains("is #{kept: Int} __kept1_ {\n            __kept1_#{: Int}\n        }"), "{typed}");
     // [op-elvis-last] Every arm but the last is kept, `None` the last; the join of the kept arm's
     // `Int | Str` and the `0` is the subset of the one union holding them [union-join].
-    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: IntOrStr@main} {\n            t#{narrowed from IntOrStr@main?}\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
+    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
     for want in ["let a: Int = f@main() ?: 0", "let n: Int? = p.name?.size()", "y ?> plus@std.core.basic(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
@@ -485,7 +486,7 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
     let h = &text[text.find("fn h@main").expect("h")..];
-    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] t~1: Int | Str = t\n      value read t~1\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0=IntOrStr§main.Int(0)\n    }";
+    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] __kept6_: Int | Str = t\n      value read __kept6_\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0=IntOrStr§main.Int(0)\n    }";
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 

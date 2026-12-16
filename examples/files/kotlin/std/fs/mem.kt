@@ -346,8 +346,8 @@ fun memFindNewline(data: salvo.platform.std.core.bytes.Bytes, from: Int): Int {
             val __pick1_: UByte? = salvo.std.core.bytes.getPlatform_(data, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: UByte = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: UByte = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.fs.mem:414:35")
@@ -404,8 +404,8 @@ fun memReadLine(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle
         val __pick2_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_(bytes, at, stop)
         when {
             (__pick2_ != null) -> {
-                val __pick2__1_: salvo.platform.std.core.bytes.Bytes = __pick2_!!
-                __pick2__1_
+                val __kept2_: salvo.platform.std.core.bytes.Bytes = __pick2_!!
+                __kept2_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.fs.mem:473:42")
@@ -422,8 +422,8 @@ fun memReadLine(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle
         return null
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = open.source, data = bytes, at = nextAt, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    val text__2_: String = text!!
-    return salvo.std.core.string.trimSuffixPlatform_(text__2_, "\r")
+    val text__1_: String = text!!
+    return salvo.std.core.string.trimSuffixPlatform_(text__1_, "\r")
 }
 
 fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long): salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
@@ -438,8 +438,8 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
         val __pick3_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_(bytes, open.at, end)
         when {
             (__pick3_ != null) -> {
-                val __pick3__1_: salvo.platform.std.core.bytes.Bytes = __pick3_!!
-                __pick3__1_
+                val __kept3_: salvo.platform.std.core.bytes.Bytes = __pick3_!!
+                __kept3_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.fs.mem:500:46")
@@ -452,8 +452,8 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
         return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = source, data = bytes, at = end, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    val text__2_: String = text!!
-    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(text__2_)
+    val text__1_: String = text!!
+    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(text__1_)
 }
 
 fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
@@ -475,8 +475,8 @@ fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handl
         val __pick4_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_(bytes, open.at, stop)
         when {
             (__pick4_ != null) -> {
-                val __pick4__1_: salvo.platform.std.core.bytes.Bytes = __pick4_!!
-                __pick4__1_
+                val __kept4_: salvo.platform.std.core.bytes.Bytes = __pick4_!!
+                __kept4_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.fs.mem:530:48")

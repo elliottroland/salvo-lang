@@ -96,8 +96,8 @@ class Deadlines : DeadlineTable {
                 val __pick1_: Long? = salvo.std.core.list.getPlatform_(ats, i)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__1_: Long = __pick1_!!
-                        __pick1__1_
+                        val __kept1_: Long = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.timers:120:32")
@@ -105,9 +105,9 @@ class Deadlines : DeadlineTable {
                 }
             } <= now)) {
                 val _at: Long? = salvo.std.core.list.removeAtPlatform_(ats, i)
-                val __subject__2_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(dones, i)
-                if ((__subject__2_ != null)) {
-                    val r: salvo.SalvoReply = __subject__2_!!
+                val __subject__1_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(dones, i)
+                if ((__subject__1_ != null)) {
+                    val r: salvo.SalvoReply = __subject__1_!!
                     salvo.std.core.list.addPlatform_(due, r)
                 }
             } else {

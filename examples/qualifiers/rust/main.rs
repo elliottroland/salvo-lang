@@ -48,8 +48,8 @@ pub fn NonEmpty__List_qualifies_<T: crate::lent::Own>(list: &Vec<T>) -> bool {
 pub fn head(list: &Vec<i32>) -> i32 {
     let mut first: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(list, 0i32);
     return if first.is_some() {
-        let mut first__1_ = first.unwrap();
-        first__1_
+        let mut __kept1_ = first.unwrap();
+        __kept1_
     } else {
         panic!("salvo: unreachable at main:30:21")
     };

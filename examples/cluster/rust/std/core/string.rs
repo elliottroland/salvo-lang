@@ -150,8 +150,8 @@ pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str
     return {
         let mut __pick1_: Option<&str> = crate::std_core_string::substr_platform_(str, at.start, at.end);
         if __pick1_.is_some() {
-            let mut __pick1__1_ = __pick1_.unwrap();
-            __pick1__1_
+            let mut __kept1_ = __pick1_.unwrap();
+            __kept1_
         } else {
             panic!("salvo: unreachable at std.core.string:362:45")
         }
@@ -268,8 +268,8 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
         let mut before: String = {
             let mut __pick2_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick2_.is_some() {
-                let mut __pick2__1_ = __pick2_.unwrap();
-                (__pick2__1_).to_string()
+                let mut __kept2_ = __pick2_.unwrap();
+                (__kept2_).to_string()
             } else {
                 ("").to_string()
             }
@@ -277,8 +277,8 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
         let mut after: String = {
             let mut __pick3_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick3_.is_some() {
-                let mut __pick3__2_ = __pick3_.unwrap();
-                (__pick3__2_).to_string()
+                let mut __kept3_ = __pick3_.unwrap();
+                (__kept3_).to_string()
             } else {
                 ("").to_string()
             }
@@ -295,8 +295,8 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
         let mut before: String = {
             let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick4_.is_some() {
-                let mut __pick4__1_ = __pick4_.unwrap();
-                (__pick4__1_).to_string()
+                let mut __kept4_ = __pick4_.unwrap();
+                (__kept4_).to_string()
             } else {
                 ("").to_string()
             }
@@ -304,8 +304,8 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
         let mut after: String = {
             let mut __pick5_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick5_.is_some() {
-                let mut __pick5__2_ = __pick5_.unwrap();
-                (__pick5__2_).to_string()
+                let mut __kept5_ = __pick5_.unwrap();
+                (__kept5_).to_string()
             } else {
                 ("").to_string()
             }

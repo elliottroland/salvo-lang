@@ -625,8 +625,8 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
         crate::std_core_bytes::add_platform_(&mut back, {
             let mut __pick1_: Option<u8> = crate::std_core_bytes::get_platform_(&out, j);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at std.stream:834:34")
             }
@@ -654,8 +654,8 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
         let mut first: i64 = (((({
             let mut __pick2_: Option<u8> = crate::std_core_bytes::get_platform_(data, 0i32);
             if __pick2_.is_some() {
-                let mut __pick2__1_ = __pick2_.unwrap();
-                __pick2__1_
+                let mut __kept2_ = __pick2_.unwrap();
+                __kept2_
             } else {
                 panic!("salvo: unreachable at std.stream:858:56")
             }
@@ -672,8 +672,8 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
             v = i64::wrapping_add(i64::wrapping_mul(v, 256i64), (((({
                 let mut __pick3_: Option<u8> = crate::std_core_bytes::get_platform_(data, i);
                 if __pick3_.is_some() {
-                    let mut __pick3__2_ = __pick3_.unwrap();
-                    __pick3__2_
+                    let mut __kept3_ = __pick3_.unwrap();
+                    __kept3_
                 } else {
                     panic!("salvo: unreachable at std.stream:865:63")
                 }

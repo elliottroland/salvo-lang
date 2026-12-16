@@ -343,8 +343,8 @@ class Breaking : Fragile {
             val __pick1_: Int? = salvo.std.core.list.getPlatform_(empty, 7)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: Int = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: Int = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:151:37")

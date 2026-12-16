@@ -51,8 +51,8 @@ fn rally_at@main<L>(lent_mut squad: List<Mut Fighter@main>, lent l: L; ?lent get
     bind#2 let __pick1_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call local get(read squad, read l)
     value switch#1 read __pick1_ {
       arm#0 (arm 0) {
-        narrow#3[switch#1.arm#0] __pick1~1: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick1_
-        value !read __pick1~1
+        narrow#3[switch#1.arm#0] __kept1_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick1_
+        value !read __kept1_
       }
       arm#1 (else) {
         value unreachable() at main:103:27
@@ -108,8 +108,8 @@ fn main@main() -> None {
     bind#5 let __pick2_: (Fighter@main in roster)? = call named@main(read roster, "Ada")
     value switch#4 read __pick2_ {
       arm#0 (arm 0) {
-        narrow#6[switch#4.arm#0] __pick2~3: Fighter@main in roster = __pick2_
-        value !read __pick2~3
+        narrow#6[switch#4.arm#0] __kept2_: Fighter@main in roster = __pick2_
+        value !read __kept2_
       }
       arm#1 (else) {
         value unreachable() at main:192:39
@@ -123,19 +123,19 @@ fn main@main() -> None {
   bind#10 let w: Mut Window@main(roster) = call window@main(read roster)
   assign w.at = 1
   call println(Str)@std.core.console(read __handle~2, concat("1. window at ", call to_str(Int)@std.core.basic(read w.at), ": ", branch#16 cond#0 true {
-    bind#15 let __proj~5: Fighter@main in roster = branch#14 cond#0 true {
+    bind#15 let __proj~3: Fighter@main in roster = branch#14 cond#0 true {
       bind#12 let __pick3_: (Fighter@main in roster)? = call peek@main(drop_mut(read w))
       value switch#11 read __pick3_ {
         arm#0 (arm 0) {
-          narrow#13[switch#11.arm#0] __pick3~4: Fighter@main in roster = __pick3_
-          value !read __pick3~4
+          narrow#13[switch#11.arm#0] __kept3_: Fighter@main in roster = __pick3_
+          value !read __kept3_
         }
         arm#1 (else) {
           value unreachable() at main:206:50
         }
       }
     }
-    value !read __proj~5.name
+    value !read __proj~3.name
   }))
   bind#17 let pass: Mut ListIter<Fighter@main>(roster) = call iter@std.core.list<Fighter@main>(read roster)
   bind#18 let standing: Mut List<Fighter@main in roster> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<ListIter<Fighter@main>(roster), Fighter@main in roster, ()>(tuple(), read pass, lambda(lent __leff0_: (), lent f: Fighter@main) -> Bool {
@@ -147,27 +147,27 @@ fn main@main() -> None {
   bind#19 let bench: Mut List<Fighter@main> = call Mut_List(T, Array<T>)@std.core.list<Fighter@main>(construct Fighter@main { name: "Cy", hp: 12, energy: 2 }, array[Array<Fighter@main>]())
   call add@std.core.list<Fighter@main>(read bench, construct Fighter@main { name: "Dee", hp: 6, energy: 7 })
   call println(Str)@std.core.console(read __handle~2, concat("2. bench ", call to_str(Int)@std.core.basic(call size@std.core.list<Fighter@main>(drop_mut(read bench))), ", front ", branch#25 cond#0 true {
-    bind#24 let __proj~7: Fighter@main in bench = branch#23 cond#0 true {
+    bind#24 let __proj~4: Fighter@main in bench = branch#23 cond#0 true {
       bind#21 let __pick4_: (Fighter@main in bench)? = call get(List<T>, Int)@std.core.list<Fighter@main>(drop_mut(read bench), 0)
       value switch#20 read __pick4_ {
         arm#0 (arm 0) {
-          narrow#22[switch#20.arm#0] __pick4~6: Fighter@main in bench = __pick4_
-          value !read __pick4~6
+          narrow#22[switch#20.arm#0] __kept4_: Fighter@main in bench = __pick4_
+          value !read __kept4_
         }
         arm#1 (else) {
           value unreachable() at main:223:65
         }
       }
     }
-    value !read __proj~7.name
+    value !read __proj~4.name
   }, " (a reading, not a handle)"))
   bind#26 let squad: List<Mut Fighter@main> = call List(T, Array<T>)@std.core.list<Mut Fighter@main>(construct Mut Fighter@main { name: "Ada", hp: 30, energy: 4 }, array[Array<Mut Fighter@main>](construct Mut Fighter@main { name: "Bo", hp: 8, energy: 9 }))
   bind#31 let boss: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#30 cond#0 true {
     bind#28 let __pick5_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
     value switch#27 read __pick5_ {
       arm#0 (arm 0) {
-        narrow#29[switch#27.arm#0] __pick5~8: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick5_
-        value !read __pick5~8
+        narrow#29[switch#27.arm#0] __kept5_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick5_
+        value !read __kept5_
       }
       arm#1 (else) {
         value unreachable() at main:235:33
@@ -178,40 +178,40 @@ fn main@main() -> None {
   bind#32 let n: Int = call size@std.core.list<Mut Fighter@main>(read squad)
   assign boss.hp = (read boss.hp + read n)
   call println(Str)@std.core.console(read __handle~2, concat("2. ", branch#38 cond#0 true {
-    bind#37 let __proj~10: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#36 cond#0 true {
+    bind#37 let __proj~5: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#36 cond#0 true {
       bind#34 let __pick6_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
       value switch#33 read __pick6_ {
         arm#0 (arm 0) {
-          narrow#35[switch#33.arm#0] __pick6~9: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick6_
-          value !read __pick6~9
+          narrow#35[switch#33.arm#0] __kept6_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick6_
+          value !read __kept6_
         }
         arm#1 (else) {
           value unreachable() at main:239:37
         }
       }
     }
-    value !read __proj~10.name
+    value !read __proj~5.name
   }, " at ", call to_str(Int)@std.core.basic(branch#44 cond#0 true {
-    bind#43 let __proj~12: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#42 cond#0 true {
+    bind#43 let __proj~6: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#42 cond#0 true {
       bind#40 let __pick7_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
       value switch#39 read __pick7_ {
         arm#0 (arm 0) {
-          narrow#41[switch#39.arm#0] __pick7~11: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick7_
-          value !read __pick7~11
+          narrow#41[switch#39.arm#0] __kept7_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick7_
+          value !read __kept7_
         }
         arm#1 (else) {
           value unreachable() at main:239:82
         }
       }
     }
-    value !read __proj~12.hp
+    value !read __proj~6.hp
   }), " after a read in the middle"))
   call heal@main(borrow_as[Mut Fighter@main in squad<List<Mut Fighter@main>> -> Mut Fighter@main](branch#48 cond#0 true {
     bind#46 let __pick8_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call wounded@main(read squad)
     value switch#45 read __pick8_ {
       arm#0 (arm 0) {
-        narrow#47[switch#45.arm#0] __pick8~13: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick8_
-        value !read __pick8~13
+        narrow#47[switch#45.arm#0] __kept8_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick8_
+        value !read __kept8_
       }
       arm#1 (else) {
         value unreachable() at main:242:28
@@ -220,33 +220,33 @@ fn main@main() -> None {
   }))
   call rally_at@main<Int>(read squad, 1, fn get(List<T>, Int)@std.core.list)
   call println(Str)@std.core.console(read __handle~2, concat("2. after the searches: ", call to_str(Int)@std.core.basic(branch#54 cond#0 true {
-    bind#53 let __proj~15: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#52 cond#0 true {
+    bind#53 let __proj~7: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#52 cond#0 true {
       bind#50 let __pick9_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
       value switch#49 read __pick9_ {
         arm#0 (arm 0) {
-          narrow#51[switch#49.arm#0] __pick9~14: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick9_
-          value !read __pick9~14
+          narrow#51[switch#49.arm#0] __kept9_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick9_
+          value !read __kept9_
         }
         arm#1 (else) {
           value unreachable() at main:247:57
         }
       }
     }
-    value !read __proj~15.hp
+    value !read __proj~7.hp
   }), " ", call to_str(Int)@std.core.basic(branch#60 cond#0 true {
-    bind#59 let __proj~17: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#58 cond#0 true {
+    bind#59 let __proj~8: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#58 cond#0 true {
       bind#56 let __pick10_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 1)
       value switch#55 read __pick10_ {
         arm#0 (arm 0) {
-          narrow#57[switch#55.arm#0] __pick10~16: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick10_
-          value !read __pick10~16
+          narrow#57[switch#55.arm#0] __kept10_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick10_
+          value !read __kept10_
         }
         arm#1 (else) {
           value unreachable() at main:247:97
         }
       }
     }
-    value !read __proj~17.hp
+    value !read __proj~8.hp
   })))
   bind#61 let i: Int = 0
   bind#62 let j: Int = 1
@@ -254,8 +254,8 @@ fn main@main() -> None {
     bind#64 let __pick11_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
     value switch#63 read __pick11_ {
       arm#0 (arm 0) {
-        narrow#65[switch#63.arm#0] __pick11~18: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick11_
-        value !read __pick11~18
+        narrow#65[switch#63.arm#0] __kept11_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick11_
+        value !read __kept11_
       }
       arm#1 (else) {
         value unreachable() at main:263:30
@@ -266,8 +266,8 @@ fn main@main() -> None {
     bind#69 let __pick12_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
     value switch#68 read __pick12_ {
       arm#0 (arm 0) {
-        narrow#70[switch#68.arm#0] __pick12~19: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick12_
-        value !read __pick12~19
+        narrow#70[switch#68.arm#0] __kept12_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick12_
+        value !read __kept12_
       }
       arm#1 (else) {
         value unreachable() at main:264:30
@@ -287,11 +287,11 @@ fn main@main() -> None {
         assign f.energy = (read f.energy + 1)
       })
       call println(Str)@std.core.console(read __handle~2, concat("3. ", call to_str(Int)@std.core.basic(branch#77 cond#0 true {
-        bind#76 let __proj~20: Mut Fighter@main in squad<List<Mut Fighter@main>> = call get(List<T>, Idx(list) Int)@std.core.list<Mut Fighter@main>(read squad, read i)
-        value !read __proj~20.energy
+        bind#76 let __proj~9: Mut Fighter@main in squad<List<Mut Fighter@main>> = call get(List<T>, Idx(list) Int)@std.core.list<Mut Fighter@main>(read squad, read i)
+        value !read __proj~9.energy
       }), " ", call to_str(Int)@std.core.basic(branch#79 cond#0 true {
-        bind#78 let __proj~21: Mut Fighter@main in squad<List<Mut Fighter@main>> = call get(List<T>, Idx(list) Int)@std.core.list<Mut Fighter@main>(read squad, read j)
-        value !read __proj~21.energy
+        bind#78 let __proj~10: Mut Fighter@main in squad<List<Mut Fighter@main>> = call get(List<T>, Idx(list) Int)@std.core.list<Mut Fighter@main>(read squad, read j)
+        value !read __proj~10.energy
       }), " (total reads: `Idx` survived)"))
     }
   }
@@ -299,8 +299,8 @@ fn main@main() -> None {
     bind#81 let __pick13_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
     value switch#80 read __pick13_ {
       arm#0 (arm 0) {
-        narrow#82[switch#80.arm#0] __pick13~22: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick13_
-        value !read __pick13~22
+        narrow#82[switch#80.arm#0] __kept13_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick13_
+        value !read __kept13_
       }
       arm#1 (else) {
         value unreachable() at main:288:36
@@ -310,8 +310,8 @@ fn main@main() -> None {
     bind#85 let __pick14_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
     value switch#84 read __pick14_ {
       arm#0 (arm 0) {
-        narrow#86[switch#84.arm#0] __pick14~23: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick14_
-        value !read __pick14~23
+        narrow#86[switch#84.arm#0] __kept14_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick14_
+        value !read __kept14_
       }
       arm#1 (else) {
         value unreachable() at main:288:69
@@ -322,8 +322,8 @@ fn main@main() -> None {
     bind#89 let __pick15_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
     value switch#88 read __pick15_ {
       arm#0 (arm 0) {
-        narrow#90[switch#88.arm#0] __pick15~24: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick15_
-        value !read __pick15~24
+        narrow#90[switch#88.arm#0] __kept15_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick15_
+        value !read __kept15_
       }
       arm#1 (else) {
         value unreachable() at main:291:36
@@ -333,8 +333,8 @@ fn main@main() -> None {
     bind#93 let __pick16_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
     value switch#92 read __pick16_ {
       arm#0 (arm 0) {
-        narrow#94[switch#92.arm#0] __pick16~25: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick16_
-        value !read __pick16~25
+        narrow#94[switch#92.arm#0] __kept16_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick16_
+        value !read __kept16_
       }
       arm#1 (else) {
         value unreachable() at main:291:69
@@ -342,41 +342,41 @@ fn main@main() -> None {
     }
   })
   call println(Str)@std.core.console(read __handle~2, concat("4. ", call to_str(Int)@std.core.basic(branch#101 cond#0 true {
-    bind#100 let __proj~27: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#99 cond#0 true {
+    bind#100 let __proj~11: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#99 cond#0 true {
       bind#97 let __pick17_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
       value switch#96 read __pick17_ {
         arm#0 (arm 0) {
-          narrow#98[switch#96.arm#0] __pick17~26: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick17_
-          value !read __pick17~26
+          narrow#98[switch#96.arm#0] __kept17_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick17_
+          value !read __kept17_
         }
         arm#1 (else) {
           value unreachable() at main:292:37
         }
       }
     }
-    value !read __proj~27.hp
+    value !read __proj~11.hp
   }), " hp / ", call to_str(Int)@std.core.basic(branch#107 cond#0 true {
-    bind#106 let __proj~29: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#105 cond#0 true {
+    bind#106 let __proj~12: Mut Fighter@main in squad<List<Mut Fighter@main>> = branch#105 cond#0 true {
       bind#103 let __pick18_: (Mut Fighter@main in squad<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
       value switch#102 read __pick18_ {
         arm#0 (arm 0) {
-          narrow#104[switch#102.arm#0] __pick18~28: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick18_
-          value !read __pick18~28
+          narrow#104[switch#102.arm#0] __kept18_: Mut Fighter@main in squad<List<Mut Fighter@main>> = __pick18_
+          value !read __kept18_
         }
         arm#1 (else) {
           value unreachable() at main:292:82
         }
       }
     }
-    value !read __proj~29.energy
+    value !read __proj~12.energy
   }), " energy after striking itself"))
   bind#108 let team: Mut Squad@main = construct Mut Squad@main { banner: "Red", members: call List(T, Array<T>)@std.core.list<Mut Fighter@main>(construct Mut Fighter@main { name: "Cy", hp: 12, energy: 2 }, array[Array<Mut Fighter@main>](construct Mut Fighter@main { name: "Dee", hp: 6, energy: 7 })) }
   call rotate@main(read team.members, branch#112 cond#0 true {
     bind#110 let __pick19_: (Mut Fighter@main in team<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read i)
     value switch#109 read __pick19_ {
       arm#0 (arm 0) {
-        narrow#111[switch#109.arm#0] __pick19~30: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick19_
-        value !read __pick19~30
+        narrow#111[switch#109.arm#0] __kept19_: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick19_
+        value !read __kept19_
       }
       arm#1 (else) {
         value unreachable() at main:300:50
@@ -386,8 +386,8 @@ fn main@main() -> None {
     bind#114 let __pick20_: (Mut Fighter@main in team<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read j)
     value switch#113 read __pick20_ {
       arm#0 (arm 0) {
-        narrow#115[switch#113.arm#0] __pick20~31: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick20_
-        value !read __pick20~31
+        narrow#115[switch#113.arm#0] __kept20_: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick20_
+        value !read __kept20_
       }
       arm#1 (else) {
         value unreachable() at main:300:90
@@ -395,33 +395,33 @@ fn main@main() -> None {
     }
   })
   call println(Str)@std.core.console(read __handle~2, concat("4. ", read team.banner, ": ", call to_str(Int)@std.core.basic(branch#122 cond#0 true {
-    bind#121 let __proj~33: Mut Fighter@main in team<List<Mut Fighter@main>> = branch#120 cond#0 true {
+    bind#121 let __proj~13: Mut Fighter@main in team<List<Mut Fighter@main>> = branch#120 cond#0 true {
       bind#118 let __pick21_: (Mut Fighter@main in team<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 0)
       value switch#117 read __pick21_ {
         arm#0 (arm 0) {
-          narrow#119[switch#117.arm#0] __pick21~32: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick21_
-          value !read __pick21~32
+          narrow#119[switch#117.arm#0] __kept21_: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick21_
+          value !read __kept21_
         }
         arm#1 (else) {
           value unreachable() at main:301:60
         }
       }
     }
-    value !read __proj~33.energy
+    value !read __proj~13.energy
   }), " ", call to_str(Int)@std.core.basic(branch#128 cond#0 true {
-    bind#127 let __proj~35: Mut Fighter@main in team<List<Mut Fighter@main>> = branch#126 cond#0 true {
+    bind#127 let __proj~14: Mut Fighter@main in team<List<Mut Fighter@main>> = branch#126 cond#0 true {
       bind#124 let __pick22_: (Mut Fighter@main in team<List<Mut Fighter@main>>)? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 1)
       value switch#123 read __pick22_ {
         arm#0 (arm 0) {
-          narrow#125[switch#123.arm#0] __pick22~34: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick22_
-          value !read __pick22~34
+          narrow#125[switch#123.arm#0] __kept22_: Mut Fighter@main in team<List<Mut Fighter@main>> = __pick22_
+          value !read __kept22_
         }
         arm#1 (else) {
           value unreachable() at main:301:111
         }
       }
     }
-    value !read __proj~35.energy
+    value !read __proj~14.energy
   })))
   bind#129 let camp: Mut Camp@main = construct Mut Camp@main { supplies: 10, banners: call Mut_List(T, Array<T>)@std.core.list<Str>("red", array[Array<Str>]()) }
   alias#130 banners: Mut List<Str> = camp.banners

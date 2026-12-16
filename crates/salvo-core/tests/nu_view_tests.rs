@@ -123,8 +123,10 @@ fn a_pick_the_written_arm_would_change_is_a_b_bang_record() {
     assert!(b.iter().any(|r| r.ends_with(":o")), "{b:?}");
 }
 
+/// [pick-kept-binder] A pick's kept value is its generated binder, a copy or a move of the
+/// arm's payload: no `?:` keeps a view.
 #[test]
-fn a_kept_view_of_a_question_colon_is_a_k_record() {
+fn a_pick_keeps_no_view() {
     run(PROGRAM);
-    assert!(!records("K").is_empty());
+    assert!(records("K").is_empty(), "{:?}", records("K"));
 }

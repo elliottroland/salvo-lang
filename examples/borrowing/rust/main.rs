@@ -216,8 +216,8 @@ pub fn main() {
         __tmp1__ = String::from("Ada");
         let mut __pick2_: Option<&crate::Fighter> = crate::named(&roster, &__tmp1__);
         if __pick2_.is_some() {
-            let mut __pick2__3_ = __pick2_.unwrap();
-            __pick2__3_
+            let mut __kept2_ = __pick2_.unwrap();
+            __kept2_
         } else {
             panic!("salvo: unreachable at main:192:39")
         }
@@ -229,16 +229,16 @@ pub fn main() {
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
-        let mut __proj__5_: &crate::Fighter = {
+        let mut __proj__3_: &crate::Fighter = {
             let mut __pick3_: Option<&crate::Fighter> = crate::peek(&w);
             if __pick3_.is_some() {
-                let mut __pick3__4_ = __pick3_.unwrap();
-                __pick3__4_
+                let mut __kept3_ = __pick3_.unwrap();
+                __kept3_
             } else {
                 panic!("salvo: unreachable at main:206:50")
             }
         };
-        __proj__5_.name.clone()
+        __proj__3_.name.clone()
     }));
     let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
     let mut __tmp2__ = ();
@@ -251,16 +251,16 @@ pub fn main() {
     let mut bench: Vec<crate::Fighter> = crate::std_core_list::Mut_List::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![]));
     crate::std_core_list::add_platform_::<crate::Fighter>(&mut bench, crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("2. bench {}, front {} (a reading, not a handle)", crate::std_core_list::size_platform_::<crate::Fighter>(&bench), {
-        let mut __proj__7_: &crate::Fighter = {
+        let mut __proj__4_: &crate::Fighter = {
             let mut __pick4_: Option<&crate::Fighter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&bench, 0i32) { Some(__l3__) => Some(&bench[__l3__]), None => None } };
             if __pick4_.is_some() {
-                let mut __pick4__6_ = __pick4_.unwrap();
-                __pick4__6_
+                let mut __kept4_ = __pick4_.unwrap();
+                __kept4_
             } else {
                 panic!("salvo: unreachable at main:223:65")
             }
         };
-        __proj__7_.name.clone()
+        __proj__4_.name.clone()
     }));
     let mut squad: Vec<crate::Fighter> = crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
     let __h4__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:235:33");

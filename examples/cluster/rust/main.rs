@@ -1178,8 +1178,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         crate::std_core_list::add_platform_::<String>(&mut shards, {
             let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 0i32) { Some(__l1__) => Some(&parts[__l1__]), None => None } };
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                (__pick1__1_).to_string()
+                let mut __kept1_ = __pick1_.unwrap();
+                (__kept1_).to_string()
             } else {
                 panic!("salvo: unreachable at main:247:43")
             }
@@ -1187,8 +1187,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         crate::std_core_console::println__Str_(console_, &format!("  {}: {} reserved on its shard so far", sku, {
             let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 1i32) { Some(__l2__) => Some(&parts[__l2__]), None => None } };
             if __pick2_.is_some() {
-                let mut __pick2__2_ = __pick2_.unwrap();
-                __pick2__2_
+                let mut __kept2_ = __pick2_.unwrap();
+                __kept2_
             } else {
                 panic!("salvo: unreachable at main:248:47")
             }
@@ -1197,16 +1197,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and apple on one shard: {}", (&{
         let mut __pick3_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l3__) => Some(&shards[__l3__]), None => None } };
         if __pick3_.is_some() {
-            let mut __pick3__3_ = __pick3_.unwrap();
-            __pick3__3_
+            let mut __kept3_ = __pick3_.unwrap();
+            __kept3_
         } else {
             panic!("salvo: unreachable at main:250:69")
         }
     }[..] == &{
         let mut __pick4_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 2i32) { Some(__l4__) => Some(&shards[__l4__]), None => None } };
         if __pick4_.is_some() {
-            let mut __pick4__4_ = __pick4_.unwrap();
-            __pick4__4_
+            let mut __kept4_ = __pick4_.unwrap();
+            __kept4_
         } else {
             panic!("salvo: unreachable at main:250:103")
         }
@@ -1214,16 +1214,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and fig on one shard: {}", (&{
         let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l5__) => Some(&shards[__l5__]), None => None } };
         if __pick5_.is_some() {
-            let mut __pick5__5_ = __pick5_.unwrap();
-            __pick5__5_
+            let mut __kept5_ = __pick5_.unwrap();
+            __kept5_
         } else {
             panic!("salvo: unreachable at main:251:67")
         }
     }[..] == &{
         let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 3i32) { Some(__l6__) => Some(&shards[__l6__]), None => None } };
         if __pick6_.is_some() {
-            let mut __pick6__6_ = __pick6_.unwrap();
-            __pick6__6_
+            let mut __kept6_ = __pick6_.unwrap();
+            __kept6_
         } else {
             panic!("salvo: unreachable at main:251:101")
         }
@@ -1231,16 +1231,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and pear on one shard: {}", (&{
         let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l7__) => Some(&shards[__l7__]), None => None } };
         if __pick7_.is_some() {
-            let mut __pick7__7_ = __pick7_.unwrap();
-            __pick7__7_
+            let mut __kept7_ = __pick7_.unwrap();
+            __kept7_
         } else {
             panic!("salvo: unreachable at main:252:68")
         }
     }[..] == &{
         let mut __pick8_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 1i32) { Some(__l8__) => Some(&shards[__l8__]), None => None } };
         if __pick8_.is_some() {
-            let mut __pick8__8_ = __pick8_.unwrap();
-            __pick8__8_
+            let mut __kept8_ = __pick8_.unwrap();
+            __kept8_
         } else {
             panic!("salvo: unreachable at main:252:102")
         }
@@ -1886,8 +1886,8 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
         let mut k: i64 = {
             let mut __pick1_: Option<i64> = (self.key)(&m);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept2_ = __pick1_.unwrap();
+                __kept2_
             } else {
                 0i64
             }

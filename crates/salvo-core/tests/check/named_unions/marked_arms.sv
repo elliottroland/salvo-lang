@@ -195,7 +195,7 @@ fn f(s: Slot) [] -> Int {
     //~ type[Slot]
     type?(s)
     let n = s ?: return 0
-    //~ type[Int? in s]
+    //~ type[Int?]
     type?(n)
     let v: Int? = n
     return v ?: 1

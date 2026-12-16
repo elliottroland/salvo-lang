@@ -21112,7 +21112,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let (Expr::When { origin: Some(ast::WhenOrigin::Pick), binding, subject, branches, .. }, None) = (value, value.presence_unwrapped()) {
             for b in branches {
                 match b.body.stmts.last() {
-                    Some(Stmt::Expr(Expr::Ident(id))) if binding.as_ref().is_some_and(|n| n.name == id.name) => {
+                    // [pick-kept-binder] The kept side reads the pick's generated binder, a copy or
+                    // a move of the subject's kept arm: the subject answers for it.
+                    Some(Stmt::Expr(Expr::Ident(id))) if binding.as_ref().is_some_and(|n| n.name == id.name) || b.binding.as_ref().is_some_and(|n| n.name == id.name) => {
                         self.check_derived_return_value(subject, from, result)
                     }
                     Some(Stmt::Expr(e)) if !matches!(self.out.expr_ty.get(&self.key(e.span())), Some(Ty::Never)) => self.check_derived_return_value(e, from, result),
@@ -36999,7 +37001,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             let form = match &retype.kind {
                 RetypeKind::Unwrap(ast::UnwrapArms::Group(_)) => "unwrap-group",
                 RetypeKind::Unwrap(ast::UnwrapArms::All(_)) => "unwrap-all",
-                RetypeKind::Unwrap(ast::UnwrapArms::Stamp(_)) => "unwrap-stamp",
                 RetypeKind::Whole(_) => "whole",
                 RetypeKind::Drop(refs) if refs.len() == 1 && self.drop_names_arm(&ty, &refs[0]) => "unwrap-tag",
                 RetypeKind::To(_) | RetypeKind::Keep(_) if arm_value(&ty) => "to-arm",
@@ -37014,8 +37015,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let unwrap = match &retype.kind {
             RetypeKind::Unwrap(ast::UnwrapArms::Group(t)) => Some(UnwrapSpec::Group(t)),
             RetypeKind::Unwrap(ast::UnwrapArms::All(r)) => Some(UnwrapSpec::All(r)),
-            // A stamp's copy for one arm: that arm's payload.
-            RetypeKind::Unwrap(ast::UnwrapArms::Stamp(_)) if binding_payload(&ty).is_some() => Some(UnwrapSpec::Held),
             RetypeKind::Drop(refs) if refs.len() == 1 && self.drop_names_arm(&ty, &refs[0]) => Some(UnwrapSpec::Tag(&refs[0])),
             _ => None,
         };
@@ -37039,7 +37038,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let target = self.lower_type(&written);
                 Some(if self.out.errors[mark..].iter().any(|d| d.is_error()) { Ty::Unknown } else { target })
             }
-            RetypeKind::To(written) | RetypeKind::Unwrap(ast::UnwrapArms::Stamp(written)) => {
+            RetypeKind::To(written) => {
                 // [type-unknown-lenient] A type that names something wrong
                 // is reported once, and converts nothing.
                 let mark = self.out.errors.len();
@@ -37158,7 +37157,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
-            UnwrapSpec::Held => None,
             UnwrapSpec::All(r) => {
                 if !self.names_union(&r.name.name, ceiling) {
                     self.error(r.span, messages::union_narrow_unwrap_no_tag(&format!("{}.*", r.name.name), &whole.to_string()));
@@ -45784,7 +45782,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.declare(name, subj_ty.clone());
                         }
                         for (i, b) in branches.iter().enumerate() {
-                            let (ty, _) = self.check_branch_block(&b.body, Vec::new());
+                            let bindings = b.binding.iter().map(|n| (n.clone(), kept.clone(), Vec::new(), None)).collect();
+                            let (ty, _) = self.check_branch_block(&b.body, bindings);
                             if i > 0 && !ty.is_unknown() && !matches!(ty, Ty::Never) && !crate::types::converts_into(&ty, &kept) {
                                 self.error(b.span, messages::arm_marked_dead_join(&ty, &kept));
                             }
@@ -45939,7 +45938,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.declare(name, subj_ty.clone());
         }
         for b in branches {
-            self.check_branch_block(&b.body, Vec::new());
+            // [pick-kept-binder] A pick's generated binder, at an unknown type.
+            let bindings = b.binding.iter().map(|n| (n.clone(), Ty::Unknown, Vec::new(), None)).collect();
+            self.check_branch_block(&b.body, bindings);
         }
         self.locals.pop();
     }
@@ -46187,17 +46188,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mut bindings = Vec::new();
             if let Some(b) = &branch.binding {
                 // [union-narrow-arm] One arm whose payload is a named union binds that payload.
-                if strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
+                // [pick-kept-binder] A pick's generated binder of several kept arms is their subset.
+                if branch.hole.is_none() && strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
                     self.error(b.span, messages::when_bind_several_types());
                 }
                 // [union-narrow-arm] A binding names the payload of the one arm it matched.
-                let bty = binding_payload(&narrow_ty).unwrap_or_else(|| narrow_ty.clone());
+                // [pick-kept-binder] A pick over an optional keeps its payload part whole (the `Some`
+                // arm's payload), even when that is itself one arm of a named union.
+                let bty = match binding_payload(&narrow_ty) {
+                    Some(_) if branch.hole.is_some() && strip_proj_union(subj_ty).is_option() => narrow_ty.clone(),
+                    Some(p) => p,
+                    None => narrow_ty.clone(),
+                };
                 self.out.expr_ty.insert(self.key(b.span), bty.clone());
                 // The `when` binding aliases the subject [fate-link].
                 let links = self.links_for_value(subject, b.span);
                 // [binder-projection] A binder of a `Mut` arm over a subject the binder cannot take
                 // ownership of is a writable projection of it, as an `is` binder is.
-                let projected = self.binder_projection(subject, &[], &narrow_ty, &bty, b.span, &links, branch.hole.is_some());
+                // [pick-kept-binder] A generated binder (a pick's, a stamp's) binds in let mode.
+                let projected = self.binder_projection(subject, &[], &narrow_ty, &bty, b.span, &links, branch.hole.is_some() || is_generated_root(&b.name));
                 match projected {
                     Some((ty, links)) => {
                         self.out.expr_ty.insert(self.key(b.span), ty.clone());
@@ -46242,9 +46251,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 some_exit = true;
             }
             self.restore_narrows(&entry);
-            // [union-narrow-arm] The value a `?:` keeps, when it is one arm of a named union, is
-            // that arm (`let v = r ?: return 0` is a `Result<Int, Str>.Ok`), read as its payload
-            // where only the payload fits, as every narrowing to one arm.
+            // [pick-kept-binder] The value a `?:` keeps is its kept branch's binder: the arm's
+            // payload (`let v = r ?: return 0` is an `Int`).
             branch_tys.push(ty);
             tails.push(tail);
             // [name-resolve] An unresolved check takes no arm: what it would
@@ -50209,15 +50217,6 @@ fn over_part_as_payload(arg: &Ty, param: &Ty) -> bool {
     arg.strip_quals().is_one_arm_subset() && !p.is_set() && !p.is_unknown() && *a == p
 }
 
-/// [union-narrow-arm] An argument as the stamp's copy for one arm wrote it, without the unwrap
-/// it put around its subject: the same value, for whether a call hands a parameter back.
-fn stamp_unwrapped(e: &Expr) -> &Expr {
-    match e {
-        Expr::Retype { subject, retype: ast::Retype { kind: RetypeKind::Unwrap(ast::UnwrapArms::Stamp(_)), .. }, .. } => subject,
-        other => other,
-    }
-}
-
 /// [union-narrow-reading] The arms a `x :: -…` unwrap names, as written.
 #[derive(Clone, Copy)]
 enum UnwrapSpec<'p> {
@@ -50227,8 +50226,6 @@ enum UnwrapSpec<'p> {
     Group(&'p ast::Type),
     /// `-Expr.*`.
     All(&'p TypeRef),
-    /// The one arm the value is, unnamed: a stamp's copy for that arm.
-    Held,
 }
 
 /// [union-narrow-view] How a parameter can take a value of one arm of a named union.
@@ -57690,6 +57687,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.out.calls.insert(key, Call { callee, dot });
     }
 
+    /// [union-narrow-arm] [pick-kept-binder] The name an argument reads, seen through the generated
+    /// binder a stamp's copy for one arm reads its subject by: the same value, for whether a call
+    /// hands a parameter back.
+    fn stamp_subject(&self, id: &Ident) -> String {
+        if self.own_stamp.is_some() && is_generated_root(&id.name) {
+            if let Some(root) = self.lookup(&id.name).and_then(|v| v.links.first()).map(|l| l.root_name.clone()).filter(|r| !r.is_empty()) {
+                return root;
+            }
+        }
+        id.name.clone()
+    }
+
     /// [fn-recursion-same] [fn-recursion-cycle] A call to the declared fn
     /// `callee` (`key`), resolved at `span`, in the body of a fn item: when
     /// it can run and hands `callee` the enclosing fn's own values — every
@@ -57750,8 +57759,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     None => return,
                 },
             };
-            let Expr::Ident(id) = stamp_unwrapped(value) else { return };
-            let Some(local) = self.lookup(&id.name) else { return };
+            let Expr::Ident(id) = value else { return };
+            let Some(local) = self.lookup(&self.stamp_subject(id)) else { return };
             if !local.is_param || self.may_hold_state(&local.declared) {
                 return;
             }
@@ -57773,9 +57782,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if same {
             // [comptime-instantiate] In a stamp, the arm the copy is for has
             // no function of its own: the call came back to the stamp.
-            let arm = match (self.own_stamp, args.first().map(|a| stamp_unwrapped(a))) {
+            let arm = match (self.own_stamp, args.first()) {
                 (Some(_), Some(Expr::Ident(id))) => self
-                    .lookup(&id.name)
+                    .lookup(&self.stamp_subject(id))
                     .filter(|l| l.narrowed != l.declared)
                     .map(|l| format!("; `{}` has no `{}` of its own", l.narrowed, own_decl.name.name)),
                 _ => None,

@@ -498,8 +498,8 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
             val __pick1_: UByte? = salvo.std.core.bytes.getPlatform_(out, j)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: UByte = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: UByte = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.stream:834:34")
@@ -533,8 +533,8 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                 val __pick2_: UByte? = salvo.std.core.bytes.getPlatform_(data, 0)
                 when {
                     (__pick2_ != null) -> {
-                        val __pick2__1_: UByte = __pick2_!!
-                        __pick2__1_
+                        val __kept2_: UByte = __pick2_!!
+                        __kept2_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.stream:858:56")
@@ -554,8 +554,8 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                     val __pick3_: UByte? = salvo.std.core.bytes.getPlatform_(data, i)
                     when {
                         (__pick3_ != null) -> {
-                            val __pick3__2_: UByte = __pick3_!!
-                            __pick3__2_
+                            val __kept3_: UByte = __pick3_!!
+                            __kept3_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.stream:865:63")

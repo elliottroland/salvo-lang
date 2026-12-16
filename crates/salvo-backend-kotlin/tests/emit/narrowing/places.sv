@@ -180,7 +180,7 @@ fn main() [use] -> None {
         //~ emits: o = 5
         o = 5
     }
-    //~ emits: val o__5_: Int = o!!
+    //~ emits: val __kept1_: Int = o!!
     println("${o ?: -1}")
     if o is Int k {
         //~ emits: var k: Int = o!!

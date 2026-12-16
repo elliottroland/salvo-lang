@@ -8,8 +8,8 @@ fun head(list: List<Int>): Int {
     val first: Int? = salvo.std.core.list.getPlatform_(list, 0)
     return when {
         (first != null) -> {
-            val first__1_: Int = first!!
-            first__1_
+            val __kept1_: Int = first!!
+            __kept1_
         }
         else -> {
             throw AssertionError("salvo: unreachable at main:30:21")

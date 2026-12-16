@@ -577,8 +577,8 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut list: Vec<T>
         { let __arg1__ = {
             let mut __pick1_: Option<T> = crate::std_core_list::remove_last_platform_::<T>(&mut m);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at std.core.list:599:32")
             }
@@ -969,8 +969,8 @@ pub fn binary_search<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: cr
     let mut found: i32 = {
         let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
         if __pick9_.is_some() {
-            let mut __pick9__1_ = __pick9_.unwrap();
-            __pick9__1_
+            let mut __kept9_ = __pick9_.unwrap();
+            __kept9_
         } else {
             return None;
         }
@@ -1333,8 +1333,8 @@ pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str
     return {
         let mut __pick1_: Option<&str> = crate::std_core_string::substr_platform_(str, at.start, at.end);
         if __pick1_.is_some() {
-            let mut __pick1__1_ = __pick1_.unwrap();
-            __pick1__1_
+            let mut __kept1_ = __pick1_.unwrap();
+            __kept1_
         } else {
             panic!("salvo: unreachable at std.core.string:362:45")
         }
@@ -1451,8 +1451,8 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
         let mut before: String = {
             let mut __pick2_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick2_.is_some() {
-                let mut __pick2__1_ = __pick2_.unwrap();
-                (__pick2__1_).to_string()
+                let mut __kept2_ = __pick2_.unwrap();
+                (__kept2_).to_string()
             } else {
                 ("").to_string()
             }
@@ -1460,8 +1460,8 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
         let mut after: String = {
             let mut __pick3_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick3_.is_some() {
-                let mut __pick3__2_ = __pick3_.unwrap();
-                (__pick3__2_).to_string()
+                let mut __kept3_ = __pick3_.unwrap();
+                (__kept3_).to_string()
             } else {
                 ("").to_string()
             }
@@ -1478,8 +1478,8 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
         let mut before: String = {
             let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick4_.is_some() {
-                let mut __pick4__1_ = __pick4_.unwrap();
-                (__pick4__1_).to_string()
+                let mut __kept4_ = __pick4_.unwrap();
+                (__kept4_).to_string()
             } else {
                 ("").to_string()
             }
@@ -1487,8 +1487,8 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
         let mut after: String = {
             let mut __pick5_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick5_.is_some() {
-                let mut __pick5__2_ = __pick5_.unwrap();
-                (__pick5__2_).to_string()
+                let mut __kept5_ = __pick5_.unwrap();
+                (__kept5_).to_string()
             } else {
                 ("").to_string()
             }
@@ -1693,36 +1693,36 @@ pub fn main() {
         __loop_value__18_
     };
     crate::std_core_console::println__Str_(&__handle__2_, &format!("capped: {}", if capped.is_some() {
-        let mut capped__19_ = capped.unwrap();
-        capped__19_
+        let mut __kept1_ = capped.unwrap();
+        __kept1_
     } else {
         panic!("salvo: unreachable at main:77:34")
     }));
     let mut n: i32 = 0i32;
     let mut verdict: crate::std_core_result::Result<i32, String> = {
-        let mut __loop__20_: Option<crate::std_core_result::Result<i32, String>> = None;
-        let mut __ran__21_: bool = false;
+        let mut __loop__19_: Option<crate::std_core_result::Result<i32, String>> = None;
+        let mut __ran__20_: bool = false;
         loop {
             if !((n < 3i32)) {
                 break;
             };
-            __ran__21_ = true;
+            __ran__20_ = true;
             if (n == 2i32) {
-                __loop__20_ = Some(crate::done(n));
+                __loop__19_ = Some(crate::done(n));
                 break;
             };
             {
-                let mut __old__22_: i32 = n;
+                let mut __old__21_: i32 = n;
                 n = i32::wrapping_add(n, 1i32);
-                __old__22_
+                __old__21_
             };
-            __loop__20_ = Some(crate::failed(&String::from("not yet")));
+            __loop__19_ = Some(crate::failed(&String::from("not yet")));
         }
-        if !(__ran__21_) {
-            __loop__20_ = Some(crate::failed(&String::from("empty")));
+        if !(__ran__20_) {
+            __loop__19_ = Some(crate::failed(&String::from("empty")));
         };
-        let mut __loop_value__23_ = (match __loop__20_ { Some(crate::std_core_result::Result::Ok(__v_)) => crate::std_core_result::Result::Ok(__v_), Some(crate::std_core_result::Result::Err(__v_)) => crate::std_core_result::Result::Err(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
-        __loop_value__23_
+        let mut __loop_value__22_ = (match __loop__19_ { Some(crate::std_core_result::Result::Ok(__v_)) => crate::std_core_result::Result::Ok(__v_), Some(crate::std_core_result::Result::Err(__v_)) => crate::std_core_result::Result::Err(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+        __loop_value__22_
     };
     if matches!(verdict, crate::std_core_result::Result::Ok(_)) {
         let mut verdict_ok = match &verdict { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };

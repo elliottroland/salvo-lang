@@ -3910,7 +3910,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                             let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
                             let local = self.binding_local(&name, bty.clone());
                             let b = br.binding.as_ref().unwrap();
-                            let because = Justification::Arm { switch: id, arm: i };
+                            // [op-safe-nav] [pick-kept-binder] The kept arm of a lowered `?.` binds its
+                            // generated binder under the hint a backend reads to write a native chain.
+                            let because = match (origin, br.hole) {
+                                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) => Justification::SafeNav { switch: id },
+                                _ => Justification::Arm { switch: id, arm: i },
+                            };
                             // [union-arm-reading] One arm held as its union, the optional's one runtime
                             // arm (`is Bad b` over `get(vs, 0)` of a `List<Bad (Str | Bool)>`): the
                             // binding reads the union out first, then the arm's payload.
@@ -3929,7 +3934,15 @@ impl<'a, 'p> Lower<'a, 'p> {
                             stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
                         }
                     }
+                } else if let Some(b) = br.binding.as_ref().filter(|_| br.hole.is_some()) {
+                    // [pick-kept-binder] [union-narrow] A pick that keeps several arms of a set binds
+                    // the subset, which is its ceiling's own runtime union: the binder is the subject.
+                    let local = self.binding_local(&b.name, subj_ty.clone());
+                    stmts.extend(self.bind_arm(local, subj_ty.clone(), place, subj_ty.clone(), None, Justification::Arm { switch: id, arm: i }, b));
                 }
+            }
+            if let Some(b) = br.binding.as_ref().filter(|b| is_generated_binder(&b.name) && !binds_local(&stmts, &b.name)) {
+                self.bind_whole_subject(b, place.clone(), &subj_ty, Justification::Arm { switch: id, arm: i }, &mut stmts);
             }
             // [op-safe-nav] The kept arm of a lowered `?.` narrows its
             // receiver for the link: the hint a backend reads to write a
@@ -3972,6 +3985,18 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// [pick-kept-binder] Binds a branch's binder that no arm narrowing bound (a head the checker
+    /// decided, a set the subject already is) to the subject whole; with no stored subject to bind
+    /// it from, refuses, rather than emit a read of nothing.
+    fn bind_whole_subject(&mut self, b: &ast::Ident, place: Option<Place>, subj_ty: &Ty, because: Justification, stmts: &mut Vec<Stmt>) {
+        let Some(place) = place else {
+            self.error(b.span, messages::pick_kept_binder_unbound(&b.name));
+            return;
+        };
+        let local = self.binding_local(&b.name, subj_ty.clone());
+        stmts.extend(self.bind_arm(local, subj_ty.clone(), place, subj_ty.clone(), None, because, b));
+    }
+
     /// [free-union] A `when` some of whose heads reach through a row arm, as a chain of
     /// tests over the subject stored at `place`, each branch narrowing it as its head does;
     /// an exhaustive one ends in an unreachable trap.
@@ -3985,7 +4010,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             let Some(test) = test.filter(|_| br.hole != Some(ast::ArmHole::Last)) else {
                 // An `else` (a head the checker decided): what the chain has not taken.
                 self.push_scope();
-                let b = self.block(&br.body, value);
+                let mut stmts = Vec::new();
+                if let Some(b) = br.binding.as_ref().filter(|b| is_generated_binder(&b.name)) {
+                    let subj_ty = subject_read.ty.clone();
+                    self.bind_whole_subject(b, Some(place.clone()), &subj_ty, Justification::Arm { switch: id, arm: arms.len() }, &mut stmts);
+                }
+                let mut b = self.block(&br.body, value);
+                stmts.append(&mut b.stmts);
+                b.stmts = stmts;
                 self.pop_scope();
                 otherwise = Some(b);
                 break;
@@ -5070,4 +5102,15 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
         UnionForm::One(Ty::Array(x)) => Ty::Array(Box::new(bind_slots(x, bindings))),
         UnionForm::One(other) => other.clone(),
     }
+}
+
+/// [pick-kept-binder] Whether `stmts` bind the local `name` (a narrowing or a `let` of it).
+fn binds_local(stmts: &[Stmt], name: &str) -> bool {
+    stmts.iter().any(|s| matches!(s, Stmt::Narrow { local, .. } | Stmt::Let { local, .. } if local.0 == name))
+}
+
+/// [pick-kept-binder] Whether a branch's binder is one a lowering or a stamp made, which no
+/// program wrote.
+fn is_generated_binder(name: &str) -> bool {
+    name.starts_with("__") && name.ends_with('_')
 }

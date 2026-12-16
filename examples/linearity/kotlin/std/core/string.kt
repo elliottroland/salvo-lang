@@ -96,8 +96,8 @@ fun substr(str: String, at: Span): String {
         val __pick1_: String? = salvo.std.core.string.substrPlatform_(str, at.start, at.end)
         when {
             (__pick1_ != null) -> {
-                val __pick1__1_: String = __pick1_!!
-                __pick1__1_
+                val __kept1_: String = __pick1_!!
+                __kept1_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.string:362:45")
@@ -197,8 +197,8 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
             val __pick2_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__1_: String = __pick2_!!
-                    __pick2__1_
+                    val __kept2_: String = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     ""
@@ -209,8 +209,8 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
             val __pick3_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick3_ != null) -> {
-                    val __pick3__2_: String = __pick3_!!
-                    __pick3__2_
+                    val __kept3_: String = __pick3_!!
+                    __kept3_
                 }
                 else -> {
                     ""
@@ -230,8 +230,8 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
             val __pick4_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
             when {
                 (__pick4_ != null) -> {
-                    val __pick4__1_: String = __pick4_!!
-                    __pick4__1_
+                    val __kept4_: String = __pick4_!!
+                    __kept4_
                 }
                 else -> {
                     ""
@@ -242,8 +242,8 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
             val __pick5_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick5_ != null) -> {
-                    val __pick5__2_: String = __pick5_!!
-                    __pick5__2_
+                    val __kept5_: String = __pick5_!!
+                    __kept5_
                 }
                 else -> {
                     ""

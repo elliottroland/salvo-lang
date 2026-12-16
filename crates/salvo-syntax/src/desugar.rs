@@ -2103,12 +2103,13 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
 /// a pipe's right side holds is the pipe's. Runs before numbering, over
 /// every node of the file, so nothing after it sees an `Elvis`.
 pub fn lower_picks(module: &mut Module) {
-    let mut l = LowerPicks { next: 0 };
+    let mut l = LowerPicks { next: 0, kept: 0 };
     crate::node_id::walk_module(&mut l, module);
 }
 
 struct LowerPicks {
     next: u32,
+    kept: u32,
 }
 
 impl crate::visit_mut::MutVisitor for LowerPicks {
@@ -2141,11 +2142,12 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         substitute_placeholder(&mut rhs, &read);
         let kept_span = subject.span();
         let last_span = rhs.span();
-        let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
+        let kept = self.kept_binder(kept_span);
+        let branch = |hole: ArmHole, binding: Option<Ident>, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
             hole: Some(hole),
-            binding: None,
+            binding,
             head: span.ungrouped(),
             body: Block { stmts: vec![Stmt::Expr(value)], span, terminal: false },
             span,
@@ -2153,7 +2155,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         *expr = Expr::When {
             binding,
             subject: Box::new(subject),
-            branches: vec![branch(ArmHole::Kept, read, kept_span), branch(ArmHole::Last, rhs, last_span)],
+            branches: vec![branch(ArmHole::Kept, Some(kept.clone()), Expr::Ident(kept), kept_span), branch(ArmHole::Last, None, rhs, last_span)],
             origin: Some(WhenOrigin::Pick),
             span,
         };
@@ -2161,6 +2163,14 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
 }
 
 impl LowerPicks {
+    /// [when-lowered] [pick-kept-binder] The generated binder of a pick's kept branch: the kept
+    /// arm's payload (the subset of the kept arms where there are several), bound as a `let` binds
+    /// it (a copy or a move, never a projection of the subject).
+    fn kept_binder(&mut self, span: Span) -> Ident {
+        self.kept += 1;
+        Ident { name: crate::generated_name(&format!("__kept{}", self.kept)), span }
+    }
+
     /// [when-lowered] [expr-safe-pipe] `lhs ?> rhs` is
     /// `when __safeN = lhs { is #{kept} { rhs } is #{last} { __safeN } }`,
     /// `_` in `rhs` read as `__safeN`. The binding form whatever `lhs` is, as
@@ -2175,21 +2185,22 @@ impl LowerPicks {
         self.next += 1;
         let name = Ident { name: crate::generated_name(&format!("__safe{}", self.next)), span: lhs.span() };
         let read = Expr::Ident(name.clone());
-        let reads_placeholder = substitute_placeholder(&mut rhs, &read);
-        let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
+        let (rhs_span, lhs_span) = (rhs.span(), lhs.span());
+        let kept = self.kept_binder(lhs_span);
+        let reads_placeholder = substitute_placeholder(&mut rhs, &Expr::Ident(kept.clone()));
+        let branch = |hole: ArmHole, binding: Option<Ident>, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
             hole: Some(hole),
-            binding: None,
+            binding,
             head: span.ungrouped(),
             body: Block { stmts: vec![Stmt::Expr(value)], span, terminal: false },
             span,
         };
-        let (rhs_span, lhs_span) = (rhs.span(), lhs.span());
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(lhs),
-            branches: vec![branch(ArmHole::Kept, rhs, rhs_span), branch(ArmHole::Last, read, lhs_span)],
+            branches: vec![branch(ArmHole::Kept, Some(kept), rhs, rhs_span), branch(ArmHole::Last, None, read, lhs_span)],
             origin: Some(WhenOrigin::SafePipe { reads_placeholder }),
             span,
         };
@@ -2209,8 +2220,10 @@ impl LowerPicks {
         self.next += 1;
         let name = Ident { name: crate::generated_name(&format!("__nav{}", self.next)), span: base.span() };
         let read = Expr::Ident(name.clone());
+        let base_span = base.span();
+        let kept = self.kept_binder(base_span);
         let link = match access {
-            SafeAccess::Field(field) => Expr::Field { base: Box::new(read.clone()), field, span, grouped: false },
+            SafeAccess::Field(field) => Expr::Field { base: Box::new(Expr::Ident(kept.clone())), field, span, grouped: false },
             SafeAccess::Call { field, type_args, mut args, mut named } => {
                 for a in &mut args {
                     crate::visit_mut::walk_expr(self, a);
@@ -2220,7 +2233,7 @@ impl LowerPicks {
                 }
                 let fspan = field.span;
                 Expr::Call {
-                    callee: Box::new(Expr::Field { base: Box::new(read.clone()), field, span: fspan, grouped: false }),
+                    callee: Box::new(Expr::Field { base: Box::new(Expr::Ident(kept.clone())), field, span: fspan, grouped: false }),
                     type_args,
                     args,
                     named,
@@ -2228,20 +2241,19 @@ impl LowerPicks {
                 }
             }
         };
-        let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
+        let branch = |hole: ArmHole, binding: Option<Ident>, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
             hole: Some(hole),
-            binding: None,
+            binding,
             head: span.ungrouped(),
             body: Block { stmts: vec![Stmt::Expr(value)], span, terminal: false },
             span,
         };
-        let base_span = base.span();
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(base),
-            branches: vec![branch(ArmHole::Kept, link, span), branch(ArmHole::Last, read, base_span)],
+            branches: vec![branch(ArmHole::Kept, Some(kept), link, span), branch(ArmHole::Last, None, read, base_span)],
             origin: Some(WhenOrigin::SafeNav),
             span,
         };

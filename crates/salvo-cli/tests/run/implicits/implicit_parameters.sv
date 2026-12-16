@@ -1176,7 +1176,7 @@ fn parse(text: Str) -> Result<Int, Str> {
 }
 
 fn doubled(text: Str) -> Result<Int, Str> {
-    let got: Result.Ok Int = parse(text) ?: return _
+    let got = parse(text) ?: return _
     let n: Int = got
     return Ok(n * 2)
 }
@@ -1192,9 +1192,9 @@ fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
 // `r` is a `Result.Ok Int` below, so it needs no further check.
 fn guarded(text: Str) [Console] -> None {
     let r = parse(text)
-    let n: Result.Ok Int = r ?: return
+    let n = r ?: return
     let same: Result.Ok Int = r
-    println("guarded ${n :: -Ok} ${same :: -Ok}")
+    println("guarded ${n} ${same :: -Ok}")
 }
 
 fn main() [use] {

@@ -3363,7 +3363,7 @@ impl<'n> Printer<'n> {
                 p.type_ref(q);
             }),
             RetypeKind::Keep(refs) => self.list(refs, " ", |p, q| p.type_ref(q)),
-            RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Stamp(ty)) => self.ty(ty),
+            RetypeKind::To(ty) => self.ty(ty),
             RetypeKind::Expected => {}
             RetypeKind::Unwrap(UnwrapArms::Group(ty)) => {
                 self.push("-");
@@ -4634,11 +4634,13 @@ impl<'n> Printer<'n> {
                     WhenOrigin::SafePipe { .. } => {
                         self.expr(subject, PIPE);
                         self.push(" ?> ");
-                        if let Some(b) = binding {
-                            self.holes.push(b.name.clone());
+                        // [pick-kept-binder] `_` reads the kept branch's generated binder.
+                        let hole = first.binding.as_ref().or(binding.as_ref()).map(|b| b.name.clone());
+                        if let Some(h) = &hole {
+                            self.holes.push(h.clone());
                         }
                         self.expr(fv, PIPE + 1);
-                        if binding.is_some() {
+                        if hole.is_some() {
                             self.holes.pop();
                         }
                         return;

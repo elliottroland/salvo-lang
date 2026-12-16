@@ -10,8 +10,24 @@ fn read(n: Int) [] -> Result<Int, Str> {
 
 fn unwrapped(n: Int) [] -> Int {
     let r = read(n)
-    let v: Result.Ok Int = r ?: return 0
+    if r !is Ok {
+        return 0
+    }
+    let v: Result.Ok Int = r
     //~ type[Result.Ok Int]
+    type?(v)
+    return v
+}
+
+//--- a_pick_keeps_the_payload
+// [pick-kept-binder] The kept value of a pick is the arm's payload.
+fn read(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
+}
+
+fn unwrapped(n: Int) [] -> Int {
+    let v = read(n) ?: return 0
+    //~ type[Int]
     type?(v)
     return v
 }

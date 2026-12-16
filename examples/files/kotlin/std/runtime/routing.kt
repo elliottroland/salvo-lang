@@ -500,26 +500,26 @@ fun bumpIn(versions: salvo.platform.std.core.map.MutMap<Int, Long>, waiters: sal
             break
         }
         if ((kotlin.run {
-            val __proj__2_: ViewWaiter = kotlin.run {
+            val __proj__1_: ViewWaiter = kotlin.run {
                 val __pick1_: ViewWaiter? = salvo.std.core.list.getPlatform_(waiters, i)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__1_: ViewWaiter = __pick1_!!
-                        __pick1__1_
+                        val __kept1_: ViewWaiter = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:375:32")
                     }
                 }
             }
-            __proj__2_.group
+            __proj__1_.group
         } == group)) {
             val w: ViewWaiter = kotlin.run {
                 val __pick2_: ViewWaiter? = salvo.std.core.list.removeAtPlatform_(waiters, i)
                 when {
                     (__pick2_ != null) -> {
-                        val __pick2__3_: ViewWaiter = __pick2_!!
-                        __pick2__3_
+                        val __kept2_: ViewWaiter = __pick2_!!
+                        __kept2_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:376:52")
@@ -674,8 +674,8 @@ class Routes : RouteTable {
                 val __pick3_: Staged? = salvo.std.core.list.removeAtPlatform_(outbox, 0)
                 when {
                     (__pick3_ != null) -> {
-                        val __pick3__1_: Staged = __pick3_!!
-                        __pick3__1_
+                        val __kept3_: Staged = __pick3_!!
+                        __kept3_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:539:46")
@@ -761,8 +761,8 @@ class Routes : RouteTable {
                 val __pick4_: Long? = salvo.std.core.list.getPlatform_(taskKeys, i)
                 when {
                     (__pick4_ != null) -> {
-                        val __pick4__1_: Long = __pick4_!!
-                        __pick4__1_
+                        val __kept4_: Long = __pick4_!!
+                        __kept4_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:613:38")
@@ -871,19 +871,19 @@ class Routes : RouteTable {
                 break
             }
             if ((kotlin.run {
-                val __proj__2_: ViewWaiter = kotlin.run {
+                val __proj__1_: ViewWaiter = kotlin.run {
                     val __pick5_: ViewWaiter? = salvo.std.core.list.getPlatform_(viewWaiters, i)
                     when {
                         (__pick5_ != null) -> {
-                            val __pick5__1_: ViewWaiter = __pick5_!!
-                            __pick5__1_
+                            val __kept5_: ViewWaiter = __pick5_!!
+                            __kept5_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.runtime.routing:708:41")
                         }
                     }
                 }
-                __proj__2_.id
+                __proj__1_.id
             } == id)) {
                 val _w: ViewWaiter? = salvo.std.core.list.removeAtPlatform_(viewWaiters, i)
                 return
@@ -945,8 +945,8 @@ fun wakeSenders(waiters: salvo.platform.std.core.list.MutList<salvo.platform.std
             val __pick6_: salvo.platform.std.runtime.Parker? = salvo.std.core.list.removeAtPlatform_(waiters, 0)
             when {
                 (__pick6_ != null) -> {
-                    val __pick6__1_: salvo.platform.std.runtime.Parker = __pick6_!!
-                    __pick6__1_
+                    val __kept6_: salvo.platform.std.runtime.Parker = __pick6_!!
+                    __kept6_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.runtime.routing:773:41")
@@ -978,8 +978,8 @@ fun restage(routes: salvo.platform.std.core.map.Map<Long, salvo.platform.std.cor
             val __pick7_: Parked? = salvo.std.core.list.removeAtPlatform_(parked, 0)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__1_: Parked = __pick7_!!
-                    __pick7__1_
+                    val __kept7_: Parked = __pick7_!!
+                    __kept7_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.runtime.routing:804:46")
@@ -1315,8 +1315,8 @@ fun viewMembers(group: Int): List<Int> {
                 val __pick8_: Int? = salvo.std.core.list.getPlatform_(left, i)
                 when {
                     (__pick8_ != null) -> {
-                        val __pick8__1_: Int = __pick8_!!
-                        __pick8__1_
+                        val __kept8_: Int = __pick8_!!
+                        __kept8_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:1253:47")
@@ -1326,8 +1326,8 @@ fun viewMembers(group: Int): List<Int> {
                 val __pick9_: Int? = salvo.std.core.list.getPlatform_(left, best)
                 when {
                     (__pick9_ != null) -> {
-                        val __pick9__2_: Int = __pick9_!!
-                        __pick9__2_
+                        val __kept9_: Int = __pick9_!!
+                        __kept9_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.routing:1254:50")
@@ -1342,8 +1342,8 @@ fun viewMembers(group: Int): List<Int> {
             val __pick10_: Int? = salvo.std.core.list.removeAtPlatform_(left, best)
             when {
                 (__pick10_ != null) -> {
-                    val __pick10__3_: Int = __pick10_!!
-                    __pick10__3_
+                    val __kept10_: Int = __pick10_!!
+                    __kept10_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.runtime.routing:1260:43")

@@ -5670,6 +5670,11 @@ messages! {
         "internal error: a payload enters {into} typed `{ty}`, one arm of a union, and the checker recorded no \
          wrap for it"
     );
+    /// [pick-kept-binder] An internal error: a branch's generated binder was bound by no
+    /// narrowing the IR builder made, so its reads would name nothing.
+    pick_kept_binder_unbound = "pick-kept-binder:unbound" (binder: &str) => format!(
+        "internal error: the generated binder `{binder}` of this branch is bound by no narrowing"
+    );
     /// [union-narrow-reading] `x :: T` where `x` is one arm whose payload is itself a `T`: the
     /// value and its payload are both one.
     union_narrow_retype_ambiguous = "union-narrow:retype-ambiguous" (arm: &str, target: &str, tag: &str, union: &str) => format!(

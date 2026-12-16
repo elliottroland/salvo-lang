@@ -236,8 +236,8 @@ pub fn min<T: crate::lent::Own>(set: &crate::std_core_sorted::SortedSet<T>) -> T
     return {
         let mut __pick1_: Option<T> = crate::std_core_sorted::min_platform_::<T>(set);
         if __pick1_.is_some() {
-            let mut __pick1__1_ = __pick1_.unwrap();
-            __pick1__1_
+            let mut __kept1_ = __pick1_.unwrap();
+            __kept1_
         } else {
             panic!("salvo: unreachable at std.core.sorted:474:28")
         }
@@ -248,8 +248,8 @@ pub fn max<T: crate::lent::Own>(set: &crate::std_core_sorted::SortedSet<T>) -> T
     return {
         let mut __pick2_: Option<T> = crate::std_core_sorted::max_platform_::<T>(set);
         if __pick2_.is_some() {
-            let mut __pick2__1_ = __pick2_.unwrap();
-            __pick2__1_
+            let mut __kept2_ = __pick2_.unwrap();
+            __kept2_
         } else {
             panic!("salvo: unreachable at std.core.sorted:479:28")
         }
@@ -260,8 +260,8 @@ pub fn first_key<K: crate::lent::Own, V: crate::lent::Own>(map: &crate::std_core
     return {
         let mut __pick3_: Option<K> = crate::std_core_sorted::first_key_platform_::<K, V>(map);
         if __pick3_.is_some() {
-            let mut __pick3__1_ = __pick3_.unwrap();
-            __pick3__1_
+            let mut __kept3_ = __pick3_.unwrap();
+            __kept3_
         } else {
             panic!("salvo: unreachable at std.core.sorted:484:34")
         }
@@ -272,8 +272,8 @@ pub fn last_key<K: crate::lent::Own, V: crate::lent::Own>(map: &crate::std_core_
     return {
         let mut __pick4_: Option<K> = crate::std_core_sorted::last_key_platform_::<K, V>(map);
         if __pick4_.is_some() {
-            let mut __pick4__1_ = __pick4_.unwrap();
-            __pick4__1_
+            let mut __kept4_ = __pick4_.unwrap();
+            __kept4_
         } else {
             panic!("salvo: unreachable at std.core.sorted:489:33")
         }
