@@ -26,7 +26,7 @@ fn main() [use] -> None {
     let text = read_to_str(path("nope.txt"))
     //~ error[linear-obligation:some-paths]
     when text {
-        is Ok { println(text) }
+        is Ok text_ok { println(text_ok) }
         is Err { println("failed") }
     }
 }
@@ -46,8 +46,8 @@ fn main() [use] -> None {
     use DefaultFs()
     let text = read_to_str(path("nope.txt"))
     when text {
-        is Ok { println(text) }
-        is Err { ignore(text) }
+        is Ok text_ok { println(text_ok) }
+        is Err text_err { ignore(text_err) }
     }
 }
 
@@ -67,7 +67,7 @@ fn main() [use] -> None {
     use DefaultFs()
     let text = read_to_str(path("nope.txt"))
     when text {
-        is Ok { println(text) }
-        is Err { println(to_str(detach(text))) }
+        is Ok text_ok { println(text_ok) }
+        is Err text_err { println(to_str(detach(text_err))) }
     }
 }

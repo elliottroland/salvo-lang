@@ -165,6 +165,6 @@ fn read(a: Attr) [] -> Int => a {
         is S { 1 }
         is Attr.Bool { 2 }
         is Attr.Null { 3 }
-        is L { size(a) }
+        is L a_l { size(a_l) }
     }
 }

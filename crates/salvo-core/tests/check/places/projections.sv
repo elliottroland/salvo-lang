@@ -334,8 +334,8 @@ fn views_and_block_tails() -> None {
     add(xs, "z")
     // Held, so poisoned whole: the tag test too.
     //~ error[fate-poison:shared-root]
-    if v is Holder {
-        let _e = v.elem
+    if v is Holder v_holder {
+        let _e = v_holder.elem
     }
     //~ error[fate-poison:shared-root]
     let _r = w

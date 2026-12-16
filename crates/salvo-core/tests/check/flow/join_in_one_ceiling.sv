@@ -36,14 +36,14 @@ type Json = Str | Num Number | Null
 
 fn num(j: Json) [] -> Int {
     when j {
-        is Num {
-            if j is Int {
-                //~ type[Int in j]
-                type?(j)
+        is Num j_num {
+            if j_num is Int {
+                //~ type[Int in j_num]
+                type?(j_num)
                 return 1
             }
-            //~ type[Number.(Long | Double) in j]
-            type?(j)
+            //~ type[Number.(Long | Double)]
+            type?(j_num)
             return 2
         }
         is Str | Null { return 0 }

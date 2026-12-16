@@ -14,17 +14,17 @@ fn fill(s: Slot) [] -> None {
         add(a.xs, 1)
     }
     when s {
-        is Got { add(s.xs, 2) }
+        is Got s_got { add(s_got.xs, 2) }
         is Wait { }
     }
 }
 
 fn take(t: Taken) [] -> Int {
-    if t is A {
+    if t is A t_a {
         //~ type[Mut A in t]
         type?(t)
-        add(t.xs, 3)
-        return size(t.xs)
+        add(t_a.xs, 3)
+        return size(t_a.xs)
     }
     return 0
 }
@@ -52,8 +52,8 @@ fn write(v: Verdict<List<Int>>) [] -> None {
 }
 
 fn write_through(v: Good Mut List<Int> | Bad Str) [] -> None {
-    if v is Good {
-        add(v, 3)
+    if v is Good v_good {
+        add(v_good, 3)
     }
 }
 

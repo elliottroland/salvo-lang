@@ -76,23 +76,23 @@ fn wider_link(u: A | B | None) [] -> None {
 
 fn narrowed(l: Int | Long, u: A | B, o: A | B | None) [] -> None {
     let _n = when l {
-        is Int { l + 1 }
-        is Long { (l + 1L).to_int() }
+        is Int l_int { l_int + 1 }
+        is Long l_long { (l_long + 1L).to_int() }
     }
     //~ type[Int]
     type?(_n)
     let _x = when u {
-        is A { u.x }
-        is B { u.x }
+        is A u_a { u_a.x }
+        is B u_b { u_b.x }
     }
     //~ type[Int]
     type?(_x)
-    if o is A {
-        let _p = o.x
+    if o is A o_a {
+        let _p = o_a.x
     }
     let _r = when o {
-        is A { f(o) }
-        is B { f(o) }
+        is A o_a2 { f(o_a2) }
+        is B o_b { f(o_b) }
         is None { 0 }
     }
     //~ type[Int]

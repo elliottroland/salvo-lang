@@ -18,8 +18,8 @@ fn pick(xs: List<Str>, b: Bool) -> Text(xs) {
 
 fn show(t: Text(?l)) -> Int {
     return when t {
-        is View { size(t) }
-        is Owned { size(t) }
+        is View t_view { size(t_view) }
+        is Owned t_owned { size(t_owned) }
     }
 }
 
@@ -108,10 +108,10 @@ fn after_a_tag() -> Int {
 fn narrowed_to_the_view() -> Int {
     let xs = Mut List("a")
     let t = pick(xs, true)
-    if t is View {
+    if t is View t_view {
         add(xs, "b")
         //~ error[fate-poison:shared-root]
-        return size(t)
+        return size(t_view)
     }
     return 0
 }

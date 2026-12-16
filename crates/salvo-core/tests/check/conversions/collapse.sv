@@ -65,8 +65,8 @@ fn read() [] -> Result<Int, Int> { return Ok(1) }
 
 fn narrowed() [] -> Int {
     let r = read()
-    if r is Ok {
-        let n: Int = r
+    if r is Ok r_ok {
+        let n: Int = r_ok
         return n
     }
     return 0
@@ -94,8 +94,8 @@ type Verdict<T> = Good T | Bad T
 
 fn judge(v: Verdict<Int>) [] -> Int {
     return when v {
-        is Good { v }
-        is Bad { 0 - v }
+        is Good v_good { v_good }
+        is Bad v_bad { 0 - v_bad }
     }
 }
 

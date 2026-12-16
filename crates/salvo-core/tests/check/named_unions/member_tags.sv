@@ -148,8 +148,8 @@ type AB = A | B
 fn show(r: Result<Int, AB | C>) [] -> Int => r {
     return when r {
         is Ok { 0 }
-        is A { r.n }
-        is B { r.n }
+        is A r_a { r_a.n }
+        is B r_b { r_b.n }
         is C { r.n }
     }
 }
@@ -158,7 +158,7 @@ fn missing(r: Result<Int, AB | C>) [] -> Int => r {
     //~ error[when-exhaustive:missing-arms]
     return when r {
         is Ok { 0 }
-        is A { r.n }
+        is A r_a2 { r_a2.n }
         is C { r.n }
     }
 }

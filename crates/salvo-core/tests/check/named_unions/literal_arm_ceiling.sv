@@ -26,7 +26,7 @@ fn arms(m: Mixed) [] -> Int {
     return when m {
         is "x" { 1 }
         is "y" { 2 }
-        is Fst { m }
+        is Fst m_fst { m_fst }
     }
 }
 

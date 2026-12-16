@@ -28,9 +28,9 @@ fn f(j: J) -> Bool
 //--- a_generic_tuple_of_narrowed_arms
 fn both<T, L>(a: Result<T, L>, b: Result<T, L>) -> Result<(T, T), L>
 => !a, !b {
-    if a is Ok {
-        if b is Ok {
-            return Ok((a, b))
+    if a is Ok a_ok {
+        if b is Ok b_ok {
+            return Ok((a_ok, b_ok))
         }
         return b
     }

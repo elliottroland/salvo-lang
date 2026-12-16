@@ -9,10 +9,10 @@ fn f(s: Slot) [] -> Int => s {
     //~ type[Slot]
     type?(s)
     return when s {
-        is Held {
+        is Held s_held {
             //~ type[Int? in s]
             type?(s)
-            let v: Int? = s
+            let v: Int? = s_held
             v ?: 0
         }
         is Empty { 1 }

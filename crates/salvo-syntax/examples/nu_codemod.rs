@@ -4424,6 +4424,19 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         if !done.insert(site.off) {
             continue;
         }
+        let line_text = {
+            let a = text[..site.off.min(text.len())].rfind('\n').map_or(0, |i| i + 1);
+            let b = text[site.off.min(text.len())..].find('\n').map_or(text.len(), |i| site.off + i);
+            &text[a..b]
+        };
+        if line_text.contains(" over ") || line_text.ends_with(" over") {
+            unmatched.push((site.clone(), "a read on an `over` line belongs to the leaf (b2b): by hand".to_string()));
+            continue;
+        }
+        if line_text.contains("type?(") || line_text.contains("type!(") {
+            unmatched.push((site.clone(), "a type query prints the name's own type: by hand".to_string()));
+            continue;
+        }
         let retype_end = if site.arm.starts_with("R:") { finder.retypes.get(&site.off).copied() } else { None };
         if site.arm.starts_with("R:") && retype_end.is_none() {
             unmatched.push((site.clone(), "a re-type the tool does not read (not `name :: -Tag`)".to_string()));
@@ -4464,6 +4477,9 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
             let early = finder.early.iter().filter(|x| x.name == site.name && x.rest_from <= site.off && site.off < x.rest_to).min_by_key(|x| x.rest_to - x.rest_from);
             let rem = site.arm.strip_prefix("R:").unwrap_or(&site.arm).split_whitespace().next().and_then(|a| a.rsplit('.').next()).filter(|t| t.chars().next().is_some_and(|c| c.is_uppercase()));
             match (early, rem) {
+                (Some(_), Some(_)) if text[site.off + site.name.len()..].trim_start().starts_with('?') => {
+                    unmatched.push((site.clone(), "an early exit read by `?:`/`?.`/`?>`: the remaining arms may be several (by hand)".to_string()));
+                }
                 (Some(x), Some(rem)) if !writes.iter().any(|(o, n)| *n == x.name && x.rest_from <= *o && *o < x.rest_to) => {
                     let binder = chosen
                         .entry((x.if_start, x.rest_to))
@@ -4498,6 +4514,10 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
             }
             continue;
         };
+        if sc.tag.starts_with('"') {
+            unmatched.push((site.clone(), "a literal arm has no binder form".to_string()));
+            continue;
+        }
         if writes.iter().any(|(o, n)| *n == sc.name && sc.from <= *o && *o < sc.to) {
             unmatched.push((site.clone(), "the name is written through in this scope (a binder of a scalar arm is a copy): by hand".to_string()));
             continue;
@@ -4957,6 +4977,35 @@ mod tests {
         let (out, un) = bound(text, &[BindSite { arm: "Result.Ok Int".to_string(), ..at }], &[]);
         assert!(un.is_empty(), "{un:?}");
         assert!(out.contains("when r {\n        is Err {") && out.contains("is Ok r_ok {") && out.contains("return r_ok + 1"), "{out}");
+    }
+
+    #[test]
+    fn bind_leaves_an_early_exit_read_by_an_option_operator_to_hand() {
+        let text = "fn f(w: Result<Int, Str>?) -> Int {\n    if w is None {\n        return 0\n    }\n    return w ?: 1\n}\n";
+        let at = site(text, "w ?: 1", 0, "w");
+        let (out, un) = bound(text, &[BindSite { arm: "Result.Ok Int".to_string(), ..at }], &[]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("several")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_leaves_a_type_query_to_hand() {
+        let text = "fn f(r: Result<Int, Str>) -> Int {\n    if r is Ok {\n        type?(r)\n    }\n    return 0\n}\n";
+        let (out, un) = bound(text, &[site(text, "r)", 0, "r")], &[]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("type query")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_leaves_an_over_line_and_a_literal_arm_to_hand() {
+        let text = "fn f(r: Result<Int, Str>) -> Str {\n    if r is Ok {\n        return show(r) over *\n    }\n    return \"\"\n}\n";
+        let (out, un) = bound(text, &[site(text, "r) over", 0, "r")], &[]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("over")), "{un:?}");
+        let text = "fn f(m: Mixed) -> Int {\n    if m is \"x\" {\n        return take(m)\n    }\n    return 0\n}\n";
+        let (out, un) = bound(text, &[site(text, "m)", 0, "m")], &[]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("literal")), "{un:?}");
     }
 
     #[test]

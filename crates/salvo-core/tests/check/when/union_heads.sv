@@ -15,13 +15,13 @@ type Value = A | B | Int
 fn inner(v: B | Int) [] -> Int {
     return when v {
         is B { 1 }
-        is Int { v }
+        is Int v_int { v_int }
     }
 }
 
 fn covered(v: A | B | Int) [] -> Int {
     return when v {
-        is A { v.n }
+        is A v_a { v_a.n }
         is B | Int { inner(v) }
     }
 }
@@ -72,7 +72,7 @@ fn with_none(v: Str | None | Int) [] -> Int {
             type?(v)
             0
         }
-        is Int { v }
+        is Int v_int { v_int }
     }
 }
 
@@ -83,7 +83,7 @@ fn none_first(v: Str | None | Int) [] -> Int {
             type?(v)
             0
         }
-        is Int { v }
+        is Int v_int { v_int }
     }
 }
 
@@ -94,6 +94,6 @@ fn two_and_none(v: A | Str | None | Int) [] -> Int {
             type?(v)
             0
         }
-        is A { v.n }
+        is A v_a { v_a.n }
     }
 }

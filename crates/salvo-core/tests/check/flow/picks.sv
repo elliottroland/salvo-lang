@@ -10,8 +10,8 @@ struct B { x: Int }
 
 fn both(v: A | B) [] -> Int {
     return when v {
-        is A { v.x }
-        is B { v.x + 1 }
+        is A v_a { v_a.x }
+        is B v_b { v_b.x + 1 }
     }
 }
 

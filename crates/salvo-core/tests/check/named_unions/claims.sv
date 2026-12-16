@@ -38,15 +38,15 @@ type Shapes = Mut Circle | Mut Square | Mut Tri
 
 fn grow(s: Shapes) [] -> None {
     when s {
-        is Circle { s.r = s.r + 1 }
-        is Square { s.side = s.side + 1 }
-        is Tri { s.base = s.base + 1 }
+        is Circle s_circle { s_circle.r = s_circle.r + 1 }
+        is Square s_square { s_square.side = s_square.side + 1 }
+        is Tri s_tri { s_tri.base = s_tri.base + 1 }
     }
 }
 
 fn round(s: Shapes.(Circle | Square)) [] -> None {
-    if s is Circle {
-        s.r = 0
+    if s is Circle s_circle {
+        s_circle.r = 0
     }
 }
 
@@ -67,9 +67,9 @@ struct Square canbe Mut { side: Int }
 type Shape = Circle | Square
 
 fn write_without(s: Shape) [] -> None {
-    if s is Square {
-        //~ error[struct-mut:immutable-field-assign]
-        s.side = 2
+    if s is Square s_square {
+        //~ error[proj-readonly:field-write]
+        s_square.side = 2
     }
 }
 
@@ -81,8 +81,8 @@ type MAB = Mut A | Mut B
 fn takes(x: Mut A | Mut B) [] -> None {
     //~ type[MAB]
     type?(x)
-    if x is A {
-        x.n = 1
+    if x is A x_a {
+        x_a.n = 1
     }
 }
 
@@ -178,17 +178,17 @@ type MAB = Mut A | Mut B
 fn through_mab(x: MAB.(A | B)) [] -> None {
     //~ type[MAB]
     type?(x)
-    if x is A {
-        x.n = 1
+    if x is A x_a {
+        x_a.n = 1
     }
 }
 
 fn plain(x: AB.(A | B)) [] -> None {
     //~ type[AB]
     type?(x)
-    if x is A {
-        //~ error[struct-mut:immutable-field-assign]
-        x.n = 1
+    if x is A x_a {
+        //~ error[proj-readonly:field-write]
+        x_a.n = 1
     }
 }
 

@@ -26,7 +26,7 @@ fn a_linear_union_arm_settles_by_narrowing(flag: Bool, n: Str) -> None
 => !n {
     let r = open(flag, n)
     when r {
-        is Ok { close(r) }
+        is Ok r_ok { close(r_ok) }
         is Err { }
     }
 }

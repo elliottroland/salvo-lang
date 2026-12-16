@@ -38,10 +38,10 @@ fn g(r: Verdict<Verdict<Int>>) -> Str {
 // [union-tag-test] A nested tag over a payload that is the whole union tests the payload's arm
 // at run time, as `is Some None` does; the check narrows to that arm's payload.
 fn nested(r: Verdict<Verdict<Int>>) -> Int {
-    if r is Good Bad {
+    if r is Good Bad r_good {
         //~ type[Int in r]
         type?(r)
-        return r + 1
+        return r_good + 1
     }
     //~ type[Verdict<Verdict<Int>>]
     type?(r)

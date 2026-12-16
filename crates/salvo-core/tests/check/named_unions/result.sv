@@ -165,15 +165,19 @@ fn failing(flag: Bool) [] -> Result<Int, Lines> {
 fn uses(flag: Bool) [] -> Int {
     let r = open(flag)
     when r {
-        is Ok { close(r) }
+        is Ok r_ok { close(r_ok) }
         is Err { }
     }
     let f = failing(flag)
-    if f is Err {
-        close(f)
-        return 0
+    when f {
+        is Err f_err {
+            close(f_err)
+            return 0
+        }
+        is Ok f_ok {
+            return f_ok
+        }
     }
-    return f
 }
 
 fn leaks(flag: Bool) [] -> None {
@@ -269,16 +273,16 @@ fn half(n: Int) [] -> Result<Int, Str> {
 
 fn tests() [] -> Int {
     let r = half(4)
-    if r is Ok {
+    if r is Ok r_ok {
         //~ type[Int in r]
         type?(r)
-        return r
+        return r_ok
     }
     //~ type[Str in r]
     type?(r)
     let t = half(3)
     return when t {
-        is Ok { t }
+        is Ok t_ok { t_ok }
         is Err { 0 }
     }
 }

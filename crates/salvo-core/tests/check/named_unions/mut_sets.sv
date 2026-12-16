@@ -15,7 +15,7 @@ type MAnyABC = Mut A | Mut B | Mut C
 
 fn grow(v: MAnyABC.(A | B)) -> None {
     when v {
-        is A { add(v.xs, 9) }
+        is A v_a { add(v_a.xs, 9) }
         is B { }
     }
 }

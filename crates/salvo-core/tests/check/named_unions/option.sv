@@ -37,10 +37,10 @@ fn f(x: Int | Str | None) [] -> Int => x {
 
 //--- a_check_reaches_through_some
 fn f(x: Number?) [] -> Int => x {
-    if x is Int {
+    if x is Int x_int {
         //~ type[Number.Int]
         type?(x)
-        return x + 1
+        return x_int + 1
     }
     //~ type[Number.(Long | Double | Float)?]
     type?(x)

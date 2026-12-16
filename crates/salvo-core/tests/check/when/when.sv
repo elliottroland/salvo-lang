@@ -48,7 +48,7 @@ fn classify_if(n: Int) [] -> Str {
 // later branches exactly as in an `if`/`elif` chain [is-narrowing].
 fn describe(value: Str | Int) [] -> None => !value {
     when {
-        value is Str { note(value) }
+        value is Str value_str { note(value_str) }
         else { note("an int") }
     }
 }

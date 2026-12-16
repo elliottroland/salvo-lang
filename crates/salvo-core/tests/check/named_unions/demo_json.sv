@@ -257,9 +257,9 @@ fn keep(o: Other) -> None {}
 
 fn main() -> None {
     let n: Json = Null
-    if n is Null {
+    if n is Null n_null {
         keep(n)
-        let _o: Other = n
+        let _o: Other = n_null
     }
 }
 

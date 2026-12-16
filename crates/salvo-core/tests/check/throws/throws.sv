@@ -240,8 +240,8 @@ fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
 fn a_nested_result_outcome_can_be_taken_apart() [] -> None {
     let outcome = try { wrapped(1) }
     when outcome {
-        is Ok {
-            let inner: Ok Int | Err Str = outcome
+        is Ok outcome_ok {
+            let inner: Ok Int | Err Str = outcome_ok
             when inner {
                 is Ok { note("value") }
                 is Err { note("error") }

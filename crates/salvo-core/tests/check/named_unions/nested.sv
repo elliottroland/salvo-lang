@@ -12,12 +12,12 @@ fn whole(c: Code) [] -> Int => c {
     //~ type[Code]
     type?(c)
     when c {
-        is ParseError {
+        is ParseError c_parseerror {
             //~ type[ParseError in c]
             type?(c)
-            return parse(c)
+            return parse(c_parseerror)
         }
-        is Timeout { return c.after }
+        is Timeout c_timeout { return c_timeout.after }
     }
 }
 

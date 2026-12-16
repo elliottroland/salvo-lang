@@ -16,8 +16,8 @@ actor effect Ping {
 // A message is a union of its arms, narrowed like any union.
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-        is Inventory.Restock { "restock ${m.qty}" }
+        is .Reserve m_reserve { "reserve ${m_reserve.qty} of ${m_reserve.sku}" }
+        is Inventory.Restock m_restock { "restock ${m_restock.qty}" }
     }
 }
 
@@ -38,7 +38,10 @@ handler Answers() for Inventory {
     mailbox { capacity: 8 }
     send fn sent(m: message[Inventory]) => !m {
         when m {
-            is .Reserve { send(m.out, "no ${m.sku}") }
+            is .Reserve m_reserve2 {
+                let text = "no ${m_reserve2.sku}"
+                send(m_reserve2.out, text)
+            }
             is .Restock { }
         }
     }
@@ -208,7 +211,7 @@ fn widen() [] -> message[Inventory, Payments] {
 
 fn arm(m: message[Inventory, Payments]) [] -> Int => m {
     return when m {
-        is Inventory.Restock { m.qty }
+        is Inventory.Restock m_restock { m_restock.qty }
         is .Clear { 0 }
         is Payments.Charge { 1 }
     }
@@ -228,11 +231,11 @@ type InvOrInt = message[Inventory] | Int
 fn f(m: InvOrInt) [] -> Int => !m {
     //~ type[InvOrInt]
     type?(m)
-    if m is Inventory.Restock {
-        return m.qty
+    if m is Inventory.Restock m_restock {
+        return m_restock.qty
     }
-    if m is Int {
-        return m
+    if m is Int m_int {
+        return m_int
     }
     return 0
 }

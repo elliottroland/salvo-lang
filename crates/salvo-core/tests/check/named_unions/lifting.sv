@@ -9,8 +9,8 @@ type Shape = Circle | Square
 
 fn area(s: Shape) -> Int {
     return when s {
-        is Circle { s.r * s.r }
-        is Square { s.s * s.s }
+        is Circle s_circle { s_circle.r * s_circle.r }
+        is Square s_square { s_square.s * s_square.s }
     }
 }
 

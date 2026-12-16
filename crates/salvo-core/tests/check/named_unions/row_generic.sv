@@ -10,8 +10,8 @@ struct HttpError { code: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) [] -> Outcome<U, ...E> => !r, f {
-    if r is Done {
-        return Done f(r)
+    if r is Done r_done {
+        return Done f(r_done)
     }
     return r
 }

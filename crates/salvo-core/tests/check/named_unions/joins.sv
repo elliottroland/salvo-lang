@@ -31,8 +31,8 @@ fn pick(c: Bool) -> Int {
     //~ type[Circle | Tri]
     type?(s)
     return when s {
-        is Circle { s.r }
-        is Tri { s.b }
+        is Circle s_circle { s_circle.r }
+        is Tri s_tri { s_tri.b }
     }
 }
 

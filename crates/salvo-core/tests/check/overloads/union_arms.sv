@@ -117,14 +117,14 @@ fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     //~ error[call-resolve:no-overload]
     let _m = o ?> f(_)
     let _n = when l {
-        is Int { l + 1 }
-        is Long { l + 1L }
+        is Int l_int { l_int + 1 }
+        is Long l_long { l_long + 1L }
     }
     //~ type[Int | Long]
     type?(_n)
     let _p = when u {
-        is A { u.x }
-        is B { u.x }
+        is A u_a { u_a.x }
+        is B u_b { u_b.x }
     }
     //~ type[Int | Str]
     type?(_p)
@@ -265,8 +265,8 @@ fn sub_union_arms(u: Json | Str) [] -> None {
     //~ type[Bool]
     type?(_g)
     let _h = when u {
-        is Json { seen_any(u) }
-        is Str { seen_any(u) }
+        is Json u_json { seen_any(u_json) }
+        is Str u_str { seen_any(u_str) }
     }
     //~ type[Int | Str]
     type?(_h)

@@ -64,8 +64,8 @@ fn judge(v: Verdict<Int>) -> Int {
     //~ type[Verdict<Int>]
     type?(v)
     return when v {
-        is Good { v }
-        is Bad { 0 - v }
+        is Good v_good { v_good }
+        is Bad v_bad { 0 - v_bad }
     }
 }
 

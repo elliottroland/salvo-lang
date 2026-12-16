@@ -60,8 +60,8 @@ fn a_chain_of_four_in_a_do_loop(x: Int | Str, n: Int) [] -> None => x, n {
     do {
         //~ type[Int | Str]
         type?(d)
-        if d is Int {
-            t = t + d
+        if d is Int d_int {
+            t = t + d_int
         }
         d = copy(c)
         c = copy(b)

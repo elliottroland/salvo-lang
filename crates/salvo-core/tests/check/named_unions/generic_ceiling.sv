@@ -3,8 +3,8 @@
 
 //--- generic_functions_over_result
 fn or_else<T, E>(r: Result<T, E>, d: T) [] -> T => !r, !d {
-    if r is Ok {
-        return r
+    if r is Ok r_ok {
+        return r_ok
     }
     return d
 }
@@ -46,11 +46,15 @@ fn fail() [] -> Out<Int, Lines> {
 
 fn settles() [] -> Int {
     let o = fail()
-    if o is Fail {
-        close(o)
-        return 0
+    when o {
+        is Fail o_fail {
+            close(o_fail)
+            return 0
+        }
+        is Done o_done {
+            return o_done
+        }
     }
-    return o
 }
 
 fn leaks() [] -> None {

@@ -39,8 +39,8 @@ fn when_falls(v: A | Str | Int) [] -> Int {
         is Str { return -1 }
     }
     return when v {
-        is A { v.n }
-        is Int { v }
+        is A v_a { v_a.n }
+        is Int v_int { v_int }
     }
 }
 

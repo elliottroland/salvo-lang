@@ -26,8 +26,8 @@ type IntOrStr = Int | Str
 type Wide = Good IntOrStr | Bad Str
 
 fn name(w: Wide) [] -> Int => !w {
-    if w is Good {
-        return when w {
+    if w is Good w_good {
+        return when w_good {
             is Int i { i }
             is Str _ { 0 }
         }
@@ -40,9 +40,9 @@ type IntOrStr = Int | Str
 type Wide = Good IntOrStr | Bad Str
 
 fn name(w: Wide) [] -> Int => !w {
-    if w is Good {
+    if w is Good w_good {
         //~ error[when-exhaustive:missing-arms]
-        return when w {
+        return when w_good {
             is Int i { i }
         }
     }
