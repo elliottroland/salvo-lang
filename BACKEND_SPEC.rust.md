@@ -951,6 +951,17 @@ the blanket rule:
   union named into a field of borrowed arms (`Maybe { v: f }` for `v:
   (Str in a)?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
   Held as positions where a read needs it [rs-proj-partial].
+* [rs-binder-path] **A binder of a `Mut` arm written through is a path into its subject, the
+  arm matched again at each use** ([binder-projection] in LANGUAGE_SPEC.md; `SStep::Arm`,
+  `ir_emit/paths.rs`). `if s is Circle c { c.r = c.r + 1; show(s); c.r = c.r + 1 }` on a lent
+  `Shapes` renders each use of `c` as `(*match &mut s { Shapes__Lent::Circle(__v_) => &mut
+  **__v_, _ => unreachable!() }).r`, the way a handle's path is rendered at each use
+  [rs-proj-held], so no `&mut` of `s` is held across `show(s)` (a held `if let Circle(c) = &mut
+  s` is E0499). A narrowing of the same subject to a `Mut` arm after the binder (the read of `s`
+  as the arm, until the view is removed) is a path too (`FnState::arm_binder_roots`). The
+  `unreachable!()` arm is reached only if the subject changed arm while the binder lived, which
+  the poison rule forbids [fate-poison]. Not built, and refused loudly where reached: an `Option`
+  subject and a subject read as positions.
 * [rs-proj-held] **A writable projection owned on some path is a
   `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),
   [proj-mixed]; N17b-4): `Mut Player in (squad | None)` held in a local is

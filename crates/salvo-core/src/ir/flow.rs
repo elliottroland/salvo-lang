@@ -1672,6 +1672,13 @@ impl<'f> Walker<'f> {
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
                 self.bind_view(&local.0, ty, from, fresh, true, moved);
                 self.note_own_links(*id, &local.0, moved);
+                // [binder-projection] A binder that is a projection of its subject's arm is poisoned
+                // by what changes the arm: its links stand as a `let` of a place's do.
+                if ty.is_ref() {
+                    if let Some(links) = self.fate.and_then(|f| f.narrow_binds.get(&id.0)) {
+                        moved.set_links(&local.0, Some(links));
+                    }
+                }
                 Flow::FallsThrough
             }
             Stmt::Unpack { locals, from, .. } => {

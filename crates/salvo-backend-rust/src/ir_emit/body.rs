@@ -297,6 +297,10 @@ pub(crate) struct FnState {
     pub placed_path: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
+    /// [rs-binder-path] The subjects (as place text) a binder of a `Mut` arm is a path into: a later
+    /// narrowing of one to a `Mut` arm is a path too, so no `&mut` of the subject outlives a write
+    /// through the binder.
+    pub arm_binder_roots: HashSet<String>,
     /// [rs-proj-held] The container a `Held` being built holds its positions
     /// in, once a borrowed path names it.
     pub held_prefix: Option<super::paths::Handle>,
@@ -5354,6 +5358,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return format!("{pad}let mut {n} = {code};\n");
                 }
                 let mutable = is_mut_borrow(&arm);
+                // [rs-binder-path] A binder of a `Mut` arm written through is a path into its subject,
+                // the arm re-matched at each use, so the subject stays usable between the writes.
+                let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
+                if mutable && sarms.len() >= 2 && !sopt && ((is_proj(ty) && is_mut(ty) && self.f.written_through.contains(&local.0)) || beside) {
+                    self.f.arm_binder_roots.insert(src.clone());
+                    let root = if from.steps.is_empty() && self.f.kinds.get(&from.root.0) == Some(&Kind::RefMut) { format!("(*{src})") } else { src.clone() };
+                    let step = super::paths::SStep::Arm(self.positional_arm(st, sarms.len(), i), "&**__v_".to_string(), "&mut **__v_".to_string());
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root, steps: vec![step] }));
+                    return String::new();
+                }
                 let k = if is_copy_ty(&arm) { Kind::Owned } else if mutable { Kind::RefMut } else { Kind::Ref };
                 self.f.kinds.insert(local.0.clone(), k);
                 if sarms.len() < 2 {
@@ -5496,6 +5510,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // Whether the storage's arm holds a borrow itself (an `Option<&T>`),
         // or the borrow comes from reading owned storage in place.
         let arm_holds_ref = from_arms.get(i).is_some_and(|a| is_proj(a));
+        // [rs-binder-path] A binder of a `Mut` arm written through is a path into its subject, the arm
+        // re-matched at each use, so the subject stays usable between the writes (no `&mut` is held).
+        let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
+        if nn >= 2 && !opt && is_mut(ty) && !arm_holds_ref && ((is_proj(ty) && self.f.written_through.contains(&local.0)) || beside) {
+            self.f.arm_binder_roots.insert(src.clone());
+            let root = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("(*{src})") } else { src.clone() };
+            let step = super::paths::SStep::Arm(arm_at.clone(), by_ref.to_string(), by_mut.to_string());
+            self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root, steps: vec![step] }));
+            return String::new();
+        }
         let (code, kind) = if is_proj(ty) && !arm_holds_ref && !is_copy_ty(ty) {
             if is_mut_borrow(ty) {
                 let code = if nn >= 2 { format!("match &mut {src} {{ {} => {by_mut}, _ => unreachable!() }}", pat(i, "__v_")) } else { format!("{src}.as_mut().unwrap()") };

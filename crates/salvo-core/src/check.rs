@@ -20181,7 +20181,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .chain(place.path.iter().map(|s| match s {
                     Step::Field(f) => f.clone(),
                     Step::Index(i) => i.to_string(),
-                    Step::Element => String::new(),
+                    Step::Element | Step::Arm(_) => String::new(),
                 }))
                 .collect::<Vec<_>>()
                 .join(".");
@@ -26755,7 +26755,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             match step {
                 Step::Field(f) => wrote = if wrote.is_empty() { f.clone() } else { format!("{wrote}.{f}") },
                 Step::Index(i) => wrote = if wrote.is_empty() { i.to_string() } else { format!("{wrote}.{i}") },
-                Step::Element => break,
+                Step::Element | Step::Arm(_) => break,
             }
         }
         let root = link.root_id;
@@ -27295,7 +27295,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let root = link.root_name.clone();
         let what = self.write_what.clone().unwrap_or_else(|| format!("a write through a projection into `{root}`"));
         let what = what.as_str();
-        let cut = path.iter().position(|s| matches!(s, Step::Element)).unwrap_or(path.len());
+        let cut = path.iter().position(|s| matches!(s, Step::Element | Step::Arm(_))).unwrap_or(path.len());
         let mut at: Vec<Step> = Vec::new();
         let mut declared: Option<(String, Ty)> = None;
         // Moving below the place `at`, of declared type `d`: it is written
@@ -27337,7 +27337,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     });
                     (t, d)
                 }
-                Step::Element => return,
+                Step::Element | Step::Arm(_) => return,
             };
             at.push(step.clone());
             actual = next;
@@ -37915,7 +37915,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 let target_ty = match target {
                     Expr::Ident(id) => match self.lookup(&id.name) {
-                        Some(var) => var.declared.clone(),
+                        Some(_) => {
+                            self.refuse_binder_assigned_whole(&id.name, *span);
+                            self.lookup(&id.name).map(|v| v.declared.clone()).unwrap_or(Ty::Unknown)
+                        }
                         None => {
                             self.error(
                                 id.span,
@@ -38702,6 +38705,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A place refused as an overlap reports nothing more.
             if refused[i] {
                 continue;
+            }
+            // [binder-projection] An arm's binder is written through, never assigned whole.
+            if let Expr::Ident(id) = leaf {
+                self.refuse_binder_assigned_whole(&id.name, id.span);
             }
             let mut indices = Vec::new();
             subscripts(leaf, &mut indices);
@@ -44556,6 +44563,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             // The binding aliases the subject: they share fate
             // [fate-link].
             let links = self.links_for_value(subject, b.span);
+            // [binder-projection] A binder of a `Mut` arm is a writable projection of its subject's
+            // payload, in the place the subject names: a write through it lands in the subject.
+            // Over a subject the binder may take ownership of (an owned local, a consumed parameter) the
+            // flow pass decides, as it does for a `let` of a field.
+            let takes = links.is_empty() || self.may_take_ownership(&links);
+            if let Some((ty, links)) = Some(()).filter(|_| !takes).and_then(|_| self.arm_projection(narrowed_expr, &matched, &bty, b.span)) {
+                self.out.expr_ty.insert(self.key(b.span), ty.clone());
+                return (b.clone(), ty, links, None);
+            }
             (b.clone(), bty, links, None)
         });
 
@@ -44572,6 +44588,57 @@ impl<'p, 'r> Checker<'p, 'r> {
             remaining,
             binding,
         }
+    }
+
+    /// [binder-projection] `binder-projection:assigned-whole` when `name` is an `is`/`when` binder of an
+    /// arm (the binding that made its arm link is its own declaration): it is written through, never
+    /// assigned whole. A local bound from a binder (`let d = c`) is a projection of its own.
+    fn refuse_binder_assigned_whole(&mut self, name: &str, span: Span) {
+        let Some(var) = self.lookup(name) else { return };
+        let is_binder = var.declared.is_proj() && var.links.iter().any(|l| l.bind_span == var.decl_span && matches!(l.path.as_ref().and_then(|p| p.last()), Some(Step::Arm(_))));
+        if is_binder {
+            let subject = var.links.first().map(|l| l.root_name.clone()).unwrap_or_default();
+            self.error(span, messages::binder_projection_assigned_whole(&name, &subject));
+        }
+    }
+
+    /// [binder-projection] The type and fate links of an `is T name` binder of the `Mut` arm `matched`
+    /// of the place `subject` names: `Mut T in subject`, a writable projection whose link ends in the
+    /// arm's step. `None` where the binder is no projection of a place (a subject that is no place, an
+    /// arm that is not written through): it stays what it was.
+    fn arm_projection(&mut self, subject: &Expr, matched: &Ty, bty: &Ty, bind_span: Span) -> Option<(Ty, Vec<FateLink>)> {
+        if !bty.is_mut() || bty.is_proj() {
+            return None;
+        }
+        let Ty::Subset { ceiling, arms, .. } = matched.strip_quals() else { return None };
+        if !matched.strip_quals().is_one_arm_subset() || matched.is_option() || arms.len() == ceiling.info.arms.len() {
+            return None;
+        }
+        let tag = ceiling.info.arms[arms.iter().next()?].tag.clone();
+        let place = Place::of_expr(subject).filter(|p| p.narrowable())?;
+        let var = self.lookup(&place.root)?;
+        let (root_id, root_name) = (var.id, place.root.clone());
+        let roots = self.place_link_roots(&place).filter(|r| !r.is_empty())?;
+        let ty = bty.clone().qualify(vec![Qual { name: "ref".into(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }]);
+        let mut path = place.path.clone();
+        path.push(Step::Arm(tag));
+        let link = FateLink {
+            root_id,
+            root_name,
+            bind_span,
+            path: Some(path),
+            claim: None,
+            borrowed: true,
+            held: false,
+            elem_idx: None,
+            views: Vec::new(),
+            crosses: true,
+            at: None,
+            apart: false,
+            fn_held: false,
+            writes: false,
+        };
+        Some((ty, vec![link]))
     }
 
     /// [union-nominal] Where an `is` check on the set `subj` (stored as `repr`) reaches
@@ -52187,7 +52254,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(|s| match s {
                     Step::Field(f) => Some(f.clone()),
                     Step::Index(i) => Some(i.to_string()),
-                    Step::Element => None,
+                    Step::Element | Step::Arm(_) => None,
                 })
                 .collect()
         }
@@ -52212,7 +52279,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .map(|s| match s {
                                 Step::Field(f) => f.clone(),
                                 Step::Index(i) => i.to_string(),
-                                Step::Element => mark.clone(),
+                                Step::Element | Step::Arm(_) => mark.clone(),
                             })
                             .collect(),
                         _ => vec![mark],
@@ -53691,12 +53758,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // place, which its fate path records.
                 let steps = if l.held { l.path.as_deref() } else { l.claim.as_deref() };
                 let at = match steps {
-                    Some(steps) if steps.iter().all(|s| !matches!(s, Step::Element)) => steps
+                    Some(steps) if steps.iter().all(|s| !matches!(s, Step::Element | Step::Arm(_))) => steps
                         .iter()
                         .map(|s| match s {
                             Step::Field(f) => f.clone(),
                             Step::Index(i) => i.to_string(),
-                            Step::Element => String::new(),
+                            Step::Element | Step::Arm(_) => String::new(),
                         })
                         .collect::<Vec<_>>()
                         .join("."),
@@ -58831,7 +58898,7 @@ fn step_is(s: &Step, w: &str) -> bool {
     match s {
         Step::Field(f) => f == w,
         Step::Index(i) => i.to_string() == w,
-        Step::Element => false,
+        Step::Element | Step::Arm(_) => false,
     }
 }
 
@@ -58843,7 +58910,7 @@ fn link_spelling(l: &FateLink) -> String {
         match s {
             Step::Field(f) => out = format!("{out}.{f}"),
             Step::Index(i) => out = format!("{out}.{i}"),
-            Step::Element => break,
+            Step::Element | Step::Arm(_) => break,
         }
     }
     out
@@ -58890,7 +58957,7 @@ fn static_steps(place: &crate::place::Place) -> Vec<String> {
         match s {
             crate::place::Step::Field(f) => out.push(f.clone()),
             crate::place::Step::Index(i) => out.push(i.to_string()),
-            crate::place::Step::Element => break,
+            crate::place::Step::Element | crate::place::Step::Arm(_) => break,
         }
     }
     out

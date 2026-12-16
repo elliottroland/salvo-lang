@@ -1,0 +1,143 @@
+// [binder-projection] An `is T name` binder of a `Mut` arm is a projection of its subject's payload.
+
+//--- a_binder_of_a_mut_arm_is_a_writable_projection_of_a_kept_parameter
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn grow(s: Shapes) -> None {
+    if s is Circle c {
+        //~ type[Mut Circle in s]
+        type?(c)
+        c.r = c.r + 1
+        c.r = c.r + 1
+    }
+    if s is Square q {
+        q.side = q.side * 2
+    }
+}
+
+fn read_beside(s: Shapes) -> Int {
+    if s is Circle c {
+        c.r = 1
+        let n = size_of(s) + c.r
+        c.r = n
+        return c.r
+    }
+    return 0
+}
+
+fn size_of(s: Shapes) -> Int {
+    if s is Circle c {
+        return c.r
+    }
+    return 0
+}
+
+//--- a_binder_is_written_through_and_never_assigned_whole
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn whole(s: Shapes) -> None {
+    //~ warning[var-unused:never-used]
+    if s is Circle c {
+        //~ error[binder-projection:assigned-whole]
+        c = Mut Circle { r: 1 }
+    }
+}
+
+//--- a_binder_of_a_plain_arm_is_read_only
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Plain = Circle | Square
+
+fn plain(s: Plain) -> None {
+    if s is Circle c {
+        //~ error[struct-mut:immutable-field-assign]
+        c.r = 1
+    }
+}
+
+//--- a_change_to_the_subject_poisons_the_binder_and_a_read_never_does
+struct Counter canbe Mut { n: Int }
+struct Other canbe Mut { name: Str }
+type Slot = Mut Counter | Mut Other
+struct Holder canbe Mut { slot: Slot, tag: Int }
+
+fn reset(h: Mut Holder) -> None {
+    h.slot = Mut Other { name: "x" }
+}
+
+fn rearm(h: Mut Holder) -> Int {
+    if h.slot is Counter c {
+        c.n = 1
+        h.slot = Mut Other { name: "x" }
+        //~ error[fate-poison:shared-root]
+        c.n = 2
+        //~ error[fate-poison:shared-root]
+        return c.n
+    }
+    return 0
+}
+
+fn by_call(h: Mut Holder) -> Int {
+    if h.slot is Counter c {
+        c.n = 1
+        reset(h)
+        //~ error[fate-poison:shared-root]
+        return c.n
+    }
+    return 0
+}
+
+fn tag_write_leaves_it(h: Mut Holder) -> Int {
+    if h.slot is Counter c {
+        c.n = 1
+        h.tag = 2
+        c.n = h.tag
+        return c.n
+    }
+    return 0
+}
+
+//--- two_binders_of_one_arm_a_write_through_one_poisons_the_other
+// A conservative refusal, as two writable projections of one root give: not a requirement of the model.
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn two_then_read(s: Shapes) -> Int {
+    if s is Circle a {
+        if s is Circle b {
+            a.r = 1
+            //~ error[fate-poison:shared-root]
+            return b.r
+        }
+    }
+    return 0
+}
+
+//--- only_an_assignment_of_the_binder_itself_is_refused
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn tuple_assign(s: Shapes) -> None {
+    //~ warning[var-unused:never-used]
+    let n = 0
+    //~ warning[var-unused:never-used]
+    if s is Circle c {
+        //~ error[binder-projection:assigned-whole]
+        (c, n) = (Mut Circle { r: 1 }, 2)
+    }
+}
+
+fn a_local_bound_from_a_binder_is_a_projection_of_its_own(s: Shapes) -> Int {
+    if s is Circle c {
+        let d = c
+        d = Mut Circle { r: 9 }
+        return d.r
+    }
+    return 0
+}

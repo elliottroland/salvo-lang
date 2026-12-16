@@ -6711,6 +6711,12 @@ messages! {
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
+    /// [binder-projection] A binder of a union's arm is a projection of the subject's payload and
+    /// has no other position to move to: it is written through, never assigned whole.
+    binder_projection_assigned_whole = "binder-projection:assigned-whole" (name: &dyn std::fmt::Display, subject: &dyn std::fmt::Display) => format!(
+        "cannot assign to `{name}` as a whole: it is the payload of an arm of `{subject}`, so it can only \
+         be written through (`{name}.field = …`); to replace what `{subject}` holds, assign `{subject}`"
+    );
     /// [proj-local] An assignment refused to an unannotated local bound to
     /// a place (`let name = o.customer`): it is a view of the place.
     proj_local_place_bound = "proj-local:place-bound" (name: &dyn std::fmt::Display, place: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, wider: &Option<String>, copy: bool) => {

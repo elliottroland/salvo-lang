@@ -1620,6 +1620,24 @@ Conventions:
   for a generic union its arguments stay open as a partial set's do in a `let` (`Result.Ok`, [union-set]
   R6) and are written or declared elsewhere [union-subset-arguments]. A lone qualified tag inside a written set is that set's arm, no one-arm subset of
   its own (`set_arm`, as for `Number.Int`).
+* [binder-projection] **An `is T name` binder of a `Mut` arm is a projection of its subject's
+  payload** (NAMED_UNIONS.md 2, seventy-ninth batch Q10 as the eighty-first batch's Q6 corrected
+  it: a projection "as a `for` element and a `let` of a place are", not an `alias`). `is Circle c`
+  on `Shapes = Mut Circle | Mut Square` gives `c: Mut Circle in s`, the type a `let` of a place
+  has (`Checker::arm_projection`), and its fate link ends in the arm's step (`place::Step::Arm`):
+  a write through `c` lands in `s`, the subject stays usable beside it (a read of `s` never
+  poisons `c`), and a change to the subject (an assignment, another arm, a move) overlaps the
+  link and poisons it [fate-poison]. A binder is never assigned whole (it has no other position
+  to move to): `binder-projection:assigned-whole`, a refusal for binders only (a `let` of a
+  place assigned whole is still accepted, ROADMAP). `Mut` is the arm's, never the union's
+  [union-claim]. A scalar arm's binder is a copy (eighty-second batch QS: the local is assigned,
+  `o = n + 1`), as every Copy scalar projection is [copy-scalar-free]. Over a subject the binder
+  may take ownership of (an owned local, a consumed parameter) the flow pass decides, as for a
+  `let` of a field [fate-move-mode]; a binder of a plain (non-`Mut`) arm keeps its shared-fate
+  borrow. A binder written through is the arm matched again at each use on Rust
+  (`SStep::Arm`, [rs-binder-path] in BACKEND_SPEC.rust.md), so no `&mut` of the subject is held
+  across a read of it; on Kotlin the payload is the object, so a field write reaches the subject
+  with nothing more.
 * [union-nominal] **A named union is a type of its own, and one arm of
   another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
   ParseError | Timeout` has two arms, `ParseError` and `Timeout`, and a

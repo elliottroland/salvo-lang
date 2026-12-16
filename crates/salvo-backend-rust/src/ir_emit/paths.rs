@@ -134,6 +134,10 @@ pub enum SStep {
     /// (each the place's code), or a value of its own. The steps after it
     /// apply to each.
     Held(PathTy, String, Vec<(String, bool)>),
+    /// [rs-binder-path] The payload of the union arm named by the pattern, in the place rendered so far,
+    /// matched at each use (the pattern of the arm, what a shared and what a mutable borrow of its
+    /// binding spell). A binder is this path, never a borrow held across the subject's reads.
+    Arm(String, String, String),
 }
 
 /// A handle: the container's root place, and the path from it.
@@ -614,6 +618,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let own = self.render_path(&format!("(*{v})"), &rest, mutable);
                     return format!("(*match {var} {{ crate::seq::Held::At({p}) => {m}{at}, {named}crate::seq::Held::Name(_) => unreachable!(), crate::seq::Held::Own({r}{v}) => {m}{own} }})");
                 }
+                SStep::Arm(pat, by_ref, by_mut) => {
+                    // [rs-binder-path] The arm re-matched at the use: the subject may have been read
+                    // (or lent whole) since the binding, which a held borrow would forbid.
+                    let rest = steps[i + 1..].to_vec();
+                    let (m, by) = if mutable { ("&mut ", by_mut) } else { ("&", by_ref) };
+                    let inner = format!("(*match {m}{out} {{ {pat}(__v_) => {by}, _ => unreachable!() }})");
+                    return self.render_path(&inner, &rest, mutable);
+                }
                 SStep::Opaque(pt, code) => {
                     let pt = pt.clone();
                     let code = code.clone();
@@ -637,7 +649,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn path_value(&mut self, steps: &[SStep], pt: &PathTy) -> Option<String> {
         let steps = &compose_ranges(steps)[..];
         // [rs-proj-held] A value that may be owned is no position.
-        if steps.iter().any(|s| matches!(s, SStep::Held(..))) {
+        if steps.iter().any(|s| matches!(s, SStep::Held(..) | SStep::Arm(..))) {
             self.error(messages::rs_proj_held_position());
             return None;
         }
@@ -676,7 +688,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 SStep::Field(f) => PStep::Field(f.clone()),
                 SStep::Tuple(t) => PStep::Tuple(*t),
                 SStep::Dyn(d, _) => d.clone(),
-                SStep::Opaque(..) | SStep::Proj(_) | SStep::Held(..) => unreachable!(),
+                SStep::Opaque(..) | SStep::Proj(_) | SStep::Held(..) | SStep::Arm(..) => unreachable!(),
             })
             .collect();
         let codes: Vec<String> = steps.iter().filter_map(|s| if let SStep::Dyn(_, c) = s { Some(c.clone()) } else { None }).collect();
