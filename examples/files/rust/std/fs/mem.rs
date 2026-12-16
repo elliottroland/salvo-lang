@@ -1,6 +1,5 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
-use crate::std_stream::End;
 use crate::std_fs::FileInfo;
 use crate::std_fs::FsError;
 use crate::std_stream::InStream;
@@ -17,6 +16,7 @@ use crate::std_stream::OutStream;
 use crate::std_stream::Packet;
 use crate::std_fs_path::Path;
 use crate::std_stream::Read;
+use crate::std_stream::Read_End_;
 use crate::std_core_set::Set;
 use crate::std_stream::StreamError;
 use crate::std_stream::StreamFailed;
@@ -352,7 +352,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         let mut data: crate::std_core_bytes::Bytes = got__2_;
         if (crate::std_core_bytes::size_platform_(&data) == 0i32) {
             crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-            (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>::new(crate::std_stream::Read::End(crate::std_stream::End {})));
+            (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>::new(crate::std_stream::Read::End(crate::std_stream::Read_End_ {})));
             return;
         };
         (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>::new(crate::std_stream::Read::Ok(crate::std_stream::Packet { bytes: data, stream: s })));

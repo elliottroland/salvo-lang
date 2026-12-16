@@ -5,7 +5,7 @@ class salvo_std_stream_ReadCodec<T, E>(private val __c_T_: salvo.WireCodec<T>, p
     override fun enc(v: salvo.std.stream.Read<T, E>, out: salvo.WireOut) {
         when (v) {
             is salvo.std.stream.Read.Ok -> { salvo.StrCodec.enc("Ok", out); __c_T_.enc(v.value, out) }
-            is salvo.std.stream.Read.End -> { salvo.StrCodec.enc("End", out); salvo.std.stream.__Codec_End_.enc(v.value, out) }
+            is salvo.std.stream.Read.End -> { salvo.StrCodec.enc("End", out); salvo.std.stream.__Codec_Read_End_.enc(v.value, out) }
             is salvo.std.stream.Read.Err -> { salvo.StrCodec.enc("Err", out); __c_E_.enc(v.value, out) }
         }
     }
@@ -14,7 +14,7 @@ class salvo_std_stream_ReadCodec<T, E>(private val __c_T_: salvo.WireCodec<T>, p
         if (allow != null && __tag_ !in allow) throw salvo.WireError()
         return when (__tag_) {
             "Ok" -> salvo.std.stream.Read.Ok(__c_T_.dec(inp))
-            "End" -> salvo.std.stream.Read.End(salvo.std.stream.__Codec_End_.dec(inp))
+            "End" -> salvo.std.stream.Read.End(salvo.std.stream.__Codec_Read_End_.dec(inp))
             "Err" -> salvo.std.stream.Read.Err(__c_E_.dec(inp))
             else -> throw salvo.WireError()
         }

@@ -136,11 +136,11 @@ pub struct Packet {
 crate::lent::lent_by_ref!([] Packet);
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct End {
+pub struct Read_End_ {
 }
-crate::lent::lent_by_clone!([] End);
+crate::lent::lent_by_clone!([] Read_End_);
 
-impl crate::wire::__Wire_ for End {
+impl crate::wire::__Wire_ for Read_End_ {
     fn __name_() -> String {
         "End".to_string()
     }
@@ -155,7 +155,7 @@ impl crate::wire::__Wire_ for End {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Read<T, E> {
     Ok(T),
-    End(crate::std_stream::End),
+    End(crate::std_stream::Read_End_),
     Err(E),
 }
 crate::lent::lent_by_clone!([T, E] Read<T, E>);
@@ -541,7 +541,7 @@ pub fn read_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::In
         return crate::std_stream::Read::Ok(((r__1_) as i32));
     } else if matches!(r, crate::std_stream::Read::End(_)) {
         let mut r__2_ = match &r { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
-        return crate::std_stream::Read::End(crate::std_stream::End {});
+        return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
     } else if matches!(r, crate::std_stream::Read::Err(_)) {
         let mut r__3_ = match r { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::Err(r__3_);
@@ -558,7 +558,7 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
     let mut len: crate::std_stream::Read<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::read_int(streams_, s);
     if matches!(len, crate::std_stream::Read::End(_)) {
         let mut len__1_ = match &len { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
-        return crate::std_stream::Read::End(crate::std_stream::End {});
+        return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
     };
     if matches!(len, crate::std_stream::Read::Err(_)) {
         let mut len__2_ = match len { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
@@ -631,7 +631,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
     let mut r__2_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
     let mut data = r__2_;
     if (crate::std_core_bytes::size_platform_(data) == 0i32) {
-        return crate::std_stream::Read::End(crate::std_stream::End {});
+        return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
     };
     if (crate::std_core_bytes::size_platform_(data) < width) {
         return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read"), message: String::from("the stream ended inside a number") })));

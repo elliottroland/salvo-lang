@@ -37,8 +37,8 @@ type Lits = Good "a" | Bad "b"
 fn lit(r: Lits) -> None {}
 
 //--- a_payload_less_tag_is_a_struct
-
-//~ emits: pub struct Timeout {
+// [tag-unit-name] named by its union.
+//~ emits: pub struct TimeoutOrInt_Timeout_ {
 //~ emits: pub fn pick(mut n: i32) -> crate::main::TimeoutOrInt
 fn pick(n: Int) -> Timeout | Int {
     if n == 0 { return Timeout }

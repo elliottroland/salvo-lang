@@ -253,7 +253,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val data: salvo.platform.std.core.bytes.Bytes = got__2_
         if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
             salvo.std.core.map.removePlatform_(reads, s.handle, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-            reply.send(salvo.std.stream.Read.End<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.stream.End()))
+            reply.send(salvo.std.stream.Read.End<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.stream.Read_End_()))
             null
             return
         }

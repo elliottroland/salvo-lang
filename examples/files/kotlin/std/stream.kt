@@ -71,19 +71,19 @@ data class Packet(
     val stream: InStream,
 )
 
-class End
+class Read_End_
 
-object __Codec_End_ : salvo.WireCodec<End> {
-    override fun enc(v: End, out: salvo.WireOut) {
+object __Codec_Read_End_ : salvo.WireCodec<Read_End_> {
+    override fun enc(v: Read_End_, out: salvo.WireOut) {
     }
-    override fun dec(inp: salvo.WireIn): End = End()
+    override fun dec(inp: salvo.WireIn): Read_End_ = Read_End_()
 }
 
 
 sealed interface Read<out T, out E> {
     val value: Any?
     data class Ok<T, E>(override val value: T) : Read<T, E>
-    data class End<T, E>(override val value: salvo.std.stream.End) : Read<T, E>
+    data class End<T, E>(override val value: salvo.std.stream.Read_End_) : Read<T, E>
     data class Err<T, E>(override val value: E) : Read<T, E>
 }
 
@@ -216,7 +216,7 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
             streams_.receive(stream, kotlin.run { val __e0_ = streams_; val __c0_ = to; val __c1_ = done; val __c2_ = (moved + written); salvo.SalvoSched.mintTask(salvo.SalvoSched.currentPool(), { _: ByteArray -> kotlin.Pair(false, null) }) { __v_ -> salvo.std.stream.pipeStep(__e0_, __c0_, __c1_, __c2_, __v_ as Read<Packet, salvo.std.core.checked.Checked<StreamError>>) } })
         }
         (got is Read.End<*, *>) -> {
-            val got__3_: End = ((got as Read.End<*, *>).value as End)
+            val got__3_: Read_End_ = ((got as Read.End<*, *>).value as Read_End_)
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.close__OutStream_(to)
             when {
                 (closed is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -388,8 +388,8 @@ fun readInt(streams_: Streams, s: InStream): Read<Int, salvo.std.core.checked.Ch
             return Read.Ok<Int, salvo.std.core.checked.Checked<StreamError>>((r__1_).toInt())
         }
         (r is Read.End<*, *>) -> {
-            val r__2_: End = ((r as Read.End<*, *>).value as End)
-            return Read.End<Int, salvo.std.core.checked.Checked<StreamError>>(End())
+            val r__2_: Read_End_ = ((r as Read.End<*, *>).value as Read_End_)
+            return Read.End<Int, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
         }
         (r is Read.Err<*, *>) -> {
             val r__3_: salvo.std.core.checked.Checked<StreamError> = ((r as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
@@ -409,8 +409,8 @@ fun readLong(streams_: Streams, s: InStream): Read<Long, salvo.std.core.checked.
 fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.core.bytes.Bytes) -> T?): Read<T, salvo.std.core.checked.Checked<StreamError>> {
     val len: Read<Int, salvo.std.core.checked.Checked<StreamError>> = salvo.std.stream.readInt(streams_, s)
     if ((len is Read.End<*, *>)) {
-        val len__1_: End = ((len as Read.End<*, *>).value as End)
-        return Read.End<T, salvo.std.core.checked.Checked<StreamError>>(End())
+        val len__1_: Read_End_ = ((len as Read.End<*, *>).value as Read_End_)
+        return Read.End<T, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
     }
     if ((len is Read.Err<*, *>)) {
         val len__2_: salvo.std.core.checked.Checked<StreamError> = ((len as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
@@ -487,7 +487,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
     val r__2_: salvo.platform.std.core.bytes.Bytes = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
     val data: salvo.platform.std.core.bytes.Bytes = r__2_
     if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
-        return Read.End<Long, salvo.std.core.checked.Checked<StreamError>>(End())
+        return Read.End<Long, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
     }
     if ((salvo.std.core.bytes.sizePlatform_(data) < width)) {
         return Read.Err<Long, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read", message = "the stream ended inside a number"))))

@@ -1,7 +1,6 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_runtime_streams::Chunk;
-use crate::std_stream::End;
 use crate::std_runtime_streams::Fault;
 use crate::std_runtime_streams::InEntry;
 use crate::std_stream::InStream;
@@ -11,6 +10,7 @@ use crate::std_stream::OutStream;
 use crate::std_stream::Packet;
 use crate::std_runtime_streams::Pulled;
 use crate::std_stream::Read;
+use crate::std_stream::Read_End_;
 use crate::std_stream::StreamError;
 use crate::std_stream::StreamFailed;
 use crate::std_core_checked::checked;
@@ -360,7 +360,7 @@ pub fn chunk_received(mut reply: crate::scheduler::SalvoReply, mut c: crate::std
         let mut f = c.fault.as_ref().unwrap();
         crate::scheduler::salvo_reply_wire::<crate::std_stream::Read<crate::std_core_bytes::Bytes, crate::std_stream::StreamError>>(reply, crate::std_stream::Read::Err(crate::std_stream_host::kind((c.source).to_string(), f)));
     } else if c.end {
-        crate::scheduler::salvo_reply_wire::<crate::std_stream::Read<crate::std_core_bytes::Bytes, crate::std_stream::StreamError>>(reply, crate::std_stream::Read::End(crate::std_stream::End {}));
+        crate::scheduler::salvo_reply_wire::<crate::std_stream::Read<crate::std_core_bytes::Bytes, crate::std_stream::StreamError>>(reply, crate::std_stream::Read::End(crate::std_stream::Read_End_ {}));
     } else {
         crate::scheduler::salvo_reply_wire::<crate::std_stream::Read<crate::std_core_bytes::Bytes, crate::std_stream::StreamError>>(reply, crate::std_stream::Read::Ok((c.data).clone()));
     };

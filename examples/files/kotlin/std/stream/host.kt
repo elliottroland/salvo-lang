@@ -107,7 +107,7 @@ fun hostReceived(reply: salvo.SalvoReply, handle: Long, got: salvo.std.stream.Re
             reply.send(salvo.std.stream.Read.Ok<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.stream.Packet(bytes = got__1_, stream = salvo.std.stream.InStream(handle = handle))))
         }
         (got is salvo.std.stream.Read.End<*, *>) -> {
-            val got__2_: salvo.std.stream.End = ((got as salvo.std.stream.Read.End<*, *>).value as salvo.std.stream.End)
+            val got__2_: salvo.std.stream.Read_End_ = ((got as salvo.std.stream.Read.End<*, *>).value as salvo.std.stream.Read_End_)
             reply.send(salvo.std.stream.Read.End<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__2_))
         }
         (got is salvo.std.stream.Read.Err<*, *>) -> {
@@ -261,7 +261,7 @@ fun chunkReceived(reply: salvo.SalvoReply, c: salvo.std.runtime.streams.Chunk) {
         val f: salvo.std.runtime.streams.Fault = c.fault!!
         salvo.SalvoSched.replyWire(reply, salvo.std.stream.Read.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(c.source, f)), salvo.unions.salvo_std_stream_ReadCodec(salvo.BytesCodec, salvo.unions.salvo_std_stream_StreamErrorCodec()))
     } else if (c.end) {
-        salvo.SalvoSched.replyWire(reply, salvo.std.stream.Read.End<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(salvo.std.stream.End()), salvo.unions.salvo_std_stream_ReadCodec(salvo.BytesCodec, salvo.unions.salvo_std_stream_StreamErrorCodec()))
+        salvo.SalvoSched.replyWire(reply, salvo.std.stream.Read.End<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(salvo.std.stream.Read_End_()), salvo.unions.salvo_std_stream_ReadCodec(salvo.BytesCodec, salvo.unions.salvo_std_stream_StreamErrorCodec()))
     } else {
         salvo.SalvoSched.replyWire(reply, salvo.std.stream.Read.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(c.data), salvo.unions.salvo_std_stream_ReadCodec(salvo.BytesCodec, salvo.unions.salvo_std_stream_StreamErrorCodec()))
     }
