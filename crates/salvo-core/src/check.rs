@@ -37924,7 +37924,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let target_ty = match target {
                     Expr::Ident(id) => match self.lookup(&id.name) {
                         Some(_) => {
-                            self.refuse_binder_assigned_whole(&id.name, *span);
+                            // One mistake, one diagnostic: the value is typed as the arm's own type,
+                            // not held to the projection.
+                            if self.refuse_binder_assigned_whole(&id.name, *span) {
+                                let arm = self.lookup(&id.name).map(|v| v.declared.strip_top_proj()).unwrap_or(Ty::Unknown);
+                                self.check_expr(value, Some(&arm));
+                                return Ty::none();
+                            }
                             self.lookup(&id.name).map(|v| v.declared.clone()).unwrap_or(Ty::Unknown)
                         }
                         None => {
@@ -44658,12 +44664,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [binder-projection] `binder-projection:assigned-whole` when `name` is an `is`/`when` binder of an
     /// arm (the binding that made its arm link is its own declaration): it is written through, never
     /// assigned whole. A local bound from a binder (`let d = c`) is a projection of its own.
-    fn refuse_binder_assigned_whole(&mut self, name: &str, span: Span) {
-        let Some(var) = self.lookup(name) else { return };
-        if Self::is_arm_binder(var) {
-            let subject = var.links.first().map(|l| l.root_name.clone()).unwrap_or_default();
-            self.error(span, messages::binder_projection_assigned_whole(&name, &subject));
+    fn refuse_binder_assigned_whole(&mut self, name: &str, span: Span) -> bool {
+        let Some(var) = self.lookup(name) else { return false };
+        if !Self::is_arm_binder(var) {
+            return false;
         }
+        let subject = var.links.first().map(|l| l.root_name.clone()).unwrap_or_default();
+        self.error(span, messages::binder_projection_assigned_whole(&name, &subject));
+        true
     }
 
     /// [binder-projection] The type and fate links of an `is T name` binder of the arm `matched` of
@@ -44674,7 +44682,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn arm_projection(&mut self, subject: &Expr, outer: &[String], matched: &Ty, bty: &Ty, bind_span: Span, links: &[FateLink], owned: bool) -> Option<(Ty, Vec<FateLink>)> {
         // A scalar arm is a copy (the binder owns it); an arm with no struct-like shape has no place to
         // project.
-        let viewable = bty.is_mut() || (matches!(bty.shape(), Ty::Named { .. } | Ty::Tuple(_) | Ty::Array(_)) && !crate::types::moves_for_free(bty) && !matches!(bty.shape(), Ty::Named { roots, .. } if !roots.is_empty()));
+        // A union of scalars is a copy, as a scalar is.
+        let union_payload = matches!(bty.strip_quals(), Ty::Subset { .. }) && !bty.is_option() && !bty.value_arms().iter().all(|a| crate::types::moves_for_free(a));
+        let viewable = bty.is_mut() || union_payload || (matches!(bty.shape(), Ty::Named { .. } | Ty::Tuple(_) | Ty::Array(_)) && !crate::types::moves_for_free(bty) && !matches!(bty.shape(), Ty::Named { roots, .. } if !roots.is_empty()));
         if !viewable || bty.is_proj() {
             return None;
         }
@@ -49020,9 +49030,10 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         }
     }
     // [union-recursive] A union that names itself meets one of its own ceiling by its
-    // arguments: its arms would meet this union again.
+    // arguments: its arms would meet this union again. A projection of one (an arm binder's
+    // `Expr in e`) meets it so too.
     if let (Ty::Subset { ceiling: pc, arms: pa, .. }, Ty::Subset { ceiling: ac, arms: aa, .. }) = (param.strip_quals(), arg.strip_quals()) {
-        if pc.key == ac.key && pc.info.is_recursive() && pc.args.len() == ac.args.len() && param.quals().is_empty() && arg.quals().is_empty() {
+        if pc.key == ac.key && pc.info.is_recursive() && pc.args.len() == ac.args.len() && param.quals().is_empty() && arg.strip_top_proj().quals().is_empty() {
             return aa.iter().all(|i| pa.contains(i)) && pc.args.iter().zip(&ac.args).all(|(p, a)| unify(p, a, subst));
         }
     }
@@ -58323,7 +58334,9 @@ pub(crate) fn slot_takes_arm_with(value: &Ty, slot: &Ty, rigid: &HashSet<String>
 fn view_passes_own_union(value: &Ty, slot: &Ty) -> bool {
     let Ty::Subset { ceiling, .. } = value.strip_quals() else { return false };
     let of = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.info.key == ceiling.info.key);
-    value.view_root().is_some() && of(slot) && arm_payload(value).is_some_and(|p| of(&p))
+    // Only a slot of the whole union takes the payload: a slot of some of the arms (`Expr.Neg`) takes the arm.
+    let whole = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { ceiling: c, arms, .. } if arms.len() == c.info.arms.len());
+    value.view_root().is_some() && of(slot) && whole(slot) && arm_payload(value).is_some_and(|p| of(&p))
 }
 
 /// [union-arm-reading] Whether a payload of type `value` entering the slot `slot`, a one-arm

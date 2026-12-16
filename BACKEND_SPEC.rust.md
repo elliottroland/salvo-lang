@@ -965,6 +965,12 @@ the blanket rule:
   `let a: Shapes = …; if a is Circle c { c.r = 2; show(a); c.r = 3 }` compiles; a binder that is
   moved keeps the move of the payload out of the subject. An `Option` subject's arm is `Some(__v_)`
   (`&mut *__v_`); a chain binder's outer arms are their own narrowings, the last one the path.
+  A read-only binder (a plain arm's, or a union payload's) whose payload has a `Mut` part (a `Mut`
+  field, a `Mut` arm of the payload union) is a path too when that part is written through or lent
+  `Mut` (`writes_arm_binder_inside`, `FnState::lent_inside`): `if u is C c { add(c.xs, 1) }` with
+  `C { xs: Mut List<Int> }` writes into `u`, and an alias narrowing of a `Mut` arm of such a
+  payload reborrows `&mut`. A binder of a union payload handed to a parameter of the same enum
+  is the borrow itself (`same_enum_borrowed`: no arm-by-arm lend into the enum).
   Not built, and refused loudly where reached: a subject read as positions.
 * [rs-proj-held] **A writable projection owned on some path is a
   `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),

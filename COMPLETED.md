@@ -168,6 +168,24 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 4): a union payload's binder is a projection; a narrowed recursive arm passes as the arm ([binder-projection] [rs-binder-path] [union-narrow-view])
+
+- **Wrong code closed.** After `if e is Neg` on `Expr = Lit Int | Neg Expr | Name Str`, `kid(e)` with `x: Expr.Neg` passed the
+  payload (Kotlin `ClassCastException`, Rust `unreachable!`): `view_passes_own_union` (Q84, `eval(e)` recursing on the child)
+  took any slot of the union, a one-arm one included. It now takes a slot of the whole union only; a slot of the arm, or of
+  some arms, takes the arm. Run case `a_narrowed_name_passes_as_the_arm_to_a_parameter_of_the_arm`.
+- **Union payloads.** `arm_projection` makes the binder of an arm whose payload is a named union a projection like every other
+  (`child: Expr in e`), read-only (a narrowing of it to a `Mut` arm is written through: `is W ab` on `W Ab`,
+  `Ab = Mut A | Mut B`; a `ref` union was tried and refused by every call fit, so it stays `proj`), a copy for a union of
+  scalars. Fell out: `unify`'s [union-recursive] shortcut refused a projection of a recursive union and
+  walked its arms forever (stack overflow on `size_of(child)`); a binder assigned whole now reports
+  `binder-projection:assigned-whole` alone (no `var-no-widen` beside it). Rust: a borrow of an enum read as the same enum is the
+  borrow (`same_enum_borrowed`, value and `&mut` lend), and a read-only binder written through a `Mut` part (a `Mut` field: `if u
+  is C c { add(c.xs, 1) }`, which rustc refused since part 2; a `Mut` arm of its payload) is the `SStep::Arm` path, its alias
+  narrowings reborrowed `&mut` (`writes_arm_binder_inside`, `FnState::lent_inside`).
+- **Tests.** Run data `named_unions/binders.sv` +4 programs; check data `named_unions/binders.sv` +2 (a union payload's binder:
+  E7 and poison; a union of scalars is a copy), `free_unions.sv` one annotation (a row arm's binder is `in r`).
+
 ### 2027-02-26 — N23a (part 3): `let Neg child = x` ([let-arm]); a decided test's binder over one arm held as its union
 
 User decision, NAMED_UNIONS.md eighty-first batch Q1 (an irrefutable `let` of an arm, a projection of `x`'s payload, refused loudly

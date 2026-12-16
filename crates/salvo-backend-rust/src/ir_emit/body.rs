@@ -431,6 +431,8 @@ pub(crate) struct FnState {
     /// [rs-narrow-mut] Locals some narrowing of which (directly, or through a
     /// chain of narrowings) is lent `Mut` or written through.
     pub narrowed_mut: HashSet<String>,
+    /// [rs-binder-path] Locals a place below which (`c.xs`) is lent `Mut`.
+    pub lent_inside: HashSet<String>,
     /// Locals a lambda or a `replyto` captures.
     pub captured: HashSet<String>,
     /// [rs-mut-field] How often the body uses each local: reads it, writes
@@ -1641,6 +1643,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     if let Some(r) = bare(x) {
                         mut_roots.insert(r.0.clone());
+                    } else if let ExprKind::Read { place, .. } = &x.kind {
+                        self.f.lent_inside.insert(place.root.0.clone());
                     }
                 }
             }
@@ -3671,6 +3675,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(code) = self.held_temp(e, true, indent) {
             return code;
         }
+        // [rs-union-enum] A borrow of an enum read as that enum is the borrow itself.
+        if let ExprKind::BorrowAs { value, .. } = &e.kind {
+            if self.same_enum_borrowed(&self.storage_ty(value), &e.ty) {
+                return self.borrow_mut(value, indent);
+            }
+        }
         // [rs-opt-borrow] A union of borrows cannot be lent mutably as the
         // owned union its IR type is: a copy would leave the writes behind.
         if let Some(r) = self.stored_borrowed(e).and(bare(e)) {
@@ -3994,7 +4004,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::BorrowAs { value, arms } => {
                 let st = self.storage_ty(value);
                 let to = super::borrowed_arms(&e.ty, false);
-                if st == to {
+                if st == to || self.same_enum_borrowed(&st, &e.ty) {
                     return self.union_read(value, indent);
                 }
                 let v = self.union_read(value, indent);
@@ -5424,6 +5434,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.kinds.insert(local.0.clone(), Kind::Owned);
                 return format!("{pad}let mut {n} = {src};\n");
             }
+            // [rs-binder-path] An alias of a mutable borrow written through (a narrowing of a `Mut`
+            // arm of an arm binder's union payload) reborrows it mutably.
+            if from.steps.is_empty() && root_kind == Kind::RefMut && is_mut(ty) && self.writes_arm_binder_inside(&local.0, ty) {
+                self.f.kinds.insert(local.0.clone(), Kind::RefMut);
+                return format!("{pad}let mut {n} = &mut *{src};\n");
+            }
             self.f.kinds.insert(local.0.clone(), Kind::Ref);
             let r = if from.steps.is_empty() && matches!(root_kind, Kind::Ref | Kind::RefMut) { format!("&*{src}") } else { format!("&{src}") };
             return format!("{pad}let mut {n} = {r};\n");
@@ -5517,7 +5533,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-binder-path] A binder of a `Mut` arm written through is a path into its subject, the arm
         // re-matched at each use, so the subject stays usable between the writes (no `&mut` is held).
         let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
-        if (nn >= 2 || opt) && is_mut(ty) && !arm_holds_ref && (self.writes_arm_binder(&local.0, ty) || beside) {
+        // A read-only binder whose payload holds a `Mut` field (or `Mut` arms) written through is one
+        // too: the write reaches the subject through its `Mut` parts.
+        let inside = !is_mut(ty) && is_proj(ty) && !is_copy_ty(ty) && matches!(root_kind, Kind::RefMut | Kind::Owned) && self.writes_arm_binder_inside(&local.0, ty);
+        if (nn >= 2 || opt) && (is_mut(ty) || inside) && !arm_holds_ref && (self.writes_arm_binder(&local.0, ty) || inside || beside) {
             self.f.arm_binder_roots.insert(src.clone());
             let root = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("(*{src})") } else { src.clone() };
             let (by_ref, by_mut) = if nn >= 2 { (by_ref, by_mut) } else { ("&*__v_", "&mut *__v_") };
@@ -5582,6 +5601,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         self.f.kinds.insert(local.0.clone(), kind);
         format!("{pad}let mut {n} = {code};\n")
+    }
+
+    /// [rs-union-enum] Whether `st`, a borrow of an enum (`Verdict<T> in v`, an arm binder's),
+    /// is read as that same enum `to`: the reference itself, no arm-by-arm lend.
+    fn same_enum_borrowed(&self, st: &Ty, to: &Ty) -> bool {
+        is_proj(st)
+            && !to.is_proj()
+            && matches!((self.s.enums.of_ty(st), self.s.enums.of_ty(to)), (Some((a, _, _)), Some((b, _, _))) if a == b)
+            && st.strip_top_proj().strip_quals() == to.strip_quals()
+    }
+
+    /// [rs-binder-path] Whether the read-only binder `local` is written through a `Mut` part of its
+    /// payload (a `Mut` field, a `Mut` arm of a union payload).
+    fn writes_arm_binder_inside(&self, local: &str, ty: &Ty) -> bool {
+        (self.f.written_through.contains(local) || self.f.lent_mut.contains(local) || self.f.narrowed_mut.contains(local) || self.f.lent_inside.contains(local)) && !self.f.consumed.contains(local) && !self.f.reassigned.contains(local) && (self.s.holds_mut_field(ty) || salvo_core::ir::mut_fields::holds_mut_below_arm(ty) || ty.value_arms().iter().any(|a| is_mut(a)))
     }
 
     /// [rs-binder-path] Whether a binder of a `Mut` arm is written through (or lent `Mut`) without

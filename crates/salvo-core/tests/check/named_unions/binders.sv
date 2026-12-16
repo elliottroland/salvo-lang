@@ -375,3 +375,43 @@ fn f(x: Expr.Neg) -> Int {
     let Neg c: Str = x
     return 0
 }
+
+//--- a_binder_of_an_arm_whose_payload_is_a_union_is_a_projection_too
+// [binder-projection] `Neg Expr`'s binder is the payload of the arm, not a value of its own.
+type Expr = Lit Int | Neg Expr
+
+fn size_of(e: Expr) -> Int {
+    if e is Neg child { return 1 + size_of(child) }
+    return 1
+}
+
+fn assigned(e: Expr) -> Int {
+    if e is Neg child {
+        //~ error[binder-projection:assigned-whole]
+        child = Lit 1
+        return size_of(child)
+    }
+    return 0
+}
+
+fn changed() -> Int {
+    let e: Expr = Neg Lit 1
+    if e is Neg child {
+        e = Lit 2
+        //~ error[fate-poison:shared-root]
+        return size_of(child)
+    }
+    return 0
+}
+
+//--- a_binder_of_a_union_of_scalars_is_a_copy
+type Num = Int | Bool
+type V = Good Num | Bad Str
+
+fn f(v: V) -> Int {
+    if v is Good g {
+        g = 1
+        if g is Int n { return n }
+    }
+    return 0
+}

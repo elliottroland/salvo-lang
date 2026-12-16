@@ -222,8 +222,8 @@ type Outcome<T, ...E> = Done T ?| Fail ...E
 fn arm(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
     //~ warning[var-unused:never-used]
     if r is Fail e {
-        // The payload is no value of its own: the check keeps the union's subset.
-        //~ type[Outcome.Fail (HttpError | ParseError)]
+        // The payload is no value of its own: the check keeps the union's subset, a projection of `r`'s arm.
+        //~ type[(Outcome<Int, ParseError | HttpError>.Fail) in r]
         type?(e)
         return 1
     }

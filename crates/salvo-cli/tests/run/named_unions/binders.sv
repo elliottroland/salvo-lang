@@ -443,3 +443,140 @@ fn main() [use] -> None {
 //= x
 //= x
 //= 6
+
+//--- a_narrowed_name_passes_as_the_arm_to_a_parameter_of_the_arm
+// [union-narrow-view] A name narrowed to an arm whose payload is its own union (`Neg Expr`) passes the payload to a
+// parameter of the whole union (Q84), and the arm to a parameter of the arm or of some of the arms.
+type Expr = Lit Int | Neg Expr | Name Str
+
+fn kid(x: Expr.Neg) -> Str {
+    let Neg child = x
+    if child is Name n { return copy(n) }
+    return "?"
+}
+
+fn two(x: Expr.Neg | Expr.Lit) -> Str {
+    if x is Neg _ { return "neg" }
+    return "lit"
+}
+
+fn whole(x: Expr) -> Str {
+    if x is Name n { return copy(n) }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let e: Expr = Neg Name "x"
+    if e is Neg {
+        println(kid(e))
+        println(two(e))
+        println(whole(e))
+    }
+}
+//= stdout
+//= x
+//= neg
+//= x
+
+//--- a_binder_of_a_plain_arm_writes_through_its_mut_field_and_a_union_payload_binder_is_lent
+// [binder-projection] A binder of a plain arm is read-only, but a `Mut` field inside it is written through, into the
+// subject. A binder of an arm whose payload is a union is a projection of it, handed whole to a parameter of that union.
+struct C { xs: Mut List<Int> }
+type U = C | D Int
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn f(u: U) -> None {
+    if u is C c { add(c.xs, 1) }
+}
+
+fn bump(v: Verdict<List<Mut P>>) -> None {
+    if v is Good { for p in v { p.n += 10 } }
+}
+
+fn show(v: Verdict<List<Mut P>>) [Console] -> None {
+    if v is Good { for p in v { println(p.n) } }
+}
+
+fn via_nested(v: Verdict<Verdict<List<Mut P>>>) -> None {
+    if v is Good inner { bump(inner) }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let u: U = C { xs: Mut List(1) }
+    f(u)
+    f(u)
+    if u is C c { println("${size(c.xs)}") }
+    let nested: Verdict<Verdict<List<Mut P>>> = Good(Good(Mut List(Mut P { n: 3 })))
+    via_nested(nested)
+    if nested is Good inner { show(inner) }
+}
+//= stdout
+//= 3
+//= 13
+
+//--- a_union_payload_binder_is_lent_to_writers_of_its_union
+// [binder-projection] A binder of an arm whose payload is a union of `Mut` arms is read-only, and handed to a
+// parameter of that union it is lent: a writer of an arm reaches the subject, a call after a call.
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+type Ab = Mut A | Mut B
+type Wide = W Ab | Other Int
+
+fn grow(ab: Ab) -> None {
+    if ab is A a { add(a.xs, 1) }
+}
+
+fn relabel(ab: Ab) -> None {
+    if ab is B b { b.name = "relabeled" }
+}
+
+fn poke(w: Wide) -> None {
+    if w is W ab {
+        grow(ab)
+        relabel(ab)
+        grow(ab)
+    }
+}
+
+fn show(w: Wide) [Console] -> None {
+    if w is W ab {
+        if ab is A a { println("${size(a.xs)}") }
+        if ab is B b { println(b.name) }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let wa: Wide = W(Mut A { xs: Mut List(1) })
+    poke(wa)
+    show(wa)
+    let wb: Wide = W(Mut B { name: "b" })
+    poke(wb)
+    show(wb)
+}
+//= stdout
+//= 3
+//= relabeled
+
+//--- a_plain_arm_binder_over_a_one_arm_subject_writes_through_its_mut_field
+// [binder-projection] [let-arm] The same over a subject of one arm, which needs no test at run time.
+struct C { xs: Mut List<Int> }
+type U = C | D Int
+
+fn f(u: U.C) -> None {
+    if u is C c { add(c.xs, 1) }
+    let C d = u
+    add(d.xs, 1)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let u: U.C = C { xs: Mut List(1) }
+    f(u)
+    if u is C c { println("${size(c.xs)}") }
+}
+//= stdout
+//= 3

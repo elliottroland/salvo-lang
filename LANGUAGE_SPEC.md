@@ -1635,7 +1635,13 @@ Conventions:
   through the binder poisons a second binder of the same arm and spares itself. A binder is
   never assigned whole (it has no other position to move to): `binder-projection:assigned-whole`,
   a refusal for binders only (a `let` of a place assigned whole is still accepted, ROADMAP).
-  `Mut` is the arm's, never the union's [union-claim]. A scalar arm's binder is a copy
+  `Mut` is the arm's, never the union's [union-claim]. **A binder of an arm whose payload is a
+  union** (`is Neg child` on `Neg Expr`, `is W ab` on `W Ab` with `Ab = Mut A | Mut B`) is a
+  projection the same way, read-only (`Expr in e`): a narrowing of it to a `Mut` arm is written
+  through into the subject, and handed to a parameter of its own union it is the borrow itself.
+  Assigned whole it is refused with `binder-projection:assigned-whole` alone (the value is typed
+  as the arm's own type, so no second diagnostic follows). A union of scalars (`Good Num`,
+  `Num = Int | Bool`) is a copy, as a scalar is. A scalar arm's binder is a copy
   (eighty-second batch QS: the local is assigned, `o = n + 1`), as every Copy scalar projection
   is [copy-scalar-free]. **Over a subject the binder may take ownership of** (an owned local, a
   consumed parameter) it keeps the arm's own type and its link is unborrowed, as `let h = t.field`
