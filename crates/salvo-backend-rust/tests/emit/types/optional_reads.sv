@@ -77,9 +77,7 @@ fn main() [use] {
     // owned (as it was until 2026-09-23) this read
     // `xs.as_ref().expect(…).clone().push(3)`, which appends to the clone and
     // prints `xs 1` where Kotlin prints `xs 2`.
-    //~ emits: let mut xs__5_ = xs.as_mut().unwrap();
-    //~|         &mut *xs__5_
-    //~|
+    //~ emits: &mut (*match &mut xs { Some(__v_) => &mut *__v_, _ => unreachable!() })
     //~ !emits: .clone()
     add(xs ?: unreachable!(), 3)
     println("xs ${size(xs)}")

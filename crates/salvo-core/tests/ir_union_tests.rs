@@ -577,7 +577,8 @@ fn a_narrowed_name_reads_through_one_unwrap_and_a_binding_through_none() {
     assert!(text.contains("call takes@main(read n~1)"), "{text}");
     assert!(text.contains("assign total = (read total + read n~1)"), "{text}");
     assert!(text.contains("call ev@main(read e~1)"), "{text}");
-    assert!(text.contains("call ev2@main(read child)"), "{text}");
+    // [binder-projection] `child` is a projection of `e`'s arm, read into the union's parameter as itself.
+    assert!(text.contains("call ev2@main(borrow_as[Expr@main in e -> Expr@main, Int -> Int](read child))"), "{text}");
     assert!(text.contains("assign total = (read total + (read m + 1))"), "{text}");
     assert!(text.contains("return !read l") || text.contains("return read l"), "{text}");
     for line in text.lines().filter(|l| l.contains("read n~1") || l.contains("read e~1") || l.contains("read child") || l.contains("read m ") || l.contains("read l")) {

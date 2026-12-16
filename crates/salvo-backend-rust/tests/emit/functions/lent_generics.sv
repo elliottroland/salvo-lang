@@ -105,8 +105,8 @@ fn poke(x: MAB) -> None {
     }
 }
 
-// The narrowed arm is lent where it stands: no copy of the `A`.
-//~ emits: crate::touch::<crate::A>(&mut *u__3_, &mut |mut x| {
+// The narrowed arm is lent where it stands: no copy of the `A` (the arm matched again where it is lent).
+//~ emits: crate::touch::<crate::A>(&mut (*match &mut u { crate::MAbc__Lent::A(__v_) => &mut **__v_, _ => unreachable!() }), &mut |mut x| {
 //~ !emits: clone()
 fn wide(u: MAbc) -> None {
     if u is A | B {

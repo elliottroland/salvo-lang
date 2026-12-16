@@ -37,7 +37,7 @@ iter fn iter(f: Flat) -> Int {
     while true {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
         // binding of the storage.
-        //~ emits: let mut __narrowed__1_ = __p_.inner.as_mut().unwrap();
+        //~ emits: next__ListIter_::<i32>(&mut (*match &mut __p_.inner { Some(__v_) => &mut *__v_, _ => unreachable!() }))
         if inner is Mut ListIter<Int> {
             let step = next(inner)
             when step {
@@ -62,10 +62,9 @@ fn main() [use] {
     let base = List(1, 2)
     let p: Mut ListIter<Int>(base)? = iter(base)
     // The optional, narrowed into a `&mut` binding of the storage.
-    //~ emits: let mut p__3_ = p.as_mut().unwrap();
     //~ !emits: &mut (p.as_ref
     if p is Mut ListIter<Int> {
-        //~ emits: next__ListIter_::<i32>(&mut *p__3_)
+        //~ emits: next__ListIter_::<i32>(&mut (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }))
         show(next(p))
         show(next(p))
         show(next(p))
@@ -73,7 +72,7 @@ fn main() [use] {
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     // The union arm.
-    //~ emits: let mut q__4_ = match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() };
+    //~ emits: next__ListIter_::<i32>(&mut (*match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() }))
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
@@ -82,8 +81,7 @@ fn main() [use] {
     let r: Mut ListIter<Int>(rs)? = iter(rs)
     if r is Mut ListIter<Int> {
         // The assignment base.
-        //~ emits: let mut r__5_ = r.as_mut().unwrap();
-        //~|         r__5_.at = 2i32;
+        //~ emits: (*match &mut r { Some(__v_) => &mut *__v_, _ => unreachable!() }).at = 2i32;
         r.at = 2
         show(next(r))
     }
@@ -182,20 +180,19 @@ fn main() [use] {
     let a: Mut List<Int>? = Mut List(1)
     // A variable and a field over the nullable repr, each narrowed into
     // a `&mut` binding of the storage.
-    //~ emits: let mut a__5_ = a.as_mut().unwrap();
-    //~|         crate::std_core_list::add_platform_::<i32>(&mut *a__5_, 9i32);
+    //~ emits: crate::std_core_list::add_platform_::<i32>(&mut (*match &mut a { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
     //~ !emits: .as_ref().unwrap().clone().push(
     if a is Mut { add(a, 9) }
     if a is Mut { println("var ${to_str(a)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
-    //~ emits: let mut __narrowed__7_ = b.items.as_mut().unwrap();
+    //~ emits: add_platform_::<i32>(&mut (*match &mut b.items { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
     if b.items is Mut { add(b.items, 9) }
     if b.items is Mut { println("field ${to_str(b.items)}") }
 
     let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // The arm's shadow: a borrow into the storage.
-    //~ emits: let mut c__9_ = match &mut c { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
+    //~ emits: add_platform_::<i32>(&mut (*match &mut c { crate::GoodList::List(__v_) => __v_, _ => unreachable!() }), 9i32);
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
     if c is Good {
@@ -209,7 +206,7 @@ fn main() [use] {
 
     let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
-    //~ emits: let mut d__11_ = match &mut d { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
+    //~ emits: add_platform_::<i32>(&mut (*match &mut d { crate::GoodList::List(__v_) => __v_, _ => unreachable!() }), 9i32);
     when d { is Good { add(d, 9) } is Bad { } }
     if d is Good {
         d ::= -Good
@@ -217,7 +214,7 @@ fn main() [use] {
     }
 
     let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
-    //~ emits: let mut e__14_ = match &mut e { Some(crate::GoodList::List(__v_)) => __v_, _ => unreachable!() };
+    //~ emits: match &mut e { Some(crate::GoodList::List(__v_)) => __v_, _ => unreachable!() }
     if e is Good {
         e ::= -Good
         add(e, 9)
@@ -264,12 +261,10 @@ fn main() [use] {
     }
 }
 
-//--- a_narrowing_written_through_or_reassigned
+//--- a_narrowing_written_through
 // [rs-narrow-mut] A struct narrowed out of an optional and written through
 // (`p.n = …`, `p.n++`) borrows the storage's payload `&mut`; before
-// 2026-11-11 it was an `&` and rustc refused the write. An `is` binding
-// reassigned as a whole is its own copy of the arm, so the write leaves the
-// subject alone, as on Kotlin.
+// 2026-11-11 it was an `&` and rustc refused the write.
 struct Inner canbe Mut {
     n: Int
 }
@@ -285,23 +280,21 @@ fn name() [] -> Str? {
 fn main() [use] -> None {
     use StdConsole()
     let p = inner()
-    //~ emits: let mut p__3_ = p.as_mut().unwrap();
+    //~ emits: (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }).n
     if p is Inner {
         p.n++
     }
     let s = name()
-    //~ emits: let mut k = s.as_ref().unwrap().clone();
+    //~ emits: let mut k = s.as_ref().unwrap();
     if s is Str k {
-        k = "${k}b"
         println(k)
     }
 }
 
-//--- a_binding_both_reassigned_and_written_through_is_refused
-// [rs-narrow-mut] Written through, an `is` binding is a borrow of its
-// subject; reassigned, its own copy. Rust cannot hold it as both, so the
-// shape is refused rather than lowered as one of them (Kotlin, whose binding
-// is a reference either way, writes the subject's field and then rebinds).
+//--- a_binding_assigned_whole_is_refused
+// [binder-projection] An `is` binding is a projection of its subject, so
+// it is written through, never assigned as a whole; the checker refuses the
+// assignment on both backends.
 struct Inner canbe Mut {
     n: Int
 }
@@ -313,7 +306,7 @@ fn inner() [] -> Mut Inner? {
 fn main() [use] -> None {
     use StdConsole()
     let p = inner()
-    //~ refused[rs-narrow-mut:reassigned-alias]
+    //~ refused[binder-projection:assigned-whole]
     if p is Inner k {
         k.n = 3
         k = Mut Inner { n: 5 }

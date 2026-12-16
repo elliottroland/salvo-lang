@@ -14,7 +14,7 @@ fn bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
 fn bump(n: Int) [] -> None {}
 
 fn grow(u: Mut P | Mut Q | Int) [] -> None {
-    //~ emits: crate::bump__P_(&mut *u__1_);
+    //~ emits: crate::bump__P_(&mut (*match &mut u { crate::AnyPQInt__Lent::P(__v_) => &mut **__v_, _ => unreachable!() }));
     bump(u) over Mut P | Mut Q | Int
 }
 

@@ -408,8 +408,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
         let mut seen: i32 = 0i32;
         loop {
             let mut __step__44_: Option<crate::std_core_bytes::Bytes> = crate::std_stream::next__Chunks_(streams_, if matches!(p, crate::std_core_result::Result::Ok(_)) {
-                let mut __arm1 = match &mut p { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-                &mut *__arm1
+                &mut (*match &mut p { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() })
             } else {
                 panic!("salvo: unhandled union arm at ");
             });
