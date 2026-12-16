@@ -1083,6 +1083,20 @@ impl Server<'_> {
             ));
         }
 
+        // [union-decl] [lsp-hover] A tag a union declaration writes: which union it is an arm of, and
+        // with what payload.
+        if let Some(h) = analysis.arm_hovers.get(file_idx).into_iter().flatten().find(|h| h.span.holds(offset)) {
+            return Some(markdown_hover(h.markdown.clone(), view.range(h.span)));
+        }
+
+        // [union-tag-scope] [lsp-hover] A use of a tag says which union it is an arm of.
+        for site in &analysis.tag_sites {
+            let Some((_, span)) = site.uses.iter().find(|(f, s)| *f == file_idx && s.holds(offset)) else { continue };
+            if let Some(h) = analysis.arm_hovers.get(site.file).into_iter().flatten().find(|h| h.span == site.span) {
+                return Some(markdown_hover(h.markdown.clone(), view.range(*span)));
+            }
+        }
+
         // A fn name under the cursor hovers as the full signature,
         // including inferred deductions [fn-ref-table].
         let mut best_ref: Option<(Span, DeclId)> = None;
@@ -2227,6 +2241,7 @@ impl Server<'_> {
         // [lsp-rename-more] A test's name, or a module.
         match self.other_rename_target(&analysis, checked, &view, offset) {
             Some(rename::Other::TestName(range)) => return Some(PrepareRenameResponse::Range(range)),
+            Some(rename::Other::Tag { range, .. }) => return Some(PrepareRenameResponse::Range(range)),
             Some(rename::Other::Module { segment }) if self.file_renames => {
                 return Some(PrepareRenameResponse::Range(segment))
             }
@@ -2513,10 +2528,13 @@ impl Server<'_> {
         // expression happens to end at the dot (`j is Json`).
         if namespace_path.is_some() || leading_dot {
             let types = analysis.type_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]);
-            let items = match &namespace_path {
+            let mut items = match &namespace_path {
                 Some(path) => namespace_member_items(types, fns, path),
                 None => leading_dot_items(types, enclosing_namespace(&text, word).as_deref()),
             };
+            if let Some(path) = &namespace_path {
+                items.extend(union_arm_items(analysis.tag_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]), path));
+            }
             if !items.is_empty() {
                 return Some(CompletionResponse::Array(items));
             }
@@ -2579,6 +2597,11 @@ impl Server<'_> {
                     ..Default::default()
                 });
             }
+        }
+        // [union-tag-scope] [lsp-completion] The tags of the unions in scope, bare when one union declares
+        // the tag and qualified with its union otherwise.
+        if !dot && (!type_position || before.ends_with('|')) {
+            items.extend(tag_items(analysis.tag_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[])));
         }
         // [lsp-completion] Local bindings in scope — parameters and `let`/
         // binding locals of the enclosing fn, declared before the cursor.
@@ -3602,6 +3625,48 @@ fn namespace_member_items(types: &[(String, crate::analysis::TypeKind)], fns: &[
             kind: Some(CompletionItemKind::FUNCTION),
             detail: Some(f.name.clone()),
             sort_text: Some(format!("1{rest}")),
+            ..Default::default()
+        });
+    }
+    items
+}
+
+/// [union-tag-scope] [lsp-completion] The arms of the union written as `path` before a dot
+/// (`Stops.`): its tags, and its type arms by their tag.
+fn union_arm_items(tags: &[crate::analysis::TagEntry], path: &str) -> Vec<CompletionItem> {
+    tags.iter()
+        .filter(|t| t.union == path)
+        .map(|t| CompletionItem {
+            label: t.tag.clone(),
+            kind: Some(CompletionItemKind::ENUM_MEMBER),
+            detail: Some(tag_detail(t)),
+            sort_text: Some(format!("0{}", t.tag)),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A tag as completion shows it: `Stops.Cancelled Int`, `?` when marked.
+fn tag_detail(t: &crate::analysis::TagEntry) -> String {
+    let mark = if t.marked { "?" } else { "" };
+    match &t.payload {
+        Some(p) => format!("{mark}{}.{} {p}", t.union, t.tag),
+        None => format!("{mark}{}.{}", t.union, t.tag),
+    }
+}
+
+/// [union-tag-scope] [lsp-completion] The tags unions in scope declare, each bare when only one
+/// union declares it and qualified with its union when several do.
+fn tag_items(tags: &[crate::analysis::TagEntry]) -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+    for t in tags.iter().filter(|t| t.declared) {
+        let unique = tags.iter().filter(|o| o.declared && o.tag == t.tag).count() == 1;
+        let label = if unique { t.tag.clone() } else { format!("{}.{}", t.union, t.tag) };
+        items.push(CompletionItem {
+            label: label.clone(),
+            kind: Some(CompletionItemKind::ENUM_MEMBER),
+            detail: Some(tag_detail(t)),
+            sort_text: Some(format!("1{label}")),
             ..Default::default()
         });
     }

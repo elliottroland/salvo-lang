@@ -20,6 +20,6 @@ fn quiet() -> Result<Int> {
     return .Ok .Err x
 }
 
-fn pick(n: Number.Int | Long, m: Method."GET" | "POST") -> Method {
+fn pick(n: Number.(Int | Long), m: Method.("GET" | "POST")) -> Method {
     return Method."GET"
 }

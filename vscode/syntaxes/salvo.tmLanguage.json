@@ -385,6 +385,11 @@
           "match": "\\|\\||&&|!"
         },
         {
+          "comment": "[union-marked-order] the marked-arm separator `?|`, one operator, before the optional `?`",
+          "name": "keyword.operator.union.salvo",
+          "match": "\\?\\|"
+        },
+        {
           "name": "keyword.operator.union.salvo",
           "match": "\\|"
         },

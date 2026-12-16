@@ -568,6 +568,11 @@ pub fn tm_grammar() -> String {
           "match": "\\|\\||&&|!"
         }},
         {{
+          "comment": "[union-marked-order] the marked-arm separator `?|`, one operator, before the optional `?`",
+          "name": "keyword.operator.union.salvo",
+          "match": "\\?\\|"
+        }},
+        {{
           "name": "keyword.operator.union.salvo",
           "match": "\\|"
         }},
@@ -804,6 +809,19 @@ mod tests {
                 "keyword `{word}` missing from generated grammar"
             );
         }
+    }
+
+    // [union-marked-order] `?|` is one union operator, listed before the optional `?`, and `tag` is
+    // no keyword.
+    #[test]
+    fn grammar_has_the_marked_arm_separator_and_no_tag_word() {
+        let value: serde_json::Value = serde_json::from_str(&tm_grammar()).unwrap();
+        let ops = value["repository"]["operators"]["patterns"].as_array().expect("operator patterns");
+        let at = |m: &str| ops.iter().position(|p| p["match"] == m);
+        let marked = at("\\?\\|").expect("a `?|` rule");
+        assert_eq!(ops[marked]["name"], "keyword.operator.union.salvo");
+        assert!(marked < at("\\?").expect("the optional rule"), "`?|` before `?`");
+        assert!(!KEYWORDS.iter().any(|(w, _)| *w == "tag"));
     }
 
     // [cli-lang] The checked-in VS Code extension grammar matches the

@@ -23024,6 +23024,19 @@ replaced the working document TESTING.md).
   * **`textDocument/prepareRename`** resolves the cursor the same way and
     answers with the range to highlight, so a client only offers rename on
     a name the server actually resolves.
+  * **A union's tags** [union-tag-scope] (N19): hover at a tag a declaration
+    writes names its union, its payload and whether it is a `?|` marked
+    arm, and hover at a use (a bare or `Union.Tag` name, an application, an
+    `is` head) says which union the tag is an arm of; completion offers a
+    declared tag bare when one union in scope declares it and as
+    `Union.Tag` when several do, and after `Union.` the arms of that union;
+    rename at the declaration or at any use that the file's scope reads as
+    that tag moves them all (in every file of the project, not only the open
+    ones), never another union's tag of the same name; a new name another arm
+    of the union or a type in scope has is refused, and a one-arm union's own
+    name (`type Code = Code Int`) is no tag to rename. A use the scope reads
+    as the type because the expected type is not looked at (a bare name the
+    type also has) is not found [lsp-hover] [lsp-completion] [lsp-rename].
   * **A name declared in the embedded (unshadowed) standard library cannot
     be renamed**: there is no on-disk declaration to edit, so the request
     errors naming the reason rather than silently renaming only the call

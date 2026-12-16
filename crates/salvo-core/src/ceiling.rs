@@ -78,6 +78,24 @@ pub struct ArmSrc<'p> {
     pub span: Span,
 }
 
+impl ArmSrc<'_> {
+    /// Where the arm's own tag is written, for an arm that declares one: the leading name of
+    /// `Cancelled Int`, the bare name of a payload-less arm.
+    pub fn tag_span(&self) -> Option<Span> {
+        if !self.declared {
+            return None;
+        }
+        let (inner, _) = marked(self.ty);
+        match split_lead(inner).0 {
+            Some(q) => Some(q.name.span),
+            None => match inner {
+                Type::Named { base, .. } => Some(base.name.span),
+                _ => None,
+            },
+        }
+    }
+}
+
 /// A union a `type` declaration declares.
 pub struct Declared<'p> {
     pub decl: &'p TypeDecl,
@@ -731,6 +749,81 @@ impl<'p> UnionTable<'p> {
         table
     }
 
+    /// [union-tag-scope] Every declared tag of the table, with where each is written in the
+    /// program. A use is a bare or qualified name, an application, an `is` head or a
+    /// type, that the scope of its file reads as the tag (what a rename moves).
+    pub fn tag_sites(&self, program: &'p Program, resolution: &Resolution<'p>, files: &[usize]) -> Vec<TagSiteSrc> {
+        use salvo_syntax::ast::Expr;
+        use salvo_syntax::visit::Visitor;
+        struct Collect<'a, 'p> {
+            table: &'a UnionTable<'p>,
+            scope: &'a ModuleScope<'p>,
+            writer: &'a Writer<'a>,
+            hits: Vec<(usize, usize, Span)>,
+        }
+        impl Collect<'_, '_> {
+            fn note(&mut self, name: &str, span: Span) {
+                if let Looked::Hit(hit) = self.table.declared_tag(self.scope, self.writer, name, None, None) {
+                    let last = name.rsplit('.').next().unwrap_or(name);
+                    let span = if name.contains('.') { Span::new(span.end.saturating_sub(last.len() as u32), span.end) } else { span };
+                    self.hits.push((hit.declared.decl as *const TypeDecl as usize, hit.arm, span));
+                }
+            }
+        }
+        impl Visitor for Collect<'_, '_> {
+            fn visit_expr(&mut self, expr: &Expr) {
+                match expr {
+                    Expr::Ident(id) => self.note(&id.name, id.span),
+                    Expr::Tag { tag, .. } => self.note(&tag.name, tag.span),
+                    Expr::Field { base, field, .. } => {
+                        if let Expr::Ident(u) = &**base {
+                            self.note(&format!("{}.{}", u.name, field.name), field.span);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            fn visit_type_ref(&mut self, r: &TypeRef) {
+                if r.args.is_empty() && r.value_args.is_empty() && r.at.is_none() {
+                    self.note(&r.name.name, r.name.span);
+                }
+            }
+        }
+        let mut by_arm: HashMap<(usize, usize), TagSiteSrc> = HashMap::new();
+        for d in self.by_decl.values() {
+            let own = d.decl.name.name.rsplit('.').next().unwrap_or_default();
+            for (i, a) in d.arms.iter().enumerate() {
+                // A one-arm union named as its tag (`type Code = Code Int`) is the type and the tag
+                // at once: its name is not a tag's to rename.
+                if d.arms.len() == 1 && a.tag == own {
+                    continue;
+                }
+                if let Some(span) = a.tag_span() {
+                    let taken = d.arms.iter().map(|o| o.tag.clone()).collect();
+                    by_arm.insert((d.decl as *const TypeDecl as usize, i), TagSiteSrc { file: d.file, span, uses: Vec::new(), taken });
+                }
+            }
+        }
+        for &file in files {
+            let (Some(module), Some(scope)) = (program.modules.get(file), resolution.scopes.get(file)) else { continue };
+            let writer = Writer { module: &program.files[file].module };
+            let mut c = Collect { table: self, scope, writer: &writer, hits: Vec::new() };
+            for item in &module.items {
+                crate::check_cache::walk_item(&mut c, item);
+            }
+            for (decl, arm, span) in c.hits {
+                if let Some(site) = by_arm.get_mut(&(decl, arm)) {
+                    if site.span != span || file != site.file {
+                        site.uses.push((file, span));
+                    }
+                }
+            }
+        }
+        let mut out: Vec<_> = by_arm.into_values().collect();
+        out.sort_by_key(|t| (t.file, t.span.start));
+        out
+    }
+
     /// [union-tag-own-name] Whether a declared union of that name wrote it as an arm's tag in
     /// a union of several arms (refused at the arm).
     pub fn refuses_own_name(&self, name: &str) -> bool {
@@ -1126,4 +1219,15 @@ fn payload_approx(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) 
             ret: Box::new(Ty::Unknown),
         }),
     }
+}
+
+/// A tag a declaration writes and where the program uses it ([`UnionTable::tag_sites`]).
+pub struct TagSiteSrc {
+    pub file: usize,
+    /// The tag's name where the declaration writes it.
+    pub span: Span,
+    /// `(file, span)` of every use, the last segment of a qualified one.
+    pub uses: Vec<(usize, Span)>,
+    /// The tags of every arm of the same union: the names a rename may not take.
+    pub taken: Vec<String>,
 }

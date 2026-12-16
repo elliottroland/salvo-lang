@@ -71,11 +71,48 @@ pub struct Analysis {
     /// structs, effects, handlers, qualifiers, aliases and opaque types —
     /// with what kind of declaration it is.
     pub type_completions: Vec<Vec<(String, TypeKind)>>,
+    /// [lsp-completion] [union-tag-scope] Per file: every arm of every union visible there.
+    pub tag_completions: Vec<Vec<TagEntry>>,
+    /// [lsp-hover] Per file: what each tag a union declares in it reads as.
+    pub arm_hovers: Vec<Vec<ArmHover>>,
+    /// [lsp-rename] Each tag a viewable file declares: its file, its name's span, and every place
+    /// the program's viewable files write it (`UnionTable::tag_sites`).
+    pub tag_sites: Vec<TagSite>,
     /// [ir-linear-check] The `(file, span start)` of every diagnostic that
     /// *relies on the IR* — the linear-obligation leak check (`ir::analyze`).
     /// the IR dump dumps the IR anyway and inlines these as `!!! …`, so they
     /// must not block the dump the way a parse/type error does.
     pub ir_reliant: std::collections::HashSet<(usize, salvo_syntax::Span)>,
+}
+
+/// [lsp-completion] [union-tag-scope] One arm of a union visible in a file, as completion offers it.
+#[derive(Clone, Debug)]
+pub struct TagEntry {
+    /// The name the union is visible under.
+    pub union: String,
+    pub tag: String,
+    /// The arm's payload as written (`None`: no payload).
+    pub payload: Option<String>,
+    pub marked: bool,
+    /// The arm declares a tag; otherwise it is a type (`Number.Int`).
+    pub declared: bool,
+}
+
+/// [lsp-rename] A declared tag and its uses.
+#[derive(Clone, Debug)]
+pub struct TagSite {
+    pub file: usize,
+    pub span: salvo_syntax::Span,
+    pub uses: Vec<(usize, salvo_syntax::Span)>,
+    /// The tags of the arms of the same union.
+    pub taken: Vec<String>,
+}
+
+/// [lsp-hover] The reading each declared tag of a file's unions got, at the tag's name.
+#[derive(Clone, Debug)]
+pub struct ArmHover {
+    pub span: salvo_syntax::Span,
+    pub markdown: String,
 }
 
 /// [lsp-completion] What a type-like completion names.
@@ -195,6 +232,7 @@ pub fn analyze_std() -> Analysis {
     let completions = completion_index(&resolution, &symbols, &viewable);
     let type_completions = type_completion_index(&resolution, &viewable);
     let mut checked = salvo_core::check_program(&program, &resolution, &symbols);
+    let (tag_completions, arm_hovers, tag_sites) = tag_index(&program, &resolution, &symbols, &viewable);
     // The std library's own diagnostics are not published (the copies are
     // read-only); drain them so `checked` matches the shape other analyses have.
     checked.errors.clear();
@@ -211,6 +249,9 @@ pub fn analyze_std() -> Analysis {
         comptime_when_arms,
         completions,
         type_completions,
+        tag_completions,
+        arm_hovers,
+        tag_sites,
         ir_reliant: std::collections::HashSet::new(),
     }
 }
@@ -414,7 +455,7 @@ fn analyze_project_with(
     // dropped (`ir::gate::ParseShadow`): those inside the declaration it
     // broke, and those naming a declaration that did not parse. The parse
     // error is the actionable signal there; every other declaration reports.
-    let (checked, overloads, completions, type_completions) = {
+    let (checked, overloads, completions, type_completions, tag_completions, arm_hovers, tag_sites) = {
         let t = salvo_core::timing::phase("resolve");
         let t2 = salvo_core::timing::phase("  resolve: symbols");
         let symbols = Symbols::collect(&program);
@@ -481,12 +522,13 @@ fn analyze_project_with(
         if !shadow.is_clean() {
             checked.errors.retain(|d| !shadow.hides(&program, &resolution.decls, d));
         }
+        let (tag_completions, arm_hovers, tag_sites) = tag_index(&program, &resolution, &symbols, &viewable);
         diagnostics.append(&mut checked.errors);
         diagnostics.extend(ir_diags.into_iter().filter(|d| !expansion_broken.contains(&d.file)));
         // [platform-root] Platform declarations need a platform root.
         let backends = project.as_ref().map(salvo_core::required_backends).unwrap_or_else(|| vec!["rust"]);
         diagnostics.extend(salvo_core::platform_root_required(&program, project.as_ref(), &backends));
-        (Some(checked), overloads, completions, type_completions)
+        (Some(checked), overloads, completions, type_completions, tag_completions, arm_hovers, tag_sites)
     };
     let _finish = salvo_core::timing::phase("finish");
     // [doc-example] What the examples found is reported at their comments.
@@ -508,6 +550,9 @@ fn analyze_project_with(
         comptime_when_arms,
         completions,
         type_completions,
+        tag_completions,
+        arm_hovers,
+        tag_sites,
         ir_reliant,
     })
 }
@@ -562,6 +607,63 @@ fn type_completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bo
             out
         })
         .collect()
+}
+
+/// [lsp-completion] [lsp-hover] [union-tag-scope] Per file, the arms of every union visible there (what
+/// completion offers), and what each tag the file's own unions declare reads as (what hover says at it).
+/// Read after the check, which seeds the names the declarations are read with.
+fn tag_index(
+    program: &Program,
+    resolution: &salvo_core::Resolution<'_>,
+    symbols: &Symbols<'_>,
+    viewable: &[bool],
+) -> (Vec<Vec<TagEntry>>, Vec<Vec<ArmHover>>, Vec<TagSite>) {
+    use salvo_core::ceiling::{UnionTable, Writer};
+    let unions = UnionTable::build(program, resolution, symbols);
+    let text = |t: &salvo_syntax::ast::Type| salvo_syntax::print::type_text(t);
+    let mut completions = Vec::new();
+    let mut hovers = Vec::new();
+    for (file, scope) in resolution.scopes.iter().enumerate() {
+        if !viewable[file] {
+            completions.push(Vec::new());
+            hovers.push(Vec::new());
+            continue;
+        }
+        let writer = Writer { module: &program.files[file].module };
+        let mut entries = Vec::new();
+        for (name, d) in unions.visible(scope, &writer) {
+            for a in &d.arms {
+                entries.push(TagEntry { union: name.clone(), tag: a.tag.clone(), payload: a.payload.as_ref().map(&text), marked: a.marked, declared: a.declared });
+            }
+        }
+        let mut shown = Vec::new();
+        for d in unions.iter().filter(|d| d.file == file) {
+            let union = &d.decl.name.name;
+            for a in &d.arms {
+                let Some(span) = a.tag_span() else { continue };
+                let arm = match &a.payload {
+                    Some(p) => format!("{} {}", a.tag, text(p)),
+                    None => a.tag.clone(),
+                };
+                let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
+                let markdown = format!("```salvo\n{union}.{arm}\n```\n\nThe tag `{}`, an arm of `{union}`.{mark}", a.tag);
+                shown.push(ArmHover { span, markdown });
+            }
+        }
+        completions.push(entries);
+        hovers.push(shown);
+    }
+    // [lsp-rename] A rename must see every use, so the uses are read in every file of the project,
+    // not only the open ones.
+    let own = |f: usize| program.files.get(f).is_some_and(|f| !f.is_std || f.is_shadow);
+    let files: Vec<usize> = (0..program.files.len()).filter(|&f| own(f)).collect();
+    let sites = unions
+        .tag_sites(program, resolution, &files)
+        .into_iter()
+        .filter(|t| own(t.file))
+        .map(|t| TagSite { file: t.file, span: t.span, uses: t.uses, taken: t.taken })
+        .collect();
+    (completions, hovers, sites)
 }
 
 /// [lsp-completion] The per-file index of callable fns, read off the

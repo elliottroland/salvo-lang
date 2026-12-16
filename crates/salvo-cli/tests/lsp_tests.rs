@@ -5800,3 +5800,107 @@ type IntOrStr = Int | Str
     let value = hover(&mut lsp, 4, &uri, 4, 21);
     assert!(value.contains("fn pad"), "unexpected hover: {value}");
 }
+
+/// [union-tag-scope] [lsp-hover] [lsp-completion] [lsp-rename] What the editor knows about the
+/// tags a union declares:
+/// - hover at a declared tag names its union and payload, a marked arm says what the marks do,
+///   and a use of the tag says which union it is an arm of;
+/// - completion offers a tag bare when one union in scope declares it and qualified (`Stops.Done`,
+///   `Other.Done`) when several do, and after `Stops.` the arms of `Stops`;
+/// - a rename at the declaration or at a bare, qualified, applied or `is`-head use moves them all.
+#[test]
+fn the_editor_knows_the_tags_of_a_named_union() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_union_tags");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "type Stops = Timeout | Cancelled Int | Done\ntype Other = Done | Failed Str\ntype Opt2 = Some2 Int ?| Nil2\n\nfn f(s: Stops) -> Int {\n    return when s {\n        is Timeout { 1 }\n        is Cancelled n { n }\n        is Stops.Done { 3 }\n    }\n}\n\nfn main() {\n    let a: Stops = Cancelled 3\n    let b = Stops.Timeout\n    let _x = f(a) + f(b)\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.is_empty(), "[tags] {diags:?}");
+    let at = |needle: &str, nth: usize, inside: usize| -> (u32, u32) {
+        let (line, text_line) = text.lines().enumerate().filter(|(_, l)| l.contains(needle)).nth(nth).unwrap();
+        (line as u32, (text_line.find(needle).unwrap() + inside) as u32)
+    };
+    let (l, c) = at("Timeout |", 0, 2);
+    let h = hover(&mut lsp, 2, &uri, l, c);
+    assert!(h.contains("Stops.Timeout") && h.contains("an arm of `Stops`"), "[tags] a declared tag: {h}");
+    let (l, c) = at("Cancelled Int", 0, 3);
+    let h = hover(&mut lsp, 3, &uri, l, c);
+    assert!(h.contains("Stops.Cancelled Int"), "[tags] a tag with a payload: {h}");
+    let (l, c) = at("Nil2", 0, 1);
+    let h = hover(&mut lsp, 4, &uri, l, c);
+    assert!(h.contains("marked arm"), "[tags] a marked arm: {h}");
+    let (l, c) = at("= Cancelled 3", 0, 4);
+    let h = hover(&mut lsp, 5, &uri, l, c);
+    assert!(h.contains("an arm of `Stops`"), "[tags] a use: {h}");
+
+    // Completion: after `let _y = ` (a value position).
+    let typed = text.replace("    let _x = f(a) + f(b)\n", "    let _x = f(a) + f(b)\n    let _y = \n");
+    set_text(&mut lsp, &uri, 2, &typed);
+    let labels = completion_labels(&mut lsp, 6, &uri, 16, 12);
+    for want in ["Timeout", "Cancelled", "Failed", "Some2", "Stops.Done", "Other.Done"] {
+        assert!(labels.iter().any(|l| l == want), "[tags] `{want}` is offered: {:?}", labels.iter().filter(|l| l.chars().next().is_some_and(char::is_uppercase)).collect::<Vec<_>>());
+    }
+    assert!(!labels.iter().any(|l| l == "Done"), "[tags] a tag two unions declare is not offered bare");
+    let typed = text.replace("    let _x = f(a) + f(b)\n", "    let _x = f(a) + f(b)\n    let _y = Stops.\n");
+    set_text(&mut lsp, &uri, 3, &typed);
+    let labels = completion_labels(&mut lsp, 7, &uri, 16, 19);
+    for want in ["Timeout", "Cancelled", "Done"] {
+        assert!(labels.iter().any(|l| l == want), "[tags] after `Stops.` `{want}`: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "Failed"), "[tags] after `Stops.` only Stops' arms: {labels:?}");
+    set_text(&mut lsp, &uri, 4, text);
+
+    // Rename from the declaration, and from a use.
+    let (l, c) = at("Timeout |", 0, 2);
+    let result = rename_at(&mut lsp, 8, &uri, l, c, "Expired");
+    let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
+    assert!(renamed.contains("type Stops = Expired | Cancelled Int | Done"), "[tags] {renamed}");
+    assert!(renamed.contains("is Expired { 1 }") && renamed.contains("let b = Stops.Expired"), "[tags] {renamed}");
+    let diags = set_text(&mut lsp, &uri, 5, &renamed);
+    assert!(diags.is_empty(), "[tags] the renamed program checks: {diags:?}\n{renamed}");
+    set_text(&mut lsp, &uri, 6, text);
+    let (l, c) = at("= Cancelled 3", 0, 4);
+    let result = rename_at(&mut lsp, 9, &uri, l, c, "Cut");
+    let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
+    assert!(renamed.contains("| Cut Int |") && renamed.contains("is Cut n { n }") && renamed.contains("let a: Stops = Cut 3"), "[tags] {renamed}");
+    let (l, c) = at("is Stops.Done", 0, 10);
+    let result = rename_at(&mut lsp, 10, &uri, l, c, "Finished");
+    let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
+    assert!(renamed.contains("| Finished\ntype Other = Done |") && renamed.contains("is Stops.Finished { 3 }"), "[tags] a qualified use moves the arm of its union only: {renamed}");
+
+    // A name the union or a type in scope has is refused; a one-arm union's own name is no tag's to rename.
+    let (l, c) = at("Timeout |", 0, 2);
+    let refused = rename_at(&mut lsp, 11, &uri, l, c, "Done");
+    assert!(refused["error"]["message"].as_str().is_some_and(|m| m.contains("already an arm")), "[tags] {refused}");
+    let refused = rename_at(&mut lsp, 12, &uri, l, c, "Int");
+    assert!(refused["error"]["message"].as_str().is_some_and(|m| m.contains("names a type")), "[tags] {refused}");
+    let one = "type Code = Code Int\n\nfn main() {\n    let c: Code = Code 3\n    let _d = c\n}\n";
+    let diags = set_text(&mut lsp, &uri, 7, one);
+    assert!(diags.is_empty(), "[tags] {diags:?}");
+    let hit = rename_at(&mut lsp, 13, &uri, 0, 14, "Wrapped");
+    assert!(hit.get("error").is_some(), "[tags] the own-name tag is not renamed as a tag: {hit}");
+}
+
+/// [union-tag-scope] [lsp-rename] A tag declared in one module and written in another moves in both.
+#[test]
+fn renaming_a_tag_moves_its_uses_in_other_files() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_union_tags_files");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let other = "export type Verdict = Good Int | Bad Str\n";
+    std::fs::write(root.join("other.sv"), other).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let other_uri = format!("file://{}", root.join("other.sv").display());
+    let text = "import other.Verdict\n\nfn main() {\n    let v: Verdict = Good 3\n    let _w = v\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.is_empty(), "[tags] {diags:?}");
+    let result = rename_at(&mut lsp, 2, &uri, 3, 22, "Fine");
+    let changes = &result["result"]["changes"];
+    let main = apply_edits(text, changes[&uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
+    let decl = apply_edits(other, changes[&other_uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
+    assert!(main.contains("= Fine 3"), "[tags] {main}");
+    assert!(decl.contains("Verdict = Fine Int | Bad Str"), "[tags] {decl}");
+}
