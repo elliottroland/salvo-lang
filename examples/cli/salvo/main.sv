@@ -94,29 +94,29 @@ struct FromStdin : FromArgs<self> by args {}
 fn describe(t: Tool) [] -> Str => t {
     let c = t.command
     when c {
-        is Serve {
-            let tls = c.tls
+        is Serve c_serve {
+            let tls = c_serve.tls
             let secure = if tls is None {
                 "plain"
             } else {
                 "tls ${tls.cert}"
             }
-            return "serve ${join(c.files, ",")} on ${c.net.host}:${c.port} as ${c.output}, ${secure}, ${c.net.workers ?: 1} worker(s)"
+            return "serve ${join(c_serve.files, ",")} on ${c_serve.net.host}:${c_serve.port} as ${c_serve.output}, ${secure}, ${c_serve.net.workers ?: 1} worker(s)"
         }
-        is Fetch {
-            let s = c.source
+        is Fetch c_fetch {
+            let s = c_fetch.source
             let from = when s {
-                is FromUrl {
-                    "${s.url} (timeout ${s.timeout}s)"
+                is FromUrl s_fromurl {
+                    "${s_fromurl.url} (timeout ${s_fromurl.timeout}s)"
                 }
-                is FromFile {
-                    "file ${s.file}"
+                is FromFile s_fromfile {
+                    "file ${s_fromfile.file}"
                 }
                 is FromStdin {
                     "standard input"
                 }
             }
-            return "fetch ${from} with ${size(c.header)} header(s)"
+            return "fetch ${from} with ${size(c_fetch.header)} header(s)"
         }
         is None {
             return "nothing to do"
@@ -130,19 +130,19 @@ fn show(line: List<Str>) [Console] -> None => line {
     println("$ tool ${join(line, " ")}")
     let r: Result<Tool, NonEmpty List<ArgError>> = parse_args(line)
     when r {
-        is Ok {
-            let loud = if r.verbose {
+        is Ok r_ok {
+            let loud = if r_ok.verbose {
                 " (verbose)"
             } else {
                 ""
             }
-            println("  ${describe(r)}${loud}")
+            println("  ${describe(r_ok)}${loud}")
         }
-        is Err {
-            for e in r {
+        is Err r_err {
+            for e in r_err {
                 let one = copy(e)
-                if one is HelpRequested {
-                    print(one.text)
+                if one is HelpRequested one_helprequested {
+                    print(one_helprequested.text)
                 } else {
                     println("  error: ${message(one ::)}")
                 }

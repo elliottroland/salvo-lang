@@ -159,12 +159,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<Long, salvo.std.fs.FsError> = __dep0_.rawOpenRead(pathText)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = r__1_))
+                val rOk: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
+                return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = rOk))
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:105:9"))
@@ -177,12 +177,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<Long, salvo.std.fs.FsError> = __dep0_.rawOpenReadAt(pathText, offset)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = r__1_))
+                val rOk2: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
+                return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = rOk2))
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr2: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr2))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:118:9"))
@@ -195,12 +195,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<Long, salvo.std.fs.FsError> = __dep0_.rawOpenWrite(pathText)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = r__1_))
+                val rOk3: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
+                return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = rOk3))
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr3: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr3))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:131:9"))
@@ -213,12 +213,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<Long, salvo.std.fs.FsError> = __dep0_.rawOpenAppend(pathText)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = r__1_))
+                val rOk4: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
+                return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = rOk4))
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr4: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr4))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:144:9"))
@@ -235,12 +235,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.fs.FsError> = __dep0_.rawMetadata(pathText)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: salvo.std.fs.FileInfo = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.fs.FileInfo)
-                return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(r__1_)
+                val rOk5: salvo.std.fs.FileInfo = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.fs.FileInfo)
+                return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(rOk5)
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr5: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr5))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:162:9"))
@@ -253,12 +253,12 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
         val r: salvo.std.core.result.Result<List<String>, salvo.std.fs.FsError> = __dep0_.rawListDir(pathText)
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val r__1_: List<String> = ((r as salvo.std.core.result.Result.Ok<*, *>).value as List<String>)
-                return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(r__1_)
+                val rOk6: List<String> = ((r as salvo.std.core.result.Result.Ok<*, *>).value as List<String>)
+                return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(rOk6)
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr6: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr6))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:175:9"))
@@ -275,8 +275,8 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr7: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr7))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:188:9"))
@@ -293,8 +293,8 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr8: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr8))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:201:9"))
@@ -312,8 +312,8 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
-                val r__2_: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(r__2_))
+                val rErr9: salvo.std.fs.FsError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.fs.FsError)
+                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr9))
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:215:9"))

@@ -106,11 +106,11 @@ impl crate::wire::__Wire_ for StreamFailed {
 
 pub fn to_str(kind: &crate::std_stream::StreamError) -> String {
     return if matches!(kind, crate::std_stream::StreamError::InvalidUtf8(_)) {
-        let mut kind__1_ = match &kind { crate::std_stream::StreamError::InvalidUtf8(__v_) => __v_, _ => unreachable!() };
-        return format!("not valid UTF-8: {}", kind__1_.source);
+        let mut kind_invalidutf8 = match &kind { crate::std_stream::StreamError::InvalidUtf8(__v_) => __v_, _ => unreachable!() };
+        return format!("not valid UTF-8: {}", kind_invalidutf8.source);
     } else if matches!(kind, crate::std_stream::StreamError::StreamFailed(_)) {
-        let mut kind__2_ = match &kind { crate::std_stream::StreamError::StreamFailed(__v_) => __v_, _ => unreachable!() };
-        return format!("stream failed: {}: {}", kind__2_.source, kind__2_.message);
+        let mut kind_streamfailed = match &kind { crate::std_stream::StreamError::StreamFailed(__v_) => __v_, _ => unreachable!() };
+        return format!("stream failed: {}: {}", kind_streamfailed.source, kind_streamfailed.message);
     } else {
         panic!("salvo: unhandled union arm at std.stream:136:5");
     };
@@ -378,36 +378,36 @@ pub fn pipe(streams_: &crate::std_stream::Streams, mut from: crate::std_stream::
 
 pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_stream::OutStream, mut done: crate::scheduler::SalvoReply, mut moved: i64, mut got: crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>) {
     if matches!(got, crate::std_stream::Read::Ok(_)) {
-        let mut got__1_ = match got { crate::std_stream::Read::Ok(__v_) => __v_, _ => unreachable!() };
-        let mut __destructured__2_: crate::std_stream::Packet = got__1_;
-        let mut bytes: crate::std_core_bytes::Bytes = __destructured__2_.bytes;
-        let mut stream: crate::std_stream::InStream = __destructured__2_.stream;
+        let mut got_ok = match got { crate::std_stream::Read::Ok(__v_) => __v_, _ => unreachable!() };
+        let mut __destructured__1_: crate::std_stream::Packet = got_ok;
+        let mut bytes: crate::std_core_bytes::Bytes = __destructured__1_.bytes;
+        let mut stream: crate::std_stream::InStream = __destructured__1_.stream;
         let mut written: i64 = streams_.write_bytes(&to, &bytes);
         streams_.receive(stream, ({ let __e0_ = streams_.clone(); let __c0_ = to; let __c1_ = done; let __c2_ = i64::wrapping_add(moved, written); crate::scheduler::salvo_mint_task(crate::scheduler::salvo_current_pool(), std::boxed::Box::new(move |__v_| crate::std_stream::pipe_step(&__e0_, __c0_, __c1_, __c2_, *__v_.downcast::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>().expect("the awaited answer"))), (|_| None)) }));
     } else if matches!(got, crate::std_stream::Read::End(_)) {
-        let mut got__3_ = match &got { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
+        let mut got__2_ = match &got { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(to);
         if matches!(closed, crate::std_core_result::Result::Ok(_)) {
-            let mut closed__4_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            let mut closed__3_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Ok(moved));
         } else if matches!(closed, crate::std_core_result::Result::Err(_)) {
-            let mut closed__5_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(closed__5_));
+            let mut closed__4_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(closed__4_));
         } else {
             panic!("salvo: unhandled union arm at std.stream:386:13");
         };
     } else if matches!(got, crate::std_stream::Read::Err(_)) {
-        let mut got__6_ = match got { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
+        let mut got__5_ = match got { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(to);
         if matches!(closed, crate::std_core_result::Result::Ok(_)) {
-            let mut closed__7_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            let mut closed__6_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         } else if matches!(closed, crate::std_core_result::Result::Err(_)) {
-            let mut closed__8_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed__8_);
+            let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
         } else {
             panic!("salvo: unhandled union arm at std.stream:397:13");
         };
-        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(got__6_));
+        crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(got__5_));
     } else {
         panic!("salvo: unhandled union arm at std.stream:378:5");
     };
@@ -452,17 +452,20 @@ pub fn chunks(mut s: crate::std_stream::InStream, mut size: i32) -> crate::std_s
 
 pub fn next__Chunks_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Chunks) -> Option<crate::std_core_bytes::Bytes> {
     let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(&p.s, p.size);
-    if matches!(got, crate::std_core_result::Result::Err(_)) {
-        let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        crate::std_core_checked::ignore::<crate::std_stream::StreamError>(got__1_);
+    return if matches!(got, crate::std_core_result::Result::Err(_)) {
+        let mut got_err = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_checked::ignore::<crate::std_stream::StreamError>(got_err);
         return None;
+    } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
+        let mut got_ok4 = match got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        let mut data: crate::std_core_bytes::Bytes = got_ok4;
+        if (crate::std_core_bytes::size_platform_(&data) == 0i32) {
+            return None;
+        };
+        return Some(data);
+    } else {
+        panic!("salvo: unhandled union arm at std.stream:521:5");
     };
-    let mut got__2_ = match got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-    let mut data: crate::std_core_bytes::Bytes = got__2_;
-    if (crate::std_core_bytes::size_platform_(&data) == 0i32) {
-        return None;
-    };
-    return Some(data);
 }
 
 pub fn close__Chunks_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Chunks) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -484,12 +487,15 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
         if matches!(got, crate::std_core_result::Result::Err(_)) {
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(got__1_);
-        };
-        let mut got__2_ = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        let mut n: i32 = got__2_;
-        total = i64::wrapping_add(total, ((n) as i64));
-        if (n == 0i32) {
-            reading = false;
+        } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
+            let mut got_ok2 = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            let mut n: i32 = got_ok2;
+            total = i64::wrapping_add(total, ((n) as i64));
+            if (n == 0i32) {
+                reading = false;
+            };
+        } else {
+            panic!("salvo: unhandled union arm at std.stream:584:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -508,13 +514,16 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
         if matches!(got, crate::std_core_result::Result::Err(_)) {
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(got__1_);
-        };
-        let mut got__2_ = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        let mut n: i32 = got__2_;
-        if (n == 0i32) {
-            copying = false;
+        } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
+            let mut got_ok3 = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            let mut n: i32 = got_ok3;
+            if (n == 0i32) {
+                copying = false;
+            } else {
+                total = i64::wrapping_add(total, streams_.write_bytes(w, &buf));
+            };
         } else {
-            total = i64::wrapping_add(total, streams_.write_bytes(w, &buf));
+            panic!("salvo: unhandled union arm at std.stream:616:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -537,16 +546,16 @@ pub fn write_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s
 pub fn read_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream) -> crate::std_stream::Read<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     let mut r: crate::std_stream::Read<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::read_fixed(streams_, s, 4i32);
     return if matches!(r, crate::std_stream::Read::Ok(_)) {
-        let mut r__1_ = match &r { crate::std_stream::Read::Ok(__v_) => *__v_, _ => unreachable!() };
-        return crate::std_stream::Read::Ok(((r__1_) as i32));
+        let mut r_ok = match &r { crate::std_stream::Read::Ok(__v_) => *__v_, _ => unreachable!() };
+        return crate::std_stream::Read::Ok(((r_ok) as i32));
     } else if matches!(r, crate::std_stream::Read::End(_)) {
-        let mut r__2_ = match &r { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
+        let mut r__1_ = match &r { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
     } else if matches!(r, crate::std_stream::Read::Err(_)) {
-        let mut r__3_ = match r { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
-        return crate::std_stream::Read::Err(r__3_);
+        let mut r__2_ = match r { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
+        return crate::std_stream::Read::Err(r__2_);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:691:5");
+        panic!("salvo: unhandled union arm at std.stream:703:5");
     };
 }
 
@@ -560,29 +569,35 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
         let mut len__1_ = match &len { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
     };
-    if matches!(len, crate::std_stream::Read::Err(_)) {
+    return if matches!(len, crate::std_stream::Read::Err(_)) {
         let mut len__2_ = match len { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::Err(len__2_);
+    } else if matches!(len, crate::std_stream::Read::Ok(_)) {
+        let mut len_ok = match &len { crate::std_stream::Read::Ok(__v_) => *__v_, _ => unreachable!() };
+        let mut n: i32 = len_ok;
+        let mut data: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(s, n);
+        if matches!(data, crate::std_core_result::Result::Err(_)) {
+            let mut data_err = match data { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            let mut failed: crate::std_core_checked::Checked<crate::std_stream::StreamError> = data_err;
+            return crate::std_stream::Read::Err(failed);
+        } else if matches!(data, crate::std_core_result::Result::Ok(_)) {
+            let mut data_ok = match &data { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            let mut bytes = data_ok;
+            if (crate::std_core_bytes::size_platform_(bytes) < n) {
+                return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the stream ended inside a value") })));
+            };
+            let mut v: Option<T> = decode(bytes);
+            if v.is_none() {
+                return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") })));
+            };
+            let mut v__3_ = v.unwrap();
+            return crate::std_stream::Read::Ok(v__3_);
+        } else {
+            panic!("salvo: unhandled union arm at std.stream:783:13");
+        }
+    } else {
+        panic!("salvo: unhandled union arm at std.stream:776:5");
     };
-    let mut len__3_ = match &len { crate::std_stream::Read::Ok(__v_) => *__v_, _ => unreachable!() };
-    let mut n: i32 = len__3_;
-    let mut data: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(s, n);
-    if matches!(data, crate::std_core_result::Result::Err(_)) {
-        let mut data__4_ = match data { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        let mut failed: crate::std_core_checked::Checked<crate::std_stream::StreamError> = data__4_;
-        return crate::std_stream::Read::Err(failed);
-    };
-    let mut data__5_ = match &data { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-    let mut bytes = data__5_;
-    if (crate::std_core_bytes::size_platform_(bytes) < n) {
-        return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the stream ended inside a value") })));
-    };
-    let mut v: Option<T> = decode(bytes);
-    if v.is_none() {
-        return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") })));
-    };
-    let mut v__6_ = v.unwrap();
-    return crate::std_stream::Read::Ok(v__6_);
 }
 
 pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
@@ -613,7 +628,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.stream:809:34")
+                panic!("salvo: unreachable at std.stream:834:34")
             }
         });
         j = i32::wrapping_sub(j, 1i32);
@@ -623,47 +638,50 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
 
 pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, mut width: i32) -> crate::std_stream::Read<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     let mut r: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(s, width);
-    if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r__1_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        let mut failed: crate::std_core_checked::Checked<crate::std_stream::StreamError> = r__1_;
+    return if matches!(r, crate::std_core_result::Result::Err(_)) {
+        let mut r_err = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        let mut failed: crate::std_core_checked::Checked<crate::std_stream::StreamError> = r_err;
         return crate::std_stream::Read::Err(failed);
-    };
-    let mut r__2_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-    let mut data = r__2_;
-    if (crate::std_core_bytes::size_platform_(data) == 0i32) {
-        return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
-    };
-    if (crate::std_core_bytes::size_platform_(data) < width) {
-        return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read"), message: String::from("the stream ended inside a number") })));
-    };
-    let mut first: i64 = (((({
-        let mut __pick2_: Option<u8> = crate::std_core_bytes::get_platform_(data, 0i32);
-        if __pick2_.is_some() {
-            let mut __pick2__3_ = __pick2_.unwrap();
-            __pick2__3_
-        } else {
-            panic!("salvo: unreachable at std.stream:829:48")
-        }
-    }) as i32)) as i64);
-    if (first >= 128i64) {
-        first = i64::wrapping_sub(first, 256i64);
-    };
-    let mut v: i64 = first;
-    let mut i: i32 = 1i32;
-    loop {
-        if !((i < width)) {
-            break;
+    } else if matches!(r, crate::std_core_result::Result::Ok(_)) {
+        let mut r_ok2 = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        let mut data = r_ok2;
+        if (crate::std_core_bytes::size_platform_(data) == 0i32) {
+            return crate::std_stream::Read::End(crate::std_stream::Read_End_ {});
         };
-        v = i64::wrapping_add(i64::wrapping_mul(v, 256i64), (((({
-            let mut __pick3_: Option<u8> = crate::std_core_bytes::get_platform_(data, i);
-            if __pick3_.is_some() {
-                let mut __pick3__4_ = __pick3_.unwrap();
-                __pick3__4_
+        if (crate::std_core_bytes::size_platform_(data) < width) {
+            return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read"), message: String::from("the stream ended inside a number") })));
+        };
+        let mut first: i64 = (((({
+            let mut __pick2_: Option<u8> = crate::std_core_bytes::get_platform_(data, 0i32);
+            if __pick2_.is_some() {
+                let mut __pick2__1_ = __pick2_.unwrap();
+                __pick2__1_
             } else {
-                panic!("salvo: unreachable at std.stream:836:55")
+                panic!("salvo: unreachable at std.stream:858:56")
             }
-        }) as i32)) as i64));
-        i = i32::wrapping_add(i, 1i32);
-    }
-    return crate::std_stream::Read::Ok(v);
+        }) as i32)) as i64);
+        if (first >= 128i64) {
+            first = i64::wrapping_sub(first, 256i64);
+        };
+        let mut v: i64 = first;
+        let mut i: i32 = 1i32;
+        loop {
+            if !((i < width)) {
+                break;
+            };
+            v = i64::wrapping_add(i64::wrapping_mul(v, 256i64), (((({
+                let mut __pick3_: Option<u8> = crate::std_core_bytes::get_platform_(data, i);
+                if __pick3_.is_some() {
+                    let mut __pick3__2_ = __pick3_.unwrap();
+                    __pick3__2_
+                } else {
+                    panic!("salvo: unreachable at std.stream:865:63")
+                }
+            }) as i32)) as i64));
+            i = i32::wrapping_add(i, 1i32);
+        }
+        return crate::std_stream::Read::Ok(v);
+    } else {
+        panic!("salvo: unhandled union arm at std.stream:843:5");
+    };
 }

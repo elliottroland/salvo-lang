@@ -317,11 +317,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<i64, crate::std_fs::FsError> = self.__dep0_.raw_open_read(&path_text);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: r__1_ });
+            let mut r_ok = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: r_ok });
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:105:9");
         };
@@ -330,11 +330,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<i64, crate::std_fs::FsError> = self.__dep0_.raw_open_read_at(&path_text, offset);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: r__1_ });
+            let mut r_ok2 = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: r_ok2 });
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err2 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err2));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:118:9");
         };
@@ -343,11 +343,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<i64, crate::std_fs::FsError> = self.__dep0_.raw_open_write(&path_text);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: r__1_ });
+            let mut r_ok3 = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: r_ok3 });
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err3 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err3));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:131:9");
         };
@@ -356,11 +356,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<i64, crate::std_fs::FsError> = self.__dep0_.raw_open_append(&path_text);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: r__1_ });
+            let mut r_ok4 = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: r_ok4 });
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err4 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err4));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:144:9");
         };
@@ -373,11 +373,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_fs::FsError> = self.__dep0_.raw_metadata(&path_text);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(r__1_);
+            let mut r_ok5 = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(r_ok5);
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err5 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err5));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:162:9");
         };
@@ -386,11 +386,11 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut r: crate::std_core_result::Result<Vec<String>, crate::std_fs::FsError> = self.__dep0_.raw_list_dir(&path_text);
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-            let mut r__1_ = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(r__1_);
+            let mut r_ok6 = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(r_ok6);
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err6 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err6));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:175:9");
         };
@@ -402,8 +402,8 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err7 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err7));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:188:9");
         };
@@ -415,8 +415,8 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err8 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err8));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:201:9");
         };
@@ -429,8 +429,8 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
         } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r__2_ = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r__2_));
+            let mut r_err9 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err9));
         } else {
             panic!("salvo: unhandled union arm at std.fs.host:215:9");
         };

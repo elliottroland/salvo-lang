@@ -113,11 +113,11 @@ fn report(label: Str, config: Str) [Console] -> None => label, config {
         port_of(config)
     }
     when outcome {
-        is Ok {
-            println("3. ${label}: port ${outcome}")
+        is Ok outcome_ok {
+            println("3. ${label}: port ${outcome_ok}")
         }
-        is Err {
-            println("3. ${label}: rejected — ${outcome}")
+        is Err outcome_err {
+            println("3. ${label}: rejected — ${outcome_err}")
         }
     }
 }
@@ -140,11 +140,11 @@ fn main() [use] {
         port_from_file("ports.txt", "-1")
     }
     when guarded {
-        is Ok {
-            println("3. guarded: ${guarded}")
+        is Ok guarded_ok {
+            println("3. guarded: ${guarded_ok}")
         }
-        is Err {
-            println("3. guarded: rejected — ${guarded}")
+        is Err guarded_err {
+            println("3. guarded: rejected — ${guarded_err}")
         }
     }
 
@@ -154,17 +154,17 @@ fn main() [use] {
         strict_port("")
     }
     when mixed {
-        is Ok {
-            println("3. mixed: ${mixed}")
+        is Ok mixed_ok {
+            println("3. mixed: ${mixed_ok}")
         }
-        is Err {
-            let why: Str | Int = mixed
+        is Err mixed_err {
+            let why: Str | Int = mixed_err
             when why {
-                is Str {
-                    println("3. mixed: message ${why}")
+                is Str why_str {
+                    println("3. mixed: message ${why_str}")
                 }
-                is Int {
-                    println("3. mixed: length ${why}")
+                is Int why_int {
+                    println("3. mixed: length ${why_int}")
                 }
             }
         }
@@ -177,22 +177,22 @@ fn main() [use] {
             parse_port("nope")
         }
         when inner {
-            is Ok {
-                let got: Int = inner
+            is Ok inner_ok {
+                let got: Int = inner_ok
                 got
             }
-            is Err {
-                println("3. inner caught: ${inner}")
+            is Err inner_err {
+                println("3. inner caught: ${inner_err}")
                 parse_port("also nope")
             }
         }
     }
     when outer {
-        is Ok {
-            println("3. outer: ${outer}")
+        is Ok outer_ok {
+            println("3. outer: ${outer_ok}")
         }
-        is Err {
-            println("3. outer caught: ${outer}")
+        is Err outer_err {
+            println("3. outer caught: ${outer_err}")
         }
     }
 }

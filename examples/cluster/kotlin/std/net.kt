@@ -58,12 +58,12 @@ object NetErrors {
 fun toStr__NetError_(e: NetError): String {
     return when {
         (e is NetError.Unreachable) -> {
-            val e__1_: Unreachable = ((e as NetError.Unreachable).value as Unreachable)
-            return "unreachable: ${salvo.std.net.toStr__NodeEndpoint_(e__1_.to)}"
+            val eUnreachable: Unreachable = ((e as NetError.Unreachable).value as Unreachable)
+            return "unreachable: ${salvo.std.net.toStr__NodeEndpoint_(eUnreachable.to)}"
         }
         (e is NetError.WireFailed) -> {
-            val e__2_: WireFailed = ((e as NetError.WireFailed).value as WireFailed)
-            return "wire failed to ${salvo.std.net.toStr__NodeEndpoint_(e__2_.to)}: ${e__2_.reason}"
+            val eWirefailed: WireFailed = ((e as NetError.WireFailed).value as WireFailed)
+            return "wire failed to ${salvo.std.net.toStr__NodeEndpoint_(eWirefailed.to)}: ${eWirefailed.reason}"
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:191:5"))
@@ -581,33 +581,33 @@ fun handshake(transport_: Transport, group: String, from: NodeId, data: salvo.pl
     val msg: Handshake? = salvo.salvoDecode(data, salvo.unions.salvo_std_net_HandshakeCodec())
     return when {
         (msg is Handshake.Hello) -> {
-            val msg__1_: Hello = ((msg as Handshake.Hello).value as Hello)
-            if (!(((msg__1_.group) == (group)))) {
+            val msgHello: Hello = ((msg as Handshake.Hello).value as Hello)
+            if (!(((msgHello.group) == (group)))) {
                 return null
             }
-            salvo.std.net.addRoute(from, msg__1_.at)
-            salvo.std.net.setPeerProtocols(from, msg__1_.protocols)
+            salvo.std.net.addRoute(from, msgHello.at)
+            salvo.std.net.setPeerProtocols(from, msgHello.protocols)
             val ack: Handshake = Handshake.Ack(Ack(group = group, at = transport_.localEndpoint(), protocols = salvo.std.runtime.routing.localProtocols()))
             salvo.std.net.sendControl(from, "", salvo.salvoEncode(ack, salvo.unions.salvo_std_net_HandshakeCodec()))
-            return HandshakeReply.PeerHello(PeerHello(node = from, at = msg__1_.at))
+            return HandshakeReply.PeerHello(PeerHello(node = from, at = msgHello.at))
         }
         (msg is Handshake.Ack) -> {
-            val msg__2_: Ack = ((msg as Handshake.Ack).value as Ack)
-            if (!(((msg__2_.group) == (group)))) {
+            val msgAck: Ack = ((msg as Handshake.Ack).value as Ack)
+            if (!(((msgAck.group) == (group)))) {
                 return null
             }
-            salvo.std.net.addRoute(from, msg__2_.at)
-            salvo.std.net.setPeerProtocols(from, msg__2_.protocols)
-            return HandshakeReply.PeerHello(PeerHello(node = from, at = msg__2_.at))
+            salvo.std.net.addRoute(from, msgAck.at)
+            salvo.std.net.setPeerProtocols(from, msgAck.protocols)
+            return HandshakeReply.PeerHello(PeerHello(node = from, at = msgAck.at))
         }
         (msg is Handshake.Leaving) -> {
-            val msg__3_: Leaving = ((msg as Handshake.Leaving).value as Leaving)
+            val msg__1_: Leaving = ((msg as Handshake.Leaving).value as Leaving)
             salvo.std.net.nodeLeft(from)
             return HandshakeReply.PeerGone(PeerGone(node = from))
         }
         (msg is Handshake.Intro) -> {
-            val msg__4_: Intro = ((msg as Handshake.Intro).value as Intro)
-            return HandshakeReply.PeerIntro(PeerIntro(peers = msg__4_.peers))
+            val msgIntro: Intro = ((msg as Handshake.Intro).value as Intro)
+            return HandshakeReply.PeerIntro(PeerIntro(peers = msgIntro.peers))
         }
         (msg == null) -> {
             return null
@@ -689,29 +689,29 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
         val event: HandshakeReply? = salvo.std.net.handshake(__dep0_, name, from, data)
         when {
             (event is HandshakeReply.PeerHello) -> {
-                val event__1_: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
-                if (salvo.std.core.map.containsKeyPlatform_(known, event__1_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
+                val eventPeerhello: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
+                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
                     return
                 }
-                val n: Node = Node(id = event__1_.node, at = event__1_.at)
-                salvo.std.core.map.putPlatform_(known, event__1_.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val n: Node = Node(id = eventPeerhello.node, at = eventPeerhello.at)
+                salvo.std.core.map.putPlatform_(known, eventPeerhello.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 for (w in salvo.platform.std.core.list.each(watchers)) {
                     salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerGone) -> {
-                val event__2_: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
-                val n: Node? = salvo.std.core.map.removePlatform_(known, event__2_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val eventPeergone: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
+                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 if ((n == null)) {
                     return
                 }
                 for (w in salvo.platform.std.core.list.each(watchers)) {
-                    val n__3_: Node = n!!
-                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__3_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    val n__1_: Node = n!!
+                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__1_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerIntro) -> {
-                val event__4_: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
+                val event__2_: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
             }
             (event == null) -> {
             }
@@ -833,52 +833,52 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
         val event: HandshakeReply? = salvo.std.net.handshake(__dep0_, name, from, data)
         when {
             (event is HandshakeReply.PeerHello) -> {
-                val event__1_: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
-                if (salvo.std.core.map.containsKeyPlatform_(known, event__1_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
+                val eventPeerhello2: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
+                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello2.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
                     return
                 }
                 val others: salvo.platform.std.core.list.MutList<NodeEndpoint> = mutableListOf<NodeEndpoint>()
-                val __pass__2_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+                val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
                 while (true) {
-                    val __step__3_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__2_)
+                    val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
                     when {
-                        (__step__3_ != null) -> {
-                            val __emitted__4_: NodeId = __step__3_!!
-                            val id: NodeId = __emitted__4_
+                        (__step__2_ != null) -> {
+                            val __emitted__3_: NodeId = __step__2_!!
+                            val id: NodeId = __emitted__3_
                             val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                             if (!((n == null))) {
-                                val n__5_: Node = n!!
-                                salvo.std.core.list.addPlatform_(others, n__5_.at)
+                                val n__4_: Node = n!!
+                                salvo.std.core.list.addPlatform_(others, n__4_.at)
                             }
-                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(event__1_.at, mutableListOf<NodeEndpoint>()))
+                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(eventPeerhello2.at, mutableListOf<NodeEndpoint>()))
                         }
                         else -> {
                             break
                         }
                     }
                 }
-                salvo.std.net.introduce(event__1_.node, others)
-                salvo.std.core.set.addPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(event__1_.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-                val n: Node = Node(id = event__1_.node, at = event__1_.at)
-                salvo.std.core.map.putPlatform_(known, event__1_.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                salvo.std.net.introduce(eventPeerhello2.node, others)
+                salvo.std.core.set.addPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(eventPeerhello2.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+                val n: Node = Node(id = eventPeerhello2.node, at = eventPeerhello2.at)
+                salvo.std.core.map.putPlatform_(known, eventPeerhello2.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 for (w in salvo.platform.std.core.list.each(watchers)) {
                     salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerGone) -> {
-                val event__6_: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
-                val n: Node? = salvo.std.core.map.removePlatform_(known, event__6_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val eventPeergone2: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
+                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone2.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 if ((n == null)) {
                     return
                 }
                 for (w in salvo.platform.std.core.list.each(watchers)) {
-                    val n__7_: Node = n!!
-                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__7_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    val n__5_: Node = n!!
+                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__5_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerIntro) -> {
-                val event__8_: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
-                for (e in salvo.platform.std.core.list.each(event__8_.peers)) {
+                val eventPeerintro: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
+                for (e in salvo.platform.std.core.list.each(eventPeerintro.peers)) {
                     salvo.std.net.dial(__dep0_, dialed, name, e)
                 }
             }

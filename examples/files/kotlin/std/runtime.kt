@@ -1574,17 +1574,17 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
         if ((p.owed > 0)) {
             p.owed = (p.owed - 1)
         }
-    } else {
-        val target__5_: ToTask = ((target as Target.ToTask).value as ToTask)
+    } else if ((target is Target.ToTask)) {
+        val targetTotask: ToTask = ((target as Target.ToTask).value as ToTask)
         var p: PoolRec = kotlin.run {
-            val __pick25_: PoolRec? = salvo.std.core.list.getPlatform_(pools, target__5_.pool)
+            val __pick25_: PoolRec? = salvo.std.core.list.getPlatform_(pools, targetTotask.pool)
             when {
                 (__pick25_ != null) -> {
-                    val __pick25__6_: PoolRec = __pick25_!!
-                    __pick25__6_
+                    val __pick25__5_: PoolRec = __pick25_!!
+                    __pick25__5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1413:44")
+                    throw AssertionError("salvo: unreachable at std.runtime:1413:51")
                 }
             }
         }
@@ -1631,74 +1631,81 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
     if (tracked) {
         salvo.std.runtime.release(actors, waiters, pools, target)
     }
-    if ((target is Target.ToActor)) {
-        val to: ToActor = ((target as Target.ToActor).value as ToActor)
-        val a: ActorRec = kotlin.run {
-            val __pick27_: ActorRec? = salvo.std.core.list.getPlatform_(actors, to.addr)
-            when {
-                (__pick27_ != null) -> {
-                    val __pick27__2_: ActorRec = __pick27_!!
-                    __pick27__2_
-                }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1461:41")
+    when {
+        (target is Target.ToActor) -> {
+            val to: ToActor = ((target as Target.ToActor).value as ToActor)
+            val a: ActorRec = kotlin.run {
+                val __pick27_: ActorRec? = salvo.std.core.list.getPlatform_(actors, to.addr)
+                when {
+                    (__pick27_ != null) -> {
+                        val __pick27__2_: ActorRec = __pick27_!!
+                        __pick27__2_
+                    }
+                    else -> {
+                        throw AssertionError("salvo: unreachable at std.runtime:1462:45")
+                    }
                 }
             }
+            if (a.dead) {
+                salvo.std.runtime.dropDynPlatform_(value)
+                return
+            }
+            salvo.std.core.deque.addLastPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), slot)
+            val e: Entry = Entry.Answered(Answered(slot = slot, value = value))
+            salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>), e)
+            if (salvo.std.runtime.markReady(a, pools, to.addr)) {
+                val pool: Int = a.pool
+                salvo.std.runtime.wakePool(pools, pool)
+            }
         }
-        if (a.dead) {
-            salvo.std.runtime.dropDynPlatform_(value)
-            return
+        (target is Target.ToWaiter) -> {
+            val tw: ToWaiter = ((target as Target.ToWaiter).value as ToWaiter)
+            var w: WaiterRec = kotlin.run {
+                val __pick28_: WaiterRec? = salvo.std.core.list.getPlatform_(waiters, tw.wid)
+                when {
+                    (__pick28_ != null) -> {
+                        val __pick28__3_: WaiterRec = __pick28_!!
+                        __pick28__3_
+                    }
+                    else -> {
+                        throw AssertionError("salvo: unreachable at std.runtime:1476:45")
+                    }
+                }
+            }
+            if (((w.slot != slot) || w.filled)) {
+                salvo.std.runtime.dropDynPlatform_(value)
+                return
+            }
+            salvo.std.runtime.slotPutPlatform_(w.value, value)
+            w.filled = true
+            if ((w.parker != null)) {
+                val p: salvo.platform.std.runtime.Parker = w.parker!!
+                salvo.std.runtime.unparkPlatform_(p)
+            }
         }
-        salvo.std.core.deque.addLastPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), slot)
-        val e: Entry = Entry.Answered(Answered(slot = slot, value = value))
-        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>), e)
-        if (salvo.std.runtime.markReady(a, pools, to.addr)) {
-            val pool: Int = a.pool
+        (target is Target.ToTask) -> {
+            val targetTotask2: ToTask = ((target as Target.ToTask).value as ToTask)
+            val __destructured__4_: ToTask = targetTotask2
+            val pool: Int = __destructured__4_.pool
+            val body: salvo.platform.std.runtime.Body = __destructured__4_.body
+            val p: PoolRec = kotlin.run {
+                val __pick29_: PoolRec? = salvo.std.core.list.getPlatform_(pools, pool)
+                when {
+                    (__pick29_ != null) -> {
+                        val __pick29__5_: PoolRec = __pick29_!!
+                        __pick29__5_
+                    }
+                    else -> {
+                        throw AssertionError("salvo: unreachable at std.runtime:1489:41")
+                    }
+                }
+            }
+            salvo.std.core.deque.addLastPlatform_((p.tasks as salvo.platform.std.core.deque.MutDeque<TaskRun>), TaskRun(body = body, value = value))
             salvo.std.runtime.wakePool(pools, pool)
         }
-    } else if ((target is Target.ToWaiter)) {
-        val tw: ToWaiter = ((target as Target.ToWaiter).value as ToWaiter)
-        var w: WaiterRec = kotlin.run {
-            val __pick28_: WaiterRec? = salvo.std.core.list.getPlatform_(waiters, tw.wid)
-            when {
-                (__pick28_ != null) -> {
-                    val __pick28__3_: WaiterRec = __pick28_!!
-                    __pick28__3_
-                }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1474:41")
-                }
-            }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.runtime:1460:5"))
         }
-        if (((w.slot != slot) || w.filled)) {
-            salvo.std.runtime.dropDynPlatform_(value)
-            return
-        }
-        salvo.std.runtime.slotPutPlatform_(w.value, value)
-        w.filled = true
-        if ((w.parker != null)) {
-            val p: salvo.platform.std.runtime.Parker = w.parker!!
-            salvo.std.runtime.unparkPlatform_(p)
-        }
-    } else {
-        val target__4_: ToTask = ((target as Target.ToTask).value as ToTask)
-        val __destructured__5_: ToTask = target__4_
-        val pool: Int = __destructured__5_.pool
-        val body: salvo.platform.std.runtime.Body = __destructured__5_.body
-        val p: PoolRec = kotlin.run {
-            val __pick29_: PoolRec? = salvo.std.core.list.getPlatform_(pools, pool)
-            when {
-                (__pick29_ != null) -> {
-                    val __pick29__6_: PoolRec = __pick29_!!
-                    __pick29__6_
-                }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1486:37")
-                }
-            }
-        }
-        salvo.std.core.deque.addLastPlatform_((p.tasks as salvo.platform.std.core.deque.MutDeque<TaskRun>), TaskRun(body = body, value = value))
-        salvo.std.runtime.wakePool(pools, pool)
     }
 }
 
@@ -1713,7 +1720,7 @@ fun reportFault(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: s
                     __pick30__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1498:42")
+                    throw AssertionError("salvo: unreachable at std.runtime:1502:42")
                 }
             }
         }
@@ -1728,7 +1735,7 @@ fun reportFault(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: s
                     __pick31__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1500:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1504:38")
                 }
             }
         }
@@ -1789,7 +1796,7 @@ fun fireIdle(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sa
                         __pick32__3_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1562:48")
+                        throw AssertionError("salvo: unreachable at std.runtime:1566:48")
                     }
                 }
             }
@@ -1852,7 +1859,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                 __pick33__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1621:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1625:33")
             }
         }
     }
@@ -1878,7 +1885,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                     __pick34__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1628:35")
+                    throw AssertionError("salvo: unreachable at std.runtime:1632:35")
                 }
             }
         }
@@ -1889,7 +1896,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                 val k: Int = at!!
                 val _slot: Long? = salvo.std.core.deque.removeAtPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), k)
                 val e: Entry? = salvo.std.core.deque.removeAtPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>), k)
-                (if (!(!((e == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1635:17") else Unit)
+                (if (!(!((e == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1639:17") else Unit)
                 a.running = true
                 val body: salvo.platform.std.runtime.Body = kotlin.run {
                     val __pick35_: salvo.platform.std.runtime.Body? = salvo.std.runtime.slotTakePlatform_(a.body)
@@ -1899,7 +1906,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                             __pick35__5_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.runtime:1637:49")
+                            throw AssertionError("salvo: unreachable at std.runtime:1641:49")
                         }
                     }
                 }
@@ -1928,7 +1935,7 @@ fun markReady(a: ActorRec, pools: salvo.platform.std.core.list.MutList<PoolRec>,
                 __pick36__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1656:41")
+                throw AssertionError("salvo: unreachable at std.runtime:1660:41")
             }
         }
     }
@@ -1954,23 +1961,30 @@ fun workOf(a: ActorRec, addr: Int, e: Entry, body: salvo.platform.std.runtime.Bo
         }
         return Work.RunActor(RunActor(addr = addr, pool = a.pool, kind = 0, slot = 0L, value = msg, body = body))
     }
-    if ((e is Entry.Reported)) {
-        val r: Reported = ((e as Entry.Reported).value as Reported)
-        return Work.RunActor(RunActor(addr = addr, pool = a.pool, kind = 2, slot = 0L, value = salvo.std.runtime.erasePlatform_(r.reason), body = body))
+    return when {
+        (e is Entry.Reported) -> {
+            val r: Reported = ((e as Entry.Reported).value as Reported)
+            return Work.RunActor(RunActor(addr = addr, pool = a.pool, kind = 2, slot = 0L, value = salvo.std.runtime.erasePlatform_(r.reason), body = body))
+        }
+        (e is Entry.Answered) -> {
+            val eAnswered: Answered = ((e as Entry.Answered).value as Answered)
+            val __destructured__2_: Answered = eAnswered
+            val slot: Long = __destructured__2_.slot
+            val value: salvo.platform.std.runtime.Dyn = __destructured__2_.value
+            var opens: Boolean = false
+            if ((a.gate != null)) {
+                val g: Long = a.gate!!
+                opens = (g == slot)
+            }
+            if (opens) {
+                a.gate = null
+            }
+            return Work.RunActor(RunActor(addr = addr, pool = a.pool, kind = 1, slot = slot, value = value, body = body))
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.runtime:1683:5"))
+        }
     }
-    val e__2_: Answered = ((e as Entry.Answered).value as Answered)
-    val __destructured__3_: Answered = e__2_
-    val slot: Long = __destructured__3_.slot
-    val value: salvo.platform.std.runtime.Dyn = __destructured__3_.value
-    var opens: Boolean = false
-    if ((a.gate != null)) {
-        val g: Long = a.gate!!
-        opens = (g == slot)
-    }
-    if (opens) {
-        a.gate = null
-    }
-    return Work.RunActor(RunActor(addr = addr, pool = a.pool, kind = 1, slot = slot, value = value, body = body))
 }
 
 fun deliverable(slots: kotlin.collections.ArrayDeque<Long>, gate: Long?): Int? {
@@ -1994,7 +2008,7 @@ fun deliverable(slots: kotlin.collections.ArrayDeque<Long>, gate: Long?): Int? {
                     __pick37__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1704:30")
+                    throw AssertionError("salvo: unreachable at std.runtime:1719:30")
                 }
             }
         } == gate__2_)) {
@@ -2015,7 +2029,7 @@ fun wakePool(pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int) {
                 __pick38__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1718:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1733:33")
             }
         }
     }
@@ -2036,7 +2050,7 @@ fun wakeEvery(pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int) {
                 __pick39__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1726:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1741:33")
             }
         }
     }
@@ -2069,7 +2083,7 @@ fun retireIfDone(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: 
                 __pick40__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1750:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1765:33")
             }
         }
     }
@@ -2289,7 +2303,7 @@ fun awaitAnswer(wid: Int): salvo.platform.std.runtime.Dyn {
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
         }
     }
-    throw AssertionError("salvo: unreachable at std.runtime:2056:5")
+    throw AssertionError("salvo: unreachable at std.runtime:2071:5")
     return salvo.std.runtime.unerasePlatform_(salvo.std.runtime.erasePlatform_(0))
 }
 
@@ -2348,7 +2362,7 @@ fun servePool(pool: Int) {
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
         }
     }
-    throw AssertionError("salvo: unreachable at std.runtime:2104:5")
+    throw AssertionError("salvo: unreachable at std.runtime:2119:5")
 }
 
 fun tokenToActor(addr: Int, slot: Long): Token {

@@ -4368,7 +4368,8 @@ impl MutVisitor for ScopeFinder {
                     (None, Expr::Ident(id)) => id.name.clone(),
                     _ => return,
                 };
-                let sibling = branches.iter().find_map(|b| b.binding.as_ref().map(|i| i.name.clone()));
+                // A sibling's binder the author wrote, not one this tool made (`<name>_<tag>`).
+                let sibling = branches.iter().find_map(|b| b.binding.as_ref().map(|i| i.name.clone())).filter(|n| !n.starts_with(&format!("{name}_")));
                 for b in branches.iter() {
                     if b.binding.is_some() || !b.or.is_empty() || b.hole.is_some() {
                         continue;
@@ -4647,7 +4648,7 @@ fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)
             if c.len() == 7 && c[0] == "P" && c[2].rsplit_once(':').is_some_and(|(fl, _)| overs.contains(&(c[3].to_string(), fl.to_string()))) {
                 continue;
             }
-            if c.len() != 7 || !(c[0] == "P" || c[0] == "W" || (c[0] == "R" && c[6].starts_with("unwrap-") && c[6].contains(":view"))) || !seen.insert(line.to_string()) {
+            if c.len() != 7 || !(c[0] == "P" || c[0] == "L" || c[0] == "W" || (c[0] == "R" && c[6].starts_with("unwrap-") && c[6].contains(":view"))) || !seen.insert(line.to_string()) {
                 continue;
             }
             // A doc example is listed at its own text; the host position is in the detail.

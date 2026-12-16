@@ -430,37 +430,37 @@ impl crate::wire::__Wire_ for HelpRequested {
 
 pub fn message(e: &crate::std_args::ArgError) -> String {
     return if matches!(e, crate::std_args::ArgError::UnknownOption(_)) {
-        let mut e__1_ = match &e { crate::std_args::ArgError::UnknownOption(__v_) => __v_, _ => unreachable!() };
-        return format!("unknown option '{}'", e__1_.option);
+        let mut e_unknownoption = match &e { crate::std_args::ArgError::UnknownOption(__v_) => __v_, _ => unreachable!() };
+        return format!("unknown option '{}'", e_unknownoption.option);
     } else if matches!(e, crate::std_args::ArgError::MissingValue(_)) {
-        let mut e__2_ = match &e { crate::std_args::ArgError::MissingValue(__v_) => __v_, _ => unreachable!() };
-        return format!("option '{}' needs a value", e__2_.option);
+        let mut e_missingvalue = match &e { crate::std_args::ArgError::MissingValue(__v_) => __v_, _ => unreachable!() };
+        return format!("option '{}' needs a value", e_missingvalue.option);
     } else if matches!(e, crate::std_args::ArgError::Missing(_)) {
-        let mut e__3_ = match &e { crate::std_args::ArgError::Missing(__v_) => __v_, _ => unreachable!() };
-        return format!("'{}' is required", e__3_.what);
+        let mut e_missing = match &e { crate::std_args::ArgError::Missing(__v_) => __v_, _ => unreachable!() };
+        return format!("'{}' is required", e_missing.what);
     } else if matches!(e, crate::std_args::ArgError::Invalid(_)) {
-        let mut e__4_ = match &e { crate::std_args::ArgError::Invalid(__v_) => __v_, _ => unreachable!() };
-        return format!("invalid value '{}' for '{}': {}", e__4_.value, e__4_.what, e__4_.reason);
+        let mut e_invalid = match &e { crate::std_args::ArgError::Invalid(__v_) => __v_, _ => unreachable!() };
+        return format!("invalid value '{}' for '{}': {}", e_invalid.value, e_invalid.what, e_invalid.reason);
     } else if matches!(e, crate::std_args::ArgError::Unexpected(_)) {
-        let mut e__5_ = match &e { crate::std_args::ArgError::Unexpected(__v_) => __v_, _ => unreachable!() };
-        return format!("unexpected argument '{}'", e__5_.value);
+        let mut e_unexpected = match &e { crate::std_args::ArgError::Unexpected(__v_) => __v_, _ => unreachable!() };
+        return format!("unexpected argument '{}'", e_unexpected.value);
     } else if matches!(e, crate::std_args::ArgError::Repeated(_)) {
-        let mut e__6_ = match &e { crate::std_args::ArgError::Repeated(__v_) => __v_, _ => unreachable!() };
-        return format!("option '{}' was given more than once", e__6_.option);
+        let mut e_repeated = match &e { crate::std_args::ArgError::Repeated(__v_) => __v_, _ => unreachable!() };
+        return format!("option '{}' was given more than once", e_repeated.option);
     } else if matches!(e, crate::std_args::ArgError::Requires(_)) {
-        let mut e__7_ = match &e { crate::std_args::ArgError::Requires(__v_) => __v_, _ => unreachable!() };
-        return format!("'{}' requires '{}'", e__7_.option, e__7_.needs);
+        let mut e_requires = match &e { crate::std_args::ArgError::Requires(__v_) => __v_, _ => unreachable!() };
+        return format!("'{}' requires '{}'", e_requires.option, e_requires.needs);
     } else if matches!(e, crate::std_args::ArgError::Conflict(_)) {
-        let mut e__8_ = match &e { crate::std_args::ArgError::Conflict(__v_) => __v_, _ => unreachable!() };
-        return format!("'{}' cannot be used with '{}'", e__8_.option, e__8_.other);
+        let mut e_conflict = match &e { crate::std_args::ArgError::Conflict(__v_) => __v_, _ => unreachable!() };
+        return format!("'{}' cannot be used with '{}'", e_conflict.option, e_conflict.other);
     } else if matches!(e, crate::std_args::ArgError::MissingOne(_)) {
-        let mut e__9_ = match &e { crate::std_args::ArgError::MissingOne(__v_) => __v_, _ => unreachable!() };
-        return format!("one of '{}' is required", crate::std_core_string::join_platform_(&e__9_.options, &String::from("', '")));
+        let mut e_missingone = match &e { crate::std_args::ArgError::MissingOne(__v_) => __v_, _ => unreachable!() };
+        return format!("one of '{}' is required", crate::std_core_string::join_platform_(&e_missingone.options, &String::from("', '")));
     } else if matches!(e, crate::std_args::ArgError::UnknownCommand(_)) {
-        let mut e__10_ = match &e { crate::std_args::ArgError::UnknownCommand(__v_) => __v_, _ => unreachable!() };
-        return format!("unrecognized command '{}'", e__10_.name);
+        let mut e_unknowncommand = match &e { crate::std_args::ArgError::UnknownCommand(__v_) => __v_, _ => unreachable!() };
+        return format!("unrecognized command '{}'", e_unknowncommand.name);
     } else if matches!(e, crate::std_args::ArgError::HelpRequested(_)) {
-        let mut e__11_ = match &e { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
+        let mut e__1_ = match &e { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
         return String::from("help was requested");
     } else {
         panic!("salvo: unhandled union arm at std.args:399:5");
@@ -793,10 +793,10 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         if matches!(t, crate::std_args_lex::Token::EndToken(_)) {
             let mut t__2_ = match &t { crate::std_args_lex::Token::EndToken(__v_) => __v_, _ => unreachable!() };
         } else if matches!(t, crate::std_args_lex::Token::WordToken(_)) {
-            let mut t__3_ = match &t { crate::std_args_lex::Token::WordToken(__v_) => __v_, _ => unreachable!() };
+            let mut t_wordtoken = match &t { crate::std_args_lex::Token::WordToken(__v_) => __v_, _ => unreachable!() };
             if ((!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) && command.is_none()) && !(failed_command)) {
-                if crate::std_args::has_command(spec, &t__3_.value) {
-                    command = Some((t__3_.value).to_string());
+                if crate::std_args::has_command(spec, &t_wordtoken.value) {
+                    command = Some((t_wordtoken.value).to_string());
                     loop {
                         if !((i < n)) {
                             break;
@@ -804,8 +804,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                         crate::std_core_list::add_platform_::<String>(&mut rest, {
                             let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(args, i) { Some(__l2__) => Some(&args[__l2__]), None => None } };
                             if __pick2_.is_some() {
-                                let mut __pick2__4_ = __pick2_.unwrap();
-                                (__pick2__4_).to_string()
+                                let mut __pick2__3_ = __pick2_.unwrap();
+                                (__pick2__3_).to_string()
                             } else {
                                 panic!("salvo: unreachable at std.args:732:60")
                             }
@@ -813,52 +813,52 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                         i = i32::wrapping_add(i, 1i32);
                     }
                 } else {
-                    crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::UnknownCommand(crate::std_args::UnknownCommand { name: (t__3_.value).to_string() }));
+                    crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::UnknownCommand(crate::std_args::UnknownCommand { name: (t_wordtoken.value).to_string() }));
                     failed_command = true;
                     i = n;
                 };
             } else {
-                crate::std_core_list::add_platform_::<String>(&mut words, t__3_.value.clone());
+                crate::std_core_list::add_platform_::<String>(&mut words, t_wordtoken.value.clone());
             };
         } else if matches!(t, crate::std_args_lex::Token::LongToken(_)) {
-            let mut t__5_ = match t { crate::std_args_lex::Token::LongToken(__v_) => __v_, _ => unreachable!() };
-            if (&t__5_.name[..] == &String::from("help")[..]) {
+            let mut t_longtoken = match t { crate::std_args_lex::Token::LongToken(__v_) => __v_, _ => unreachable!() };
+            if (&t_longtoken.name[..] == &String::from("help")[..]) {
                 help = true;
             } else {
-                let mut o: Option<crate::std_args::OptSpec> = crate::std_args::long_opt(spec, &t__5_.name);
+                let mut o: Option<crate::std_args::OptSpec> = crate::std_args::long_opt(spec, &t_longtoken.name);
                 if o.is_none() {
-                    crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::UnknownOption(crate::std_args::UnknownOption { option: format!("--{}", t__5_.name) }));
+                    crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::UnknownOption(crate::std_args::UnknownOption { option: format!("--{}", t_longtoken.name) }));
                 } else {
-                    let mut o__6_ = o.as_ref().unwrap();
-                    let mut flag: String = crate::std_args::long_name(&o__6_.field);
-                    let mut attached: Option<String> = t__5_.value;
-                    if (!(o__6_.takes_value) && attached.is_none()) {
-                        crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__6_.field).to_string(), value: String::from("") });
-                    } else if !(o__6_.takes_value) {
+                    let mut o__4_ = o.as_ref().unwrap();
+                    let mut flag: String = crate::std_args::long_name(&o__4_.field);
+                    let mut attached: Option<String> = t_longtoken.value;
+                    if (!(o__4_.takes_value) && attached.is_none()) {
+                        crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__4_.field).to_string(), value: String::from("") });
+                    } else if !(o__4_.takes_value) {
                         crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Invalid(crate::std_args::Invalid { what: flag, value: if attached.is_some() {
-                            let mut attached__7_ = attached.as_ref().unwrap();
-                            attached__7_.to_string()
+                            let mut attached__5_ = attached.as_ref().unwrap();
+                            attached__5_.to_string()
                         } else {
                             String::from("")
                         }, reason: String::from("the option takes no value") }));
                     } else if !(attached.is_none()) {
-                        let mut attached__8_ = attached.unwrap();
-                        crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__6_.field).to_string(), value: attached__8_ });
+                        let mut attached__6_ = attached.unwrap();
+                        crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__4_.field).to_string(), value: attached__6_ });
                     } else {
                         let mut v: Option<String> = crate::std_args::word_at(&tokens, i);
                         if v.is_none() {
                             crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::MissingValue(crate::std_args::MissingValue { option: flag }));
                         } else {
-                            let mut v__9_ = v.unwrap();
-                            crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__6_.field).to_string(), value: v__9_ });
+                            let mut v__7_ = v.unwrap();
+                            crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__4_.field).to_string(), value: v__7_ });
                             i = i32::wrapping_add(i, 1i32);
                         };
                     };
                 };
             };
         } else if matches!(t, crate::std_args_lex::Token::ShortToken(_)) {
-            let mut t__10_ = match &t { crate::std_args_lex::Token::ShortToken(__v_) => __v_, _ => unreachable!() };
-            let mut letters = &t__10_.letters;
+            let mut t_shorttoken = match &t { crate::std_args_lex::Token::ShortToken(__v_) => __v_, _ => unreachable!() };
+            let mut letters = &t_shorttoken.letters;
             let mut k: i32 = 0i32;
             let mut len: i32 = crate::std_core_string::size_platform_(letters);
             loop {
@@ -868,8 +868,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                 let mut c: char = {
                     let mut __pick3_: Option<char> = crate::std_core_string::char_at_platform_(letters, k);
                     if __pick3_.is_some() {
-                        let mut __pick3__11_ = __pick3_.unwrap();
-                        __pick3__11_
+                        let mut __pick3__8_ = __pick3_.unwrap();
+                        __pick3__8_
                     } else {
                         panic!("salvo: unreachable at std.args:785:52")
                     }
@@ -882,18 +882,18 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                     if o.is_none() {
                         crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::UnknownOption(crate::std_args::UnknownOption { option: format!("-{}", c) }));
                     } else {
-                        let mut o__12_ = o.as_ref().unwrap();
-                        if !(o__12_.takes_value) {
-                            let mut o__13_ = o.as_ref().unwrap();
-                            crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__13_.field).to_string(), value: String::from("") });
+                        let mut o__9_ = o.as_ref().unwrap();
+                        if !(o__9_.takes_value) {
+                            let mut o__10_ = o.as_ref().unwrap();
+                            crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__10_.field).to_string(), value: String::from("") });
                         } else {
                             if (k < len) {
-                                let mut o__14_ = o.as_ref().unwrap();
-                                crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__14_.field).to_string(), value: {
+                                let mut o__11_ = o.as_ref().unwrap();
+                                crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__11_.field).to_string(), value: {
                                     let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(letters, k, len);
                                     if __pick4_.is_some() {
-                                        let mut __pick4__15_ = __pick4_.unwrap();
-                                        (__pick4__15_).to_string()
+                                        let mut __pick4__12_ = __pick4_.unwrap();
+                                        (__pick4__12_).to_string()
                                     } else {
                                         panic!("salvo: unreachable at std.args:803:104")
                                     }
@@ -904,9 +904,9 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                                 if v.is_none() {
                                     crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::MissingValue(crate::std_args::MissingValue { option: format!("-{}", c) }));
                                 } else {
-                                    let mut o__16_ = o.as_ref().unwrap();
-                                    let mut v__17_ = v.unwrap();
-                                    crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__16_.field).to_string(), value: v__17_ });
+                                    let mut o__13_ = o.as_ref().unwrap();
+                                    let mut v__14_ = v.unwrap();
+                                    crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (o__13_.field).to_string(), value: v__14_ });
                                     i = i32::wrapping_add(i, 1i32);
                                 };
                             };
@@ -935,8 +935,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         if ((count == 0i32) && o.required) {
             let mut why: Option<String> = crate::std_args::unmet_group(spec, &hits, (&o.group).as_deref());
             if why.is_some() {
-                let mut why__18_ = why.unwrap();
-                crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Requires(crate::std_args::Requires { option: why__18_, needs: (flag).to_string() }));
+                let mut why__15_ = why.unwrap();
+                crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Requires(crate::std_args::Requires { option: why__15_, needs: (flag).to_string() }));
             } else if crate::std_args::live(spec, &hits, (&o.group).as_deref()) {
                 crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Missing(crate::std_args::Missing { what: (flag).to_string() }));
             } else {
@@ -953,12 +953,12 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                     let mut here: Option<String> = crate::std_args::given_in(spec, &hits, &a.key);
                     if !(here.is_none()) {
                         if first.is_none() {
-                            let mut here__19_ = here.as_ref().unwrap();
-                            first = Some(here__19_.to_string());
+                            let mut here__16_ = here.as_ref().unwrap();
+                            first = Some(here__16_.to_string());
                         } else {
-                            let mut here__20_ = here.unwrap();
-                            let mut first__21_ = first.as_ref().unwrap();
-                            crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Conflict(crate::std_args::Conflict { option: here__20_, other: (first__21_).to_string() }));
+                            let mut here__17_ = here.unwrap();
+                            let mut first__18_ = first.as_ref().unwrap();
+                            crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Conflict(crate::std_args::Conflict { option: here__17_, other: (first__18_).to_string() }));
                         };
                     };
                 };
@@ -982,8 +982,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                 crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (a.field).to_string(), value: {
                     let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l3__) => Some(&words[__l3__]), None => None } };
                     if __pick5_.is_some() {
-                        let mut __pick5__22_ = __pick5_.unwrap();
-                        (__pick5__22_).to_string()
+                        let mut __pick5__19_ = __pick5_.unwrap();
+                        (__pick5__19_).to_string()
                     } else {
                         panic!("salvo: unreachable at std.args:891:84")
                     }
@@ -995,8 +995,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                 crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (a.field).to_string(), value: {
                     let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l4__) => Some(&words[__l4__]), None => None } };
                     if __pick6_.is_some() {
-                        let mut __pick6__23_ = __pick6_.unwrap();
-                        (__pick6__23_).to_string()
+                        let mut __pick6__20_ = __pick6_.unwrap();
+                        (__pick6__20_).to_string()
                     } else {
                         panic!("salvo: unreachable at std.args:897:88")
                     }
@@ -1015,8 +1015,8 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, crate::std_args::ArgError::Unexpected(crate::std_args::Unexpected { value: {
             let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l5__) => Some(&words[__l5__]), None => None } };
             if __pick7_.is_some() {
-                let mut __pick7__24_ = __pick7_.unwrap();
-                (__pick7__24_).to_string()
+                let mut __pick7__21_ = __pick7_.unwrap();
+                (__pick7__21_).to_string()
             } else {
                 panic!("salvo: unreachable at std.args:908:63")
             }
@@ -1180,8 +1180,8 @@ pub fn word_at(tokens: &Vec<crate::std_args_lex::Token>, mut i: i32) -> Option<S
     let mut t__1_ = t.unwrap();
     let mut w: crate::std_args_lex::Token = (t__1_).clone();
     if matches!(w, crate::std_args_lex::Token::WordToken(_)) {
-        let mut w__2_ = match &w { crate::std_args_lex::Token::WordToken(__v_) => __v_, _ => unreachable!() };
-        return Some(w__2_.value.clone());
+        let mut w_wordtoken = match &w { crate::std_args_lex::Token::WordToken(__v_) => __v_, _ => unreachable!() };
+        return Some(w_wordtoken.value.clone());
     };
     return None;
 }
@@ -1451,12 +1451,12 @@ pub fn parse_named<T: crate::lent::Own>(args: &Vec<String>, mut prefix: Option<S
     };
     let mut r: crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>> = from_found(&found);
     if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r__4_ = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        for mut e in r__4_.iter() {
+        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        for mut e in r_err.iter() {
             let mut one: crate::std_args::ArgError = (e).clone();
             if matches!(one, crate::std_args::ArgError::HelpRequested(_)) {
-                let mut one__5_ = match one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
-                let mut help: crate::std_args::ArgError = crate::std_args::ArgError::HelpRequested(one__5_);
+                let mut one__4_ = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
+                let mut help: crate::std_args::ArgError = (e).clone();
                 return crate::std_core_result::Result::Err(crate::std_core_list::List__T_TArray_::<crate::std_args::ArgError>(help, crate::lent::SalvoArray(vec![])));
             };
         }
@@ -1467,11 +1467,11 @@ pub fn parse_named<T: crate::lent::Own>(args: &Vec<String>, mut prefix: Option<S
 pub fn args_or_exit<T: crate::lent::Own>(console_: &crate::std_core_console::Console, process_: &crate::std_process::Process, args: &Vec<String>, arg_spec: &mut dyn FnMut() -> crate::std_args::Spec, from_found: &mut dyn FnMut(&crate::std_args::Found) -> crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>>) -> T {
     let mut parsed: crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>> = crate::std_args::parse_args::<T>(args, &mut *arg_spec, &mut *from_found);
     return if matches!(parsed, crate::std_core_result::Result::Ok(_)) {
-        let mut parsed__1_ = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        return parsed__1_;
+        let mut parsed_ok = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        return parsed_ok;
     } else if matches!(parsed, crate::std_core_result::Result::Err(_)) {
-        let mut parsed__2_ = match &parsed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        { crate::std_args::exit_with::<T>(console_, process_, parsed__2_, &mut *arg_spec, &mut *from_found); unreachable!() }
+        let mut parsed_err = match &parsed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        { crate::std_args::exit_with::<T>(console_, process_, parsed_err, &mut *arg_spec, &mut *from_found); unreachable!() }
     } else {
         panic!("salvo: unhandled union arm at std.args:1724:5");
     };
@@ -1483,16 +1483,16 @@ pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>,
         let mut parsed__1_ = match parsed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         return crate::std_core_result::Result::Err(parsed__1_);
     } else if matches!(parsed, crate::std_core_result::Result::Ok(_)) {
-        let mut parsed__2_ = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        let mut parsed_ok2 = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut checked: crate::std_core_result::Result<V, crate::std_args::ArgError> = ('try1_: {
-            crate::std_core_result::Result::Ok((match validate(parsed__2_) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::std_core_result::Result::Err(__m_) }))
+            crate::std_core_result::Result::Ok((match validate(parsed_ok2) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::std_core_result::Result::Err(__m_) }))
         });
         if matches!(checked, crate::std_core_result::Result::Ok(_)) {
-            let mut checked__3_ = match checked { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Ok(checked__3_);
+            let mut checked_ok = match checked { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Ok(checked_ok);
         } else if matches!(checked, crate::std_core_result::Result::Err(_)) {
-            let mut checked__4_ = match checked { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            let mut e: crate::std_args::ArgError = checked__4_;
+            let mut checked_err = match checked { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            let mut e: crate::std_args::ArgError = checked_err;
             return crate::std_core_result::Result::Err(crate::std_core_list::List__T_TArray_::<crate::std_args::ArgError>(e, crate::lent::SalvoArray(vec![])));
         } else {
             panic!("salvo: unhandled union arm at std.args:1804:13");
@@ -1505,11 +1505,11 @@ pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>,
 pub fn valid_args_or_exit<T: crate::lent::Own, V: crate::lent::Own>(console_: &crate::std_core_console::Console, process_: &crate::std_process::Process, args: &Vec<String>, validate: &mut dyn FnMut(T) -> std::ops::ControlFlow<crate::std_args::ArgError, V>, arg_spec: &mut dyn FnMut() -> crate::std_args::Spec, from_found: &mut dyn FnMut(&crate::std_args::Found) -> crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>>) -> V {
     let mut parsed: crate::std_core_result::Result<V, Vec<crate::std_args::ArgError>> = crate::std_args::parse_valid::<T, V>(args, &mut *validate, &mut *arg_spec, &mut *from_found);
     return if matches!(parsed, crate::std_core_result::Result::Ok(_)) {
-        let mut parsed__1_ = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        return parsed__1_;
+        let mut parsed_ok3 = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        return parsed_ok3;
     } else if matches!(parsed, crate::std_core_result::Result::Err(_)) {
-        let mut parsed__2_ = match &parsed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        { crate::std_args::exit_with::<T>(console_, process_, parsed__2_, &mut *arg_spec, &mut *from_found); unreachable!() }
+        let mut parsed_err2 = match &parsed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        { crate::std_args::exit_with::<T>(console_, process_, parsed_err2, &mut *arg_spec, &mut *from_found); unreachable!() }
     } else {
         panic!("salvo: unhandled union arm at std.args:1861:5");
     };
@@ -1519,8 +1519,8 @@ pub fn exit_with<T: crate::lent::Own>(console_: &crate::std_core_console::Consol
     for mut e in errors.iter() {
         let mut one: crate::std_args::ArgError = (e).clone();
         if matches!(one, crate::std_args::ArgError::HelpRequested(_)) {
-            let mut one__1_ = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
-            console_.print(&one__1_.text);
+            let mut one_helprequested = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
+            console_.print(&one_helprequested.text);
             process_.exit(0i32);
         };
     }
@@ -1684,9 +1684,9 @@ pub fn literal_text(name: &str) -> String {
 
 pub fn group_errors<C: crate::lent::Own>(errors: &mut Vec<crate::std_args::ArgError>, mut r: crate::std_core_result::Result<C, Vec<crate::std_args::ArgError>>, mut skip: i32) {
     if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r__1_ = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        let mut r_err2 = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         let mut i: i32 = 0i32;
-        for mut e in r__1_.iter() {
+        for mut e in r_err2.iter() {
             if (i >= skip) {
                 crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut *errors, (e).clone());
             };
@@ -1697,10 +1697,10 @@ pub fn group_errors<C: crate::lent::Own>(errors: &mut Vec<crate::std_args::ArgEr
 
 pub fn built<C: crate::lent::Own>(mut r: crate::std_core_result::Result<C, Vec<crate::std_args::ArgError>>) -> C {
     return if matches!(r, crate::std_core_result::Result::Ok(_)) {
-        let mut r__1_ = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        return r__1_;
+        let mut r_ok = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        return r_ok;
     } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r__2_ = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        let mut r__1_ = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         panic!("salvo: a group failed after its checks passed at std.args:2098:13")
     } else {
         panic!("salvo: unhandled union arm at std.args:2093:5");

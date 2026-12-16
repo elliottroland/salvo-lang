@@ -79,12 +79,12 @@ fun report(console_: salvo.std.core.console.Console, label: String, config: Stri
     }
     when {
         (outcome is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val outcome__1_: Int = ((outcome as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(console_, "3. ${label}: port ${outcome__1_}")
+            val outcomeOk: Int = ((outcome as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(console_, "3. ${label}: port ${outcomeOk}")
         }
         (outcome is salvo.std.core.result.Result.Err<*, *>) -> {
-            val outcome__2_: String = ((outcome as salvo.std.core.result.Result.Err<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "3. ${label}: rejected — ${outcome__2_}")
+            val outcomeErr: String = ((outcome as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(console_, "3. ${label}: rejected — ${outcomeErr}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:115:5"))
@@ -109,12 +109,12 @@ fun main() {
     }
     when {
         (guarded is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val guarded__3_: Int = ((guarded as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: ${guarded__3_}")
+            val guardedOk: Int = ((guarded as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: ${guardedOk}")
         }
         (guarded is salvo.std.core.result.Result.Err<*, *>) -> {
-            val guarded__4_: String = ((guarded as salvo.std.core.result.Result.Err<*, *>).value as String)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: rejected — ${guarded__4_}")
+            val guardedErr: String = ((guarded as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: rejected — ${guardedErr}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:142:5"))
@@ -132,20 +132,20 @@ fun main() {
     }
     when {
         (mixed is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val mixed__5_: Int = ((mixed as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: ${mixed__5_}")
+            val mixedOk: Int = ((mixed as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: ${mixedOk}")
         }
         (mixed is salvo.std.core.result.Result.Err<*, *>) -> {
-            val mixed__6_: StrOrInt = ((mixed as salvo.std.core.result.Result.Err<*, *>).value as StrOrInt)
-            val why: StrOrInt = mixed__6_
+            val mixedErr: StrOrInt = ((mixed as salvo.std.core.result.Result.Err<*, *>).value as StrOrInt)
+            val why: StrOrInt = mixedErr
             when {
                 (why is StrOrInt.Str) -> {
-                    val why__7_: String = ((why as StrOrInt.Str).value as String)
-                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: message ${why__7_}")
+                    val whyStr: String = ((why as StrOrInt.Str).value as String)
+                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: message ${whyStr}")
                 }
                 (why is StrOrInt.Int) -> {
-                    val why__8_: Int = ((why as StrOrInt.Int).value as Int)
-                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: length ${why__8_}")
+                    val whyInt: Int = ((why as StrOrInt.Int).value as Int)
+                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: length ${whyInt}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:162:13"))
@@ -164,13 +164,13 @@ fun main() {
         }
         salvo.std.core.result.Result.Ok<Int, String>(when {
             (inner is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val inner__9_: Int = ((inner as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-                val got: Int = inner__9_
+                val innerOk: Int = ((inner as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+                val got: Int = innerOk
                 got
             }
             (inner is salvo.std.core.result.Result.Err<*, *>) -> {
-                val inner__10_: String = ((inner as salvo.std.core.result.Result.Err<*, *>).value as String)
-                salvo.std.core.console.println__Str_(__handle__2_, "3. inner caught: ${inner__10_}")
+                val innerErr: String = ((inner as salvo.std.core.result.Result.Err<*, *>).value as String)
+                salvo.std.core.console.println__Str_(__handle__2_, "3. inner caught: ${innerErr}")
                 salvo.main.parsePort("also nope")
             }
             else -> {
@@ -182,12 +182,12 @@ fun main() {
     }
     when {
         (outer is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val outer__11_: Int = ((outer as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. outer: ${outer__11_}")
+            val outerOk: Int = ((outer as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. outer: ${outerOk}")
         }
         (outer is salvo.std.core.result.Result.Err<*, *>) -> {
-            val outer__12_: String = ((outer as salvo.std.core.result.Result.Err<*, *>).value as String)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. outer caught: ${outer__12_}")
+            val outerErr: String = ((outer as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. outer caught: ${outerErr}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:190:5"))

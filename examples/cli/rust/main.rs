@@ -275,36 +275,36 @@ impl crate::wire::__Wire_ for FromStdin {
 pub fn describe(t: &crate::Tool) -> String {
     let mut c = &t.command;
     return if matches!(c, Some(crate::ServeOrFetch::Serve(_))) {
-        let mut c__1_ = match &c { Some(crate::ServeOrFetch::Serve(__v_)) => __v_, _ => unreachable!() };
-        let mut tls: Option<&crate::Tls> = (&c__1_.tls).as_ref();
+        let mut c_serve = match &c { Some(crate::ServeOrFetch::Serve(__v_)) => __v_, _ => unreachable!() };
+        let mut tls: Option<&crate::Tls> = (&c_serve.tls).as_ref();
         let mut secure: String = if tls.is_none() {
             String::from("plain")
         } else {
-            let mut tls__2_ = tls.unwrap();
-            format!("tls {}", tls__2_.cert)
+            let mut tls__1_ = tls.unwrap();
+            format!("tls {}", tls__1_.cert)
         };
-        return format!("serve {} on {}:{} as {}, {}, {} worker(s)", crate::std_core_string::join_platform_(&c__1_.files, &String::from(",")), c__1_.net.host, c__1_.port, c__1_.output, secure, if c__1_.net.workers.is_some() {
-            let mut __narrowed__3_ = c__1_.net.workers.unwrap();
-            __narrowed__3_
+        return format!("serve {} on {}:{} as {}, {}, {} worker(s)", crate::std_core_string::join_platform_(&c_serve.files, &String::from(",")), c_serve.net.host, c_serve.port, c_serve.output, secure, if c_serve.net.workers.is_some() {
+            let mut __narrowed__2_ = c_serve.net.workers.unwrap();
+            __narrowed__2_
         } else {
             1i32
         });
     } else if matches!(c, Some(crate::ServeOrFetch::Fetch(_))) {
-        let mut c__4_ = match &c { Some(crate::ServeOrFetch::Fetch(__v_)) => __v_, _ => unreachable!() };
-        let mut s = &c__4_.source;
+        let mut c_fetch = match &c { Some(crate::ServeOrFetch::Fetch(__v_)) => __v_, _ => unreachable!() };
+        let mut s = &c_fetch.source;
         let mut from: String = if matches!(s, crate::InputSource::FromUrl(_)) {
-            let mut s__5_ = match &s { crate::InputSource::FromUrl(__v_) => __v_, _ => unreachable!() };
-            format!("{} (timeout {}s)", s__5_.url, s__5_.timeout)
+            let mut s_fromurl = match &s { crate::InputSource::FromUrl(__v_) => __v_, _ => unreachable!() };
+            format!("{} (timeout {}s)", s_fromurl.url, s_fromurl.timeout)
         } else if matches!(s, crate::InputSource::FromFile(_)) {
-            let mut s__6_ = match &s { crate::InputSource::FromFile(__v_) => __v_, _ => unreachable!() };
-            format!("file {}", s__6_.file)
+            let mut s_fromfile = match &s { crate::InputSource::FromFile(__v_) => __v_, _ => unreachable!() };
+            format!("file {}", s_fromfile.file)
         } else if matches!(s, crate::InputSource::FromStdin(_)) {
-            let mut s__7_ = match &s { crate::InputSource::FromStdin(__v_) => __v_, _ => unreachable!() };
+            let mut s__3_ = match &s { crate::InputSource::FromStdin(__v_) => __v_, _ => unreachable!() };
             String::from("standard input")
         } else {
             panic!("salvo: unhandled union arm at main:108:24");
         };
-        return format!("fetch {} with {} header(s)", from, crate::std_core_list::size_platform_::<String>(&c__4_.header));
+        return format!("fetch {} with {} header(s)", from, crate::std_core_list::size_platform_::<String>(&c_fetch.header));
     } else if c.is_none() {
         return String::from("nothing to do");
     } else {
@@ -316,20 +316,20 @@ pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
     crate::std_core_console::println__Str_(console_, &format!("$ tool {}", crate::std_core_string::join_platform_(line, &String::from(" "))));
     let mut r: crate::std_core_result::Result<crate::Tool, Vec<crate::std_args::ArgError>> = crate::std_args::parse_args::<crate::Tool>(line, &mut || crate::arg_spec__SpecTool_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_ResultToolNonEmptyListArgError_(__a0_));
     if matches!(r, crate::std_core_result::Result::Ok(_)) {
-        let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        let mut loud: String = if r__1_.verbose {
+        let mut r_ok = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+        let mut loud: String = if r_ok.verbose {
             String::from(" (verbose)")
         } else {
             String::from("")
         };
-        crate::std_core_console::println__Str_(console_, &format!("  {}{}", crate::describe(r__1_), loud));
+        crate::std_core_console::println__Str_(console_, &format!("  {}{}", crate::describe(r_ok), loud));
     } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r__2_ = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        for mut e in r__2_.iter() {
+        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        for mut e in r_err.iter() {
             let mut one: crate::std_args::ArgError = (e).clone();
             if matches!(one, crate::std_args::ArgError::HelpRequested(_)) {
-                let mut one__3_ = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
-                console_.print(&one__3_.text);
+                let mut one_helprequested = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
+                console_.print(&one_helprequested.text);
             } else {
                 crate::std_core_console::println__Str_(console_, &format!("  error: {}", crate::std_args::message(&one)));
             };

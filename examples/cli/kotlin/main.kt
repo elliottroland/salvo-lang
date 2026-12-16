@@ -108,18 +108,18 @@ fun describe(t: Tool): String {
     val c: ServeOrFetch? = t.command
     return when {
         (c is ServeOrFetch.Serve) -> {
-            val c__1_: Serve = ((c as ServeOrFetch.Serve).value as Serve)
-            val tls: Tls? = c__1_.tls
+            val cServe: Serve = ((c as ServeOrFetch.Serve).value as Serve)
+            val tls: Tls? = cServe.tls
             val secure: String = (if ((tls == null)) {
                 "plain"
             } else {
-                val tls__2_: Tls = tls!!
-                "tls ${tls__2_.cert}"
+                val tls__1_: Tls = tls!!
+                "tls ${tls__1_.cert}"
             })
-            return "serve ${salvo.std.core.string.joinPlatform_(c__1_.files, ",")} on ${c__1_.net.host}:${c__1_.port} as ${c__1_.output}, ${secure}, ${when {
-                (c__1_.net.workers != null) -> {
-                    val __narrowed__3_: Int = c__1_.net.workers!!
-                    __narrowed__3_
+            return "serve ${salvo.std.core.string.joinPlatform_(cServe.files, ",")} on ${cServe.net.host}:${cServe.port} as ${cServe.output}, ${secure}, ${when {
+                (cServe.net.workers != null) -> {
+                    val __narrowed__2_: Int = cServe.net.workers!!
+                    __narrowed__2_
                 }
                 else -> {
                     1
@@ -127,26 +127,26 @@ fun describe(t: Tool): String {
             }} worker(s)"
         }
         (c is ServeOrFetch.Fetch) -> {
-            val c__4_: Fetch = ((c as ServeOrFetch.Fetch).value as Fetch)
-            val s: InputSource = c__4_.source
+            val cFetch: Fetch = ((c as ServeOrFetch.Fetch).value as Fetch)
+            val s: InputSource = cFetch.source
             val from: String = when {
                 (s is InputSource.FromUrl) -> {
-                    val s__5_: FromUrl = ((s as InputSource.FromUrl).value as FromUrl)
-                    "${s__5_.url} (timeout ${s__5_.timeout}s)"
+                    val sFromurl: FromUrl = ((s as InputSource.FromUrl).value as FromUrl)
+                    "${sFromurl.url} (timeout ${sFromurl.timeout}s)"
                 }
                 (s is InputSource.FromFile) -> {
-                    val s__6_: FromFile = ((s as InputSource.FromFile).value as FromFile)
-                    "file ${s__6_.file}"
+                    val sFromfile: FromFile = ((s as InputSource.FromFile).value as FromFile)
+                    "file ${sFromfile.file}"
                 }
                 (s is InputSource.FromStdin) -> {
-                    val s__7_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
+                    val s__3_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
                     "standard input"
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:108:24"))
                 }
             }
-            return "fetch ${from} with ${salvo.std.core.list.sizePlatform_(c__4_.header)} header(s)"
+            return "fetch ${from} with ${salvo.std.core.list.sizePlatform_(cFetch.header)} header(s)"
         }
         (c == null) -> {
             return "nothing to do"
@@ -163,21 +163,21 @@ fun show(console_: salvo.std.core.console.Console, line: List<String>) {
     val r: salvo.std.core.result.Result<Tool, List<salvo.std.args.ArgError>> = salvo.std.args.parseArgs(line, ::argSpec__SpecTool_, ::fromFound__Found_ResultToolNonEmptyListArgError_)
     when {
         (r is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val r__1_: Tool = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Tool)
-            val loud: String = (if (r__1_.verbose) {
+            val rOk: Tool = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Tool)
+            val loud: String = (if (rOk.verbose) {
                 " (verbose)"
             } else {
                 ""
             })
-            salvo.std.core.console.println__Str_(console_, "  ${salvo.main.describe(r__1_)}${loud}")
+            salvo.std.core.console.println__Str_(console_, "  ${salvo.main.describe(rOk)}${loud}")
         }
         (r is salvo.std.core.result.Result.Err<*, *>) -> {
-            val r__2_: List<salvo.std.args.ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<salvo.std.args.ArgError>)
-            for (e in salvo.platform.std.core.list.each(r__2_)) {
+            val rErr: List<salvo.std.args.ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<salvo.std.args.ArgError>)
+            for (e in salvo.platform.std.core.list.each(rErr)) {
                 val one: salvo.std.args.ArgError = e
                 if ((one is salvo.std.args.ArgError.HelpRequested)) {
-                    val one__3_: salvo.std.args.HelpRequested = ((one as salvo.std.args.ArgError.HelpRequested).value as salvo.std.args.HelpRequested)
-                    console_.print(one__3_.text)
+                    val oneHelprequested: salvo.std.args.HelpRequested = ((one as salvo.std.args.ArgError.HelpRequested).value as salvo.std.args.HelpRequested)
+                    console_.print(oneHelprequested.text)
                 } else {
                     salvo.std.core.console.println__Str_(console_, "  error: ${salvo.std.args.message(one)}")
                 }
