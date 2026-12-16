@@ -5487,6 +5487,8 @@ struct Checker<'p, 'r> {
     /// [union-rank-payload] Set while the implicits of an `over` leaf's call are filled: one
     /// there for a part takes the part's own function, not the union's being carved up.
     filling_over_leaf: bool,
+    /// The call whose implicits are being filled, for the view listing hook.
+    nu_fill_span: Option<Span>,
     /// [call-over] [type-widen] The operands an `over` expansion's leaf calls
     /// being checked hand a part of the union to, by the leaf's node: a part
     /// widened into the leaf's parameter is the `over`'s conversion, which
@@ -5995,6 +5997,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             in_interp: false,
             over_holes: HashMap::new(),
             filling_over_leaf: false,
+            nu_fill_span: None,
             over_leaf_operands: HashMap::new(),
             over_leaf_subjects: HashMap::new(),
             over_whole_leaves: HashMap::new(),
@@ -10452,7 +10455,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     ) -> Option<Vec<ImplicitArg>> {
         // [iter-group] The sources are this call's: a nested fill sees none.
         let sources = std::mem::take(&mut self.implicit_sources);
+        let saved_fill = self.nu_fill_span.replace(span);
         let out = self.fill_implicit_list_with(implicits, callee, subst, callee_generics, named, span, &sources);
+        self.nu_fill_span = saved_fill;
         self.implicit_sources = sources;
         out
     }
@@ -11916,7 +11921,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => Vec::new(),
                     })
                     .collect();
-                let mut keep = self.arm_reading_keep(params, &pairings).into_iter();
+                let mut keep = self.arm_reading_keep(params, &pairings, self.nu_fill_span, "implicit").into_iter();
                 hits.retain(|_| keep.next().unwrap_or(true));
             }
         }
@@ -12840,12 +12845,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.over_leaf_operands.contains_key(&span) {
             let takes_union = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| over_part_as_union(a, p)));
             let takes_payload = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| over_part_as_payload(a, p)));
+            if crate::nu_view::enabled() {
+                let payload = pool.iter().filter(|&&i| takes_payload(&viable[i])).count();
+                let union = pool.iter().filter(|&&i| takes_union(&viable[i])).count();
+                if let Some(a) = arg_tys.iter().find(|a| arm_value(a)) {
+                    self.nu_view("O", span, a, &format!("payload={payload}:union={union}:call"));
+                }
+            }
             if pool.iter().any(|&i| takes_payload(&viable[i]) && !takes_union(&viable[i])) {
                 pool.retain(|&i| !takes_union(&viable[i]));
             }
         } else {
             let readings: Vec<Vec<(usize, Ty, Ty)>> = pool.iter().map(|&i| Self::readings_of(&viable[i])).collect();
-            let mut keep = self.arm_reading_keep(arg_tys, &readings).into_iter();
+            let mut keep = self.arm_reading_keep(arg_tys, &readings, Some(span), "call").into_iter();
             pool.retain(|_| keep.next().unwrap_or(true));
         }
         // [fn-overload-exact] A candidate that takes every argument as its own type outranks one that
@@ -12966,7 +12978,41 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// narrowed to that arm is a view of its payload and ranks as the payload: a candidate taking
     /// the payload outranks one taking the union. An arm written as a type is the union's: the
     /// function of the union outranks the payload's.
-    fn arm_reading_keep(&self, arg_tys: &[Ty], cands: &[Vec<(usize, Ty, Ty)>]) -> Vec<bool> {
+    fn arm_reading_keep(&self, arg_tys: &[Ty], cands: &[Vec<(usize, Ty, Ty)>], at: Option<Span>, site: &str) -> Vec<bool> {
+        let keep = Self::arm_reading_keep_as(arg_tys, cands, true);
+        if let (true, Some(at)) = (crate::nu_view::enabled(), at) {
+            self.nu_view_candidates(arg_tys, cands, &keep, at, site);
+        }
+        keep
+    }
+
+    /// The view listing hook's records B, `B!` and U for one call or implicit fill.
+    fn nu_view_candidates(&self, arg_tys: &[Ty], cands: &[Vec<(usize, Ty, Ty)>], keep: &[bool], at: Span, site: &str) {
+        let written = Self::arm_reading_keep_as(arg_tys, cands, false);
+        for (ai, a) in arg_tys.iter().enumerate() {
+            if a.view_root().is_none() || ty_mentions_unknown(a) {
+                continue;
+            }
+            let readings: Vec<Option<ArmReading>> = cands.iter().map(|ps| ps.iter().find(|(j, _, _)| *j == ai).and_then(|(_, pat, p)| arm_reading(a, pat, p))).collect();
+            let generic = cands.iter().any(|ps| ps.iter().any(|(j, pat, _)| *j == ai && matches!(strip_proj_union(pat).strip_quals(), Ty::Var(_))));
+            let payload = readings.iter().filter(|r| matches!(r, Some(ArmReading::Payload))).count();
+            let union = readings.iter().filter(|r| matches!(r, Some(ArmReading::Union))).count();
+            let detail = format!("{site}:arg{ai}");
+            if generic {
+                self.nu_view("B", at, a, &format!("{detail}:generic"));
+            }
+            if payload > 0 && union > 0 {
+                self.nu_view("B", at, a, &format!("{detail}:payload+union"));
+                if keep != written.as_slice() {
+                    self.nu_view("B!", at, a, &format!("{detail}:old={:?}:new={:?}", keep, written));
+                }
+            } else if union > 0 && payload == 0 {
+                self.nu_view("U", at, a, &detail);
+            }
+        }
+    }
+
+    fn arm_reading_keep_as(arg_tys: &[Ty], cands: &[Vec<(usize, Ty, Ty)>], as_view: bool) -> Vec<bool> {
         // By candidate and argument: 2 where the candidate reads the argument as it ranks (the
         // payload for a narrowed name, the union for a written arm), 1 where it reads it the
         // other way, 0 where the argument is no one-arm value or the candidate takes it neither way.
@@ -12980,7 +13026,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if ty_mentions_unknown(a) {
                             return 0;
                         }
-                        let view = a.view_root().is_some();
+                        let view = as_view && a.view_root().is_some();
                         match ps.iter().find(|(j, _, _)| *j == ai).and_then(|(_, pat, p)| arm_reading(a, pat, p)) {
                             Some(ArmReading::Both) => 2,
                             Some(ArmReading::Payload) => if view { 2 } else { 1 },
@@ -27007,6 +27053,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// **call** taking the place as `Mut` changes its contents (identity
     /// preserved), while an **assignment** to it replaces what is there.
     fn fate_mutation_through_kind(&mut self, expr: &Expr, span: Span, contents_only: bool) {
+        if crate::nu_view::enabled() {
+            if let Some(root) = Place::of_expr(expr).map(|p| p.root.clone()) {
+                if let Some(narrowed) = self.lookup(&root).filter(|v| v.narrowed != v.declared).map(|v| v.narrowed.clone()).filter(|t| arm_value(t)) {
+                    self.nu_view("W", expr.span(), &narrowed.viewing(&root), if contents_only { "contents" } else { "assign" });
+                }
+            }
+        }
         let mut sources = Vec::new();
         self.provenance_of(expr, &mut sources);
         let names: Vec<String> = sources.iter().map(|s| s.name.clone()).collect();
@@ -27846,6 +27899,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_type_query(&mut self, place: &'p Expr, span: Span) -> Ty {
         if let Some((p, ty)) = self.place_type_unread(place, messages::type_query_not_a_place()) {
             let shown = view_text(&ty);
+            if crate::nu_view::enabled() && shown.is_some() {
+                self.nu_view("T", span, &ty, "type-query");
+            }
             let m = match &shown {
                 Some(text) => messages::type_query_type(&p, text),
                 None => messages::type_query_type(&p, &ty),
@@ -27958,6 +28014,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         if refused || expected.is_unknown() || view_written_is(&actual, &expected).unwrap_or_else(|| crate::types::same_type(&actual, &expected) && actual.links_agree(&expected)) {
             return Ty::none();
+        }
+        if crate::nu_view::enabled() && view_text(&actual).is_some() {
+            self.nu_view("T", span, &actual, "type-assert");
         }
         let (shown, wanted) = (view_text(&actual).unwrap_or_else(|| actual.to_string()), expected.to_string());
         let note = match (shown == wanted, Self::ty_has_value_ref(&actual)) {
@@ -28677,6 +28736,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         lowered
+    }
+
+    /// Record of the view listing hook (`nu_view`): `ty` is the one-arm type read at `span`.
+    fn nu_view(&self, kind: &str, span: Span, ty: &Ty, detail: &str) {
+        let root = ty.view_root().unwrap_or("-").to_string();
+        let arm = ty.strip_quals().to_string();
+        let file = &self.files[self.file_idx];
+        let host = match file.doc_example.as_ref() {
+            Some(d) if span.is_written() => {
+                let host = &self.files[d.host];
+                let (line, col) = salvo_syntax::span::line_col(&host.content, d.host_offset(&file.content, span.start));
+                let name = if host.is_std { format!("<std>/{}", host.name) } else { host.name.clone() };
+                format!("|host={name}:{line}:{col}")
+            }
+            _ => String::new(),
+        };
+        crate::nu_view::record(&self.nu_cx(), kind, span, &root, &arm, &format!("{detail}{host}"));
     }
 
     /// What the listing hook reads of this check.
@@ -36916,6 +36992,21 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
         }
         let ty = self.check_expr(subject, None);
+        if crate::nu_view::enabled() && !ty.is_unknown() {
+            let form = match &retype.kind {
+                RetypeKind::Unwrap(ast::UnwrapArms::Group(_)) => "unwrap-group",
+                RetypeKind::Unwrap(ast::UnwrapArms::All(_)) => "unwrap-all",
+                RetypeKind::Unwrap(ast::UnwrapArms::Stamp(_)) => "unwrap-stamp",
+                RetypeKind::Whole(_) => "whole",
+                RetypeKind::Drop(refs) if refs.len() == 1 && self.drop_names_arm(&ty, &refs[0]) => "unwrap-tag",
+                RetypeKind::To(_) | RetypeKind::Keep(_) if arm_value(&ty) => "to-arm",
+                _ => "",
+            };
+            if !form.is_empty() {
+                let view = if ty.view_root().is_some() { ":view" } else { "" };
+                self.nu_view("R", span, &ty, &format!("{form}{view}"));
+            }
+        }
         // [union-narrow-reading] `x :: -Neg`, `x :: -Expr.(Neg | Pos)`, `x :: -Expr.*`: the payload.
         let unwrap = match &retype.kind {
             RetypeKind::Unwrap(ast::UnwrapArms::Group(t)) => Some(UnwrapSpec::Group(t)),
@@ -37672,6 +37763,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if !self.refuse_linear_into_proj(value.span(), &value_ty, ann) && !self.refuse_ownerless(value, &value_ty, ann) && !self.note_lent(value, &value_ty, ann, ty.as_ref().and_then(local_written_roots).map(|(w, _)| heads_of(&w)), None) {
                         self.note_held(value.span(), &value_ty, ann);
                     }
+                }
+                if crate::nu_view::enabled() && arm_value(&value_ty) && value_ty.view_root().is_some() {
+                    let how = if scalar_view_payload(&value_ty).is_some() { "scalar-copy" } else { "view" };
+                    self.nu_view("L", value.span(), &value_ty, how);
                 }
                 let shown_ann = annotated.clone();
                 let ann_unsaid = annotated.as_ref().is_some_and(|a| self.has_unsaid_roots(a));
@@ -39993,6 +40088,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             } => {
                 let ty = self.check_place_target(operand);
                 // [union-arm-reading] A step of a value of one arm steps its payload.
+                if crate::nu_view::enabled() && arm_value(&ty) && ty.view_root().is_some() {
+                    self.nu_view("W", operand.span(), &ty, "step");
+                }
                 self.record_unwrap_arm(operand.span(), &ty);
                 // [ir-narrow] The type the place is stored at, when it reads
                 // narrowed: the step writes its new value back there.
@@ -40070,6 +40168,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.coerce_repr(*span, &stepped, &stepped, &repr, CoerceSite::TypedLocal);
                     match self.out.converts.remove(&key) {
                         Some(c) => {
+                            if crate::nu_view::enabled() {
+                                self.nu_view("W", *span, &ty, "step");
+                            }
                             self.out.step_writes.insert(key, c);
                         }
                         None => {
@@ -44295,6 +44396,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             None
         };
+        if crate::nu_view::enabled() {
+            if inner.is_some() {
+                self.nu_view("Q", *span, &subj_ty, "prefix-chain");
+            }
+            if arm_value(&subj_ty) && subj_ty.strip_quals().payload_union().is_some() {
+                self.nu_view("PU", *span, &subj_ty, if union_payload { "is-view" } else { "is-written" });
+            }
+        }
         // [union-arm-reading] A test of the payload's union reads the payload.
         if inner.is_some() {
             self.record_unwrap_arm(subject.span(), &subj_ty);
@@ -44494,6 +44603,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // not that tag (a path through the payload was tried above).
                     if !pat.tags.is_empty() && !subj_ty.is_unknown() && !self.arm_matches(&subj_ty.strip_quals().view_ty(), &pat) {
                         self.error(*span, messages::is_union_no_arm_matches());
+                    }
+                    if crate::nu_view::enabled() {
+                        self.nu_view("Q", *span, &subj_ty, "renarrow");
                     }
                     (subj_ty.freshly_narrowed(), None)
                 } else {
@@ -45843,6 +45955,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-unwrap] A one-arm subset whose payload is a union is that union by value: the
         // `when` matches the payload's arms.
         let unwrapped = subj_ty.payload_union().is_some();
+        if crate::nu_view::enabled() && unwrapped && arm_value(subj_ty) {
+            self.nu_view("PU", span, subj_ty, "when");
+        }
         if unwrapped && arm_value(subj_ty) {
             self.record_unwrap_arm(subject.span(), subj_ty);
         }
@@ -46248,6 +46363,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // view of its payload in the subject (`let v = r ?: return 0` is `Int in r`).
         if branches.first().is_some_and(|b| matches!(b.hole, Some(ast::ArmHole::Kept))) && join.view_root().is_none() {
             if let Some(kept) = kept_view.filter(|k| *k == join) {
+                if crate::nu_view::enabled() {
+                    self.nu_view("K", span, &kept, "kept");
+                }
                 return kept;
             }
         }
@@ -47014,9 +47132,19 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [union-arm-reading] Records that the value at `span`, typed `ty`, is read as its arm's
     /// payload (a no-op for any other type).
+    #[track_caller]
     fn record_unwrap_arm(&mut self, span: Span, ty: &Ty) {
         if !arm_value(ty) {
             return;
+        }
+        if crate::nu_view::enabled() {
+            let kind = if ty.view_root().is_some() { "P" } else { "PX" };
+            self.nu_view(kind, span, ty, &format!("check.rs:{}", std::panic::Location::caller().line()));
+        }
+        if crate::nu_view::refuse() {
+            if let Some(root) = ty.view_root().map(str::to_string) {
+                self.error(span, messages::union_narrow_view_payload_read(&root, &ty.strip_quals().to_string()));
+            }
         }
         let key = self.key(span);
         let c = self.out.converts.entry(key).or_default();
@@ -47052,6 +47180,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
     fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        if crate::nu_view::enabled() && view_passes_own_union(logical, expected) {
+            self.nu_view("B!", span, logical, "passes-own-union");
+        }
         // [option-arms] [union-arm-reading] A payload's optional (`Json?`) entering an optional of
         // one arm held as its union (`JsonOrInt.Json?`, a `JsonOrInt?`), or such an optional
         // entering a payload's optional, is rebuilt arm by arm.

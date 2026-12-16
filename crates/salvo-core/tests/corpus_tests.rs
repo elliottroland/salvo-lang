@@ -232,6 +232,7 @@ fn check_programs(file: &str, programs: Vec<(String, Vec<(String, String)>, bool
                     return;
                 }
                 let (name, files, nested, built_stamp, refused_stamp) = todo.lock().unwrap()[i].take().unwrap();
+                salvo_core::nu_list::set_context(&format!("corpus:{file}/{name}"));
                 let outcome = build_one(name, files, nested);
                 // Each outcome is a function of its own key, so it is
                 // remembered whatever the other programs came to; a

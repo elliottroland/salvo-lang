@@ -62,7 +62,7 @@ fn is_body(cx: &Cx, span: Span) -> bool {
 /// Names the program the checks on this thread belong to (a data file and
 /// case), for the lines the hook writes.
 pub fn set_context(context: &str) {
-    if enabled() {
+    if enabled() || crate::nu_view::enabled() {
         CONTEXT.with(|c| *c.borrow_mut() = Some(context.to_string()));
     }
 }
@@ -355,13 +355,17 @@ fn classify(arms: &[Arm], tables: &Tables) -> (String, Vec<&'static str>) {
     (kind.to_string(), flags)
 }
 
-fn place(cx: &Cx, span: Span) -> String {
+pub(crate) fn place(cx: &Cx, span: Span) -> String {
+    if span.is_expanded() {
+        let name = if cx.file.is_std { format!("<std>/{}", cx.file.name) } else { cx.file.name.clone() };
+        return format!("{name}:0:0");
+    }
     let (line, col) = line_col(&cx.file.content, span.start);
     let name = if cx.file.is_std { format!("<std>/{}", cx.file.name) } else { cx.file.name.clone() };
     format!("{name}:{line}:{col}")
 }
 
-fn ctx_of(cx: &Cx) -> String {
+pub(crate) fn ctx_of(cx: &Cx) -> String {
     if cx.file.is_std {
         "std".to_string()
     } else {
@@ -371,7 +375,7 @@ fn ctx_of(cx: &Cx) -> String {
 
 /// A short hash of the file's text, so that the same program read by two
 /// tests is one program in the report.
-fn content_hash(cx: &Cx) -> String {
+pub(crate) fn content_hash(cx: &Cx) -> String {
     thread_local! {
         static HASHES: RefCell<HashMap<(usize, usize), String>> = RefCell::new(HashMap::new());
     }

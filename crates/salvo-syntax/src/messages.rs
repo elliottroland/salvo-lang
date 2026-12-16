@@ -5693,6 +5693,11 @@ messages! {
     union_narrow_unwrap_payloads = "union-narrow:unwrap-payloads" (ty: &str, payloads: &str) => format!(
         "the arms of `{ty}` do not all hold one type ({payloads}): there is no one payload to unwrap to"
     );
+    /// [union-narrow-view] Temporary (`SALVO_NU_VIEW_REFUSE`, named-unions build N23b; removed in N23c):
+    /// a narrowed name read as its payload.
+    union_narrow_view_payload_read = "union-narrow-view:payload-read" (name: &str, arm: &str) => format!(
+        "`{name}` is read as the payload of `{arm}`: bind the payload with `is`"
+    );
     /// [union-narrow-reading] An unwrap of a value that may be any of several arms.
     union_narrow_unwrap_several = "union-narrow:unwrap-several" (ty: &str) => format!(
         "unwrapping a value that may be any of several arms (`{ty}`) to their shared payload is not built yet: \

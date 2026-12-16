@@ -16,6 +16,7 @@
 //! nu_codemod verify  --kind lift --before D --after D2 [--areas a,b]
 //! nu_codemod unlift  --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
 //! nu_codemod verify  --kind unlift --before D --after D2 [--areas a,b]
+//! nu_codemod bind    --listing F[,F] [--base DIR] [--root D] [--dry-run] [--report F]
 //! ```
 //!
 //! `--analyze PATH` (the edit commands) also runs `PATH analyze` on each check, run, emit and examples program before and after its
@@ -3453,6 +3454,7 @@ fn run() -> Res<()> {
         "lift" => run_lift(&args),
         "qualified-set" => run_qset(&args),
         "unlift" => run_unlift(&args),
+        "bind" => run_bind(&args),
         "verify" if args.flags.get("kind").is_some_and(|k| k == "unlift") => {
             let opts = opts_of(&args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
             let before = PathBuf::from(args.flags.get("before").ok_or("verify needs --before")?);
@@ -4181,6 +4183,364 @@ fn run_verify_unlift(before: &Path, after: &Path, areas: &[Area]) -> Res<(String
 }
 
 // ===================================================================================
+// bind: the reads of a narrowed name the SALVO_NU_VIEW listing marks `P` become reads of a
+// binder (N23b, rules R1 and R2). Driven by the listing, never by pattern: a site is edited
+// only when an enclosing `if`/`while`/`&&` test or `when` arm of the same name narrows it, and
+// the text under the site is that name. Everything else is reported as unmatched (the early
+// exits, the remaining arm of an `else`, a parenthesised head: by hand).
+// ===================================================================================
+
+/// One `P` record of the listing, as a byte offset into the file it names.
+#[derive(Clone, Debug)]
+struct BindSite {
+    line: usize,
+    col: usize,
+    name: String,
+    arm: String,
+    off: usize,
+}
+
+/// A test that narrows `name` over the bytes `from..to`; a binder goes in at `insert`.
+#[derive(Clone, Debug)]
+struct BindScope {
+    name: String,
+    from: usize,
+    to: usize,
+    insert: usize,
+    tag: String,
+    sibling: Option<String>,
+}
+
+struct ScopeFinder {
+    scopes: Vec<BindScope>,
+}
+
+fn and_conjuncts<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match e {
+        Expr::Binary { op: BinaryOp::And, lhs, rhs, .. } => {
+            and_conjuncts(lhs, out);
+            and_conjuncts(rhs, out);
+        }
+        other => out.push(other),
+    }
+}
+
+/// `name is T` with no binder, as a conjunct: `(name, tag, end of the test, where a binder goes)`.
+fn plain_is(e: &Expr) -> Option<(String, String, usize, usize)> {
+    match e {
+        Expr::Is { subject, check, binding: None, hole: None, head, span } => {
+            let Expr::Ident(id) = &**subject else { return None };
+            let tag = check.first()?.name.name.clone();
+            Some((id.name.clone(), tag, span.end as usize, head.end as usize))
+        }
+        Expr::Sugar(s) => match &**s {
+            Sugar::Is { subject: Expr::Ident(id), checks, binding: None, not: None, head, span } if checks.len() == 1 => {
+                let tag = checks[0].first()?.name.name.clone();
+                Some((id.name.clone(), tag, span.end as usize, head.end as usize))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl ScopeFinder {
+    fn test_scopes(&mut self, cond: &Expr, body: &Block) {
+        let mut parts = Vec::new();
+        and_conjuncts(cond, &mut parts);
+        for part in parts {
+            if let Some((name, tag, end, insert)) = plain_is(part) {
+                self.scopes.push(BindScope { name, from: end, to: body.span.end as usize, insert, tag, sibling: None });
+            }
+        }
+    }
+}
+
+impl MutVisitor for ScopeFinder {
+    fn visit_expr(&mut self, e: &mut Expr) {
+        match e {
+            Expr::If { branches, .. } => {
+                for (cond, block) in branches.iter() {
+                    self.test_scopes(cond, block);
+                }
+            }
+            Expr::While { cond, body, .. } => self.test_scopes(cond, body),
+            Expr::When { binding, subject, branches, .. } => {
+                let name = match (binding, &**subject) {
+                    (Some(b), _) => b.name.clone(),
+                    (None, Expr::Ident(id)) => id.name.clone(),
+                    _ => return,
+                };
+                let sibling = branches.iter().find_map(|b| b.binding.as_ref().map(|i| i.name.clone()));
+                for b in branches.iter() {
+                    if b.binding.is_some() || !b.or.is_empty() || b.hole.is_some() {
+                        continue;
+                    }
+                    let Some(tag) = b.check.first().map(|t| t.name.name.clone()) else { continue };
+                    let head = b.head.end as usize;
+                    self.scopes.push(BindScope { name: name.clone(), from: head, to: b.body.span.end as usize, insert: head, tag, sibling: sibling.clone() });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn offset_of(text: &str, line: usize, col: usize) -> Option<usize> {
+    let (s, e) = *lines_of(text).get(line.checked_sub(1)?)?;
+    let l = &text[s..e];
+    let (i, _) = l.char_indices().nth(col.checked_sub(1)?).or_else(|| (col == l.chars().count() + 1).then_some((l.len(), ' ')))?;
+    Some(s + i)
+}
+
+/// The edits that bind `sites` in `text`, and the sites left unmatched with why.
+fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec<Edit>, Vec<(BindSite, String)>) {
+    let (module, diags) = salvo_syntax::parse_module(text);
+    let mut unmatched = Vec::new();
+    if diags.iter().any(|d| d.is_error()) {
+        return (Vec::new(), sites.iter().map(|s| (s.clone(), "the file does not parse".to_string())).collect());
+    }
+    let mut finder = ScopeFinder { scopes: Vec::new() };
+    let mut m = module.clone();
+    node_id::walk_module(&mut finder, &mut m);
+    let mut taken = idents_of(text);
+    let mut chosen: HashMap<(usize, usize), String> = HashMap::new();
+    let mut edits = Vec::new();
+    let mut inserted: HashSet<usize> = HashSet::new();
+    let mut done: HashSet<usize> = HashSet::new();
+    for site in sites {
+        if !done.insert(site.off) {
+            continue;
+        }
+        if text.get(site.off..site.off + site.name.len()) != Some(site.name.as_str()) {
+            unmatched.push((site.clone(), "the text under the site is not the name".to_string()));
+            continue;
+        }
+        let best = finder.scopes.iter().filter(|sc| sc.name == site.name && sc.from <= site.off && site.off < sc.to).min_by_key(|sc| sc.to - sc.from);
+        let Some(sc) = best else {
+            unmatched.push((site.clone(), "no enclosing test or arm narrows it (an early exit, an else, a lambda or a generated name)".to_string()));
+            continue;
+        };
+        if writes.iter().any(|(o, n)| *n == sc.name && sc.from <= *o && *o < sc.to) {
+            unmatched.push((site.clone(), "the name is written through in this scope (a binder of a scalar arm is a copy): by hand".to_string()));
+            continue;
+        }
+        if text[..sc.insert].ends_with(')') {
+            unmatched.push((site.clone(), "a parenthesised head".to_string()));
+            continue;
+        }
+        let binder = chosen
+            .entry((sc.insert, sc.to))
+            .or_insert_with(|| {
+                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.to_lowercase()));
+                let mut cand = base.clone();
+                let mut n = 2;
+                while taken.contains(&cand) && sc.sibling.is_none() {
+                    cand = format!("{base}{n}");
+                    n += 1;
+                }
+                taken.insert(cand.clone());
+                cand
+            })
+            .clone();
+        if inserted.insert(sc.insert) {
+            edits.push(Edit { start: sc.insert, end: sc.insert, text: format!(" {binder}") });
+        }
+        edits.push(Edit { start: site.off, end: site.off + site.name.len(), text: binder });
+    }
+    (edits, unmatched)
+}
+
+/// A fenced block of a `//` doc comment: the host lines of its code, and how many bytes of each
+/// are the comment marker.
+struct HostFence {
+    /// `(line start, marker bytes, line end without the newline)` per code line, in host bytes.
+    lines: Vec<(usize, usize, usize)>,
+}
+
+fn host_fences(text: &str) -> Vec<HostFence> {
+    let mut out = Vec::new();
+    let mut open: Option<Vec<(usize, usize, usize)>> = None;
+    for (s, e) in lines_of(text) {
+        let line = text[s..e].trim_end_matches('\n');
+        let Some(at) = line.find("//") else {
+            open = None;
+            continue;
+        };
+        if !line[..at].trim().is_empty() {
+            open = None;
+            continue;
+        }
+        let mut marker = at + 2;
+        if line[marker..].starts_with(' ') {
+            marker += 1;
+        }
+        let body = &line[marker..];
+        if body.trim_start().starts_with("```") {
+            match open.take() {
+                Some(lines) => out.push(HostFence { lines }),
+                None => open = Some(Vec::new()),
+            }
+        } else if let Some(lines) = open.as_mut() {
+            lines.push((s, marker.min(line.len()), s + line.len()));
+        }
+    }
+    out
+}
+
+/// Binds the doc-example sites (host offsets) of `text`, snippet by snippet.
+fn bind_host_fences(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec<Edit>, Vec<(BindSite, String)>) {
+    let fences = host_fences(text);
+    let mut edits = Vec::new();
+    let mut unmatched = Vec::new();
+    let mut by_fence: BTreeMap<usize, Vec<&BindSite>> = BTreeMap::new();
+    for site in sites {
+        match fences.iter().position(|f| f.lines.iter().any(|(s, _, e)| *s <= site.off && site.off <= *e)) {
+            Some(i) => by_fence.entry(i).or_default().push(site),
+            None => unmatched.push((site.clone(), "no doc fence holds the host position".to_string())),
+        }
+    }
+    for (i, group) in by_fence {
+        let fence = &fences[i];
+        let mut snippet = String::new();
+        let mut starts = Vec::new();
+        for (s, marker, e) in &fence.lines {
+            starts.push(snippet.len());
+            snippet.push_str(&text[s + marker..*e]);
+            snippet.push('\n');
+        }
+        let wrapped = salvo_syntax::parse_module(&snippet).1.iter().any(|d| d.is_error());
+        let head = if wrapped { "fn __example() [] -> None {\n" } else { "" };
+        let source = if wrapped { format!("{head}{snippet}}}\n") } else { snippet.clone() };
+        let to_snippet = |off: usize| -> Option<usize> {
+            let li = fence.lines.iter().position(|(s, _, e)| *s <= off && off <= *e)?;
+            let (s, marker, _) = fence.lines[li];
+            (off >= s + marker).then(|| head.len() + starts[li] + (off - s - marker))
+        };
+        let from_snippet = |off: usize| -> Option<usize> {
+            let off = off.checked_sub(head.len())?;
+            let li = starts.iter().rposition(|st| *st <= off)?;
+            let (s, marker, _) = fence.lines[li];
+            Some(s + marker + (off - starts[li]))
+        };
+        let local: Vec<BindSite> = group.iter().filter_map(|s| to_snippet(s.off).map(|off| BindSite { off, ..(*s).clone() })).collect();
+        let local_writes: Vec<(usize, String)> = writes.iter().filter_map(|(o, n)| to_snippet(*o).map(|o| (o, n.clone()))).collect();
+        let (es, un) = bind_text(&source, &local, &local_writes);
+        for (s, why) in un {
+            let host = group.iter().find(|g| to_snippet(g.off) == Some(s.off)).map(|g| (*g).clone()).unwrap_or(s);
+            unmatched.push((host, why));
+        }
+        for e in es {
+            match (from_snippet(e.start), from_snippet(e.end)) {
+                (Some(start), Some(end)) => edits.push(Edit { start, end, text: e.text }),
+                _ => {
+                    if let Some(g) = group.first() {
+                        unmatched.push(((*g).clone(), "an edit falls outside the fence".to_string()));
+                    }
+                }
+            }
+        }
+    }
+    (edits, unmatched)
+}
+
+type BindRecs = BTreeMap<String, Vec<(usize, usize, String, String, bool)>>;
+type BindWrites = BTreeMap<String, Vec<(usize, usize, String)>>;
+
+/// The `P` records of listing files, by the file they name: `<std>/x` is `lib/x`, any other
+/// path is under `--base` (a project directory, relative to the root).
+fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)> {
+    let mut out: BindRecs = BTreeMap::new();
+    let mut writes: BindWrites = BTreeMap::new();
+    let mut seen = HashSet::new();
+    for f in files {
+        let text = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() != 7 || (c[0] != "P" && c[0] != "W") || !seen.insert(line.to_string()) {
+                continue;
+            }
+            // A doc example is listed at its own text; the host position is in the detail.
+            let doc = c[2].contains('#');
+            let place = if doc {
+                match c[6].split("|host=").nth(1) {
+                    Some(h) => h,
+                    None => continue,
+                }
+            } else {
+                c[2]
+            };
+            let mut parts = place.rsplitn(3, ':');
+            let (Some(col), Some(l), Some(file)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let (Ok(col), Ok(l)) = (col.parse::<usize>(), l.parse::<usize>()) else { continue };
+            if l == 0 {
+                continue;
+            }
+            let path = match file.strip_prefix("<std>/") {
+                Some(rest) => format!("lib/{rest}"),
+                None if base.is_empty() => file.to_string(),
+                None => format!("{base}/{file}"),
+            };
+            if c[0] == "W" {
+                writes.entry(path).or_default().push((l, col, c[4].to_string()));
+            } else {
+                out.entry(path).or_default().push((l, col, c[4].to_string(), c[5].to_string(), doc));
+            }
+        }
+    }
+    Ok((out, writes))
+}
+
+fn run_bind(args: &Args) -> Res<()> {
+    let opts = opts_of(args, &[Area::Std])?;
+    let listing: Vec<String> = args.flags.get("listing").ok_or("bind needs --listing FILE[,FILE]")?.split(',').map(str::to_string).collect();
+    let base = args.flags.get("base").cloned().unwrap_or_default();
+    let (by_file, write_recs) = read_bind_listing(&listing, &base)?;
+    let mut report = String::from("== bind: reads of a narrowed name become reads of a binder ==\n");
+    let (mut edited, mut unmatched_total, mut files_changed) = (0, 0, 0);
+    for (rel, recs) in &by_file {
+        let path = opts.root.join(rel);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            let _ = writeln!(report, "missing\t{rel}\t{} sites", recs.len());
+            continue;
+        };
+        let make = |doc: bool| -> Vec<BindSite> {
+            recs.iter()
+                .filter(|r| r.4 == doc)
+                .filter_map(|(l, c, name, arm, _)| offset_of(&text, *l, *c).map(|off| BindSite { line: *l, col: *c, name: name.clone(), arm: arm.clone(), off }))
+                .collect()
+        };
+        let writes: Vec<(usize, String)> = write_recs.get(rel).into_iter().flatten().filter_map(|(l, c, n)| offset_of(&text, *l, *c).map(|o| (o, n.clone()))).collect();
+        let (mut edits, mut unmatched) = bind_text(&text, &make(false), &writes);
+        let (doc_edits, doc_unmatched) = bind_host_fences(&text, &make(true), &writes);
+        edits.extend(doc_edits);
+        unmatched.extend(doc_unmatched);
+        for (s, why) in &unmatched {
+            let _ = writeln!(report, "unmatched\t{rel}:{}:{}\t{}\t{}\t{why}", s.line, s.col, s.name, s.arm);
+        }
+        unmatched_total += unmatched.len();
+        edited += edits.iter().filter(|e| e.start != e.end).count();
+        if edits.is_empty() {
+            continue;
+        }
+        files_changed += 1;
+        let Ok(new) = apply_edits(&text, edits) else {
+            let _ = writeln!(report, "refused\t{rel}\toverlapping edits");
+            continue;
+        };
+        if salvo_syntax::parse_module(&new).1.iter().any(|d| d.is_error()) {
+            let _ = writeln!(report, "refused\t{rel}\tthe result does not parse");
+            continue;
+        }
+        if !opts.dry {
+            std::fs::write(&path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    let _ = writeln!(report, "files changed: {files_changed}; reads rewritten: {edited}; unmatched: {unmatched_total}");
+    emit(&report, &opts.report)
+}
+
+// ===================================================================================
 // Tests
 // ===================================================================================
 
@@ -4189,6 +4549,67 @@ mod tests {
     use super::*;
 
     const STD: &str = "export type Number = Int | Long | Double | Float\nexport type Work = RunActor | RunTask\nexport type WaitStep = Got | RunActor | RunTask | Sleep\nexport provenance qualifier Ok<T> for T\nexport provenance qualifier Err<T> for T\nexport provenance qualifier Emitted<T> for T\nexport provenance qualifier Thrown<M> for M\nexport struct Finished {}\n";
+
+    fn site(text: &str, needle: &str, nth: usize, name: &str) -> BindSite {
+        let off = text.match_indices(needle).nth(nth).map(|(i, _)| i).unwrap();
+        BindSite { line: 0, col: 0, name: name.to_string(), arm: String::new(), off }
+    }
+
+    fn bound(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (String, Vec<String>) {
+        let (edits, unmatched) = bind_text(text, sites, writes);
+        (apply_edits(text, edits).unwrap(), unmatched.into_iter().map(|(_, why)| why).collect())
+    }
+
+    #[test]
+    fn bind_adds_a_binder_to_an_if_test_and_reads_it() {
+        let text = "fn f(r: Result<Int, Str>) -> Int {\n    if r is Ok {\n        return r + 1\n    }\n    return 0\n}\n";
+        let (out, un) = bound(text, &[site(text, "r + 1", 0, "r")], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert!(out.contains("if r is Ok r_ok {") && out.contains("return r_ok + 1"), "{out}");
+    }
+
+    #[test]
+    fn bind_uses_a_sibling_arms_binder_name_in_a_when() {
+        let text = "fn f(x: Shape) -> Int {\n    return when x {\n        is Circle c { c.r }\n        is Square { x.w }\n    }\n}\n";
+        let (out, un) = bound(text, &[site(text, "x.w", 0, "x")], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert!(out.contains("is Square c { c.w }"), "{out}");
+    }
+
+    #[test]
+    fn bind_leaves_a_name_written_through_in_its_scope_to_hand() {
+        let text = "fn f(o: Number) -> Int {\n    if o is Int {\n        o++\n        return o\n    }\n    return 0\n}\n";
+        let write = text.find("o++").unwrap();
+        let (out, un) = bound(text, &[site(text, "o\n    }", 0, "o")], &[(write, "o".to_string())]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("written through")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_reports_a_read_no_test_narrows() {
+        let text = "fn f(r: Result<Int, Str>) -> Int {\n    if r is Err {\n        return 0\n    }\n    return r + 1\n}\n";
+        let (out, un) = bound(text, &[site(text, "r + 1", 0, "r")], &[]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("no enclosing test")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_numbers_a_binder_that_collides() {
+        let text = "fn f(r: Result<Int, Str>, r_ok: Int) -> Int {\n    if r is Ok {\n        return r + r_ok\n    }\n    return 0\n}\n";
+        let (out, _) = bound(text, &[site(text, "r + r_ok", 0, "r")], &[]);
+        assert!(out.contains("if r is Ok r_ok2 {") && out.contains("return r_ok2 + r_ok"), "{out}");
+    }
+
+    #[test]
+    fn bind_rewrites_a_doc_example_by_its_host_position() {
+        let text = "// Example.\n//\n// ```\n// if r is Ok {\n//     show(r)\n// }\n// ```\nfn f() -> Int { return 1 }\n";
+        let site = site(text, "show(r)", 0, "r");
+        let site = BindSite { off: site.off + 5, ..site };
+        let (edits, un) = bind_host_fences(text, &[site], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        let out = apply_edits(text, edits).unwrap();
+        assert!(out.contains("// if r is Ok r_ok {") && out.contains("//     show(r_ok)"), "{out}");
+    }
 
     fn uni() -> Universe {
         Universe::from_texts(&[STD], &[])
