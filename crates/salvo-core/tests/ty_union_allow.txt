@@ -22,11 +22,10 @@ crates/salvo-backend-rust/src/ir_emit/send.rs :: * :: an emitter reads IR types,
 crates/salvo-backend-rust/src/ir_emit/slots.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
 crates/salvo-core/src/ir/build/refs.rs :: set_container :: rewrites the arms of a legacy union in place, after a set is replaced by its view
 crates/salvo-core/src/ir/build/refs.rs :: fix_fn_types :: rewrites the arms of a legacy union in place, after a set is replaced by its view
-crates/salvo-core/src/check.rs :: join_in_ceiling :: the join of plain values is the structural union it is built as, which it gives a ceiling; a subset is no join of values
 crates/salvo-core/src/ir/unions.rs :: map_optional :: reads the rebuilt payload of an IR optional for a union it became (a type variable bound to `A | B`), which stays one arm beside `None`; goes with the variant
-crates/salvo-core/src/types.rs :: option_rest :: builds the union: a legacy union among its arms is read for its `None` arm, which makes it an `Option`
-crates/salvo-core/src/types.rs :: join_arms :: the join of values read as `union_of` reads them, without building the union: a legacy union among them is read for its arms
 crates/salvo-core/src/types.rs :: expand_instances_where :: rebuilds every type with the instances it is told to expand written as their positional unions
 crates/salvo-core/src/types.rs :: of :: reads the one view cell as arms or the one type; the only place a view is split
 crates/salvo-core/src/types.rs :: fmt :: `Arms` brackets an optional of a legacy union arm, as the printer always did; goes with the variant
 crates/salvo-core/src/types.rs :: from_ty :: splits a raw positional union into the arms an instance stores; goes with the variant
+crates/salvo-core/src/types.rs :: anon_arms :: reads a raw structural union's arms beside the anonymous set's (S9 transitional, goes with the variant)
+crates/salvo-core/src/types.rs :: zip_union_arms :: keeps a raw structural union raw when its arms are rewritten (S9 transitional, goes with the variant)

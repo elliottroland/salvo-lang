@@ -1636,6 +1636,12 @@ messages! {
          walks, so the checker cannot tell what the body may assume on every turn: please \
          report this program"
     );
+    // [union-model]
+    /// A union that no declared or free union holds, built in a program with no diagnostic (a
+    /// compiler bug).
+    union_model_recovered = "union-model:recovered" () =>
+        "internal: the checker built a union that no declared or free union holds in a program \
+         it accepts: please report this program";
     // [loop-do]
     /// A `do` whose body is not followed, on its line, by `while cond`.
     loop_do_missing_while = "loop-do:missing-while" () =>

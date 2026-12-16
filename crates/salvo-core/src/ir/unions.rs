@@ -278,7 +278,7 @@ pub fn optional_of(ty: &Ty) -> Ty {
         Ty::Inst { view, .. } if view.has_none_arm() => ty.clone(),
         _ if ty.has_none_arm() => ty.clone(),
         _ => {
-            let flat = Ty::union_of(vec![ty.clone(), Ty::none()]);
+            let flat = Ty::raw_union_of(vec![ty.clone(), Ty::none()]);
             let opt = Ty::optional(ty.clone());
             if opt.union_arms() == flat.union_arms() { opt } else { flat }
         }
@@ -501,6 +501,7 @@ fn mentions_key(ty: &Ty, key: &str) -> bool {
         Ty::Subset { ceiling, .. } => ceiling.key == key || ceiling.args.iter().any(|a| mentions_key(a, key)),
         Ty::Named { name, args, .. } => name == key || crate::typekey::plain(name) == key || args.iter().any(|a| mentions_key(a, key)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_key(a, key)),
         Ty::Free { members, .. } => members.iter().any(|a| mentions_key(a, key)),
         Ty::Qualified { base, .. } => mentions_key(base, key),
         Ty::Tagged { payload, .. } => mentions_key(payload, key),

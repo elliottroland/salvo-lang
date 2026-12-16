@@ -302,7 +302,7 @@ impl From<UnionFormOwned> for View {
 /// payload; a one-arm subset written as a type has none and is the union's, opaque. Like the
 /// cache, it takes no part in equality or hashing.
 #[derive(Clone, Default)]
-pub struct ViewCell(Arc<(OnceLock<View>, OnceLock<Option<View>>, OnceLock<Ty>)>, Option<Arc<str>>);
+pub struct ViewCell(Arc<(OnceLock<View>, OnceLock<Option<View>>, OnceLock<Ty>, OnceLock<Option<Ty>>)>, Option<Arc<str>>);
 
 impl ViewCell {
     /// [union-narrow-view] A fresh cell for a view of the payload in the variable or place `root`.
@@ -329,6 +329,12 @@ impl ViewCell {
     /// Transitional (S9 C1): the raw union a reader that wants a `Ty` sees, built once.
     pub fn ty_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
         self.0 .2.get_or_init(f)
+    }
+
+    /// [union-unwrap] The one arm a one-arm set holds, when its view is that arm's own arms (the
+    /// arm is a named union): built once, for a reader that steps into the arm.
+    pub fn arm_or_init(&self, f: impl FnOnce() -> Option<Ty>) -> Option<&Ty> {
+        self.0 .3.get_or_init(f).as_ref()
     }
 
     pub fn get_or_init(&self, f: impl FnOnce() -> View) -> &View {
@@ -375,7 +381,8 @@ fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
         Ty::Named { name, roots, args: xs } => Ty::Named { name: name.clone(), roots: roots.clone(), args: xs.iter().map(rec).collect() },
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(rec(base)) },
         Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), rec(payload)),
-        Ty::Union(xs) => Ty::union_of(xs.iter().map(rec).collect()),
+        Ty::Union(xs) => Ty::raw_union_of(xs.iter().map(rec).collect()),
+        Ty::Inst { .. } if ty.is_anon_set() => ty.map_union_arms(rec),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(x) => Ty::Array(Box::new(rec(x))),
         Ty::Fn { params: ps, ret, contract, effects } => Ty::Fn {
@@ -399,6 +406,7 @@ impl UnionInfo {
                 Ty::Qualified { base, .. } => names(base, key),
                 Ty::Tagged { payload, .. } => names(payload, key),
                 Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| names(x, key)),
+                Ty::Inst { view, .. } => view.parts().iter().any(|x| names(x, key)),
                 Ty::Array(x) => names(x, key),
                 Ty::Fn { params, ret, .. } => params.iter().any(|p| names(p, key)) || names(ret, key),
                 Ty::Subset { ceiling, .. } => ceiling.args.iter().any(|a| names(a, key)),
@@ -423,7 +431,8 @@ pub fn unfold_self(ty: &Ty, info: &Arc<UnionInfo>) -> Ty {
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(rec).collect() },
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(rec(base)) },
         Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), rec(payload)),
-        Ty::Union(xs) => Ty::union_of(xs.iter().map(rec).collect()),
+        Ty::Union(xs) => Ty::raw_union_of(xs.iter().map(rec).collect()),
+        Ty::Inst { .. } if ty.is_anon_set() => ty.map_union_arms(rec),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(x) => Ty::Array(Box::new(rec(x))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.iter().map(rec).collect() },

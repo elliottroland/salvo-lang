@@ -365,3 +365,41 @@ fn a_literal_covered_by_an_arm_is_that_arm_narrowed_to_it() {
     // Without covering, a literal is no arm of the set.
     assert_eq!(whole.part_holding(&[one, long()]), None);
 }
+
+/// [union-model] The checker's anonymous set of arms compares, hashes and prints as those arms in
+/// order, and is never a named union's set of the same arms (equal types hash alike, and a set is
+/// positioned in its ceiling, which the anonymous set is not).
+#[test]
+fn an_anonymous_set_is_its_arms_and_no_named_set() {
+    let anon = Ty::anon_union(vec![int(), long()]);
+    assert!(anon.is_anon_set());
+    assert_eq!(anon.union_arms(), Some(&[int(), long()][..]));
+    assert_eq!(anon.to_string(), "Int | Long");
+    assert_eq!(anon, Ty::anon_union(vec![int(), long()]));
+    assert_eq!(hash_of(&anon), hash_of(&Ty::anon_union(vec![int(), long()])));
+    assert_ne!(anon, Ty::anon_union(vec![long(), int()]));
+    let set = number(&[0, 1]);
+    assert_eq!(set.union_arms(), anon.union_arms());
+    assert_ne!(anon, set);
+    assert_ne!(set, anon);
+    // Fewer than two arms are no set.
+    assert_eq!(Ty::anon_union(vec![int()]), int());
+}
+
+/// [union-model] A walker over a named union keeps its ceiling; one that pairs the arms with
+/// something and changes them has no ceiling for them, and is counted as the checker's recovery,
+/// which a program with no diagnostic reports as an internal error.
+#[test]
+fn a_rebuilt_set_keeps_its_ceiling_and_a_paired_rewrite_is_counted() {
+    let set = number(&[0, 1]);
+    let _ = salvo_core::types::take_recovered();
+    let same = set.map_union_arms(|a| a.clone());
+    assert_eq!(same, set);
+    let paired = set.zip_union_arms(|a, i| if i == 0 { long() } else { a.clone() });
+    assert!(paired.is_anon_set(), "{paired:?}");
+    assert_eq!(salvo_core::types::take_recovered(), 1);
+    assert_eq!(salvo_core::types::take_recovered(), 0);
+    let untouched = set.zip_union_arms(|a, _| a.clone());
+    assert_eq!(untouched, set);
+    assert_eq!(salvo_core::types::take_recovered(), 0);
+}

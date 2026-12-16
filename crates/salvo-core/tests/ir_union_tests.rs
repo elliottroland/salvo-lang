@@ -653,7 +653,7 @@ fn a_one_arm_member_keeps_its_payload_view() {
     let inst = Ty::inst("K", Vec::new(), two);
     let _ = inst.union_arms();
     let mapped = inst.map_set(|t| match t {
-        Ty::Union(_) => Ty::Union(vec![Ty::named("Float"), Ty::named("Long")]),
+        Ty::Named { name, .. } if name == "Int" => Ty::named("Float"),
         other => other.clone(),
     }).expect("an instance maps");
     assert_eq!(mapped.to_string(), "Float | Long");

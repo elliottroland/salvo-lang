@@ -1229,7 +1229,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut_free = |t: &Ty| -> Ty {
             let m: std::collections::HashSet<String> = ["Mut".to_string()].into_iter().collect();
             match t.union_form() {
-                UnionForm::Arms(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
+                UnionForm::Arms(_) => t.map_union_arms(|a| a.clone().remove_quals(&m)),
                 UnionForm::One(other) => other.clone().remove_quals(&m),
             }
         };

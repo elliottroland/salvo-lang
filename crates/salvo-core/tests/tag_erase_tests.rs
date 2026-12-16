@@ -34,32 +34,32 @@ fn a_payload_less_tag_is_the_empty_struct_of_its_name() {
 
 #[test]
 fn arms_that_erase_apart_lose_their_tags() {
-    let union = Ty::union_of(vec![tagged("Good", int()), tagged("Bad", Ty::named("Str"))]);
+    let union = Ty::raw_union_of(vec![tagged("Good", int()), tagged("Bad", Ty::named("Str"))]);
     assert_eq!(erase(&union), Ty::Union(vec![int(), Ty::named("Str")]));
 }
 
 #[test]
 fn two_arms_that_erase_alike_keep_their_tags() {
-    let union = Ty::union_of(vec![tagged("Good", int()), tagged("Bad", int())]);
+    let union = Ty::raw_union_of(vec![tagged("Good", int()), tagged("Bad", int())]);
     assert_eq!(erase(&union), Ty::Union(vec![int().qualify(claim("Good")), int().qualify(claim("Bad"))]));
 }
 
 #[test]
 fn only_the_outermost_tag_is_kept() {
-    let union = Ty::union_of(vec![tagged("Good", tagged("Bad", int())), tagged("Bad", tagged("Good", int()))]);
+    let union = Ty::raw_union_of(vec![tagged("Good", tagged("Bad", int())), tagged("Bad", tagged("Good", int()))]);
     assert_eq!(erase(&union), Ty::Union(vec![int().qualify(claim("Good")), int().qualify(claim("Bad"))]));
 }
 
 #[test]
 fn a_plain_arm_beside_two_tagged_arms_stays_plain() {
-    let union = Ty::union_of(vec![tagged("Good", int()), tagged("Bad", int()), int()]);
+    let union = Ty::raw_union_of(vec![tagged("Good", int()), tagged("Bad", int()), int()]);
     assert_eq!(erase(&union), Ty::Union(vec![int().qualify(claim("Good")), int().qualify(claim("Bad")), int()]));
 }
 
 #[test]
 fn a_payload_union_stays_one_arm() {
-    let payload = Ty::union_of(vec![Ty::named("Str"), Ty::named("Bool")]);
-    let union = Ty::union_of(vec![tagged("Bad", payload.clone()), int()]);
+    let payload = Ty::raw_union_of(vec![Ty::named("Str"), Ty::named("Bool")]);
+    let union = Ty::raw_union_of(vec![tagged("Bad", payload.clone()), int()]);
     assert_eq!(erase(&union), Ty::Union(vec![payload, int()]));
 }
 
@@ -92,7 +92,7 @@ fn a_tagged_none_is_the_unit_not_the_absent_arm() {
 fn literals_under_two_tags_are_two_arms() {
     use salvo_syntax::ast::TypeLit;
     let lit = |s: &str| Ty::Lit(TypeLit::Str(s.to_string()));
-    let union = Ty::union_of(vec![tagged("Good", lit("a")), tagged("Bad", lit("b"))]);
+    let union = Ty::raw_union_of(vec![tagged("Good", lit("a")), tagged("Bad", lit("b"))]);
     assert_eq!(salvo_core::literal::runtime_size(&union), 2);
     assert_eq!(salvo_core::literal::collapse_ty(&union), Ty::Union(vec![tagged("Good", Ty::named("Str")), tagged("Bad", Ty::named("Str"))]));
     assert_eq!(erase(&union), Ty::Union(vec![Ty::named("Str").qualify(claim("Good")), Ty::named("Str").qualify(claim("Bad"))]));
@@ -102,7 +102,7 @@ fn literals_under_two_tags_are_two_arms() {
 fn literals_under_one_tag_collapse_inside_it() {
     use salvo_syntax::ast::TypeLit;
     let lit = |s: &str| Ty::Lit(TypeLit::Str(s.to_string()));
-    let union = Ty::union_of(vec![tagged("Good", Ty::union_of(vec![lit("a"), lit("b")])), int()]);
+    let union = Ty::raw_union_of(vec![tagged("Good", Ty::raw_union_of(vec![lit("a"), lit("b")])), int()]);
     assert_eq!(erase(&union), Ty::Union(vec![Ty::named("Str"), int()]));
 }
 

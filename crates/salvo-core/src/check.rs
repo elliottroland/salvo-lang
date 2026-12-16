@@ -2819,11 +2819,22 @@ pub fn check_program<'p>(
     resolution: &Resolution<'p>,
     symbols: &Symbols<'p>,
 ) -> Checked {
+    let _ = crate::types::take_recovered();
     let mut out = check_program_walk(program, resolution, symbols, None, None, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    recovery_tripwire(&mut out);
     crate::union_probe::finish(out.errors.is_empty());
     out
+}
+
+/// [union-model] A named or free union whose arms a pairing walker changed has no ceiling to keep
+/// them in ([`crate::types::recovered_union`]): the checker's recovery on its way to a diagnostic.
+/// With no diagnostic in the program it is an internal error, never silent.
+fn recovery_tripwire(out: &mut Checked) {
+    if crate::types::take_recovered() > 0 && out.errors.is_empty() {
+        out.errors.push(FileDiagnostic::error(0, Span::new(0, 0), messages::union_model_recovered().into_message()));
+    }
 }
 
 /// [decl-interface-pass] The checker's interfaces alone: every declaration's header walked, the
@@ -2835,6 +2846,7 @@ pub fn check_interfaces<'p>(
     symbols: &Symbols<'p>,
 ) -> Checked {
     let out = check_program_walk(program, resolution, symbols, None, None, true);
+    let _ = crate::types::take_recovered();
     crate::union_probe::finish(out.errors.is_empty());
     out
 }
@@ -2851,9 +2863,11 @@ pub fn check_program_cached<'p>(
     check_cache: &mut crate::check_cache::CheckCache,
     annotations: Option<&crate::diag::TypeAnnotations>,
 ) -> Checked {
+    let _ = crate::types::take_recovered();
     let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations, false);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    recovery_tripwire(&mut out);
     crate::union_probe::finish(out.errors.is_empty());
     out
 }
@@ -4000,7 +4014,7 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
     let base = match set_base {
         Some(set) => set,
         None => match ty.strip_quals().union_form() {
-            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(strip_dependent_deep).collect()),
+            UnionForm::Arms(_) => ty.strip_quals().map_union_arms(strip_dependent_deep),
             UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
             UnionForm::One(other) => other.clone(),
         },
@@ -4107,7 +4121,7 @@ fn map_rooted_value_refs(t: &Ty, respell: &mut dyn FnMut(&str, &[u32], &[String]
             base: Box::new(map_rooted_value_refs(base, respell)),
         },
         UnionForm::One(Ty::Named { .. }) => t.map_named(|a| map_rooted_value_refs(a, respell)),
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| map_rooted_value_refs(a, respell)).collect()),
+        UnionForm::Arms(_) => t.map_union_arms(|a| map_rooted_value_refs(a, respell)),
         UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(|e| map_rooted_value_refs(e, respell)).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(map_rooted_value_refs(e, respell))),
         // [proj-root-subst] A link's places are root variables, not claims:
@@ -4228,7 +4242,7 @@ fn erase_claims(t: &Ty) -> Ty {
                 .collect(),
         ),
         UnionForm::One(Ty::Named { .. }) => t.map_named(erase_claims),
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(erase_claims).collect()),
+        UnionForm::Arms(_) => t.map_union_arms(erase_claims),
         UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(erase_claims).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(erase_claims(e))),
         UnionForm::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag.clone(), erase_claims(payload)),
@@ -4256,7 +4270,9 @@ fn common_claims(a: &Ty, b: &Ty) -> Ty {
         // A set holds no claim (`plain_union_arm`), so two of one shape have nothing to
         // intersect; rebuilt from its own arms it would lose its ceiling's positions.
         (UnionForm::Arms(_), UnionForm::Arms(_)) if a.is_set() || b.is_set() => a.clone(),
-        (UnionForm::Arms(xs), UnionForm::Arms(ys)) if xs.len() == ys.len() => Ty::Union(zip(xs, ys)),
+        (UnionForm::Arms(xs), UnionForm::Arms(ys)) if xs.len() == ys.len() => {
+            a.zip_union_arms(|x, i| common_claims(x, &ys[i]))
+        }
         (UnionForm::One(Ty::Tuple(xs)), UnionForm::One(Ty::Tuple(ys))) if xs.len() == ys.len() => Ty::Tuple(zip(xs, ys)),
         (UnionForm::One(Ty::Array(x)), UnionForm::One(Ty::Array(y))) => Ty::Array(Box::new(common_claims(x, y))),
         (UnionForm::One(Ty::Tagged { tag, payload: x }), UnionForm::One(Ty::Tagged { tag: t, payload: y })) if tag == t => Ty::tagged(tag.clone(), common_claims(x, y)),
@@ -4406,7 +4422,7 @@ fn strip_quals_where(ty: &Ty, stale: &dyn Fn(&Qual) -> bool) -> Ty {
                 Ty::Qualified { quals, base: Box::new(base) }
             }
         }
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| strip_quals_where(a, stale)).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(|a| strip_quals_where(a, stale)),
         // [union-tag-type] Claims live inside a tag.
         UnionForm::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag.clone(), strip_quals_where(payload, stale)),
         UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
@@ -13572,7 +13588,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let UnionFormOwned::Arms(parms) = param.strip_top_proj().into_union_form() else {
             return false;
         };
-        let spread = Ty::Union(parms.into_iter().map(|p| if p.is_none_ty() { p } else { p.qualify(projs.clone()) }).collect());
+        let spread = Ty::anon_union(parms.into_iter().map(|p| if p.is_none_ty() { p } else { p.qualify(projs.clone()) }).collect());
         arg.is_union_like() && crate::types::converts_into(arg, &spread)
     }
 
@@ -18193,6 +18209,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             return set;
         }
         let filled = || -> Vec<Ty> { if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots.to_vec())] } };
+        if matches!(ty.union_form(), UnionForm::Arms(_)) {
+            return ty.map_union_arms(|a| self.fill_roots_in(a.clone(), roots));
+        }
         match ty.into_union_form() {
             UnionFormOwned::One(Ty::Qualified { quals, base }) => {
                 let quals = quals
@@ -18209,7 +18228,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let base = self.fill_roots_in(*base, roots);
                 Ty::Qualified { quals, base: Box::new(base) }
             }
-            UnionFormOwned::Arms(arms) => Ty::Union(arms.into_iter().map(|a| self.fill_roots_in(a, roots)).collect()),
+            UnionFormOwned::Arms(_) => unreachable!("[union-model] mapped above"),
             UnionFormOwned::One(Ty::Tuple(elems)) => Ty::Tuple(elems.into_iter().map(|e| self.fill_roots_in(e, roots)).collect()),
             UnionFormOwned::One(Ty::Array(elem)) => Ty::Array(Box::new(self.fill_roots_in(*elem, roots))),
             UnionFormOwned::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag, self.fill_roots_in(*payload, roots)),
@@ -19278,7 +19297,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let name = crate::typekey::plain(&ceiling.key);
                 format!(" — a union's text is declared in its body (`: ToStr<self> by auto` on `{name}` prints the arm it holds), or written per arm with `over` (`\"${{to_str(x) over *}}\"`)")
             }
-            Ty::Subset { .. } | Ty::Union(_) => " — write it per arm with `over`: `\"${to_str(x) over *}\"`".to_string(),
+            Ty::Subset { .. } | Ty::Inst { .. } | Ty::Union(_) => " — write it per arm with `over`: `\"${to_str(x) over *}\"`".to_string(),
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare `: ToStr<self> by auto` on `{name}` for the field-wise one, or a \
                  `to_str` of your own"
@@ -20285,7 +20304,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // A set has no `None` arm, so `optional` is a flat legacy union.
         Some(match declared.union_form() {
-            UnionForm::Arms(arms) if optional => Ty::Union(arms.iter().map(|a| if a.is_none_ty() { a.clone() } else { view(a) }).collect()),
+            UnionForm::Arms(_) if optional => declared.map_union_arms(|a| if a.is_none_ty() { a.clone() } else { view(a) }),
             _ => view(declared),
         })
     }
@@ -26824,7 +26843,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [tag-claims] A tag holds its payload's claims.
             UnionForm::One(Ty::Tagged { tag, payload }) => Ty::Tagged { tag: tag.clone(), payload: Box::new(self.mut_elems_state_dropped(payload, removed)) },
             UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(self.mut_elems_state_dropped(base, removed)) },
-            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| self.mut_elems_state_dropped(a, removed)).collect()),
+            UnionForm::Arms(_) => ty.map_union_arms(|a| self.mut_elems_state_dropped(a, removed)),
             UnionForm::One(Ty::Named { name, roots, args }) => Ty::Named {
                 name: name.clone(),
                 roots: roots.clone(),
@@ -26843,8 +26862,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(set) = t.rebuild_set(|a| self.elem_state_dropped(a, removed)) {
             return set;
         }
-        if let Some(arms) = t.union_arms() {
-            return crate::union_probe::built("check-rebuild", Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect()));
+        if t.union_arms().is_some() {
+            return t.map_union_arms(|a| self.elem_state_dropped(a, removed));
         }
         let t = if t.is_mut() {
             let have: Vec<String> = t.claims().iter().map(|q| q.name.clone()).collect();
@@ -31675,12 +31694,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if arms.iter().any(Ty::is_none_ty) {
                             return Ty::union_of_arms(arms);
                         }
-                        return crate::union_probe::built("decl-fallthrough", Ty::Union(arms));
+                        return Ty::anon_union(arms);
                     }
                 }
                 return match body {
                     UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::union_of_arms(arms),
-                    UnionFormOwned::Arms(arms) => crate::union_probe::built("alias-body", Ty::Union(arms)),
+                    UnionFormOwned::Arms(arms) => Ty::anon_union(arms),
                     UnionFormOwned::One(one) => one,
                 };
             }
@@ -32075,9 +32094,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     return joined;
                 }
-                match joined {
-                    Ty::Union(arms) => self.join_in_ceiling(JoinArms::Arms(arms), at),
-                    other => other,
+                match joined.anon_arms() {
+                    Some(arms) => self.join_in_ceiling(JoinArms::Arms(arms.to_vec()), at),
+                    None => joined,
                 }
             }
             JoinArms::Arms(arms) => match self.join_arms_in_ceiling(&arms, at) {
@@ -33781,7 +33800,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => None,
             Ty::Named { name, .. } => Some(format!("`{name}` is not a struct or a named union: {WRAP}")),
             Ty::Var(name) => Some(format!("`{name}` stands for any type: only a row variable (`...{name}`) can stand in a free union")),
-            Ty::Lit(_) | Ty::Union(_) => Some("a literal or a structural union is no named type".to_string()),
+            Ty::Lit(_) | Ty::Union(_) | Ty::Inst { .. } => Some("a literal or a structural union is no named type".to_string()),
             Ty::Qualified { .. } | Ty::Tagged { .. } => Some("a claim or a tag is no type of its own".to_string()),
             _ => Some(format!("`{lowered}` is not a struct or a named union: {WRAP}")),
         }
@@ -34197,7 +34216,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(|a| claims_plain(c, a, false)),
                 Ty::Tuple(xs) => xs.iter().all(|x| claims_plain(c, x, false)),
                 Ty::Array(x) => claims_plain(c, x, false),
-                Ty::Tagged { .. } | Ty::Fn { .. } | Ty::Subset { .. } | Ty::Free { .. } | Ty::Union(_) => plain(t),
+                Ty::Tagged { .. } | Ty::Fn { .. } | Ty::Subset { .. } | Ty::Free { .. } => plain(t),
                 other => plain(other),
             }
         }
@@ -38084,7 +38103,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     quals: quals.iter().map(|q| q.map_tys(|a| root(a, ids))).collect(),
                     base: Box::new(root(base, ids)),
                 },
-                UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| root(a, ids)).collect()),
+                UnionForm::Arms(_) => t.map_union_arms(|a| root(a, ids)),
                 UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|r| root(r, ids)).collect()),
                 UnionForm::One(other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
                 UnionForm::One(other) => other.clone(),
@@ -38416,7 +38435,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     roots: roots.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?,
                     args: args.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?,
                 },
-                UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?),
+                UnionForm::Arms(arms) => {
+                    let mapped: Vec<Ty> = arms.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?;
+                    ty.zip_union_arms(|_, i| mapped[i].clone())
+                }
                 UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(|e| go(e, decl, drop_unknown, sibling)).collect::<Option<_>>()?),
                 UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(go(elem, decl, drop_unknown, sibling)?)),
                 UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.clone(),
@@ -45603,7 +45625,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if unwrapped && arm_value(subj_ty) {
             self.record_unwrap_arm(subject.span(), subj_ty);
         }
-        let subj_ty = subj_ty.payload_union().unwrap_or(subj_ty);
+        let payload = subj_ty.payload_union();
+        let subj_ty = payload.as_ref().unwrap_or(subj_ty);
         // For the binding form the subject reads at its declared type; for the
         // plain form `repr_of` recovers a narrowed variable's storage type.
         let repr = match binding {
@@ -46031,7 +46054,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             [one] => *one,
             several => {
                 let names: Vec<String> = several.iter().map(|&a| format!("`{}`", all_arms[a])).collect();
-                self.error(span, messages::union_nominal_reach_ambiguous(&Ty::Union(all_arms.to_vec()), &names.join(", ")));
+                self.error(span, messages::union_nominal_reach_ambiguous(&Ty::anon_union(all_arms.to_vec()), &names.join(", ")));
                 return Err(true);
             }
         };
@@ -46102,7 +46125,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             1 => hits.remove(0),
             _ => {
                 let names: Vec<String> = hits.iter().map(|(a, ..)| format!("`{}`", all_arms[*a])).collect();
-                self.error(span, messages::union_nominal_reach_ambiguous(&Ty::Union(all_arms.to_vec()), &names.join(", ")));
+                self.error(span, messages::union_nominal_reach_ambiguous(&Ty::anon_union(all_arms.to_vec()), &names.join(", ")));
                 return Err(true);
             }
         };
@@ -48803,7 +48826,11 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     let one_arm_param = param.is_one_arm_subset();
     // [union-generic] A variable binds the one-arm subset itself, whose arm is no type of its own.
     let bound_arg = arg;
-    let (param, arg) = (if param.is_one_arm_subset() { param.view_ref() } else { param }, if arg.is_one_arm_subset() { arg.view_ref() } else { arg });
+    let (param_c, arg_c) = (
+        if param.is_one_arm_subset() { param.one_arm_view() } else { std::borrow::Cow::Borrowed(param) },
+        if arg.is_one_arm_subset() { arg.one_arm_view() } else { std::borrow::Cow::Borrowed(arg) },
+    );
+    let (param, arg) = (&*param_c, &*arg_c);
     if arg.is_unknown() || param.is_unknown() || *arg == Ty::Never {
         return true;
     }
@@ -49067,7 +49094,7 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         if pq.iter().any(|q| crate::types::is_proj_name(&q.name))
                             && arms.iter().any(|a| a.is_proj()) =>
                     {
-                        Ty::Union(arms.iter().map(|a| a.clone().remove_quals(&names)).collect())
+                        arg.map_union_arms(|a| a.clone().remove_quals(&names))
                     }
                     UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => arg.clone().remove_quals(&names),
                     _ => arg.clone().remove_quals(&names),
@@ -50765,7 +50792,7 @@ fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
             roots: roots.iter().map(|r| if crate::types::link_roots(r).is_empty() { r.clone() } else { link.clone() }).collect(),
             args: args.iter().map(|a| reroot_one(a, link)).collect(),
         },
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| reroot_one(a, link)).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(|a| reroot_one(a, link)),
         UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(|e| reroot_one(e, link)).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(reroot_one(e, link))),
         UnionForm::One(other) => other.clone(),
@@ -50875,7 +50902,7 @@ fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
             base: Box::new(unsay_top_links(base, structs)),
         },
         UnionForm::One(Ty::Named { name, args, .. }) if structs => Ty::Named { name: name.clone(), roots: Vec::new(), args: args.clone() },
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| unsay_top_links(a, structs)).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(|a| unsay_top_links(a, structs)),
         UnionForm::One(other) => other.clone(),
     }
 }
@@ -50903,7 +50930,7 @@ fn unsay_links(ty: &Ty) -> Ty {
             base: Box::new(unsay_links(base)),
         },
         UnionForm::One(Ty::Named { name, args, .. }) => Ty::Named { name: name.clone(), roots: Vec::new(), args: args.iter().map(unsay_links).collect() },
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(unsay_links).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(unsay_links),
         UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(unsay_links).collect()),
         UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(unsay_links(elem))),
         UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {
@@ -50949,7 +50976,7 @@ fn rootless_slots(ty: &Ty) -> Ty {
             roots: if roots.iter().any(|l| crate::types::link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))) { Vec::new() } else { roots.clone() },
             args: args.iter().map(rootless_slots).collect(),
         },
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(rootless_slots).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(rootless_slots),
         UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(rootless_slots).collect()),
         UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(rootless_slots(elem))),
         UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {
@@ -52349,7 +52376,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base: Box::new(Self::substitute_value_consts(base, map)),
             },
             UnionForm::One(Ty::Named { .. }) => ty.map_named(|a| Self::substitute_value_consts(a, map)),
-            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| Self::substitute_value_consts(a, map)).collect()),
+            UnionForm::Arms(_) => ty.map_union_arms(|a| Self::substitute_value_consts(a, map)),
             UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(|e| Self::substitute_value_consts(e, map)).collect()),
             UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(Self::substitute_value_consts(elem, map))),
             // [tag-claims] A tag holds its payload's claims.
@@ -52399,11 +52426,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base: Box::new(Self::substitute_value_refs(base, map)),
             },
             UnionForm::One(Ty::Named { .. }) => ty.map_named(|a| Self::substitute_value_refs(a, map)),
-            UnionForm::Arms(arms) => Ty::Union(
-                arms.iter()
-                    .map(|a| Self::substitute_value_refs(a, map))
-                    .collect(),
-            ),
+            UnionForm::Arms(_) => ty.map_union_arms(|a| Self::substitute_value_refs(a, map)),
             UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(
                 elems
                     .iter()
@@ -53470,7 +53493,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Named { name: name.clone(), roots: if unsaid { Vec::new() } else { subbed }, args: args.iter().map(rec).collect() }
             }
             UnionForm::One(Ty::Tagged { tag, payload }) => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
-            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(rec).collect()),
+            UnionForm::Arms(_) => ty.map_union_arms(rec),
             UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(rec).collect()),
             UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(rec(elem))),
             UnionForm::One(Ty::Fn { params, ret, contract, effects }) => {
@@ -53665,7 +53688,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base: Box::new(Self::fill_value_ref_roots(base, source)),
             },
             UnionForm::One(Ty::Named { .. }) => ty.map_named(|a| Self::fill_value_ref_roots(a, source)),
-            UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| Self::fill_value_ref_roots(a, source)).collect()),
+            UnionForm::Arms(_) => ty.map_union_arms(|a| Self::fill_value_ref_roots(a, source)),
             UnionForm::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(|e| Self::fill_value_ref_roots(e, source)).collect()),
             UnionForm::One(Ty::Array(elem)) => Ty::Array(Box::new(Self::fill_value_ref_roots(elem, source))),
             // [proj-root-subst] Not a claim: a link names root variables.
@@ -55735,8 +55758,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // arms the value has at run time.
         if decl.intrinsic && decl.name.name == "copy" {
             for g in &decl.generics {
-                // A set holds no borrowed arm: it is one owned type already.
-                if subst.get(&g.name).is_some_and(Ty::is_set) {
+                // A set holds no borrowed arm: it is one owned type already, and so is its optional.
+                if subst.get(&g.name).is_some_and(|t| t.is_set() || (t.is_bare_option() && t.option_payload().is_some_and(Ty::is_set))) {
                     continue;
                 }
                 // [option] A nested optional keeps its level: read flat, an `Int??` would merge
@@ -58115,7 +58138,7 @@ fn op_numeric(ty: &Ty) -> Option<(bool, u8)> {
 fn reads_as_bool(ty: &Ty) -> bool {
     let t = ty.strip_quals();
     let payload = match t {
-        Ty::Subset { .. } if t.is_one_arm_subset() => t.view_ref().untag(),
+        Ty::Subset { .. } if t.is_one_arm_subset() => t.untag(),
         Ty::Tagged { .. } => t.untag(),
         _ => return false,
     };
@@ -59122,6 +59145,7 @@ fn plain(t: &Ty) -> bool {
         Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(plain),
         Ty::Tagged { payload, .. } => plain(payload),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(plain),
+        Ty::Inst { view, .. } => view.parts().iter().all(plain),
         Ty::Array(x) => plain(x),
         Ty::Fn { params, ret, effects, .. } => params.iter().all(plain) && plain(ret) && effects.iter().all(plain),
         Ty::Subset { ceiling, .. } => ceiling.args.iter().all(plain),
@@ -59153,12 +59177,16 @@ fn without_mut(ty: &Ty) -> Ty {
         return set;
     }
     let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
-    match ty.clone().remove_quals(&m).into_union_form() {
+    let stripped = ty.clone().remove_quals(&m);
+    if matches!(stripped.union_form(), UnionForm::Arms(_)) {
+        return stripped.map_union_arms(without_mut);
+    }
+    match stripped.into_union_form() {
         UnionFormOwned::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals, base: Box::new(without_mut(&base)) },
         // [tag-claims] A tag holds its payload's claims; `remove_quals` took `Mut` out inside it.
         UnionFormOwned::One(Ty::Tagged { tag, payload }) => Ty::Tagged { tag, payload: Box::new(without_mut(&payload)) },
         UnionFormOwned::One(Ty::Named { name, roots, args }) => Ty::Named { name, roots, args: args.iter().map(without_mut).collect() },
-        UnionFormOwned::Arms(arms) => Ty::Union(arms.iter().map(without_mut).collect()),
+        UnionFormOwned::Arms(_) => unreachable!("[union-model] mapped above"),
         UnionFormOwned::One(Ty::Tuple(elems)) => Ty::Tuple(elems.iter().map(without_mut).collect()),
         UnionFormOwned::One(Ty::Array(elem)) => Ty::Array(Box::new(without_mut(&elem))),
         UnionFormOwned::One(other) => other,
@@ -59566,19 +59594,15 @@ fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
         }
         // A value of one arm of a written union (`let p: Mut ListIter<Int>? =
         // iter(base)`) fills the arm of its shape.
-        (UnionForm::Arms(xs), UnionForm::One(f)) if !f.strip_quals().is_union_like() => {
+        (UnionForm::Arms(_), UnionForm::One(f)) if !f.strip_quals().is_union_like() => {
             let mut done = false;
-            Some(Ty::Union(
-                xs.iter()
-                    .map(|x| match (!done && same_arm(x, f)).then(|| fill_unsaid_from(x, f)).flatten() {
-                        Some(y) => {
-                            done = true;
-                            y
-                        }
-                        None => x.clone(),
-                    })
-                    .collect(),
-            ))
+            Some(have.zip_union_arms(|x, _| match (!done && same_arm(x, f)).then(|| fill_unsaid_from(x, f)).flatten() {
+                Some(y) => {
+                    done = true;
+                    y
+                }
+                None => x.clone(),
+            }))
         }
         (UnionForm::One(Ty::Qualified { quals, base }), _) => {
             let fq = from.quals();
@@ -59606,7 +59630,10 @@ fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
             let args = args.iter().zip(fargs).map(|(a, f)| fill_unsaid_from(a, f)).collect::<Option<Vec<Ty>>>()?;
             Some(Ty::Named { name: name.clone(), roots, args })
         }
-        (UnionForm::Arms(xs), UnionForm::Arms(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_unsaid_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
+        (UnionForm::Arms(xs), UnionForm::Arms(fs)) if xs.len() == fs.len() => {
+            let filled = xs.iter().zip(fs).map(|(x, f)| fill_unsaid_from(x, f)).collect::<Option<Vec<Ty>>>()?;
+            Some(have.zip_union_arms(|_, i| filled[i].clone()))
+        }
         (UnionForm::One(Ty::Tuple(xs)), UnionForm::One(Ty::Tuple(fs))) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_unsaid_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
         (UnionForm::One(Ty::Array(x)), UnionForm::One(Ty::Array(f))) => Some(Ty::Array(Box::new(fill_unsaid_from(x, f)?))),
         // A keyed container's identity is no root: whatever `from` says of
@@ -59854,7 +59881,7 @@ fn strip_ret_arm_proj(ty: &Ty) -> Ty {
             params: params.clone(),
             ret: Box::new(match ret.as_ref().union_form() {
                 _ if matches!(ret.as_ref(), Ty::Subset { .. } | Ty::Free { .. }) => ret.rebuild_set(|a| a.strip_top_proj()).unwrap_or_else(|| ret.as_ref().clone()),
-                UnionForm::Arms(arms) => Ty::Union(arms.iter().map(|a| a.strip_top_proj()).collect()),
+                UnionForm::Arms(_) => ret.as_ref().map_union_arms(|a| a.strip_top_proj()),
                 UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => other.strip_top_proj(),
                 UnionForm::One(other) => other.strip_top_proj(),
             }),
@@ -60176,10 +60203,13 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
     if let Some(set) = ty.rebuild_set(|a| promote_proj_to_ref(a.clone())) {
         return set;
     }
+    if matches!(ty.union_form(), UnionForm::Arms(_)) {
+        return ty.map_union_arms(|a| promote_proj_to_ref(a.clone()));
+    }
     match ty.into_union_form() {
         // [tag-claims] A tag holds its payload's claims.
         UnionFormOwned::One(Ty::Tagged { tag, payload }) => Ty::Tagged { tag, payload: Box::new(promote_proj_to_ref(*payload)) },
-        UnionFormOwned::Arms(arms) => Ty::Union(arms.into_iter().map(promote_proj_to_ref).collect()),
+        UnionFormOwned::Arms(_) => unreachable!("[union-model] mapped above"),
         UnionFormOwned::One(Ty::Qualified { quals, base }) => Ty::Qualified {
             quals: quals
                 .into_iter()
@@ -60207,7 +60237,7 @@ fn demote_positions(ty: &Ty) -> Ty {
     match ty.union_form() {
         // [tag-claims] A tag holds its payload's claims.
         UnionForm::One(Ty::Tagged { tag, payload }) => Ty::Tagged { tag: tag.clone(), payload: Box::new(demote_positions(payload)) },
-        UnionForm::Arms(arms) => Ty::Union(arms.iter().map(demote_positions).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(demote_positions),
         UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified {
             quals: quals
                 .iter()
@@ -60710,6 +60740,7 @@ fn collect_frees(ty: &Ty, out: &mut Vec<Vec<Ty>>, depth: usize) {
         Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(rec),
         Ty::Named { args, .. } => args.iter().for_each(rec),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(rec),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(rec),
         Ty::Qualified { base: x, .. } | Ty::Array(x) | Ty::Tagged { payload: x, .. } => rec(x),
         Ty::Fn { params, ret, .. } => {
             params.iter().for_each(&mut rec);
@@ -60892,7 +60923,7 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
             if arms.iter().all(|a| is_message_member(symbols, a)) {
                 return Ty::free_of(arms);
             }
-            Ty::Union(arms)
+            Ty::anon_union(arms)
         }
         UnionFormOwned::One(Ty::Tuple(elems)) => Ty::Tuple(elems.into_iter().map(|a| expand_message_in(symbols, a)).collect()),
         UnionFormOwned::One(Ty::Array(e)) => Ty::Array(Box::new(expand_message_in(symbols, *e))),
@@ -61299,9 +61330,10 @@ fn option_levels(ty: &Ty) -> usize {
         // [tag-optional-payload] A tag is its payload at run time (`Held (Int??)`, one arm of a
         // union narrowed to it, has the payload's levels).
         Ty::Tagged { payload, .. } => option_levels(payload),
-        s @ Ty::Subset { .. } if s.is_one_arm_subset() && matches!(s.view_ty().strip_quals(), Ty::Tagged { .. }) => option_levels(s.view_ref()),
+        s @ Ty::Subset { .. } if s.one_arm_step().is_some_and(|v| matches!(v.strip_quals(), Ty::Tagged { .. })) => s.one_arm_step().map_or(0, option_levels),
         // A flat reading of an optional (a narrowing's side): `None` beside its value arms.
         Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => 1 + arms.iter().filter(|a| !a.is_none_ty()).map(option_levels).max().unwrap_or(0),
+        Ty::Inst { view, .. } if view.has_none_arm() => 1 + view.value_arms().into_iter().map(option_levels).max().unwrap_or(0),
         _ => 0,
     }
 }

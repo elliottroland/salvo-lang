@@ -5168,7 +5168,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if sopt {
             from_arms.push(Ty::none());
         }
-        let from = Ty::union_of(from_arms);
+        let from = Ty::raw_union_of(from_arms);
         self.convert_union(src, &from, to, true)
     }
 
@@ -6683,7 +6683,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Present { value } if super::unit_payload(slot) && matches!(value.kind, ExprKind::MakeNone) => return "Some(())".to_string(),
             ExprKind::Present { value } if slot.has_none_arm() => {
-                let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
+                let inner = Ty::raw_union_of(slot.value_arms().into_iter().cloned().collect());
                 let v = if matches!(inner.flat_union_form(), UnionForm::Arms(_)) {
                     self.lend_value(value, &inner, indent)
                 } else if super::is_lent(&inner) {
@@ -9691,7 +9691,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
                 return;
             }
             if !rest.is_empty() {
-                map.entry(v.clone()).or_insert_with(|| Ty::union_of(rest));
+                map.entry(v.clone()).or_insert_with(|| Ty::raw_union_of(rest));
             }
         }
         (Ty::Array(p), Ty::Array(c)) => bind_type_vars(p, c, tps, map),

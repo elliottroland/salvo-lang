@@ -814,6 +814,10 @@ union Option<Str>
   0 Some Str
   1 ?None ()
 
+union Option<Tls in c> [positional-only]
+  0 Some Tls in c
+  1 ?None ()
+
 union Option<Tls>
   0 Some Tls
   1 ?None ()

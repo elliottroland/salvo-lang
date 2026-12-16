@@ -3828,7 +3828,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let s = self.expr_subject(subject);
         // [union-unwrap] A one-arm subset whose payload is a union is that union by value.
-        let subj_ty = s.ty.payload_union().unwrap_or(&s.ty).clone();
+        let subj_ty = s.ty.payload_union().unwrap_or_else(|| s.ty.clone());
         let id = self.id();
         // [when-bind] `when name = subject { … }`: bind the subject once into
         // the named local and switch on it; the arms narrow from that place.
@@ -4755,7 +4755,7 @@ pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
         }
         UnionForm::One(Ty::Named { .. }) => t.map_named(|x| subst_vars(x, generics, args)),
         UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
-        UnionForm::Arms(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::Arms(_) => t.map_union_arms(|x| subst_vars(x, generics, args)),
         UnionForm::One(Ty::Tuple(v)) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_vars(e, generics, args))),
         UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
@@ -5047,7 +5047,7 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             },
             args: args.iter().map(|a| bind_slots(a, bindings)).collect(),
         },
-        UnionForm::Arms(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        UnionForm::Arms(_) => ty.map_union_arms(|a| bind_slots(a, bindings)),
         UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
         UnionForm::One(Ty::Array(x)) => Ty::Array(Box::new(bind_slots(x, bindings))),
         UnionForm::One(other) => other.clone(),

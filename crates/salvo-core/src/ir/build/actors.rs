@@ -648,7 +648,7 @@ fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn
             }
         }
         UnionForm::One(Ty::Qualified { base, quals }) => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
-        UnionForm::Arms(xs) => Ty::Union(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::Arms(_) => t.map_union_arms(|x| subst_ty(x, map, rename)),
         UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_ty(e, map, rename))),
         UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {

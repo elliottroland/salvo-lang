@@ -139,7 +139,7 @@ pub fn erase(ty: &Ty) -> Ty {
         s @ Ty::Subset { .. } if s.is_lit_set() => erase(&s.view_ty()),
         Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
         // [ir-union-instance] Erased already.
-        Ty::Inst { .. } => ty.clone(),
+        Ty::Inst { .. } if !ty.is_anon_set() => ty.clone(),
         // [union-tag-type] Claims live inside a tag, so a claim written over one is
         // erased there.
         Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
@@ -193,67 +193,9 @@ pub fn erase(ty: &Ty) -> Ty {
         // [type-union-arm-identity] Arms are positional over the runtime union:
         // two arms that erase alike (`Err Str | Other Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
-        Ty::Union(arms) => {
-            // [union-tag-type] A claim written over a tag is inside it, so the
-            // clash rule below sees the tag outermost.
-            let arms: Vec<Ty> = arms
-                .iter()
-                .map(|a| match a {
-                    Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => (**base).clone().qualify(quals.clone()),
-                    other => other.clone(),
-                })
-                .collect();
-            let erased: Vec<Ty> = arms.iter().map(erase).collect();
-            let values = arms.iter().filter(|a| !a.is_none_ty()).count();
-            let out = Ty::Union(
-                arms.iter()
-                    .zip(&erased)
-                    .map(|(orig, e)| {
-                        let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
-                        match orig {
-                            // [free-union] [union-wire] A whole union of one arm (`type Count = Num Int`) among
-                            // other arms keeps its declaration, clash or not: it is the member's identity on
-                            // the wire and in a throw, which its payload alone would not say.
-                            Ty::Subset { ceiling, arms: held, .. } if values >= 2 && is_whole_one_arm(ceiling, held) => {
-                                let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
-                                e.clone().qualify(vec![Qual::plain(&ceiling.key, args)])
-                            }
-                            // [tag-erasure] Two arms that erase alike keep the
-                            // outermost tag only, as a claim on the payload,
-                            // so a `Mut` or `proj` payload stays flat
-                            // inside it.
-                            Ty::Tagged { tag, .. } if clash => e.clone().qualify(vec![Qual::plain(tag, Vec::new())]),
-                            // [union-nominal] Two one-arm unions of one tag and payload
-                            // (`Count | Other`, both `Num Int`) keep their declaration.
-                            Ty::Subset { ceiling, arms: held, .. } if clash && ceiling.info.arms.len() == 1 => {
-                                let tag = held.iter().next().map(|i| ceiling.info.arms[i].tag.clone()).unwrap_or_default();
-                                // Marked by its tag unless an arm it clashes with has that tag too.
-                                let shared = arms.iter().zip(&erased).filter(|(o, x)| crate::types::same_repr(x, e) && match o {
-                                    Ty::Subset { ceiling: c, arms: h, .. } if c.info.arms.len() == 1 => h.iter().next().is_some_and(|i| c.info.arms[i].tag == tag),
-                                    Ty::Tagged { tag: t, .. } => *t == tag,
-                                    _ => false,
-                                }).count() > 1;
-                                e.clone().qualify(vec![Qual::plain(if shared { &ceiling.key } else { &tag }, Vec::new())])
-                            }
-                            Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
-                                Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
-                            }
-                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
-                            _ => e.clone(),
-                        }
-                    })
-                    .collect(),
-            );
-            // [union-set] [ir-union-tables] A union the checker built of several arms that is not
-            // the view of a declared union or a free set (a thrown row of a struct and a `Str`, a
-            // union holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as
-            // the marks of its arms) is held in the tables as a structural set of its arms: a
-            // backend's only sight of it. A declared union with those arms is still what they mean.
-            if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
-                crate::ir::unions::note_tagged_set(members);
-            }
-            out
-        }
+        // [union-model] The checker's anonymous set is its arms, erased as a structural union's.
+        Ty::Inst { view, .. } if ty.is_anon_set() => erase_arms(view.union_arms().unwrap_or_default(), is_view),
+        Ty::Union(arms) => erase_arms(arms, is_view),
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(erase).collect()),
         Ty::Array(e) => Ty::Array(Box::new(erase(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -286,6 +228,71 @@ pub fn erase(ty: &Ty) -> Ty {
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
+}
+
+/// [type-union-arm-identity] [tag-erasure] The arms of a union no declaration holds, erased: two arms
+/// that erase alike (`Err Str | Other Str`) keep their tag, so a rewrap or a narrowing can still tell
+/// them apart. `is_view` when the arms are a union's own view (not noted as a set).
+fn erase_arms(arms: &[Ty], is_view: bool) -> Ty {
+    // [union-tag-type] A claim written over a tag is inside it, so the
+    // clash rule below sees the tag outermost.
+    let arms: Vec<Ty> = arms
+        .iter()
+        .map(|a| match a {
+            Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => (**base).clone().qualify(quals.clone()),
+            other => other.clone(),
+        })
+        .collect();
+    let erased: Vec<Ty> = arms.iter().map(erase).collect();
+    let values = arms.iter().filter(|a| !a.is_none_ty()).count();
+    let out = Ty::Union(
+        arms.iter()
+            .zip(&erased)
+            .map(|(orig, e)| {
+                let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
+                match orig {
+                    // [free-union] [union-wire] A whole union of one arm (`type Count = Num Int`) among
+                    // other arms keeps its declaration, clash or not: it is the member's identity on
+                    // the wire and in a throw, which its payload alone would not say.
+                    Ty::Subset { ceiling, arms: held, .. } if values >= 2 && is_whole_one_arm(ceiling, held) => {
+                        let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
+                        e.clone().qualify(vec![Qual::plain(&ceiling.key, args)])
+                    }
+                    // [tag-erasure] Two arms that erase alike keep the
+                    // outermost tag only, as a claim on the payload,
+                    // so a `Mut` or `proj` payload stays flat
+                    // inside it.
+                    Ty::Tagged { tag, .. } if clash => e.clone().qualify(vec![Qual::plain(tag, Vec::new())]),
+                    // [union-nominal] Two one-arm unions of one tag and payload
+                    // (`Count | Other`, both `Num Int`) keep their declaration.
+                    Ty::Subset { ceiling, arms: held, .. } if clash && ceiling.info.arms.len() == 1 => {
+                        let tag = held.iter().next().map(|i| ceiling.info.arms[i].tag.clone()).unwrap_or_default();
+                        // Marked by its tag unless an arm it clashes with has that tag too.
+                        let shared = arms.iter().zip(&erased).filter(|(o, x)| crate::types::same_repr(x, e) && match o {
+                            Ty::Subset { ceiling: c, arms: h, .. } if c.info.arms.len() == 1 => h.iter().next().is_some_and(|i| c.info.arms[i].tag == tag),
+                            Ty::Tagged { tag: t, .. } => *t == tag,
+                            _ => false,
+                        }).count() > 1;
+                        e.clone().qualify(vec![Qual::plain(if shared { &ceiling.key } else { &tag }, Vec::new())])
+                    }
+                    Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
+                        Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
+                    }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
+                    _ => e.clone(),
+                }
+            })
+            .collect(),
+    );
+    // [union-set] [ir-union-tables] A union the checker built of several arms that is not
+    // the view of a declared union or a free set (a thrown row of a struct and a `Str`, a
+    // union holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as
+    // the marks of its arms) is held in the tables as a structural set of its arms: a
+    // backend's only sight of it. A declared union with those arms is still what they mean.
+    if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
+        crate::ir::unions::note_tagged_set(members);
+    }
+    out
 }
 
 /// [throw-row] [free-union] A thrown message of type `ty` as the IR types it: `erase`, except that a
