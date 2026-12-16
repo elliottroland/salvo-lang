@@ -1337,6 +1337,15 @@ Conventions:
   (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
   A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
   structurally as before.
+* [is-impossible] **An `is` test no remaining arm can pass is `is-union:no-arm-matches`**: a
+  subject already narrowed (to a subset, or to one arm, which is a view of its payload
+  [union-narrow-view]) is tested against the arms it still holds, for a tag test (`is AV.Bool`,
+  `is Good Bad`) and a type test alike, in an `if` or `while` condition, beside `&&`, `||` and
+  `!is`, and in a `when` head. A test of one arm's payload (`reach_through`, `is Some` on a
+  narrowed `Int??`) is a test of the payload's arms and is not refused for the tag it does not
+  name. A loop is judged on its last walk, over what its head knows after every turn's back
+  edge, so a test impossible on the first turn but possible after the body widens the name is
+  accepted. Tests: `check/flow/impossible_tests.sv`.
 * [union-narrow-arm] **What a narrowing to one arm names** (NAMED_UNIONS.md 2, sixty-fourth
   batch, replacing the thirty-ninth's "keeps the arm"): after `o is Int` on a `Number`, in a
   `when` arm, past an exit and on a `?:` kept side, `o` is a view of the arm's payload

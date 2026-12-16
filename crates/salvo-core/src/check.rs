@@ -44422,6 +44422,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else if inner.is_none() && subj_ty.strip_quals().is_one_arm_subset() && !subj_ty.is_option() && !pat.unresolved {
                     // [union-narrow-view] A test of the one arm a name holds narrows it afresh: a written
                     // arm (`o ::= U.Tag`) is a view of its payload again.
+                    // [is-impossible] A tag test no remaining arm passes: the one arm the name holds is
+                    // not that tag (a path through the payload was tried above).
+                    if !pat.tags.is_empty() && !subj_ty.is_unknown() && !self.arm_matches(&subj_ty.strip_quals().view_ty(), &pat) {
+                        self.error(*span, messages::is_union_no_arm_matches());
+                    }
                     (subj_ty.freshly_narrowed(), None)
                 } else {
                     (other.clone(), None)

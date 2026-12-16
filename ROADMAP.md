@@ -703,9 +703,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
-- **An impossible tag test is accepted silently** (left by N14e, loud, no owner). On a `v: AttributeValue` already narrowed
-  to `S Str`, `if v is AttributeValue.Bool { … }` is accepted with no diagnostic and `v` stays `S Str` inside: no arm is left
-  for the test to match. It should be `is-union:no-arm-matches` (or a dead-branch warning), as a type test with no arm is.
 - **Early returns on row arms do not narrow what is left** (left by N14e). In `fn show(r: Outcome<Long, Slow | Gone>)`,
   `if r is Slow { return … }` then `if r is Gone { return … }` leaves `r` typed `Outcome<Long, Gone | Slow>`, not `Done Long`
   (`type?(r)`), so `"done ${r}"` after them has no text form; a `when` over the three arms works

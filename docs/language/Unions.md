@@ -147,6 +147,23 @@ narrowing to one arm gives the view: an `is` test, a `when` arm, the far side of
 the value a `?:` keeps (`let v = r ?: return 0` is `Int in r`). A narrowing to several arms stays a subset, as above, and an arm
 with no payload stays the arm (`U.Empty`). Hovering the name shows both: `Str in json (Json.Str narrowed)`.
 
+**A test no remaining arm can pass is an error.** Once a name has been narrowed, an `is` test (in an `if` or `while`
+condition, beside `&&` and `||`, `!is`, or a `when` head) that none of the arms left can match is
+`is-union:no-arm-matches`, wherever it is written, whether it names a tag or a type:
+
+```salvo
+type AV = S Str | Bool Bool | Null Bool
+
+fn f(v: AV) -> Int {
+    if v is Bool { return 1 }      // `Bool` is the type of two arms
+    if v is AV.Bool { return 2 }   // error: `v` is `AV.S Str` here
+    return 0
+}
+```
+
+A test the name may still pass stays accepted, a loop whose back edge widens the name again tests it afresh on every turn,
+and a test of the arm's payload (`is Some` on a narrowed `Int??`, `is Good Bad` on a `Good`) is a test of the payload's arms.
+
 ```salvo
 type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
     fn to_str(json: Json) -> Str {

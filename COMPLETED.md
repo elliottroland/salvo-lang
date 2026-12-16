@@ -168,6 +168,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-23 — N22: an impossible `is` test after narrowing ([is-impossible] [is-union])
+
+- **What was built.** A tag test (`is AV.Bool`) on a name already narrowed to one arm (the view `Str in v`) is `is-union:no-arm-matches`
+  when the arm is not that tag, in an `if`, `while`, `&&`/`||`, `!is` and a `when` condition chain. Re-verified first: type tests (`is Bool`,
+  `is Int`) and tests on a multi-arm subset already errored (the view's one-arm branch of `check_is` took the lone-arm path only for
+  tag-less tests); only the tag test on a one-arm view was accepted, keeping the type. The fix is one check in that branch, after
+  `reach_through` and `split_set` have had their turn, so a test into an arm's payload (`is Some` on a narrowed `Int??`, `is Good Bad`) is
+  untouched. A loop reports only on its last walk, so a back edge that widens the name again makes the test possible (tested). The ROADMAP
+  entry N14e left is removed.
+- **Refused programs.** None: std, the examples, the aws module and its examples analyze clean; the check data and the run data pass.
+- **Tests.** Check data `flow/impossible_tests.sv`: a tag test after an `if` early return on a type test, after tag tests, a type test,
+  `&&`/`!is`, in a `when` arm, a `while` head, a condition chain, plus the still-possible test, a widening loop back edge and the payload
+  test on `Int??`.
+- **Gotchas.** A `when v { … }` over a name narrowed to one arm is `when-union-subject:not-a-union`, so a `when` head of this kind is
+  only reachable through a subject-less `when` chain or an arm of an enclosing `when`.
+
 ### 2027-02-23 — N21: Kotlin, a union declared inside a namespace ([kt-union-class] [union-decl-namespace-name])
 
 - **What was built.** A union declared in a namespace (`namespace Shapes { struct Sq … type Shape = Shapes.Sq | Shapes.Ci }`) is a
