@@ -123,6 +123,16 @@ name, as for self-recursion. Not needed by S4f.
   Rust it changes only the copy and leaves `xs` as it was. A scalar element is a copy (QS, `[copy-scalar-free]`), so the
   program should mean the same on both.
 
+### 0ej — Left by N23b (2027-02)
+
+- **Defect: an `is` binder of a name narrowed through an arm into its payload's union binds at the wrong level.**
+  `type Inner = Timeout | Late; type Code = Inner | Other; fn d(c: Code) -> Int { if c !is Timeout { return 0 }; if c is
+  Timeout t { return t.after }; return 1 }`: the checker decides the second test, and the IR builder's `bind_decided_arm`
+  narrows `c` (a `Code`) with `held arm 0`, the index of `Timeout` in `Inner`, not the arm of `Code` (`narrow[held arm 0] t:
+  Timeout in c = c`). Rust refuses the generated code (E0609); Kotlin's cast happens to hold. `let Timeout t = c` there is
+  refused (`let-arm:not-the-arm`, `check_let_arm`'s one-level check) until this is fixed. The read `c.after` itself is lowered
+  level by level and is right.
+
 ### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
 
 - **`is A | B` with one listed arm already handled is refused** although another listed arm can still pass.

@@ -28,10 +28,14 @@ fn show(j: Json.(Bool | Null)) -> Str {
 
 fn kind(text: Str) [use] -> Str {
     let r = try { show(pick(text)) }
-    if r is Bad {
-        return r.message
+    when r {
+        is Bad r_bad {
+        return r_bad.message
     }
-    return r
+        is Ok r_ok {
+    return r_ok
+        }
+    }
 }
 
 fn found(text: Str) -> Str {

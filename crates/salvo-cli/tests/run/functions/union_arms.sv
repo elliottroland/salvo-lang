@@ -96,16 +96,16 @@ fn ticket(n: Int) [] -> Ticket | Pass {
 
 fn shown(v: Int | Str | Long) [] -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
-        is Long { "long ${v}" }
+        is Int v_int { "int ${v_int}" }
+        is Str v_str { "str ${v_str}" }
+        is Long v_long { "long ${v_long}" }
     }
 }
 
 fn maybe(v: Int | Str | None) [] -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
+        is Int v_int2 { "int ${v_int2}" }
+        is Str v_str2 { "str ${v_str2}" }
         is None { "nothing" }
     }
 }
@@ -120,8 +120,8 @@ fn main() [use] {
         println(shown((pick(n).f() over *)))
         // A field read on each arm, and a call on it.
         let ux = when u {
-            is A { u.x }
-            is B { u.x }
+            is A u_a { u_a.x }
+            is B u_b { u_b.x }
         }
         println("${shown(ux ::)} ${shown((twice(ux) over *))}")
         // An effectful overload per arm, as a statement.
@@ -131,19 +131,19 @@ fn main() [use] {
         // Operators are the calls they name, narrowed to each arm.
         let l: Number.(Int | Long) = if n > 0 { 2 } else { 2L }
         let plus1: AnyIntStrLong = when l {
-            is Int { l + 1 }
-            is Long { l + 1 }
+            is Int l_int { l_int + 1 }
+            is Long l_long { l_long + 1 }
         }
         let negated: AnyIntStrLong = when l {
-            is Int { -l }
-            is Long { -l }
+            is Int l_int2 { -l_int2 }
+            is Long l_long2 { -l_long2 }
         }
         println("${shown(plus1 ::)} ${shown(negated ::)}")
         // A call on each kept arm of an optional.
         let o: A | B | None = if n > 0 { A { x: 4 } } else { None }
         println(maybe(when o {
-            is A { f(o) }
-            is B { f(o) }
+            is A o_a { f(o_a) }
+            is B o_b { f(o_b) }
             is None { None }
         }))
     }
@@ -152,8 +152,8 @@ fn main() [use] {
     m.extend() over *
     m.bump() over *
     when m {
-        is P { println("p ${m.items.size()}") }
-        is Q { println("q ${m.items.size()}") }
+        is P m_p { println("p ${m_p.items.size()}") }
+        is Q m_q { println("q ${m_q.items.size()}") }
     }
 }
 

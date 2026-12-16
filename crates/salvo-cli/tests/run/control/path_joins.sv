@@ -187,7 +187,8 @@ fn after_a_try(x: Int | Str) [Console] -> None {
         if v !is Int {
             throw("not an int")
         }
-        v + 1
+        let Int v_int2 = v
+        v_int2 + 1
     }
     when r {
         is Ok r_ok { println("ok ${r_ok}") }

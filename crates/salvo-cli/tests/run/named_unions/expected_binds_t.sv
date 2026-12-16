@@ -15,8 +15,8 @@ fn pick<T>(a: T, b: T, first: Bool) -> T => !a, !b {
 
 fn show(v: IntOrStr) -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
+        is Int v_int { "int ${v_int}" }
+        is Str v_str { "str ${v_str}" }
     }
 }
 

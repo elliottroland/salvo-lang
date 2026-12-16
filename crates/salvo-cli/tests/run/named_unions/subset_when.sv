@@ -41,7 +41,8 @@ fn describe(n: Number) -> Str {
             is Long n_long { "long ${n_long}" }
         }
     }
-    return "double ${n}"
+    let Double n_double = n
+    return "double ${n_double}"
 }
 
 fn by_arm(n: Number) -> Long {

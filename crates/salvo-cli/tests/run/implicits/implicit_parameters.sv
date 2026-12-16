@@ -1193,8 +1193,8 @@ fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
 fn guarded(text: Str) [Console] -> None {
     let r = parse(text)
     let n = r ?: return
-    let same: Result.Ok Int = r
-    println("guarded ${n} ${same :: -Ok}")
+    let Ok same = r
+    println("guarded ${n} ${same}")
 }
 
 fn main() [use] {

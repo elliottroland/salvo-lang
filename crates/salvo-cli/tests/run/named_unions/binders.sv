@@ -444,6 +444,62 @@ fn main() [use] -> None {
 //= x
 //= 6
 
+//--- let_arm_binds_a_projection_of_a_name_narrowed_to_the_arm
+// [let-arm] A name a flow narrowed to exactly the arm is that arm: by a test, an early exit, an assert.
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+type Expr = Lit Int | Neg Expr | Name Str
+
+fn kid(e: Expr) -> Str {
+    if e is Neg {
+        let Neg child = e
+        if child is Name n { return copy(n) }
+    }
+    return "?"
+}
+
+fn early(e: Expr) -> Str {
+    if e !is Neg { return "no" }
+    let Neg child = e
+    if child is Name n { return copy(n) }
+    return "deep"
+}
+
+fn asserted(e: Expr) -> Str {
+    assert!(e is Neg)
+    let Neg child = e
+    if child is Lit n { return "lit ${n}" }
+    return "other"
+}
+
+fn grow(s: Shapes) -> None {
+    if s is Circle {
+        let Circle c = s
+        c.r = c.r + 1
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(kid(Neg Name "x"))
+    println(kid(Lit 1))
+    println(early(Neg Name "y"))
+    println(early(Name "z"))
+    println(asserted(Neg Lit 4))
+    let s: Shapes = Mut Circle { r: 1 }
+    grow(s)
+    grow(s)
+    if s is Circle c { println("${c.r}") }
+}
+//= stdout
+//= x
+//= ?
+//= y
+//= no
+//= lit 4
+//= 3
+
 //--- a_narrowed_name_passes_as_the_arm_to_a_parameter_of_the_arm
 // [union-narrow-view] A name narrowed to an arm whose payload is its own union (`Neg Expr`) passes the payload to a
 // parameter of the whole union (Q84), and the arm to a parameter of the arm or of some of the arms.

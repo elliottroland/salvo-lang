@@ -71,8 +71,8 @@ fn found(n: Long) -> Inner? {
 
 fn text(r: Result<Long, Str>) -> Str {
     return when r {
-        is Ok { "${r :: -Ok}" }
-        is Err { r }
+        is Ok r_ok { "${r_ok}" }
+        is Err r_err { copy(r_err) }
     }
 }
 

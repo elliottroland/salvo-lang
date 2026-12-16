@@ -120,7 +120,8 @@ fn then_falls(x: A | Str) [] -> Int {
     } else {
         return 0
     }
-    return x.n
+    let A x_a2 = x
+    return x_a2.n
 }
 
 fn two_fall(x: A | Str | Int) [] -> Str {

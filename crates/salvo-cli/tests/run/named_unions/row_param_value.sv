@@ -31,12 +31,12 @@ fn main() [use] -> None {
     let s = wrap<Str>("hi")
     when s {
         is Ok { println("ok") }
-        is Err { println("err ${s :: -Err}") }
+        is Err s_err { println("err ${s_err}") }
     }
     let t = try { rethrow<Str>("t") }
     when t {
         is Ok { println("ok") }
-        is Err { println("thrown ${t :: -Err}") }
+        is Err t_err { println("thrown ${t_err}") }
     }
     let u: Result<Int, A | B> = pass(B { y: 2 })
     when u {

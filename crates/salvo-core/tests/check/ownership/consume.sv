@@ -220,7 +220,8 @@ fn main() [use] {
         is Err {
         }
     }
-    println("${result :: -Err}")
+    let Err result_err = result
+    println("${result_err}")
 }
 
 //--- if_branch_merge_matrix_both_consume

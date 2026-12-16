@@ -10,9 +10,9 @@ import std.stream
 
 fn show(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
     return when r {
-        is Ok { "ok ${r :: -Ok}" }
+        is Ok r_ok { "ok ${r_ok}" }
         is End { "end" }
-        is Err { "err ${detach(r)}" }
+        is Err r_err { "err ${detach(r_err)}" }
     }
 }
 
@@ -22,8 +22,8 @@ fn next_plus_one(s: InStream) [Streams] -> Read<Int, Checked<StreamError>> => s 
 }
 
 fn finish(r: Result<None, Checked<StreamError>>) [] -> None => !r {
-    if r is Err {
-        ignore(r)
+    if r is Err r_err2 {
+        ignore(r_err2)
     }
 }
 
@@ -32,15 +32,15 @@ fn count(s: InStream, seen: Int) [Streams] -> Int => !s {
         receive(s, r)
     }
     when got {
-        is Ok {
-            let { bytes, stream } = got
+        is Ok got_ok {
+            let { bytes, stream } = got_ok
             return count(stream, seen + size(bytes))
         }
         is End {
             return seen
         }
-        is Err {
-            ignore(got)
+        is Err got_err {
+            ignore(got_err)
             return -1
         }
     }
@@ -50,26 +50,34 @@ fn main() [use] -> None {
     use StdConsole()
     use MemFs()
     let opened = open_write(path("/nums"))
-    if opened is Err {
-        ignore(opened)
+    when opened {
+        is Err opened_err {
+        ignore(opened_err)
         return None
     }
-    let out: OutStream = opened
+        is Ok opened_ok {
+    let out: OutStream = opened_ok
     let _a = write_int(out, 7)
     let _b = write_int(out, 41)
     finish(close(out))
     let reading = open_read(path("/nums"))
-    if reading is Err {
-        ignore(reading)
+    when reading {
+        is Err reading_err {
+        ignore(reading_err)
         return None
     }
-    let s: InStream = reading
+        is Ok reading_ok {
+    let s: InStream = reading_ok
     println(show(read_int(s)))
     println(show(next_plus_one(s)))
     println(show(next_plus_one(s)))
     println(show(read_int(s)))
     finish(close(s))
     println("received ${count(from_bytes(to_bytes("hello")), 0)}")
+        }
+    }
+        }
+    }
 }
 //= stdout
 //= ok 7

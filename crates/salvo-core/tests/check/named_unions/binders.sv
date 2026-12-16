@@ -320,8 +320,8 @@ fn other(e: Expr.Pos) -> Int {
     let Neg child = e
     return whole_of(child)
 }
-fn narrowed(e: Expr) -> Int {
-    if e is Neg {
+fn narrowed_to_another(e: Expr) -> Int {
+    if e is Pos {
         //~ error[let-arm:not-the-arm]
         let Neg child = e
         return whole_of(child)
@@ -607,6 +607,55 @@ fn in_loop(k: Int) -> Int {
         if e is Neg c { t = t + size(name_of(c)) }
     }
     return t
+}
+
+//--- let_arm_takes_a_name_narrowed_to_the_arm
+// [let-arm] A name a flow narrowed to exactly that arm is that arm.
+type Expr = Lit Int | Neg Expr | Pos Expr | Name Str
+fn whole_of(e: Expr) -> Int { return 0 }
+
+fn by_test(e: Expr) -> Int {
+    if e is Neg {
+        let Neg child = e
+        return whole_of(child)
+    }
+    return 0
+}
+fn by_early_exit(e: Expr) -> Int {
+    if e !is Neg { return 1 }
+    let Neg child = e
+    return whole_of(child)
+}
+fn by_assert(e: Expr) -> Int {
+    assert!(e is Neg)
+    let Neg child = e
+    return whole_of(child)
+}
+
+type Wait = Done | Pending Int
+fn payload_less(w: Wait) -> Int {
+    if w is Done {
+        let Done _d = w
+        return 1
+    }
+    return 0
+}
+
+//--- let_arm_refuses_a_name_narrowed_into_an_arms_union
+// [let-arm] A name narrowed through an arm into its payload's union is no arm of its own union.
+struct Timeout { after: Int }
+struct Late { at: Int }
+struct Other { s: Str }
+type Inner = Timeout | Late
+type Code = Inner | Other
+
+fn describe(c: Code) -> Int => c {
+    if c !is Timeout {
+        return 0
+    }
+    //~ error[let-arm:not-the-arm]
+    let Timeout t = c
+    return t.after
 }
 
 //--- let_arm_refuses_a_narrowed_option

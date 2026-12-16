@@ -33,7 +33,7 @@ fn main() [use] {
     let kind = back.kind
     when kind {
         is Circle { println("circle") }
-        is Square { println("square ${kind.side}") }
+        is Square kind_square { println("square ${kind_square.side}") }
         is None { println("no kind") }
     }
     let bad = decode<Point>(to_bytes("x"))

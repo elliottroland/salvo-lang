@@ -100,7 +100,8 @@ fn pick_on_an_optional(v: Int?) -> Int => v {
 // narrows for the rest of the scope, so the fact reaches the *type*.
 fn an_assert_narrows_a_union(v: Int | Str) -> Int => !v {
     assert!(v is Int, "expected an Int")
-    return v
+    let Int v_int = v
+    return v_int
 }
 
 // The control: without the assertion the same body is rejected, so the

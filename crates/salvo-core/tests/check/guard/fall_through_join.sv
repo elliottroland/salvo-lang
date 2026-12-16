@@ -13,7 +13,8 @@ fn then_falls(x: A | Str) [] -> Int {
     } else {
         return 0
     }
-    return x.n
+    let A x_a = x
+    return x_a.n
 }
 
 // Two branches fall through, each narrowing `x`: below it is their join.

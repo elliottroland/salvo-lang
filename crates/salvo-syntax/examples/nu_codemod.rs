@@ -4243,6 +4243,8 @@ struct ScopeFinder {
     scopes: Vec<BindScope>,
     /// `x :: -Tag` expressions by start offset: their end.
     retypes: HashMap<usize, usize>,
+    /// Every block's statements, as `(start, end)` (rule R9 binds before one).
+    blocks: Vec<Vec<(usize, usize)>>,
 }
 
 fn and_conjuncts<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
@@ -4313,6 +4315,7 @@ fn diverges(b: &Block) -> bool {
 
 impl MutVisitor for ScopeFinder {
     fn visit_block(&mut self, block: &mut Block) {
+        self.blocks.push(block.stmts.iter().map(|st| (st.span().start as usize, st.span().end as usize)).collect());
         for (i, st) in block.stmts.iter().enumerate() {
             let Stmt::Expr(Expr::If { branches, else_block: None, span }) = st else { continue };
             let [(cond, then)] = branches.as_slice() else { continue };
@@ -4404,6 +4407,29 @@ fn offset_of(text: &str, line: usize, col: usize) -> Option<usize> {
     Some(s + i)
 }
 
+/// R9: where `let Tag binder = name` goes for a read the flow narrowed: the start of the first
+/// statement of the read's innermost block that reads the name as the same arm, so the reads of
+/// that block share one binder; `Err` when the block writes the name, or the statement does not
+/// start its line. A narrowing that ends in the block without a write (a move, a test that narrows the
+/// name again) is not seen: the checker refuses a binder that no longer holds, so a run reverts it.
+fn flow_binder_at(text: &str, blocks: &[Vec<(usize, usize)>], site: &BindSite, writes: &[(usize, String)]) -> Result<(usize, usize, usize), &'static str> {
+    let (stmts, at) = blocks
+        .iter()
+        .filter_map(|b| b.iter().position(|&(s, e)| s <= site.off && site.off < e).map(|i| (b, i)))
+        .min_by_key(|(b, i)| b[*i].1 - b[*i].0)
+        .ok_or("no statement holds the read")?;
+    let (stmt_start, _) = stmts[at];
+    let block_end = stmts.last().map_or(stmt_start, |s| s.1);
+    if writes.iter().any(|(o, n)| *n == site.name && stmts[0].0 <= *o && *o < block_end) {
+        return Err("the name is written in the block that reads it: by hand");
+    }
+    let line_start = text[..stmt_start].rfind('\n').map_or(0, |i| i + 1);
+    if !text[line_start..stmt_start].trim().is_empty() {
+        return Err("the statement that reads it does not start its line: by hand");
+    }
+    Ok((stmts[0].0, stmt_start, block_end))
+}
+
 /// The edits that bind `sites` in `text`, and the sites left unmatched with why.
 fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec<Edit>, Vec<(BindSite, String)>) {
     let (module, diags) = salvo_syntax::parse_module(text);
@@ -4411,16 +4437,18 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
     if diags.iter().any(|d| d.is_error()) {
         return (Vec::new(), sites.iter().map(|s| (s.clone(), "the file does not parse".to_string())).collect());
     }
-    let mut finder = ScopeFinder { elses: Vec::new(), early: Vec::new(), scopes: Vec::new(), retypes: HashMap::new() };
+    let mut finder = ScopeFinder { elses: Vec::new(), early: Vec::new(), scopes: Vec::new(), retypes: HashMap::new(), blocks: Vec::new() };
     let mut m = module.clone();
     node_id::walk_module(&mut finder, &mut m);
     let mut taken = idents_of(text);
     let mut chosen: HashMap<(usize, usize), String> = HashMap::new();
+    let mut flow_chosen: HashMap<(usize, usize, String, String), String> = HashMap::new();
     let mut edits = Vec::new();
     let mut inserted: HashSet<usize> = HashSet::new();
     let mut done: HashSet<usize> = HashSet::new();
     let mut ordered: Vec<&BindSite> = sites.iter().collect();
-    ordered.sort_by_key(|s| !s.arm.starts_with("R:"));
+    // In text order (R9 binds before the first read of a block), a re-type first at one place.
+    ordered.sort_by_key(|s| (s.off, !s.arm.starts_with("R:")));
     for site in ordered {
         if !done.insert(site.off) {
             continue;
@@ -4511,6 +4539,36 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
                     edits.push(Edit { start, end, text: binder });
                 }
                 (Some(_), _) => unmatched.push((site.clone(), "an early exit whose remaining arm is not named by the listing, or a write in the rest: by hand".to_string())),
+                (None, Some(rem)) => match flow_binder_at(text, &finder.blocks, site, writes) {
+                    // R9: a name the flow narrowed (an `assert!`, a guard, a loop, a fall-through) is
+                    // bound by `let Tag binder = name` before the statement that reads it.
+                    Ok((block_start, stmt_start, block_end)) => {
+                        let key = (block_start, block_end, site.name.clone(), rem.to_string());
+                        let first = !flow_chosen.contains_key(&key);
+                        let binder = flow_chosen
+                            .entry(key)
+                            .or_insert_with(|| {
+                                let base = format!("{}_{}", site.name, rem.to_lowercase());
+                                let mut cand = base.clone();
+                                let mut n = 2;
+                                while taken.contains(&cand) {
+                                    cand = format!("{base}{n}");
+                                    n += 1;
+                                }
+                                taken.insert(cand.clone());
+                                cand
+                            })
+                            .clone();
+                        if first {
+                            let line_start = text[..stmt_start].rfind('\n').map_or(0, |i| i + 1);
+                            let indent = &text[line_start..stmt_start];
+                            edits.push(Edit { start: stmt_start, end: stmt_start, text: format!("let {rem} {binder} = {}\n{indent}", site.name) });
+                        }
+                        let end = if site.arm.starts_with("R:") { retype_end.unwrap_or(site.off + site.name.len()) } else { site.off + site.name.len() };
+                        edits.push(Edit { start: site.off, end, text: binder });
+                    }
+                    Err(why) => unmatched.push((site.clone(), why.to_string())),
+                },
                 _ => unmatched.push((site.clone(), "no enclosing test or arm narrows it (an else, a lambda or a generated name)".to_string())),
             }
             continue;
@@ -4718,7 +4776,8 @@ fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)
 
 /// The data file a listing context names (`check/<file>#<case>`, `run/<file>#<case>`), and the case.
 fn data_target(ctx: &str) -> Option<(String, String)> {
-    let (file, case) = ctx.split_once('#')?;
+    // A file of one case is listed without its case name (`run/files/x.sv`): the case is "".
+    let (file, case) = ctx.split_once('#').unwrap_or((ctx, ""));
     let path = if let Some(rest) = file.strip_prefix("check/") {
         format!("crates/salvo-core/tests/check/{rest}")
     } else if let Some(rest) = file.strip_prefix("run/") {
@@ -4758,9 +4817,21 @@ fn read_data_listing(files: &[String]) -> Res<DataRecs> {
     let mut seen = HashSet::new();
     let texts: Vec<String> = files.iter().map(|f| std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))).collect::<Res<_>>()?;
     let overs = data_over_lines(&texts);
+    // A read where the view and the arm reading pick different candidates (`B!`: the view passes the
+    // name as its own union) means something else through a binder: left for N23c.
+    let differing: HashSet<(String, String)> = texts
+        .iter()
+        .flat_map(|t| t.lines())
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .filter(|c| c.len() == 7 && c[0] == "B!")
+        .map(|c| (c[1].to_string(), c[2].to_string()))
+        .collect();
     for text in &texts {
         for line in text.lines() {
             let c: Vec<&str> = line.split('\t').collect();
+            if c.len() == 7 && c[0] != "W" && differing.contains(&(c[1].to_string(), c[2].to_string())) {
+                continue;
+            }
             if c.len() == 7 && c[0] != "W" && c[2].rsplit_once(':').is_some_and(|(fl, _)| overs.contains(&(c[1].to_string(), fl.to_string()))) {
                 continue;
             }
@@ -4810,7 +4881,8 @@ fn run_bind_data(args: &Args, listing: &[String]) -> Res<()> {
             }
             for f in split_files(&text[s..e], &Origin::Identity(s), 0) {
                 let Origin::Identity(base) = f.origin else { continue };
-                let Some(recs) = cases.get(&(name.clone(), f.name.clone())) else { continue };
+                let lone = (all.len() == 1).then(|| cases.get(&(String::new(), f.name.clone()))).flatten();
+                let Some(recs) = cases.get(&(name.clone(), f.name.clone())).or(lone) else { continue };
                 let mk = |kind: &str| -> Vec<BindSite> {
                     recs.iter()
                         .filter(|r| (r.4 == "W") == (kind == "W"))
@@ -5031,6 +5103,7 @@ mod tests {
         assert_eq!(data_target("run/actors/ping.sv#main"), Some(("crates/salvo-cli/tests/run/actors/ping.sv".to_string(), "main".to_string())));
         assert_eq!(data_target("emit-rs/unions/over.sv#a"), Some(("crates/salvo-backend-rust/tests/emit/unions/over.sv".to_string(), "a".to_string())));
         assert_eq!(data_target("std"), None);
+        assert_eq!(data_target("run/files/fs.sv"), Some(("crates/salvo-cli/tests/run/files/fs.sv".to_string(), String::new())));
     }
 
     #[test]
@@ -5125,6 +5198,26 @@ mod tests {
         let (out, un) = bound(text, &[site(text, "r + n", 0, "r")], &[]);
         assert_eq!(out, text);
         assert!(un.iter().any(|w| w.contains("no enclosing test")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_binds_a_flow_narrowed_read_by_a_let_of_the_arm() {
+        let text = "fn f(e: Expr) -> Int {\n    assert!(e is Neg)\n    let n = 1\n    eat(e)\n    return size(e) + n\n}\n";
+        let a = BindSite { arm: "Expr.Neg Expr".to_string(), ..site(text, "e)\n    return", 0, "e") };
+        let b = BindSite { arm: "Expr.Neg Expr".to_string(), ..site(text, "e) + n", 0, "e") };
+        let (out, un) = bound(text, &[b, a], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert_eq!(out, "fn f(e: Expr) -> Int {\n    assert!(e is Neg)\n    let n = 1\n    let Neg e_neg = e\n    eat(e_neg)\n    return size(e_neg) + n\n}\n");
+    }
+
+    #[test]
+    fn bind_leaves_a_flow_narrowed_read_in_a_block_that_writes_the_name() {
+        let text = "fn f(e: Expr) -> Int {\n    assert!(e is Neg)\n    eat(e)\n    e = Lit 1\n    return 0\n}\n";
+        let at = BindSite { arm: "Expr.Neg Expr".to_string(), ..site(text, "e)\n    e =", 0, "e") };
+        let w = text.find("e = Lit").unwrap();
+        let (out, un) = bound(text, &[at], &[(w, "e".to_string())]);
+        assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("written in the block")), "{un:?}");
     }
 
     #[test]

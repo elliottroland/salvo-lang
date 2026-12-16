@@ -35,18 +35,18 @@ fn main() [use] {
     let m: MAbc.(A | B) = Mut A { xs: Mut List(1) }
     through_a_call(m)
     through_a_written_type(m)
-    if m is A {
-        println("narrowed from a call: ${size(m.xs)}")
+    if m is A m_a {
+        println("narrowed from a call: ${size(m_a.xs)}")
     }
     let u: MAbc = Mut A { xs: Mut List(1) }
     from_a_narrowing(u)
-    if u is A {
-        println("from a narrowing: ${size(u.xs)}")
+    if u is A u_a {
+        println("from a narrowing: ${size(u_a.xs)}")
     }
     let b: MAbc.(A | B) = Mut B { name: "b" }
     through_a_call(b)
-    if b is B {
-        println("untouched: ${b.name}")
+    if b is B b_b {
+        println("untouched: ${b_b.name}")
     }
 }
 //= stdout

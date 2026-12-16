@@ -6724,7 +6724,7 @@ messages! {
     /// [let-arm] `let Neg child = x` binds the payload of the one arm `x` holds: `x`'s type must be
     /// that arm (or a subset of only it).
     let_arm_not_the_arm = "let-arm:not-the-arm" (tag: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, narrowed: bool) => {
-        let what = if narrowed { format!("a name a test narrowed to `{value_ty}`, which reads as the arm's payload") } else { format!("`{value_ty}`") };
+        let what = if narrowed { format!("a name a flow narrowed to `{value_ty}`, which is not that arm") } else { format!("`{value_ty}`") };
         format!(
             "`let {tag} …` needs a value that is the `{tag}` arm, and this one is {what}: bind it in the test \
              (`if x is {tag} name {{ … }}`, or a `when` arm `is {tag} name`), or take a parameter written as the arm"

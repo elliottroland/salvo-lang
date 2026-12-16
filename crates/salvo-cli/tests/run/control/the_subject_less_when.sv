@@ -41,14 +41,14 @@ fn label(n: Int) [Console] -> Str {
 
 fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
-        is Ok {
+        is Ok o_ok {
             when {
-                o > 0 { println("positive ok ${o :: -Ok}") }
-                else { println("nonpositive ok ${o :: -Ok}") }
+                o_ok > 0 { println("positive ok ${o_ok}") }
+                else { println("nonpositive ok ${o_ok}") }
             }
         }
-        is Err {
-            println("err ${o :: -Err}")
+        is Err o_err {
+            println("err ${o_err}")
         }
     }
 }

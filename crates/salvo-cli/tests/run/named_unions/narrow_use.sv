@@ -131,7 +131,8 @@ fn rest(n: Number) -> Str {
     if n is Int | Long {
         return "small"
     } else {
-        return "wide ${n}"
+        let Double n_double = n
+        return "wide ${n_double}"
     }
 }
 
@@ -139,7 +140,8 @@ fn last(n: Number) -> Double {
     if n is Int | Long {
         return 0.0
     }
-    return n + 0.5
+    let Double n_double2 = n
+    return n_double2 + 0.5
 }
 
 fn one_left(n: Number) -> Long {
@@ -148,7 +150,8 @@ fn one_left(n: Number) -> Long {
     } elif n is Double {
         return 2L
     } else {
-        return n + 100L
+        let Long n_long = n
+        return n_long + 100L
     }
 }
 

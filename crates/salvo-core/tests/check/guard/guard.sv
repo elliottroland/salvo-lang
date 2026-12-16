@@ -72,7 +72,8 @@ fn pick(v: Int | Str | Bool) -> Bool => v {
     } elif v is Str {
         return true
     }
-    let _flag: Bool = v
+    let Bool v_bool = v
+    let _flag: Bool = v_bool
     return true
 }
 

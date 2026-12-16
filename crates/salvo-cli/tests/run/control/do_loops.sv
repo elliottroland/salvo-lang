@@ -89,10 +89,12 @@ fn walk(x: Int | Str) [Console] -> None {
         return
     }
     do {
-        println("walk ${v}")
-        v = step(v + 1)
+        let Int v_int = v
+        println("walk ${v_int}")
+        v = step(v_int + 1)
     } while v is Int
-    println("walk ended at ${v}")
+    let Str v_str = v
+    println("walk ended at ${v_str}")
 }
 
 // The body declares a local spelled like a name the condition reads (the
@@ -106,7 +108,8 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     }
     let v_3 = n
     do {
-        println("shadow ${v}")
+        let Int v_int2 = v
+        println("shadow ${v_int2}")
     } while --v_3 > 0
 }
 

@@ -26,7 +26,8 @@ fn guards(v: Int | Str) [] -> Int {
         return 0
     }
     type!(v: Int)
-    return ((v)) + 0
+    let Int v_int = v
+    return ((v_int)) + 0
 }
 
 fn places(p: Mut Point) [] -> Int {

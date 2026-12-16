@@ -14,36 +14,36 @@ struct B { x: Str }
 
 fn f(v: A | B) [] -> IntOrStr {
     return when v {
-        is A { v.x * 10 }
-        is B { "b:${v.x}" }
+        is A v_a { v_a.x * 10 }
+        is B v_b { "b:${v_b.x}" }
     }
 }
 
 fn x_of(v: A | B) [] -> IntOrStr {
     return when v {
-        is A { v.x }
-        is B { v.x.copy() }
+        is A v_a2 { v_a2.x }
+        is B v_b2 { v_b2.x.copy() }
     }
 }
 
 fn g(v: IntOrStr) [] -> IntOrBool {
     return when v {
-        is Int { v + 1 }
-        is Str { v.size() > 3 }
+        is Int v_int { v_int + 1 }
+        is Str v_str { v_str.size() > 3 }
     }
 }
 
 fn take(v: A | B) [] -> Str {
     return when v {
-        is A { "took ${v.x}" }
-        is B { v.x.copy() }
+        is A v_a3 { "took ${v_a3.x}" }
+        is B v_b3 { v_b3.x.copy() }
     }
 }
 
 fn show(j: Json) [] -> Str {
     return when j {
-        is Num { "num ${j}" }
-        is Text { "text ${j}" }
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
         is Null { "null" }
     }
 }
@@ -74,16 +74,16 @@ fn json(n: Int) [] -> Json? {
 // A link inside another's arguments.
 fn h(v: A | B, w: IntOrStr?) [] -> Str {
     return when v {
-        is A { "h(A ${v.x}, ${shown(w ::)})" }
-        is B { "h(B ${v.x}, ${shown(w ::)})" }
+        is A v_a4 { "h(A ${v_a4.x}, ${shown(w ::)})" }
+        is B v_b4 { "h(B ${v_b4.x}, ${shown(w ::)})" }
     }
 }
 
 fn shown(v: AnyIntStrBool?) [] -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
-        is Bool { "bool ${v}" }
+        is Int v_int2 { "int ${v_int2}" }
+        is Str v_str2 { "str ${v_str2}" }
+        is Bool v_bool { "bool ${v_bool}" }
         is None { "none" }
     }
 }

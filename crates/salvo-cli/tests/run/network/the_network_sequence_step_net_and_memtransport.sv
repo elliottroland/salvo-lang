@@ -30,8 +30,8 @@ handler Tallying(label: Str) for Ordered Inbound, Ordered Counting {
 fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }
@@ -110,8 +110,8 @@ handler Echoing() for Ordered Inbound, Ordered Seen {
 fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }

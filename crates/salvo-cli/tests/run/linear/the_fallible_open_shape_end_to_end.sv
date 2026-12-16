@@ -24,12 +24,12 @@ fn attempt(path: Str) [Console] -> None
 => !path {
     let r = open(path)
     when r {
-        is Ok {
+        is Ok r_ok {
             println("opened")
-            close(r)
+            close(r_ok)
         }
-        is Err {
-            println("error: ${r :: -Err}")
+        is Err r_err {
+            println("error: ${r_err}")
         }
     }
 }

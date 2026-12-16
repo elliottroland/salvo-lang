@@ -108,7 +108,8 @@ fn two_paths_one_arm(x: Int | Str, c: Bool) [] -> Int {
     }
     //~ type[Int]
     type?(v)
-    return v + 1
+    let Int v_int = v
+    return v_int + 1
 }
 
 // Nested branches: the inner join, then the outer one.

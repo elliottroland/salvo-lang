@@ -127,7 +127,7 @@ fn guarding_pick(text: Str) [] -> None
 => !text {
     let r = parse(text)
     let _n: Result<Int, Str>.Ok Int = r ?: return
-    let _again: Result.Ok Int = r
+    let Ok _again = r
 }
 
 type AnyIntStrBool = Int | Str | Bool

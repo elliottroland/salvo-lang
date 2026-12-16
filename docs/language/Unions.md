@@ -273,8 +273,10 @@ takes the payload out of it, and the subject cannot be used as a whole afterward
 let Shapes::Circle(c) = &mut s`, except that it does not hold `s` borrowed between its uses.
 
 A value whose type **is one arm** (a parameter written `s: Shapes.Circle`) needs no test to be taken apart: `let Circle c = s`
-binds what `if s is Circle c` would, with no test. The value must be exactly that arm: on a `Shapes`, or on a name a test has
-narrowed to the arm, `let Circle c = s` is refused, and the binding belongs in the test. The pattern is a `let`'s whole pattern
+binds what `if s is Circle c` would, with no test. The value must be exactly that arm, or a name a test, an early exit or an
+`assert!` has narrowed to exactly that arm (`if s is Circle { let Circle c = s … }`); on a `Shapes`, on another arm, or on a
+name narrowed through an arm into the union that arm holds, `let Circle c = s` is refused, and the binding belongs in the
+test. The pattern is a `let`'s whole pattern
 only (no `let Neg (Pos c) = x`, and none in a `for` or a tuple).
 
 ```salvo

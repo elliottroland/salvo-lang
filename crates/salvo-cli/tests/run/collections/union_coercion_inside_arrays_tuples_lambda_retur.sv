@@ -20,10 +20,14 @@ fn tag_err<T>(value: T) -> +Error T
 }
 
 fn describe(r: Outcome) -> Str {
-    if r is Okay {
-        return "ok ${r}"
+    when r {
+        is Okay r_okay {
+        return "ok ${r_okay}"
     }
-    return "err ${r}"
+        is Error r_error {
+    return "err ${r_error}"
+        }
+    }
 }
 
 fn main() [use] -> None {

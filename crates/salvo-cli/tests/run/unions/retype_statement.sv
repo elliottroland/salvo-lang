@@ -30,8 +30,8 @@ fn main() [use] {
     if u is Int {
         u ::=
         when u {
-            is Int { println("int ${u}") }
-            is Str { println("str ${u}") }
+            is Int u_int { println("int ${u_int}") }
+            is Str u_str { println("str ${u_str}") }
         }
     }
 }

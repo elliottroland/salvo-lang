@@ -15,11 +15,11 @@ fn parse_age(input: Int) -> Result<Int, Str> {
 
 fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result :: -Ok}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result :: -Err}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -38,12 +38,12 @@ fn main() [use] -> None {
     println(describe(bad))
 
     let precise = precise_of(true)
-    if precise is BadText {
-        println("err str: ${precise}")
-    } elif precise is Good {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    if precise is BadText precise_badtext {
+        println("err str: ${precise_badtext}")
+    } elif precise is Good precise_good {
+        println("ok: ${precise_good}")
+    } elif precise is BadFlag precise_badflag {
+        println("err bool: ${precise_badflag}")
     }
 
     let value = when good {

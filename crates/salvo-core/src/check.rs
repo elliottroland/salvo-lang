@@ -44719,9 +44719,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [let-arm] `let Neg child = x`: `x` must be the arm `Neg` (a value whose type is that one arm,
-    /// not a name narrowed to it, whose reading is its payload's until the view is gone); `child` is
-    /// then what `is Neg child` would bind, a projection of `x`'s payload, with no test. A payload-less
-    /// arm binds the arm value itself.
+    /// a name a flow narrowed to exactly that arm included); `child` is then what `is Neg child`
+    /// would bind, a projection of `x`'s payload, with no test. A payload-less arm binds the arm
+    /// value itself.
     fn check_let_arm(&mut self, tag: &Ident, binder: &Ident, value: &'p Expr) {
         let value_ty = self.check_expr(value, None);
         if value_ty.is_unknown() {
@@ -44731,13 +44731,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let bare = value_ty.strip_quals();
         let named = |t: &str| t.rsplit('.').next().unwrap_or(t) == tag.name;
+        // A name narrowed through an arm into its payload's union (`c is Timeout` with `Timeout`
+        // an arm of `Inner`, an arm of `c`'s `Code`) is no arm of its own union: not bound here.
+        let one_level = value_ty.view_root().and_then(|root| self.lookup(root)).is_none_or(|var| match (var.declared.strip_quals(), bare) {
+            (Ty::Subset { ceiling: declared, .. }, Ty::Subset { ceiling, .. }) => declared == ceiling,
+            _ => false,
+        });
         let arm = match bare {
-            Ty::Subset { ceiling, arms, .. } if value_ty.view_root().is_none() && bare.is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => {
+            _ if !one_level => None,
+            Ty::Subset { ceiling, arms, .. } if bare.is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => {
                 arms.iter().next().filter(|i| named(&ceiling.info.arms[*i].tag)).map(|i| ceiling.arm_ty(i))
             }
             // A subset that is its payload at run time is written as its tag (`Option.Some Int`,
             // `Verdict.Done`).
-            Ty::Tagged { tag: t, .. } if named(t) && value_ty.view_root().is_none() => Some(bare.clone()),
+            Ty::Tagged { tag: t, .. } if named(t) => Some(bare.clone()),
             _ => None,
         };
         let Some(arm) = arm else {

@@ -31,8 +31,8 @@ fn shift(by: Int = good(1)) -> Int {
 
 fn either(r: Read) -> Int {
     return when r {
-        is Good { r }
-        is Bad { 0 - r }
+        is Good r_good { r_good }
+        is Bad r_bad { 0 - r_bad }
     }
 }
 
@@ -47,8 +47,8 @@ fn main() [use] -> None {
     p.left = good(8)
     println(p.left)
     let r = read(-2)
-    if r is Bad {
-        let b: Int = r
+    if r is Bad r_bad2 {
+        let b: Int = r_bad2
         println(b)
     }
     println("${shift()} ${either(read(5))} ${either(read(-5))}")

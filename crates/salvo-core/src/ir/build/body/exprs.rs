@@ -2976,6 +2976,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         let ty = self.ty_of(b.span);
         let held = self.ctx.checked.ty_of(self.file_idx, subject.span()).and_then(|t| t.strip_quals().tagged_arm());
         if let Some(arm) = held {
+            // [let-arm] A name a flow narrowed to the arm is bound to its payload already: the
+            // binder narrows the storage behind it, as it would a value written as the arm.
+            let place = match self.storage.get(&place.root) {
+                Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                _ => place,
+            };
             let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned()).unwrap_or(Ty::Unknown);
             let from_ty = self.ctx.ir_ty(&stored);
             let local = self.binding_local(&b.name, ty.clone());
