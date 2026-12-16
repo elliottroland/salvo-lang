@@ -412,8 +412,8 @@ impl<'p> Shared<'p> {
 fn mentions_var(t: &Ty) -> bool {
     match &*t.flat_view() {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
-        Ty::Inst { view, .. } => mentions_var(&view.view_ty()),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_var(a)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
@@ -430,8 +430,8 @@ pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
             }
             collect_handles(base, out);
         }
-        Ty::Inst { view, .. } => collect_handles(&view.view_ty(), out),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| collect_handles(a, out)),
+        Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| collect_handles(a, out)),
         Ty::Array(e) => collect_handles(e, out),
         Ty::Fn { params, ret, effects, .. } => {

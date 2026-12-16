@@ -454,7 +454,6 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(infer_nested_borrows).collect()),
         inst @ Ty::Inst { .. } => inst.rebuild_set(infer_nested_borrows).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, infer_nested_borrows).unwrap_or_else(|| opt.clone()),
-        Ty::Union(arms) => Ty::Union(arms.iter().map(infer_nested_borrows).collect()),
         Ty::Array(e) => Ty::Array(Box::new(infer_nested_borrows(e))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
@@ -465,8 +464,8 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
 fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
     match &*t.flat_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => scope.contains(v).then(|| v.clone()),
-        Ty::Inst { view, .. } => generic_var_in(&view.view_ty(), scope),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| generic_var_in(a, scope)),
+        Ty::Inst { view, .. } => view.parts().iter().find_map(|a| generic_var_in(a, scope)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().find_map(|a| generic_var_in(a, scope)),
         Ty::Qualified { base, .. } => generic_var_in(base, scope),
         Ty::Array(e) => generic_var_in(e, scope),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).find_map(|a| generic_var_in(a, scope)).or_else(|| generic_var_in(ret, scope)),
@@ -479,8 +478,8 @@ fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
 pub(crate) fn foreign_var(t: &Ty, scope: &HashSet<String>) -> bool {
     match &*t.flat_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => !scope.contains(v),
-        Ty::Inst { view, .. } => foreign_var(&view.view_ty(), scope),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| foreign_var(a, scope)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| foreign_var(a, scope)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(|a| foreign_var(a, scope)),
         Ty::Qualified { base, .. } => foreign_var(base, scope),
         Ty::Array(e) => foreign_var(e, scope),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(|a| foreign_var(a, scope)) || foreign_var(ret, scope),
@@ -1047,7 +1046,6 @@ fn strip_all(t: &Ty) -> Ty {
         Ty::Named { .. } => t.map_named(strip_all),
         inst @ Ty::Inst { .. } => inst.rebuild_set(strip_all).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, strip_all).unwrap_or_else(|| opt.clone()),
-        Ty::Union(a) => Ty::Union(a.iter().map(strip_all).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(strip_all).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_all(e))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
@@ -2861,8 +2859,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             match &*t.flat_view() {
                 Ty::Fn { .. } => true,
                 Ty::Qualified { base, .. } => has_fn(base),
-                Ty::Inst { view, .. } => has_fn(&view.view_ty()),
-                Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_fn),
+                Ty::Inst { view, .. } => view.parts().iter().any(|a| has_fn(a)),
+                Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(has_fn),
                 Ty::Array(e) => has_fn(e),
                 Ty::Unknown | Ty::Any | Ty::Never => true,
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -4584,7 +4582,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let (Ty::Inst { key: k1, .. }, Ty::Inst { key: k2, .. }) = (fs, ts) {
             let fa: Vec<Ty> = fs.value_arms().into_iter().cloned().collect();
             let ta: Vec<Ty> = ts.value_arms().into_iter().cloned().collect();
-            if k1 == k2 && !k1.is_empty() && fa.len() == ta.len() && fa.len() >= 2 && !fs.has_none_arm() && !ts.has_none_arm() {
+            if k1 == k2 && !k1.is_empty() && k1 != salvo_core::types::ANON_SET_KEY && fa.len() == ta.len() && fa.len() >= 2 && !fs.has_none_arm() && !ts.has_none_arm() {
                 let mut arms = Vec::new();
                 for i in 0..fa.len() {
                     let payload = self.convert_growth("__v_", &fa[i], &ta[i]);
@@ -5168,7 +5166,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if sopt {
             from_arms.push(Ty::none());
         }
-        let from = Ty::raw_union_of(from_arms);
+        let from = Ty::union_of(from_arms);
         self.convert_union(src, &from, to, true)
     }
 
@@ -6683,7 +6681,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Present { value } if super::unit_payload(slot) && matches!(value.kind, ExprKind::MakeNone) => return "Some(())".to_string(),
             ExprKind::Present { value } if slot.has_none_arm() => {
-                let inner = Ty::raw_union_of(slot.value_arms().into_iter().cloned().collect());
+                let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
                 let v = if matches!(inner.flat_union_form(), UnionForm::Arms(_)) {
                     self.lend_value(value, &inner, indent)
                 } else if super::is_lent(&inner) {
@@ -6702,7 +6700,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let found = if own_arms.len() == sa.len() && own_arms.iter().zip(&sa).all(|(o, x)| alike(&Self::unlent(x), o)) {
                     Some(*arm)
                 } else {
-                    salvo_core::types::read_arm_map(&value.ty, &super::lent::unlent_arms(&Ty::Union(sa.clone()))).and_then(|m| m.iter().position(|(f, _)| f.is_some()))
+                    salvo_core::types::read_arm_map(&value.ty, &super::lent::unlent_arms(&Ty::anon_union(sa.clone()))).and_then(|m| m.iter().position(|(f, _)| f.is_some()))
                 };
                 if let Some(j) = found {
                     let v = if sa.get(j).is_some_and(super::is_lent) {
@@ -7589,9 +7587,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-lent] A lent capture is the closure's own copy (below):
                 // inside it, an owned value.
                 if let Some(lt) = self.f.tys.get(c).filter(|t| super::lent::holds_lent(t)).cloned() {
-                    let owned = match &*lt.flat_view() {
-                        Ty::Union(arms) => Ty::Union(arms.iter().map(Self::unlent).collect()),
-                        other => Self::unlent(other),
+                    let owned = match lt.flat_view().set_arms() {
+                        Some(arms) => Ty::anon_union(arms.iter().map(Self::unlent).collect()),
+                        None => Self::unlent(&lt.flat_view()),
                     };
                     self.f.tys.insert(c.clone(), owned);
                     lent_caps.push((c.clone(), lt));
@@ -9626,12 +9624,13 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         // [rs-union-enum] An instance meets an instance of its declaration
         // by its arguments; `T?` meets an optional instance with `T` the
         // instance itself.
-        (Ty::Inst { key: pk, args: pa, .. }, Ty::Inst { key: ck, args: ca, .. }) if pk == ck && pa.len() == ca.len() => {
+        (Ty::Inst { key: pk, args: pa, .. }, Ty::Inst { key: ck, args: ca, .. }) if pk == ck && pk != salvo_core::types::ANON_SET_KEY && pa.len() == ca.len() => {
             for (p, c) in pa.iter().zip(ca) {
                 bind_type_vars(p, c, tps, map);
             }
         }
-        (Ty::Union(ps), Ty::Inst { key, args, view }) if ps.len() == 2 && ps.iter().any(Ty::is_none_ty) && view.has_none_arm() => {
+        (p, Ty::Inst { key, args, view }) if key != salvo_core::types::ANON_SET_KEY && p.set_arms().is_some_and(|ps| ps.len() == 2 && ps.iter().any(Ty::is_none_ty)) && view.has_none_arm() => {
+            let ps = p.set_arms().unwrap_or_default();
             let whole = Ty::inst(key.clone(), args.clone(), salvo_core::types::InstView::arms(view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect()));
             if let Some(p) = ps.iter().find(|p| !p.is_none_ty()) {
                 bind_type_vars(p, &whole, tps, map);
@@ -9642,7 +9641,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
                 bind_type_vars(p, c, tps, map);
             }
         }
-        (Ty::Union(ps), Ty::Union(cs)) | (Ty::Tuple(ps), Ty::Tuple(cs)) if ps.len() == cs.len() => {
+        (Ty::Tuple(ps), Ty::Tuple(cs)) if ps.len() == cs.len() => {
             for (p, c) in ps.iter().zip(cs) {
                 bind_type_vars(p, c, tps, map);
             }
@@ -9651,7 +9650,8 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         // the arms its other arms leave (`T?` at `A | B | None` is `T = A |
         // B`), as the checker bound it; each other arm meets the argument
         // arm of its own name.
-        (Ty::Union(ps), Ty::Union(cs)) => {
+        (p, c) if p.set_arms().is_some() && c.set_arms().is_some() => {
+            let (ps, cs) = (p.set_arms().unwrap_or_default(), c.set_arms().unwrap_or_default());
             let is_var = |p: &Ty| match p {
                 Ty::Var(v) => tps.contains(v),
                 Ty::Named { name, args, .. } => args.is_empty() && tps.contains(name),
@@ -9691,7 +9691,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
                 return;
             }
             if !rest.is_empty() {
-                map.entry(v.clone()).or_insert_with(|| Ty::raw_union_of(rest));
+                map.entry(v.clone()).or_insert_with(|| Ty::union_of(rest));
             }
         }
         (Ty::Array(p), Ty::Array(c)) => bind_type_vars(p, c, tps, map),
@@ -9704,7 +9704,6 @@ fn demote_refs(t: &Ty) -> Ty {
     match t {
         inst @ Ty::Inst { .. } => inst.rebuild_set(demote_refs).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, demote_refs).unwrap_or_else(|| opt.clone()),
-        Ty::Union(arms) => Ty::Union(arms.iter().map(demote_refs).collect()),
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals
                 .iter()
@@ -9721,8 +9720,7 @@ fn demote_refs(t: &Ty) -> Ty {
 /// [rs-iter-place] Whether a type is a writable `ref`, or a union with one.
 fn ref_mut_arm(t: &Ty) -> bool {
     match &*t.flat_view() {
-        Ty::Inst { view, .. } => ref_mut_arm(&view.view_ty()),
-        Ty::Union(arms) => arms.iter().any(ref_mut_arm),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| ref_mut_arm(a)),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
         _ => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
     }
@@ -9732,8 +9730,8 @@ fn ref_mut_arm(t: &Ty) -> bool {
 fn holds_position(t: &Ty) -> bool {
     match &*t.flat_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || holds_position(base),
-        Ty::Inst { view, .. } => holds_position(&view.view_ty()),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_position),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| holds_position(a)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(holds_position),
         Ty::Array(e) => holds_position(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
@@ -9913,9 +9911,9 @@ fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
 /// holding a type variable (a row that may grow: `E | Timeout`).
 fn mentions_free(t: &Ty) -> bool {
     match t {
-        Ty::Inst { args, .. } => args.iter().any(|a| match &*a.flat_view() {
-            Ty::Union(xs) => xs.iter().any(|x| matches!(x, Ty::Var(_))),
-            // A free enum generic over the row (`Free_E_Timeout<E>`).
+        Ty::Inst { key, args, .. } if key != salvo_core::types::ANON_SET_KEY => args.iter().any(|a| match &*a.flat_view() {
+            // A free enum generic over the row (`Free_E_Timeout<E>`), or an anonymous set of arms
+            // one of which is a type variable (`E | Timeout`, `E?`).
             Ty::Inst { view, .. } => view.union_arms().is_some_and(|xs| xs.iter().any(|x| matches!(x, Ty::Var(_)))),
             _ => false,
         }),
@@ -9927,8 +9925,8 @@ fn mentions_free(t: &Ty) -> bool {
 /// tuple, a field type or an argument): the call's rebuild covers the result itself only.
 fn grows_below(t: &Ty) -> bool {
     match &*t.flat_view() {
-        Ty::Inst { args, view, .. } => args.iter().any(|a| mentions_free(a) || grows_below(a)) || grows_below(&view.view_ty()),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_free(a) || grows_below(a)),
+        Ty::Inst { args, view, .. } => args.iter().any(|a| mentions_free(a) || grows_below(a)) || view.parts().iter().any(grows_below),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(|a| mentions_free(a) || grows_below(a)),
         Ty::Qualified { base, .. } => mentions_free(base) || grows_below(base),
         Ty::Array(e) => mentions_free(e) || grows_below(e),
         _ => false,
@@ -9939,8 +9937,8 @@ fn grows_below(t: &Ty) -> bool {
 fn has_var(t: &Ty) -> bool {
     match &*t.flat_view() {
         Ty::Var(_) => true,
-        Ty::Inst { args, view, .. } => args.iter().any(has_var) || has_var(&view.view_ty()),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_var),
+        Ty::Inst { args, view, .. } => args.iter().any(has_var) || view.parts().iter().any(has_var),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(has_var),
         Ty::Qualified { base, .. } => has_var(base),
         Ty::Array(e) => has_var(e),
         _ => false,
@@ -10024,7 +10022,7 @@ pub(crate) fn holds_held_mixed(t: &Ty) -> bool {
         match &*t.flat_view() {
             Ty::Qualified { base, .. } => inner(base),
             Ty::Tagged { payload, .. } => inner(payload),
-            Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(inner),
+            Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(inner),
             Ty::Array(e) => inner(e),
             Ty::Subset { .. } | Ty::Free { .. } => t.view_ty().value_arms().iter().any(|a| inner(a)),
             _ => false,
@@ -10040,5 +10038,34 @@ fn mixed_source(e: &Expr) -> Option<&Expr> {
         ExprKind::BorrowAs { value, .. } | ExprKind::DropMut { value } => mixed_source(value),
         _ if mixed_proj(&e.ty) => Some(e),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod anon_set_tests {
+    use super::{bind_type_vars, mentions_free};
+    use salvo_core::types::{InstView, Ty};
+    use std::collections::{HashMap, HashSet};
+
+    /// [union-generic] Two anonymous sets meet by arm name, not position: `T | Str` against
+    /// `Str | Int` binds `T` to `Int`.
+    #[test]
+    fn a_union_pattern_binds_its_variable_arm_by_name_not_position() {
+        let tps: HashSet<String> = ["T".to_string()].into();
+        let pat = Ty::anon_union(vec![Ty::Var("T".into()), Ty::named("Str")]);
+        let conc = Ty::anon_union(vec![Ty::named("Str"), Ty::named("Int")]);
+        let mut map = HashMap::new();
+        bind_type_vars(&pat, &conc, &tps, &mut map);
+        assert_eq!(map.get("T"), Some(&Ty::named("Int")), "{map:?}");
+    }
+
+    /// [rs-row-grow] An argument that is an anonymous set with a type variable arm is a row
+    /// that may grow; an anonymous set itself is no named union.
+    #[test]
+    fn a_set_argument_with_a_variable_arm_may_grow() {
+        let row = Ty::anon_union(vec![Ty::Var("E".into()), Ty::named("Timeout")]);
+        let named = Ty::inst("Outcome", vec![Ty::named("Int"), row.clone()], InstView::arms(vec![Ty::named("Int"), row.clone()]));
+        assert!(mentions_free(&named));
+        assert!(!mentions_free(&Ty::anon_union(vec![Ty::named("Int"), row])));
     }
 }

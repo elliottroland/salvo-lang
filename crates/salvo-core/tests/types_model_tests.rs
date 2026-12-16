@@ -1,5 +1,5 @@
 //! [union-model] The type model of named and free unions: `Ty::Subset` and
-//! `Ty::Free` beside the legacy `Ty::Union`. Hand-built types for equality,
+//! `Ty::Free` beside the anonymous set. Hand-built types for equality,
 //! hashing, arms, substitution, display and the recursion through a payload,
 //! and one program checked over std's cached rows whose declared unions are
 //! whole-ceiling subsets.
@@ -69,7 +69,7 @@ fn equality_is_by_ceiling_key_arguments_and_arms() {
     assert_eq!(result_of(int(), Ty::named("Str"), &[0, 1]), result_of(int(), Ty::named("Str"), &[0, 1]));
     assert_ne!(result_of(int(), Ty::named("Str"), &[0, 1]), result_of(long(), Ty::named("Str"), &[0, 1]));
     // A named union is not the structural union of its arms: they meet by arm type, not by `==`.
-    assert_ne!(number(&[0, 1, 2]), Ty::Union(vec![int(), long(), Ty::named("Double")]));
+    assert_ne!(number(&[0, 1, 2]), Ty::anon_union(vec![int(), long(), Ty::named("Double")]));
     // A map keyed by a subset finds it again through an equal one.
     let mut by: HashMap<Ty, &str> = HashMap::new();
     by.insert(number(&[0, 1]), "x");
@@ -85,7 +85,7 @@ fn a_subset_reads_as_its_arms_in_declared_order() {
     assert_eq!(whole.union_arms().map(<[Ty]>::len), Some(3));
     assert_eq!(whole.value_arms().len(), 3);
     assert!(whole.is_wrapper_union());
-    assert_eq!(&*whole.view_ty(), &Ty::Union(vec![int(), long(), Ty::named("Double")]));
+    assert_eq!(&*whole.view_ty(), &Ty::anon_union(vec![int(), long(), Ty::named("Double")]));
     // The view is computed once and shared by clones.
 }
 
@@ -135,7 +135,7 @@ fn a_free_union_is_a_sorted_deduplicated_set_of_members() {
     // A free union inside one flattens; one member is that member.
     assert_eq!(Ty::free_of(vec![one.clone(), Ty::named("Closed")]).arms().len(), 3);
     assert_eq!(Ty::free_of(vec![a.clone(), a.clone()]), a);
-    assert_ne!(one, Ty::Union(vec![b, a]));
+    assert_ne!(one, Ty::anon_union(vec![b, a]));
 }
 
 #[test]
@@ -169,28 +169,28 @@ fn a_union_joins_a_subset_as_the_arms_it_holds() {
     // [option-arms] A join with `None` is `Option` of the rest, which reads as the flat optional.
     let u = Ty::union_of(vec![number(&[0, 1]), Ty::none()]);
     assert_eq!(u, Ty::optional(number(&[0, 1])));
-    assert_eq!(&*u.view_ty(), &Ty::Union(vec![int(), long(), Ty::none()]));
+    assert_eq!(&*u.view_ty(), &Ty::anon_union(vec![int(), long(), Ty::none()]));
     assert_eq!(u.to_string(), "Number.(Int | Long)?");
     // An `Option` among the arms gives its payload: no `Option` of an `Option`.
     assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::none()]), Ty::optional(int()));
-    assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::optional(long())]), Ty::optional(Ty::Union(vec![int(), long()])));
+    assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::optional(long())]), Ty::optional(Ty::anon_union(vec![int(), long()])));
     // Sets of one ceiling join as one set of it, its positions kept.
     assert_eq!(Ty::union_of(vec![number(&[1]), number(&[1])]), number(&[1]));
     assert_eq!(Ty::union_of(vec![number(&[0]), number(&[2]), Ty::Never]), number(&[0, 2]));
-    assert_eq!(Ty::union_of(vec![number(&[0]), long()]), Ty::Union(vec![int(), long()]));
+    assert_eq!(Ty::union_of(vec![number(&[0]), long()]), Ty::anon_union(vec![int(), long()]));
 }
 
 #[test]
 fn the_ir_boundary_erases_a_subset_to_its_ceilings_positional_union() {
     use salvo_core::ir::build::erase;
-    let whole = Ty::Union(vec![int(), long(), Ty::named("Double")]);
+    let whole = Ty::anon_union(vec![int(), long(), Ty::named("Double")]);
     assert_eq!(erase(&number(&[0, 1, 2])), whole);
     // A proper subset keeps the ceiling's positions.
     assert_eq!(erase(&number(&[1, 2])), whole);
     // A one-arm subset is its ceiling's union too [union-arm-reading].
     assert_eq!(erase(&number(&[1])), whole);
     assert_eq!(erase(&number(&[0])), whole);
-    assert_eq!(erase(&Ty::free_of(vec![Ty::named("Timeout"), Ty::named("Refused")])), Ty::Union(vec![Ty::named("Refused"), Ty::named("Timeout")]));
+    assert_eq!(erase(&Ty::free_of(vec![Ty::named("Timeout"), Ty::named("Refused")])), Ty::anon_union(vec![Ty::named("Refused"), Ty::named("Timeout")]));
     let nested = Ty::Tuple(vec![number(&[0, 1, 2]), int()]);
     assert_eq!(erase(&nested), Ty::Tuple(vec![whole, int()]));
 }
@@ -203,7 +203,7 @@ fn a_literal_arm_of_the_ceiling_collapses_in_the_erased_union_of_a_proper_subset
     let lit = |v: &str| Ty::Lit(TypeLit::Str(v.to_string()));
     let info = Arc::new(UnionInfo { key: "Mode".to_string(), params: Vec::new(), arms: vec![arm("a", lit("a"), true), arm("b", lit("b"), true), arm("Int", int(), true)], none_arm: false });
     let mode = |arms: &[usize]| Ty::subset(Ceiling::new(info.clone(), Vec::new()), ArmSet::of(arms.to_vec()));
-    let whole = Ty::Union(vec![Ty::named("Str"), int()]);
+    let whole = Ty::anon_union(vec![Ty::named("Str"), int()]);
     assert_eq!(erase(&mode(&[0, 1, 2])), whole);
     // A subset that holds two arms is still the ceiling's union. A one-arm subset of a union
     // with a literal arm is its payload, since a declared position is no runtime one there
@@ -264,12 +264,12 @@ fn a_walker_that_rewrites_arms_keeps_the_ceiling_and_its_positions() {
     assert_eq!(rewritten.arms(), &[int(), Ty::named("Str"), Ty::named("Double")]);
     assert_ne!(rewritten, whole);
     assert_eq!(rewritten, whole.rebuild_set(long_to_str).unwrap());
-    assert_eq!(erase(&rewritten), Ty::Union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
+    assert_eq!(erase(&rewritten), Ty::anon_union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
     assert_eq!(rewritten.to_string(), "Int | Str | Double");
     // A proper subset keeps the arms it holds, at the ceiling's positions.
     let part = number(&[1, 2]).rebuild_set(long_to_str).unwrap();
     assert_eq!(part.arms(), &[Ty::named("Str"), Ty::named("Double")]);
-    assert_eq!(erase(&part), Ty::Union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
+    assert_eq!(erase(&part), Ty::anon_union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
     // A tag stays a tag, and a later substitution reaches the rewritten payloads.
     let verdict = result_of(Ty::Var("T".to_string()), Ty::named("Str"), &[0, 1]);
     let tagged = verdict.rebuild_set(|a| if let Ty::Tagged { tag, payload } = a { Ty::tagged(tag.clone(), Ty::Tuple(vec![(**payload).clone()])) } else { a.clone() }).unwrap();
@@ -346,7 +346,7 @@ fn an_option_is_its_flat_optional_to_equality_and_hashing() {
     // `Int??` is two levels of `None`: neither `Int?` nor its flat view.
     let nested = Ty::optional(Ty::optional(int()));
     assert_ne!(nested, Ty::optional(int()));
-    assert_ne!(nested, Ty::Union(vec![int(), Ty::none()]));
+    assert_ne!(nested, Ty::anon_union(vec![int(), Ty::none()]));
     assert!(nested.nested_option().is_some());
     assert!(Ty::optional(int()).nested_option().is_none());
 }

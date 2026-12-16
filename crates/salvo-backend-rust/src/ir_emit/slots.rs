@@ -213,8 +213,8 @@ fn proj_links(t: &Ty, out: &mut Vec<Ty>) {
             }
             proj_links(base, out);
         }
-        Ty::Inst { view, .. } => proj_links(&view.view_ty(), out),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_links(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| proj_links(a, out)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().for_each(|a| proj_links(a, out)),
         Ty::Array(x) => proj_links(x, out),
         _ => {}
     }
@@ -279,8 +279,8 @@ fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| proj_over_vars(a, f)));
             proj_over_vars(base, f);
         }
-        Ty::Inst { view, .. } => proj_over_vars(&view.view_ty(), f),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_over_vars(a, f)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| proj_over_vars(a, f)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().for_each(|a| proj_over_vars(a, f)),
         Ty::Array(x) => proj_over_vars(x, f),
         Ty::Fn { params, ret, .. } => {
             params.iter().for_each(|a| proj_over_vars(a, f));
@@ -321,7 +321,6 @@ fn with_handed_args(t: &Ty, handed: &HashMap<String, Handed>) -> Ty {
         }
         inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, un).unwrap_or_else(|| opt.clone()),
-        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(un).collect(), ret: Box::new(un(ret)), contract: contract.clone(), effects: effects.clone() },
@@ -364,7 +363,6 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(un).collect() },
         inst @ Ty::Inst { .. } => inst.rebuild_set(un).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, un).unwrap_or_else(|| opt.clone()),
-        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(un).collect(), ret: Box::new(un(ret)), contract: contract.clone(), effects: effects.clone() },
@@ -385,8 +383,8 @@ fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<
                 quals.iter().for_each(|q| q.args.iter().for_each(|a| walk(a, f)));
                 walk(base, f);
             }
-            Ty::Inst { view, .. } => walk(&view.view_ty(), f),
-            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
+            Ty::Inst { view, .. } => view.parts().iter().for_each(|a| walk(a, f)),
+            Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
             Ty::Array(x) => walk(x, f),
             Ty::Fn { params, ret, .. } => {
                 params.iter().for_each(|a| walk(a, f));
@@ -480,8 +478,8 @@ fn slots_in(t: &Ty, out: &mut Vec<String>) {
             slots_in(base, out);
         }
         Ty::Named { roots, args, .. } => roots.iter().chain(args.iter()).for_each(|a| slots_in(a, out)),
-        Ty::Inst { view, .. } => slots_in(&view.view_ty(), out),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| slots_in(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| slots_in(a, out)),
+        Ty::Tuple(xs) => xs.iter().for_each(|a| slots_in(a, out)),
         Ty::Array(e) => slots_in(e, out),
         Ty::Fn { params, ret, .. } => {
             params.iter().for_each(|a| slots_in(a, out));
@@ -522,8 +520,8 @@ fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
             }
             args.iter().for_each(|a| within_pairs(a, out));
         }
-        Ty::Inst { view, .. } => within_pairs(&view.view_ty(), out),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| within_pairs(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| within_pairs(a, out)),
+        Ty::Tuple(xs) => xs.iter().for_each(|a| within_pairs(a, out)),
         Ty::Array(e) => within_pairs(e, out),
         Ty::Fn { params, ret, .. } => {
             params.iter().for_each(|a| within_pairs(a, out));
@@ -555,8 +553,8 @@ pub fn slot_groups(sig: Sig<'_>, vars: &[String], is_step: &dyn Fn(&Ty) -> bool)
                 quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_in(a, out));
                 rooted_in(base, out);
             }
-            Ty::Inst { view, .. } => rooted_in(&view.view_ty(), out),
-            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| rooted_in(a, out)),
+            Ty::Inst { view, .. } => view.parts().iter().for_each(|a| rooted_in(a, out)),
+            Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().for_each(|a| rooted_in(a, out)),
             Ty::Array(e) => rooted_in(e, out),
             Ty::Fn { params, ret, .. } => {
                 params.iter().for_each(|a| rooted_in(a, out));
@@ -672,8 +670,8 @@ pub enum TopRefusal {
 /// (`T in ?s`, `Mut T in ?s`, `(T in ?s)?`).
 pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
     let flat = t.flat_view();
-    let t = match &*flat {
-        Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
+    let t = match flat.set_arms() {
+        Some(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
     let Ty::Qualified { quals, base } = t else { return false };
@@ -694,8 +692,8 @@ pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
 /// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
 pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
     let flat = t.flat_view();
-    let t = match &*flat {
-        Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
+    let t = match flat.set_arms() {
+        Some(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
     };
     matches!(t.strip_quals(), Ty::Var(x) if x == v) && !t.is_proj()
@@ -706,8 +704,8 @@ pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
 fn writes_var(t: &Ty, v: &str) -> bool {
     match &*t.flat_view() {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && matches!(base.as_ref(), Ty::Var(x) if x == v)) || writes_var(base, v),
-        Ty::Inst { view, .. } => writes_var(&view.view_ty(), v),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| writes_var(a, v)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
         Ty::Array(e) => writes_var(e, v),
         _ => false,
     }
@@ -1208,7 +1206,7 @@ fn main() -> None {
         let other = rep(&slotted, &[]).expect("a foreign slot");
         assert!(other.same_with_links(&proj("proj", Vec::new())), "{other}");
         // Bound arm by arm: the arms as bound, again the same.
-        let arms = Ty::Union(vec![proj("proj", vec![Ty::Link(vec![place("xs")])]), Ty::named("Str")]);
+        let arms = Ty::anon_union(vec![proj("proj", vec![Ty::Link(vec![place("xs")])]), Ty::named("Str")]);
         let mixed = binding(Some("proj"), vec![place("xs")], Some(arms.clone()));
         let once = rep(&mixed, &[]).expect("arms");
         assert!(once.same_with_links(&arms));

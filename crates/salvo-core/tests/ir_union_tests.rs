@@ -184,12 +184,11 @@ fn a_non_instance_optional_is_the_option_subset() {
 fn no_flat_optional_reaches_a_signature() {
     use salvo_core::types::Ty;
     fn flat(t: &Ty, out: &mut Vec<String>) {
-        match t {
-            Ty::Union(xs) if xs.iter().any(Ty::is_none_ty) => out.push(format!("{t:?}")),
-            _ => {}
+        if t.set_arms().is_some_and(|xs| xs.iter().any(Ty::is_none_ty)) {
+            out.push(format!("{t:?}"));
         }
         match t {
-            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| flat(x, out)),
+            Ty::Tuple(xs) => xs.iter().for_each(|x| flat(x, out)),
             Ty::Named { args, .. } => args.iter().for_each(|x| flat(x, out)),
             Ty::Qualified { base, .. } | Ty::Array(base) => flat(base, out),
             Ty::Inst { args, .. } => args.iter().for_each(|x| flat(x, out)),
@@ -222,14 +221,14 @@ fn no_flat_optional_reaches_a_signature() {
 #[test]
 fn the_ir_walkers_rebuild_an_optional_as_an_option() {
     use salvo_core::types::Ty;
-    let inst = Ty::inst("Shape", Vec::new(), Ty::Union(vec![Ty::named("Int"), Ty::named("Str")]));
+    let inst = Ty::inst("Shape", Vec::new(), Ty::anon_union(vec![Ty::named("Int"), Ty::named("Str")]));
     let list = Ty::Named { name: "List".into(), roots: Vec::new(), args: vec![inst.clone()] };
     let opt = Ty::optional(list.clone());
     let expanded = salvo_core::types::expand_instances(&opt);
     assert!(expanded.is_bare_option(), "{expanded:?}");
-    assert!(matches!(expanded.option_payload(), Some(Ty::Named { args, .. }) if matches!(args[0], Ty::Union(_))), "{expanded:?}");
-    let spanned = salvo_core::ir::unions::map_optional(&Ty::optional(Ty::Var("T".into())), |_| Ty::Union(vec![Ty::named("Int"), Ty::named("Str")])).expect("an optional");
-    assert!(matches!(&spanned, Ty::Union(xs) if xs.len() == 2 && matches!(xs[0], Ty::Union(_))), "{spanned:?}");
+    assert!(matches!(expanded.option_payload(), Some(Ty::Named { args, .. }) if args[0].is_anon_set()), "{expanded:?}");
+    let spanned = salvo_core::ir::unions::map_optional(&Ty::optional(Ty::Var("T".into())), |_| Ty::anon_union(vec![Ty::named("Int"), Ty::named("Str")])).expect("an optional");
+    assert!(spanned.set_arms().is_some_and(|xs| xs.len() == 2 && xs[0].is_anon_set()), "{spanned:?}");
 }
 
 /// [option-arms] The IR optional erases to itself, and `map_optional` rebuilds it over its payload.
@@ -252,7 +251,7 @@ fn expansion_reaches_nested_instances_and_hashing_is_the_views() {
     let f = param_ty("export fn f(n: Number) -> Int { return 1 }\n", "f");
     let nested = Ty::Array(Box::new(Ty::Fn { params: vec![Ty::named_plain("List", vec![f.clone()])], ret: Box::new(f.clone()), contract: None, effects: Vec::new() }));
     let flat = nested.expand_instances();
-    assert!(!format!("{flat:?}").contains("Inst"), "{flat:?}");
+    assert!(!names_instance(&flat), "{flat:?}");
     assert_eq!(nested, flat);
     let hash = |t: &Ty| {
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -280,23 +279,25 @@ fn a_one_arm_subset_over_a_named_union_is_its_ceilings_instance() {
 }
 
 /// [ir-union-instance] What a backend is handed after `expand_instances` holds no instance,
-/// in its declarations or its tables.
+/// in its declarations or its tables: only anonymous sets of arms.
 #[test]
 fn an_expanded_program_holds_no_instance() {
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", "type AB = Int | Long\ntype Outer = Wrap AB | Str\nexport fn f(o: Outer, r: Result<AB, Str>) -> Int { return 1 }\n")]);
     let mut ir = salvo_testkit::front::build_ir("kt", &program).expect("ir");
     salvo_core::ir::walk::expand_instances(&mut ir);
-    let mut seen = Vec::new();
+    let mut seen: Vec<salvo_core::types::Ty> = Vec::new();
     for m in &mut ir.modules {
         for d in &mut m.decls {
-            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| seen.push(format!("{t:?}")));
+            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| seen.push(t.clone()));
         }
     }
     for u in &ir.unions.unions {
-        seen.push(format!("{:?} {:?}", u.args, u.arms));
+        seen.extend(u.args.iter().cloned());
+        seen.extend(u.arms.iter().map(|a| a.payload.clone()));
     }
     assert!(!seen.is_empty());
-    assert!(seen.iter().all(|t| !t.contains("Inst {")), "{seen:?}");
+    // An anonymous set is no instance: it names no declaration.
+    assert!(seen.iter().all(|t| !names_instance(t)), "{seen:?}");
 }
 
 const ARM_READINGS: &str = r#"struct P { x: Int }
@@ -638,7 +639,7 @@ fn a_one_arm_member_keeps_its_payload_view() {
     use salvo_core::types::{InstView, Ty};
     let two = InstView::arms(vec![Ty::named("Int"), Ty::named("Long")]);
     assert_eq!(two.inst_arms().map(<[Ty]>::len), Some(2));
-    assert_eq!(&*two.view_ty(), &Ty::Union(vec![Ty::named("Int"), Ty::named("Long")]));
+    assert_eq!(&*two.view_ty(), &Ty::anon_union(vec![Ty::named("Int"), Ty::named("Long")]));
     let one = InstView::from_ty(Ty::named("Int"));
     assert!(one.inst_arms().is_none());
     assert_eq!(&*one.view_ty(), &Ty::named("Int"));
@@ -692,4 +693,20 @@ fn a_head_of_several_arms_and_none_keeps_the_optional_instance() {
     let src = "struct A { n: Int }\ntype Any3 = A | Str | Int\nexport fn kind(x: Any3?) -> Str {\n    return when x {\n        is Str | None | Int { \"sni\" }\n        is A { \"a\" }\n    }\n}\n";
     let text = dump(src);
     assert!(!text.contains(": Str | Int | None = x") && !text.contains(": Str | Int = x"), "{text}");
+}
+
+/// [ir-union-instance] Whether `t` holds, at any depth, an instance of a declaration (an
+/// anonymous set is none).
+fn names_instance(t: &salvo_core::types::Ty) -> bool {
+    use salvo_core::types::Ty;
+    match t {
+        Ty::Inst { args, view, .. } => !t.is_anon_set() || args.iter().chain(view.parts()).any(names_instance),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(names_instance),
+        Ty::Qualified { base, .. } | Ty::Array(base) => names_instance(base),
+        Ty::Tagged { payload, .. } => names_instance(payload),
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().any(names_instance),
+        Ty::Free { members, .. } => members.iter().any(names_instance),
+        Ty::Fn { params, ret, .. } => params.iter().any(names_instance) || names_instance(ret),
+        _ => false,
+    }
 }

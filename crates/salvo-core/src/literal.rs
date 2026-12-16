@@ -161,7 +161,7 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
     if matches!(ty, Ty::Subset { .. }) {
         let whole = ty.runtime_union();
         // The collapsed arms are the ceiling's runtime view, not a union built of new arms.
-        return if mentions_lit(&whole) { crate::union_probe::in_view(|| collapse_ty(&whole)) } else { ty.clone() };
+        return if mentions_lit(&whole) { collapse_ty(&whole) } else { ty.clone() };
     }
     if !mentions_lit(ty) {
         return ty.clone();
@@ -176,7 +176,7 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
             if has_none {
                 out.push(Ty::none());
             }
-            Ty::raw_union_of(out)
+            Ty::union_of(out)
         }
         UnionForm::One(Ty::Named { .. }) => ty.map_named(collapse_ty),
         UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(collapse_ty(base)) },
@@ -206,7 +206,7 @@ pub fn widen(ty: &Ty) -> Ty {
     }
     // A set of a ceiling widens to a view of the ceiling's runtime arms, not a union built of new ones.
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
-        return crate::union_probe::in_view(|| widen_arms(ty));
+        return widen_arms(ty);
     }
     widen_arms(ty)
 }
@@ -237,7 +237,7 @@ fn widen_arms(ty: &Ty) -> Ty {
             if has_none {
                 out.push(Ty::none());
             }
-            Ty::raw_union_of(out)
+            Ty::union_of(out)
         }
         UnionForm::One(other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. })) => collapse_ty(other),
         UnionForm::One(other) => collapse_ty(other),
@@ -251,7 +251,7 @@ fn widen_arms(ty: &Ty) -> Ty {
 pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
     fn expand(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>, depth: usize) -> Ty {
         match ty.union_form() {
-            UnionForm::Arms(arms) if depth < 16 => Ty::raw_union_of(
+            UnionForm::Arms(arms) if depth < 16 => Ty::union_of(
                 arms.iter()
                     .map(|a| match a {
                         Ty::Named { name, args, .. } if args.is_empty() => match alias(name) {

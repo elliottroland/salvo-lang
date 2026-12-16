@@ -100,9 +100,10 @@ pub(crate) enum Arrival {
 /// [rs-lent] A union with its lent arms' marker taken off (arm identity is
 /// the bound type's).
 pub(crate) fn unlent_arms(t: &Ty) -> Ty {
-    match &*t.flat_view() {
-        Ty::Union(arms) if arms.iter().any(is_lent) => Ty::Union(arms.iter().map(ModuleEmitter::unlent).collect()),
-        other => other.clone(),
+    let flat = t.flat_view();
+    match flat.set_arms() {
+        Some(arms) if arms.iter().any(is_lent) => Ty::anon_union(arms.iter().map(ModuleEmitter::unlent).collect()),
+        _ => (*flat).clone(),
     }
 }
 
@@ -128,7 +129,6 @@ pub(crate) fn positions_spelled(t: &Ty) -> Ty {
         Ty::Named { name, args, roots } => Ty::Named { name: name.clone(), args: args.iter().map(positions_spelled).collect(), roots: roots.clone() },
         inst @ Ty::Inst { .. } => inst.rebuild_set(positions_spelled).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, positions_spelled).unwrap_or_else(|| opt.clone()),
-        Ty::Union(a) => Ty::Union(a.iter().map(positions_spelled).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(positions_spelled).collect()),
         Ty::Array(e) => Ty::Array(Box::new(positions_spelled(e))),
         other => other.clone(),
@@ -139,9 +139,9 @@ pub(crate) fn positions_spelled(t: &Ty) -> Ty {
 fn mentioned_vars(p: &Ty) -> Vec<String> {
     let p = salvo_core::types::spread_union_quals(p);
     let flat = p.flat_view();
-    let arms: Vec<&Ty> = match &*flat {
-        Ty::Union(arms) => arms.iter().collect(),
-        other => vec![other],
+    let arms: Vec<&Ty> = match flat.set_arms() {
+        Some(arms) => arms.iter().collect(),
+        None => vec![&*flat],
     };
     arms.into_iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }).collect()
 }
@@ -161,8 +161,7 @@ pub(crate) fn list_run(t: &Ty) -> Option<Ty> {
 pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
     match &*t.strip_quals().flat_view() {
         Ty::Var(v) => out.push(v.clone()),
-        Ty::Inst { view, .. } => lent_needs(&view.view_ty(), out),
-        Ty::Union(arms) => arms.iter().for_each(|a| lent_needs(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| lent_needs(a, out)),
         _ => {}
     }
 }
@@ -170,11 +169,12 @@ pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
 /// [generic-union-span] An optional whose one other arm is a union (`T?`
 /// instantiated at `T = A | B`), flat: in Rust both are `Option<Free_…<…>>`.
 pub(crate) fn opt_group_flat(t: &Ty) -> Option<Ty> {
-    let Ty::Union(arms) = t else { return None };
+    let arms = t.set_arms()?;
     let (some, none): (Vec<&Ty>, Vec<&Ty>) = arms.iter().partition(|a| !a.is_none_ty());
     match (some.as_slice(), none.is_empty()) {
-        ([Ty::Union(inner)], false) if inner.iter().all(|a| !matches!(a, Ty::Union(_)) && !a.is_none_ty()) => {
-            Some(Ty::Union(inner.iter().cloned().chain(std::iter::once(Ty::none())).collect()))
+        ([one], false) => {
+            let inner = one.set_arms()?;
+            inner.iter().all(|a| a.set_arms().is_none() && !a.is_none_ty()).then(|| Ty::anon_union(inner.iter().cloned().chain(std::iter::once(Ty::none())).collect()))
         }
         _ => None,
     }
@@ -292,9 +292,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for m in i.members.iter().filter(|_| !i.type_params.is_empty()) {
             for p in self.s.unalias_params(&m.params) {
                 let spread = salvo_core::types::spread_union_quals(&p.ty);
-                let arms: Vec<Ty> = match &*spread.flat_view() {
-                    Ty::Union(arms) => arms.clone(),
-                    other => vec![other.clone()],
+                let flat = spread.flat_view();
+                let arms: Vec<Ty> = match flat.set_arms() {
+                    Some(arms) => arms.to_vec(),
+                    None => vec![(*flat).clone()],
                 };
                 let mut lent = false;
                 for a in arms.iter().filter(|a| is_lent(a)) {
@@ -353,9 +354,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     match self.fn_ty_kept(p, mode, lends || plain, &|_| false) {
                         Some(k) => {
-                            let arms: Vec<Ty> = match &*k.flat_view() {
-                                Ty::Union(arms) => arms.clone(),
-                                other => vec![other.clone()],
+                            let flat = k.flat_view();
+                            let arms: Vec<Ty> = match flat.set_arms() {
+                                Some(arms) => arms.to_vec(),
+                                None => vec![(*flat).clone()],
                             };
                             for a in arms.iter().filter(|a| is_lent(a)) {
                                 if let Ty::Var(v) = a.strip_quals() {
@@ -384,8 +386,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.lent_vars_in(a, plain, out);
                 }
             }
-            Ty::Inst { view, .. } => self.lent_vars_in(&view.view_ty(), plain, out),
-            Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| self.lent_vars_in(a, plain, out)),
+            Ty::Inst { view, .. } => view.parts().iter().for_each(|a| self.lent_vars_in(a, plain, out)),
+            Ty::Tuple(args) => args.iter().for_each(|a| self.lent_vars_in(a, plain, out)),
             Ty::Array(e) => self.lent_vars_in(e, plain, out),
             _ => {}
         }
@@ -403,9 +405,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         fn lent_of_var(t: &Ty, var: &str, lends_mut: &mut bool) -> bool {
             let t = salvo_core::types::spread_union_quals(t);
             let flat = t.flat_view();
-            let arms: Vec<&Ty> = match &*flat {
-                Ty::Union(arms) => arms.iter().collect(),
-                other => vec![other],
+            let arms: Vec<&Ty> = match flat.set_arms() {
+                Some(arms) => arms.iter().collect(),
+                None => vec![&*flat],
             };
             // Every arm is visited: a `Mut T` after a `List<T>` still lends.
             let lent: Vec<bool> = arms
@@ -458,7 +460,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let Some((key, args, view)) = self.s.enums.of_ty(inst).filter(|(_, _, v)| v.has_none_arm()) {
                 let arms: Vec<Ty> = view.union_arms().unwrap_or_default().iter().filter(|a| !a.is_none_ty()).cloned().collect();
                 let whole = Ty::inst(key.to_string(), args.to_vec(), salvo_core::types::InstView::arms(arms)).qualify(vec![salvo_core::types::Qual::plain("proj", Vec::new())]);
-                let t = Ty::Union(vec![whole, Ty::none()]);
+                let t = Ty::anon_union(vec![whole, Ty::none()]);
                 let saved = self.f.lt.take();
                 let r = self.ty(&t);
                 self.f.lt = saved;
@@ -1074,7 +1076,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if values.is_empty() || !values.iter().all(|a| is_lent(a) || is_copy_ty(a)) || !values.iter().any(|a| is_lent(a)) {
             return None;
         }
-        let owned = Ty::Union(arms.iter().map(Self::unlent).collect());
+        let owned = Ty::anon_union(arms.iter().map(Self::unlent).collect());
         let own_arm = |me: &mut Self, a: &Ty| if is_lent(a) { me.own_lent("__v_", a, name, false) } else { "__v_".to_string() };
         if values.len() == 1 {
             let o = own_arm(self, values[0]);
@@ -1101,7 +1103,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // Wider than `union_lends_mut`: a declared `Mut A` arm, not yet a
         // borrow, lends mutably too.
         let mutable = arms.iter().any(|x| super::is_mut_borrow(x) || (is_lent(x) && is_mut(x)));
-        let decl = Ty::Union(arms.iter().map(|x| if is_lent(x) { Self::unlent(x) } else { x.strip_top_proj() }).collect());
+        let decl = Ty::anon_union(arms.iter().map(|x| if is_lent(x) { Self::unlent(x) } else { x.strip_top_proj() }).collect());
         let inst = super::decls::subst_ty(&decl, &self.f.call_subst);
         let inst = salvo_core::types::spread_union_quals(&inst);
         let mode = if mutable { PassMode::LentMut } else { PassMode::Lent };
@@ -1120,9 +1122,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !arms.iter().any(|x| matches!(x.strip_quals().flat_union_form(), UnionForm::Arms(_))) {
             return None;
         }
-        let groups: Vec<Vec<Ty>> = arms.iter().map(|x| match &*x.strip_quals().flat_view() {
-            Ty::Union(inner) => inner.clone(),
-            _ => vec![(*x).clone()],
+        let groups: Vec<Vec<Ty>> = arms.iter().map(|x| match x.strip_quals().flat_view().set_arms() {
+            Some(inner) => inner.to_vec(),
+            None => vec![(*x).clone()],
         }).collect();
         if groups.iter().flatten().any(|x| matches!(x.strip_quals().flat_union_form(), UnionForm::Arms(_)) || x.is_none_ty()) {
             return None;
@@ -1131,7 +1133,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if opt {
             flat.push(Ty::none());
         }
-        let flat = Ty::Union(flat);
+        let flat = Ty::anon_union(flat);
         // The flat union's kept form: the union of borrows a kept
         // parameter of it takes (a nested union has none of its own).
         let mode = if groups.iter().flatten().any(|x| is_mut(x) || super::is_mut_borrow(x)) { PassMode::LentMut } else { PassMode::Lent };

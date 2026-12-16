@@ -643,6 +643,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // An optional of no instance erases to itself: it is spelled as its flat form.
                 if erased.is_bare_option() { self.ty(&erased.flat_view()) } else { self.ty(&erased) }
             }
+            // [kt-union-set] A bare union met outside the walked IR is its set.
+            Ty::Inst { .. } if t.is_anon_set() && self.resolved_set(t).is_some() => {
+                let r = self.s.resolver.canonical(t);
+                self.sealed(&r).map(|n| n.ty()).unwrap_or_default()
+            }
+            // [kt-option-box] An optional whose payload may itself be `None` holds a box: `Any?`
+            // (a type variable's, `T?`, holds one too, and stays `T?`).
+            Ty::Inst { .. } if t.is_anon_set() && boxes(t) && !var_payload(t) => qualify_kt_if(self.qualify, "Any?"),
+            Ty::Inst { view, .. } if t.is_anon_set() => {
+                let arms = view.parts();
+                let nullable = arms.iter().any(|a| a.is_none_ty());
+                let values: Vec<String> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| self.ty(a)).collect();
+                let suffix = if nullable { "?" } else { "" };
+                match values.len() {
+                    0 => "Unit?".to_string(),
+                    1 => format!("{}{suffix}", values[0]),
+                    n => self.s.positional(n),
+                }
+            }
             Ty::Inst { view, .. } => match self.sealed(t) {
                 Some(n) => n.ty(),
                 // [kt-free-union] A free union is its member's own object.
@@ -655,7 +674,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         self.error(msg);
                         "Any".to_string()
                     }
-                    None => self.ty(&view.view_ty()),
+                    None => match view.form() {
+                        salvo_core::types::UnionForm::Arms(_) => self.ty(&view.view_ty()),
+                        salvo_core::types::UnionForm::One(one) => self.ty(one),
+                    },
                 },
             },
             Ty::Named { name, args, .. } => {
@@ -733,24 +755,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.ty(base)
             }
-            // [kt-option-box] An optional whose payload may itself be `None` holds a box: `Any?`
-            // (a type variable's, `T?`, holds one too, and stays `T?`).
-            // [kt-union-set] A bare union met outside the walked IR is its set.
-            Ty::Union(_) if self.resolved_set(t).is_some() => {
-                let r = self.s.resolver.canonical(t);
-                self.sealed(&r).map(|n| n.ty()).unwrap_or_default()
-            }
-            Ty::Union(_) if boxes(t) && !var_payload(t) => qualify_kt_if(self.qualify, "Any?"),
-            Ty::Union(arms) => {
-                let nullable = arms.iter().any(|a| a.is_none_ty());
-                let values: Vec<String> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| self.ty(a)).collect();
-                let suffix = if nullable { "?" } else { "" };
-                match values.len() {
-                    0 => "Unit?".to_string(),
-                    1 => format!("{}{suffix}", values[0]),
-                    n => self.s.positional(n),
-                }
-            }
             Ty::Tuple(es) => {
                 let strs: Vec<String> = es.iter().map(|e| self.ty(e)).collect();
                 match strs.len() {
@@ -794,7 +798,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-union-set] The set a bare union is, when its interface can be named.
     fn resolved_set(&mut self, t: &Ty) -> Option<Ty> {
         let r = self.s.resolver.canonical(t);
-        (matches!(r, Ty::Inst { .. }) && self.sealed(&r).is_some()).then_some(r)
+        (matches!(r, Ty::Inst { .. }) && !r.is_anon_set() && self.sealed(&r).is_some()).then_some(r)
     }
 
     /// [kt-union-class] The sealed union a value-producing `if`/`when`/block
@@ -3615,10 +3619,10 @@ fn mentions_box(t: &Ty) -> bool {
     }
     match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_box),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_box),
+        Ty::Tuple(xs) => xs.iter().any(mentions_box),
         Ty::Array(e) => mentions_box(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_box) || mentions_box(ret),
-        Ty::Inst { view, .. } => mentions_box(&view.view_ty()),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_box(a)),
         _ => false,
     }
 }
@@ -3630,10 +3634,10 @@ fn mentions_free(t: &Ty) -> bool {
     }
     match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_free),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_free),
+        Ty::Tuple(xs) => xs.iter().any(mentions_free),
         Ty::Array(e) => mentions_free(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_free) || mentions_free(ret),
-        Ty::Inst { args, view, .. } => args.iter().any(mentions_free) || mentions_free(&view.view_ty()),
+        Ty::Inst { args, view, .. } => args.iter().any(mentions_free) || view.parts().iter().any(mentions_free),
         Ty::Tagged { payload, .. } => mentions_free(payload),
         _ => false,
     }
@@ -3647,10 +3651,10 @@ fn mentions_any_box(t: &Ty) -> bool {
     }
     match &*t.strip_quals().flat_view() {
         Ty::Named { args, .. } => args.iter().any(mentions_any_box),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(mentions_any_box),
+        Ty::Tuple(xs) => xs.iter().any(mentions_any_box),
         Ty::Array(e) => mentions_any_box(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_any_box) || mentions_any_box(ret),
-        Ty::Inst { view, .. } => mentions_any_box(&view.view_ty()),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_any_box(a)),
         _ => false,
     }
 }
@@ -3693,10 +3697,9 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
         Ty::Named { name, args, .. } if args.is_empty() && s.contains_key(name) => s[name].clone(),
         Ty::Named { .. } => t.map_named(|a| subst_ty_raw(a, s)),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_ty_raw(base, s)) },
-        Ty::Union(a) => Ty::Union(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         // An optional stays an `Option` of its substituted payload.
         Ty::Subset { .. } if t.is_bare_option() => salvo_core::ir::unions::map_optional(t, |p| subst_ty_raw(p, s)).unwrap_or_else(|| t.clone()),
-        Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(|x| subst_ty_raw(x, s)).collect(), subst_ty_raw(&view.view_ty(), s)),
+        Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(|x| subst_ty_raw(x, s)).collect(), view.map(|x| subst_ty_raw(x, s))),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_ty_raw(e, s))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -3840,8 +3843,8 @@ fn top_var(t: &Ty) -> Option<String> {
 fn kt_mentions_var(t: &Ty, v: &str) -> bool {
     match &*t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
-        Ty::Inst { view, .. } => kt_mentions_var(&view.view_ty(), v),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| kt_mentions_var(a, v)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| kt_mentions_var(a, v)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(|a| kt_mentions_var(a, v)),
         Ty::Qualified { base, .. } | Ty::Array(base) => kt_mentions_var(base, v),
         Ty::Fn { params, ret, effects, .. } => {
             params.iter().any(|p| kt_mentions_var(p, v)) || kt_mentions_var(ret, v) || salvo_core::threaded_effects(effects).iter().any(|e| kt_mentions_var(e, v))

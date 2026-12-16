@@ -380,7 +380,7 @@ fn substitute(t: &Ty, subst: &HashMap<String, Ty>) -> Ty {
         UnionForm::One(Ty::Named { .. }) => t.map_named(|x| substitute(x, subst)),
         UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(substitute(base, subst)) },
         UnionForm::One(Ty::Tagged { tag, payload }) => Ty::tagged(tag.clone(), substitute(payload, subst)),
-        UnionForm::Arms(v) => Ty::raw_union_of(v.iter().map(|x| substitute(x, subst)).collect()),
+        UnionForm::Arms(v) => Ty::union_of(v.iter().map(|x| substitute(x, subst)).collect()),
         UnionForm::One(Ty::Tuple(v)) => Ty::Tuple(v.iter().map(|x| substitute(x, subst)).collect()),
         UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(substitute(e, subst))),
         UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {

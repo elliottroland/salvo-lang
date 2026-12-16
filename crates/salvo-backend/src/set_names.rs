@@ -80,7 +80,7 @@ pub fn member_label(t: &Ty) -> (String, bool) {
             let (m, e) = mangle(plain);
             joined(m, e && plain == name, args)
         }
-        Ty::Inst { key, args, .. } if !key.is_empty() => {
+        Ty::Inst { key, args, .. } if !key.is_empty() && key != salvo_core::types::ANON_SET_KEY => {
             let plain = salvo_core::typekey::plain(key);
             let (m, e) = mangle(plain);
             joined(m, e && plain == key, args)
@@ -140,7 +140,7 @@ pub fn set_labels(members: &[Ty], tables: &UnionTables) -> (String, Vec<String>)
 pub fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>) {
     let rec = |x: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<Ty>)>>| collect_instances(x, out);
     match &*t.flat_view() {
-        Ty::Inst { key, args, view } => {
+        Ty::Inst { key, args, view } if key != salvo_core::types::ANON_SET_KEY => {
             if view.union_arms().is_some() {
                 let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
                 let this = (key.clone(), args.clone());
@@ -157,10 +157,11 @@ pub fn collect_instances(t: &Ty, out: &mut HashMap<Vec<Ty>, Option<(String, Vec<
                 }
             }
             args.iter().for_each(|a| rec(a, out));
-            rec(&view.view_ty(), out);
+            view.parts().iter().for_each(|a| rec(a, out));
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| rec(a, out)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| rec(a, out)),
+        Ty::Tuple(xs) => xs.iter().for_each(|a| rec(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| rec(a, out)),
         Ty::Qualified { base, .. } => rec(base, out),
         Ty::Tagged { payload, .. } => rec(payload, out),
         Ty::Array(e) => rec(e, out),

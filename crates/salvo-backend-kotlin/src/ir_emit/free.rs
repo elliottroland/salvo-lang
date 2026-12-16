@@ -27,14 +27,15 @@ fn grown_rows(t: &Ty, out: &mut Vec<String>) {
     match &*t.strip_quals().flat_view() {
         Ty::Inst { key, args, view } if key.is_empty() => {
             out.extend(args.iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }));
-            grown_rows(&view.view_ty(), out);
+            view.parts().iter().for_each(|a| grown_rows(a, out));
         }
+        Ty::Inst { key, view, .. } if key == salvo_core::types::ANON_SET_KEY => view.parts().iter().for_each(|a| grown_rows(a, out)),
         Ty::Inst { args, view, .. } => {
             args.iter().for_each(|a| grown_rows(a, out));
-            grown_rows(&view.view_ty(), out);
+            view.parts().iter().for_each(|a| grown_rows(a, out));
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| grown_rows(a, out)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| grown_rows(a, out)),
+        Ty::Tuple(xs) => xs.iter().for_each(|a| grown_rows(a, out)),
         Ty::Array(e) => grown_rows(e, out),
         Ty::Fn { params, ret, .. } => {
             params.iter().for_each(|a| grown_rows(a, out));
@@ -86,8 +87,8 @@ pub(super) struct FreeUnion {
 pub(super) fn is_free(ty: &Ty) -> bool {
     match &*ty.strip_quals().flat_view() {
         Ty::Free { .. } => true,
+        Ty::Inst { key, view, .. } if key == salvo_core::types::ANON_SET_KEY => matches!(view.parts(), [Ty::Inst { key, .. }, n] | [n, Ty::Inst { key, .. }] if key.is_empty() && n.is_none_ty()),
         Ty::Inst { key, view, .. } => (key.is_empty() || salvo_core::union_model::message_union_effect(key).is_some()) && view.value_arms().len() >= 2,
-        Ty::Union(arms) => matches!(arms.as_slice(), [Ty::Inst { key, .. }, n] | [n, Ty::Inst { key, .. }] if key.is_empty() && n.is_none_ty()),
         _ => false,
     }
 }
@@ -192,7 +193,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let star = self.message_marker(key)?;
                 Some(FreeArm { star, open: false, boxed: None })
             }
-            Ty::Inst { key, .. } if !key.is_empty() => self.sealed(a).map(|n| FreeArm { star: n.star_ty(), open: false, boxed: None }),
+            Ty::Inst { key, .. } if !key.is_empty() && key != salvo_core::types::ANON_SET_KEY => self.sealed(a).map(|n| FreeArm { star: n.star_ty(), open: false, boxed: None }),
             Ty::Named { name, args, .. } if self.s.symbols.structs.contains_key(name.as_str()) => {
                 let erased = self.s.erased.is_erased(salvo_core::typekey::plain(name));
                 let n = if erased { 0 } else { args.iter().filter(|x| !matches!(x, Ty::FnName(_))).count() };
@@ -230,7 +231,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Ty::Never | Ty::Var(_) | Ty::RootedVar { .. } => true,
                 Ty::Named { name, .. } => self.s.symbols.structs.contains_key(name.as_str()),
                 t if is_free(t) => self.free(t).is_some(),
-                Ty::Inst { key, .. } if !key.is_empty() => self.sealed(&arg).is_some(),
+                Ty::Inst { key, .. } if !key.is_empty() && key != salvo_core::types::ANON_SET_KEY => self.sealed(&arg).is_some(),
                 _ => false,
             };
             if !ok {

@@ -44,8 +44,8 @@ pub fn mentions(t: &Ty, v: &str) -> bool {
     match &*t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions(a, v)),
-        Ty::Inst { view, .. } => mentions(&view.view_ty(), v),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, v)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions(a, v)),
+        Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, v)),
         Ty::Qualified { base, quals } => mentions(base, v) || quals.iter().any(|q| q.args.iter().any(|a| mentions(a, v))),
         Ty::Array(e) => mentions(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions(p, v)) || mentions(ret, v),

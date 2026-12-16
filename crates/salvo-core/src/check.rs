@@ -2824,7 +2824,6 @@ pub fn check_program<'p>(
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
     recovery_tripwire(&mut out);
-    crate::union_probe::finish(out.errors.is_empty());
     out
 }
 
@@ -2847,7 +2846,6 @@ pub fn check_interfaces<'p>(
 ) -> Checked {
     let out = check_program_walk(program, resolution, symbols, None, None, true);
     let _ = crate::types::take_recovered();
-    crate::union_probe::finish(out.errors.is_empty());
     out
 }
 
@@ -2868,7 +2866,6 @@ pub fn check_program_cached<'p>(
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
     recovery_tripwire(&mut out);
-    crate::union_probe::finish(out.errors.is_empty());
     out
 }
 
@@ -3067,7 +3064,6 @@ fn check_program_walk<'p>(
     type_annotations: Option<&crate::diag::TypeAnnotations>,
     interfaces_only: bool,
 ) -> Checked {
-    let _probe = crate::union_probe::PhaseGuard::enter(crate::union_probe::Phase::Check, program);
     // [deduce-syntax] Parameters whose data the body mutates, published for
     // the backends' pass modes (`param_mode`); they never feed back into
     // checking.
@@ -19297,7 +19293,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let name = crate::typekey::plain(&ceiling.key);
                 format!(" — a union's text is declared in its body (`: ToStr<self> by auto` on `{name}` prints the arm it holds), or written per arm with `over` (`\"${{to_str(x) over *}}\"`)")
             }
-            Ty::Subset { .. } | Ty::Inst { .. } | Ty::Union(_) => " — write it per arm with `over`: `\"${to_str(x) over *}\"`".to_string(),
+            Ty::Subset { .. } | Ty::Inst { .. } => " — write it per arm with `over`: `\"${to_str(x) over *}\"`".to_string(),
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare `: ToStr<self> by auto` on `{name}` for the field-wise one, or a \
                  `to_str` of your own"
@@ -28853,7 +28849,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the IR reads as the union's declared form.
             ast::Type::Union { .. } if self.unions.is_some_and(|u| u.is_body(ty)) => match self.lower_body(ty, subst, depth) {
                 UnionFormOwned::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Ty::body_row_with_none(arms),
-                UnionFormOwned::Arms(arms) => crate::union_probe::built("body-row", Ty::Union(arms)),
+                UnionFormOwned::Arms(arms) => Ty::anon_union(arms),
                 UnionFormOwned::One(one) => one,
             },
             ast::Type::Union { arms, .. } => {
@@ -33800,7 +33796,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => None,
             Ty::Named { name, .. } => Some(format!("`{name}` is not a struct or a named union: {WRAP}")),
             Ty::Var(name) => Some(format!("`{name}` stands for any type: only a row variable (`...{name}`) can stand in a free union")),
-            Ty::Lit(_) | Ty::Union(_) | Ty::Inst { .. } => Some("a literal or a structural union is no named type".to_string()),
+            Ty::Lit(_) | Ty::Inst { .. } => Some("a literal or a structural union is no named type".to_string()),
             Ty::Qualified { .. } | Ty::Tagged { .. } => Some("a claim or a tag is no type of its own".to_string()),
             _ => Some(format!("`{lowered}` is not a struct or a named union: {WRAP}")),
         }
@@ -53518,7 +53514,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             UnionForm::One(Ty::Link(_)) => link(ty, map),
             UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => ty.clone(),
             UnionForm::One(Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Subset { .. } | Ty::Free { .. }) => ty.clone(),
-            UnionForm::One(_) => unreachable!("[union-model] a union is read as its arms"),
         }
     }
 
@@ -59144,7 +59139,7 @@ fn plain(t: &Ty) -> bool {
         Ty::Qualified { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. } | Ty::Const(_) => false,
         Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(plain),
         Ty::Tagged { payload, .. } => plain(payload),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(plain),
+        Ty::Tuple(xs) => xs.iter().all(plain),
         Ty::Inst { view, .. } => view.parts().iter().all(plain),
         Ty::Array(x) => plain(x),
         Ty::Fn { params, ret, effects, .. } => params.iter().all(plain) && plain(ret) && effects.iter().all(plain),
@@ -60739,7 +60734,7 @@ fn collect_frees(ty: &Ty, out: &mut Vec<Vec<Ty>>, depth: usize) {
         }
         Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(rec),
         Ty::Named { args, .. } => args.iter().for_each(rec),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(rec),
+        Ty::Tuple(xs) => xs.iter().for_each(rec),
         Ty::Inst { view, .. } => view.parts().iter().for_each(rec),
         Ty::Qualified { base: x, .. } | Ty::Array(x) | Ty::Tagged { payload: x, .. } => rec(x),
         Ty::Fn { params, ret, .. } => {
@@ -61186,10 +61181,10 @@ mod tag_borrow_tests {
         assert!(!holds_top_borrow(&tag("Good", player())));
         // A union with a tagged borrowed arm holds one, and a tag over a
         // union holds the arm's.
-        let opt = Ty::Union(vec![tag("Good", view.clone()), Ty::named("None")]);
+        let opt = Ty::anon_union(vec![tag("Good", view.clone()), Ty::named("None")]);
         assert!(holds_top_borrow(&opt));
-        assert!(holds_top_borrow(&tag("Good", Ty::Union(vec![view.clone(), Ty::named("None")]))));
-        assert!(!holds_top_borrow(&Ty::Union(vec![tag("Good", player()), Ty::named("None")])));
+        assert!(holds_top_borrow(&tag("Good", Ty::anon_union(vec![view.clone(), Ty::named("None")]))));
+        assert!(!holds_top_borrow(&Ty::anon_union(vec![tag("Good", player()), Ty::named("None")])));
         // A walker asks whether a borrow appears anywhere in the type.
         assert!(ty_mentions_proj(&tag("Good", view.clone())));
         assert!(ty_mentions_proj(&list_of(tag("Good", view.clone()))));
@@ -61332,7 +61327,6 @@ fn option_levels(ty: &Ty) -> usize {
         Ty::Tagged { payload, .. } => option_levels(payload),
         s @ Ty::Subset { .. } if s.one_arm_step().is_some_and(|v| matches!(v.strip_quals(), Ty::Tagged { .. })) => s.one_arm_step().map_or(0, option_levels),
         // A flat reading of an optional (a narrowing's side): `None` beside its value arms.
-        Ty::Union(arms) if arms.iter().any(Ty::is_none_ty) => 1 + arms.iter().filter(|a| !a.is_none_ty()).map(option_levels).max().unwrap_or(0),
         Ty::Inst { view, .. } if view.has_none_arm() => 1 + view.value_arms().into_iter().map(option_levels).max().unwrap_or(0),
         _ => 0,
     }

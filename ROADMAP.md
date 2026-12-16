@@ -75,8 +75,8 @@ should be its own type too is the user's call; nothing changed in S4m2.
 ### 0du — Left by N17b-3 S4m3: declarations still structural, and a printed part that does not read back (2027-01-01)
 
 - **Still the structural expansion**: nothing is left of a claim below an arm (S4f gave `Held Circle | Words
-  List<NonEmpty Str>`, `Good NonEmpty Str | Int` a ceiling, [union-ceiling]); the probe's `decl-fallthrough`
-  kind lists what remains.
+  List<NonEmpty Str>`, `Good NonEmpty Str | Int` a ceiling, [union-ceiling]); a declaration's body the
+  model has no ceiling for is the anonymous set of its arms (`Ty::anon_union`, N17b-3 S9).
 - **An empty row below an arm** (`type Box<...E> = Kept Outcome<Int, ...E> | Empty`, check `named_unions/rows.sv`
   `zero`): `Box<>` stays structural. Taking the whole ceiling needs `UnionInfo::arm_ty` to drop the arms of a
   payload's row bound to `Never` (`Kept`'s payload must read `Outcome.Done Int`, not `Outcome<Int, Never>` with
@@ -96,15 +96,11 @@ depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than
 120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
 name, as for self-recursion. Not needed by S4f.
 
-### 0ed — N17b-3 S4f part 2b: the check-phase structural unions that remain (2027-02)
+### 0ed — Left by the named-union builds (2027-02)
 
-Part 2a landed (COMPLETED.md). Probe (salvo-core nextest, clean programs, `SALVO_UNION_PROBE`): ~105 records left. By cause:
-sets with an arm that names a place (`Mut A in xs | B`, `Owned Str | View Str in xs`, `Num Int | Word Str in out`: kept
-structural and unreported by `written_subset`) and the rebuilds over them (substitutions check.rs ~48099/48126, `strip_*_proj`
-~58050/58085/55422, `when` over such a union ~45469 (`borrowed`'s fallback; over a free union of messages it waits for S8, see COMPLETED 2b-7); the
-`Num | Txt | Nul` records at the `strip_*_proj` sites are the flat runtime optional, S6); `collapse_ty` of a declared body read as a type (S4f step 3); `approx` of a written set inside a payload (S4e-2: `Wrapped (Int | Str)`);
-`Kept (Outcome.Done Int) | Empty` (`Box<>`, see 0du). Gate: the hook shows none of these in clean programs over the
-salvo-core tests, the CLI tests and aws, then S5.
+The check-phase structural unions S4f part 2b listed (sets with an arm that names a place, `copy`'s merge, a declared
+body read as a type, `Box<>`) are anonymous sets since N17b-3 S9 (`Ty::anon_union`; the `Ty::Union` variant is gone,
+COMPLETED.md). Nothing below depends on that.
 
 **Left by the message-set build (2027-02):** a message narrowed to a strict subset of its protocol and sent on with
 `send(to, m)` is forwarded by a switch over the arms the part holds, when the call is in a handler for a concrete protocol
@@ -479,7 +475,7 @@ Transitional refusals still in place, and the plan package that removes each:
   `tag-payload` refusals keep them safe until then. Loud today, to become check-data cases when
   the refusal goes (probes `notes/UT-6b3-probes/`): `is Disjoint(a)` on a tagged handle
   (`implicit-resolve:no-fit`), `is_borrowed_union` on a tag over `proj (A | B)` and the
-  `spread_union_quals` callers that match its result against `Ty::Union` (package 8), an implicit
+  `spread_union_quals` callers that match its result against a union's arms (package 8), an implicit
   `hash` for a tag (`to_set(hurt)` over `List<Good (Mut P in xs)>`, packages 7 and 8), `-> Good (Mut X
   in c)` written with a group (`positions::lower` marks a position on the flat form only, 6c).
 - **Defect (pre-existing, silent):** `for e in xs` with `xs: List<Good Int>` gives `e` the type
@@ -775,8 +771,8 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - A re-typing that merges two arms by dropping a claim (`o :: Good` on `Good Surname Person | Good Person`) was its only test, and
   that set is no longer writable: two arms of one type that differ only by claims need tags, and a written set of claimed arms needs
   a declaration of them [union-claim-arm]. The diagnostic (`messages.rs`, LANGUAGE_SPEC [qual-retype]) may now be reachable only
-  through a free union, none of which carries claims yet. Decide at S9 (the variant deleted): prove it unreachable and remove it, or
-  write the free-union test.
+  through a free union, none of which carries claims yet. Still open after S9 (the variant is gone; the check
+  reads `mk_union`'s anonymous set): prove it unreachable and remove it, or write the free-union test.
 
 ### 0dl — Left by N13b: Rust lends of unions holding `Mut` below an arm (2026-12-31)
 

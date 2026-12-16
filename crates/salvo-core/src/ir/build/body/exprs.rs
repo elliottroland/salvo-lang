@@ -3229,7 +3229,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             // [option-arms] Several arms of an optional named instance beside `None` are a subset of
             // its union: the instance in its ceiling's runtime form, which keeps its key.
-            if picked.len() >= 2 && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty()) && subject.has_none_arm() {
+            if picked.len() >= 2 && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty() && key != crate::types::ANON_SET_KEY) && subject.has_none_arm() {
                 return Some(subject.strip_quals().clone());
             }
             let parts = if ordered.iter().filter(|a| !a.is_none_ty()).count() == picked.len() && ordered.iter().any(|a| a.is_none_ty()) {
@@ -3237,7 +3237,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             } else {
                 picked.into_iter().chain(std::iter::once(Ty::none())).collect()
             };
-            return Some(crate::union_probe::built("ir-pick", Ty::Union(parts)));
+            return Some(Ty::anon_union(parts));
         }
         let arms: Vec<&Ty> = subject.strip_quals().value_arms();
         if test.size <= 1 && !subject.strip_quals().is_wrapper_union() {
@@ -3253,8 +3253,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             // [option-arms] Several arms of an optional named instance (`Json.(Bool | Null)?` kept
             // past `None`) are a subset of its union: the instance in its ceiling's runtime form,
             // which keeps its key.
-            _ if whole && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty()) && subject.has_none_arm() => Some(subject.strip_quals().without_none()),
-            _ => Some(Ty::Union(picked)),
+            _ if whole && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty() && key != crate::types::ANON_SET_KEY) && subject.has_none_arm() => Some(subject.strip_quals().without_none()),
+            _ => Some(Ty::anon_union(picked)),
         }
     }
 

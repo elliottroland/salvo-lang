@@ -37,7 +37,8 @@ fn optional_vars(ty: &Ty, out: &mut HashSet<String>) {
     }
     match ty {
         Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(|a| optional_vars(a, out)),
-        Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().for_each(|a| optional_vars(a, out)),
+        Ty::Free { members, .. } | Ty::Tuple(members) => members.iter().for_each(|a| optional_vars(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| optional_vars(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| optional_vars(a, out)),
         Ty::Qualified { base, .. } | Ty::Array(base) => optional_vars(base, out),
         Ty::Tagged { payload, .. } => optional_vars(payload, out),
@@ -56,7 +57,8 @@ fn vars_in(ty: &Ty, out: &mut HashSet<String>) {
             out.insert(v.clone());
         }
         Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(|a| vars_in(a, out)),
-        Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().for_each(|a| vars_in(a, out)),
+        Ty::Free { members, .. } | Ty::Tuple(members) => members.iter().for_each(|a| vars_in(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| vars_in(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| vars_in(a, out)),
         Ty::Qualified { base, .. } | Ty::Array(base) => vars_in(base, out),
         Ty::Tagged { payload, .. } => vars_in(payload, out),
@@ -235,7 +237,8 @@ fn walk_named(ty: &Ty, f: &mut dyn FnMut(&str, &[Ty])) {
             args.iter().for_each(|a| walk_named(a, f));
         }
         Ty::Subset { ceiling, .. } => ceiling.args.iter().for_each(|a| walk_named(a, f)),
-        Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().for_each(|a| walk_named(a, f)),
+        Ty::Free { members, .. } | Ty::Tuple(members) => members.iter().for_each(|a| walk_named(a, f)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| walk_named(a, f)),
         Ty::Qualified { base, .. } | Ty::Array(base) => walk_named(base, f),
         Ty::Tagged { payload, .. } => walk_named(payload, f),
         Ty::Fn { params, ret, .. } => {
@@ -264,7 +267,8 @@ fn nested_arm(ty: &Ty, depth: usize) -> Option<Ty> {
             ceiling.args.iter().find_map(|a| nested_arm(a, depth + 1))
         }
         Ty::Subset { ceiling, .. } => ceiling.args.iter().find_map(|a| nested_arm(a, depth + 1)),
-        Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().find_map(|a| nested_arm(a, depth + 1)),
+        Ty::Free { members, .. } | Ty::Tuple(members) => members.iter().find_map(|a| nested_arm(a, depth + 1)),
+        Ty::Inst { view, .. } => view.parts().iter().find_map(|a| nested_arm(a, depth + 1)),
         Ty::Named { args, .. } => args.iter().find_map(|a| nested_arm(a, depth + 1)),
         Ty::Qualified { base, .. } | Ty::Array(base) => nested_arm(base, depth + 1),
         Ty::Tagged { payload, .. } => nested_arm(payload, depth + 1),
@@ -287,7 +291,7 @@ fn bind_walk(declared: &Ty, given: &Ty, held: &HashSet<String>, out: &mut HashMa
         // An erased optional is the flat union with `None` it reads as.
         let given_payload = match g.walk_form() {
             _ if g.is_option() => g.option_payload().cloned(),
-            UnionForm::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Some(Ty::union_of_legacy(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
+            UnionForm::Arms(arms) if arms.iter().any(Ty::is_none_ty) => Some(Ty::union_of_plain(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())),
             _ => None,
         };
         return match (d.option_payload(), given_payload) {

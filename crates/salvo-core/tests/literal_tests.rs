@@ -120,6 +120,6 @@ fn bases(x: \"a\" | 1) [] -> \"a\" | 1 => !x { return x }
     seen.sort();
     seen.dedup();
     assert_eq!(seen, vec!["\"a\" | \"b\" | Other Str", "\"a\" | 1", "\"b\" | \"a\"", "\"low\" | \"high\"", "(\"a\" | \"b\")?"]);
-    let no_union = out.expr_ty.values().all(|t| !matches!(t, salvo_core::types::Ty::Union(_)) || !salvo_core::types::Ty::is_literal_list(t.union_arms().unwrap_or(&[])));
+    let no_union = out.expr_ty.values().all(|t| !t.is_anon_set() || !salvo_core::types::Ty::is_literal_list(t.union_arms().unwrap_or(&[])));
     assert!(no_union, "a set of literals is never a structural union");
 }

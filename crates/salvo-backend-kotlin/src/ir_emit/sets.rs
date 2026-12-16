@@ -85,8 +85,8 @@ impl Resolver {
                 salvo_core::ir::unions::map_optional(opt, |x| self.rec(x)).unwrap_or_else(|| opt.clone())
             }
             Ty::Subset { .. } | Ty::Free { .. } => t.clone(),
-            Ty::Union(xs) => {
-                let mut u = Ty::Union(xs.iter().map(|x| self.rec(x)).collect());
+            Ty::Inst { view, .. } if t.is_anon_set() => {
+                let mut u = Ty::anon_union(view.parts().iter().map(|x| self.rec(x)).collect());
                 // [lit-subset] A union of literals is held by its run-time arms: a base's literals are one.
                 if salvo_core::literal::mentions_lit(&u) {
                     u = salvo_core::literal::collapse_ty(&u);
@@ -107,13 +107,7 @@ impl Resolver {
                     None => u,
                 }
             }
-            Ty::Inst { key, args, view } => {
-                let view = match &*view.view_ty() {
-                    Ty::Union(xs) => Ty::Union(xs.iter().map(|x| self.rec(x)).collect()),
-                    other => self.rec(other),
-                };
-                Ty::inst(key.clone(), args.iter().map(|a| self.rec(a)).collect(), view)
-            }
+            Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(|a| self.rec(a)).collect(), view.map(|x| self.rec(x))),
             Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(|a| self.rec(a)).collect() },
             Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| self.rec(x)).collect()),
             Ty::Array(e) => Ty::Array(Box::new(self.rec(e))),
@@ -206,7 +200,7 @@ fn holds_checker_union(t: &Ty) -> bool {
         Ty::Subset { arms, .. } if arms.len() != 2 => true,
         Ty::Subset { ceiling, .. } => ceiling.args.iter().any(holds_checker_union),
         Ty::Free { .. } => true,
-        Ty::Named { args, .. } | Ty::Inst { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_checker_union),
+        Ty::Named { args, .. } | Ty::Inst { args, .. } | Ty::Tuple(args) => args.iter().any(holds_checker_union),
         Ty::Qualified { base, .. } | Ty::Array(base) => holds_checker_union(base),
         Ty::Tagged { payload, .. } => holds_checker_union(payload),
         Ty::Fn { params, ret, .. } => params.iter().any(holds_checker_union) || holds_checker_union(ret),

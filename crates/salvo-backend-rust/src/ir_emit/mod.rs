@@ -659,8 +659,8 @@ impl<'p> Shared<'p> {
         match &*t.flat_view() {
             Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && !is_copy_ty(base)) || self.holds_proj(base),
             Ty::Named { name, args, .. } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
-            Ty::Inst { view, .. } => self.holds_proj(&view.view_ty()),
-            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.holds_proj(a)),
+            Ty::Inst { view, .. } => view.parts().iter().any(|a| self.holds_proj(a)),
+            Ty::Tuple(arms) => arms.iter().any(|a| self.holds_proj(a)),
             Ty::Array(e) => self.holds_proj(e),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
@@ -874,7 +874,7 @@ impl<'p> Shared<'p> {
             return None;
         }
         let out = borrowed_arms(&ty, mutable);
-        let Ty::Union(out_arms) = out else { return Some(out) };
+        let Some(out_arms) = out.set_arms().map(<[Ty]>::to_vec) else { return Some(out) };
         let arms = out_arms
             .into_iter()
             .zip(arms)
@@ -889,7 +889,7 @@ impl<'p> Shared<'p> {
                 if upgraded && is_proj(&a) && !is_mut(&a) && decls::ty_carries_mut(&a) { a.qualify(vec![salvo_core::types::Qual::plain("Mut", Vec::new())]) } else { a }
             })
             .collect();
-        Some(Ty::Union(arms))
+        Some(Ty::anon_union(arms))
     }
 
     /// [rs-loc] Whether a fn type answers a mutable lend (a callback that
@@ -973,8 +973,7 @@ impl<'p> Shared<'p> {
             Ty::Named { args, .. } => args.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
             Ty::Array(e) => self.concrete_proj_inside(e, vars, true),
             Ty::Tuple(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
-            Ty::Inst { view, .. } => self.concrete_proj_inside(&view.view_ty(), vars, inside),
-            Ty::Union(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, inside)),
+            Ty::Inst { view, .. } => view.parts().iter().any(|a| self.concrete_proj_inside(a, vars, inside)),
             _ => false,
         }
     }
@@ -1102,8 +1101,8 @@ pub(crate) fn mentions_var(t: &Ty, v: &str) -> bool {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
         Ty::Qualified { base, .. } => mentions_var(base, v),
-        Ty::Inst { view, .. } => mentions_var(&view.view_ty(), v),
-        Ty::Union(a) | Ty::Tuple(a) => a.iter().any(|x| mentions_var(x, v)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_var(a, v)),
+        Ty::Tuple(a) => a.iter().any(|x| mentions_var(x, v)),
         Ty::Array(e) => mentions_var(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|x| mentions_var(x, v)) || mentions_var(ret, v),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
@@ -1127,7 +1126,6 @@ pub(crate) fn strip_nested_var_proj_in(t: &Ty, nested: bool, generics: &HashSet<
         Ty::Named { .. } => t.map_args(|a| strip_nested_var_proj(a, true)),
         inst @ Ty::Inst { .. } => inst.rebuild_set(|x| strip_nested_var_proj(x, nested)).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| strip_nested_var_proj(x, nested)).unwrap_or_else(|| opt.clone()),
-        Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_nested_var_proj(x, nested)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_nested_var_proj(x, true)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_nested_var_proj(e, true))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
@@ -1152,7 +1150,6 @@ pub(crate) fn strip_plain_proj(t: &Ty, vars: &HashSet<String>) -> Ty {
         Ty::Named { .. } => t.map_args(|a| strip_plain_proj(a, vars)),
         inst @ Ty::Inst { .. } => inst.rebuild_set(|x| strip_plain_proj(x, vars)).unwrap_or_else(|| inst.clone()),
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| strip_plain_proj(x, vars)).unwrap_or_else(|| opt.clone()),
-        Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_plain_proj(e, vars))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
@@ -1217,7 +1214,7 @@ pub(crate) fn borrowed_arms(t: &Ty, mutable: bool) -> Ty {
     let t = salvo_core::types::spread_union_quals(t);
     let UnionForm::Arms(arms) = t.flat_union_form() else { return t };
     let q = if mutable { "ref" } else { "proj" };
-    Ty::Union(
+    Ty::anon_union(
         arms.iter()
             .map(|a| {
                 if a.is_none_ty() || is_copy_ty(a) || is_proj(a) || is_lent(a) {

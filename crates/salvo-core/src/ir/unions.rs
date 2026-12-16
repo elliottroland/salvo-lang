@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use crate::types::{is_proj_name, Ty};
+use crate::types::{is_proj_name, InstView, Ty, UnionFormOwned};
 use crate::union_model::Ceiling;
 
 /// One arm of a named union instance.
@@ -211,11 +211,19 @@ pub fn member_decl<'t>(arm: &'t Ty, tables: &UnionTables) -> Option<(&'t str, &'
 /// whose positional union is `view`: the instance with that view when `view`
 /// is a union of arms, the view itself otherwise (an `Option`, a one-arm
 /// subset, which is its payload).
-pub fn instance(ty: &Ty, view: Ty) -> Ty {
+pub fn instance(ty: &Ty, form: UnionFormOwned) -> Ty {
     // A one-arm subset is its payload, which names its own instance if it is one.
-    if (ty.is_one_arm_subset() && ty.tagged_arm().is_none()) || matches!(view, Ty::Inst { .. }) || view.union_arms().is_none() {
-        return view;
+    let names_instance = matches!(&form, UnionFormOwned::One(Ty::Inst { .. }));
+    let no_arms = match &form {
+        UnionFormOwned::Arms(_) => false,
+        UnionFormOwned::One(one) => one.union_arms().is_none(),
+    };
+    if (ty.is_one_arm_subset() && ty.tagged_arm().is_none()) || names_instance || no_arms {
+        return form.into_ty();
     }
+    // The type the arms are where no instance names them, and what an instance holds.
+    let flat = form.clone().into_ty();
+    let view = InstView::from(form);
     match ty {
         // [option-arms] An optional of a proper subset is held in its ceiling's runtime form (`Number?` for an
         // `(Int | Long)?`): the optional of the whole ceiling's instance.
@@ -226,7 +234,7 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
                     let whole = Ty::subset(payload.clone(), crate::union_model::ArmSet::all(payload.info.arms.len()));
                     optional_of(&super::build::erased::erase(&whole.qualify(quals)))
                 }
-                _ => view,
+                _ => flat,
             }
         }
         // An optional named union (`Number?`) names its payload's instance: its view is that
@@ -235,17 +243,17 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
         // under the optional's own lent state and parent.
         Ty::Subset { ceiling, .. } if ceiling.info.is_option() => match (ty.option_payload().map(super::build::erased::erase), view.union_arms()) {
             (Some(Ty::Inst { key, args, view: inner }), Some(arms))
-                if !inner.has_none_arm() && arms.iter().any(Ty::is_none_ty) && inner.union_arms().is_some_and(|i| i.iter().eq(arms.iter().filter(|a| !a.is_none_ty()))) =>
+                if key != crate::types::ANON_SET_KEY && !inner.has_none_arm() && arms.iter().any(Ty::is_none_ty) && inner.union_arms().is_some_and(|i| i.iter().eq(arms.iter().filter(|a| !a.is_none_ty()))) =>
             {
                 Ty::inst(key, args, view)
             }
             // The optional of an erased payload that is no instance, kept as an `Option` where it reads as
             // the flat optional `view` (a payload under a qualifier that hides an instance's arms does not).
-            (Some(payload), _) if !matches!(payload, Ty::Inst { .. }) => {
+            (Some(payload), _) if !matches!(payload, Ty::Inst { .. }) || payload.is_anon_set() => {
                 let opt = Ty::optional(payload);
-                if opt.union_arms() == view.union_arms() { opt } else { view }
+                if opt.union_arms() == view.union_arms() { opt } else { flat }
             }
-            _ => view,
+            _ => flat,
         },
         Ty::Subset { ceiling, .. } => {
             let args = quiet(|| ceiling.args.iter().map(super::build::erased::erase).collect());
@@ -258,7 +266,7 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
             let members = quiet(|| members.iter().map(|m| one_arm_member(m).unwrap_or_else(|| super::build::erased::erase(m))).collect());
             Ty::inst("", members, view)
         }
-        _ => view,
+        _ => flat,
     }
 }
 
@@ -268,7 +276,7 @@ pub fn instance(ty: &Ty, view: Ty) -> Ty {
 /// optional; any other type is the flat optional.
 pub fn optional_of(ty: &Ty) -> Ty {
     match ty {
-        Ty::Inst { key, args, view } if !view.has_none_arm() && view.union_arms().is_some() => {
+        Ty::Inst { key, args, view } if !ty.is_anon_set() && !view.has_none_arm() && view.union_arms().is_some() => {
             let arms = view.union_arms().unwrap_or_default().iter().cloned().chain(std::iter::once(Ty::none())).collect();
             Ty::inst(key.clone(), args.clone(), crate::types::InstView::arms(arms))
         }
@@ -278,9 +286,7 @@ pub fn optional_of(ty: &Ty) -> Ty {
         Ty::Inst { view, .. } if view.has_none_arm() => ty.clone(),
         _ if ty.has_none_arm() => ty.clone(),
         _ => {
-            let flat = Ty::raw_union_of(vec![ty.clone(), Ty::none()]);
-            let opt = Ty::optional(ty.clone());
-            if opt.union_arms() == flat.union_arms() { opt } else { flat }
+            Ty::optional(ty.clone())
         }
     }
 }
@@ -295,13 +301,13 @@ pub fn map_optional(ty: &Ty, f: impl FnOnce(&Ty) -> Ty) -> Option<Ty> {
     }
     let before = ty.option_payload()?;
     let payload = f(before);
-    if matches!(payload, Ty::Inst { .. }) {
-        return Some(optional_of(&payload));
-    }
     // A payload that rebuilt into a union (a type variable bound to `A | B`) stays one arm beside `None`,
     // as the flat optional it replaces held it.
-    if !matches!(before, Ty::Union(_)) && matches!(&payload, Ty::Union(xs) if xs.len() >= 2) {
-        return Some(Ty::Union(vec![payload, Ty::none()]));
+    if !before.is_anon_set() && payload.is_anon_set() {
+        return Some(Ty::anon_union(vec![payload, Ty::none()]));
+    }
+    if matches!(payload, Ty::Inst { .. }) {
+        return Some(optional_of(&payload));
     }
     Some(Ty::optional(payload))
 }
@@ -438,7 +444,7 @@ pub fn note_tagged_set(erased: &[Ty]) {
 fn note_free(members: &[Ty]) {
     // Erased every time: a member that is a named union takes the lent flag and the parent edge of this occurrence.
     // [free-union] As the union's view spells them: a one-arm member keeps its declaration there.
-    let view = super::build::erased::erase_view(&crate::union_probe::built("note-free", Ty::Union(members.to_vec())));
+    let view = super::build::erased::erase_view(&Ty::anon_union(members.to_vec()));
     let erased: Vec<Ty> = match view.union_arms() {
         Some(arms) if arms.len() == members.len() => arms.to_vec(),
         _ => members.iter().map(super::build::erased::erase).collect(),
@@ -500,7 +506,7 @@ fn mentions_key(ty: &Ty, key: &str) -> bool {
     match ty {
         Ty::Subset { ceiling, .. } => ceiling.key == key || ceiling.args.iter().any(|a| mentions_key(a, key)),
         Ty::Named { name, args, .. } => name == key || crate::typekey::plain(name) == key || args.iter().any(|a| mentions_key(a, key)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
+        Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
         Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_key(a, key)),
         Ty::Free { members, .. } => members.iter().any(|a| mentions_key(a, key)),
         Ty::Qualified { base, .. } => mentions_key(base, key),

@@ -232,6 +232,5 @@ pub fn immutable(env: &DeclEnv<'_, '_>, ty: &Ty, visiting: &mut Vec<String>) -> 
         // a value.
         UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => true,
         UnionForm::One(Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Never | Ty::Unknown) => false,
-        UnionForm::One(_) => unreachable!("[union-model] a union is read as its arms"),
     }
 }

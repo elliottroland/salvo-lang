@@ -123,7 +123,7 @@ pub fn erase(ty: &Ty) -> Ty {
             ERASING.with(|e| e.borrow_mut().push(c.clone()));
         }
         crate::ir::unions::note(ty);
-        let out = crate::ir::unions::instance(ty, erase_view(&ty.runtime_union()));
+        let out = crate::ir::unions::instance(ty, erase_view(&ty.runtime_form().into_ty()).into_union_form());
         if recursive.is_some() {
             ERASING.with(|e| e.borrow_mut().pop());
         }
@@ -193,9 +193,8 @@ pub fn erase(ty: &Ty) -> Ty {
         // [type-union-arm-identity] Arms are positional over the runtime union:
         // two arms that erase alike (`Err Str | Other Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
-        // [union-model] The checker's anonymous set is its arms, erased as a structural union's.
+        // [union-model] An anonymous set is its arms, erased.
         Ty::Inst { view, .. } if ty.is_anon_set() => erase_arms(view.union_arms().unwrap_or_default(), is_view),
-        Ty::Union(arms) => erase_arms(arms, is_view),
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(erase).collect()),
         Ty::Array(e) => Ty::Array(Box::new(erase(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -234,6 +233,12 @@ pub fn erase(ty: &Ty) -> Ty {
 /// that erase alike (`Err Str | Other Str`) keep their tag, so a rewrap or a narrowing can still tell
 /// them apart. `is_view` when the arms are a union's own view (not noted as a set).
 fn erase_arms(arms: &[Ty], is_view: bool) -> Ty {
+    let out = erase_arm_list(arms, is_view);
+    Ty::anon_union(out)
+}
+
+/// [type-union-arm-identity] [tag-erasure] [`erase_arms`] as the arm list.
+pub fn erase_arm_list(arms: &[Ty], is_view: bool) -> Vec<Ty> {
     // [union-tag-type] A claim written over a tag is inside it, so the
     // clash rule below sees the tag outermost.
     let arms: Vec<Ty> = arms
@@ -245,7 +250,7 @@ fn erase_arms(arms: &[Ty], is_view: bool) -> Ty {
         .collect();
     let erased: Vec<Ty> = arms.iter().map(erase).collect();
     let values = arms.iter().filter(|a| !a.is_none_ty()).count();
-    let out = Ty::Union(
+    let out: Vec<Ty> =
         arms.iter()
             .zip(&erased)
             .map(|(orig, e)| {
@@ -282,15 +287,14 @@ fn erase_arms(arms: &[Ty], is_view: bool) -> Ty {
                     _ => e.clone(),
                 }
             })
-            .collect(),
-    );
+            .collect();
     // [union-set] [ir-union-tables] A union the checker built of several arms that is not
     // the view of a declared union or a free set (a thrown row of a struct and a `Str`, a
     // union holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as
     // the marks of its arms) is held in the tables as a structural set of its arms: a
     // backend's only sight of it. A declared union with those arms is still what they mean.
-    if let (false, true, Some(members)) = (is_view, values >= 2, out.union_arms()) {
-        crate::ir::unions::note_tagged_set(members);
+    if !is_view && values >= 2 && out.len() >= 2 {
+        crate::ir::unions::note_tagged_set(&out);
     }
     out
 }
@@ -370,7 +374,6 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
         },
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.iter().map(link).collect(), args: args.iter().map(rec).collect() },
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(e) => Ty::Array(Box::new(rec(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.clone() },

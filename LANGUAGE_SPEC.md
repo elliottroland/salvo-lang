@@ -405,7 +405,7 @@ Conventions:
     Json = (` / `Null` / `| Bool` / `)`, in every type position (an alias,
     with a body or an obligation clause after the `)`, a parameter, a
     return type, a field, a type argument, an effect member's signature).
-  * `Ty::Union` invariants: ≥ 2 arms, no nested unions (flattened) but a
+  * Union invariants (the anonymous set's arms, `Ty::anon_union`): ≥ 2 arms, no nested unions (flattened) but a
     named union kept as one arm [union-nominal], arms
     deduped, declaration order preserved. Arms dedup as **one type spelled
     two ways** (`same_but_spelling`, 2026-11-11): equal, except that a claim
@@ -956,7 +956,11 @@ Conventions:
   literal arm, so `Good "a" | Bad "b"` is **two** arms, where `Ok "a" | Err
   "b"` of provenance qualifiers is the one `Str` they erase to. The checker's
   runtime arm positions come from the same layout, so it and the emitters
-  agree on every arm.
+  agree on every arm. The rule is over an **arm list** (`erase_arm_list`):
+  a union no declaration holds is the anonymous set of those arms
+  (`Ty::anon_union`, an instance of no declaration whose view is the arms in
+  order, each with its own qualifiers), and the erased union is the
+  anonymous set of the erased arms; there is no structural union variant.
   * [tag-optional-payload] **`Tag T?` is the tag over `T?`** (N7c, ROADMAP 0cx): the
     `?` after a tag's payload belongs to the payload, so `type S = Held Int? | Empty`
     has the arm `Held (Int?)` and `fn f(s: S)` takes an `S`, not an optional; written
@@ -2296,17 +2300,21 @@ Conventions:
   `literal_refusal`, `tagged_payload_arms`, the open-arm
   cases of `is_subtype` and `unify`. Tests: check `named_unions/other.sv`,
   `literals/literals.sv`; run `named_unions/other_tag.sv` (both backends).
-* [union-model] **A named union and a free union are types beside the structural
-  union** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
+* [union-model] **A named union and a free union are types beside the anonymous
+  set** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
   `Ty::Subset` is a named union or a subset of one, its ceiling (key, arguments,
   arm declarations) and the arms it holds, a one-arm subset allowed; `Ty::Free`
   is a free union, its members sorted by qualified name. Equality and hashing are
   by ceiling key, arguments and arm set, never by the address of the arm record,
-  so a type held across an edit still compares. `Ty::Union` stays the legacy
-  structural union until the plan's N17b. A reader that means "a union" reads
-  `Ty::union_view()` (the legacy union of the arms a set holds, one arm as that
-  arm), `Ty::union_arms()` or `Ty::is_union_like()`, never a bare `Ty::Union`
-  pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset of several arms to the
+  so a type held across an edit still compares. A union no declaration holds
+  (a join the model has no ceiling for, a written set whose arm names a place,
+  an erased union of arms) is the **anonymous set** `Ty::anon_union(arms)`: a
+  `Ty::Inst` keyed `ANON_SET_KEY` (`§set`) whose view is the arms in order; it
+  compares, hashes and prints as those arms, and `Ty::instance()` names no
+  declaration for it (N17b-3 S9 removed the `Ty::Union` variant). A reader that
+  means "a union" reads `Ty::union_form()` (`UnionForm::Arms` of the arms a set
+  holds, one arm as that arm), `Ty::union_arms()` or `Ty::is_union_like()`; one
+  that positions arms in the run-time union reads `Ty::runtime_form()`. At the IR boundary `erase` lowers a subset of several arms to the
   positional union of **all** its ceiling's arms in declared order, a one-arm
   subset to its arm's payload [union-unwrap], and a free union to its members in
   canonical order. A declared union's name builds its
@@ -5664,7 +5672,7 @@ Conventions:
   * Recorded in the checker's `tests` table as `Test::Holds` (qualifier
     names, conjunction) — a node asks one kind of test, so never with an
     arm test beside it; backends lower the check to `qualifies` calls.
-  * *Non-union* is load-bearing: a `Ty::Union` subject always takes the
+  * *Non-union* is load-bearing: a union subject always takes the
     arm-matching path [is-narrowing], so a predicate qualifier cannot be
     tested against a union-typed value (`let x: Int | Str` then
     `x is Positive` errors with "this check can never succeed"). Narrow

@@ -46,7 +46,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
             }
-            Ty::Union(_) | Ty::Inst { .. } => {
+            Ty::Inst { .. } => {
                 let allow = self.pending_allow.take();
                 if let Some(c) = self.sealed_codec(ty, allow.clone()) {
                     return c;
@@ -226,11 +226,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Ty::Array(elem) => format!("List<{}>", self.wire_name(elem)),
             Ty::Tuple(elems) => format!("({})", elems.iter().map(|e| self.wire_name(e)).collect::<Vec<_>>().join(",")),
-            Ty::Inst { key, args, view } if !key.is_empty() => {
+            Ty::Inst { key, args, view } if !key.is_empty() && key != salvo_core::types::ANON_SET_KEY => {
                 let inner = if args.is_empty() { key.clone() } else { format!("{key}<{}>", args.iter().map(|a| self.wire_name(a)).collect::<Vec<_>>().join(",")) };
                 if view.has_none_arm() { format!("{inner}?") } else { inner }
             }
-            Ty::Union(_) | Ty::Inst { .. } => {
+            Ty::Inst { .. } => {
                 let arms: Vec<Ty> = ty.value_arms().into_iter().cloned().collect();
                 let inner = match arms.len() {
                     0 => "None".to_string(),

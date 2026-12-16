@@ -49,9 +49,9 @@ impl NamedUnion {
 /// `I | None` with `I` a union instance, as the optional of that instance
 /// over the flat view (how `unions::instance` writes `Shape?`).
 pub(super) fn flat_optional(t: &Ty) -> Ty {
-    if let Ty::Union(arms) = t {
-        if let [Ty::Inst { key, args, view }, n] | [n, Ty::Inst { key, args, view }] = arms.as_slice() {
-            if n.is_none_ty() && !key.is_empty() {
+    if let Some(arms) = t.set_arms() {
+        if let [Ty::Inst { key, args, view }, n] | [n, Ty::Inst { key, args, view }] = arms {
+            if n.is_none_ty() && !key.is_empty() && key != salvo_core::types::ANON_SET_KEY {
                 if let Some(xs) = view.inst_arms() {
                     return Ty::inst(key.clone(), args.clone(), salvo_core::types::InstView::arms(xs.iter().cloned().chain(std::iter::once(Ty::none())).collect()));
                 }
@@ -130,9 +130,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The sealed union `ty` is, if it is one.
     pub(super) fn sealed(&mut self, ty: &Ty) -> Option<NamedUnion> {
         // [kt-union-set] A bare union met outside the walked IR (a boundary's or a factory's type) is its set.
-        if let Ty::Union(_) = ty.strip_quals() {
+        if ty.strip_quals().is_anon_set() {
             let r = self.s.resolver.canonical(ty.strip_quals());
-            if matches!(r, Ty::Inst { .. }) && !matches!(ty.strip_quals(), Ty::Inst { .. }) {
+            if matches!(r, Ty::Inst { .. }) && !r.is_anon_set() {
                 return self.sealed(&r);
             }
         }
@@ -141,9 +141,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // An optional of no instance is no sealed union (and erases to itself).
             return if erased.is_bare_option() { None } else { self.sealed(&erased) };
         }
-        if let Ty::Union(_) = ty.strip_quals() {
+        if ty.strip_quals().is_anon_set() {
             let flat = flat_optional(ty.strip_quals());
-            if matches!(flat, Ty::Inst { .. }) {
+            if matches!(flat, Ty::Inst { .. }) && !flat.is_anon_set() {
                 return self.sealed(&flat);
             }
         }
@@ -482,6 +482,15 @@ mod tests {
     use super::{pair_arms, BridgeArm};
     use salvo_core::types::{Qual, Ty};
 
+    /// [generic-union-span] An optional whose one arm is an anonymous set (`T?` at `T = A | B`)
+    /// stays one arm beside `None`: only a declared instance's optional is flattened.
+    #[test]
+    fn an_anonymous_set_arm_beside_none_is_not_flattened() {
+        let ab = Ty::anon_union(vec![Ty::named("A"), Ty::named("B")]);
+        let opt = Ty::anon_union(vec![ab, Ty::none()]);
+        assert_eq!(super::flat_optional(&opt).union_arms().map(<[Ty]>::len), Some(2));
+    }
+
     fn arm(ty: Ty, tag: Option<&str>) -> BridgeArm {
         let kt = match ty.strip_quals() {
             Ty::Named { name, .. } if name == "Str" => "String".to_string(),
@@ -571,7 +580,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// when `to` names the same arms positionally.
     pub(super) fn narrowed_sealed(&mut self, from: &Ty, to: &Ty) -> Option<Ty> {
         let Ty::Inst { key, args, view } = from.strip_quals() else { return None };
-        if !matches!(to.strip_quals(), Ty::Union(_)) || to.strip_quals().has_none_arm() || !view.has_none_arm() || self.sealed(to).is_some() {
+        if !to.strip_quals().is_anon_set() || to.strip_quals().has_none_arm() || !view.has_none_arm() || self.sealed(to).is_some() {
             return None;
         }
         let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
@@ -617,7 +626,8 @@ fn loose_eq(a: &Ty, b: &Ty, key: &str) -> bool {
     let each = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(p, q)| loose_eq(p, q, key));
     match (&*x.flat_view(), &*y.flat_view()) {
         (Ty::Named { name: n, args: xs, .. }, Ty::Named { name: m, args: ys, .. }) => n == m && each(xs, ys),
-        (Ty::Union(xs), Ty::Union(ys)) | (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys),
+        (p, q) if p.set_arms().is_some() && q.set_arms().is_some() => each(p.set_arms().unwrap_or_default(), q.set_arms().unwrap_or_default()),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys),
         (Ty::Array(p), Ty::Array(q)) => loose_eq(p, q, key),
         (Ty::Tagged { tag: s, payload: p }, Ty::Tagged { tag: t, payload: q }) => s == t && loose_eq(p, q, key),
         _ => x == y,

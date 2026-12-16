@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use salvo_backend::set_names::{collect_instances, RuntimeArm, member_label, tag_name, vars_in, vars_of};
 use salvo_core::ir::unions::{IrUnion, UnionTables};
 use salvo_core::ir::{walk, Program as IrProgram};
-use salvo_core::types::{Ty, UnionForm};
+use salvo_core::types::{InstView, Ty, UnionForm};
 
 /// The keys of the named unions represented as enums, with their tags in
 /// arm order.
@@ -371,48 +371,41 @@ fn canonical(t: &Ty, by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, free: &HashM
     let rec = |x: &Ty| canonical(x, by_arms, free, en, tagged);
     match t {
         opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
-        Ty::Union(xs) => {
-            let u = Ty::Union(xs.iter().map(rec).collect());
-            let arms: Vec<Ty> = u.value_arms().into_iter().cloned().collect();
+        Ty::Inst { view, .. } if t.is_anon_set() => {
+            let mapped: Vec<Ty> = view.parts().iter().map(rec).collect();
+            let u = || InstView::arms(mapped.clone());
+            let uty = Ty::anon_union(mapped.clone());
+            let arms: Vec<Ty> = uty.value_arms().into_iter().cloned().collect();
             match (by_arms.get(&arms), free.get(&arms)) {
                 // A structural union has no tags: where a named instance with other tags than its
                 // payloads' own (`Result<AB, C>`) and a free set share its arms, it is the free set.
                 (Some((key, args)), free_key) if arms.len() >= 2 => match free_key {
-                    Some(fk) if tagged.contains(key) => Ty::inst(fk.clone(), vars_of(&arms), u),
-                    _ => Ty::inst(key.clone(), args.clone(), u),
+                    Some(fk) if tagged.contains(key) => Ty::inst(fk.clone(), vars_of(&arms), u()),
+                    _ => Ty::inst(key.clone(), args.clone(), u()),
                 },
-                (None, Some(key)) if arms.len() >= 2 => Ty::inst(key.clone(), vars_of(&arms), u),
+                (None, Some(key)) if arms.len() >= 2 => Ty::inst(key.clone(), vars_of(&arms), u()),
                 _ => match lent_enum(&arms, by_arms, &en.mut_armed) {
                     Some(lent) => lent,
                     // [rs-free-enum] A union of borrows no named enum lends (a `Mut`-armed enum's lent
                     // form stays its lent enum) is its set's enum, generic over the arms.
-                    None if arms.len() >= 2 && en.lent_of(&u).is_none() => match en.free_arms.get(&arms.iter().map(bare_borrow).collect::<Vec<_>>()) {
-                        Some(fk) => Ty::inst(fk.clone(), arms.clone(), u),
-                        None => u,
+                    None if arms.len() >= 2 && en.lent_of(&uty).is_none() => match en.free_arms.get(&arms.iter().map(bare_borrow).collect::<Vec<_>>()) {
+                        Some(fk) => Ty::inst(fk.clone(), arms.clone(), u()),
+                        None => uty,
                     },
-                    None => u,
+                    None => uty,
                 },
             }
         }
         // [rs-free-enum] A free union instance (no key) with an enum's members is that enum.
         Ty::Inst { key, args, view } if key.is_empty() => {
-            let view = match &*view.view_ty() {
-                Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
-                other => rec(other),
-            };
+            let view = view.map(rec);
             let arms: Vec<Ty> = view.value_arms().into_iter().cloned().collect();
             match free.get(&arms) {
                 Some(fk) if arms.len() >= 2 => Ty::inst(fk.clone(), vars_of(&arms), view),
                 _ => Ty::inst(key.clone(), args.iter().map(rec).collect(), view),
             }
         }
-        Ty::Inst { key, args, view } => {
-            let view = match &*view.view_ty() {
-                Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
-                other => rec(other),
-            };
-            Ty::inst(key.clone(), args.iter().map(rec).collect(), view)
-        }
+        Ty::Inst { key, args, view } => Ty::inst(key.clone(), args.iter().map(rec).collect(), view.map(rec)),
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(rec).collect() },
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(e) => Ty::Array(Box::new(rec(e))),
@@ -466,7 +459,7 @@ fn lent_enum(arms: &[Ty], by_arms: &HashMap<Vec<Ty>, (String, Vec<Ty>)>, mut_arm
         return None;
     }
     let proj = salvo_core::types::Qual { name: "proj".to_string(), args: Vec::new(), links, effect: false };
-    Some(Ty::Qualified { quals: vec![proj], base: Box::new(Ty::inst(key.clone(), args.clone(), Ty::Union(owned))) })
+    Some(Ty::Qualified { quals: vec![proj], base: Box::new(Ty::inst(key.clone(), args.clone(), InstView::arms(owned))) })
 }
 
 /// [rs-free-enum] The names of the structs a free enum cannot hold: one with a
@@ -509,7 +502,7 @@ fn free_member_ok(t: &Ty, bad: &HashSet<String>, vars: bool) -> bool {
             let plain = salvo_core::typekey::plain(name);
             !matches!(plain, "Eff") && !bad.contains(plain) && args.iter().all(|a| free_member_ok(a, bad, vars))
         }
-        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad, vars)) && free_member_ok(&view.view_ty(), bad, vars),
+        Ty::Inst { args, view, .. } => args.iter().all(|a| free_member_ok(a, bad, vars)) && view.parts().iter().all(|a| free_member_ok(a, bad, vars)),
         Ty::Tuple(xs) => xs.iter().all(|a| free_member_ok(a, bad, vars)),
         t if t.union_arms().is_some() => t.union_arms().is_some_and(|xs| xs.iter().all(|a| free_member_ok(a, bad, vars))),
         Ty::Array(e) => free_member_ok(e, bad, vars),
@@ -570,7 +563,7 @@ fn runtime_arms(u: &IrUnion) -> Vec<RuntimeArm> {
 /// indirection, which already has a size.
 fn mentions_key(t: &Ty, key: &str) -> bool {
     match t.union_form() {
-        UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && mentions_key(&view.view_ty(), key)),
+        UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && view.parts().iter().any(|a| mentions_key(a, key))),
         UnionForm::One(Ty::Named { name, args, .. }) => {
             let container = matches!(salvo_core::typekey::plain(name), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
             name == key || (!container && args.iter().any(|a| mentions_key(a, key)))
@@ -618,7 +611,7 @@ mod tests {
     use super::*;
 
     fn number() -> Ty {
-        let view = Ty::Union(vec![Ty::named("Int"), Ty::named("Long")]);
+        let view = InstView::arms(vec![Ty::named("Int"), Ty::named("Long")]);
         Ty::inst("Number", Vec::new(), view)
     }
 
@@ -633,7 +626,7 @@ mod tests {
         let e = enums();
         assert!(e.of_ty(&number()).is_some());
         assert!(e.of_ty(&salvo_core::ir::unions::optional_of(&number())).is_some());
-        let other = Ty::inst("Number", Vec::new(), Ty::Union(vec![Ty::named("Int"), Ty::named("Long"), Ty::named("Double")]));
+        let other = Ty::inst("Number", Vec::new(), InstView::arms(vec![Ty::named("Int"), Ty::named("Long"), Ty::named("Double")]));
         assert!(e.of_ty(&other).is_none());
     }
     /// [rs-union-enum] [lit-subset] A base's literals are one variant, where the first of them

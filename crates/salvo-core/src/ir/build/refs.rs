@@ -71,7 +71,7 @@ fn set_container(ty: &mut Ty, c: &Ty) {
         return;
     }
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
-        *ty = ty.runtime_union();
+        *ty = ty.runtime_form().into_ty();
     }
     match ty {
         Ty::Qualified { quals, base } => {
@@ -80,7 +80,6 @@ fn set_container(ty: &mut Ty, c: &Ty) {
             }
             set_container(base, c);
         }
-        Ty::Union(arms) => arms.iter_mut().for_each(|a| set_container(a, c)),
         Ty::Inst { args, view, .. } => {
             args.iter_mut().for_each(|a| set_container(a, c));
             view.rewrite(|v| set_container(v, c));
@@ -106,7 +105,7 @@ fn fix_fn_types(ty: &mut Ty) {
         return;
     }
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
-        *ty = ty.runtime_union();
+        *ty = ty.runtime_form().into_ty();
     }
     match ty {
         Ty::Fn { params, ret, effects, .. } => {
@@ -125,7 +124,7 @@ fn fix_fn_types(ty: &mut Ty) {
                 q.args.iter_mut().chain(q.links.iter_mut()).for_each(fix_fn_types);
             }
         }
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
         Ty::Inst { args, view, .. } => {
             args.iter_mut().for_each(fix_fn_types);
             view.rewrite(fix_fn_types);

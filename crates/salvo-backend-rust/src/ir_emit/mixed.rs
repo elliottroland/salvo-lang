@@ -43,7 +43,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if st.has_none_arm() && !t.has_none_arm() {
                 return None;
             }
-            Some(Ty::Union(st.value_arms().into_iter().cloned().collect()))
+            Some(Ty::anon_union(st.value_arms().into_iter().cloned().collect()))
         })
     }
 
@@ -110,8 +110,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let mut u = salvo_core::types::spread_union_quals(arms);
             if t.has_none_arm() && args[i].ty.has_none_arm() {
-                if let Ty::Union(a) = &mut u {
-                    a.push(Ty::none());
+                if let Some(a) = u.set_arms() {
+                    u = Ty::anon_union(a.iter().cloned().chain(std::iter::once(Ty::none())).collect());
                 }
             }
             ps[i].ty = u;
@@ -293,7 +293,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         ok = false;
                         continue;
                     }
-                    arms = Some(Ty::Union(st.value_arms().into_iter().cloned().collect()));
+                    arms = Some(Ty::anon_union(st.value_arms().into_iter().cloned().collect()));
                 }
             }
             let Some(arms) = arms.filter(|_| ok) else { continue };
