@@ -141,3 +141,23 @@ fn a_local_bound_from_a_binder_is_a_projection_of_its_own(s: Shapes) -> Int {
     }
     return 0
 }
+
+//--- a_when_arm_binder_is_a_projection_and_never_assigned_whole
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn in_when(s: Shapes) -> None {
+    when s {
+        is Circle c {
+            //~ type[Mut Circle in s]
+            type?(c)
+            c.r = 1
+        }
+        //~ warning[var-unused:never-used]
+        is Square q {
+            //~ error[binder-projection:assigned-whole]
+            q = Mut Square { side: 1 }
+        }
+    }
+}

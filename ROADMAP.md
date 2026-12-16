@@ -96,6 +96,26 @@ depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than
 120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
 name, as for self-recursion. Not needed by S4f.
 
+### 0ei — Left by N23a (2027-02-26)
+
+- **N23a is half built.** Left: `let Neg child = x` (the irrefutable arm pattern, 81 Q1: parser, printer, visitors, `salvo fmt`,
+  grammar, LSP, checker, IR, backends); a binder after a prefix chain (`v is Good Bad b`) is accepted today as a let-mode value
+  and is not yet a projection (a write through it is not carried); a binder over an owned local or a consumed parameter is let
+  mode, so on Rust `if a is Circle c { c.r = 1; show(a); c.r = 2 }` over `let a: Shapes` is E0499 (needs the same path for a
+  written, unmoved let-mode binder plus poison links for it: assigning `a` while `c` lives is not refused by the checker and
+  the old `&mut` is what rustc refuses today); a `Mut` arm of an `Option` subject and a `for` element subject
+  (`proj-handle:narrowed-union-write`) keep their old behaviour. Plain-arm binders keep the shared-fate borrow rather than a
+  read-only projection. `fate-poison:shared-root` names the subject for a second binder (`bound from `s``, wording).
+- **Defect: assigning a projection's own name is accepted, with backend-dependent results** (found while planning N23, 2.2b).
+  `let first = get(squad, 0) ?: unreachable!(); first = Mut Player { name: "Zed", hp: 99 }` with `squad: Mut List<Mut Player>`
+  is accepted by the checker ([proj-local] says the local owns what it is given); it never writes `squad[0]`. Kotlin re-binds the
+  local; Rust refuses the `get` case at emission (`rs-loc:handle-rebound`) and emits wrong code for the field case
+  (`let q = t.p; q = …` is a rustc E0308). Projections.md says "you cannot assign a new value to `b` as a whole"; the checker
+  enforces it for arm binders only (`binder-projection:assigned-whole`). Decide: refuse for every projection (sweep) or define it.
+- **Defect: `for x in xs { x = x + 1 }` over a list of scalars does not compile on Kotlin** (`'val' cannot be reassigned`); on
+  Rust it changes only the copy and leaves `xs` as it was. A scalar element is a copy (QS, `[copy-scalar-free]`), so the
+  program should mean the same on both.
+
 ### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
 
 - **`is A | B` with one listed arm already handled is refused** although another listed arm can still pass.

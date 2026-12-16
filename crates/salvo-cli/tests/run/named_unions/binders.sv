@@ -154,3 +154,127 @@ fn main() [use] -> None {
 //= stdout
 //= 2
 //= 2
+
+//--- a_when_arm_binder_of_a_mut_arm_is_a_projection_too
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn show(s: Shapes) [use] -> None {
+    use StdConsole()
+    when s {
+        is Circle c { println("circle ${c.r}") }
+        is Square q { println("square ${q.side}") }
+    }
+}
+
+fn grow(s: Shapes) [use] -> None {
+    when s {
+        is Circle c {
+            c.r = c.r + 1
+            show(s)
+            c.r = c.r + 1
+        }
+        is Square q {
+            q.side = q.side * 2
+        }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Shapes = Mut Circle { r: 1 }
+    grow(a)
+    show(a)
+    let b: Shapes = Mut Square { side: 4 }
+    grow(b)
+    show(b)
+}
+//= stdout
+//= circle 2
+//= circle 3
+//= square 8
+
+// The binders that stay what they are (a shared-fate borrow, `?:`'s kept value) read as before.
+//--- binders_borrow_when_only_read_and_recursion_through_them
+type Expr = Lit Int | Neg Expr | Add (Expr, Expr)
+
+fn size_of(e: Expr) -> Int {
+    return when e {
+        is Lit { 1 }
+        is Neg child { 1 + size_of(child) }
+        is Add pair { 1 + size_of(pair.0) + size_of(pair.1) }
+    }
+}
+
+fn eval(e: Expr) -> Int {
+    return when e {
+        is Lit n { n }
+        is Neg child { 0 - eval(child) }
+        is Add pair { eval(pair.0) + eval(pair.1) }
+    }
+}
+
+fn borrow_then_read(e: Expr) -> Int {
+    if e is Neg child {
+        let n = size_of(child)
+        return n + size_of(e)
+    }
+    return 0
+}
+
+fn both(a: Int?, b: Int?) -> Int {
+    if a is Some x && b is Some y && x < y {
+        return y - x
+    }
+    return 0
+}
+
+fn pick(x: Int?) -> Int {
+    return x ?: 0
+}
+
+fn first_or_return(x: Int?) -> Int {
+    let v = x ?: return -1
+    return v + 1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let e: Expr = Add((Neg(Lit(3)), Lit(10)))
+    println("${size_of(e)} ${eval(e)}")
+    let n: Expr = Neg(Lit(5))
+    println("${borrow_then_read(n)}")
+    println("${both(1, 5)} ${both(5, 1)} ${both(None, 1)}")
+    println("${pick(4)} ${pick(None)} ${first_or_return(2)} ${first_or_return(None)}")
+}
+//= stdout
+//= 4 7
+//= 3
+//= 4 0 0
+//= 4 0 3 -1
+
+//--- a_binder_after_a_prefix_chain_binds_the_inner_value
+type Inner = Fine Int | Bad Str
+type Outer = Good Inner | Worse Str
+
+fn f(v: Outer) [use] -> None {
+    use StdConsole()
+    if v is Good Bad b {
+        println("bad ${b}")
+    }
+    if v is Good Fine n {
+        println("fine ${n}")
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Outer = Good Bad "x"
+    f(a)
+    let b: Outer = Good Fine 3
+    f(b)
+}
+//= stdout
+//= bad x
+//= fine 3

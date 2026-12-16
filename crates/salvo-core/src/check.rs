@@ -44567,8 +44567,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // payload, in the place the subject names: a write through it lands in the subject.
             // Over a subject the binder may take ownership of (an owned local, a consumed parameter) the
             // flow pass decides, as it does for a `let` of a field.
-            let takes = links.is_empty() || self.may_take_ownership(&links);
-            if let Some((ty, links)) = Some(()).filter(|_| !takes).and_then(|_| self.arm_projection(narrowed_expr, &matched, &bty, b.span)) {
+            if let Some((ty, links)) = self.binder_projection(subject, &matched, &bty, b.span, &links, false) {
                 self.out.expr_ty.insert(self.key(b.span), ty.clone());
                 return (b.clone(), ty, links, None);
             }
@@ -44588,6 +44587,21 @@ impl<'p, 'r> Checker<'p, 'r> {
             remaining,
             binding,
         }
+    }
+
+    /// [binder-projection] What an `is` or a `when` arm binder is declared as: the projection of its
+    /// subject's arm (`arm_projection`) where the binder is a user's, over a subject it cannot take
+    /// ownership of (`links` are its subject's); `None` leaves it in let mode. A prefix step's value is
+    /// the stepped place (`++i is …`).
+    fn binder_projection(&mut self, subject: &Expr, matched: &Ty, bty: &Ty, bind_span: Span, links: &[FateLink], generated: bool) -> Option<(Ty, Vec<FateLink>)> {
+        if generated || links.is_empty() || self.may_take_ownership(links) {
+            return None;
+        }
+        let place_of = match subject {
+            Expr::IncDec { operand, prefix: true, .. } => operand.as_ref(),
+            other => other,
+        };
+        self.arm_projection(place_of, matched, bty, bind_span)
     }
 
     /// [binder-projection] `binder-projection:assigned-whole` when `name` is an `is`/`when` binder of an
@@ -45991,7 +46005,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.expr_ty.insert(self.key(b.span), bty.clone());
                 // The `when` binding aliases the subject [fate-link].
                 let links = self.links_for_value(subject, b.span);
-                bindings.push((b.clone(), bty, links, None));
+                // [binder-projection] A binder of a `Mut` arm over a subject the binder cannot take
+                // ownership of is a writable projection of it, as an `is` binder is.
+                let projected = self.binder_projection(subject, &narrow_ty, &bty, b.span, &links, branch.hole.is_some());
+                match projected {
+                    Some((ty, links)) => {
+                        self.out.expr_ty.insert(self.key(b.span), ty.clone());
+                        bindings.push((b.clone(), ty, links, None));
+                    }
+                    None => bindings.push((b.clone(), bty, links, None)),
+                }
             }
             let narrow_ty_now = narrow_ty.clone();
             let narrows = vec![Narrow {

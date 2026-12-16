@@ -168,6 +168,34 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 1): an `is`/`when` binder of a `Mut` arm is a projection of its subject ([binder-projection] [rs-binder-path])
+
+User decisions, NAMED_UNIONS.md seventy-ninth batch Q10 (as the eighty-first batch's Q6 corrected it: a binder is a projection,
+as a `for` element and a `let` of a place are, not an `alias`) and the eighty-second batch's QS (2: a scalar binder is a copy,
+the local is assigned).
+
+- **Checker.** `place::Step::Arm(tag)` is a new projection step; every exhaustive match on `Step` treats it like an element or
+  stops spelling there. `Checker::arm_projection` (called from `is_info` and `check_when_body`) types the binder `Mut T in
+  subject` (the `ref` projection a `let` of a place has) with a fate link whose path ends in the arm, for an arm declared `Mut`
+  over a subject the binder cannot take ownership of (a kept parameter, a field of one, a capture); an owned local or a
+  consumed parameter keeps today's let mode, as does a binder of a generated hole branch (`?:`, `over`), the flow pass deciding whether it moves (std's `return e` out of `take_in` needs
+  it). A plain arm's binder keeps its shared-fate borrow and is read-only. `binder-projection:assigned-whole` refuses
+  `c = Mut Circle { … }` and `(c, n) = …` on a binder (a local bound from one, `let d = c`, is a projection of its own).
+- **Flow pass.** A `ref`-typed `Stmt::Narrow` sets the binder's links (`ir/flow.rs`), which the narrowed-alias model did not do for
+  a place with steps: `h.slot = …` or a `Mut` call on `h` after the binding poisons it (`fate-poison:shared-root`), a write
+  through it poisons a sibling binder of the same arm, and its own writes and reads of the subject poison nothing.
+- **Rust.** `SStep::Arm(pattern, by_ref, by_mut)` renders `(*match &mut s { Shapes__Lent::Circle(__v_) => &mut **__v_, _ =>
+  unreachable!() })` at each use of a binder written through, so no `&mut` of the subject is held across a read of it
+  (E0499 otherwise). A later narrowing of the same subject to a `Mut` arm is a path too (`FnState::arm_binder_roots`, keyed by
+  the subject's place text). The `unreachable!()` is reached only if the subject changed arm while the binder lived, which the
+  poison forbids. Kotlin needed nothing: the payload is the object.
+- **Tests.** Run data `named_unions/binders.sv` (7 programs: write beside a read of the subject, a field subject handed whole to a
+  callee, a loop, a recursive arm and an `Option` subject, a `when` arm binder, borrow-and-recurse, a binder after a prefix
+  chain); check data `named_unions/binders.sv` (7 programs).
+- **Not built yet (N23a, rest).** `let Neg child = x` (a2b); a binder written through after a prefix chain is let mode; a binder
+  over an owned local subject stays let mode, so on Rust a read of the subject between two writes through it is E0499; a binder of
+  an `Option`'s `Some`, a `for` element subject and a plain arm's binder are unchanged. The two-binders refusal is conservative.
+
 ### 2027-02-25 — N19b: a bare name that is a tag and a type is decided by the expected type; a payload-less tag beside a type of its name ([union-tag-type-or-tag] [tag-unit-name] [union-decl-self-qualified])
 
 User decisions, NAMED_UNIONS.md seventy-seventh batch: question 101 (b), question 102 (a), question 103 (c).
