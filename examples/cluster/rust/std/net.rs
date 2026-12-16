@@ -995,7 +995,7 @@ pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: 
     } else if msg.is_none() {
         return None;
     } else {
-        panic!("salvo: unhandled union arm at std.net:761:5");
+        panic!("salvo: unhandled union arm at std.net:764:5");
     };
 }
 
@@ -1080,7 +1080,7 @@ impl StaticNodeGroup {
             let mut event__4_ = match &event { Some(crate::std_net::HandshakeReply::PeerIntro(__v_)) => __v_, _ => unreachable!() };
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:888:9");
+            panic!("salvo: unhandled union arm at std.net:891:9");
         };
     }
 }
@@ -1269,7 +1269,7 @@ impl GossipNodeGroup {
             }
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:998:9");
+            panic!("salvo: unhandled union arm at std.net:1001:9");
         };
     }
 }

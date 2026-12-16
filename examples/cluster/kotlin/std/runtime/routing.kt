@@ -508,7 +508,7 @@ fun bumpIn(versions: salvo.platform.std.core.map.MutMap<Int, Long>, waiters: sal
                         __pick1__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:371:32")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:375:32")
                     }
                 }
             }
@@ -522,7 +522,7 @@ fun bumpIn(versions: salvo.platform.std.core.map.MutMap<Int, Long>, waiters: sal
                         __pick2__3_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:372:52")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:376:52")
                     }
                 }
             }
@@ -678,7 +678,7 @@ class Routes : RouteTable {
                         __pick3__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:535:46")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:539:46")
                     }
                 }
             })
@@ -765,7 +765,7 @@ class Routes : RouteTable {
                         __pick4__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:609:38")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:613:38")
                     }
                 }
             } == key)) {
@@ -879,7 +879,7 @@ class Routes : RouteTable {
                             __pick5__1_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.runtime.routing:704:41")
+                            throw AssertionError("salvo: unreachable at std.runtime.routing:708:41")
                         }
                     }
                 }
@@ -949,7 +949,7 @@ fun wakeSenders(waiters: salvo.platform.std.core.list.MutList<salvo.platform.std
                     __pick6__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.routing:769:41")
+                    throw AssertionError("salvo: unreachable at std.runtime.routing:773:41")
                 }
             }
         })
@@ -982,7 +982,7 @@ fun restage(routes: salvo.platform.std.core.map.Map<Long, salvo.platform.std.cor
                     __pick7__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.routing:800:46")
+                    throw AssertionError("salvo: unreachable at std.runtime.routing:804:46")
                 }
             }
         })
@@ -1082,7 +1082,7 @@ fun sendRemote(addr: Int, proto: String, payload: salvo.platform.std.core.bytes.
             return
         }
     }
-    throw AssertionError("salvo: unreachable at std.runtime.routing:921:5")
+    throw AssertionError("salvo: unreachable at std.runtime.routing:925:5")
 }
 
 fun answerRemote(t: ReplyParts, payload: salvo.platform.std.core.bytes.Bytes) {
@@ -1319,7 +1319,7 @@ fun viewMembers(group: Int): List<Int> {
                         __pick8__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:1249:47")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:1253:47")
                     }
                 }
             }), salvo.std.runtime.routing.identity(kotlin.run {
@@ -1330,7 +1330,7 @@ fun viewMembers(group: Int): List<Int> {
                         __pick9__2_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:1250:50")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:1254:50")
                     }
                 }
             }))) {
@@ -1346,7 +1346,7 @@ fun viewMembers(group: Int): List<Int> {
                     __pick10__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.routing:1256:43")
+                    throw AssertionError("salvo: unreachable at std.runtime.routing:1260:43")
                 }
             }
         })

@@ -178,7 +178,7 @@ pub fn to_str__Number_(value: &crate::std_core_basic::Number) -> String {
         let mut value__4_ = match &value { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
         crate::strings::salvo_f32_text(value__4_)
     } else {
-        panic!("salvo: unreachable at std.core.basic:71:16")
+        panic!("salvo: unreachable at std.core.basic:74:16")
     };
 }
 

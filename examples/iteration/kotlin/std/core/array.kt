@@ -27,19 +27,19 @@ fun<T, E> drain(e_: E, items: MutableList<T>, each: (E, T) -> Unit) {
 }
 
 fun<T> slice__TArray_Int_Int_(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
-    return salvo.salvoSlice(array, from, to, "std.core.array:193:12")
+    return salvo.salvoSlice(array, from, to, "std.core.array:197:12")
 }
 
 fun<T> slice__MutTArray_Int_Int_(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
-    return salvo.salvoSlice(array, from, to, "std.core.array:198:12")
+    return salvo.salvoSlice(array, from, to, "std.core.array:202:12")
 }
 
 fun<T> slice__TArray_(array: MutableList<T>): MutableList<T> {
-    return salvo.salvoSlice(array, 0, array.size, "std.core.array:204:12")
+    return salvo.salvoSlice(array, 0, array.size, "std.core.array:208:12")
 }
 
 fun<T> slice__MutTArray_(array: MutableList<T>): MutableList<T> {
-    return salvo.salvoSlice(array, 0, array.size, "std.core.array:209:12")
+    return salvo.salvoSlice(array, 0, array.size, "std.core.array:213:12")
 }
 
 fun<T> sort(array: MutableList<T>, cmp: (T, T) -> Int) {
@@ -53,7 +53,7 @@ fun<T> reverse(array: MutableList<T>) {
         if (!((i < j))) {
             break
         }
-        salvo.salvoSwap(array, i, j, "std.core.array:271:9")
+        salvo.salvoSwap(array, i, j, "std.core.array:275:9")
         i = (i + 1)
         j = (j - 1)
     }
@@ -65,7 +65,7 @@ fun<T> fill(array: MutableList<T>, value: T, copy: (T) -> T) {
         if (!((i < array.size))) {
             break
         }
-        array[salvo.salvoIx(i, array.size, "std.core.array:290:15")] = copy(value)
+        array[salvo.salvoIx(i, array.size, "std.core.array:294:15")] = copy(value)
         i = (i + 1)
     }
 }
@@ -83,9 +83,9 @@ fun<T> splitAt(xs: MutableList<T>, at: Int): Split<T> {
     } else {
         at
     })
-    val left: MutableList<T> = salvo.salvoSlice(xs, 0, cut, "std.core.array:335:16")
-    val right: MutableList<T> = salvo.salvoSlice(xs, cut, xs.size, "std.core.array:336:17")
-    (if (!(salvo.std.core.ref.Disjoint_qualifies_(right, left, { __a0_, __a1_ -> salvo.salvoDisjoint(__a0_, __a1_) }))) throw AssertionError(("salvo: " + ("the value is not Disjoint(left)") + " at std.core.array:337:5")) else Unit)
+    val left: MutableList<T> = salvo.salvoSlice(xs, 0, cut, "std.core.array:345:16")
+    val right: MutableList<T> = salvo.salvoSlice(xs, cut, xs.size, "std.core.array:346:17")
+    (if (!(salvo.std.core.ref.Disjoint_qualifies_(right, left, { __a0_, __a1_ -> salvo.salvoDisjoint(__a0_, __a1_) }))) throw AssertionError(("salvo: " + ("the value is not Disjoint(left)") + " at std.core.array:347:5")) else Unit)
     return Split<T>(left = left, right = right)
 }
 

@@ -1808,7 +1808,7 @@ impl crate::__Stateful_Sequencer_ for Elected__Sequencer_ {
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1893:9");
+        panic!("salvo: unreachable at std.net:1896:9");
     }
 }
 
@@ -1902,7 +1902,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
             let mut n: i32 = crate::std_core_list::size_platform_::<crate::std_net::RouteMember>(&view.members);
             if (n > 0i32) {
-                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1793:83");
+                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1796:83");
                 let mut __fwd_to__m1_: usize = view.members[__h1__].addr;
                 let mut __fwd_msg__m2_: crate::InventoryReserve = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Inventory_::Reserve(__fwd_msg__m2_.sku, __fwd_msg__m2_.qty, __fwd_msg__m2_.out), crate::__PROTO_Inventory_);
@@ -1910,7 +1910,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1789:9");
+        panic!("salvo: unreachable at std.net:1792:9");
     }
 }
 

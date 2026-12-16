@@ -168,6 +168,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-22 — N19: tooling for named unions: arm lines, tag hover/completion/rename, `?|` in the grammar, self-qualified tags ([union-decl-lines] [union-decl-self-qualified] [union-tag-scope] [lsp-rename])
+Built in four commits (`676d7a4c`, `71aaaac9`, `b66fb6a6`, `ff78adcf`) and the end gates.
+- **Arm lines** (thirteenth batch). A `type` declaration's own arm list continues on lines that begin with `|` or `?|`
+  (`parse_union_arms` waives `expr-wrap:union-type-line` for a leading `|` when `glue_marked`, the declaration's own list; a
+  trailing `|` and every other position stay refused). The formatter prints such a union of up to three arms on one line and a
+  longer one with the first arm after the `=` and each other on a line of its own, one level in, led by `|`/`?|`, whatever
+  the author wrote (`union_arms_by_line`; a comment between the arms forces the by-line form and stays beside its arm; a union
+  in parentheses is untouched). `salvo fmt lib` reformatted 14 std files (idempotent, `analyze` clean, 175 std tests); the
+  std AST snapshots and the examples' and aws examples' generated code moved by line numbers only.
+- **Editor.** `Analysis` gained `tag_completions`, `arm_hovers` and `tag_sites` (read after the check from a second
+  `UnionTable`): hover at a declared tag says which union it is an arm of and with what payload (a `?|` arm says what the
+  marks do), at a use likewise, at a type arm the note is appended to the type's own hover; completion offers a declared tag
+  bare when one union in scope declares it and `Union.Tag` when several do, and the arms after `Union.`; rename of a tag (at
+  the declaration or any use, in every project file; `UnionTable::tag_sites`) refuses a taken name or a type's name and leaves
+  a one-arm union's own name alone. The TextMate grammar writes `?|` as one operator before `?` (the `tag` word had gone with
+  N3); `vscode/syntaxes/salvo.tmLanguage.json` regenerated; no `.vsix`.
+- **Twenty-first batch, declaration side.** `Stops.Cancelled` (and `Stops.Cancelled Int`) inside the declaration of `Stops`
+  declares the tag `Cancelled` whatever types of that name are in scope (`self_tag`, `written_tag`, `lead_by`; `TagSym` carries
+  the stripped name and its span); a namespace-member type of that dotted name stays the type (the `namespace-name` case).
+  `Name@mod` already named a type in every type position (tested). Not built, each a question for the user (ROADMAP 0ef): the
+  use-site ambiguity (measured: 11 check programs and the aws `Bool` arm), and a payload-less self-qualified tag beside a type of
+  its name, refused `union-decl:not-yet` because the unit struct and the type are generated under one name.
+- **Tests.** `parser_tests::a_declaration_arm_list_continues_on_bar_lines`, print fixtures `canonical/union_arm_lines`,
+  `union_declarations` (final spellings), `breaks.sv`/`widths`, `check/syntax/leading_operators.sv`, `check/named_unions/
+  tag_and_type.sv` (7 programs), run data `unions/tag_beside_type.sv` (both backends), `lsp_tests`
+  `the_editor_knows_the_tags_of_a_named_union` and `renaming_a_tag_moves_its_uses_in_other_files`, `lang::tests::
+  grammar_has_the_marked_arm_separator_and_no_tag_word`. End gates: warm nextest 1079 tests, 1067 passed then the 12 stale
+  goldens/examples (line numbers moved by the std reformat) regenerated and green, 499 s at 4 threads; `modules/aws/check.sh`
+  green after regenerating its examples and host; `salvo docs`, `salvo analyze` in `lib/`, 175 std tests green.
+- **Gotchas.** A reformat of std moves every `unreachable at std.x:L:C` string in the goldens, the examples and the aws
+  examples: regenerate them in the same step. Test data is not formatter-clean on purpose; do not `salvo fmt` it.
+
 ### 2027-02-21 — N17b-3 summary: the type model is named unions, free unions and the anonymous set
 N17b-3 (S1–S9, 2026-12 to 2027-02) replaced the legacy structural union as the checker's and the IR's model of a union. A
 declared union (or a part of one) is a `Ty::Subset` over its ceiling, a union of rows a `Ty::Free`, the IR's erased form of

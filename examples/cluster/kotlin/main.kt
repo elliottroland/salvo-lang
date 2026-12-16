@@ -1035,7 +1035,7 @@ class Elected__Sequencer_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1893:9")
+        throw AssertionError("salvo: unreachable at std.net:1896:9")
     }
 }
 
@@ -1108,7 +1108,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
                             __pick2__2_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.net:1793:83")
+                            throw AssertionError("salvo: unreachable at std.net:1796:83")
                         }
                     }
                 }
@@ -1119,7 +1119,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1789:9")
+        throw AssertionError("salvo: unreachable at std.net:1792:9")
     }
 }
 

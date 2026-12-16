@@ -298,7 +298,7 @@ fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): T? {
             return (salvo.some(x__2_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:600:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:604:5")
     return null
 }
 

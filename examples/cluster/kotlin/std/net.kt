@@ -613,7 +613,7 @@ fun handshake(transport_: Transport, group: String, from: NodeId, data: salvo.pl
             return null
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:761:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:764:5"))
         }
     }
 }
@@ -716,7 +716,7 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:888:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:891:9"))
             }
         }
     }
@@ -885,7 +885,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:998:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:1001:9"))
             }
         }
     }

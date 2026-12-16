@@ -349,7 +349,7 @@ pub fn next__SkippingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate
             return Some(x__2_.clone());
         };
     }
-    panic!("salvo: unreachable at std.core.seq:600:5");
+    panic!("salvo: unreachable at std.core.seq:604:5");
     return None;
 }
 

@@ -96,6 +96,35 @@ depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than
 120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
 name, as for self-recursion. Not needed by S4f.
 
+### 0ef — Left by N19, tags beside types (2027-02-22)
+
+N19 built the editor surfaces, the multi-line arm list and the declaration side of NAMED_UNIONS.md's twenty-first batch
+(COMPLETED.md, 2027-02-22). Three things of that batch are not built, each waiting on a call of the user:
+
+- **DECISION: a bare name that is both a declared tag and a type in scope at a use site.** The batch says it is ambiguous and
+  asks for `Stops.Cancelled` or `Cancelled@errors`. Today the type wins unless the expected type is the union (`ceiling.rs`
+  `lookup`: the expected-type `Hit` returns before the `Looked::Type` test; LANGUAGE_SPEC `[union-tag-scope]`). Option (a),
+  the literal reading (the expected type does not pick): measured 2027-02-22 with a temporary switch, it fails 11 of 824
+  check-data programs, all in `check/named_unions/` (`declarations.sv` 1, `expected_binds.sv` 2, `free_unions.sv` 3,
+  `narrowed_payload.sv` 4, `tag_scope.sv` 1; `a_type_of_the_tags_name_wins_over_the_tag` tests the old rule), and the
+  generated `modules/aws` `AttributeValue` (`Bool Bool`; its users would write `AttributeValue.Bool true`), plus whatever
+  the run data holds (not measured). Option (b): the expected union still picks, and only the cases it does not decide are
+  ambiguous. Option (c): leave the rule. Recommendation: (b) until a program shows (a) is needed; the batch's wording reads as
+  (a).
+- **A payload-less self-qualified tag beside a type of its name** (`type Stops = Timeout | Stops.Cancelled` with `struct
+  Cancelled`) is refused with `union-decl:not-yet`: the tag's unit struct is keyed by its written name and so is rendered
+  `Cancelled` next to the user's struct (rustc E0428/E0119, kotlinc redeclaration, checked with `salvo run`). Fixing it means
+  keying a unit tag by its union (a representation change in `Symbols::unit_tag_structs`, the IR builder's `erased.rs` and
+  both emitters). The payload form works on both backends.
+- **The accepted residue** (a bare arm written when no type existed reads as the type once one comes into scope): hover shows
+  the reading; whether `salvo fmt` should rewrite such an arm to the self-qualified form, or a warning be reported, is open.
+
+Smaller leftovers: `salvo fmt` was not run over `modules/aws/salvo` (generated; it drops struct field commas the generator
+writes) nor over the test data (306 of 404 check files and 268 of 311 run files would change: they are deliberately terse,
+and the formatter's expansion of one-line blocks would move `//~` annotations); the tag index builds a second `UnionTable`
+per analysis and walks every project file for a rename (unmeasured); hover and rename do not find a use that the scope reads
+as the type because the expected type picked it.
+
 ### 0ed — Left by the named-union builds (2027-02)
 
 The check-phase structural unions S4f part 2b listed (sets with an arm that names a place, `copy`'s merge, a declared
@@ -689,7 +718,7 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   in std, `to_str(u)` for `u: Good Int | Bad Int` is `type-widen:explicit` naming `Number` (and its `::` remedy cannot work:
   two arms into one), where `type-union:no-whole` naming `over` would help; `println(r)` for `r: Result<Int, Int>` says "the
   `to_str` in scope is `(Number) -> Str`" (`implicit-resolve:no-fit`). Diagnostics only; nothing is accepted.
-- **`salvo fmt` moves a comment written between a union's arms** after the declaration (left by N14e): `type AV = ( // a\n S
+- **`salvo fmt` moves a comment written between a union's arms inside parentheses** after the declaration (left by N14e; a declaration's arm list without parentheses keeps them since N19): `type AV = ( // a\n S
   Str // b\n | N Str )` prints the arms bare with the two comments below it, so a doc comment on an arm does not survive a
   format and a file holding one is not its own print (`print_tests`). The aws generator writes the arms' descriptions in the
   union's doc comment instead.
