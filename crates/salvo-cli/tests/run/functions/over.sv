@@ -396,3 +396,23 @@ type JsonOrStr = Json | Str
 //= 9 int loud
 //= local
 //= json! early!
+
+//--- an_over_leaf_does_not_call_the_function_it_is_in
+// [call-over] A leaf is an ordinary call at the arm it carves, so `area(s) over *` inside
+// `fn area(s: Shape)` reaches `area(Circle)` and `area(Square)`, never `area(Shape)` again.
+struct Circle { r: Int }
+struct Square { side: Int }
+type Shape = Circle | Square
+
+fn area(c: Circle) [] -> Int { return c.r * 3 }
+fn area(q: Square) [] -> Int { return q.side * q.side }
+fn area(s: Shape) [] -> Int { return area(s) over * }
+
+fn main() [use] {
+    use StdConsole()
+    let a: Shape = Circle { r: 2 }
+    let b: Shape = Square { side: 5 }
+    println("${area(a)} ${area(b)}")
+}
+//= stdout
+//= 6 25
