@@ -681,6 +681,36 @@ type IntOrBool = Int | Bool
     }
 }
 
+/// [binder-projection] [fate-poison] A read of a binder another binder of the same arm wrote through names that
+/// binder in the message.
+#[test]
+fn a_poisoned_binder_names_the_binder_written_through() {
+    let dir = src_dir("poison_names_binder");
+    let source = "\
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn two_then_read(s: Shapes) -> Int {
+    if s is Circle a {
+        if s is Circle b {
+            a.r = 1
+            return b.r
+        }
+    }
+    return 0
+}
+
+fn main() {
+}
+";
+    fs::write(dir.join("main.sv"), source).unwrap();
+    let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let wanted = "`b` cannot be used here: it was bound from `s` and shares its fate, and `s` was mutated through `a` at line 8 after the binding";
+    assert!(stderr.contains(wanted), "missing `{wanted}` in: {stderr}");
+}
+
 /// [fn-overload-at] [diag-structured] A redundant selector is a **warning**:
 /// the program is correct, so it must still compile, and the warning has to
 /// reach the CLI's report and its JSON — a severity the emission gate ignores.

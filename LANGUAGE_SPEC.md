@@ -1632,7 +1632,8 @@ Conventions:
   `Some`. So a write through the binder lands in the subject, the subject stays usable beside it
   (a read of it never poisons the binder), and a change to the subject (an assignment, another
   arm, a move, a call taking it `Mut`) overlaps the link and poisons it [fate-poison]; a write
-  through the binder poisons a second binder of the same arm and spares itself. A binder is
+  through the binder poisons a second binder of the same arm and spares itself (the message names
+  the binder written through: "`s` was mutated through `a` at line 8"). A binder is
   never assigned whole (it has no other position to move to): `binder-projection:assigned-whole`,
   a refusal for binders only (a `let` of a place assigned whole is still accepted, ROADMAP).
   `Mut` is the arm's, never the union's [union-claim]. **A binder of an arm whose payload is a
@@ -1664,7 +1665,8 @@ Conventions:
   `let-arm:not-the-arm`. The binder is the binder `is Tag name` gives [binder-projection], with no
   test: the IR narrows the value to the arm its type holds (`Justification::Held`,
   `bind_decided_arm`), as it does for an `is` test the checker decided. A payload-less arm binds
-  the arm value.
+  the arm value. The tag is a use of the tag for the editor: a rename moves it
+  (`UnionTable::tag_sites`), and completion offers the tags where it is written.
 * [union-nominal] **A named union is a type of its own, and one arm of
   another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
   ParseError | Timeout` has two arms, `ParseError` and `Timeout`, and a

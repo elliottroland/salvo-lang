@@ -98,9 +98,7 @@ name, as for self-recursion. Not needed by S4f.
 
 ### 0ei — Left by N23a (2027-02-26)
 
-- **N23a is not finished.** Left: LSP completion and rename of the tag
-  in `let Neg child = x`; the end gates of the package; the poison message names the subject
-  for a second binder (`bound from `s``, wording). A write through a binder of a `for` element over a list of `Mut`-armed unions
+- **N23a: the end gates of the package are left.** A write through a binder of a `for` element over a list of `Mut`-armed unions
   is `proj-handle:no-place-write` (the element has no position); lifting it needs positions for union elements.
 - **Defect: a parameter written `Option.Some Int` takes no value.** `fn some(x: Option.Some Int)`: `some(2)`, `some(Some 2)`
   and a narrowed `o: Int?` under `if o is Some` are all `no matching overload for some(Int)`, and `let s: Option.Some Int = 2`

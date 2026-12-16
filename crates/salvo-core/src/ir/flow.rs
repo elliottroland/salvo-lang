@@ -342,8 +342,8 @@ pub enum CopiedSubject {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PoisonUse {
     /// The value was bound from `root` (borrow-mode) and `root` was then
-    /// `event` (`moved`, `mutated`, `reassigned`).
-    Shared { root: String, event: &'static str },
+    /// `event` (`moved`, `mutated`, `reassigned`), through the handle `by` when it names one.
+    Shared { root: String, event: &'static str, by: Option<String> },
     /// [fate-move-mode] The value is the root `binding` was bound from, and
     /// the binding took ownership.
     BoundAway { binding: String },
@@ -419,7 +419,9 @@ fn part_message(root: &str, p: &PartUse, at: &str) -> Message {
 fn poison_message(x: &str, p: &PoisonUse, at: &str) -> Message {
     match p {
         PoisonUse::BoundAway { binding } => messages::fate_move_mode_bound_away(&x, binding, &at),
-        PoisonUse::Shared { root, event } => messages::fate_poison_shared_root(&x, root, event, &at),
+        // [binder-projection] A write through another handle of the place names that handle.
+        PoisonUse::Shared { root, event, by: Some(by) } => messages::fate_poison_shared_root(&x, root, &format!("{event} through `{}`", written_name(by)), &at),
+        PoisonUse::Shared { root, event, by: None } => messages::fate_poison_shared_root(&x, root, event, &at),
         PoisonUse::LoopSource { root, event } => messages::fate_poison_loop_source(&written_name(root), event, &at),
         PoisonUse::Handler { root, event } => messages::fate_poison_handler(&written_name(root), event, &at),
         PoisonUse::Copied { subject, place, remedy } => {
@@ -605,8 +607,9 @@ struct Gone {
 enum Why {
     /// Consumed (moved) itself.
     Moved,
-    /// [fate-poison] Bound from `root`, which was then `event`.
-    Poisoned { root: String, event: &'static str },
+    /// [fate-poison] Bound from `root`, which was then `event`; `by`, the handle the event was
+    /// written through (another binder of the same arm), when it was one.
+    Poisoned { root: String, event: &'static str, by: Option<String> },
     /// [fate-move-mode] A move-mode binding, `binding`, took it.
     BoundAway { binding: String },
 }
@@ -866,7 +869,7 @@ impl<'f> Walker<'f> {
         // [fate-held] A `use`'s instance or handle: a call through the
         // handler after a write to what it holds.
         if self.fate.is_some_and(|f| f.handler_locals.contains(self.storage(&name))) {
-            let Why::Poisoned { root, event } = gone.why else { return false };
+            let Why::Poisoned { root, event, .. } = gone.why else { return false };
             if !self.reported.insert(span) {
                 return true;
             }
@@ -885,7 +888,7 @@ impl<'f> Walker<'f> {
         // move-mode binding took: the checker's two-site messages.
         let poison = match gone.why {
             Why::Moved => None,
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             Why::BoundAway { binding } => Some(PoisonUse::BoundAway { binding }),
         };
         let message = match &poison {
@@ -1064,8 +1067,9 @@ impl<'f> Walker<'f> {
             })
             .filter(|(_, hit)| !hit.is_empty())
             .collect();
+        let by = m.and_then(|m| m.exempt.clone()).filter(|b| event == "mutated" && written_name(b) != written_name(root));
         for (v, hit) in victims {
-            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event } };
+            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event, by: by.clone() } };
             // [fate-position] A link that holds the root at one position of
             // the value poisons that position; one that holds it nowhere
             // poisons nothing, but the reads it spares are noted.
@@ -1249,7 +1253,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1286,7 +1290,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1300,8 +1304,8 @@ impl<'f> Walker<'f> {
     /// [fate-poison] [fate-partial-move] What a poisoned read reports: the
     /// root's event, or a copy of immutable data the read's view was handed
     /// over as (`event` "copied", at `at`).
-    fn shared_poison(&self, root: String, event: &'static str, at: Span) -> PoisonUse {
-        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event })
+    fn shared_poison(&self, root: String, event: &'static str, by: Option<String>, at: Span) -> PoisonUse {
+        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event, by })
     }
 
     /// [fate-partial-move] A poisoned read whose event is a copy of
@@ -1988,7 +1992,7 @@ impl<'f> Walker<'f> {
     /// loop.
     fn report_pass(&mut self, pass: &str, state: &Moved) {
         let Some(gone) = state.whole.get(pass) else { return };
-        let Why::Poisoned { root, event } = &gone.why else { return };
+        let Why::Poisoned { root, event, .. } = &gone.why else { return };
         // The place the pass walks, as written (`t.items`): through the
         // root nearest the loop, one derived from another the pass reaches
         // (the handle `t`, not the list `teams` it is in).

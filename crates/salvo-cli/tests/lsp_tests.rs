@@ -5910,3 +5910,29 @@ fn renaming_a_tag_moves_its_uses_in_other_files() {
     assert!(main.contains("= Fine 3"), "[tags] {main}");
     assert!(decl.contains("Verdict = Fine Int | Bad Str"), "[tags] {decl}");
 }
+
+/// [let-arm] [lsp-rename] [lsp-completion] The tag of `let Neg child = x` is a use of the tag: a rename moves it, and
+/// completion offers the tags where it is written.
+#[test]
+fn the_tag_of_a_let_arm_pattern_is_renamed_and_completed() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_let_arm_tag");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "type Expr = Lit Int | Neg Expr\n\nfn kid(x: Expr.Neg) -> Int {\n    let Neg child = x\n    if child is Lit n { return n }\n    return 0\n}\n\nfn main() {\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.is_empty(), "[let-arm] {diags:?}");
+    // From the declaration, and from the pattern.
+    let result = rename_at(&mut lsp, 2, &uri, 0, 23, "Minus");
+    let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[let-arm] {result}")));
+    assert!(renamed.contains("| Minus Expr") && renamed.contains("let Minus child = x") && renamed.contains("x: Expr.Minus"), "[let-arm] {renamed}");
+    let result = rename_at(&mut lsp, 3, &uri, 3, 9, "Minus");
+    let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[let-arm] {result}")));
+    assert!(renamed.contains("| Minus Expr") && renamed.contains("let Minus child = x"), "[let-arm] {renamed}");
+    // Completion where the tag is written.
+    let typed = text.replace("    let Neg child = x\n", "    let N\n    let Neg child = x\n");
+    set_text(&mut lsp, &uri, 2, &typed);
+    let labels = completion_labels(&mut lsp, 4, &uri, 3, 9);
+    assert!(labels.iter().any(|l| l == "Neg"), "[let-arm] `Neg` is offered: {:?}", labels.iter().filter(|l| l.chars().next().is_some_and(char::is_uppercase)).collect::<Vec<_>>());
+}

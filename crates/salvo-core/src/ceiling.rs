@@ -837,6 +837,12 @@ impl<'p> UnionTable<'p> {
                     self.note(&r.name.name, r.name.span);
                 }
             }
+            // [let-arm] The tag of `let Neg child = x`.
+            fn visit_stmt(&mut self, stmt: &salvo_syntax::ast::Stmt) {
+                if let salvo_syntax::ast::Stmt::Let { pattern: salvo_syntax::ast::Pattern::Arm { tag, .. }, .. } = stmt {
+                    self.note(&tag.name, tag.span);
+                }
+            }
         }
         let mut by_arm: HashMap<(usize, usize), TagSiteSrc> = HashMap::new();
         for d in self.by_decl.values() {

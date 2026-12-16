@@ -168,6 +168,15 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 6): the poison message names the binder written through; the tag of `let Neg child = x` in the editor ([binder-projection] [let-arm] [lsp-rename])
+
+- **Wording.** A read of a binder another binder of the same arm wrote through said "`s` was mutated at line 8"; it now says
+  "`s` was mutated through `a` at line 8": `Why::Poisoned` and `PoisonUse::Shared` carry `by`, the mutation's acting handle
+  (`FlowMutation::exempt`) when it is not the root itself. Same id, `fate-poison:shared-root`.
+- **LSP.** `UnionTable::tag_sites` notes the tag of a `let` arm pattern, so a rename of the tag moves it, from the declaration
+  or from the pattern; completion already offered the tags there. Test `the_tag_of_a_let_arm_pattern_is_renamed_and_completed`
+  (lsp_tests); `a_poisoned_binder_names_the_binder_written_through` (analyze_tests) pins the wording.
+
 ### 2027-02-26 — N23a (part 5): a moved binder takes the payload at its binding; the remaining acceptance programs ([binder-projection] [fate-move-mode] [let-arm])
 
 - **Move at the binding.** A binder the decision makes move mode (moved on some path) now takes the payload out of the subject
