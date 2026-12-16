@@ -3554,6 +3554,9 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
                 }
                 Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| self.pattern(e)),
                 Pattern::Struct { fields, .. } => fields.iter().for_each(|f| self.pattern(&f.binding)),
+                Pattern::Arm { binder, .. } => {
+                    self.0.insert(binder.name.clone());
+                }
             }
         }
         fn cexpr(&mut self, e: &CompExpr) {

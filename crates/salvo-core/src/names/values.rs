@@ -721,6 +721,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.pattern(&f.binding);
                 }
             }
+            Pattern::Arm { binder, .. } => self.bind(binder),
         }
     }
 
@@ -737,6 +738,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     Self::pattern_names(&f.binding, out);
                 }
             }
+            Pattern::Arm { binder, .. } => out.push((binder.name.clone(), binder.span)),
         }
     }
 

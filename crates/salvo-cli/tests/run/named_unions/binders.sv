@@ -383,3 +383,63 @@ fn main() [use] -> None {
 //= n 8
 //= bad 3
 //= bad 30
+
+//--- let_arm_binds_a_projection_of_a_value_that_is_the_arm
+// [let-arm] `let Circle c = s` on a value whose type is the arm binds what `is Circle c` would.
+// [binder-projection] So does a test of a one-arm subject, which needs no test at run time.
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+type Expr = Lit Int | Neg Expr | Name Str
+type Verdict = Good Int | Bad Str
+
+fn grow(s: Shapes.Circle) -> None {
+    let Circle c = s
+    c.r = c.r + 1
+    c.r = c.r + 1
+}
+
+fn kid(x: Expr.Neg) -> Str {
+    let Neg child = x
+    if child is Name n { return copy(n) }
+    return "?"
+}
+
+fn good(v: Verdict.Good) -> Int {
+    let Good g = v
+    if v is Good h { return g + h }
+    return g
+}
+
+fn bump(s: Shapes.Circle) -> None {
+    if s is Circle c { c.r = c.r * 10 }
+}
+
+fn name_of(e: Expr) -> Str => !e {
+    if e is Name n { return n }
+    return "lit"
+}
+
+fn take(x: Expr.Neg) -> Str => !x {
+    let Neg child = x
+    return name_of(child)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Shapes.Circle = Mut Circle { r: 1 }
+    grow(a)
+    bump(a)
+    let Circle c = a
+    println("${c.r}")
+    let e: Expr.Neg = Neg Name "x"
+    println(kid(e))
+    println(take(e))
+    let v: Verdict.Good = Good 3
+    println("${good(v)}")
+}
+//= stdout
+//= 30
+//= x
+//= x
+//= 6

@@ -298,3 +298,80 @@ fn copied() -> Int {
     }
     return 0
 }
+
+//--- let_arm_needs_a_value_that_is_the_arm
+// [let-arm] `let Neg child = x` is refused unless `x`'s type is that one arm.
+type Expr = Lit Int | Neg Expr | Pos Expr | Name Str
+fn eat(e: Expr) -> Int => !e { return 0 }
+fn whole(e: Expr.Neg) -> Int { return 0 }
+
+fn wide(e: Expr) -> Int {
+    //~ error[let-arm:not-the-arm]
+    let Neg child = e
+    return whole_of(child)
+}
+fn two(e: Expr.(Neg | Pos)) -> Int {
+    //~ error[let-arm:not-the-arm]
+    let Neg child = e
+    return whole_of(child)
+}
+fn other(e: Expr.Pos) -> Int {
+    //~ error[let-arm:not-the-arm]
+    let Neg child = e
+    return whole_of(child)
+}
+fn narrowed(e: Expr) -> Int {
+    if e is Neg {
+        //~ error[let-arm:not-the-arm]
+        let Neg child = e
+        return whole_of(child)
+    }
+    return 0
+}
+fn whole_of(e: Expr) -> Int { return 0 }
+fn moved(x: Expr.Neg) -> Int => !x {
+    let Neg child = x
+    let k = eat(child)
+    //~ error[flow-use-after-move:consumed]
+    return whole(x) + k
+}
+
+//--- let_arm_binds_like_an_is_binder
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+type Plain = Dot Circle | Box Square
+
+fn kept(s: Shapes.Circle) -> Int {
+    let Circle c = s
+    //~ type[Mut Circle in s]
+    type?(c)
+    c.r = 2
+    return c.r
+}
+fn whole(s: Shapes.Circle) -> None {
+    //~ warning[var-unused:never-used]
+    let Circle c = s
+    //~ error[binder-projection:assigned-whole]
+    c = Mut Circle { r: 1 }
+}
+fn plain(p: Plain.Dot) -> None {
+    let Dot d = p
+    //~ error[proj-readonly:field-write]
+    d.r = 1
+}
+
+//--- let_arm_takes_no_nested_pattern
+fn f(x: Int) -> Int {
+    //~ error[syntax-expected:identifier]
+    let Neg (Pos c) = x
+    return 0
+}
+
+//--- let_arm_takes_no_written_type
+type Expr = Lit Int | Neg Int
+fn f(x: Expr.Neg) -> Int {
+    //~ error[syntax-expected:token]
+    let Neg c: Str = x
+    return 0
+}

@@ -37543,6 +37543,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(*span, messages::syntax_lowered_not_lowered());
                 Ty::none()
             }
+            Stmt::Let { pattern: Pattern::Arm { tag, binder, .. }, value, .. } => {
+                self.check_let_arm(tag, binder, value);
+                Ty::none()
+            }
             Stmt::Let {
                 constant,
                 pattern,
@@ -38195,6 +38199,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     ) -> Vec<Binding> {
         match pattern {
             Pattern::Ident(id) => vec![(id.clone(), ty, links, for_origin)],
+            // [let-arm] Only a `let`'s whole pattern, which `check_let_arm` binds.
+            Pattern::Arm { binder, .. } => vec![(binder.clone(), Ty::Unknown, Vec::new(), for_origin)],
             Pattern::Tuple { elems, span } => {
                 // A pattern is not an expression, but it *has* a type — the
                 // subject's — and both tooling (hover) and the emitters read it
@@ -44591,6 +44597,40 @@ impl<'p, 'r> Checker<'p, 'r> {
             remaining,
             binding,
         }
+    }
+
+    /// [let-arm] `let Neg child = x`: `x` must be the arm `Neg` (a value whose type is that one arm,
+    /// not a name narrowed to it, whose reading is its payload's until the view is gone); `child` is
+    /// then what `is Neg child` would bind, a projection of `x`'s payload, with no test. A payload-less
+    /// arm binds the arm value itself.
+    fn check_let_arm(&mut self, tag: &Ident, binder: &Ident, value: &'p Expr) {
+        let value_ty = self.check_expr(value, None);
+        if value_ty.is_unknown() {
+            self.out.expr_ty.insert(self.key(binder.span), Ty::Unknown);
+            self.declare_var(binder, Ty::Unknown, Vec::new(), false, None);
+            return;
+        }
+        let bare = value_ty.strip_quals();
+        let named = |t: &str| t.rsplit('.').next().unwrap_or(t) == tag.name;
+        let arm = match bare {
+            Ty::Subset { ceiling, arms, .. } if value_ty.view_root().is_none() && bare.is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => {
+                arms.iter().next().filter(|i| named(&ceiling.info.arms[*i].tag)).map(|i| ceiling.arm_ty(i))
+            }
+            _ => None,
+        };
+        let Some(arm) = arm else {
+            self.error(tag.span, messages::let_arm_not_the_arm(&tag.name, &value_ty, value_ty.view_root().is_some()));
+            self.out.expr_ty.insert(self.key(binder.span), Ty::Unknown);
+            self.declare_var(binder, Ty::Unknown, Vec::new(), false, None);
+            return;
+        };
+        let links = self.links_for_value(value, binder.span);
+        let (ty, links) = match binding_payload(&value_ty) {
+            Some(bty) if !arm.is_unit_tag() => self.binder_projection(value, &[], &value_ty, &bty, binder.span, &links, false).unwrap_or((bty, links)),
+            _ => (value_ty.clone(), links),
+        };
+        self.out.expr_ty.insert(self.key(binder.span), ty.clone());
+        self.declare_var(binder, ty, links, false, None);
     }
 
     /// [binder-projection] What an `is` or a `when` arm binder is declared as: the projection of its
@@ -61178,6 +61218,7 @@ fn pattern_idents(p: &Pattern) -> Vec<&Ident> {
         Pattern::Ident(id) => vec![id],
         Pattern::Tuple { elems, .. } => elems.iter().flat_map(pattern_idents).collect(),
         Pattern::Struct { fields, .. } => fields.iter().flat_map(|f| pattern_idents(&f.binding)).collect(),
+        Pattern::Arm { binder, .. } => vec![binder],
     }
 }
 

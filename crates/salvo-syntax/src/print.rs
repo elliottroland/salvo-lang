@@ -3407,6 +3407,14 @@ impl<'n> Printer<'n> {
                 let e = self.at();
                 self.record(*span, s, e, s, e);
             }
+            Pattern::Arm { tag, binder, span } => {
+                let s = self.at();
+                self.ident(tag);
+                self.push(" ");
+                self.ident(binder);
+                let e = self.at();
+                self.record(*span, s, e, s, e);
+            }
         }
     }
 

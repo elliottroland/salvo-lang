@@ -98,10 +98,16 @@ name, as for self-recursion. Not needed by S4f.
 
 ### 0ei — Left by N23a (2027-02-26)
 
-- **N23a is not finished.** Left: `let Neg child = x` (the irrefutable arm pattern, 81 Q1: parser, printer, visitors, `salvo fmt`,
-  grammar, LSP, checker, IR, backends); acceptance 3, 13, 14, 16–20 of the plan as data; the poison message names the subject
+- **N23a is not finished.** Left: the remaining acceptance programs of the plan as data (3, 14's `binder_moved_on_one_branch`,
+  16, 17's `Option`/payload-less/row/literal one-arm subjects, 18's boxed `Mut` arm, 19, 20); LSP completion and rename of the tag
+  in `let Neg child = x`; a binder of an arm whose payload is a union (`is Neg child` on `Neg Expr`) is still let mode, not a
+  projection (E7 does not apply to it; `proj (A | B)` has Rust gaps); the end gates of the package; the poison message names the subject
   for a second binder (`bound from `s``, wording). A write through a binder of a `for` element over a list of `Mut`-armed unions
   is `proj-handle:no-place-write` (the element has no position); lifting it needs positions for union elements.
+- **Defect: a narrowed name of a recursive arm passed where the arm is wanted passes the payload.** `type Expr = Lit Int | Neg
+  Expr | Name Str; fn kid(x: Expr.Neg) -> Str { … }`, then `let e: Expr = Neg Name "x"; if e is Neg { kid(e) }`: the checker
+  accepts `e` (read as the payload `Expr`, here `Name "x"`) for `x: Expr.Neg` with no wrap, and both backends crash at run time
+  (Kotlin `ClassCastException`, Rust `unreachable!`). N23c (the view's removal) should close it; until then it is wrong code.
 - **Defect: no poison through a lambda call.** `let h = Mut H { … }; let flip = () -> { h = Mut H { … } }; let c = h.c; c.r = 2;
   flip(); println("${c.r}")` is accepted (the same with `if a is Circle c` over a local `flip` reassigns); Kotlin prints the old
   payload, Rust fails to compile any read of a variable a live closure captured mutably (E0503, also without binders).

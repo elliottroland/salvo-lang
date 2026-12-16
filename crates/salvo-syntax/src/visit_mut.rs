@@ -306,6 +306,11 @@ pub fn walk_pattern<V: MutVisitor>(v: &mut V, p: &mut Pattern) {
                 walk_pattern(v, &mut f.binding);
             }
         }
+        Pattern::Arm { tag, binder, span } => {
+            v.visit_span(span);
+            v.visit_ident(tag);
+            v.visit_ident(binder);
+        }
     }
 }
 

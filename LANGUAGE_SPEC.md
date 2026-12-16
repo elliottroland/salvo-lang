@@ -1647,6 +1647,15 @@ Conventions:
   is the arm matched again at each use (`SStep::Arm`, [rs-binder-path] in BACKEND_SPEC.rust.md),
   so no `&mut` of the subject is held across a read of it; on Kotlin the payload is the object, so
   a field write reaches the subject with nothing more.
+* [let-arm] **`let Tag name = x` binds the payload of the one arm `x` holds** (NAMED_UNIONS.md 2,
+  eighty-first batch Q1): `Pattern::Arm`, only as a `let`'s whole pattern (`let Neg (Pos c) = x`, a
+  `for`, a tuple or a struct pattern holding one is a parse error). `x`'s type must be exactly that
+  arm, a one-arm subset whose arm has the tag (`Checker::check_let_arm`); anything else, a name a
+  test narrowed to the arm included (its reading is the payload's until the view is removed), is
+  `let-arm:not-the-arm`. The binder is the binder `is Tag name` gives [binder-projection], with no
+  test: the IR narrows the value to the arm its type holds (`Justification::Held`,
+  `bind_decided_arm`), as it does for an `is` test the checker decided. A payload-less arm binds
+  the arm value.
 * [union-nominal] **A named union is a type of its own, and one arm of
   another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
   ParseError | Timeout` has two arms, `ParseError` and `Timeout`, and a

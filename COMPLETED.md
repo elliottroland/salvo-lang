@@ -168,6 +168,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 3): `let Neg child = x` ([let-arm]); a decided test's binder over one arm held as its union
+
+User decision, NAMED_UNIONS.md eighty-first batch Q1 (an irrefutable `let` of an arm, a projection of `x`'s payload, refused loudly
+when `x`'s type is not exactly that arm).
+
+- **Syntax.** `Pattern::Arm { tag, binder, span }`, parsed only as a `let`'s whole pattern (an uppercase name followed by a name,
+  or by `(`/`{`, which is then the parse error a nested pattern gets); not after `const`, and with no written type (`let Neg c: T
+  = x` is `syntax-expected:token`). Printer, `salvo fmt`, visitors, desugar, the resolver and comptime's binding walks know it.
+  TextMate needed nothing (an uppercase name is a type already).
+- **Checker.** `check_let_arm`: the value's type must be a one-arm subset whose arm has the tag and no view mark, else
+  `let-arm:not-the-arm` (a name a test narrowed is the view type until N23c, so it is refused, with its own wording). The binder
+  is `is Tag name`'s ([binder-projection]); a payload-less arm binds the arm value.
+- **IR.** `bind_decided_arm` lowers it, and an `is Tag name` test the checker decided (`v: Verdict.Good`, `if v is Good g`):
+  over one arm held as its union the binder is a `Stmt::Narrow` justified `Held { arm }`. Until now that binder was a `Let` of
+  the union at the payload's type, which neither kotlinc nor rustc accepted (a wrong-code defect, found writing acceptance 17).
+- **Tests.** Run data `named_unions/binders.sv` +1 program (`let` over a `Mut` arm written through, a recursive arm read and moved,
+  a scalar arm, a decided `is` binder); check data +4 programs (the refusals, the binder's type and E7, no nested pattern, no
+  written type). Reviewed by gpu-reviewer (round 1 found a written type silently dropped: now a parse error).
+
 ### 2027-02-26 — N23a (part 2): every arm binder is a projection — owned subjects, plain arms, chains, `Option` ([binder-projection] [rs-binder-path])
 
 User decisions, NAMED_UNIONS.md eighty-first batch Q6 (a binder is a projection of the subject's payload, claims from the arm, the

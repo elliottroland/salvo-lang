@@ -6825,8 +6825,20 @@ impl<'s> Parser<'s> {
     fn parse_let(&mut self) -> Option<Stmt> {
         let constant = self.at(&TokenKind::KwConst);
         let start = if constant { self.bump().span } else { self.expect(&TokenKind::KwLet)?.span };
-        let pattern = self.parse_pattern()?;
-        let ty = if self.eat(&TokenKind::Colon).is_some() {
+        // [let-arm] `let Neg child = x`: a tag, then the name its payload binds (no nesting).
+        // Neither `const` nor a written type: the binder's type is the arm's payload's.
+        let tagged = !constant
+            && matches!(self.kind(), TokenKind::Ident(t) if t.starts_with(|c: char| c.is_uppercase()))
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::LParen | TokenKind::LBrace);
+        let pattern = if tagged {
+            let tag = self.ident()?;
+            let binder = self.ident_value("binding")?;
+            let span = tag.span.to(binder.span);
+            Pattern::Arm { tag, binder, span }
+        } else {
+            self.parse_pattern()?
+        };
+        let ty = if !matches!(pattern, Pattern::Arm { .. }) && self.eat(&TokenKind::Colon).is_some() {
             // [let-in-roots] `let who: in o = …`: only the roots are
             // written; the type is the initializer's, re-rooted.
             if self.at(&TokenKind::KwIn) {

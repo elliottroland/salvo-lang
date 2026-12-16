@@ -2896,11 +2896,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             // the checker gave the binding (ROADMAP 0p).
             match (binding, self.stored_place_of(subject)) {
                 (Some(b), Some(place)) if self.in_condition => {
-                    let ty = self.ty_of(b.span);
-                    let local = self.bind(&b.name, ty.clone());
-                    let id = self.id();
-                    self.note_bind(id, b);
-                    self.pending_after_test.push(Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } });
+                    let bind = self.bind_decided_arm(b, subject, place, span);
+                    self.pending_after_test.push(bind);
                 }
                 // The branch the test guards always runs, so the subject is
                 // evaluated where the branch starts, in the condition's order.
@@ -2969,6 +2966,27 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         Expr { ty: bool_ty, span, kind: ExprKind::Test { id, subject: Box::new(s), test: arm_test(&test) } }
+    }
+
+    /// [is-narrowing] [binder-projection] The binder of a test the checker decided (`is Good g` on a
+    /// `v: Verdict.Good`), and of `let Good g = v`: the subject itself at the binder's type, or, where
+    /// the subject is one arm held as its union, its narrowing to that arm (no test: the value's type
+    /// holds it), so a backend reads the payload out of the union and a write through it lands there.
+    pub(crate) fn bind_decided_arm(&mut self, b: &ast::Ident, subject: &AExpr, place: Place, span: Span) -> Stmt {
+        let ty = self.ty_of(b.span);
+        let held = self.ctx.checked.ty_of(self.file_idx, subject.span()).and_then(|t| t.strip_quals().tagged_arm());
+        if let Some(arm) = held {
+            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned()).unwrap_or(Ty::Unknown);
+            let from_ty = self.ctx.ir_ty(&stored);
+            let local = self.binding_local(&b.name, ty.clone());
+            let id = self.id();
+            self.note_narrow_bind(id, b);
+            return Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm } };
+        }
+        let local = self.bind(&b.name, ty.clone());
+        let id = self.id();
+        self.note_bind(id, b);
+        Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } }
     }
 
     /// [union-nominal] `c is UnexpectedEnd` reaching through the arm `outer` picks (a

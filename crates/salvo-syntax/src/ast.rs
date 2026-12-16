@@ -2440,6 +2440,9 @@ pub enum Pattern {
         fields: Vec<StructPatternField>,
         span: Span,
     },
+    /// [let-arm] `let Neg child = x`: the payload of the one arm `x` holds, bound as `is Neg
+    /// child` binds it (a projection of `x`'s payload). Only the whole pattern of a `let`.
+    Arm { tag: Ident, binder: Ident, span: Span },
 }
 
 impl Pattern {
@@ -2447,7 +2450,7 @@ impl Pattern {
     pub fn span(&self) -> Span {
         match self {
             Pattern::Ident(id) => id.span,
-            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
+            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } | Pattern::Arm { span, .. } => *span,
         }
     }
 }

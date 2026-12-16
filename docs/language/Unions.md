@@ -241,7 +241,52 @@ and in a `let` the other arguments come from the initializer (`let x: Either.Lef
 (`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted.
 
 A **binding** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
-are the payloads, without the tag, and are no views of the variable.
+are the payloads, without the tag. A binding is a **projection of the subject's payload**, as a `for` element and a `let` of a
+field are ([Projections](Projections.md)): its claims come from the arm, a write through it lands in the subject, the subject
+stays usable beside it, and a change to the subject (assigning it, another arm, a call that takes it `Mut`) ends it.
+
+```salvo
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn size(s: Shapes) -> Int {
+    if s is Circle c { return c.r }
+    return 0
+}
+
+fn grow(s: Shapes) -> Int {
+    if s is Circle c {
+        c.r = c.r + 1           // writes the circle `s` holds
+        let now = size(s)       // `s` is still usable
+        c.r = now + 1
+        return c.r
+    }
+    return 0
+}
+```
+
+The binding of a `Mut` arm is writable (`c: Mut Circle in s`), the binding of a plain arm read-only (`Circle in s`), and a
+binding is never assigned as a whole (`c = Mut Circle { r: 1 }` is refused: assign `s`). A binding of a Copy scalar (`is Int
+n`) is a copy, as every scalar read is. Over a value the function owns (a local, a parameter it consumes) a binding that is moved
+takes the payload out of it, and the subject cannot be used as a whole afterwards. In Rust terms a binding is the `c` of an `if
+let Shapes::Circle(c) = &mut s`, except that it does not hold `s` borrowed between its uses.
+
+A value whose type **is one arm** (a parameter written `s: Shapes.Circle`) needs no test to be taken apart: `let Circle c = s`
+binds what `if s is Circle c` would, with no test. The value must be exactly that arm: on a `Shapes`, or on a name a test has
+narrowed to the arm, `let Circle c = s` is refused, and the binding belongs in the test. The pattern is a `let`'s whole pattern
+only (no `let Neg (Pos c) = x`, and none in a `for` or a tuple).
+
+```salvo
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn widen(s: Shapes.Circle) -> None {
+    let Circle c = s
+    c.r = c.r * 2
+}
+```
 
 #### Choosing a reading
 

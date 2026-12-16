@@ -705,6 +705,22 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn let_stmt(&mut self, pattern: &Pattern, written: Option<&ast::Type>, value: &AExpr, span: Span) -> Vec<Stmt> {
+        // [let-arm] `let Neg child = x`: the binder `is Neg child` would bind, with no test.
+        if let Pattern::Arm { binder, .. } = pattern {
+            let mut out = Vec::new();
+            let place = match self.stored_place_of(value) {
+                Some(p) => p,
+                None => {
+                    let v = self.expr(value);
+                    let tmp = self.fresh("__subject");
+                    let id = self.id();
+                    out.push(Stmt::Let { id, local: tmp.clone(), ty: v.ty.clone(), value: v });
+                    Place { root: tmp, steps: Vec::new() }
+                }
+            };
+            out.push(self.bind_decided_arm(binder, value, place, span));
+            return out;
+        }
         // [union-arm-reading] The value meets the type the binding writes.
         if let Some(w) = written {
             self.require_arm_slot(value, w, "a `let`");
@@ -792,6 +808,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.destructure_part(&f.binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
                 }
             }
+            // [let-arm] Only a `let`'s whole pattern (`let_stmt`), never destructured.
+            Pattern::Arm { span, .. } => self.error(*span, messages::let_arm_not_the_arm(&"an arm", &"a part of a pattern", false)),
         }
         out
     }

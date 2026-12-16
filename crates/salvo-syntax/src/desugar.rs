@@ -1185,6 +1185,11 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     pattern(&field.binding, reserved, out);
                 }
             }
+            Pattern::Arm { binder, .. } => {
+                if reserved.iter().any(|r| r.name == binder.name) {
+                    out.push((binder.name.clone(), binder.span));
+                }
+            }
         }
     }
 
