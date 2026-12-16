@@ -4211,8 +4211,37 @@ struct BindScope {
     sibling: Option<String>,
 }
 
+/// `if name is T { ...exit }` followed by statements that read `name` as the remaining arm.
+#[derive(Clone, Debug)]
+struct EarlyExit {
+    name: String,
+    /// Start of the `if`, and of its block: the header `if name is T ` is replaced.
+    if_start: usize,
+    block_start: usize,
+    block_end: usize,
+    /// The statements after the `if`: `rest_from..rest_to`.
+    rest_from: usize,
+    rest_to: usize,
+    tag: String,
+    binder: Option<String>,
+}
+
+/// `if .. { } elif .. { } else { }` where the else block reads a name the tests narrowed.
+#[derive(Clone, Debug)]
+struct ElseScope {
+    name: String,
+    /// The text between the last block and the else block, which is `else`.
+    gap_from: usize,
+    gap_to: usize,
+    to: usize,
+}
+
 struct ScopeFinder {
+    elses: Vec<ElseScope>,
+    early: Vec<EarlyExit>,
     scopes: Vec<BindScope>,
+    /// `x :: -Tag` expressions by start offset: their end.
+    retypes: HashMap<usize, usize>,
 }
 
 fn and_conjuncts<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
@@ -4244,6 +4273,23 @@ fn plain_is(e: &Expr) -> Option<(String, String, usize, usize)> {
     }
 }
 
+/// `name is T` or `name is T binder`, as a conjunct: `(name, tag, binder)`.
+fn any_is(e: &Expr) -> Option<(String, String, Option<String>)> {
+    match e {
+        Expr::Is { subject, check, binding, hole: None, .. } => {
+            let Expr::Ident(id) = &**subject else { return None };
+            Some((id.name.clone(), check.first()?.name.name.clone(), binding.as_ref().map(|b| b.name.clone())))
+        }
+        Expr::Sugar(s) => match &**s {
+            Sugar::Is { subject: Expr::Ident(id), checks, binding, not: None, .. } if checks.len() == 1 => {
+                Some((id.name.clone(), checks[0].first()?.name.name.clone(), binding.as_ref().map(|b| b.name.clone())))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl ScopeFinder {
     fn test_scopes(&mut self, cond: &Expr, body: &Block) {
         let mut parts = Vec::new();
@@ -4256,15 +4302,61 @@ impl ScopeFinder {
     }
 }
 
+fn diverges(b: &Block) -> bool {
+    match b.stmts.last() {
+        Some(Stmt::Expr(Expr::Return { .. } | Expr::Break { .. } | Expr::Continue { .. } | Expr::Unreachable { .. } | Expr::Todo { .. })) => true,
+        Some(Stmt::Expr(Expr::Call { callee, .. })) => matches!(&**callee, Expr::Ident(id) if id.name == "throw"),
+        _ => false,
+    }
+}
+
 impl MutVisitor for ScopeFinder {
+    fn visit_block(&mut self, block: &mut Block) {
+        for (i, st) in block.stmts.iter().enumerate() {
+            let Stmt::Expr(Expr::If { branches, else_block: None, span }) = st else { continue };
+            let [(cond, then)] = branches.as_slice() else { continue };
+            let Some((name, tag, binder)) = any_is(cond) else { continue };
+            let Some(last) = block.stmts.last().filter(|_| i + 1 < block.stmts.len()) else { continue };
+            if !diverges(then) || block.terminal {
+                continue;
+            }
+            self.early.push(EarlyExit {
+                name,
+                if_start: span.start as usize,
+                block_start: then.span.start as usize,
+                block_end: then.span.end as usize,
+                rest_from: then.span.end as usize,
+                rest_to: last.span().end as usize,
+                tag,
+                binder,
+            });
+        }
+    }
+
     fn visit_expr(&mut self, e: &mut Expr) {
+        if let Expr::If { branches, else_block: Some(eb), .. } = e {
+            if let Some((_, last)) = branches.last() {
+                let mut names = BTreeSet::new();
+                for (cond, _) in branches.iter() {
+                    let mut parts = Vec::new();
+                    and_conjuncts(cond, &mut parts);
+                    names.extend(parts.into_iter().filter_map(any_is).map(|(n, _, _)| n));
+                }
+                for name in names {
+                    self.elses.push(ElseScope { name, gap_from: last.span.end as usize, gap_to: eb.span.start as usize, to: eb.span.end as usize });
+                }
+            }
+        }
         match e {
-            Expr::If { branches, .. } => {
+            Expr::If { branches, .. } | Expr::WhenCond { branches, .. } => {
                 for (cond, block) in branches.iter() {
                     self.test_scopes(cond, block);
                 }
             }
             Expr::While { cond, body, .. } => self.test_scopes(cond, body),
+            Expr::Retype { subject, retype, span } if matches!(&**subject, Expr::Ident(_)) && matches!(retype.kind, RetypeKind::Unwrap(_) | RetypeKind::Drop(_)) => {
+                self.retypes.insert(span.start as usize, span.end as usize);
+            }
             Expr::When { binding, subject, branches, .. } => {
                 let name = match (binding, &**subject) {
                     (Some(b), _) => b.name.clone(),
@@ -4300,7 +4392,7 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
     if diags.iter().any(|d| d.is_error()) {
         return (Vec::new(), sites.iter().map(|s| (s.clone(), "the file does not parse".to_string())).collect());
     }
-    let mut finder = ScopeFinder { scopes: Vec::new() };
+    let mut finder = ScopeFinder { elses: Vec::new(), early: Vec::new(), scopes: Vec::new(), retypes: HashMap::new() };
     let mut m = module.clone();
     node_id::walk_module(&mut finder, &mut m);
     let mut taken = idents_of(text);
@@ -4308,8 +4400,15 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
     let mut edits = Vec::new();
     let mut inserted: HashSet<usize> = HashSet::new();
     let mut done: HashSet<usize> = HashSet::new();
-    for site in sites {
+    let mut ordered: Vec<&BindSite> = sites.iter().collect();
+    ordered.sort_by_key(|s| !s.arm.starts_with("R:"));
+    for site in ordered {
         if !done.insert(site.off) {
+            continue;
+        }
+        let retype_end = if site.arm.starts_with("R:") { finder.retypes.get(&site.off).copied() } else { None };
+        if site.arm.starts_with("R:") && retype_end.is_none() {
+            unmatched.push((site.clone(), "a re-type the tool does not read (not `name :: -Tag`)".to_string()));
             continue;
         }
         if text.get(site.off..site.off + site.name.len()) != Some(site.name.as_str()) {
@@ -4318,7 +4417,66 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         }
         let best = finder.scopes.iter().filter(|sc| sc.name == site.name && sc.from <= site.off && site.off < sc.to).min_by_key(|sc| sc.to - sc.from);
         let Some(sc) = best else {
-            unmatched.push((site.clone(), "no enclosing test or arm narrows it (an early exit, an else, a lambda or a generated name)".to_string()));
+            let rem_tag = site.arm.strip_prefix("R:").unwrap_or(&site.arm).split_whitespace().next().and_then(|a| a.rsplit('.').next()).filter(|t| t.chars().next().is_some_and(|c| c.is_uppercase()));
+            let else_scope = finder.elses.iter().filter(|x| x.name == site.name && x.gap_to <= site.off && site.off < x.to).min_by_key(|x| x.to - x.gap_to);
+            if let (Some(x), Some(rem)) = (else_scope, rem_tag) {
+                if text[x.gap_from..x.gap_to].trim() == "else" && !writes.iter().any(|(o, n)| *n == x.name && x.gap_to <= *o && *o < x.to) {
+                    let binder = chosen
+                        .entry((x.gap_from, x.to))
+                        .or_insert_with(|| {
+                            let base = format!("{}_{}", x.name, rem.to_lowercase());
+                            let mut cand = base.clone();
+                            let mut n = 2;
+                            while taken.contains(&cand) {
+                                cand = format!("{base}{n}");
+                                n += 1;
+                            }
+                            taken.insert(cand.clone());
+                            cand
+                        })
+                        .clone();
+                    if inserted.insert(x.gap_from) {
+                        edits.push(Edit { start: x.gap_from, end: x.gap_to, text: format!(" elif {} is {rem} {binder} ", x.name) });
+                    }
+                    let end = if site.arm.starts_with("R:") { retype_end.unwrap_or(site.off + site.name.len()) } else { site.off + site.name.len() };
+                    edits.push(Edit { start: site.off, end, text: binder });
+                    continue;
+                }
+            }
+            let early = finder.early.iter().filter(|x| x.name == site.name && x.rest_from <= site.off && site.off < x.rest_to).min_by_key(|x| x.rest_to - x.rest_from);
+            let rem = site.arm.strip_prefix("R:").unwrap_or(&site.arm).split_whitespace().next().and_then(|a| a.rsplit('.').next()).filter(|t| t.chars().next().is_some_and(|c| c.is_uppercase()));
+            match (early, rem) {
+                (Some(x), Some(rem)) if !writes.iter().any(|(o, n)| *n == x.name && x.rest_from <= *o && *o < x.rest_to) => {
+                    let binder = chosen
+                        .entry((x.if_start, x.rest_to))
+                        .or_insert_with(|| {
+                            let base = format!("{}_{}", x.name, rem.to_lowercase());
+                            let mut cand = base.clone();
+                            let mut n = 2;
+                            while taken.contains(&cand) {
+                                cand = format!("{base}{n}");
+                                n += 1;
+                            }
+                            taken.insert(cand.clone());
+                            cand
+                        })
+                        .clone();
+                    if inserted.insert(x.if_start) {
+                        let line_start = text[..x.if_start].rfind('\n').map_or(0, |i| i + 1);
+                        let indent: String = text[line_start..x.if_start].chars().take_while(|c| c.is_whitespace()).collect();
+                        edits.push(Edit { start: x.if_start, end: x.block_start, text: format!("when {} {{\n{indent}    is {}{} ", x.name, x.tag, x.binder.as_ref().map(|b| format!(" {b}")).unwrap_or_default()) });
+                        edits.push(Edit { start: x.block_end, end: x.block_end, text: format!("\n{indent}    is {rem} {binder} {{") });
+                        edits.push(Edit { start: x.rest_to, end: x.rest_to, text: format!("\n{indent}    }}\n{indent}}}") });
+                    }
+                    let (start, end) = match site.arm.starts_with("R:") {
+                        true => (site.off, retype_end.unwrap_or(site.off + site.name.len())),
+                        false => (site.off, site.off + site.name.len()),
+                    };
+                    edits.push(Edit { start, end, text: binder });
+                }
+                (Some(_), _) => unmatched.push((site.clone(), "an early exit whose remaining arm is not named by the listing, or a write in the rest: by hand".to_string())),
+                _ => unmatched.push((site.clone(), "no enclosing test or arm narrows it (an else, a lambda or a generated name)".to_string())),
+            }
             continue;
         };
         if writes.iter().any(|(o, n)| *n == sc.name && sc.from <= *o && *o < sc.to) {
@@ -4332,7 +4490,7 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         let binder = chosen
             .entry((sc.insert, sc.to))
             .or_insert_with(|| {
-                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.to_lowercase()));
+                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.trim_start_matches('.').to_lowercase()));
                 let mut cand = base.clone();
                 let mut n = 2;
                 while taken.contains(&cand) && sc.sibling.is_none() {
@@ -4346,7 +4504,16 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         if inserted.insert(sc.insert) {
             edits.push(Edit { start: sc.insert, end: sc.insert, text: format!(" {binder}") });
         }
-        edits.push(Edit { start: site.off, end: site.off + site.name.len(), text: binder });
+        let (mut start, mut end) = (site.off, retype_end.unwrap_or(site.off + site.name.len()));
+        // `(b :: -Tag)` written as a parenthesised operand, not a call's arguments: the parentheses go too.
+        if retype_end.is_some() && text[..start].ends_with('(') && text[end..].starts_with(')') {
+            let before = text[..start - 1].trim_end().chars().last();
+            if before.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == ')' || c == ']' || c == '>')) {
+                start -= 1;
+                end += 1;
+            }
+        }
+        edits.push(Edit { start, end, text: binder });
     }
     (edits, unmatched)
 }
@@ -4453,11 +4620,28 @@ fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)
     let mut out: BindRecs = BTreeMap::new();
     let mut writes: BindWrites = BTreeMap::new();
     let mut seen = HashSet::new();
+    // An `over` leaf keeps its own reading (Q4 (b)): a read on the line of an `over` call is no site.
+    let mut overs: HashSet<(String, String)> = HashSet::new();
+    let mut texts = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
         for line in text.lines() {
             let c: Vec<&str> = line.split('\t').collect();
-            if c.len() != 7 || (c[0] != "P" && c[0] != "W") || !seen.insert(line.to_string()) {
+            if c.len() == 7 && c[0] == "O" {
+                if let Some((file_line, _)) = c[2].rsplit_once(':') {
+                    overs.insert((c[3].to_string(), file_line.to_string()));
+                }
+            }
+        }
+        texts.push(text);
+    }
+    for text in texts {
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() == 7 && c[0] == "P" && c[2].rsplit_once(':').is_some_and(|(fl, _)| overs.contains(&(c[3].to_string(), fl.to_string()))) {
+                continue;
+            }
+            if c.len() != 7 || !(c[0] == "P" || c[0] == "W" || (c[0] == "R" && c[6].starts_with("unwrap-") && c[6].contains(":view"))) || !seen.insert(line.to_string()) {
                 continue;
             }
             // A doc example is listed at its own text; the host position is in the detail.
@@ -4484,7 +4668,8 @@ fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)
             if c[0] == "W" {
                 writes.entry(path).or_default().push((l, col, c[4].to_string()));
             } else {
-                out.entry(path).or_default().push((l, col, c[4].to_string(), c[5].to_string(), doc));
+                let arm = if c[0] == "R" { format!("R:{}", c[5]) } else { c[5].to_string() };
+                out.entry(path).or_default().push((l, col, c[4].to_string(), arm, doc));
             }
         }
     }
@@ -4586,11 +4771,46 @@ mod tests {
     }
 
     #[test]
-    fn bind_reports_a_read_no_test_narrows() {
+    fn bind_turns_an_early_exit_into_a_when_with_the_remaining_arm() {
+        let text = "fn f(r: Result<Int, Str>) -> Int {\n    if r is Err {\n        return 0\n    }\n    return r + 1\n}\n";
+        let at = site(text, "r + 1", 0, "r");
+        let (out, un) = bound(text, &[BindSite { arm: "Result.Ok Int".to_string(), ..at }], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert!(out.contains("when r {\n        is Err {") && out.contains("is Ok r_ok {") && out.contains("return r_ok + 1"), "{out}");
+    }
+
+    #[test]
+    fn bind_reports_an_early_exit_whose_remaining_arm_is_not_listed() {
         let text = "fn f(r: Result<Int, Str>) -> Int {\n    if r is Err {\n        return 0\n    }\n    return r + 1\n}\n";
         let (out, un) = bound(text, &[site(text, "r + 1", 0, "r")], &[]);
         assert_eq!(out, text);
+        assert!(un.iter().any(|w| w.contains("remaining arm")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_reports_a_read_no_test_narrows() {
+        let text = "fn f(r: Result<Int, Str>) -> Int {\n    let n = 1\n    return r + n\n}\n";
+        let (out, un) = bound(text, &[site(text, "r + n", 0, "r")], &[]);
+        assert_eq!(out, text);
         assert!(un.iter().any(|w| w.contains("no enclosing test")), "{un:?}");
+    }
+
+    #[test]
+    fn bind_names_the_remaining_arm_of_an_else() {
+        let text = "fn f(t: Target) -> Int {\n    if t is ToActor a {\n        return a.n\n    } else {\n        return t.m\n    }\n}\n";
+        let at = site(text, "t.m", 0, "t");
+        let (out, un) = bound(text, &[BindSite { arm: "Target.ToTask".to_string(), ..at }], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert!(out.contains("} elif t is ToTask t_totask {") && out.contains("return t_totask.m"), "{out}");
+    }
+
+    #[test]
+    fn bind_drops_an_unwrap_retype_with_its_parentheses() {
+        let text = "fn f(a: Number, b: Number) -> Bool {\n    if b is Double {\n        return 1.0 == (b :: -Double)\n    }\n    return false\n}\n";
+        let at = site(text, "b :: -Double", 0, "b");
+        let (out, un) = bound(text, &[BindSite { arm: "R:Number.Double".to_string(), ..at }], &[]);
+        assert!(un.is_empty(), "{un:?}");
+        assert!(out.contains("if b is Double b_double {") && out.contains("return 1.0 == b_double\n"), "{out}");
     }
 
     #[test]

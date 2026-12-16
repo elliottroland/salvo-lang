@@ -5489,6 +5489,8 @@ struct Checker<'p, 'r> {
     filling_over_leaf: bool,
     /// The call whose implicits are being filled, for the view listing hook.
     nu_fill_span: Option<Span>,
+    /// The unwrap being recorded keeps the arm's tag into a union that holds it (an arm read as its union), for the view listing hook.
+    nu_keeps_tag: bool,
     /// [call-over] [type-widen] The operands an `over` expansion's leaf calls
     /// being checked hand a part of the union to, by the leaf's node: a part
     /// widened into the leaf's parameter is the `over`'s conversion, which
@@ -5998,6 +6000,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             over_holes: HashMap::new(),
             filling_over_leaf: false,
             nu_fill_span: None,
+            nu_keeps_tag: false,
             over_leaf_operands: HashMap::new(),
             over_leaf_subjects: HashMap::new(),
             over_whole_leaves: HashMap::new(),
@@ -47138,10 +47141,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         if crate::nu_view::enabled() {
-            let kind = if ty.view_root().is_some() { "P" } else { "PX" };
+            let kind = if self.nu_keeps_tag {
+                "U"
+            } else if ty.view_root().is_some() {
+                "P"
+            } else {
+                "PX"
+            };
             self.nu_view(kind, span, ty, &format!("check.rs:{}", std::panic::Location::caller().line()));
         }
-        if crate::nu_view::refuse() {
+        if crate::nu_view::refuse() && !self.nu_keeps_tag {
             if let Some(root) = ty.view_root().map(str::to_string) {
                 self.error(span, messages::union_narrow_view_payload_read(&root, &ty.strip_quals().to_string()));
             }
@@ -47263,7 +47272,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return;
                 }
                 self.coerce_repr_inner(span, &read, &read, expected, site);
+                self.nu_keeps_tag = keeps_tag_any;
                 self.record_unwrap_arm(span, logical);
+                self.nu_keeps_tag = false;
                 // Into one arm of another instance of its union, the payload read out enters that
                 // arm again (`Verdict<AnyIntStrBool.(Int | Str)>.Good` into
                 // `Verdict<AnyIntStrBool>.Good`).

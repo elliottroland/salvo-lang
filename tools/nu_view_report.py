@@ -17,7 +17,7 @@ import os
 import re
 import sys
 
-KINDS = ["P", "PX", "B", "B!", "U", "W", "L", "R", "PU", "Q", "K", "O", "T"]
+KINDS = ["P", "PO", "PX", "B", "B!", "U", "W", "L", "R", "PU", "Q", "K", "O", "T"]
 GUARD = ["P", "W", "L", "R", "PU", "B!"]
 CHECK_RS = "crates/salvo-core/src/check.rs"
 
@@ -75,6 +75,16 @@ def main():
     args = ap.parse_args()
     names = enclosing_fns(os.path.join(args.root, CHECK_RS))
     seen = set()
+    # A read on the line of an `over` call belongs to the leaf, which keeps its own reading (Q4 (b)): PO, not P.
+    overs = set()
+    for spec in args.inputs:
+        try:
+            for raw in open(spec.split("=", 1)[1], encoding="utf-8").read().splitlines():
+                f = raw.split("\t")
+                if len(f) == 7 and f[0] == "O":
+                    overs.add((f[3], f[2].rsplit(":", 1)[0]))
+        except OSError:
+            pass
     counts = collections.defaultdict(collections.Counter)
     sites = collections.defaultdict(list)
     for spec in args.inputs:
@@ -88,6 +98,8 @@ def main():
             if len(f) != 7:
                 continue
             kind, ctx, place, digest, name, arm, detail = f
+            if kind == "P" and (digest, place.rsplit(":", 1)[0]) in overs:
+                kind = "PO"
             area = area_of(label, ctx, place)
             if args.only and area != args.only:
                 continue
