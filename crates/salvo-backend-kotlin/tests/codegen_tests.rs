@@ -243,11 +243,11 @@ fn parse_age(input: Int) -> Result<Int, Str> {
 
 fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result :: -Ok}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result :: -Err}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -261,12 +261,12 @@ fn main() [use] -> None {
     println(describe(bad))
 
     let precise: Precise = Yes "yes"
-    if precise is NoStr {
-        println("err str: ${precise}")
-    } elif precise is Yes {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    if precise is NoStr precise_nostr {
+        println("err str: ${precise_nostr}")
+    } elif precise is Yes precise_yes {
+        println("ok: ${precise_yes}")
+    } elif precise is NoBool precise_nobool {
+        println("err bool: ${precise_nobool}")
     }
 
     let value = when good {
@@ -362,10 +362,10 @@ fn main() [use] {
 
     let inner: Result<Str, Int> = Ok("yes")
     let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
-    if nested is Ok {
-        let back: Result<Str, Int> = nested
-        if back is Ok {
-            println("inner ok: ${back :: -Ok}")
+    if nested is Ok nested_ok {
+        let back: Result<Str, Int> = nested_ok
+        if back is Ok back_ok {
+            println("inner ok: ${back_ok}")
         }
     }
 }
@@ -565,11 +565,11 @@ fn main() [use] -> None {
         failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict :: -Ok}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict :: -Err}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }
@@ -837,11 +837,11 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             limit(size(line))
         }
         when inner {
-            is Ok {
-                println("within limit ${inner :: -Ok}")
+            is Ok inner_ok {
+                println("within limit ${inner_ok}")
             }
-            is Err {
-                println("over limit ${inner.n}")
+            is Err inner_err {
+                println("over limit ${inner_err.n}")
             }
         }
         sum = sum + parse(line)
@@ -851,11 +851,11 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
 
 fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
-        is Ok {
-            println("ok ${outcome :: -Ok}")
+        is Ok outcome_ok {
+            println("ok ${outcome_ok}")
         }
-        is Err {
-            println("thrown: ${outcome :: -Err}")
+        is Err outcome_err {
+            println("thrown: ${outcome_err}")
         }
     }
 }
@@ -869,8 +869,8 @@ fn main() [use] -> None {
         limit(n)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed :: -Ok}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
         is Err {
             println("mixed thrown")
@@ -880,11 +880,11 @@ fn main() [use] -> None {
         total(array_of("ab", "cdefg"))
     }
     when counted {
-        is Ok {
-            println("counted ${counted :: -Ok}")
+        is Ok counted_ok {
+            println("counted ${counted_ok}")
         }
-        is Err {
-            println("counted thrown: ${counted :: -Err}")
+        is Err counted_err {
+            println("counted thrown: ${counted_err}")
         }
     }
     println("done")
@@ -964,14 +964,14 @@ fn label(n: Int) [Console] -> Str {
 
 fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
-        is Ok {
+        is Ok o_ok {
             when {
-                o > 0 { println("positive ok ${o :: -Ok}") }
-                else { println("nonpositive ok ${o :: -Ok}") }
+                o_ok > 0 { println("positive ok ${o_ok}") }
+                else { println("nonpositive ok ${o_ok}") }
             }
         }
-        is Err {
-            println("err ${o :: -Err}")
+        is Err o_err {
+            println("err ${o_err}")
         }
     }
 }
@@ -1319,8 +1319,8 @@ handler Tallying(label: Str) for Inbound, Counting {
 fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }

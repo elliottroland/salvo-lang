@@ -167,25 +167,25 @@ fun eq__Number_Number_(a: Number, b: Number): Boolean {
         return eqDiag__9_
     }
     return if (((a is Number.Int) && (b is Number.Double))) {
-        val a__10_: Int = ((a as Number.Int).value as Int)
-        val b__11_: Double = ((b as Number.Double).value as Double)
-        return ((a__10_).toDouble() == b__11_)
+        val aInt2: Int = ((a as Number.Int).value as Int)
+        val bDouble: Double = ((b as Number.Double).value as Double)
+        return ((aInt2).toDouble() == bDouble)
     } else if (((a is Number.Long) && (b is Number.Double))) {
-        val a__12_: Long = ((a as Number.Long).value as Long)
-        val b__13_: Double = ((b as Number.Double).value as Double)
-        return ((a__12_).toDouble() == b__13_)
+        val aLong: Long = ((a as Number.Long).value as Long)
+        val bDouble2: Double = ((b as Number.Double).value as Double)
+        return ((aLong).toDouble() == bDouble2)
     } else if (((a is Number.Int) && (b is Number.Float))) {
-        val a__14_: Int = ((a as Number.Int).value as Int)
-        val b__15_: Float = ((b as Number.Float).value as Float)
-        return ((a__14_).toFloat() == b__15_)
+        val aInt3: Int = ((a as Number.Int).value as Int)
+        val bFloat: Float = ((b as Number.Float).value as Float)
+        return ((aInt3).toFloat() == bFloat)
     } else if (((a is Number.Long) && (b is Number.Float))) {
-        val a__16_: Long = ((a as Number.Long).value as Long)
-        val b__17_: Float = ((b as Number.Float).value as Float)
-        return ((a__16_).toFloat() == b__17_)
+        val aLong2: Long = ((a as Number.Long).value as Long)
+        val bFloat2: Float = ((b as Number.Float).value as Float)
+        return ((aLong2).toFloat() == bFloat2)
     } else if (((a is Number.Int) && (b is Number.Long))) {
-        val a__18_: Int = ((a as Number.Int).value as Int)
-        val b__19_: Long = ((b as Number.Long).value as Long)
-        return ((a__18_).toLong() == b__19_)
+        val aInt: Int = ((a as Number.Int).value as Int)
+        val bLong: Long = ((b as Number.Long).value as Long)
+        return ((aInt).toLong() == bLong)
     } else {
         return salvo.std.core.basic.eq__Number_Number_(b, a)
     }
@@ -969,13 +969,13 @@ sealed interface Result<out T, out E> {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T, E> eq(a: Result<T, E>, b: Result<T, E>, eq: (T, T) -> Boolean, eq__1: (E, E) -> Boolean): Boolean {
     return (if (((a is Result.Ok<*, *>) && (b is Result.Ok<*, *>))) {
-        val a__1_: T = ((a as Result.Ok<*, *>).value as T)
-        val b__2_: T = ((b as Result.Ok<*, *>).value as T)
-        eq(a__1_, b__2_)
+        val aOk3: T = ((a as Result.Ok<*, *>).value as T)
+        val bOk3: T = ((b as Result.Ok<*, *>).value as T)
+        eq(aOk3, bOk3)
     } else if (((a is Result.Err<*, *>) && (b is Result.Err<*, *>))) {
-        val a__3_: E = ((a as Result.Err<*, *>).value as E)
-        val b__4_: E = ((b as Result.Err<*, *>).value as E)
-        eq__1(a__3_, b__4_)
+        val aErr3: E = ((a as Result.Err<*, *>).value as E)
+        val bErr5: E = ((b as Result.Err<*, *>).value as E)
+        eq__1(aErr3, bErr5)
     } else {
         false
     })
@@ -985,12 +985,12 @@ fun<T, E> eq(a: Result<T, E>, b: Result<T, E>, eq: (T, T) -> Boolean, eq__1: (E,
 fun<T, E> toStr(r: Result<T, E>, toStr: (T) -> String, toStr__1: (E) -> String): String {
     return when {
         (r is Result.Ok<*, *>) -> {
-            val r__1_: T = ((r as Result.Ok<*, *>).value as T)
-            toStr(r__1_)
+            val rOk: T = ((r as Result.Ok<*, *>).value as T)
+            toStr(rOk)
         }
         (r is Result.Err<*, *>) -> {
-            val r__2_: E = ((r as Result.Err<*, *>).value as E)
-            toStr__1(r__2_)
+            val rErr: E = ((r as Result.Err<*, *>).value as E)
+            toStr__1(rErr)
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:151:12"))
@@ -1002,17 +1002,17 @@ fun<T, E> toStr(r: Result<T, E>, toStr: (T) -> String, toStr__1: (E) -> String):
 fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E): Result<kotlin.Pair<A, B>, List<E>> {
     return when {
         (a is Result.Ok<*, *>) -> {
-            val a__1_: A = ((a as Result.Ok<*, *>).value as A)
+            val aOk: A = ((a as Result.Ok<*, *>).value as A)
             when {
                 (b is Result.Ok<*, *>) -> {
-                    val b__2_: B = ((b as Result.Ok<*, *>).value as B)
-                    val x: A = a__1_
-                    val y: B = b__2_
+                    val bOk: B = ((b as Result.Ok<*, *>).value as B)
+                    val x: A = aOk
+                    val y: B = bOk
                     return Result.Ok<kotlin.Pair<A, B>, List<E>>(kotlin.Pair(x, y))
                 }
                 (b is Result.Err<*, *>) -> {
-                    val b__3_: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(b__3_)
+                    val bErr: List<E> = ((b as Result.Err<*, *>).value as List<E>)
+                    return Result.Err<kotlin.Pair<A, B>, List<E>>(bErr)
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:184:13"))
@@ -1020,15 +1020,15 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
             }
         }
         (a is Result.Err<*, *>) -> {
-            val a__4_: List<E> = ((a as Result.Err<*, *>).value as List<E>)
+            val aErr: List<E> = ((a as Result.Err<*, *>).value as List<E>)
             when {
                 (b is Result.Ok<*, *>) -> {
-                    val b__5_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(a__4_)
+                    val b__1_: B = ((b as Result.Ok<*, *>).value as B)
+                    return Result.Err<kotlin.Pair<A, B>, List<E>>(aErr)
                 }
                 (b is Result.Err<*, *>) -> {
-                    val b__6_: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(a__4_, b__6_, copy))
+                    val bErr2: List<E> = ((b as Result.Err<*, *>).value as List<E>)
+                    return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:196:13"))
@@ -1045,17 +1045,17 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
 fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, f: (Fx, A, B) -> C, copy: (E) -> E): Result<C, List<E>> {
     return when {
         (a is Result.Ok<*, *>) -> {
-            val a__1_: A = ((a as Result.Ok<*, *>).value as A)
+            val aOk2: A = ((a as Result.Ok<*, *>).value as A)
             when {
                 (b is Result.Ok<*, *>) -> {
-                    val b__2_: B = ((b as Result.Ok<*, *>).value as B)
-                    val x: A = a__1_
-                    val y: B = b__2_
+                    val bOk2: B = ((b as Result.Ok<*, *>).value as B)
+                    val x: A = aOk2
+                    val y: B = bOk2
                     return Result.Ok<C, List<E>>(f(fx_, x, y))
                 }
                 (b is Result.Err<*, *>) -> {
-                    val b__3_: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(b__3_)
+                    val bErr3: List<E> = ((b as Result.Err<*, *>).value as List<E>)
+                    return Result.Err<C, List<E>>(bErr3)
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:227:13"))
@@ -1063,15 +1063,15 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
             }
         }
         (a is Result.Err<*, *>) -> {
-            val a__4_: List<E> = ((a as Result.Err<*, *>).value as List<E>)
+            val aErr2: List<E> = ((a as Result.Err<*, *>).value as List<E>)
             when {
                 (b is Result.Ok<*, *>) -> {
-                    val b__5_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<C, List<E>>(a__4_)
+                    val b__1_: B = ((b as Result.Ok<*, *>).value as B)
+                    return Result.Err<C, List<E>>(aErr2)
                 }
                 (b is Result.Err<*, *>) -> {
-                    val b__6_: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(salvo.std.core.result.joined(a__4_, b__6_, copy))
+                    val bErr4: List<E> = ((b as Result.Err<*, *>).value as List<E>)
+                    return Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:239:13"))
@@ -1380,12 +1380,12 @@ fun parseAge(input: Int): salvo.std.core.result.Result<Int, String> {
 fun describe(result: salvo.std.core.result.Result<Int, String>): String {
     val msg: String = when {
         (result is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val result__1_: Int = ((result as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            "age ${result__1_}"
+            val resultOk: Int = ((result as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            "age ${resultOk}"
         }
         (result is salvo.std.core.result.Result.Err<*, *>) -> {
-            val result__2_: String = ((result as salvo.std.core.result.Result.Err<*, *>).value as String)
-            "error: ${result__2_}"
+            val resultErr: String = ((result as salvo.std.core.result.Result.Err<*, *>).value as String)
+            "error: ${resultErr}"
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:12:15"))
@@ -1404,24 +1404,22 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(bad))
     val precise: Precise = Precise.Yes("yes")
     if ((precise is Precise.NoStr)) {
-        val precise__3_: String = ((precise as Precise.NoStr).value as String)
-        val precise__4_: String = precise__3_
-        salvo.std.core.console.println__Str_(__handle__2_, "err str: ${precise__4_}")
+        val preciseNostr: String = ((precise as Precise.NoStr).value as String)
+        salvo.std.core.console.println__Str_(__handle__2_, "err str: ${preciseNostr}")
     } else if ((precise is Precise.Yes)) {
-        val precise__5_: String = ((precise as Precise.Yes).value as String)
-        val precise__6_: String = precise__5_
-        salvo.std.core.console.println__Str_(__handle__2_, "ok: ${precise__6_}")
-    } else {
-        val precise__7_: Boolean = ((precise as Precise.NoBool).value as Boolean)
-        salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${precise__7_}")
+        val preciseYes: String = ((precise as Precise.Yes).value as String)
+        salvo.std.core.console.println__Str_(__handle__2_, "ok: ${preciseYes}")
+    } else if ((precise is Precise.NoBool)) {
+        val preciseNobool: Boolean = ((precise as Precise.NoBool).value as Boolean)
+        salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${preciseNobool}")
     }
     val value: salvo.std.core.result.Result<Int, String> = when {
         (good is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val good__8_: Int = ((good as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            val good__3_: Int = ((good as salvo.std.core.result.Result.Ok<*, *>).value as Int)
             good
         }
         (good is salvo.std.core.result.Result.Err<*, *>) -> {
-            val good__9_: String = ((good as salvo.std.core.result.Result.Err<*, *>).value as String)
+            val good__4_: String = ((good as salvo.std.core.result.Result.Err<*, *>).value as String)
             return
         }
         else -> {

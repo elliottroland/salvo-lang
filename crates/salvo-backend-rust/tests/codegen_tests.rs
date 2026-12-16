@@ -124,11 +124,11 @@ fn parse_age(input: Int) -> Result<Int, Str> {
 
 fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result :: -Ok}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result :: -Err}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -142,12 +142,12 @@ fn main() [use] -> None {
     println(describe(bad))
 
     let precise: Precise = Yes "yes"
-    if precise is NoStr {
-        println("err str: ${precise}")
-    } elif precise is Yes {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    if precise is NoStr precise_nostr {
+        println("err str: ${precise_nostr}")
+    } elif precise is Yes precise_yes {
+        println("ok: ${precise_yes}")
+    } elif precise is NoBool precise_nobool {
+        println("err bool: ${precise_nobool}")
     }
 
     let value = when good {
@@ -239,10 +239,10 @@ fn main() [use] {
 
     let inner: Result<Str, Int> = Ok("yes")
     let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
-    if nested is Ok {
-        let back: Result<Str, Int> = nested
-        if back is Ok {
-            println("inner ok: ${back :: -Ok}")
+    if nested is Ok nested_ok {
+        let back: Result<Str, Int> = nested_ok
+        if back is Ok back_ok {
+            println("inner ok: ${back_ok}")
         }
     }
 }
@@ -409,11 +409,11 @@ fn main() [use] -> None {
         failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict :: -Ok}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict :: -Err}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }
@@ -1200,8 +1200,8 @@ handler Tallying(label: Str) for Inbound, Counting {
 fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }

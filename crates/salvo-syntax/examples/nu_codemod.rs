@@ -17,6 +17,7 @@
 //! nu_codemod unlift  --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
 //! nu_codemod verify  --kind unlift --before D --after D2 [--areas a,b]
 //! nu_codemod bind    --listing F[,F] [--base DIR] [--root D] [--dry-run] [--report F]
+//! nu_codemod bind    --rust --listing F[,F] [--root D] [--dry-run] [--report F]   (consts of Rust test files, by corpus context)
 //! nu_codemod bind    --data --listing F[,F] [--skip f1,f2] [--root D] [--dry-run] [--report F]   (check and run data, by case)
 //! ```
 //!
@@ -3340,7 +3341,7 @@ fn parse_args(raw: &[String]) -> Args {
     let mut i = 0;
     while i < raw.len() {
         if let Some(name) = raw[i].strip_prefix("--") {
-            if name == "dry-run" || name == "named-arms" || name == "mut-arms" || name == "none-arms" || name == "data" {
+            if name == "dry-run" || name == "named-arms" || name == "mut-arms" || name == "none-arms" || name == "data" || name == "rust" {
                 a.switches.insert(name.to_string());
             } else if let Some(v) = raw.get(i + 1) {
                 a.flags.insert(name.to_string(), v.clone());
@@ -4845,9 +4846,106 @@ fn run_bind_data(args: &Args, listing: &[String]) -> Res<()> {
     emit(&report, &opts.report)
 }
 
+/// `corpus:<rel>.rs/<CONST>`: the Rust file (under `crates/salvo-core`, as the listing names it) and the const.
+fn rust_const_target(ctx: &str) -> Option<(String, String)> {
+    let rest = ctx.strip_prefix("corpus:")?;
+    let (rel, name) = rest.rsplit_once('/')?;
+    if !rel.ends_with(".rs") {
+        return None;
+    }
+    let path = match rel.strip_prefix("../") {
+        Some(r) => format!("crates/{r}"),
+        None => format!("crates/salvo-core/{rel}"),
+    };
+    Some((path, name.to_string()))
+}
+
+/// Programs held in `const NAME: &str = r#"..."#` of a Rust test file.
+fn run_bind_rust(args: &Args, listing: &[String]) -> Res<()> {
+    let opts = opts_of(args, &[Area::Std])?;
+    let mut by_file: BTreeMap<String, BTreeMap<String, Vec<(usize, usize, String, String, String)>>> = BTreeMap::new();
+    let mut seen = HashSet::new();
+    let mut overs: HashSet<(String, String)> = HashSet::new();
+    let texts: Vec<String> = listing.iter().map(|f| std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))).collect::<Res<_>>()?;
+    for text in &texts {
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() == 7 && c[0] == "O" {
+                if let Some((fl, _)) = c[2].rsplit_once(':') {
+                    overs.insert((c[1].to_string(), fl.to_string()));
+                }
+            }
+        }
+    }
+    for text in &texts {
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() != 7 || !(c[0] == "P" || c[0] == "L" || c[0] == "W" || (c[0] == "R" && c[6].starts_with("unwrap-") && c[6].contains(":view"))) {
+                continue;
+            }
+            let Some((path, name)) = rust_const_target(c[1]) else { continue };
+            let mut parts = c[2].rsplitn(3, ':');
+            let (Some(col), Some(l), Some(file)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let (Ok(col), Ok(l)) = (col.parse::<usize>(), l.parse::<usize>()) else { continue };
+            if c[0] != "W" && overs.contains(&(c[1].to_string(), format!("{file}:{l}"))) {
+                continue;
+            }
+            if l == 0 || file != "main.sv" || !seen.insert((path.clone(), name.clone(), c[0].to_string(), c[2].to_string(), c[4].to_string(), c[5].to_string())) {
+                continue;
+            }
+            let arm = if c[0] == "R" { format!("R:{}", c[5]) } else { c[5].to_string() };
+            by_file.entry(path).or_default().entry(name).or_default().push((l, col, c[4].to_string(), arm, c[0].to_string()));
+        }
+    }
+    let mut report = String::from("== bind (rust consts) ==\n");
+    let (mut edited, mut unmatched_total) = (0, 0);
+    for (rel, consts) in &by_file {
+        let path = opts.root.join(rel);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            let _ = writeln!(report, "missing\t{rel}");
+            continue;
+        };
+        let mut edits = Vec::new();
+        for (name, recs) in consts {
+            let needle = format!("const {name}:");
+            let Some(at) = text.find(&needle) else {
+                let _ = writeln!(report, "unmatched\t{rel}#{name}\tno such const");
+                continue;
+            };
+            let Some(lit) = rust_literals(&text).into_iter().find(|l| l.raw && l.start > at && l.start < at + needle.len() + 80) else {
+                let _ = writeln!(report, "unmatched\t{rel}#{name}\tno raw literal after the const");
+                continue;
+            };
+            let mk = |w: bool| -> Vec<BindSite> {
+                recs.iter().filter(|r| (r.4 == "W") == w).filter_map(|(l, c, n, arm, _)| offset_of(&lit.decoded, *l, *c).map(|off| BindSite { line: *l, col: *c, name: n.clone(), arm: arm.clone(), off })).collect()
+            };
+            let writes: Vec<(usize, String)> = mk(true).into_iter().map(|s| (s.off, s.name)).collect();
+            let (es, un) = bind_text(&lit.decoded, &mk(false), &writes);
+            for (s, why) in &un {
+                let _ = writeln!(report, "unmatched\t{rel}#{name}:{}:{}\t{}\t{}\t{why}", s.line, s.col, s.name, s.arm);
+            }
+            unmatched_total += un.len();
+            edited += es.iter().filter(|e| e.start != e.end).count();
+            edits.extend(es.into_iter().map(|e| Edit { start: e.start + lit.start, end: e.end + lit.start, text: e.text }));
+        }
+        if edits.is_empty() {
+            continue;
+        }
+        let new = apply_edits(&text, edits)?;
+        if !opts.dry {
+            std::fs::write(&path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    let _ = writeln!(report, "reads rewritten: {edited}; unmatched: {unmatched_total}");
+    emit(&report, &opts.report)
+}
+
 fn run_bind(args: &Args) -> Res<()> {
     let opts = opts_of(args, &[Area::Std])?;
     let listing: Vec<String> = args.flags.get("listing").ok_or("bind needs --listing FILE[,FILE]")?.split(',').map(str::to_string).collect();
+    if args.switches.contains("rust") {
+        return run_bind_rust(args, &listing);
+    }
     if args.switches.contains("data") {
         return run_bind_data(args, &listing);
     }
