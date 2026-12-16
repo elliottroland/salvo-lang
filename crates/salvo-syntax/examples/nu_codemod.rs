@@ -17,6 +17,7 @@
 //! nu_codemod unlift  --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
 //! nu_codemod verify  --kind unlift --before D --after D2 [--areas a,b]
 //! nu_codemod bind    --listing F[,F] [--base DIR] [--root D] [--dry-run] [--report F]
+//! nu_codemod bind    --data --listing F[,F] [--skip f1,f2] [--root D] [--dry-run] [--report F]   (check and run data, by case)
 //! ```
 //!
 //! `--analyze PATH` (the edit commands) also runs `PATH analyze` on each check, run, emit and examples program before and after its
@@ -3339,7 +3340,7 @@ fn parse_args(raw: &[String]) -> Args {
     let mut i = 0;
     while i < raw.len() {
         if let Some(name) = raw[i].strip_prefix("--") {
-            if name == "dry-run" || name == "named-arms" || name == "mut-arms" || name == "none-arms" {
+            if name == "dry-run" || name == "named-arms" || name == "mut-arms" || name == "none-arms" || name == "data" {
                 a.switches.insert(name.to_string());
             } else if let Some(v) = raw.get(i + 1) {
                 a.flags.insert(name.to_string(), v.clone());
@@ -4384,6 +4385,17 @@ impl MutVisitor for ScopeFinder {
     }
 }
 
+/// The binder suffix a tag gives: its last segment lowercased, or `arm` for a tag that is no
+/// identifier (a literal arm, `is "json"`).
+fn binder_suffix(tag: &str) -> String {
+    let last = tag.rsplit('.').next().unwrap_or(tag).to_lowercase();
+    if !last.is_empty() && last.chars().all(|c| c.is_alphanumeric() || c == '_') && !last.ends_with('_') {
+        last
+    } else {
+        "arm".to_string()
+    }
+}
+
 fn offset_of(text: &str, line: usize, col: usize) -> Option<usize> {
     let (s, e) = *lines_of(text).get(line.checked_sub(1)?)?;
     let l = &text[s..e];
@@ -4497,7 +4509,7 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         let binder = chosen
             .entry((sc.insert, sc.to))
             .or_insert_with(|| {
-                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.rsplit('.').next().unwrap_or(&sc.tag).to_lowercase()));
+                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, binder_suffix(&sc.tag)));
                 let mut cand = base.clone();
                 let mut n = 2;
                 while taken.contains(&cand) && sc.sibling.is_none() {
@@ -4683,9 +4695,138 @@ fn read_bind_listing(files: &[String], base: &str) -> Res<(BindRecs, BindWrites)
     Ok((out, writes))
 }
 
+/// The data file a listing context names (`check/<file>#<case>`, `run/<file>#<case>`), and the case.
+fn data_target(ctx: &str) -> Option<(String, String)> {
+    let (file, case) = ctx.split_once('#')?;
+    let path = if let Some(rest) = file.strip_prefix("check/") {
+        format!("crates/salvo-core/tests/check/{rest}")
+    } else if let Some(rest) = file.strip_prefix("run/") {
+        format!("crates/salvo-cli/tests/run/{rest}")
+    } else {
+        return None;
+    };
+    Some((path, case.to_string()))
+}
+
+/// Sites of the test data: by data file, by (case, file in the case), the records `(line, col, name, arm, kind)`.
+type DataRecs = BTreeMap<String, BTreeMap<(String, String), Vec<(usize, usize, String, String, String)>>>;
+
+/// The `over` lines of a listing, by context: a read there belongs to the leaf, which keeps its own
+/// reading (Q4 (b)), so it is no site. Keyed by the case, since `main.sv:L` repeats in every case.
+fn data_over_lines(texts: &[String]) -> HashSet<(String, String)> {
+    let mut overs = HashSet::new();
+    for text in texts {
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() == 7 && c[0] == "O" {
+                if let Some((file_line, _)) = c[2].rsplit_once(':') {
+                    overs.insert((c[1].to_string(), file_line.to_string()));
+                }
+            }
+        }
+    }
+    overs
+}
+
+fn read_data_listing(files: &[String]) -> Res<DataRecs> {
+    let mut out: DataRecs = BTreeMap::new();
+    let mut seen = HashSet::new();
+    let texts: Vec<String> = files.iter().map(|f| std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))).collect::<Res<_>>()?;
+    let overs = data_over_lines(&texts);
+    for text in &texts {
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            if c.len() == 7 && c[0] != "W" && c[2].rsplit_once(':').is_some_and(|(fl, _)| overs.contains(&(c[1].to_string(), fl.to_string()))) {
+                continue;
+            }
+            if c.len() != 7 || !(c[0] == "P" || c[0] == "L" || c[0] == "W" || (c[0] == "R" && c[6].starts_with("unwrap-") && c[6].contains(":view"))) {
+                continue;
+            }
+            let Some((path, case)) = data_target(c[1]) else { continue };
+            let mut parts = c[2].rsplitn(3, ':');
+            let (Some(col), Some(l), Some(file)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let (Ok(col), Ok(l)) = (col.parse::<usize>(), l.parse::<usize>()) else { continue };
+            if l == 0 || file.starts_with("<std>") || !seen.insert((path.clone(), case.clone(), c[0].to_string(), c[2].to_string(), c[4].to_string(), c[5].to_string())) {
+                continue;
+            }
+            let arm = if c[0] == "R" { format!("R:{}", c[5]) } else { c[5].to_string() };
+            out.entry(path).or_default().entry((case, file.to_string())).or_default().push((l, col, c[4].to_string(), arm, c[0].to_string()));
+        }
+    }
+    Ok(out)
+}
+
+fn run_bind_data(args: &Args, listing: &[String]) -> Res<()> {
+    let opts = opts_of(args, &[Area::Check])?;
+    let by_file = read_data_listing(listing)?;
+    let skip: Vec<String> = args.flags.get("skip").map(|s| s.split(',').map(str::to_string).collect()).unwrap_or_default();
+    let mut report = String::from("== bind (test data): reads of a narrowed name become reads of a binder ==\n");
+    let (mut edited, mut unmatched_total, mut files_changed) = (0, 0, 0);
+    for (rel, cases) in &by_file {
+        if skip.iter().any(|s| rel == s || rel.ends_with(&format!("/{s}"))) {
+            let _ = writeln!(report, "skipped\t{rel}\tpins the view reading (left for N23c)");
+            continue;
+        }
+        let path = opts.root.join(rel);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            let _ = writeln!(report, "missing\t{rel}");
+            continue;
+        };
+        let mut edits = Vec::new();
+        let all = data_cases(&text);
+        let mut names: HashMap<&str, usize> = HashMap::new();
+        for (n, _, _) in &all {
+            *names.entry(n.as_str()).or_default() += 1;
+        }
+        for (name, s, e) in all.iter().cloned() {
+            if names[name.as_str()] > 1 {
+                let _ = writeln!(report, "unmatched\t{rel}#{name}\tseveral cases share this name: by hand");
+                continue;
+            }
+            for f in split_files(&text[s..e], &Origin::Identity(s), 0) {
+                let Origin::Identity(base) = f.origin else { continue };
+                let Some(recs) = cases.get(&(name.clone(), f.name.clone())) else { continue };
+                let mk = |kind: &str| -> Vec<BindSite> {
+                    recs.iter()
+                        .filter(|r| (r.4 == "W") == (kind == "W"))
+                        .filter_map(|(l, c, n, arm, _)| offset_of(&f.text, *l, *c).map(|off| BindSite { line: *l, col: *c, name: n.clone(), arm: arm.clone(), off }))
+                        .collect()
+                };
+                let writes: Vec<(usize, String)> = mk("W").into_iter().map(|s| (s.off, s.name)).collect();
+                let (es, un) = bind_text(&f.text, &mk("P"), &writes);
+                for (s, why) in &un {
+                    let _ = writeln!(report, "unmatched\t{rel}#{name}:{}:{}\t{}\t{}\t{why}", s.line, s.col, s.name, s.arm);
+                }
+                unmatched_total += un.len();
+                edited += es.iter().filter(|e| e.start != e.end).count();
+                edits.extend(es.into_iter().map(|e| Edit { start: e.start + base, end: e.end + base, text: e.text }));
+            }
+        }
+        if edits.is_empty() {
+            continue;
+        }
+        let new = match apply_edits(&text, edits) {
+            Ok(new) => new,
+            Err(e) => {
+                let _ = writeln!(report, "refused\t{rel}\t{e}");
+                continue;
+            }
+        };
+        files_changed += 1;
+        if !opts.dry {
+            std::fs::write(&path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    let _ = writeln!(report, "files changed: {files_changed}; reads rewritten: {edited}; unmatched: {unmatched_total}");
+    emit(&report, &opts.report)
+}
+
 fn run_bind(args: &Args) -> Res<()> {
     let opts = opts_of(args, &[Area::Std])?;
     let listing: Vec<String> = args.flags.get("listing").ok_or("bind needs --listing FILE[,FILE]")?.split(',').map(str::to_string).collect();
+    if args.switches.contains("data") {
+        return run_bind_data(args, &listing);
+    }
     let base = args.flags.get("base").cloned().unwrap_or_default();
     let (by_file, write_recs) = read_bind_listing(&listing, &base)?;
     let mut report = String::from("== bind: reads of a narrowed name become reads of a binder ==\n");
@@ -4760,6 +4901,28 @@ mod tests {
     fn bound(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (String, Vec<String>) {
         let (edits, unmatched) = bind_text(text, sites, writes);
         (apply_edits(text, edits).unwrap(), unmatched.into_iter().map(|(_, why)| why).collect())
+    }
+
+    #[test]
+    fn bind_data_names_the_data_file_and_case_of_a_listing_context() {
+        assert_eq!(data_target("check/flow/loops.sv#a case"), Some(("crates/salvo-core/tests/check/flow/loops.sv".to_string(), "a case".to_string())));
+        assert_eq!(data_target("run/actors/ping.sv#main"), Some(("crates/salvo-cli/tests/run/actors/ping.sv".to_string(), "main".to_string())));
+        assert_eq!(data_target("std"), None);
+    }
+
+    #[test]
+    fn bind_data_keys_over_lines_by_case() {
+        let listing = "O\tcheck/a.sv#one\tmain.sv:3:5\th\tx\tU.A\tpayload=1:union=1:call\n".to_string();
+        let overs = data_over_lines(&[listing]);
+        assert!(overs.contains(&("check/a.sv#one".to_string(), "main.sv:3".to_string())));
+        assert!(!overs.contains(&("check/a.sv#two".to_string(), "main.sv:3".to_string())));
+    }
+
+    #[test]
+    fn bind_names_a_binder_by_the_tags_last_segment_or_arm() {
+        assert_eq!(binder_suffix("AttributeValue.Bool"), "bool");
+        assert_eq!(binder_suffix(".Reserve"), "reserve");
+        assert_eq!(binder_suffix("\"json\""), "arm");
     }
 
     #[test]
