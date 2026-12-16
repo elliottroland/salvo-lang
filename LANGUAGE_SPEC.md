@@ -644,6 +644,23 @@ Conventions:
   tag name. A tag is told apart by its name across the program, so a tag named
   like a type or qualifier another module declares (one the writing module does
   not see) is `union-decl:tag-taken`.
+* [union-decl-self-qualified] **A tag and a type of one name** (user decision, NAMED_UNIONS.md 2,
+  twenty-first batch; N19). In a declaration a bare arm name is the type when a type of that name is
+  in scope, by any route, and declares a tag otherwise (`type Number = Int | Long` has type arms,
+  `type Stops = Timeout | Cancelled` with no such types has tags); a tag written with a payload
+  (`Cancelled Int`) is a tag. **The declaration's own name before a dot always writes the tag**:
+  `type Stops = Timeout | Stops.Cancelled | Stops.Failed Int` declares the tags `Cancelled` and
+  `Failed` whatever types of those names are in scope, and `Stops.Cancelled` names the tag at a use
+  as before. A type is named through its module with the `@mod` selector, `Cancelled@errors`, in
+  every type position (field, parameter, return type, type argument, union arm, `is` head, struct
+  literal); it never names a tag. Built: the payload form, and the payload-less form where no type
+  of the name exists. **Not built:** a payload-less self-qualified tag beside a type of its name
+  (`union-decl:not-yet`: the tag's unit struct and the type would be generated under one name), and
+  the use-site rule (a bare name that is both a tag and a type in scope is ambiguous; today the
+  type wins unless the expected type is the union [union-tag-scope]). `union-decl:tag-taken` stays
+  for a type another module declares that the writing module does not see. Hover at an arm says
+  which reading it got: a tag (`Stops.Cancelled Int`) or a type (`An arm of Stops: the type
+  Cancelled`).
 * [union-tag-own-name] **Only a one-arm union may use its own name as its tag** (user decision
   2026-12, NAMED_UNIONS.md seventieth batch (1), Q95): in a union of several arms the union's own name is
   the type, not a tag, so an arm written with it (`type Wide = Wide Int | Other2 Str`) is refused at the

@@ -67,6 +67,9 @@ pub struct ArmSrc<'p> {
     pub auto_tagged: bool,
     /// The arm is a bare name no type answers to: a payload-less tag.
     pub unit: bool,
+    /// The tag is written self-qualified, `Stops.Cancelled` in the declaration of `Stops`
+    /// [union-decl-self-qualified].
+    pub self_qualified: bool,
     /// The tag is declared here as a tag of its own: a written tag no qualifier
     /// answers to, or a payload-less one. A provenance qualifier leading an arm
     /// of a new-style declaration is a tag of the table but no declared one.
@@ -86,13 +89,17 @@ impl ArmSrc<'_> {
             return None;
         }
         let (inner, _) = marked(self.ty);
-        match split_lead(inner).0 {
-            Some(q) => Some(q.name.span),
+        let id = match split_lead(inner).0 {
+            Some(q) => &q.name,
             None => match inner {
-                Type::Named { base, .. } => Some(base.name.span),
-                _ => None,
+                Type::Named { base, .. } => &base.name,
+                _ => return None,
             },
-        }
+        };
+        Some(match id.name.rsplit_once('.') {
+            Some((_, last)) if self.tag == last => Span::new(id.span.end.saturating_sub(last.len() as u32), id.span.end),
+            _ => id.span,
+        })
     }
 }
 
@@ -179,13 +186,25 @@ pub fn declares_tags(t: &TypeDecl) -> bool {
     t.row.is_some() || matches!(&t.alias, Some(Type::Marked { .. })) || matches!(&t.alias, Some(Type::Union { arms, .. }) if arms.iter().any(|a| matches!(a, Type::Marked { .. })))
 }
 
-fn lead_of(q: &TypeRef, scope: &ModuleScope<'_>) -> Lead {
-    lead_by(q, |n| scope.qualifiers.get(n).map(|decls| decls.iter().all(|d| d.subject == QualSubject::Provenance)))
+/// [union-decl-self-qualified] `Stops.Cancelled` written inside the declaration of `Stops`: the
+/// tag `Cancelled` the declaration declares, whatever types of that name are in scope.
+fn self_tag<'n>(name: &'n str, own: &str) -> Option<&'n str> {
+    let (union, tag) = name.rsplit_once('.')?;
+    (union == own && !tag.is_empty()).then_some(tag)
+}
+
+fn lead_of(q: &TypeRef, scope: &ModuleScope<'_>, own: &str) -> Lead {
+    lead_by(q, own, &|n| type_in_scope(n, scope, &[]), |n| scope.qualifiers.get(n).map(|decls| decls.iter().all(|d| d.subject == QualSubject::Provenance)))
 }
 
 /// [`lead_of`] over any answer to "is `n` a qualifier, and a provenance-only one".
-fn lead_by(q: &TypeRef, qualifier: impl Fn(&str) -> Option<bool>) -> Lead {
+fn lead_by(q: &TypeRef, own: &str, member: &dyn Fn(&str) -> bool, qualifier: impl Fn(&str) -> Option<bool>) -> Lead {
     let n = q.name.name.as_str();
+    // A name that is a member of the declaration's namespace is that type, not a tag
+    // (`union-decl:namespace-name` refuses the declaration).
+    if q.args.is_empty() && q.value_args.is_empty() && q.from.is_empty() && q.at.is_none() && !q.binder && self_tag(n, own).is_some() && !member(n) {
+        return Lead::Fresh;
+    }
     if !q.args.is_empty() || !q.value_args.is_empty() || !q.from.is_empty() || q.at.is_some() || q.binder || n.contains('.') {
         return Lead::Known;
     }
@@ -202,7 +221,9 @@ fn lead_by(q: &TypeRef, qualifier: impl Fn(&str) -> Option<bool>) -> Lead {
 /// A tag a union declaration declares as its own [union-decl], read from the
 /// program's names alone (no module scope): what the symbol tables hold.
 pub struct TagSym<'p> {
-    pub name: &'p salvo_syntax::ast::Ident,
+    /// The tag as written, without the union a self-qualified spelling names.
+    pub name: &'p str,
+    pub span: Span,
     /// A payload-less tag: a unit struct at the IR boundary [tag-unit].
     pub unit: bool,
     pub decl: &'p TypeDecl,
@@ -250,7 +271,8 @@ pub fn declared_tags_over<'p>(units: &[(&'p ModulePath, &'p Module)]) -> Vec<Tag
         for item in &ast.items {
             let Item::Type(t) = item else { continue };
             let Some(alias) = t.alias.as_ref() else { continue };
-            let lead = |q: &TypeRef| lead_by(q, |n| qualifiers.get(n).copied());
+            let own = t.name.name.as_str();
+            let lead = |q: &TypeRef| lead_by(q, own, &|n| types.contains(n), |n| qualifiers.get(n).copied());
             let single = |ty: &Type| matches!(split_lead(marked(ty).0).0, Some(q) if matches!(lead(q), Lead::Fresh));
             let nodes: Vec<&'p Type> = match alias {
                 Type::Union { arms, .. } => arms.iter().collect(),
@@ -263,15 +285,24 @@ pub fn declared_tags_over<'p>(units: &[(&'p ModulePath, &'p Module)]) -> Vec<Tag
                 let (inner, _) = marked(node);
                 let (lead_q, _) = split_lead(inner);
                 match lead_q {
-                    Some(q) if matches!(lead(q), Lead::Fresh) => out.push(TagSym { name: &q.name, unit: false, decl: t, module }),
+                    Some(q) if matches!(lead(q), Lead::Fresh) => {
+                        let (name, span) = written_tag(&q.name, own);
+                        out.push(TagSym { name, span, unit: false, decl: t, module })
+                    }
                     Some(_) => {}
                     None => {
                         if let Type::Named { base, .. } = inner {
                             let n = base.name.name.as_str();
+                            if base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && self_tag(n, own).is_some() && !types.contains(n) {
+                                let (name, span) = written_tag(&base.name, own);
+                                out.push(TagSym { name, span, unit: true, decl: t, module });
+                                continue;
+                            }
                             let bare = base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && !n.contains('.');
                             let is_type = matches!(n, "None" | "Never" | "Any" | "Eff") || crate::types::BASIC_TYPES.contains(&n) || params.contains(&n) || types.contains(n);
                             if bare && !is_type {
-                                out.push(TagSym { name: &base.name, unit: true, decl: t, module });
+                                let (name, span) = written_tag(&base.name, own);
+                                out.push(TagSym { name, span, unit: true, decl: t, module });
                             }
                         }
                     }
@@ -280,6 +311,15 @@ pub fn declared_tags_over<'p>(units: &[(&'p ModulePath, &'p Module)]) -> Vec<Tag
         }
     }
     out
+}
+
+/// The tag an identifier writes in the declaration `own`, and where: the last segment of a
+/// self-qualified name [union-decl-self-qualified], the name itself otherwise.
+fn written_tag<'p>(id: &'p salvo_syntax::ast::Ident, own: &str) -> (&'p str, Span) {
+    match self_tag(&id.name, own) {
+        Some(tag) => (tag, Span::new(id.span.end.saturating_sub(tag.len() as u32), id.span.end)),
+        None => (&id.name, id.span),
+    }
 }
 
 /// Whether `name` is a type where `scope` is.
@@ -313,7 +353,7 @@ fn claimed_text(ty: &Type, scope: &ModuleScope<'_>) -> String {
 
 /// The provenance claims `ty` carries, as written.
 fn claims_of<'t>(ty: &'t Type, scope: &ModuleScope<'_>) -> Vec<&'t str> {
-    peel(ty).0.iter().filter(|q| matches!(lead_of(q, scope), Lead::Provenance)).map(|q| q.name.name.as_str()).collect()
+    peel(ty).0.iter().filter(|q| matches!(lead_of(q, scope, ""), Lead::Provenance)).map(|q| q.name.name.as_str()).collect()
 }
 
 /// `ty` without its qualifiers.
@@ -399,7 +439,7 @@ fn derive(ty: &Type, scope: &ModuleScope<'_>, generics: &[String], depth: u32) -
 fn is_declared_single_arm(decl: &TypeDecl, scope: &ModuleScope<'_>) -> bool {
     match decl.alias.as_ref().map(marked) {
         Some((_, true)) => true,
-        Some((t, false)) => matches!(split_lead(t).0, Some(q) if matches!(lead_of(q, scope), Lead::Fresh)),
+        Some((t, false)) => matches!(split_lead(t).0, Some(q) if matches!(lead_of(q, scope, &decl.name.name), Lead::Fresh)),
         None => false,
     }
 }
@@ -534,8 +574,8 @@ fn build_arms<'p>(
         let (inner, is_marked) = marked(node);
         let (lead, payload) = split_lead(inner);
         let (written, fresh) = match lead {
-            Some(q) => match lead_of(q, scope) {
-                Lead::Fresh => (Some(q.name.name.clone()), true),
+            Some(q) => match lead_of(q, scope, &t.name.name) {
+                Lead::Fresh => (Some(written_tag(&q.name, &t.name.name).0.to_string()), true),
                 // [union-claim-arm] A provenance qualifier leading an arm is a claim on its type,
                 // never a tag: the arm is the claimed bare type.
                 Lead::Provenance | Lead::Known => (None, false),
@@ -543,8 +583,9 @@ fn build_arms<'p>(
             None => (None, false),
         };
         let unit = lead.is_none()
-            && matches!(inner, Type::Named { base, .. } if base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && !base.name.name.contains('.')
-                && !type_in_scope(&base.name.name, scope, params));
+            && matches!(inner, Type::Named { base, .. } if base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty()
+                && (self_tag(&base.name.name, &t.name.name).is_some() && !type_in_scope(&base.name.name, scope, params)
+                    || !base.name.name.contains('.') && !type_in_scope(&base.name.name, scope, params)));
         let payload = if written.is_some() { payload } else { inner.clone() };
         raws.push(Raw { ty: node, marked: is_marked, written, unit, fresh, payload });
     }
@@ -555,7 +596,10 @@ fn build_arms<'p>(
         let (inner, _) = marked(r.ty);
         let (tag, auto) = match &r.written {
             Some(tag) => (tag.clone(), false),
-            None if r.unit => (type_text(&bare(inner)), false),
+            None if r.unit => (match inner {
+                Type::Named { base, .. } => written_tag(&base.name, &t.name.name).0.to_string(),
+                _ => type_text(&bare(inner)),
+            }, false),
             None => match derive_arm(inner, scope, params) {
                 Derived::Tag(tag) => (tag, true),
                 Derived::Variable(name) => (name, true),
@@ -565,7 +609,12 @@ fn build_arms<'p>(
         let payload_ty = if r.unit { Ty::unit_payload() } else { payload_approx(&r.payload, subst, symbols).unwrap_or(Ty::Unknown) };
         let erased = if r.unit { String::new() } else { claimed_text(&r.payload, scope) };
         let payload = (!r.unit).then(|| r.payload.clone());
-        arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, declared: r.unit || r.fresh, erased, payload, span: r.ty.span() });
+        let self_qualified = match (&r.written, inner) {
+            (Some(_), _) => split_lead(inner).0.is_some_and(|q| self_tag(&q.name.name, &t.name.name).is_some()),
+            (None, Type::Named { base, .. }) => r.unit && self_tag(&base.name.name, &t.name.name).is_some(),
+            _ => false,
+        };
+        arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, self_qualified, declared: r.unit || r.fresh, erased, payload, span: r.ty.span() });
         payloads.push(payload_ty);
     }
     Built { arms, payloads, new_style }
@@ -1036,7 +1085,7 @@ impl<'p> UnionTable<'p> {
             if let Some((u, t)) = q.name.name.rsplit_once('.').filter(|(u, _)| is_union(u)) {
                 return WrittenArm { none: false, qualifier: Some(u.to_string()), tag: Some(t.to_string()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
-            if matches!(lead_of(q, scope), Lead::Fresh) {
+            if matches!(lead_of(q, scope, ""), Lead::Fresh) {
                 return WrittenArm { none: false, qualifier: None, tag: Some(q.name.name.clone()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
         }

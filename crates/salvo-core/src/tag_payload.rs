@@ -27,7 +27,7 @@ pub fn apply<M: ModuleSlot>(files: &[SourceFile], modules: &mut [M]) {
     // A tag is also written qualified by its union (`Json.Object`), as `Union.Tag`.
     let tags: HashSet<String> = {
         let units: Vec<_> = files.iter().zip(modules.iter()).map(|(f, m)| (&f.module, m.borrow())).collect();
-        crate::ceiling::declared_tags_over(&units).iter().flat_map(|t| [t.name.name.clone(), format!("{}.{}", t.decl.name.name, t.name.name)]).collect()
+        crate::ceiling::declared_tags_over(&units).iter().flat_map(|t| [t.name.to_string(), format!("{}.{}", t.decl.name.name, t.name)]).collect()
     };
     if tags.is_empty() {
         return;

@@ -7960,6 +7960,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(arm.span, messages::union_decl_tag_taken(&arm.tag));
             }
         }
+        // [union-decl-self-qualified] A payload-less tag shares its generated struct's name with a
+        // type of the same name: not built yet (the generated code would declare two).
+        for arm in d.arms.iter().filter(|a| a.unit && a.self_qualified) {
+            let own_key = self.symbols.unit_tag_struct(&arm.tag).is_some();
+            let beside = self.symbols.key_modules.keys().any(|k| crate::typekey::plain(k) == arm.tag && (!own_key || *k != arm.tag.as_str()));
+            if beside {
+                let what = format!("the payload-less tag `{}.{}` beside a type named `{}`", d.decl.name.name, arm.tag, arm.tag);
+                self.error(arm.span, messages::union_decl_not_yet(&what));
+            }
+        }
         for arm in &d.arms {
             let Some(payload) = &arm.payload else { continue };
             // A row arm's payload is the row parameter itself (`Err ...E`).

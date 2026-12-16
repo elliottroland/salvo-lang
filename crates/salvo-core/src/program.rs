@@ -346,7 +346,7 @@ impl<'p> Symbols<'p> {
         // name share the struct.
         let mut taken: HashSet<&'p str> = HashSet::new();
         for t in crate::ceiling::declared_tags(program) {
-            let name: &'p str = &t.name.name;
+            let name: &'p str = t.name;
             symbols.union_tags.insert(name);
             if !t.unit {
                 continue;
@@ -361,7 +361,7 @@ impl<'p> Symbols<'p> {
                 continue;
             }
             symbols.unit_tags_of.entry(t.decl as *const TypeDecl as usize).or_default().push(name);
-            let decl: &'p StructDecl = unit_struct(t.name, t.decl.exported, t.name.span);
+            let decl: &'p StructDecl = unit_struct(&salvo_syntax::ast::Ident { name: name.to_string(), span: t.span }, t.decl.exported, t.span);
             symbols.unit_tag_structs.insert(name, decl);
             symbols.structs.insert(name, decl);
             symbols.decl_keys.insert(decl as *const StructDecl as usize, name);

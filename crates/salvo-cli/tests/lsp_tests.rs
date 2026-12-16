@@ -5815,7 +5815,7 @@ fn the_editor_knows_the_tags_of_a_named_union() {
     std::fs::create_dir_all(&root).unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "type Stops = Timeout | Cancelled Int | Done\ntype Other = Done | Failed Str\ntype Opt2 = Some2 Int ?| Nil2\n\nfn f(s: Stops) -> Int {\n    return when s {\n        is Timeout { 1 }\n        is Cancelled n { n }\n        is Stops.Done { 3 }\n    }\n}\n\nfn main() {\n    let a: Stops = Cancelled 3\n    let b = Stops.Timeout\n    let _x = f(a) + f(b)\n}\n";
+    let text = "type Stops = Timeout | Cancelled Int | Done\ntype Other = Other.Done | Failed Str\ntype Opt2 = Some2 Int ?| Nil2\ntype Num2 = Int | Long\nfn f(s: Stops) -> Int {\n    return when s {\n        is Timeout { 1 }\n        is Cancelled n { n }\n        is Stops.Done { 3 }\n    }\n}\n\nfn main() {\n    let a: Stops = Cancelled 3\n    let b = Stops.Timeout\n    let _x = f(a) + f(b)\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.is_empty(), "[tags] {diags:?}");
     let at = |needle: &str, nth: usize, inside: usize| -> (u32, u32) {
@@ -5834,6 +5834,12 @@ fn the_editor_knows_the_tags_of_a_named_union() {
     let (l, c) = at("= Cancelled 3", 0, 4);
     let h = hover(&mut lsp, 5, &uri, l, c);
     assert!(h.contains("an arm of `Stops`"), "[tags] a use: {h}");
+    let (l, c) = at("Other.Done", 0, 7);
+    let h = hover(&mut lsp, 14, &uri, l, c);
+    assert!(h.contains("Other.Done") && h.contains("an arm of `Other`"), "[tags] a self-qualified tag: {h}");
+    let (l, c) = at("Int | Long", 0, 8);
+    let h = hover(&mut lsp, 15, &uri, l, c);
+    assert!(h.contains("An arm of `Num2`: the type `Long`"), "[tags] a type arm: {h}");
 
     // Completion: after `let _y = ` (a value position).
     let typed = text.replace("    let _x = f(a) + f(b)\n", "    let _x = f(a) + f(b)\n    let _y = \n");
@@ -5868,7 +5874,7 @@ fn the_editor_knows_the_tags_of_a_named_union() {
     let (l, c) = at("is Stops.Done", 0, 10);
     let result = rename_at(&mut lsp, 10, &uri, l, c, "Finished");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[tags] {result}")));
-    assert!(renamed.contains("| Finished\ntype Other = Done |") && renamed.contains("is Stops.Finished { 3 }"), "[tags] a qualified use moves the arm of its union only: {renamed}");
+    assert!(renamed.contains("| Finished\ntype Other = Other.Done |") && renamed.contains("is Stops.Finished { 3 }"), "[tags] a qualified use moves the arm of its union only: {renamed}");
 
     // A name the union or a type in scope has is refused; a one-arm union's own name is no tag's to rename.
     let (l, c) = at("Timeout |", 0, 2);

@@ -113,6 +113,8 @@ pub struct TagSite {
 pub struct ArmHover {
     pub span: salvo_syntax::Span,
     pub markdown: String,
+    /// The arm is a type: what hover says there is added to the type's own hover, not put in its place.
+    pub note: bool,
 }
 
 /// [lsp-completion] What a type-like completion names.
@@ -647,7 +649,21 @@ fn tag_index(
                 };
                 let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
                 let markdown = format!("```salvo\n{union}.{arm}\n```\n\nThe tag `{}`, an arm of `{union}`.{mark}", a.tag);
-                shown.push(ArmHover { span, markdown });
+                shown.push(ArmHover { span, markdown, note: false });
+            }
+            // The arms that read as types: the bare name of a type, in a union that declares tags or not.
+            for a in d.arms.iter().filter(|a| !a.declared) {
+                let (inner, _) = match a.ty {
+                    salvo_syntax::ast::Type::Marked { inner, .. } => (&**inner, true),
+                    other => (other, false),
+                };
+                let salvo_syntax::ast::Type::Named { qualifiers, base } = inner else { continue };
+                if !qualifiers.is_empty() || !base.args.is_empty() {
+                    continue;
+                }
+                let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
+                let markdown = format!("An arm of `{union}`: the type `{}`, tagged `{}`.{mark}", base.name.name, a.tag);
+                shown.push(ArmHover { span: base.name.span, markdown, note: true });
             }
         }
         completions.push(entries);

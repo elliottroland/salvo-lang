@@ -753,6 +753,18 @@ and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`).
 is the type. A union you declare shadows a standard-library name in its module, so a module may declare
 its own `Ok`.
 
+A tag may be written with its union's name before a dot, which is always the tag, whatever types of that name
+are in scope; the type is then named through its module, `Cancelled@errors`:
+
+```salvo no-check
+struct Failed { n: Int }
+
+type Stops = Timeout | Stops.Failed Int     // the tag `Failed`, beside the struct `Failed`
+```
+
+A payload-less tag written this way beside a type of the same name is not supported yet
+(`union-decl:not-yet`).
+
 Only a union of one arm may use its own name as its tag (`type Code = Code Int`). In a union of several
 arms the name is the union's, so an arm tagged with it is refused at the arm (`union-decl:own-name-tag`):
 

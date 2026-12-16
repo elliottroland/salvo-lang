@@ -1008,7 +1008,20 @@ impl Server<'_> {
             hover.range = hover.range.map(|r| host_range(&analysis, example.file, view.content, r));
             return Some(hover);
         }
-        self.hover_at(&analysis, checked, &view, offset)
+        let hover = self.hover_at(&analysis, checked, &view, offset);
+        // [union-decl] [lsp-hover] A bare type written as an arm of a union says so beneath its own hover.
+        match analysis.arm_hovers.get(view.file).into_iter().flatten().find(|h| h.note && h.span.holds(offset)) {
+            Some(note) => match hover {
+                Some(mut h) => {
+                    if let HoverContents::Markup(m) = &mut h.contents {
+                        m.value = format!("{}\n\n---\n\n{}", m.value, note.markdown);
+                    }
+                    Some(h)
+                }
+                None => Some(markdown_hover(note.markdown.clone(), view.range(note.span))),
+            },
+            None => hover,
+        }
     }
 
     /// The hover at `offset` of the analysed file `view` is about.
@@ -1085,7 +1098,7 @@ impl Server<'_> {
 
         // [union-decl] [lsp-hover] A tag a union declaration writes: which union it is an arm of, and
         // with what payload.
-        if let Some(h) = analysis.arm_hovers.get(file_idx).into_iter().flatten().find(|h| h.span.holds(offset)) {
+        if let Some(h) = analysis.arm_hovers.get(file_idx).into_iter().flatten().find(|h| !h.note && h.span.holds(offset)) {
             return Some(markdown_hover(h.markdown.clone(), view.range(h.span)));
         }
 
