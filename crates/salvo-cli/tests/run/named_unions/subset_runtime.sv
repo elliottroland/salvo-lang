@@ -8,9 +8,9 @@ type Number = Int | Long | Double
 
 fn describe(n: Number) -> Str {
     return when n {
-        is Int { "int ${n}" }
-        is Long { "long ${n}" }
-        is Double { "double ${n}" }
+        is Int n_int { "int ${n_int}" }
+        is Long n_long { "long ${n_long}" }
+        is Double n_double { "double ${n_double}" }
     }
 }
 
@@ -72,7 +72,7 @@ type MAbc = Mut A | Mut B | Mut C
 
 fn grow(v: MAbc.(A | B)) -> None {
     when v {
-        is A { add(v.xs, 9) }
+        is A v_a { add(v_a.xs, 9) }
         is B { }
     }
 }
@@ -87,8 +87,8 @@ fn main() [use] -> None {
     use StdConsole()
     let u: MAbc = Mut A { xs: Mut List(1) }
     wide_mut(u)
-    if u is A {
-        println(size(u.xs))
+    if u is A u_a {
+        println(size(u_a.xs))
     }
 }
 //= stdout
@@ -101,9 +101,9 @@ type Number = Int | Long | Double : ToStr<self> by auto
 
 fn describe(n: Number) -> Str {
     return when n {
-        is Int { "int ${n :: -Int}" }
-        is Long { "long ${n :: -Long}" }
-        is Double { "double ${n :: -Double}" }
+        is Int n_int { "int ${n_int}" }
+        is Long n_long { "long ${n_long}" }
+        is Double n_double { "double ${n_double}" }
     }
 }
 

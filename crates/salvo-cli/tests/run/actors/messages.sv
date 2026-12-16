@@ -32,8 +32,8 @@ handler Front(back: eff[Inventory]) for Inventory {
 
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-        is .Restock { "restock ${m.qty}" }
+        is .Reserve m_reserve { "reserve ${m_reserve.qty} of ${m_reserve.sku}" }
+        is .Restock m_restock { "restock ${m_restock.qty}" }
     }
 }
 
@@ -105,7 +105,7 @@ import shop.Store
 
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Restock { "restock ${m.qty}" }
+        is .Restock m_restock { "restock ${m_restock.qty}" }
         is Inventory.Clear { "clear" }
         is .Done { "done" }
     }
@@ -173,9 +173,9 @@ fn main() [use, spawn] {
     send(s, Inventory.Restock { qty: 3 })
     let m = pick(Inventory.Restock { qty: 4 })
     when m {
-        is .Restock { send(s, m) }
+        is .Restock m_restock { send(s, m_restock) }
         is .Clear { }
-        is .Report { send(s, m) }
+        is .Report m_report { send(s, m_report) }
     }
     println(waitfor out: Reply<Str> { send(s, Inventory.Report { out: out }) })
 }
@@ -289,18 +289,18 @@ actor effect Inventory {
 type InvOrInt = message[Inventory] | Int
 
 fn f(m: InvOrInt) [] -> Int => !m {
-    if m is Inventory.Restock {
-        return m.qty
+    if m is Inventory.Restock m_restock {
+        return m_restock.qty
     }
-    if m is Int {
-        return m
+    if m is Int m_int {
+        return m_int
     }
     return 0
 }
 
 fn g(m: message[Inventory]?) [] -> Int => m {
-    if m is Inventory.Restock {
-        return m.qty
+    if m is Inventory.Restock m_restock2 {
+        return m_restock2.qty
     }
     if m is None {
         return -1
@@ -393,9 +393,9 @@ handler Relay(shop: eff[Shop]) for Shop, Bell, Peek {
                 log = "${log}change; "
                 send(shop, m)
             }
-            is .Clear {
+            is .Clear m_clear {
                 log = "${log}clear; "
-                send(shop, m)
+                send(shop, m_clear)
             }
         }
     }
@@ -448,7 +448,7 @@ handler Front() for Hub {
     state { log: Str = "" }
     send fn relay(m: message[Inventory]) => !m {
         when m {
-            is .Restock { log = "${log}restock ${m.qty}; " }
+            is .Restock m_restock { log = "${log}restock ${m_restock.qty}; " }
             is .Clear { log = "${log}clear; " }
         }
     }
@@ -488,7 +488,7 @@ handler Relay(shop: eff[Shop]) for Shop {
     send fn sent(m: message[Shop]) => !m {
         when m {
             is .Add | .Remove { send(shop, m) }
-            is .Count { send(shop, m) }
+            is .Count m_count { send(shop, m_count) }
         }
     }
 }
@@ -497,9 +497,9 @@ handler Narrow(shop: eff[Shop]) for Shop {
     mailbox { capacity: 8 }
     send fn sent(m: message[Shop]) => !m {
         when m {
-            is .Add { send(shop, m) }
-            is .Remove { send(shop, m) }
-            is .Count { send(shop, m) }
+            is .Add m_add { send(shop, m_add) }
+            is .Remove m_remove { send(shop, m_remove) }
+            is .Count m_count2 { send(shop, m_count2) }
         }
     }
 }
@@ -532,8 +532,8 @@ handler Sink() for Parcel, Tally {
     state { log: Str = "" }
     send fn sent(m: message[Parcel]) => !m {
         when m {
-            is .Message { log = "${log}message ${m.n}; " }
-            is .Other { log = "${log}other ${m.n}; " }
+            is .Message m_message { log = "${log}message ${m_message.n}; " }
+            is .Other m_other { log = "${log}other ${m_other.n}; " }
         }
     }
     send fn tally(out: Reply<Str>) => !out { out.send(copy(log)) }

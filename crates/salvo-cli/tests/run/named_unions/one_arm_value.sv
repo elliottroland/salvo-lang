@@ -197,7 +197,7 @@ type Expr = Lit Int | Neg Expr
 
 fn eval(e: Expr) [] -> Int {
     return when e {
-        is Lit { e :: -Lit }
+        is Lit child { child }
         is Neg child { 0 - eval(child) }
     }
 }

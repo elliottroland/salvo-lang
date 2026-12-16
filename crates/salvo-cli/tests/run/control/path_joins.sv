@@ -10,8 +10,8 @@
 //--- a_narrowing_one_path_made_is_tested_again
 fn show(v: Int | Str) [] -> Str {
     when v {
-        is Int { return "int ${v + 1}" }
-        is Str { return "str ${v}" }
+        is Int v_int { return "int ${v_int + 1}" }
+        is Str v_str { return "str ${v_str}" }
     }
 }
 
@@ -24,8 +24,8 @@ fn after_an_if(x: Int | Str, c: Bool) [Console] -> None {
         }
     }
     println(show(v))
-    if v is Int {
-        println("${v + 1}")
+    if v is Int v_int2 {
+        println("${v_int2 + 1}")
     }
 }
 
@@ -87,8 +87,8 @@ type IntOrStr = Int | Str
 //--- two_paths_two_arms
 fn show(v: Int | Bool) [] -> Str {
     when v {
-        is Int { return "int ${v}" }
-        is Bool { return "bool ${v}" }
+        is Int v_int { return "int ${v_int}" }
+        is Bool v_bool { return "bool ${v_bool}" }
     }
 }
 
@@ -117,8 +117,8 @@ fn chain(x: Int | Str | Bool) [Console] -> None {
     }
     let w: Str | Bool = v
     when w {
-        is Str { println("str ${w}") }
-        is Bool { println("bool ${w}") }
+        is Str w_str { println("str ${w_str}") }
+        is Bool w_bool { println("bool ${w_bool}") }
     }
 }
 
@@ -152,8 +152,8 @@ fn walk(x: Int | Str, n: Int) [Console] -> None {
     let k = 0
     while k < n {
         when v {
-            is Int { println("int ${v}") }
-            is Str { println("str ${v}") }
+            is Int v_int { println("int ${v_int}") }
+            is Str v_str { println("str ${v_str}") }
         }
         k++
         if v is Str {
@@ -190,12 +190,12 @@ fn after_a_try(x: Int | Str) [Console] -> None {
         v + 1
     }
     when r {
-        is Ok { println("ok ${r :: -Ok}") }
-        is Err { println("thrown ${r :: -Err}") }
+        is Ok r_ok { println("ok ${r_ok}") }
+        is Err r_err { println("thrown ${r_err}") }
     }
     when v {
-        is Int { println("int ${v}") }
-        is Str { println("str ${v}") }
+        is Int v_int { println("int ${v_int}") }
+        is Str v_str { println("str ${v_str}") }
     }
 }
 

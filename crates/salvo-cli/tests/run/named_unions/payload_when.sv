@@ -46,9 +46,9 @@ type AB = A | B
 
 fn show(r: Result<Int, AB | C>) -> Str {
     return when r {
-        is Ok { "ok ${r :: -Ok}" }
-        is A { "a ${r.n}" }
-        is B { "b ${r.n}" }
+        is Ok r_ok { "ok ${r_ok}" }
+        is A r_a { "a ${r_a.n}" }
+        is B r_b { "b ${r_b.n}" }
         is C { "c ${r.n}" }
     }
 }

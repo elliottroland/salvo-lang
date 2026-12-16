@@ -103,7 +103,7 @@ fn show(c: Code) -> Str => c {
 }
 
 fn tell(r: Outcome<Int, Code | Tm>) -> Str => r {
-    if r is Code { return "code ${r}" }
+    if r is Code r_code { return "code ${r_code}" }
     if r is Tm { return "tm ${r.ms}" }
     return "done"
 }
@@ -138,8 +138,8 @@ type Shape = Circle | Square Int | Dot
 
 fn area(s: Shape.Circle | Shape.Square) -> Int => s {
     return when s {
-        is Circle { s.r * 3 }
-        is Square { s * s }
+        is Circle s_circle { s_circle.r * 3 }
+        is Square s_square { s_square * s_square }
     }
 }
 
@@ -149,8 +149,8 @@ fn whole(s: Shape.Circle | Shape.Square) -> Shape => !s {
 
 fn name(s: Shape) -> Str => s {
     return when s {
-        is Circle { "circle ${s.r}" }
-        is Square { "square ${s}" }
+        is Circle s_circle2 { "circle ${s_circle2.r}" }
+        is Square s_square2 { "square ${s_square2}" }
         is Dot { "dot" }
     }
 }

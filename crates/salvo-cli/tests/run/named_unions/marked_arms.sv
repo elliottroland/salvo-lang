@@ -14,16 +14,16 @@ fn either(e: Either<Int, Str>) -> Int {
 fn first(x: First) -> Str {
     let kept = x ?: return "marked"
     return when kept {
-        is FB { "B ${kept}" }
-        is FC { "C ${kept}" }
+        is FB kept_fb { "B ${kept_fb}" }
+        is FC kept_fc { "C ${kept_fc}" }
     }
 }
 
 fn middle(x: Middle) -> Str {
     let kept = x ?: return "marked"
     return when kept {
-        is MA { "A ${kept}" }
-        is MC { "C ${kept}" }
+        is MA kept_ma { "A ${kept_ma}" }
+        is MC kept_mc { "C ${kept_mc}" }
     }
 }
 
@@ -78,8 +78,8 @@ fn step(b: Box) -> Cell {
 
 fn show(c: Cell) -> Str {
     return when c {
-        is Fine { "fine ${c.n}" }
-        is Oops { "oops ${c}" }
+        is Fine c_fine { "fine ${c_fine.n}" }
+        is Oops c_oops { "oops ${c_oops}" }
     }
 }
 
@@ -135,8 +135,8 @@ fn two(t: Two) -> Str {
 
 fn mark(m: Two.(TB Long | TC Bool)) -> Str {
     return when m {
-        is TB { "b ${m}" }
-        is TC { "c ${m}" }
+        is TB m_tb { "b ${m_tb}" }
+        is TC m_tc { "c ${m_tc}" }
     }
 }
 
@@ -170,8 +170,8 @@ type Mid = A Int | C Bool ?| B Str
 fn mid(x: Mid) -> Str {
     let kept = x ?: return "marked"
     return when kept {
-        is A { "A ${kept}" }
-        is C { "C ${kept}" }
+        is A kept_a { "A ${kept_a}" }
+        is C kept_c { "C ${kept_c}" }
     }
 }
 

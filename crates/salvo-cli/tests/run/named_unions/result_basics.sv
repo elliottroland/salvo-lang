@@ -18,8 +18,8 @@ fn quarter(n: Int) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r :: -Ok}" }
-        is Err { "err ${r :: -Err}" }
+        is Ok r_ok { "ok ${r_ok}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 
@@ -32,8 +32,8 @@ fn main() [use] -> None {
     let d = half(5) ?: -1
     println("${d}")
     let r = half(10)
-    if r is Ok {
-        println("narrowed ${r + 1}")
+    if r is Ok r_ok2 {
+        println("narrowed ${r_ok2 + 1}")
     }
     println("${to_str(half(2)) over *} ${to_str(half(7)) over *}")
     println("${half(2) == half(2)} ${half(2) == half(4)}")
@@ -70,8 +70,8 @@ fn sign(n: Int?) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r :: -Ok}" }
-        is Err { "err ${r :: -Err}" }
+        is Ok r_ok { "ok ${r_ok}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 
@@ -105,8 +105,8 @@ fn half(n: Int) -> Result<Int, Str> {
 
 fn show(r: Result<Int, Str>) -> Str {
     return when r {
-        is Ok { "ok ${r :: -Ok}" }
-        is Err { "err ${r :: -Err}" }
+        is Ok r_ok { "ok ${r_ok}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 

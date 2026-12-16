@@ -72,7 +72,7 @@ namespace Shapes {
 type Opt<T> = Some<T> | Nothing {
     fn get_or<T>(o: Opt<T>, other: T) -> T => !o, !other {
         return when o {
-            is Some<T> { o.value }
+            is Some<T> o_some { o_some.value }
             is Nothing { other }
         }
     }

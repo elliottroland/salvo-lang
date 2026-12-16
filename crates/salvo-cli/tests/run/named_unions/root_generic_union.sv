@@ -23,8 +23,8 @@ fn pick(xs: List<Str>, i: Int) -> Text(xs) {
 
 fn show(t: Text(?l)) -> Str {
     return when t {
-        is View { "view ${t} (${size(t)})" }
-        is Owned { "owned ${t}" }
+        is View t_view { "view ${t_view} (${size(t_view)})" }
+        is Owned t_owned { "owned ${t_owned}" }
     }
 }
 
@@ -77,8 +77,8 @@ fn first_or<T>(xs: List<T>, d: T) -> Either<T>(xs) => !d {
 
 fn value(e: Either<P>(?l)) -> Int {
     return when e {
-        is In { e.n }
-        is Out { e.n * 100 }
+        is In e_in { e_in.n }
+        is Out e_out { e_out.n * 100 }
     }
 }
 

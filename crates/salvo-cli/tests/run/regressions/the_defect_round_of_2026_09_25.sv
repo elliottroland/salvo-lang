@@ -481,10 +481,10 @@ fn drain(c: Bool, s: Str) -> Int => !s {
 // A union narrowed to a Copy scalar moves for free.
 fn count(v: Int | Bool) -> Int => !v {
     let n = 0
-    if v is Int {
+    if v is Int v_int {
         take(v)
         take(v)
-        n = v
+        n = v_int
     }
     take(v)
     return n
@@ -1259,8 +1259,8 @@ fn main() [use] {
     let h = H { result: try { wrapped(7) } }
     if h.result is Ok {
         let inner: Result<Int, Str> = h.result
-        if inner is Ok { println("ok ${inner :: -Ok}") } else { println("not ok") }
-        if inner is Err { println("err ${inner :: -Err}") } else { println("not err") }
+        if inner is Ok inner_ok { println("ok ${inner_ok}") } else { println("not ok") }
+        if inner is Err inner_err { println("err ${inner_err}") } else { println("not err") }
     }
 }
 //= stdout
@@ -2053,21 +2053,21 @@ struct B canbe Mut { s: Str }
 type MAB = Mut A | Mut B
 
 fn describe(x: A | B) -> Str => x {
-    if x is A {
-        return "a${x.n}"
+    if x is A x_a {
+        return "a${x_a.n}"
     }
-    if x is B {
-        return "b${x.s}"
+    if x is B x_b {
+        return "b${x_b.s}"
     }
     return "?"
 }
 
 fn describe_m(x: MAB) -> Str => x {
-    if x is A {
-        return "a${x.n}"
+    if x is A x_a2 {
+        return "a${x_a2.n}"
     }
-    if x is B {
-        return "b${x.s}"
+    if x is B x_b2 {
+        return "b${x_b2.s}"
     }
     return "?"
 }
@@ -2081,18 +2081,18 @@ fn maybe(x: (A | B)?) -> Str => x {
     if x is None {
         return "none"
     }
-    if x is A {
-        return "A${x.n}"
+    if x is A x_a3 {
+        return "A${x_a3.n}"
     }
     return "other"
 }
 
 fn bump(x: MAB) -> None => x: None {
-    if x is A {
-        x.n = x.n + 1
+    if x is A x_a {
+        x_a.n = x_a.n + 1
     }
-    if x is B {
-        x.s = "${x.s}+"
+    if x is B x_b {
+        x_b.s = "${x_b.s}+"
     }
 }
 
@@ -2105,8 +2105,8 @@ fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
 
 fn describe_lent(x: Lend(?l)) -> Str => x {
     return when x {
-        is Lent { "a${x.n}" }
-        is Own { "b${x.s}" }
+        is Lent x_lent { "a${x_lent.n}" }
+        is Own x_own { "b${x_own.s}" }
     }
 }
 

@@ -16,8 +16,8 @@ struct Envelope { body: Ping | Pong }
 fn show(e: Envelope) -> Str => e {
     let b = e.body
     return when b {
-        is Ping { "ping ${b.n}" }
-        is Pong { "pong ${b.n}" }
+        is Ping b_ping { "ping ${b_ping.n}" }
+        is Pong b_pong { "pong ${b_pong.n}" }
     }
 }
 
@@ -56,8 +56,8 @@ handler Summing() for Ordered Sink {
 
     send fn put(e: Ping | Pong) => !e {
         sum = sum + when e {
-            is Ping { e.n }
-            is Pong { e.n * 10 }
+            is Ping e_ping { e_ping.n }
+            is Pong e_pong { e_pong.n * 10 }
         }
     }
 
@@ -234,8 +234,8 @@ handler Counting() for Ordered Counter {
     }
     send fn bump(e: Ping | Pong) => !e {
         sum = sum + when e {
-            is Ping { e.n }
-            is Pong { e.n * 10 }
+            is Ping e_ping { e_ping.n }
+            is Pong e_pong { e_pong.n * 10 }
         }
     }
     send fn total(out: Reply<Int>) => !out { out.send(sum) }

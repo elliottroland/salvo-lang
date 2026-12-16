@@ -124,11 +124,11 @@ type Value = (
 
 fn show(v: Value) -> Str => v {
     return when v {
-        is S { "\"${v}\"" }
-        is Value.Bool { "${v}" }
+        is S v_s { "\"${v_s}\"" }
+        is Value.Bool v_bool { "${v_bool}" }
         is Value.Null { "null" }
-        is L { "[${size(v)}]" }
-        is M { "{${size(v)}}" }
+        is L v_l { "[${size(v_l)}]" }
+        is M v_m { "{${size(v_m)}}" }
     }
 }
 

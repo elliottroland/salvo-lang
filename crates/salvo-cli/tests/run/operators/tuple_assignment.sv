@@ -178,8 +178,8 @@ fn show(o: Int?, u: Int | Str) [use] -> None {
     use StdConsole()
     let n = o ?: 0
     when u {
-        is Int { println("${n} int ${u}") }
-        is Str { println("${n} str ${u}") }
+        is Int u_int { println("${n} int ${u_int}") }
+        is Str u_str { println("${n} str ${u_str}") }
     }
 }
 
@@ -222,8 +222,8 @@ fn show(s: S) [use] -> None => s {
     let n = s.o ?: 0
     let u = s.u
     when u {
-        is Int { println("${n} int ${u}") }
-        is Str { println("${n} str ${u}") }
+        is Int u_int { println("${n} int ${u_int}") }
+        is Str u_str { println("${n} str ${u_str}") }
     }
 }
 

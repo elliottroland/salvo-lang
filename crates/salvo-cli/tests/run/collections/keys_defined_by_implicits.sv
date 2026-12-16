@@ -47,8 +47,8 @@ type Shape = Circle | Count : Hashed<self> by auto, Ordered<self> by auto
 
 fn label(s: Shape) [] -> Str => s {
     return when s {
-        is Circle { "circle ${s.r}" }
-        is Count { "count ${s.n}" }
+        is Circle s_circle { "circle ${s_circle.r}" }
+        is Count s_count { "count ${s_count.n}" }
     }
 }
 

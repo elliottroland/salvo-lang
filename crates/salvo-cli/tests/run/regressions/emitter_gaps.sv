@@ -96,8 +96,8 @@ actor effect Bin {
 handler Binning() for Ordered Bin {
     mailbox { capacity: 4 }
     send fn go(v: A | B | None, done: Reply<Int>) {
-        if v is A {
-            done.send(v.x)
+        if v is A v_a {
+            done.send(v_a.x)
         } else {
             done.send(0)
         }
@@ -159,7 +159,7 @@ fn main() [use, spawn] {
     println("4: ${twice((n: Int) -> n + 1, 1)}")
     let r = try { may(2) }
     when r {
-        is Ok { println("6: ${r :: -Ok}") }
+        is Ok r_ok { println("6: ${r_ok}") }
         is Err { println("6: thrown") }
     }
     println("9: ${same(3L, 3L)} ${same(None, 3L)}")

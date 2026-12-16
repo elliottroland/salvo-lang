@@ -85,8 +85,8 @@ fn describe(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
     if r is InvalidValue v {
         return "invalid ${v}"
     }
-    if r is Slow {
-        return "slow ${r}"
+    if r is Slow r_slow {
+        return "slow ${r_slow}"
     }
     if r !is Gone {
         return "done"
@@ -122,7 +122,7 @@ type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn by_member(r: Outcome<Int, ParseError | HttpError | Timeout>) -> Str => r {
     return when r {
-        is Done { "done ${r}" }
+        is Done r_done { "done ${r_done}" }
         is ParseError { "parse" }
         is HttpError { "http" }
         is Timeout { "timeout ${r.ms}" }
@@ -135,7 +135,7 @@ fn by_tag(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
         is UnexpectedEnd { "end" }
         is InvalidValue v { "invalid ${v}" }
         is Gone { "gone" }
-        is Slow { "slow ${r}" }
+        is Slow v { "slow ${v}" }
     }
 }
 
@@ -183,8 +183,8 @@ type Outcome<T, ...E> = Done T ?| Fail ...E
 fn describe(r: Outcome<Int, Gamma | Mid>) -> Str => r {
     if r is Mid {
         return when r {
-            is Mx { "mx ${r}" }
-            is My { "my ${r}" }
+            is Mx r_mx { "mx ${r_mx}" }
+            is My r_my { "my ${r_my}" }
         }
     }
     return "other"

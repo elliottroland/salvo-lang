@@ -23,8 +23,8 @@ fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {
 
 fn show(o: Result<Str, NonEmpty List<Str>>) [] -> Str => o {
     when o {
-        is Ok { return "ok ${o :: -Ok}" }
-        is Err { return "errors ${o :: -Err}" }
+        is Ok o_ok { return "ok ${o_ok}" }
+        is Err o_err { return "errors ${o_err}" }
     }
 }
 

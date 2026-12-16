@@ -9,14 +9,14 @@ type Json = Num | Null
 type IntOrStr = Int | Str
 
 fn describe(x: Number?) [] -> Str => x {
-    if x is Int {
-        return "int ${x + 1}"
+    if x is Int x_int {
+        return "int ${x_int + 1}"
     }
     if x is None {
         return "none"
     }
     return when x {
-        is Long { "long ${x :: -Long}" }
+        is Long x_long { "long ${x_long}" }
         is Double | Float { "real" }
     }
 }
@@ -26,15 +26,15 @@ fn json(j: Json?) [] -> Str => j {
         return "none"
     }
     return when j {
-        is Num { "num ${j.value}" }
+        is Num j_num { "num ${j_num.value}" }
         is Null { "null" }
     }
 }
 
 fn mixed(x: Int | Str | None) [] -> Str => x {
     return when x {
-        is Int { "i${x}" }
-        is Str { "s${x}" }
+        is Int x_int2 { "i${x_int2}" }
+        is Str x_str { "s${x_str}" }
         is None { "-" }
     }
 }
@@ -102,8 +102,8 @@ fn code(c: Code) -> Str {
 
 fn name(o: Outer) -> Str {
     return when o {
-        is Code { code(o) }
-        is Bool { "bool ${o}" }
+        is Code o_code { code(o_code) }
+        is Bool o_bool { "bool ${o_bool}" }
     }
 }
 

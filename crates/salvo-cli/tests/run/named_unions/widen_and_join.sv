@@ -11,10 +11,10 @@ type Any4 = A | B | C | D
 
 fn describe(v: Any4) -> Str {
     return when v {
-        is A { "a ${v.n}" }
-        is B { "b ${v.n}" }
-        is C { "c ${v.n}" }
-        is D { "d ${v.n}" }
+        is A v_a { "a ${v_a.n}" }
+        is B v_b { "b ${v_b.n}" }
+        is C v_c { "c ${v_c.n}" }
+        is D v_d { "d ${v_d.n}" }
     }
 }
 
@@ -62,10 +62,10 @@ type Any4 = A | B | C | D
 
 fn describe(v: Any4) -> Str {
     return when v {
-        is A { "a ${v.n}" }
-        is B { "b ${v.n}" }
-        is C { "c ${v.n}" }
-        is D { "d ${v.n}" }
+        is A v_a { "a ${v_a.n}" }
+        is B v_b { "b ${v_b.n}" }
+        is C v_c { "c ${v_c.n}" }
+        is D v_d { "d ${v_d.n}" }
     }
 }
 
@@ -115,8 +115,8 @@ fn pick(xs: List<Str>, i: Int) -> Text(xs) {
 
 fn show(t: Text(?l)) -> Str {
     return when t {
-        is View { "view ${t}" }
-        is Owned { "owned ${t}" }
+        is View t_view { "view ${t_view}" }
+        is Owned t_owned { "owned ${t_owned}" }
     }
 }
 
@@ -138,8 +138,8 @@ fn main() [use] -> None {
     println(show(both))
     for n in List(2, 0) {
         println(when o = run(n) {
-            is Win { "ok ${o.n}" }
-            is Loss { "err ${o.why}" }
+            is Win o_win { "ok ${o_win.n}" }
+            is Loss o_loss { "err ${o_loss.why}" }
         })
     }
 }
@@ -161,8 +161,8 @@ fn name_of(s: Str) -> Name {
 
 fn show(n: Name) -> Str {
     return when n {
-        is Full { "full ${n}" }
-        is Blank { "blank ${n}" }
+        is Full n_full { "full ${n_full}" }
+        is Blank n_blank { "blank ${n_blank}" }
     }
 }
 

@@ -49,8 +49,8 @@ struct Opts {
 
 fn wants(v: Int | Str) [] -> Str => v {
     when v {
-        is Int { return "int ${v}" }
-        is Str { return "str ${v}" }
+        is Int v_int { return "int ${v_int}" }
+        is Str v_str { return "str ${v_str}" }
     }
 }
 
@@ -185,7 +185,7 @@ fn mixed(m: Mixed) [] -> Str => m {
         is "name" { return "the name" }
         is 3 { return "three" }
         is "other" { return "the other" }
-        is Person { return "person ${m.name}" }
+        is Person m_person { return "person ${m_person.name}" }
     }
 }
 
@@ -232,14 +232,14 @@ struct B { s: Str }
 
 fn inner(v: B | Int) [] -> Str {
     return when v {
-        is B { v.s }
-        is Int { "${v}" }
+        is B v_b { v_b.s }
+        is Int v_int { "${v_int}" }
     }
 }
 
 fn describe(v: A | B | Int) [] -> Str {
     return when v {
-        is A { "a ${v.n}" }
+        is A v_a { "a ${v_a.n}" }
         is B | Int { "other ${inner(v)}" }
     }
 }

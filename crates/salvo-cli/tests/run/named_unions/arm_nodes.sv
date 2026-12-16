@@ -40,8 +40,8 @@ fn shout(s: Str) -> Str => !s {
 fn main() [use] -> None {
     use StdConsole()
     let t: Text = Word "hey"
-    if t is Word {
-        println("${width(t)} ${shout(t)}")
+    if t is Word t_word {
+        println("${width(t_word)} ${shout(t_word)}")
     }
 }
 //= stdout
@@ -52,8 +52,8 @@ type Bag = Items List<Int> | Nothing Str
 
 fn total(b: Bag) -> Int {
     let sum = 0
-    if b is Items {
-        for i in b {
+    if b is Items b_items {
+        for i in b_items {
             sum += i
         }
     }

@@ -24,7 +24,7 @@ fn main() [use] {
         let p = back.p
         println(when p {
             is Cat { "cat" }
-            is Dog { "dog ${p.name}" }
+            is Dog p_dog { "dog ${p_dog.name}" }
             is Fish { "fish" }
         })
     }
@@ -117,9 +117,9 @@ struct Box1 { e: Expr }
 
 fn eval(e: Expr) -> Int => e {
     return when e {
-        is Num { e }
-        is Neg { 0 - eval(e :: -Neg) }
-        is Pos { eval(e :: -Pos) }
+        is Num e_num { e_num }
+        is Neg e_neg { 0 - eval(e_neg) }
+        is Pos e_pos { eval(e_pos) }
     }
 }
 
@@ -153,7 +153,7 @@ fn show(m: Mixed) -> Str {
     return when m {
         is "on" { "on" }
         is "off" { "off" }
-        is Fst { "fst ${m}" }
+        is Fst m_fst { "fst ${m_fst}" }
     }
 }
 

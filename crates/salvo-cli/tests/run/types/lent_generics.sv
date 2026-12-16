@@ -15,15 +15,15 @@ type Either<T, S> = Left T | Right S
 
 fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is Left { f(x) }
-        is Right { g(x) }
+        is Left x_left { f(x_left) }
+        is Right x_right { g(x_right) }
     }
 }
 
 fn f(v: AB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -51,8 +51,8 @@ type Either<T, S> = Left T | Right S
 
 fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is Left { f(x) }
-        is Right { g(x) }
+        is Left x_left { f(x_left) }
+        is Right x_right { g(x_right) }
     }
 }
 
@@ -82,8 +82,8 @@ type Either<T, S> = Left T | Right S
 
 fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is Left { f(x) }
-        is Right { g(x) }
+        is Left x_left { f(x_left) }
+        is Right x_right { g(x_right) }
     }
 }
 
@@ -196,8 +196,8 @@ type Either<T, S> = Left T | Right S
 
 fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is Left { f(x) }
-        is Right { g(x) }
+        is Left x_left { f(x_left) }
+        is Right x_right { g(x_right) }
     }
 }
 
@@ -250,8 +250,8 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
 
 fn poke(x: MAbc.(A | B)) -> None {
     when x {
-        is A { add(x.xs, 9) }
-        is B { x.name = "${x.name}!" }
+        is A x_a { add(x_a.xs, 9) }
+        is B x_b { x_b.name = "${x_b.name}!" }
     }
 }
 
@@ -265,13 +265,13 @@ fn main() [use] -> None {
     use StdConsole()
     let m: MAbc = Mut A { xs: Mut List(1, 2) }
     wide(m)
-    if m is A {
-        println("${size(m.xs)}")
+    if m is A m_a {
+        println("${size(m_a.xs)}")
     }
     let n: MAbc = Mut B { name: "b" }
     wide(n)
-    if n is B {
-        println(n.name)
+    if n is B n_b {
+        println(n_b.name)
     }
 }
 
@@ -360,8 +360,8 @@ type Either<T, S> = Left T | Right S
 
 fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is Left { f(x) }
-        is Right { g(x) }
+        is Left x_left { f(x_left) }
+        is Right x_right { g(x_right) }
     }
 }
 
@@ -418,16 +418,16 @@ struct P canbe Mut { xs: Mut List<Int> }
 type Either<T> = Left Mut T | Right Str
 
 fn bump(e: Either<P>) -> Int {
-    if e is Left {
-        add(e.xs, 1)
-        return size(e.xs)
+    if e is Left e_left {
+        add(e_left.xs, 1)
+        return size(e_left.xs)
     }
     return 0
 }
 
 fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
-    if x is Left {
-        f(x)
+    if x is Left x_left {
+        f(x_left)
     }
 }
 
@@ -435,8 +435,8 @@ fn main() [use] -> None {
     use StdConsole()
     let e: Either<P> = Left(Mut P { xs: Mut List<Int>() })
     q(e, bump(e), (v) -> { add(v.xs, 7) })
-    if e is Left {
-        println("${size(e.xs)}")
+    if e is Left e_left {
+        println("${size(e_left.xs)}")
     }
 }
 //= stdout

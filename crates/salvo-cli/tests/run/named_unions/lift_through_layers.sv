@@ -8,8 +8,8 @@ type JsonError = Empty | UnexpectedEnd
 
 fn show(j: Json) -> Str {
     return when j {
-        is Num { "num ${j}" }
-        is Text { "text ${j}" }
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
         is Null { "null" }
     }
 }
@@ -32,7 +32,7 @@ fn main() [use] -> None {
     for n in List(0, 4) {
         let r = read(n)
         println(when r {
-            is Ok { "ok ${show(r :: -Ok)}" }
+            is Ok r_ok { "ok ${show(r_ok)}" }
             is Err { "err" }
         })
     }
@@ -56,7 +56,7 @@ fn main() [use] -> None {
     for c in List(true, false) {
         let r = pick(c)
         println(when r {
-            is Ok { "ok ${r :: -Ok}" }
+            is Ok r_ok { "ok ${r_ok}" }
             is Err { "err ${to_str(r :: -Err) over *}" }
         })
     }
@@ -165,7 +165,7 @@ fn main() [use] -> None {
     use StdConsole()
     let r = f(Num 1)
     println(when r {
-        is Ok { if (r :: -Ok) is Num { "ok num" } else { "ok other" } }
+        is Ok r_ok { if (r_ok) is Num { "ok num" } else { "ok other" } }
         is Err { "err" }
     })
     println(if f(Null) is Ok { "ok" } else { "err" })

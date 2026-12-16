@@ -90,9 +90,9 @@ comptime fn build(i: Int) [] -> Pick => i {
 
 fn show(p: Pick) [] -> Str => p {
     when p {
-        is A { return "A ${p.n} ${p.s}" }
-        is B { return "B ${p.m}" }
-        is Valid { return "Valid ${p}" }
+        is A p_a { return "A ${p_a.n} ${p_a.s}" }
+        is B p_b { return "B ${p_b.m}" }
+        is Valid p_valid { return "Valid ${p_valid}" }
         is None { return "None" }
     }
 }

@@ -52,8 +52,8 @@ struct Circle { r: Int }
 type Shape = Circle | None
 
 fn area(s: Shape) -> Int {
-    if s is Circle {
-        return s.r * 3
+    if s is Circle s_circle {
+        return s_circle.r * 3
     }
     return 0
 }

@@ -21,8 +21,8 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 
@@ -82,8 +82,8 @@ fn head<T>(xs: List<T>) -> T in xs => xs {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 
@@ -143,8 +143,8 @@ fn measure<T>(a: T, b: T, ?sz: (v: T) -> Int) -> Int => a, b {
 
 fn sz(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -182,8 +182,8 @@ fn pick_best<T>(a: T, b: T, c: T, ?better: (x: T, y: T) -> Bool, ?sz: (v: T) -> 
 
 fn sz(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -216,8 +216,8 @@ fn cmp(a: A, b: A) -> Int { return a.n - b.n }
 
 fn key(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 

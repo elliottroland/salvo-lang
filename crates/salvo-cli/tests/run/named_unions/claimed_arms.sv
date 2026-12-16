@@ -40,8 +40,8 @@ fn kind(v: Good Int | Bad Str) -> Str {
 }
 
 fn grow(l: GoodList) -> None {
-    if l is Good {
-        add(l, 9)
+    if l is Good l_good {
+        add(l_good, 9)
     }
 }
 
@@ -62,8 +62,8 @@ fn main() [use] -> None {
     println(kind(pick(0)))
     let l: GoodList = good(Mut List(1, 2))
     grow(l)
-    if l is Good {
-        println("list ${size(l)}")
+    if l is Good l_good2 {
+        println("list ${size(l_good2)}")
     }
     println("grown ${grown(l)}")
 }

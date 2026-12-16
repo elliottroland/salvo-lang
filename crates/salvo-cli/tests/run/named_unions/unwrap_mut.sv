@@ -125,8 +125,8 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Good List<Mut P> | Bad Str) -> None {
-    if v is Good {
-        for p in v { p.n += 10 }
+    if v is Good v_good {
+        for p in v_good { p.n += 10 }
     }
 }
 

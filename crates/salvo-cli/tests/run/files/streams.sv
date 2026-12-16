@@ -19,7 +19,7 @@ fn main() [use] {
     let closed = close(s)
     when closed {
         is Ok { println("closed") }
-        is Err { ignore(closed) }
+        is Err closed_err { ignore(closed_err) }
     }
 }
 //= trap stream handle 987654 is not the host's: a stream belongs to the provider that minted it [stream-provider]
@@ -38,7 +38,7 @@ fn main() [use] {
     let closed = close(s)
     when closed {
         is Ok { println("closed") }
-        is Err { ignore(closed) }
+        is Err closed_err { ignore(closed_err) }
     }
 }
 //= trap stream handle 987654 was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]
@@ -60,8 +60,8 @@ import std.stream.host
 
 fn describe(r: Result<Long, Checked<StreamError>>) [] -> Str => !r {
     when r {
-        is Ok { return "piped ${r :: -Ok} bytes" }
-        is Err { return "failed: ${detach(r)}" }
+        is Ok r_ok { return "piped ${r_ok} bytes" }
+        is Err r_err { return "failed: ${detach(r_err)}" }
     }
 }
 
@@ -70,16 +70,16 @@ fn describe(r: Result<Long, Checked<StreamError>>) [] -> Str => !r {
 fn copy_in(body: InStream, path: Path) [Fs] -> Str => !body, path {
     let out = open_write(path)
     when out {
-        is Ok {
+        is Ok out_ok {
             let result = waitfor done: Reply<Result<Long, Checked<StreamError>>> {
-                pipe(body, out, done)
+                pipe(body, out_ok, done)
             }
             return describe(result)
         }
-        is Err {
+        is Err out_err {
             let closed = close(body)
-            if closed is Err { ignore(closed) }
-            return "open failed: ${detach(out)}"
+            if closed is Err closed_err { ignore(closed_err) }
+            return "open failed: ${detach(out_err)}"
         }
     }
 }
@@ -89,24 +89,24 @@ fn run() [Fs, Console] {
     println(copy_in(body, path("piped.txt")))
     let back = read_lines(path("piped.txt"))
     when back {
-        is Ok { println("lines: ${back :: -Ok}") }
-        is Err { println("read: ${detach(back)}") }
+        is Ok back_ok { println("lines: ${back_ok}") }
+        is Err back_err { println("read: ${detach(back_err)}") }
     }
     // A file is a body too: PutObject-from-a-file's shape.
     let file = open_read(path("piped.txt"))
     when file {
-        is Ok { println(copy_in(file, path("piped2.txt"))) }
-        is Err { println("reopen: ${detach(file)}") }
+        is Ok file_ok { println(copy_in(file_ok, path("piped2.txt"))) }
+        is Err file_err { println("reopen: ${detach(file_err)}") }
     }
     let n = read_to_str(path("piped2.txt"))
     when n {
-        is Ok { println("copy of the copy: ${byte_size(n)} bytes") }
-        is Err { println("read2: ${detach(n)}") }
+        is Ok n_ok { println("copy of the copy: ${byte_size(n_ok)} bytes") }
+        is Err n_err { println("read2: ${detach(n_err)}") }
     }
     let a = delete(path("piped.txt"))
-    if a is Err { ignore(a) }
+    if a is Err a_err { ignore(a_err) }
     let b = delete(path("piped2.txt"))
-    if b is Err { ignore(b) }
+    if b is Err b_err { ignore(b_err) }
 }
 
 fn main() [use] {

@@ -20,8 +20,8 @@ fn apply<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
 
 fn fab(v: AB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -169,8 +169,8 @@ fn bump(a: Mut A) -> None {
 
 fn fix(v: MAB) -> None {
     when v {
-        is A { v.n = v.n + 100 }
-        is B { v.s = "fixed" }
+        is A v_a { v_a.n = v_a.n + 100 }
+        is B v_b { v_b.s = "fixed" }
     }
 }
 
@@ -188,8 +188,8 @@ fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x
 
 fn wab(v: MAB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 

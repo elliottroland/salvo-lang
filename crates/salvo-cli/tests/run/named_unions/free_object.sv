@@ -133,8 +133,8 @@ fn wide(n: Int) -> Outcome<Int, N | B> {
 fn show(r: Outcome<Int, N | B>) -> Str => r {
     if r is N {
         return when r {
-            is A { "n.a ${r.a}" }
-            is C { "n.c ${r.c}" }
+            is A r_a { "n.a ${r_a.a}" }
+            is C r_c { "n.c ${r_c.c}" }
         }
     }
     if r is B { return "b ${r.b}" }
@@ -180,7 +180,7 @@ fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> 
 fn f<...E>(r: Outcome<Int, ...E>, late: Bool) [] -> Str => !r {
     let w = g(r, late)
     if w is Timeout { return "timeout ${w.ms}" }
-    if w is Done { return "done ${w}" }
+    if w is Done w_done { return "done ${w_done}" }
     return "other"
 }
 

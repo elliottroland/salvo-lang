@@ -105,8 +105,8 @@ fn h(f: (x: Int) -> Int | Str) -> Int | Str { return f(3) }
 
 fn show(r: Int | Str) [Console] -> None {
     when r {
-        is Int { println("int ${r}") }
-        is Str { println("str ${r}") }
+        is Int r_int { println("int ${r_int}") }
+        is Str r_str { println("str ${r_str}") }
     }
 }
 

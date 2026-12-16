@@ -102,8 +102,8 @@ platform handler HostCounter(start: Int) for Counter
 
 fn describe(r: Result<Int, Str>) [] -> Str => r {
     when r {
-        is Ok { return "ok ${r :: -Ok}" }
-        is Err { return "err ${r :: -Err}" }
+        is Ok r_ok { return "ok ${r_ok}" }
+        is Err r_err { return "err ${r_err}" }
     }
 }
 
@@ -1383,8 +1383,8 @@ platform fn widen(n: Int) [] -> Wider
 fn wide(w: Wider) -> Str {
     return when w {
         is "a" { "A" }
-        is Other { "other ${w}" }
-        is Valid { "valid ${w}" }
+        is Other w_other { "other ${w_other}" }
+        is Valid w_valid { "valid ${w_valid}" }
     }
 }
 

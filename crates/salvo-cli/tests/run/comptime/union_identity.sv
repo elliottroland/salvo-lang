@@ -63,14 +63,14 @@ type Json = Num | Txt | Nul
 
 fn eq(a: Json, b: Json) -> Bool {
     return when a {
-        is Num { b is Num && a.value == b.value }
+        is Num a_num { b is Num && a_num.value == b.value }
         is Txt | Nul { b is Txt || b is Nul }
     }
 }
 
 fn hash(value: Json) -> Long {
     return when value {
-        is Num { hash(value.value) }
+        is Num value_num { hash(value_num.value) }
         is Txt | Nul { 0L }
     }
 }

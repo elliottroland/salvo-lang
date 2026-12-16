@@ -41,19 +41,19 @@ fn vet(n: Int) [Throw<Bad>] -> Int {
 fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
-        is Ok {
-            let inner: Result<Int, Str> = nested
+        is Ok nested_ok {
+            let inner: Result<Int, Str> = nested_ok
             when inner {
-                is Ok {
-                    println("value ${inner :: -Ok}")
+                is Ok inner_ok {
+                    println("value ${inner_ok}")
                 }
-                is Err {
-                    println("error ${inner :: -Err}")
+                is Err inner_err {
+                    println("error ${inner_err}")
                 }
             }
         }
-        is Err {
-            println("thrown ${nested :: -Err}")
+        is Err nested_err {
+            println("thrown ${nested_err}")
         }
     }
 }
@@ -68,8 +68,8 @@ fn main() [use] -> None {
         limit(9)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed :: -Ok}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
         is Bad {
             println("message text ${mixed.why}")

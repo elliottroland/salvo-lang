@@ -12,8 +12,8 @@ namespace Shapes {
 
 fn area(s: Shapes.Shape) -> Int {
     return when s {
-        is .Sq { s.side * s.side }
-        is .Ci { 3 * s.r * s.r }
+        is .Sq s_sq { s_sq.side * s_sq.side }
+        is .Ci s_ci { 3 * s_ci.r * s_ci.r }
     }
 }
 
@@ -48,8 +48,8 @@ namespace Outer {
 
 fn show(l: Outer.Inner.Level) -> Str {
     return when l {
-        is .Low { "low ${l.n}" }
-        is .High { "high ${l.n}" }
+        is .Low l_low { "low ${l_low.n}" }
+        is .High l_high { "high ${l_high.n}" }
     }
 }
 
@@ -98,8 +98,8 @@ namespace Net {
 
 fn code(p: Net.Pick) -> Int {
     return when p {
-        is .Ok { p.n }
-        is .Err { p.code }
+        is .Ok p_ok { p_ok.n }
+        is .Err p_err { p_err.code }
         is .Skip { 0 }
     }
 }
@@ -109,8 +109,8 @@ fn both(p: Net.Ok | Net.Err) -> Net.Pick => !p {
 }
 
 fn first_err(a: Net.Pick, b: Net.Pick) -> Net.Pick? => !a, !b {
-    if a is Net.Err { return a }
-    if b is Net.Err { return b }
+    if a is Net.Err a_err { return a_err }
+    if b is Net.Err b_err { return b_err }
     return None
 }
 
@@ -159,8 +159,8 @@ platform fn pick(n: Int) [] -> Shapes.Shape
 
 fn describe(s: Shapes.Shape) -> Str {
     return when s {
-        is .Sq { "sq ${s.side}" }
-        is .Ci { "ci ${s.r}" }
+        is .Sq s_sq { "sq ${s_sq.side}" }
+        is .Ci s_ci { "ci ${s_ci.r}" }
     }
 }
 
@@ -198,8 +198,8 @@ platform fn widen(n: Int) [] -> Ns.Wider
 fn wide(w: Ns.Wider) -> Str {
     return when w {
         is "a" { "A" }
-        is Other { "other ${w}" }
-        is Valid { "valid ${w}" }
+        is Other w_other { "other ${w_other}" }
+        is Valid w_valid { "valid ${w_valid}" }
     }
 }
 
@@ -230,8 +230,8 @@ handler Store() for Ordered Inv {
 
 fn pick(u: Inv.U) -> Str {
     return when u {
-        is .A { "a ${u.n}" }
-        is .B { "b ${u.n}" }
+        is .A u_a { "a ${u_a.n}" }
+        is .B u_b { "b ${u_b.n}" }
     }
 }
 

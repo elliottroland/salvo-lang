@@ -17,7 +17,7 @@ struct C canbe Mut { n: Int }
 
 fn grow(v: MAbc.(A | B)) -> None {
     when v {
-        is A { add(v.xs, 9) }
+        is A v_a { add(v_a.xs, 9) }
         is B { }
     }
 }
@@ -44,7 +44,7 @@ fn opt_mut(o: MAbc?) -> None {
 
 fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A v_a { add(v_a.xs, 7) }
         is B { }
         is C { }
     }
@@ -59,7 +59,7 @@ fn rewrap_mut(u: MAbc) -> None {
 fn twice(u: MAbc) -> None {
     if u is A | B {
         when u {
-            is A { add(u.xs, 5) }
+            is A u_a { add(u_a.xs, 5) }
             is B { }
         }
     }
@@ -78,18 +78,18 @@ fn main() [use] {
     if m is A | B {
         grow3(m ::)
     }
-    if m is A {
-        println("narrowed: ${size(m.xs)}")
+    if m is A m_a {
+        println("narrowed: ${size(m_a.xs)}")
     }
     let n: MAbc? = Mut A { xs: Mut List(1) }
     opt_mut(n)
-    if n is A {
-        println("optional: ${size(n.xs)}")
+    if n is A n_a {
+        println("optional: ${size(n_a.xs)}")
     }
     let b: MAbc = Mut B { name: "b" }
     wide_mut(b)
-    if b is B {
-        println("other arm: ${b.name}")
+    if b is B b_b {
+        println("other arm: ${b_b.name}")
     }
 }
 
@@ -254,8 +254,8 @@ type ABC = A | B | C
 
 fn take(v: ABC) -> Str {
     return when v {
-        is A { "A${size(v.xs)}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${size(v_a.xs)}" }
+        is B v_b { "B${v_b.s}" }
         is C { "C" }
     }
 }
@@ -266,7 +266,7 @@ fn pass(v: ABC.(A | B)) -> Str {
 
 fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A v_a { add(v_a.xs, 7) }
         is B { }
         is C { }
     }
@@ -287,8 +287,8 @@ fn main() [use] {
     }
     let m: MAbc.(A | B) = Mut A { xs: Mut List(1) }
     pass_mut(m)
-    if m is A {
-        println("written: ${size(m.xs)}")
+    if m is A m_a {
+        println("written: ${size(m_a.xs)}")
     }
 }
 
@@ -310,8 +310,8 @@ type ABC = A | B | C
 
 fn later(v: ABC.(B | C)) -> Str {
     return when v {
-        is B { v.s }
-        is C { "c${v.n}" }
+        is B v_b { v_b.s }
+        is C v_c { "c${v_c.n}" }
     }
 }
 

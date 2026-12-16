@@ -61,8 +61,8 @@ fn walk_list(xs: List<Str>) [] -> Int => xs {
     let n = 0
     while k !is None {
         let here = when k {
-            is View { copy(k) }
-            is Owned { copy(k) }
+            is View k_view { copy(k_view) }
+            is Owned k_owned { copy(k_owned) }
         }
         n = n + 1
         let next = up(here)
@@ -104,8 +104,8 @@ fn first_or_size(s: Str, n: Int) [] -> Arm(s) => s {
 
 fn show(r: Arm(?l)) [Console] -> None {
     when r {
-        is Count { println("int ${r}") }
-        is Seen { println("str ${r}") }
+        is Count r_count { println("int ${r_count}") }
+        is Seen r_seen { println("str ${r_seen}") }
     }
 }
 
@@ -294,8 +294,8 @@ fn relabel(xs: List<Str>, i: Int) [] -> Text(xs) {
 
 fn show(v: Text(?root)) [Console] -> None {
     when v {
-        is View { println("<${v}>") }
-        is Owned { println("(${v})") }
+        is View v_view { println("<${v_view}>") }
+        is Owned v_owned { println("(${v_owned})") }
     }
 }
 
@@ -337,8 +337,8 @@ fn label(n: Int) [] -> Str {
 fn tell(x: Tagged(?r)) [Console] -> None {
     let v = x.v
     when v {
-        is Count { println("int ${v}") }
-        is Seen { println("str ${v}") }
+        is Count v_count { println("int ${v_count}") }
+        is Seen v_seen { println("str ${v_seen}") }
     }
 }
 
@@ -490,8 +490,8 @@ fn label(n: Int) [] -> Str {
 
 fn show(v: Arm(?root)) [Console] -> None {
     when v {
-        is Seen { println("show ${v}") }
-        is Count { println("show int ${v}") }
+        is Seen v_seen { println("show ${v_seen}") }
+        is Count v_count { println("show int ${v_count}") }
     }
 }
 
@@ -528,8 +528,8 @@ fn main() [use] {
     tell(o)
     let k = t.v
     when k {
-        is Seen { println("k ${k}") }
-        is Count { println("k int ${k}") }
+        is Seen k_seen { println("k ${k_seen}") }
+        is Count k_count { println("k int ${k_count}") }
     }
 }
 //= stdout
@@ -595,8 +595,8 @@ fn find(n: Int) [] -> Str? {
 
 fn say(v: Text(?root)) [Console] -> None {
     when v {
-        is View { println("view ${v}") }
-        is Owned { println("own ${v}") }
+        is View v_view { println("view ${v_view}") }
+        is Owned v_owned { println("own ${v_owned}") }
     }
 }
 

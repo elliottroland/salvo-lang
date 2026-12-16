@@ -8,18 +8,18 @@ type Verdict<T> = Good T | Bad T
 type IntOrStr = Int | Str
 
 fn g(r: Verdict<Verdict<Int>>) -> Int {
-    if r is Good Bad {
-        return r + 100
+    if r is Good Bad r_good {
+        return r_good + 100
     }
-    if r is Bad Good {
-        return r + 200
+    if r is Bad Good r_bad {
+        return r_bad + 200
     }
     return 0
 }
 
 fn s(r: Verdict<IntOrStr>) -> Str {
-    if r is Good Str {
-        return "good str ${r}"
+    if r is Good Str r_good2 {
+        return "good str ${r_good2}"
     }
     return "other"
 }

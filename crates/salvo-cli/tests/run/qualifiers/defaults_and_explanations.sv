@@ -182,7 +182,7 @@ fn main() [use] -> None {
     let r: Result<Opts, NonEmpty List<ArgError>> = parse_args(List("--count", "3", "--name", "abcd"))
     when r {
         is Ok { println("parsed") }
-        is Err { for e in r { println(message(copy(e))) } }
+        is Err r_err { for e in r_err { println(message(copy(e))) } }
     }
     let x = 70000
     assert!(x is InRange(1, 65535))

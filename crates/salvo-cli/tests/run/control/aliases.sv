@@ -66,11 +66,11 @@ fn next_token(c: Mut Cursor(?r)) [] -> Token => c: Mut {
 
 fn show(t: Token) [] -> Str {
     when t {
-        is Number {
-            return "number ${t}"
+        is Number t_number {
+            return "number ${t_number}"
         }
-        is Word {
-            return "word ${t}"
+        is Word t_word {
+            return "word ${t_word}"
         }
         is Eof {
             return "end"

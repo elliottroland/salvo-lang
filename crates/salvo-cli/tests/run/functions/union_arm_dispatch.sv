@@ -24,8 +24,8 @@ fn show(s: Str) -> Str {
 
 fn by_hand(u: Json | Str) -> Str {
     return when u {
-        is Json { show(u) }
-        is Str { show(u) }
+        is Json u_json { show(u_json) }
+        is Str u_str { show(u_str) }
     }
 }
 
@@ -68,8 +68,8 @@ fn show<T>(x: T) -> Str {
 
 fn by_hand(u: Json | Str) -> Str {
     return when u {
-        is Json { show(u) }
-        is Str { show(u) }
+        is Json u_json { show(u_json) }
+        is Str u_str { show(u_str) }
     }
 }
 

@@ -10,8 +10,8 @@ fn same<T>(x: T) -> T => !x {
 
 fn describe(n: Int | Long) -> Str => n {
     return when n {
-        is Int { "int ${n :: -Int}" }
-        is Long { "long ${n :: -Long}" }
+        is Int n_int { "int ${n_int}" }
+        is Long n_long { "long ${n_long}" }
     }
 }
 
@@ -33,9 +33,9 @@ fn pick<T>(x: T, y: T, first: Bool) -> T => !x, !y {
 
 fn describe(n: Int | Long | Double) -> Str => n {
     return when n {
-        is Int { "int ${n :: -Int}" }
-        is Long { "long ${n :: -Long}" }
-        is Double { "double ${n :: -Double}" }
+        is Int n_int { "int ${n_int}" }
+        is Long n_long { "long ${n_long}" }
+        is Double n_double { "double ${n_double}" }
     }
 }
 
@@ -118,8 +118,8 @@ type Narrow = Good Int | Bad Str
 
 fn name(w: Wide) -> Str => w {
     return when w {
-        is Good { "good ${w}" }
-        is Bad { "bad ${w}" }
+        is Good w_good { "good ${w_good}" }
+        is Bad w_bad { "bad ${w_bad}" }
     }
 }
 
@@ -143,8 +143,8 @@ type IntOrStr = Int | Str
 type Wide = Good IntOrStr | Bad Str
 
 fn name(w: Wide) -> Str => !w {
-    if w is Good {
-        return when w {
+    if w is Good w_good {
+        return when w_good {
             is Int i { "int ${i}" }
             is Str s { "str ${s}" }
         }
@@ -173,8 +173,8 @@ type Tri<A, B, C> = X A | Y B | Z C
 
 fn two(t: Tri<Int, Str, Bool>.(X | Y)) -> Str => t {
     return when t {
-        is X { "x ${t}" }
-        is Y { "y ${t}" }
+        is X t_x { "x ${t_x}" }
+        is Y t_y { "y ${t_y}" }
     }
 }
 

@@ -15,9 +15,9 @@ type U = A | B | C
 
 fn msg(u: U) [] -> Str => u {
     when u {
-        is A { return "a ${u.x}" }
-        is B { return "b ${u.y}" }
-        is C { return "c ${u.z}" }
+        is A u_a { return "a ${u_a.x}" }
+        is B u_b { return "b ${u_b.y}" }
+        is C u_c { return "c ${u_c.z}" }
     }
 }
 
@@ -60,11 +60,11 @@ fn main() [use] -> None {
     let r = make()
     when r {
         is Ok { println("ok") }
-        is Err {
-            for e in r {
+        is Err r_err {
+            for e in r_err {
                 let one = copy(e)
-                if one is A {
-                    println(one.x)
+                if one is A one_a {
+                    println(one_a.x)
                 } else {
                     println(msg(one ::))
                 }
@@ -132,8 +132,8 @@ fn two_fall(x: A | Str | Int) [] -> Str {
         return "str"
     }
     return when x {
-        is A { "a ${x.n}" }
-        is Int { "int ${x}" }
+        is A x_a { "a ${x_a.n}" }
+        is Int x_int { "int ${x_int}" }
     }
 }
 
@@ -143,8 +143,8 @@ fn when_falls(v: A | Str | Int) [] -> Int {
         is Str { return -1 }
     }
     return when v {
-        is A { v.n }
-        is Int { v }
+        is A v_a { v_a.n }
+        is Int v_int { v_int }
     }
 }
 

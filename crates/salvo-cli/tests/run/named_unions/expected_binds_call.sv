@@ -10,8 +10,8 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Nul
 
 fn show(j: Json) [] -> Str {
     return when j {
-        is Object { "object of ${j.size()}" }
-        is Array { "array of ${j.size()}" }
+        is Object j_object { "object of ${j_object.size()}" }
+        is Array j_array { "array of ${j_array.size()}" }
         is Str { "str" }
         is Number { "number" }
         is Bool { "bool" }
@@ -54,7 +54,7 @@ fn main() [use] -> None {
     let r: Result<List<Json>, Str> = Ok List("x", 2)
     let s: Result<List<Json>, Str> = Ok(wrap("x"))
     let n: List<Json> = same(List("x"))
-    let r_size = when r { is Ok { r.size() } is Err { 0 } }
+    let r_size = when r { is Ok r_ok { r_ok.size() } is Err { 0 } }
     println("${w.size()} ${d.size()} ${k} ${v is Number} ${r_size} ${s is Ok} ${n.size()}")
 }
 //= stdout

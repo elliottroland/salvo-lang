@@ -11,9 +11,9 @@
 //--- the_pick_keeps_every_arm_but_the_last
 fn show(v: Int | Str | Bool) [] -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
-        is Bool { "bool ${v}" }
+        is Int v_int { "int ${v_int}" }
+        is Str v_str { "str ${v_str}" }
+        is Bool v_bool { "bool ${v_bool}" }
     }
 }
 
@@ -87,8 +87,8 @@ struct B {
 
 fn size(v: A | B) [] -> Int {
     return when v {
-        is A { v.x }
-        is B { v.x * 10 }
+        is A v_a { v_a.x }
+        is B v_b { v_b.x * 10 }
     }
 }
 
@@ -145,8 +145,8 @@ fn to_json<T>(value: T?, ?to_json: (T) -> Json) [] -> Json {
 
 fn shown(j: Json) [] -> Str {
     return when j {
-        is Num { "num ${j}" }
-        is Text { "text ${j}" }
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
         is Null { "null" }
     }
 }

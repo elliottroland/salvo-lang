@@ -60,8 +60,8 @@ fn main() [use] -> None {
     let s: Slot = Held(Mut P { x: 1 })
     bump(s)
     bump(s)
-    if s is Held {
-        println("${s.x}")
+    if s is Held s_held {
+        println("${s_held.x}")
     }
 }
 //= stdout
@@ -81,8 +81,8 @@ fn f(t: Text) [] -> Str {
 fn main() [use] -> None {
     use StdConsole()
     let t: Text = Plain "a"
-    if t is Plain {
-        println(f(t :: -Plain))
+    if t is Plain t_plain {
+        println(f(t_plain))
         println(f(t :: Text.*))
         println(f(t :: Str))
         println(f(t :: Text))
@@ -102,11 +102,11 @@ fn main() [use] -> None {
 type Expr = Num Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) -> Int => e {
-    if e is Neg {
-        return 0 - eval(e :: -Neg)
+    if e is Neg e_neg {
+        return 0 - eval(e_neg)
     }
     return when e {
-        is Num { e :: -Num }
+        is Num child { child }
         is Pos child { 1000 + eval(child) }
     }
 }

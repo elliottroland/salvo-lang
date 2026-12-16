@@ -237,8 +237,8 @@ fn main() [use] -> None {
     println("${a} ${b}")
     let rs: List<Result<Int, Str>> = List(half(8), half(5))
     println("${rs}")
-    if a is Ok {
-        println("${a + 1} ${a :: -Ok} ${a :: Result<Int, Str>.*}")
+    if a is Ok a_ok {
+        println("${a_ok + 1} ${a_ok} ${a :: Result<Int, Str>.*}")
     }
 }
 //= stdout

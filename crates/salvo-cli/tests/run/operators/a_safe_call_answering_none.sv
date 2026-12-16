@@ -55,8 +55,8 @@ fn to_json<T>(value: T?, ?to_json: (T) -> Json) [] -> Json {
 
 fn shown(j: Json) [] -> Str {
     return when j {
-        is Num { "num ${j}" }
-        is Text { "text ${j}" }
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
         is Null { "null" }
     }
 }

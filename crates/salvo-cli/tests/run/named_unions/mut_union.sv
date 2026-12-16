@@ -12,17 +12,17 @@ type Abc = Mut A | Mut B | Mut C
 
 fn describe(v: Abc) -> Str {
     return when v {
-        is A { "a ${size(v.xs)}" }
-        is B { "b ${v.name}" }
-        is C { "c ${v.n}" }
+        is A v_a { "a ${size(v_a.xs)}" }
+        is B v_b { "b ${v_b.name}" }
+        is C v_c { "c ${v_c.n}" }
     }
 }
 
 fn bump(v: Abc) -> None {
     when v {
-        is A { add(v.xs, 7) }
-        is B { v.name = "${v.name}!" }
-        is C { v.n = v.n + 1 }
+        is A v_a { add(v_a.xs, 7) }
+        is B v_b { v_b.name = "${v_b.name}!" }
+        is C v_c { v_c.n = v_c.n + 1 }
     }
 }
 
@@ -39,13 +39,13 @@ fn main() [use] {
     use StdConsole()
     let b: Abc.(B | C) = Mut B { name: "bee" }
     spelled(b)
-    if b is B {
-        println("caller sees ${b.name}")
+    if b is B b_b {
+        println("caller sees ${b_b.name}")
     }
     let c: Abc.(B | C) = Mut C { n: 1 }
     pass_up(c)
-    if c is C {
-        println("caller sees ${c.n}")
+    if c is C c_c {
+        println("caller sees ${c_c.n}")
     }
     let w: Abc = Mut A { xs: Mut List(1) }
     bump(w)
@@ -57,7 +57,7 @@ fn main() [use] {
 
 fn size_of(v: Abc.(A | B)) -> Int {
     return when v {
-        is A { size(v.xs) }
+        is A v_a2 { size(v_a2.xs) }
         is B { 0 }
     }
 }
@@ -104,14 +104,14 @@ fn poke_two(t: Two) -> None {
 }
 
 fn fill(b: Box) -> None {
-    if b is Some2 {
-        add(b, 5)
+    if b is Some2 b_some2 {
+        add(b_some2, 5)
     }
 }
 
 fn fill_taken(t: Taken) -> None {
-    if t is List<Int> {
-        add(t, 6)
+    if t is List<Int> t_list {
+        add(t_list, 6)
     }
 }
 
@@ -133,13 +133,13 @@ fn main() [use] {
     }
     let b: Box = Some2(Mut List(1))
     fill(b)
-    if b is Some2 {
-        println("box ${size(b)}")
+    if b is Some2 b_some22 {
+        println("box ${size(b_some22)}")
     }
     let t: Taken = Mut List(1, 2)
     fill_taken(t)
-    if t is List<Int> {
-        println("taken ${size(t)}")
+    if t is List<Int> t_list2 {
+        println("taken ${size(t_list2)}")
     }
 }
 //= stdout

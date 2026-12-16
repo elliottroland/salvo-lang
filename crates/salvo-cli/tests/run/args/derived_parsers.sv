@@ -45,9 +45,9 @@ fn level(l: ("low" | "high")?) [] -> Str => !l {
 fn serve(args: List<Str>) [Console] -> None => args {
     let r: Result<Serve, NonEmpty List<ArgError>> = parse_args(args)
     when r {
-        is Ok { println("ok ${r.host} ${r.port} ${r.output} ${level(r.level)} ${r.verbose} ${r.workers ?: 0} ${r.ratio} ${r.big ?: 0L} [${join(r.tag, ",")}] [${join(r.files, ",")}]") }
-        is Err {
-            for e in r {
+        is Ok r_ok { println("ok ${r_ok.host} ${r_ok.port} ${r_ok.output} ${level(r_ok.level)} ${r_ok.verbose} ${r_ok.workers ?: 0} ${r_ok.ratio} ${r_ok.big ?: 0L} [${join(r_ok.tag, ",")}] [${join(r_ok.files, ",")}]") }
+        is Err r_err {
+            for e in r_err {
                 println("error: ${message(copy(e))}")
             }
         }
@@ -57,12 +57,12 @@ fn serve(args: List<Str>) [Console] -> None => args {
 fn remove(args: List<Str>) [Console] -> None => args {
     let r: Result<Remove, NonEmpty List<ArgError>> = parse_args(args)
     when r {
-        is Ok { println("ok ${r.force} ${r.path} ${r.backup ?: "-"}") }
-        is Err {
-            for e in r {
+        is Ok r_ok2 { println("ok ${r_ok2.force} ${r_ok2.path} ${r_ok2.backup ?: "-"}") }
+        is Err r_err2 {
+            for e in r_err2 {
                 let one = copy(e)
-                if one is HelpRequested {
-                    print(one.text)
+                if one is HelpRequested one_helprequested {
+                    print(one_helprequested.text)
                 } else {
                     println("error: ${message(one ::)}")
                 }
@@ -242,22 +242,22 @@ struct Fetch : FromArgs<self> by args {
 fn show(args: List<Str>) [Console] -> None => args {
     let r: Result<Fetch, NonEmpty List<ArgError>> = parse_args(args)
     when r {
-        is Ok {
-            let src = r.source
+        is Ok r_ok {
+            let src = r_ok.source
             let s = when src {
-                is FromUrl { "url ${src.url} ${src.timeout}" }
-                is FromFile { "file ${src.file}" }
+                is FromUrl src_fromurl { "url ${src_fromurl.url} ${src_fromurl.timeout}" }
+                is FromFile src_fromfile { "file ${src_fromfile.file}" }
                 is FromStdin { "stdin" }
             }
-            let t = r.tls
+            let t = r_ok.tls
             let tls = if t is None { "-" } else { "${t.cert}+${t.key}+${t.ca ?: "-"}" }
-            println("ok ${r.net.host}:${r.net.port} ${tls} ${s} ${r.output}")
+            println("ok ${r_ok.net.host}:${r_ok.net.port} ${tls} ${s} ${r_ok.output}")
         }
-        is Err {
-            for e in r {
+        is Err r_err {
+            for e in r_err {
                 let one = copy(e)
-                if one is HelpRequested {
-                    print(one.text)
+                if one is HelpRequested one_helprequested {
+                    print(one_helprequested.text)
                 } else {
                     println("error: ${message(one ::)}")
                 }
@@ -376,12 +376,12 @@ namespace Remote {
 fn describe(g: Git) [] -> Str => g {
     let c = g.command
     when c {
-        is Clone { return "clone ${c.url} ${c.depth ?: 0}" }
-        is Remote {
-            let sub = c.command
+        is Clone c_clone { return "clone ${c_clone.url} ${c_clone.depth ?: 0}" }
+        is Remote c_remote {
+            let sub = c_remote.command
             when sub {
-                is Remote.Add { return "remote add ${sub.name} ${sub.url}" }
-                is Remote.Remove { return "remote rm ${sub.name}" }
+                is Remote.Add sub_add { return "remote add ${sub_add.name} ${sub_add.url}" }
+                is Remote.Remove sub_remove { return "remote rm ${sub_remove.name}" }
                 is None { return "remote" }
             }
         }
@@ -391,12 +391,12 @@ fn describe(g: Git) [] -> Str => g {
 fn show(args: List<Str>) [Console] -> None => args {
     let r: Result<Git, NonEmpty List<ArgError>> = parse_args(args)
     when r {
-        is Ok { println("ok ${r.verbose} ${describe(r)}") }
-        is Err {
-            for e in r {
+        is Ok r_ok { println("ok ${r_ok.verbose} ${describe(r_ok)}") }
+        is Err r_err {
+            for e in r_err {
                 let one = copy(e)
-                if one is HelpRequested {
-                    print(one.text)
+                if one is HelpRequested one_helprequested {
+                    print(one_helprequested.text)
                 } else {
                     println("error: ${message(one ::)}")
                 }
@@ -486,9 +486,9 @@ fn width(r: Valid Range) [] -> Int => r {
 fn show(line: List<Str>) [Console] -> None => line {
     let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
     when r {
-        is Ok { println("width ${width(r)}") }
-        is Err {
-            for e in r {
+        is Ok r_ok { println("width ${width(r_ok)}") }
+        is Err r_err {
+            for e in r_err {
                 println("error: ${message(copy(e))}")
             }
         }
@@ -543,9 +543,9 @@ fn width(r: Valid Range) [] -> Int => r {
 fn show(line: List<Str>) [Console] -> None => line {
     let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
     when r {
-        is Ok { println("width ${width(r)}") }
-        is Err {
-            for e in r {
+        is Ok r_ok { println("width ${width(r_ok)}") }
+        is Err r_err {
+            for e in r_err {
                 println("error: ${message(copy(e))}")
             }
         }

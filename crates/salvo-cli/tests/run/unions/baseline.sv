@@ -42,13 +42,13 @@ fn main() [use] -> None {
     let l: Int | Long = 4
     println("${f(u) over *}")
     let ux = when u {
-        is A { u.x }
-        is B { u.x }
+        is A u_a { u_a.x }
+        is B u_b { u_b.x }
     }
     println("${ux}")
     let l1 = when l {
-        is Int { l + 1 }
-        is Long { l + 1 }
+        is Int l_int { l_int + 1 }
+        is Long l_long { l_long + 1 }
     }
     println("${to_str(l1) over *}")
     println("${m?.shouted() ?: "-"}")

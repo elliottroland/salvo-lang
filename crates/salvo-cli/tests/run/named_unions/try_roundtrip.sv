@@ -30,7 +30,7 @@ fn again(n: Int, m: Int) [Throw<A | B>] -> Int {
 fn show(n: Int, m: Int) [Console] -> None {
     let r = try { again(n, m) }
     when r {
-        is Ok { println("ok ${r :: -Ok}") }
+        is Ok r_ok { println("ok ${r_ok}") }
         is A { println("A ${r.x}") }
         is B { println("B ${r.y}") }
     }
@@ -62,8 +62,8 @@ fn twice(r: Result<Int, Str>) [] -> Result<Int, Str> => !r {
 
 fn show(r: Result<Int, Str>) [Console] -> None {
     when r {
-        is Ok { println("ok ${r :: -Ok}") }
-        is Err { println("err ${r :: -Err}") }
+        is Ok r_ok { println("ok ${r_ok}") }
+        is Err r_err { println("err ${r_err}") }
     }
 }
 
@@ -115,12 +115,12 @@ fn one(r: Result<Str, Int>) [Throw<Str>] -> Int => !r {
 fn show(r: Result<AB, C>) [Console] -> None => !r {
     let o = try { pick(r) }
     when o {
-        is Ok { println("ok ${o :: -Ok}") }
+        is Ok o_ok { println("ok ${o_ok}") }
         is AB {
             let ab: AB = o
             when ab {
-                is A { println("A ${ab.x}") }
-                is B { println("B ${ab.y}") }
+                is A ab_a { println("A ${ab_a.x}") }
+                is B ab_b { println("B ${ab_b.y}") }
             }
         }
         is C { println("C ${o.z}") }
@@ -134,8 +134,8 @@ fn main() [use] -> None {
     show(Err(C { z: 3 }))
     let s = try { one(Ok("hi")) }
     when s {
-        is Ok { println("ok ${s :: -Ok}") }
-        is Err { println("thrown ${s :: -Err}") }
+        is Ok s_ok { println("ok ${s_ok}") }
+        is Err s_err { println("thrown ${s_err}") }
     }
 }
 type AB = A | B
@@ -169,19 +169,19 @@ fn g(n: Int) [Throw<V>] -> Int {
 fn show(n: Int) [Console] -> None {
     let r = try { f(n) }
     when r {
-        is Ok { println("ok ${r :: -Ok}") }
-        is Good { println("Good ${r}") }
-        is Bad { println("Bad ${r}") }
+        is Ok r_ok { println("ok ${r_ok}") }
+        is Good r_good { println("Good ${r_good}") }
+        is Bad r_bad { println("Bad ${r_bad}") }
         is Timeout { println("Timeout ${r.ms}") }
     }
     let s = try { g(n) }
     when s {
-        is Ok { println("ok ${s :: -Ok}") }
-        is Err {
-            let v: V = s
+        is Ok s_ok { println("ok ${s_ok}") }
+        is Err s_err {
+            let v: V = s_err
             when v {
-                is Good { println("Good ${v}") }
-                is Bad { println("Bad ${v}") }
+                is Good v_good { println("Good ${v_good}") }
+                is Bad v_bad { println("Bad ${v_bad}") }
             }
         }
     }
@@ -230,7 +230,7 @@ fn main() [use] -> None {
     println(kind(Err(C { z: 2 })))
     let o = try { pick(Ok(B { y: 3 })) }
     when o {
-        is Ok { println("ok ${o :: -Ok}") }
+        is Ok o_ok { println("ok ${o_ok}") }
         is AB { println("ab") }
         is C { println("c") }
     }

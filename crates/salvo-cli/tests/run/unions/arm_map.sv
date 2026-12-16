@@ -16,16 +16,16 @@ fn read(b: Bool) -> Fwd {
 fn show(x: Swapped) [use] -> None {
     use StdConsole
     when x {
-        is Bad { println("err ${x}") }
-        is Good { println("ok ${x}") }
+        is Bad x_bad { println("err ${x_bad}") }
+        is Good x_good { println("ok ${x_good}") }
     }
 }
 
 fn kept(x: Swapped?) [use] -> None {
     use StdConsole
     when x {
-        is Bad { println("kept err ${x}") }
-        is Good { println("kept ok ${x}") }
+        is Bad x_bad2 { println("kept err ${x_bad2}") }
+        is Good x_good2 { println("kept ok ${x_good2}") }
         is None { println("kept none") }
     }
 }
@@ -111,8 +111,8 @@ fn main() [use] -> None {
         let l: Bool | Int | Str = lit(b)
         when l {
             is Bool { println("bool") }
-            is Int { println("int ${l}") }
-            is Str { println("str ${l}") }
+            is Int l_int { println("int ${l_int}") }
+            is Str l_str { println("str ${l_str}") }
         }
     }
 }
@@ -160,8 +160,8 @@ fn read(b: Bool) -> Fwd {
 
 fn show(x: Swapped) -> Str {
     return when x {
-        is Bad { "err ${x}" }
-        is Good { "ok ${x}" }
+        is Bad x_bad { "err ${x_bad}" }
+        is Good x_good { "ok ${x_good}" }
     }
 }
 

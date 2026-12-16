@@ -33,7 +33,7 @@ fn describe(r: Outcome<Int, ParseError | HttpError | Timeout>) -> Str => r {
         return "timeout ${r.ms}"
     }
     return when r {
-        is Done { "done ${r}" }
+        is Done r_done { "done ${r_done}" }
         is Fail { "other" }
     }
 }
@@ -74,8 +74,8 @@ fn text(n: Int) -> Outcome<Int, Str> {
 }
 
 fn show_one(r: Outcome<Int, ParseError>) -> Str => r {
-    if r is ParseError {
-        return "bad at ${r.at}"
+    if r is ParseError r_parseerror {
+        return "bad at ${r_parseerror.at}"
     }
     return "fine"
 }
@@ -330,8 +330,8 @@ fn same<T, ...E>(r: Outcome<T, ...E>) -> Outcome<T, ...E> => !r {
 
 fn one(r: Outcome<Int, ParseError>) -> Str => r {
     return when r {
-        is Done { "done ${r}" }
-        is Fail { "fail ${r.at}" }
+        is Done r_done { "done ${r_done}" }
+        is Fail r_fail { "fail ${r_fail.at}" }
     }
 }
 
@@ -379,8 +379,8 @@ fn widen(r: Outcome<Int>) -> Outcome<Int, ParseError> => !r {
 
 fn show(r: Outcome<Int, ParseError>) -> Str => r {
     return when r {
-        is Done { "done ${r}" }
-        is Fail { "fail ${r.at}" }
+        is Done r_done { "done ${r_done}" }
+        is Fail r_fail { "fail ${r_fail.at}" }
     }
 }
 

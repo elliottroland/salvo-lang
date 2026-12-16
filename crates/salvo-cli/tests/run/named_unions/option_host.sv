@@ -21,11 +21,11 @@ fn res(r: Result<Int?, Str>?) [] -> Str => r {
         return "absent"
     }
     return when r {
-        is Ok {
-            let v: Int? = r
+        is Ok r_ok {
+            let v: Int? = r_ok
             "ok ${v ?: -1}"
         }
-        is Err { "err ${r :: -Err}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 
@@ -73,11 +73,11 @@ fn res(r: Result<Int?, Str>?) [] -> Str => r {
         return "absent"
     }
     return when r {
-        is Ok {
-            let v: Int? = r
+        is Ok r_ok {
+            let v: Int? = r_ok
             "ok ${v ?: -1}"
         }
-        is Err { "err ${r :: -Err}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 

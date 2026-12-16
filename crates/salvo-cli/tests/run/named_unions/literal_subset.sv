@@ -70,8 +70,8 @@ type Mixed = "x" | "y" | Fst Int | Snd Int
 
 fn name(m: Mixed) -> Str => !m {
     return when m {
-        is Fst { "fst ${m}" }
-        is Snd { "snd ${m}" }
+        is Fst m_fst { "fst ${m_fst}" }
+        is Snd m_snd { "snd ${m_snd}" }
         is "x" { "x" }
         is "y" { "y" }
     }

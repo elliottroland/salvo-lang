@@ -11,14 +11,14 @@ type Code = ParseError | Timeout
 fn parse(p: ParseError) -> Str {
     return when p {
         is UnexpectedEnd { "end" }
-        is InvalidValue { "invalid ${p}" }
+        is InvalidValue p_invalidvalue { "invalid ${p_invalidvalue}" }
     }
 }
 
 fn whole(c: Code) -> Str {
     return when c {
-        is ParseError { parse(c) }
-        is Timeout { "timeout ${c.after}" }
+        is ParseError c_parseerror { parse(c_parseerror) }
+        is Timeout c_timeout { "timeout ${c_timeout.after}" }
     }
 }
 
@@ -26,8 +26,8 @@ fn reach(c: Code) -> Str {
     if c is UnexpectedEnd {
         return "reached end"
     }
-    if c is InvalidValue {
-        return "reached ${c}"
+    if c is InvalidValue c_invalidvalue {
+        return "reached ${c_invalidvalue}"
     }
     return "other"
 }
@@ -68,7 +68,7 @@ fn json(j: Json) -> Str {
 
 fn flat(x: Json | Str | None) -> Str {
     return when x {
-        is Json { json(x) }
+        is Json x_json { json(x_json) }
         is Str { "str" }
         is None { "none" }
     }
@@ -77,7 +77,7 @@ fn flat(x: Json | Str | None) -> Str {
 fn key(k: Key) -> Str {
     return when k {
         is Json { "json" }
-        is Str { "str ${k}" }
+        is Str k_str { "str ${k_str}" }
     }
 }
 
@@ -114,8 +114,8 @@ type ABC = A | B | C
 
 fn name(v: ABC) -> Str {
     return when v {
-        is A { "a ${v.n}" }
-        is B { "b ${v.s}" }
+        is A v_a { "a ${v_a.n}" }
+        is B v_b { "b ${v_b.s}" }
         is C { "c" }
     }
 }
@@ -184,15 +184,15 @@ type Wrap = AB | Str
 
 fn ab(v: AB) -> Str {
     return when v {
-        is A { "a ${v}" }
-        is B { "b ${v}" }
+        is A v_a { "a ${v_a}" }
+        is B v_b { "b ${v_b}" }
     }
 }
 
 fn flat(o: Wrap?) -> Str {
     return when o {
-        is AB { ab(o) }
-        is Str { "s ${o}" }
+        is AB o_ab { ab(o_ab) }
+        is Str o_str { "s ${o_str}" }
         is None { "none" }
     }
 }
@@ -230,8 +230,8 @@ fn g(v: Verdict) -> Str {
     if v is Bad Bool {
         return "bb"
     }
-    if v is Str {
-        return "s ${v}"
+    if v is Str v_str {
+        return "s ${v_str}"
     }
     return "other"
 }

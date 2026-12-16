@@ -21,7 +21,7 @@ fn ident<T>(x: T) [] -> T => !x {
 fn show(r: Result<None, Str>) [] -> Str => r {
     return when r {
         is Ok { "ok" }
-        is Err { "err ${r :: -Err}" }
+        is Err r_err { "err ${r_err}" }
     }
 }
 

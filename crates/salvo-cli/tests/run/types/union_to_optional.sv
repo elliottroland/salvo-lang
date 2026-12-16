@@ -253,8 +253,8 @@ struct B { x: Str }
 
 fn f(v: A | B) -> Int | Str {
     return when v {
-        is A { v.x }
-        is B { v.x.copy() }
+        is A v_a { v_a.x }
+        is B v_b { v_b.x.copy() }
     }
 }
 

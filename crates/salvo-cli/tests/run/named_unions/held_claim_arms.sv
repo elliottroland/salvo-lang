@@ -39,8 +39,8 @@ type Verdict<T> = Good T | Bad Str
 
 fn first(v: Good NonEmpty Str | Bad Str) -> Str {
     return when v {
-        is Good { "first ${v}" }
-        is Bad { "bad ${v}" }
+        is Good v_good { "first ${v_good}" }
+        is Bad v_bad { "bad ${v_bad}" }
     }
 }
 

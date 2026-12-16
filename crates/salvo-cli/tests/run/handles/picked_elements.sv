@@ -207,9 +207,9 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut P { name: "a", hp: 3 }, Mut P { name: "b", hp: 5 })
     let r = try { first_hp(squad) }
-    when r { is Ok { println("ok ${r :: -Ok}") } is Err { println("thrown ${r :: -Err}") } }
+    when r { is Ok r_ok { println("ok ${r_ok}") } is Err r_err { println("thrown ${r_err}") } }
     let e = try { first_hp(Mut List<Mut P>()) }
-    when e { is Ok { println("ok ${e :: -Ok}") } is Err { println("thrown ${e :: -Err}") } }
+    when e { is Ok e_ok { println("ok ${e_ok}") } is Err e_err { println("thrown ${e_err}") } }
     bump_each(squad)
 }
 //= stdout

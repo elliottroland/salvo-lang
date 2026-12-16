@@ -31,7 +31,7 @@ fn describe(r: Outcome<Str, ParseError | HttpError | Timeout>) -> Str => r {
     if r is HttpError { return "http ${r.code}" }
     if r is Timeout { return "timeout ${r.ms}" }
     return when r {
-        is Done { "done ${r}" }
+        is Done r_done { "done ${r_done}" }
         is Fail { "other" }
     }
 }
@@ -102,9 +102,9 @@ fn second(n: Int) -> Outcome<Long, Slow | Gone> {
 
 fn show(r: Outcome<Long, Slow | Gone>) -> Str => r {
     return when r {
-        is Slow { "slow ${r}" }
-        is Gone { "gone ${r}" }
-        is Done { "done ${r}" }
+        is Slow r_slow { "slow ${r_slow}" }
+        is Gone r_gone { "gone ${r_gone}" }
+        is Done r_done { "done ${r_done}" }
     }
 }
 

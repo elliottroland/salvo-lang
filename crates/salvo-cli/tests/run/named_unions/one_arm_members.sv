@@ -145,7 +145,7 @@ fn g<T, ...E>(r: Outcome<T, ...E>, late: Bool) [] -> Outcome<T, ...E | Timeout> 
 }
 
 fn describe(r: Outcome<Int, Count | Timeout>) -> Str => r {
-    if r is Count { return "count ${r}" }
+    if r is Count r_count { return "count ${r_count}" }
     if r is Timeout { return "timeout ${r.ms}" }
     return "done"
 }
@@ -190,8 +190,8 @@ fn wide(n: Int) -> Outcome<Int, Count | Other | Plain> {
 
 fn describe(r: Outcome<Int, Count | Other | Plain>) -> Str => r {
     return when r {
-        is Count { "count ${r}" }
-        is Other { "other ${r}" }
+        is Count r_count { "count ${r_count}" }
+        is Other r_other { "other ${r_other}" }
         is Plain { "plain ${r.n}" }
         is Done { "done" }
     }
@@ -230,8 +230,8 @@ fn code() -> Code {
 
 fn show(r: Row) -> Str => r {
     let x = r.r
-    if x is Count { return "count ${x}" }
-    if x is Code { return "code ${x}" }
+    if x is Count x_count { return "count ${x_count}" }
+    if x is Code x_code { return "code ${x_code}" }
     if x is Timeout { return "timeout ${x.ms}" }
     return "done"
 }
@@ -273,8 +273,8 @@ fn narrow(n: Int) [Throw<Count | Timeout>] -> Int {
 fn show(n: Int) [Console] -> None {
     let r = try { narrow(n) }
     when r {
-        is Ok { println("ok ${r :: -Ok}") }
-        is Count { println("count ${r}") }
+        is Ok r_ok { println("ok ${r_ok}") }
+        is Count r_count { println("count ${r_count}") }
         is Timeout { println("timeout ${r.ms}") }
     }
 }
@@ -316,16 +316,16 @@ fn bx(n: Int) -> B1<Int> {
 
 fn name(r: Outcome<Int, Count | Other>) -> Str => r {
     return when r {
-        is Count { "count ${r}" }
-        is Other { "other ${r}" }
+        is Count r_count { "count ${r_count}" }
+        is Other r_other { "other ${r_other}" }
         is Done { "done" }
     }
 }
 
 fn gen(r: Outcome<Int, B1<Int> | Count>) -> Str => r {
     return when r {
-        is B1<Int> { "b1 ${r}" }
-        is Count { "count ${r}" }
+        is B1<Int> r_b1 { "b1 ${r_b1}" }
+        is Count r_count2 { "count ${r_count2}" }
         is Done { "done" }
     }
 }
@@ -409,10 +409,10 @@ fn alone(n: Int) [Throw<Count | Other | Timeout>] -> Int {
 
 fn show(r: Result<Int, Count | Other | Timeout>) -> Str => r {
     return when r {
-        is Count { "count ${r}" }
-        is Other { "other ${r}" }
+        is Count r_count { "count ${r_count}" }
+        is Other r_other { "other ${r_other}" }
         is Timeout { "timeout ${r.ms}" }
-        is Int { "ok ${r}" }
+        is Int r_int { "ok ${r_int}" }
     }
 }
 
@@ -468,9 +468,9 @@ fn caller(r: Result<Int, Other>, n: Int) [Throw<Count | Other>] -> Int => !r {
 fn show(r: Result<Int, Other>, n: Int) [Console] -> None => !r {
     let o = try { caller(r, n) }
     when o {
-        is Ok { println("ok ${o :: -Ok}") }
-        is Count { println("count ${o}") }
-        is Other { println("other ${o}") }
+        is Ok o_ok { println("ok ${o_ok}") }
+        is Count o_count { println("count ${o_count}") }
+        is Other o_other { println("other ${o_other}") }
     }
 }
 
@@ -530,15 +530,15 @@ fn both(r: Result<Int, Count | Other>) [Throw<Count | Other | Timeout>] -> Int =
 
 fn caught<...E>(r: Result<Int, ...E>) -> Int => !r {
     let o = try { generic(r) }
-    return if o is Int { o } else { -1 }
+    return if o is Int o_int { o_int } else { -1 }
 }
 
 fn show(r: Result<Int, Count | Other | Timeout>) -> Str => r {
     return when r {
-        is Count { "count ${r}" }
-        is Other { "other ${r}" }
+        is Count r_count { "count ${r_count}" }
+        is Other r_other { "other ${r_other}" }
         is Timeout { "timeout" }
-        is Int { "ok ${r}" }
+        is Int r_int { "ok ${r_int}" }
     }
 }
 

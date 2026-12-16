@@ -153,8 +153,8 @@ fn describe(r: Reply) -> Str {
     return when r {
         is "ok" { "ok" }
         is "wait" { "wait" }
-        is Other { "other ${r}" }
-        is Code { "code ${r}" }
+        is Other r_other { "other ${r_other}" }
+        is Code r_code { "code ${r_code}" }
     }
 }
 
@@ -188,8 +188,8 @@ fn describe(r: Reply) -> Str {
     return when r {
         is "ok" { "ok" }
         is "wait" { "wait" }
-        is Other { "other ${r}" }
-        is Code { "code ${r}" }
+        is Other r_other { "other ${r_other}" }
+        is Code r_code { "code ${r_code}" }
     }
 }
 

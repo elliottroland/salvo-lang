@@ -135,8 +135,8 @@ fn main() [use] {
     let rd = Mut Reader { at: 0 }
     for o in rd {
         when o {
-            is Ok { println("ok ${o :: -Ok}") }
-            is Err { println("err ${o :: -Err}") }
+            is Ok o_ok { println("ok ${o_ok}") }
+            is Err o_err { println("err ${o_err}") }
         }
     }
 }

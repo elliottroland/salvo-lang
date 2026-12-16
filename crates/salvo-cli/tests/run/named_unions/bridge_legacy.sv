@@ -8,10 +8,10 @@
 fn show(n: Number) [use] -> None {
     use StdConsole
     when n {
-        is Int { println("int ${n :: -Int}") }
-        is Long { println("long ${n :: -Long}") }
-        is Double { println("double ${n :: -Double}") }
-        is Float { println("float ${n :: -Float}") }
+        is Int n_int { println("int ${n_int}") }
+        is Long n_long { println("long ${n_long}") }
+        is Double n_double { println("double ${n_double}") }
+        is Float n_float { println("float ${n_float}") }
     }
 }
 
@@ -71,8 +71,8 @@ fn narrow_reordered(n: Number) -> (Long | Int)? {
 fn show(x: (Int | Long)?) [use] -> None {
     use StdConsole
     when x {
-        is Int { println("int ${x :: -Int}") }
-        is Long { println("long ${x :: -Long}") }
+        is Int x_int { println("int ${x_int}") }
+        is Long x_long { println("long ${x_long}") }
         is None { println("none") }
     }
 }
@@ -80,8 +80,8 @@ fn show(x: (Int | Long)?) [use] -> None {
 fn show_reordered(x: (Long | Int)?) [use] -> None {
     use StdConsole
     when x {
-        is Int { println("int ${x :: -Int}") }
-        is Long { println("long ${x :: -Long}") }
+        is Int x_int2 { println("int ${x_int2}") }
+        is Long x_long2 { println("long ${x_long2}") }
         is None { println("none") }
     }
 }
@@ -111,10 +111,10 @@ struct Holder {
 
 fn weight(x: Number) -> Double {
     return when x {
-        is Int { x.to_double() }
-        is Long { x.to_double() }
-        is Double { x }
-        is Float { x.to_double() }
+        is Int x_int { x_int.to_double() }
+        is Long x_long { x_long.to_double() }
+        is Double x_double { x_double }
+        is Float x_float { x_float.to_double() }
     }
 }
 
@@ -148,10 +148,10 @@ fn main() [use] -> None {
 fn show(x: Long | Int | Float | Double) [use] -> None {
     use StdConsole
     when x {
-        is Long { println("long ${x :: -Long}") }
-        is Int { println("int ${x :: -Int}") }
+        is Long x_long { println("long ${x_long}") }
+        is Int x_int { println("int ${x_int}") }
         is Float { println("float") }
-        is Double { println("double ${x :: -Double}") }
+        is Double x_double { println("double ${x_double}") }
     }
 }
 

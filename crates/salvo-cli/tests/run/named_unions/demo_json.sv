@@ -24,12 +24,12 @@ type Json = Array List<Json> | Str | Bool | Null : Eq<self>, ToStr<self> {
 
 fn show(r: Ok Json | Err JsonError) -> Str {
     return when r {
-        is Ok { r.to_str() }
-        is Err {
-            when r {
+        is Ok r_ok { r_ok.to_str() }
+        is Err r_err {
+            when r_err {
                 is Empty { "empty" }
                 is UnexpectedEnd { "unexpected end" }
-                is Invalid { "invalid at ${r.pos}: ${r.message}" }
+                is Invalid r_invalid { "invalid at ${r_invalid.pos}: ${r_invalid.message}" }
             }
         }
     }

@@ -26,9 +26,9 @@ struct Nul {}
 type Json = Num | Nul
 
 fn eq(a: Json?, b: Json?) [] -> Bool => a, b {
-    if a is Num {
-        if b is Num {
-            return a.value == b.value
+    if a is Num a_num {
+        if b is Num b_num {
+            return a_num.value == b_num.value
         }
         return false
     }

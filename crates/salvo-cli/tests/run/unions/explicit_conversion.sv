@@ -11,8 +11,8 @@ struct C {}
 
 fn wide(v: A | B | C) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
         is C { "C" }
     }
 }
@@ -58,8 +58,8 @@ fn main() [use] -> None {
     let u = read(5)
     println("${to_str(u) over *} ${to_str(u) over *} ${takes(read(-3)) over *}")
     let w = read(-4)
-    if w is Err {
-        println(takes(w))
+    if w is Err w_err {
+        println(takes(w_err))
     }
 }
 //= stdout

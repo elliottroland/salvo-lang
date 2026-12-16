@@ -12,8 +12,8 @@ fn f(x: A) -> B => !x {
 
 fn show(b: B) -> Str {
     return when b {
-        is View { "view ${b}" }
-        is Owned { "owned ${b}" }
+        is View b_view { "view ${b_view}" }
+        is Owned b_owned { "owned ${b_owned}" }
     }
 }
 
@@ -37,9 +37,9 @@ fn up(v: Good Int | Bad Str) -> Verdict => !v {
 
 fn name(v: Verdict) -> Str {
     return when v {
-        is Good { "good ${v}" }
-        is Bad { "bad ${v}" }
-        is Unsure { "unsure ${v}" }
+        is Good v_good { "good ${v_good}" }
+        is Bad v_bad { "bad ${v_bad}" }
+        is Unsure v_unsure { "unsure ${v_unsure}" }
     }
 }
 
@@ -67,8 +67,8 @@ fn pick(xs: List<Str>, i: Int) -> Text(xs) {
 
 fn show(t: Text(?l)) -> Str {
     return when t {
-        is View { "view ${t}" }
-        is Owned { "owned ${t}" }
+        is View t_view { "view ${t_view}" }
+        is Owned t_owned { "owned ${t_owned}" }
     }
 }
 
@@ -105,9 +105,9 @@ fn main() [use] -> None {
     }
     let c: Cell = copy(v)
     when c {
-        is Num { println("num ${c}") }
-        is Word { println("word ${c}") }
-        is Gap { println("gap ${c}") }
+        is Num c_num { println("num ${c_num}") }
+        is Word c_word { println("word ${c_word}") }
+        is Gap c_gap { println("gap ${c_gap}") }
     }
 }
 //= stdout

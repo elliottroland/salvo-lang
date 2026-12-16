@@ -7,8 +7,8 @@ type Number = Int | Long | Double
 
 fn read(x: Int | Long) -> Str {
     return when x {
-        is Int { "int ${x}" }
-        is Long { "long ${x}" }
+        is Int x_int { "int ${x_int}" }
+        is Long x_long { "long ${x_long}" }
     }
 }
 
@@ -37,8 +37,8 @@ type Number = Int | Long | Double
 fn describe(n: Number) -> Str {
     if n is Int | Long {
         return when n {
-            is Int { "int ${n}" }
-            is Long { "long ${n}" }
+            is Int n_int { "int ${n_int}" }
+            is Long n_long { "long ${n_long}" }
         }
     }
     return "double ${n}"
@@ -121,15 +121,15 @@ type Shape = Circle | Square | Tri
 
 fn area(s: Circle | Square) -> Int {
     return when s {
-        is Circle { s.r * s.r * 3 }
-        is Square { s.side * s.side }
+        is Circle s_circle { s_circle.r * s_circle.r * 3 }
+        is Square s_square { s_square.side * s_square.side }
     }
 }
 
 fn describe(s: Shape) -> Int {
     return when s {
         is Circle | Square { area(s) }
-        is Tri { s.base }
+        is Tri s_tri { s_tri.base }
     }
 }
 

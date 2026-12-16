@@ -39,8 +39,8 @@ platform fn picks(n: Int) [] -> List<Ping | Pong> => n
 
 fn show(e: Ping | Pong) -> Str => e {
     return when e {
-        is Ping { "ping ${e.n}" }
-        is Pong { "pong ${e.n}" }
+        is Ping e_ping { "ping ${e_ping.n}" }
+        is Pong e_pong { "pong ${e_pong.n}" }
     }
 }
 
@@ -187,8 +187,8 @@ threadsafe platform handler HostSource() for Source
 
 fn show(e: Ping | Pong) -> Str => e {
     return when e {
-        is Ping { "ping ${e.n}" }
-        is Pong { "pong ${e.n}" }
+        is Ping e_ping { "ping ${e_ping.n}" }
+        is Pong e_pong { "pong ${e_pong.n}" }
     }
 }
 
@@ -265,8 +265,8 @@ threadsafe platform handler HostSource() for Source
 
 fn show(e: Ping | Pong) -> Str => e {
     return when e {
-        is Ping { "ping ${e.n}" }
-        is Pong { "pong ${e.n}" }
+        is Ping e_ping { "ping ${e_ping.n}" }
+        is Pong e_pong { "pong ${e_pong.n}" }
     }
 }
 

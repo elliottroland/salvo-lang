@@ -63,10 +63,10 @@ fn main() [use] {
 
     let inner: Result<Str, Int> = Ok("yes")
     let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
-    if nested is Ok {
-        let back: Result<Str, Int> = nested
-        if back is Ok {
-            println("inner ok: ${back :: -Ok}")
+    if nested is Ok nested_ok {
+        let back: Result<Str, Int> = nested_ok
+        if back is Ok back_ok {
+            println("inner ok: ${back_ok}")
         }
     }
 }

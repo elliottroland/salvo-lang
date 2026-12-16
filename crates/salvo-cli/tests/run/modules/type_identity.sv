@@ -102,8 +102,8 @@ export fn show_b(t: Token) [] -> Str {
 
 export fn describe(s: Shape) [] -> Str {
     when s {
-        is Token { return "a token named ${s.name}" }
-        is Circle { return "a circle of ${s.r}" }
+        is Token s_token { return "a token named ${s_token.name}" }
+        is Circle s_circle { return "a circle of ${s_circle.r}" }
     }
 }
 // FILE: main.sv
@@ -245,7 +245,7 @@ export fn describe(c: StorageClass) [] -> Str => c {
     when c {
         is Standard { return "standard" }
         is Glacier { return "glacier" }
-        is Unknown { return "unknown: ${c}" }
+        is Unknown c_unknown { return "unknown: ${c_unknown}" }
     }
 }
 // FILE: main.sv

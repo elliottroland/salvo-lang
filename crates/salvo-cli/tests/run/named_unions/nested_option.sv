@@ -125,8 +125,8 @@ fn apply(f: (x: Int?) -> Bool, v: Int?) [] -> Bool => f, v {
 
 fn held(b: Boxed<Int?>) [] -> Str => b {
     return when b {
-        is Held {
-            let inner: Int?? = b
+        is Held b_held {
+            let inner: Int?? = b_held
             if inner is None {
                 "held none"
             } else {
@@ -195,8 +195,8 @@ type Boxed<T> = Held T? | Bare
 
 fn level(b: Boxed<Int?>) [] -> Str => b {
     return when b {
-        is Held {
-            let x: Int?? = b
+        is Held b_held {
+            let x: Int?? = b_held
             if x is Some None {
                 "inner none"
             } else {

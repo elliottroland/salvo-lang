@@ -136,8 +136,8 @@ type Slot = Held Int? | Empty
 
 fn show(s: Slot) [] -> Str => s {
     return when s {
-        is Held {
-            let v: Int? = s
+        is Held s_held {
+            let v: Int? = s_held
             "held ${v ?: -1}"
         }
         is Empty { "empty" }

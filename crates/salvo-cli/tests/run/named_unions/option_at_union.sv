@@ -43,8 +43,8 @@ fn show(x: Num?) [] -> Str => x {
     if x is None {
         return "none"
     }
-    if x is Str {
-        return "str ${x}"
+    if x is Str x_str {
+        return "str ${x_str}"
     }
     return "int"
 }

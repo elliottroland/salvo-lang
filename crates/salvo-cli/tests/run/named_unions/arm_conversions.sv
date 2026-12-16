@@ -15,8 +15,8 @@ fn mk(n: Int) -> Verdict<AnyIntStrBool.(Int | Str)>.Good { return Good n }
 
 fn show(v: Verdict<AnyIntStrBool>) [Console] {
     when v {
-        is Good {
-            if v is Int { println("good int ${v}") } else { println("good other") }
+        is Good v_good {
+            if v_good is Int v_int { println("good int ${v_int}") } else { println("good other") }
         }
         is Bad { println("bad") }
     }
@@ -66,7 +66,7 @@ type Verdict<T> = Good T | Bad T
 fn nested(n: Int) -> Verdict<Verdict<AnyIntStrBool.(Int | Str)>.Bad>.Good { return Good(Bad n) }
 
 fn shown(u: AnyIntStrBool) [Console] {
-    if u is Int { println("int ${u}") } else { println("other") }
+    if u is Int u_int { println("int ${u_int}") } else { println("other") }
 }
 
 fn main() [use] {
@@ -153,7 +153,7 @@ fn deep(n: Int) -> Verdict<Verdict<Verdict<AnyIntStrBool.(Int | Str)>.Good>.Bad>
 }
 
 fn shown(u: AnyIntStrBool) [Console] {
-    if u is Int { println("int ${u}") } else { println("other") }
+    if u is Int u_int { println("int ${u_int}") } else { println("other") }
 }
 
 fn main() [use] {

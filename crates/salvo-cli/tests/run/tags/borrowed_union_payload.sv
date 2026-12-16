@@ -12,7 +12,7 @@ fn f(vs: List<Bad (Str | Bool)>) [Console] -> Int {
             println("str ${v}")
             n = n + 1
         }
-        if v is Bool { println("bool ${v}") }
+        if v is Bool v_bool { println("bool ${v_bool}") }
     }
     return n
 }

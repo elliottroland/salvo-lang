@@ -376,8 +376,8 @@ fn main() [use] {
     // Int`); the last (`None`) goes to `_`, which the default here ignores.
     let v: Str | Int | None = pick(2) ?: "none"
     when v {
-        is Str { println("str ${v}") }
-        is Int { println("int ${v}") }
+        is Str v_str { println("str ${v_str}") }
+        is Int v_int { println("int ${v_int}") }
         is None { println("none") }
     }
     let n: Int? = 5
@@ -787,8 +787,8 @@ fn describe(n: Int) [Console] -> None {
         let value = outcome :: -Good
         println("ok ${value}")
     }
-    if outcome is Bad {
-        println("err ${outcome}")
+    if outcome is Bad outcome_bad {
+        println("err ${outcome_bad}")
     }
 }
 
@@ -990,7 +990,7 @@ fn main() [use] {
     }
 
     let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
-    when d { is Good { add(d, 9) } is Bad { } }
+    when d { is Good d_good { add(d_good, 9) } is Bad { } }
     if d is Good {
         d ::= -Good
         println("when ${to_str(d)}")
@@ -1183,8 +1183,8 @@ fn doubled(text: Str) -> Result<Int, Str> {
 
 fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
     when r {
-        is Ok { println("${label} ok ${r :: -Ok}") }
-        is Err { println("${label} err ${r :: -Err}") }
+        is Ok r_ok { println("${label} ok ${r_ok}") }
+        is Err r_err { println("${label} err ${r_err}") }
     }
 }
 
@@ -1249,8 +1249,8 @@ fn step(n: Int) -> (Str | Int)? {
 fn show(n: Int) [Console] {
     let r = step(n)
     when r {
-        is Str { println("str ${r}") }
-        is Int { println("int ${r}") }
+        is Str r_str { println("str ${r_str}") }
+        is Int r_int { println("int ${r_int}") }
         is None { println("finished") }
     }
 }
@@ -1351,11 +1351,11 @@ fn show(n: Int) [Console] -> None {
     when o {
         is Num | Text {
             when o {
-                is Num { println("int ${o}") }
-                is Text { println("str ${o}") }
+                is Num o_num { println("int ${o_num}") }
+                is Text o_text { println("str ${o_text}") }
             }
         }
-        is Zero { println("err ${o}") }
+        is Zero o_zero { println("err ${o_zero}") }
     }
 }
 
@@ -1370,8 +1370,8 @@ fn run(text: Str) -> Failure {
 fn report(text: Str) [Console] -> None {
     let r = run(text)
     when r {
-        is Bad { println("err ${r}") }
-        is Overlong { println("thrown ${r}") }
+        is Bad r_bad { println("err ${r_bad}") }
+        is Overlong r_overlong { println("thrown ${r_overlong}") }
     }
 }
 

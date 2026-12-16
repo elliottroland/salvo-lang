@@ -58,8 +58,8 @@ handler Sizes for Measure<A, B> {
     }
     fn grow(x: MEither<A, B>) -> None {
         when x {
-            is First { x.n += 1 }
-            is Second { x.s = "${x.s}!" }
+            is First x_first { x_first.n += 1 }
+            is Second x_second { x_second.s = "${x_second.s}!" }
         }
     }
 }
@@ -75,8 +75,8 @@ fn grow_twice<T, S>(x: MEither<T, S>) [Measure<T, S>] -> None {
 
 fn show(x: MEither<A, B>) -> Str {
     return when x {
-        is First { "${x.n}" }
-        is Second { x.s }
+        is First x_first { "${x_first.n}" }
+        is Second x_second { x_second.s }
     }
 }
 
@@ -107,8 +107,8 @@ type Either<T, S> = First Mut T | Second Mut S
 
 fn grow<T, S>(x: Either<T, S>, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
     when x {
-        is First { f(x) }
-        is Second { g(x) }
+        is First x_first { f(x_first) }
+        is Second x_second { g(x_second) }
     }
 }
 
@@ -130,8 +130,8 @@ fn main() [use] -> None {
     let w: Either<A, B> = First(Mut A { n: 1 })
     grow_twice<A, B>(w, f = ga, g = gb)
     when w {
-        is First { println("${w.n}") }
-        is Second { println(w.s) }
+        is First w_first { println("${w_first.n}") }
+        is Second w_second { println(w_second.s) }
     }
 }
 //= stdout

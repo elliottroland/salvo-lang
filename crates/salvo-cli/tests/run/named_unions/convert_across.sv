@@ -10,8 +10,8 @@ struct Holder { v: Snd2 }
 
 fn name(s: Snd2) -> Str {
     return when s {
-        is Fst { "fst ${s}" }
-        is Snd { "snd ${s}" }
+        is Fst s_fst { "fst ${s_fst}" }
+        is Snd s_snd { "snd ${s_snd}" }
     }
 }
 
@@ -54,15 +54,15 @@ fn conv(p: Plain) -> Key => !p {
 
 fn json(j: Json) -> Str {
     return when j {
-        is Num { "num ${j.value}" }
-        is Txt { "txt ${j.value}" }
+        is Num j_num { "num ${j_num.value}" }
+        is Txt j_txt { "txt ${j_txt.value}" }
     }
 }
 
 fn show(k: Key) -> Str {
     return when k {
-        is Json { json(k) }
-        is Str { "str ${k}" }
+        is Json k_json { json(k_json) }
+        is Str k_str { "str ${k_str}" }
     }
 }
 
@@ -93,16 +93,16 @@ fn conv(r: R1) -> R2 => !r {
 
 fn err(p: PH) -> Str {
     return when p {
-        is InvalidValue { "invalid ${p}" }
-        is Eof { "eof ${p}" }
+        is InvalidValue p_invalidvalue { "invalid ${p_invalidvalue}" }
+        is Eof p_eof { "eof ${p_eof}" }
         is Http { "http" }
     }
 }
 
 fn name(r: R2) -> Str => !r {
     return when r {
-        is Ok2 { "ok ${r}" }
-        is Err2 { err(r) }
+        is Ok2 r_ok2 { "ok ${r_ok2}" }
+        is Err2 r_err2 { err(r_err2) }
     }
 }
 
@@ -128,8 +128,8 @@ type Small = Ok1 Int | Bad Str
 
 fn name(s: Small) -> Str {
     return when s {
-        is Ok1 { "ok ${s}" }
-        is Bad { "bad ${s}" }
+        is Ok1 s_ok1 { "ok ${s_ok1}" }
+        is Bad s_bad { "bad ${s_bad}" }
     }
 }
 
@@ -162,8 +162,8 @@ fn conv(a: Lit1) -> Lit2 => !a {
 
 fn name(b: Lit2) -> Str {
     return when b {
-        is Fst { "fst ${b}" }
-        is Snd { "snd ${b}" }
+        is Fst b_fst { "fst ${b_fst}" }
+        is Snd b_snd { "snd ${b_snd}" }
         is "x" { "x" }
         is "y" { "y" }
     }
@@ -191,15 +191,15 @@ fn wide(u: Good (Int | Str) | Bad Int) -> Good (Int | Str | Bool) | Bad Int => !
 
 fn payload(p: AnyIntStrBool) -> Str {
     return when p {
-        is Int { "int ${p}" }
-        is Str { "str ${p}" }
+        is Int p_int { "int ${p_int}" }
+        is Str p_str { "str ${p_str}" }
         is Bool { "bool" }
     }
 }
 
 fn show(w: Good (Int | Str | Bool) | Bad Int) -> Str {
-    if w is Good {
-        return payload(w)
+    if w is Good w_good {
+        return payload(w_good)
     }
     return "bad"
 }
@@ -232,8 +232,8 @@ fn name(t: T) -> Str {
     if t is N {
         return "n"
     }
-    if t is Str {
-        return "str ${t}"
+    if t is Str t_str {
+        return "str ${t_str}"
     }
     return "wrap"
 }
@@ -255,8 +255,8 @@ type A2 = Snd Str | Fst Str
 
 fn name(s: A2) -> Str {
     return when s {
-        is Fst { "fst ${s :: -Fst}" }
-        is Snd { "snd ${s :: -Snd}" }
+        is Fst s_fst { "fst ${s_fst}" }
+        is Snd s_snd { "snd ${s_snd}" }
     }
 }
 
@@ -293,14 +293,14 @@ fn main() [use] -> None {
     if s is NonEmpty {
         let a: Good NonEmpty Str | Bad Int = Good s
         let b = drop_claim(a)
-        if b is Good {
-            println("good ${b}")
+        if b is Good b_good {
+            println("good ${b_good}")
         }
     }
     let e: Good NonEmpty Str | Bad Int = Bad 2
     let f = drop_claim(e)
-    if f is Bad {
-        println("bad ${f}")
+    if f is Bad f_bad {
+        println("bad ${f_bad}")
     }
 }
 //= stdout
