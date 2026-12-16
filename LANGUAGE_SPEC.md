@@ -405,6 +405,14 @@ Conventions:
     Json = (` / `Null` / `| Bool` / `)`, in every type position (an alias,
     with a body or an obligation clause after the `)`, a parameter, a
     return type, a field, a type argument, an effect member's signature).
+    [union-decl-lines] **One exception** (user decision, NAMED_UNIONS.md 2,
+    thirteenth batch): a `type` declaration's own arm list continues on
+    lines that begin with `|` or `?|`, with no parentheses (`type
+    Result<T, ...E> = Ok T` / `  | Err ...E`); a `|` ending a line is still
+    refused. The formatter prints such a union of up to three arms on one
+    line and a longer one with the first arm after the `=` and each other
+    arm on a line of its own, one level in, led by `|` (`?|` when marked),
+    whatever the author wrote; a union in parentheses keeps them.
   * Union invariants (the anonymous set's arms, `Ty::anon_union`): ≥ 2 arms, no nested unions (flattened) but a
     named union kept as one arm [union-nominal], arms
     deduped, declaration order preserved. Arms dedup as **one type spelled
@@ -1998,7 +2006,7 @@ Conventions:
   a `|` arm after a `?|` arm. The first arm is never marked, so a union always has an arm a
   pick keeps; an all-marked union (`type Unit = ?None`) and a marked first arm are not
   writable, and a prefix `?` on an arm is a plain parse error. A declaration continues on
-  following lines with `|` or `?|` inside its parentheses. The printer and hover write `?|`;
+  following lines that begin with `|` or `?|` [union-decl-lines], or inside its parentheses. The printer and hover write `?|`;
   the IR table dump keeps its `?tag` form. Marked arms follow the unmarked ones in the arm
   list, so they take the last positions.
 * [arm-marked] **`?|` marked arms drive `?:`, `?.` and `?>`** (N7b; NAMED_UNIONS.md 2 (Q14,

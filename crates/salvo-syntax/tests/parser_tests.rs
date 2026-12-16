@@ -3872,6 +3872,27 @@ fn named_union_marked_arms() {
     assert!(matches!(&**base, Type::Spread { .. }));
 }
 
+/// [union-decl-lines] A `type` declaration's arm list continues on lines that begin with `|` or
+/// `?|`; a `|` ending a line, or beginning one anywhere else, is still refused.
+#[test]
+fn a_declaration_arm_list_continues_on_bar_lines() {
+    use salvo_syntax::ast::Type;
+    let (t, diagnostics) = type_decl_of("type Result<T, ...E> = Ok T\n    | Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
+    assert_eq!(arms.len(), 2);
+
+    let (t, diagnostics) = type_decl_of("type Read<T, ...E> = Ok T\n  ?| End\n  ?| Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
+    assert_eq!(arms.iter().filter(|a| matches!(a, Type::Marked { .. })).count(), 2);
+
+    let (_, diagnostics) = type_decl_of("type Trailing = Int |\n    Str\n");
+    assert_eq!(error_diags(&diagnostics).len(), 1, "{diagnostics:?}");
+    let (module, diagnostics) = salvo_syntax::parse_module("fn f() -> Int\n    | Str {\n    return 1\n}\n");
+    assert_eq!(error_diags(&diagnostics).len(), 1, "{diagnostics:?} {}", module.items.len());
+}
+
 /// [union-row] A row parameter is the last parameter of a `type`, an `effect`
 /// and a `fn`, kept in `generics` too, and is refused elsewhere, after another
 /// row and before a parameter.

@@ -120,6 +120,10 @@ The standard library is formatted like any project: run `salvo fmt` in
   prints one arm per line, `|` leading, with `(` ending the line before
   and `)` on a line of its own; an `is (A | B)` head the author broke
   inside its parentheses prints the same way, `is (` … `)`.
+  A `type` declaration's own union (not in parentheses) of up to three
+  arms is on one line, whatever the author wrote; a longer one has the
+  first arm after the `=` and every other on a line of its own, one level
+  in and led by `|` (`?|` for a marked arm).
 - **Comments**: every comment is kept, as written, where it was written: a
   run above a declaration or a statement, a comment at the end of a line,
   one before a closing `}`. A comment inside a bracketed list breaks the

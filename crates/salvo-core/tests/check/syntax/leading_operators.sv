@@ -270,19 +270,31 @@ fn takes(v: (Int
 type AnyIntStrBool = Int | Str | Bool
 
 //--- a_union_type_does_not_break_outside_parentheses
-type Led = Int
-    //~ error[expr-wrap:union-type-line]
-    | Str
+type Led = Int | Bool
 
 //~ error[expr-wrap:union-type-line]
 type Trailing = Int |
     Str
 
-//~ error[expr-wrap:union-type-line]
-//~ error[union-set:none]
-fn f(v: Led.(Int | Str)) [] -> Trailing |
-    Str {
+fn f(v: Led.(Int | Bool)) [] -> Int
+    //~ error[expr-wrap:union-type-line]
+    | Str {
     return 1
+}
+
+//--- a_declarations_arm_list_continues_on_lines_that_begin_with_a_bar
+// [union-decl-lines]
+type Verdict<T, ...E> = Good T
+    | Bad ...E
+
+type Weighed = Light Int
+    | Even Int
+    | Heavy Int
+    | Huge Int
+
+fn main() -> None {
+    let _a: Verdict<Int, Str> = Good 1
+    let _b: Weighed = Huge 4
 }
 
 //--- a_line_after_a_wrapped_link_continues_the_whole

@@ -4163,7 +4163,9 @@ impl<'s> Parser<'s> {
             // [expr-wrap] Outside brackets a union is on one line: a `|` that
             // begins or ends one is refused, and the union read on, so the
             // slip is reported once.
-            let leading = self.group_depth == 0 && self.peek().newline_before;
+            // [union-decl-lines] A `type` declaration's own arm list continues on lines that
+            // begin with `|` (or `?|`); a trailing `|` is refused everywhere.
+            let leading = self.group_depth == 0 && self.peek().newline_before && !self.glue_marked;
             let marked = self.at_marked_sep();
             let start = self.peek().span;
             if marked {

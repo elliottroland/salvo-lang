@@ -832,17 +832,20 @@ A union may mark several arms, and `_` on the right of `?:` is the subset of the
 `|` arms (`union-decl:marked-order` otherwise), so the first arm is never marked and a union always has an arm a pick
 keeps; a `?` prefix on an arm is not syntax. A `?` that touches the `|` after it is the separator, so
 `Held Int? | Empty` is an optional payload then an unmarked arm, `Held Int? ?| Empty` is an optional payload then a
-marked arm, and `Held Int?| Empty` is `Held Int` then a marked `Empty`. A long declaration continues on following
-lines inside parentheses, with `|` or `?|`:
+marked arm, and `Held Int?| Empty` is `Held Int` then a marked `Empty`. A declaration's arm list continues on
+following lines that begin with `|` or `?|`, with no parentheses:
 
 ```salvo
-type Reply = (
-    Data Str
+type Reply = Data Str
     | Pending
     ?| End
     ?| Failed Str
-)
 ```
+
+A `|` may not end a line, and outside a declaration's own arm list (a parameter, a return type, a type argument)
+a union breaks only inside parentheses. `salvo fmt` writes a declaration's union of up to three arms on one line
+and a longer one with an arm to a line, as above, whatever the author wrote; a union the author put inside
+parentheses keeps them.
 
 A pick over a union that marks no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0` where
 `x` is an `Int | Str | Bool`, or where `x` was narrowed to an arm that is not marked), and so is one where every arm the

@@ -334,6 +334,9 @@ fn in_inner_needs_parens(t: &Type) -> bool {
     t.parens() == 0 && (matches!(t, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(t))
 }
 
+/// [union-decl-lines] The most arms a `type` declaration's union keeps on one line.
+const MAX_ARMS_ONE_LINE: usize = 3;
+
 /// [fmt-author-breaks] Where one arm of a union ends and the next begins.
 fn union_gaps(arms: &[Type]) -> Vec<(u32, u32)> {
     arms.windows(2).map(|w| (w[0].span().end, w[1].span().start)).collect()
@@ -1932,7 +1935,10 @@ impl<'n> Printer<'n> {
         self.canbe(&t.auto_qualifiers);
         if let Some(a) = &t.alias {
             self.push(" = ");
-            self.ty(a);
+            match a {
+                Type::Union { arms, qualifier: None, .. } if a.parens() == 0 && !is_message_union(arms) && (arms.len() > MAX_ARMS_ONE_LINE || self.arms_hold_comment(arms)) => self.union_arms_by_line(arms),
+                _ => self.ty(a),
+            }
         }
         self.obligations(&t.obligations);
         // [type-union-body] A named union's fns and refinements, printed as
@@ -2809,6 +2815,56 @@ impl<'n> Printer<'n> {
         }
     }
 
+    /// One arm of a union written with `|` between its arms. The separator
+    /// carries the mark [union-marked-order]. A fn type arm is grouped in
+    /// every position: before another arm the parser needs the pair (the
+    /// return type would take the arms after it); as the last arm only the
+    /// reader needs it: `A | () -> B` reads as `(A | ()) -> B`.
+    fn union_arm(&mut self, i: usize, a: &Type) {
+        let a = match a {
+            Type::Marked { inner, .. } if i > 0 => &**inner,
+            other => other,
+        };
+        let paren = a.parens() == 0 && (matches!(a, Type::Union { .. }) || ends_in_fn(a));
+        if paren {
+            self.push("(");
+        }
+        self.ty(a);
+        if paren {
+            self.push(")");
+        }
+    }
+
+    /// Whether a comment is written between the arms of a union (a comment breaks the list).
+    fn arms_hold_comment(&self, arms: &[Type]) -> bool {
+        let spans: Vec<Span> = arms.iter().map(Type::span).collect();
+        match (spans.first(), spans.last()) {
+            (Some(first), Some(last)) => self.anchored(first.to(*last)) && self.list_holds_comment(first.start, last.end, &spans),
+            _ => false,
+        }
+    }
+
+    /// [union-decl-lines] A `type` declaration's union of more than three arms, or one with a comment
+    /// between its arms: the first
+    /// arm after the `=`, every other on a line of its own, one level in, led by its `|`
+    /// (`?|` for a marked arm). The author's breaks do not matter.
+    fn union_arms_by_line(&mut self, arms: &[Type]) {
+        self.frozen += 1;
+        self.indent += 1;
+        let mut run = Run { no_blanks: true, ..Run::default() };
+        for (i, a) in arms.iter().enumerate() {
+            let span = a.span();
+            if i > 0 {
+                self.elem_start(&mut run, span, false, |_| false);
+                self.push(if matches!(a, Type::Marked { .. }) { "?| " } else { "| " });
+            }
+            self.union_arm(i, a);
+            self.elem_end(&mut run, span);
+        }
+        self.indent -= 1;
+        self.frozen -= 1;
+    }
+
     fn ty_inner(&mut self, t: &Type) {
         let s = self.at();
         // [proj-type] A projection is written after its type: `Mut Player
@@ -2906,26 +2962,7 @@ impl<'n> Printer<'n> {
                     let gaps = union_gaps(arms);
                     let breakable = self.group > 0;
                     self.frozen += 1;
-                    self.bar_list_marked(arms, t.span(), &gaps, breakable, |a| matches!(a, Type::Marked { .. }), |p, i, a| {
-                        // [union-marked-order] The separator carries the mark.
-                        let a = match a {
-                            Type::Marked { inner, .. } if i > 0 => &**inner,
-                            other => other,
-                        };
-                        // A fn type arm is grouped in every position. Before
-                        // another arm the parser needs the pair (the return
-                        // type would take the arms after it); as the last
-                        // arm only the reader needs it: `A | () -> B` reads
-                        // as `(A | ()) -> B`.
-                        let paren = a.parens() == 0 && (matches!(a, Type::Union { .. }) || ends_in_fn(a));
-                        if paren {
-                            p.push("(");
-                        }
-                        p.ty(a);
-                        if paren {
-                            p.push(")");
-                        }
-                    });
+                    self.bar_list_marked(arms, t.span(), &gaps, breakable, |a| matches!(a, Type::Marked { .. }), |p, i, a| p.union_arm(i, a));
                     self.frozen -= 1;
                 }
             }
