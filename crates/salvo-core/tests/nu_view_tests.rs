@@ -5,7 +5,7 @@ use std::sync::Once;
 
 fn listing(name: &str) -> String {
     static SET: Once = Once::new();
-    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("nu_view_listing.tsv");
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("nu_view_listing-{}.tsv", std::process::id()));
     SET.call_once(|| {
         let _ = std::fs::remove_file(&path);
         std::env::set_var("SALVO_NU_VIEW", &path);

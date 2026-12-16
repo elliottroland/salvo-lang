@@ -48,18 +48,18 @@ fn describe@main(lent t: Tool@main) -> Str {
   bind#1 let c: (Serve@main | Fetch@main)? = read t.command
   value switch#2 read c {
     arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] c~1: Serve@main = c
-      bind#4 let tls: (Tls@main in c)? = held(read c~1.tls)
+      narrow#3[switch#2.arm#0] c_serve: Serve@main in c = c
+      bind#4 let tls: (Tls@main in c)? = held(read c_serve.tls)
       bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is none) {
         value "plain"
       } else {
-        narrow#7[after branch#0.cond#0] tls~2: Tls@main in c = tls
-        value concat("tls ", read tls~2.cert)
+        narrow#7[after branch#0.cond#0] tls~1: Tls@main in c = tls
+        value concat("tls ", read tls~1.cert)
       }
-      return concat("serve ", call join@std.core.string(read c~1.files, ","), " on ", read c~1.net.host, ":", call to_str(Int)@std.core.basic(read c~1.port), " as ", read c~1.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c~1.net.workers {
+      return concat("serve ", call join@std.core.string(read c_serve.files, ","), " on ", read c_serve.net.host, ":", call to_str(Int)@std.core.basic(read c_serve.port), " as ", read c_serve.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c_serve.net.workers {
         arm#0 (arm 0) {
-          narrow#10[switch#9.arm#0] __narrowed~3: Int = c~1.net.workers
-          value read __narrowed~3
+          narrow#10[switch#9.arm#0] __narrowed~2: Int = c_serve.net.workers
+          value read __narrowed~2
         }
         arm#1 (else) {
           value 1
@@ -67,26 +67,26 @@ fn describe@main(lent t: Tool@main) -> Str {
       }), " worker(s)")
     }
     arm#1 (arm 1) {
-      narrow#11[switch#2.arm#1] c~4: Fetch@main = c
-      bind#12 let s: FromUrl@main | FromFile@main | FromStdin@main = read c~4.source
+      narrow#11[switch#2.arm#1] c_fetch: Fetch@main in c = c
+      bind#12 let s: FromUrl@main | FromFile@main | FromStdin@main = read c_fetch.source
       bind#17 let from: Str = switch#13 read s {
         arm#0 (arm 0) {
-          narrow#14[switch#13.arm#0] s~5: FromUrl@main = s
-          value concat(read s~5.url, " (timeout ", call to_str(Int)@std.core.basic(read s~5.timeout), "s)")
+          narrow#14[switch#13.arm#0] s_fromurl: FromUrl@main in s = s
+          value concat(read s_fromurl.url, " (timeout ", call to_str(Int)@std.core.basic(read s_fromurl.timeout), "s)")
         }
         arm#1 (arm 1) {
-          narrow#15[switch#13.arm#1] s~6: FromFile@main = s
-          value concat("file ", read s~6.file)
+          narrow#15[switch#13.arm#1] s_fromfile: FromFile@main in s = s
+          value concat("file ", read s_fromfile.file)
         }
         arm#2 (arm 2) {
-          narrow#16[switch#13.arm#2] s~7: FromStdin@main = s
+          narrow#16[switch#13.arm#2] s~3: FromStdin@main = s
           value "standard input"
         }
         arm#3 (else) {
           unreachable("unhandled union arm") at main:108:24
         }
       }
-      return concat("fetch ", read from, " with ", call to_str(Int)@std.core.basic(call size@std.core.list<Str>(read c~4.header)), " header(s)")
+      return concat("fetch ", read from, " with ", call to_str(Int)@std.core.basic(call size@std.core.list<Str>(read c_fetch.header)), " header(s)")
     }
     arm#2 (none) {
       return "nothing to do"
@@ -102,21 +102,21 @@ fn show@main(lent console_: Console; lent line: List<Str>) -> None {
   bind#1 let r: Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_args@std.args<Tool@main>(read line, fn arg_spec()@main, fn from_found(Found)@main)
   switch#2 read r {
     arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] r~1: Tool@main = r
-      bind#5 let loud: Str = branch#4 cond#0 read r~1.verbose {
+      narrow#3[switch#2.arm#0] r_ok: Tool@main = r
+      bind#5 let loud: Str = branch#4 cond#0 read r_ok.verbose {
         value " (verbose)"
       } else {
         value ""
       }
-      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r~1), read loud))
+      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r_ok), read loud))
     }
     arm#1 (arm 1) {
-      narrow#6[switch#2.arm#1] r~2: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
-      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r) in read r~2 {
+      narrow#6[switch#2.arm#1] r_err: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
+      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r_err) in read r_err {
         bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
         branch#9 cond#0 check#10 (read one is arm 10) {
-          narrow#11[check#10] one~3: HelpRequested = one
-          member print@Console(read console_, read one~3.text)
+          narrow#11[check#10] one_helprequested: HelpRequested = one
+          member print@Console(read console_, read one_helprequested.text)
         } else {
           call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(read one)))
         }
