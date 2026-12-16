@@ -110,14 +110,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 && !u.decl_payloads.iter().any(salvo_core::literal::mentions_lit)
                 && !u.arms.iter().any(|a| a.literal || salvo_core::literal::mentions_lit(&a.payload));
         }
-        // [kt-union-namespaced] A union declared in a namespace (`Shapes.Shape`) is refused:
-        // the namespace is an `object`, and nesting the sealed interface in it is not built.
-        // (A union named like a namespace beside it is the checker's `union-decl:namespace-name`.)
-        let plain = salvo_core::typekey::plain(key);
-        if any && ok && plain.contains('.') {
-            self.error(messages::kt_union_namespaced_unsupported(&plain));
-        }
-        let b = any && ok && !plain.contains('.');
+        let b = any && ok;
         self.s.named_decls.insert(key.to_string(), b);
         b
     }
@@ -254,7 +247,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let list = if params.is_empty() { String::new() } else { format!("<{}>", params.join(", ")) };
         let decl_list = if params.is_empty() { String::new() } else { format!("<{}>", params.iter().map(|p| format!("out {p}")).collect::<Vec<_>>().join(", ")) };
         let nothing = if params.is_empty() { String::new() } else { format!("<{}>", vec!["kotlin.Nothing"; params.len()].join(", ")) };
-        let plain = salvo_core::typekey::plain(name).to_string();
+        // [kt-union-class] The interface is written by its last segment: its namespace's `object` holds it.
+        let plain = salvo_core::typekey::plain(name).rsplit('.').next().unwrap_or(name).to_string();
         let mut out = format!("\nsealed interface {plain}{decl_list} {{\n    val value: Any?\n");
         for (a, p) in u.arms.iter().zip(&payloads) {
             let cls = class_name(&a.tag);

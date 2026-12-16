@@ -168,6 +168,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-23 — N21: Kotlin, a union declared inside a namespace ([kt-union-class] [union-decl-namespace-name])
+
+- **What was built.** A union declared in a namespace (`namespace Shapes { struct Sq … type Shape = Shapes.Sq | Shapes.Ci }`) is a
+  `sealed interface` nested in the namespace's Kotlin `object` (`Shapes.Shape.Sq`, distinct from the struct `Shapes.Sq`), to any depth
+  (`Outer.Inner.Level`), and in the interface of an effect whose name the namespace shares (`Inv.U`, direct members only; a union
+  deeper under an effect's namespace is refused, `kt-ir:unrenderable-type`). `sealed_decl` writes the interface by its last segment;
+  `module_with` collects the module's namespaced sealed unions and `emit_struct_namespace` nests their text in the namespace's `object`
+  (the two namespace emitters became one recursion, and a namespace holding only a union is an `object` too); `interface_decl` nests
+  them beside the message arms. References were already path-spelled (`type_path` of a dotted key), the codec stem joins the path
+  with `_`, a host factory object joins it likewise (`Ns_Widers`). `kt-union-namespaced` (the refusal, its message, its BACKEND_SPEC.kotlin.md
+  rule, the `// BACKENDS: rust` marker on `types/named_union_bodies.sv`) is gone; Rust output did not change.
+- **Tests.** Emit data `unions/namespaced.sv` (one level, two levels, codec file, the deeper-under-an-effect refusal); run data
+  `named_unions/namespaced.sv` (construct, `when`, `is`, wire round trip, a free union (a row member) holding it, an actor message, a generic union,
+  a subset, an optional, a platform fn, host factories on Kotlin, a namespace beside an effect), all on both backends bar the two
+  Kotlin host cases.
+- **Gotchas.** The factory path needs the symbol key, not `typekey::plain` of it (a plain key made the factories build the structural
+  set). A reviewer found the effect-beside-namespace case dropping the union silently: the effect's interface, not an `object`, is that
+  namespace's Kotlin class.
+
 ### 2027-02-22 — N19: tooling for named unions: arm lines, tag hover/completion/rename, `?|` in the grammar, self-qualified tags ([union-decl-lines] [union-decl-self-qualified] [union-tag-scope] [lsp-rename])
 Built in four commits (`676d7a4c`, `71aaaac9`, `b66fb6a6`, `ff78adcf`) and the end gates.
 - **Arm lines** (thirteenth batch). A `type` declaration's own arm list continues on lines that begin with `|` or `?|`
@@ -1872,7 +1891,7 @@ codec (`actors.rs` `codec`), the platform factories and boundary checks (`bounda
 `unions/UnionN{,Codec}.kt` files (`emit.rs` `generate_unions_file`). The only named or free unions among
 their inputs were the free unions with a one-arm member (`Count | Other | Timeout`, `Alpha | Beta | Uno |
 Dos | Plain`, `Code | Tm`, `Gone`'s): nine programs. A namespaced named union reaches the positional path
-only in a program the emitter already refuses (`kt-union-namespaced`).
+only in a program the emitter refused (`kt-union-namespaced`, removed by N21).
 
 What was built:
 - **Core keeps the member's declaration.** `ir::unions::instance` writes a free union's arguments with

@@ -119,12 +119,6 @@ salvo_syntax::messages! {
         "internal error: {what} reached the Kotlin emitter without an interface of its own; every union is one (a declared union's, a structural union's set, a free union or a message set), so this is a compiler bug. Please report the program"
     );
 
-    // [kt-union-namespaced]
-    /// A named union declared in a namespace.
-    kt_union_namespaced_unsupported = "kt-union-namespaced:unsupported" (union: &dyn std::fmt::Display) => format!(
-        "the union `{union}` is declared in a namespace, which the kotlin backend does not support yet: declare it at the top level of its module"
-    );
-
     // [kt-ir]
     /// A value of a type no Kotlin spelling exists for.
     kt_ir_unrenderable_type = "kt-ir:unrenderable-type" (ty: &dyn std::fmt::Display) => format!(

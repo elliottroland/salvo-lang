@@ -675,7 +675,7 @@ Conventions:
   Text Str`). The shape kept a union's arms apart before tags existed; tags do that now. A
   namespace's members are its structs, unions, effects and qualifiers
   (`Checker::report_union_problems`). A union declared *inside* a namespace (`Shapes.Shape`) is
-  the language's, and a Kotlin refusal for now [kt-union-namespaced].
+  the language's, on every backend (Kotlin nests it in the namespace's `object`, [kt-union-class]).
 * [union-tag-apply] **`Good x` applies a tag a union declares to the next
   postfix expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is

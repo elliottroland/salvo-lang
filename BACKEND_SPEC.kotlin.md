@@ -523,14 +523,6 @@ Conventions:
 
 ## Unions
 
-* [kt-union-namespaced] **A union declared in a namespace is refused** (user
-  decisions 2026-12, NAMED_UNIONS.md thirty-second batch (2) and thirty-fourth
-  batch; `kt-union-namespaced:unsupported`): `namespace Shapes { export type
-  Shape = … }`. A namespace is a Kotlin `object`; nesting the sealed interface
-  in it is to be built. Checked once per declaration the IR's tables hold
-  (`ModuleEmitter::is_sealed_decl`); the same programs run on Rust. A union
-  *named like* a namespace beside it is the checker's on every backend
-  [union-decl-namespace-name].
 * [kt-union-class] **A named union is its own `sealed interface`**, declared
   in its module beside the declaration, with a nested class per arm named by
   the arm's tag (`Number.Int`), never a payload's class made to implement it:
@@ -544,10 +536,19 @@ Conventions:
   * Which unions: every named union the IR's tables hold ([ir-union-tables],
     read through the `Ty::Inst` of each IR type [ir-union-instance]) except
     `Option` (a nullable, [kt-none-unit]) and a declaration with literal arms (a
-    literal union is its base value). A union declared in a namespace is
-    refused [kt-union-namespaced]. `positional_only` and `borrowed` are
+    literal union is its base value). `positional_only` and `borrowed` are
     the Rust backend's: a Kotlin value is a reference, and generic code is
     erased, so each declaration is one class for all its instances.
+  * A union declared in a namespace (`namespace Shapes { type Shape = Shapes.Sq | Shapes.Ci }`)
+    is the same interface nested in the namespace's `object`, to any depth (`Outer.Inner.Level`):
+    `object Shapes { data class Sq(…); sealed interface Shape { data class Sq(override val
+    value: salvo.main.Shapes.Sq) : Shape … } }`. Its arm classes are distinct from the namespace's
+    structs of the same names (the payload is written by its full path inside the interface); every
+    reference spells the nested path (`Shapes.Shape.Sq(…)`, `x is Shapes.Shape.Sq`), its codec class is
+    named by the path joined with `_` (`salvo_main_Shapes_ShapeCodec`), and the factory object a host
+    builds it with is named by the same joined path (`Shapes_Shapes`). A namespaced union is emitted by
+    `emit_struct_namespace` with the namespace's structs, so a namespace holding only a union is an
+    `object` too. (A union named like a namespace is the checker's [union-decl-namespace-name].)
   * A subset is its ceiling's interface; a `when` over it ends in an `else`
     that throws. `Shape?` is `Shape?`. An arm's position in the type is
     turned into the declared arm by its tag, or by payload type in order. A
@@ -664,8 +665,7 @@ Conventions:
   * The wire is the set's or declaration's codec [kt-wire]: the arm's class name as a `Str`,
     then the payload (the same bytes as Rust's, checked by `named_unions/wire_names.sv`).
 * [kt-union-positional] **A union that reaches the emitter without an interface is an internal
-  error**, `kt-union-positional:no-set`, reported once (unless a refusal such as
-  [kt-union-namespaced] already explains it) with a path that does not compile: no positional
+  error**, `kt-union-positional:no-set`, reported once with a path that does not compile: no positional
   `UnionN` is generated, and no runtime file holds one.
 * [type-union-arm-identity] An arm's index from the core is the interface's arm by position over
   the runtime union's non-`None` arms (literals collapse [type-literal]). An `is` test of one arm

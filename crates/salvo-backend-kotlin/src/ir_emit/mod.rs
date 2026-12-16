@@ -329,12 +329,10 @@ struct Shared<'p> {
     row_growth: Option<HashMap<free::RowCallee, (String, Vec<String>)>>,
 }
 
-/// [kt-union-positional] Records the internal error once per message, unless a namespaced declaration was
-/// refused (its union has no interface by that refusal, [kt-union-namespaced]), and answers a path
-/// that does not compile.
+/// [kt-union-positional] Records the internal error once per message and answers a path that does not compile.
 fn note_positional_union(errors: &mut Vec<String>, n: usize) -> String {
     let msg = salvo_syntax::messages::rendered(&messages::kt_union_positional_no_set(&format!("a union of {n} arms")));
-    if !errors.contains(&msg) && !errors.iter().any(|e| e.contains("[kt-union-namespaced:")) {
+    if !errors.contains(&msg) {
         errors.push(msg);
     }
     "salvo.__positional_union_".to_string()
@@ -395,6 +393,8 @@ struct ModuleEmitter<'a, 'p> {
     /// [kt-union-class] Render every type by its full path: inside a sealed
     /// union an arm's class shadows the names its payload is written with.
     qualify: bool,
+    /// [kt-union-class] The module's namespaced sealed unions, by dotted name with their text: nested in their namespace's `object`, or in an effect's interface that shares the namespace's name.
+    ns_unions: Vec<(String, String)>,
 }
 
 /// An `if`/`when` producing a value: its arms' values join into its type.
@@ -438,7 +438,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ns_unions: Vec::new(), ret_ty: None, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {
@@ -492,6 +492,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // declared namespaces — so an empty namespace still would not emit,
         // but a struct's ancestor prefixes all count as namespace nodes.
         let struct_exists = |path: &str| all_structs.iter().any(|s| s.name == path);
+        // [kt-union-class] A union declared in a namespace nests, text and all, in the namespace's `object`.
+        let mut ns_unions: Vec<(String, String)> = Vec::new();
+        for d in &self.module.decls {
+            if let Decl::Union(u) = d {
+                if kept(d) {
+                    if let Some(key) = self.s.symbols.key_of_id(u.id).map(str::to_string) {
+                        if salvo_core::typekey::plain(&key).contains('.') {
+                            if let Some(text) = self.sealed_decl(&key, &u.name) {
+                                ns_unions.push((salvo_core::typekey::plain(&key).to_string(), text));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.ns_unions = ns_unions.clone();
         let mut roots_done: HashSet<String> = HashSet::new();
         for d in &self.module.decls {
             if !kept(d) {
@@ -510,18 +526,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // interface, which `interface_decl` emits.
                     let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
                     if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
-                        self.emit_struct_namespace(&root, &all_structs, 0, &mut body);
+                        self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
                     }
                 }
                 // A plain struct that is also a namespace root (has dotted
                 // children): reopen its class with the nested tree.
                 Decl::Struct(s)
                     if !s.name.contains('.')
-                        && all_structs.iter().any(|x| x.name.split('.').next() == Some(s.name.as_str()) && x.name.contains('.')) =>
+                        && (all_structs.iter().map(|x| x.name.as_str()).chain(ns_unions.iter().map(|(n, _)| n.as_str())))
+                            .any(|x| x.split('.').next() == Some(s.name.as_str()) && x.contains('.')) =>
                 {
                     roots_done.insert(s.name.clone());
-                    self.emit_struct_namespace(&s.name, &all_structs, 0, &mut body);
+                    self.emit_struct_namespace(&s.name, &all_structs, &ns_unions, 0, &mut body);
                     continue;
+                }
+                // A namespaced union: the namespace it belongs to is emitted once, with it nested.
+                Decl::Union(u) if self.s.symbols.key_of_id(u.id).is_some_and(|k| ns_unions.iter().any(|(n, _)| n == salvo_core::typekey::plain(k))) => {
+                    let key = self.s.symbols.key_of_id(u.id).map(str::to_string).unwrap_or_default();
+                    let root = salvo_core::typekey::plain(&key).split('.').next().unwrap().to_string();
+                    let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
+                    if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
+                        self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
+                    }
+                    // An effect's interface nests its namespace's direct members only: a deeper union has no place.
+                    if in_interface && salvo_core::typekey::plain(&key).matches('.').count() > 1 {
+                        self.error(messages::kt_ir_unrenderable_type(&salvo_core::typekey::plain(&key)));
+                    }
+                    self.out.clear();
+                    self.union_factories(u, &key);
                 }
                 _ => self.decl(d),
             }
@@ -869,20 +901,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match d {
             Decl::Struct(s) => self.struct_decl(s),
             Decl::Union(u) => {
-                let mut sealed_key = None;
                 if let Some(key) = self.s.symbols.key_of_id(u.id).map(str::to_string) {
                     if let Some(text) = self.sealed_decl(&key, &u.name) {
                         self.out.push_str(&text);
-                        sealed_key = Some(key);
                     }
-                }
-                // [platform-factory] a named union a host builds.
-                if let Some(mut fx) = u.factories.clone() {
-                    // [kt-union-class] Its factories build its own classes.
-                    if let Some(key) = sealed_key.filter(|_| u.type_params.is_empty()) {
-                        fx.union = Ty::inst(key, Vec::new(), salvo_core::ir::build::erase(&fx.union).expand_instances());
-                    }
-                    self.factory_object(&format!("{}s", u.name), &[fx]);
+                    self.union_factories(u, &key);
+                } else {
+                    self.union_factories(u, "");
                 }
             }
             Decl::Interface(i) => self.interface_decl(i),
@@ -904,6 +929,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.out.push_str(&format!("    {name}\n}}\n"));
             }
         }
+    }
+
+    /// [platform-factory] The factory object of a named union a host builds. A namespaced
+    /// union's is flattened to an underscore-joined name, as a namespaced fn is.
+    fn union_factories(&mut self, u: &salvo_core::ir::UnionDecl, key: &str) {
+        let Some(mut fx) = u.factories.clone() else { return };
+        // [kt-union-class] Its factories build its own classes.
+        if !key.is_empty() && u.type_params.is_empty() && self.is_sealed_decl(key) {
+            fx.union = Ty::inst(key.to_string(), Vec::new(), salvo_core::ir::build::erase(&fx.union).expand_instances());
+        }
+        self.factory_object(&format!("{}s", u.name.replace('.', "_")), &[fx]);
     }
 
     fn struct_decl(&mut self, s: &StructDecl) {
@@ -942,72 +978,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `path` names a struct → its `data class` is reopened with a body;
     /// otherwise an `object` of the last segment is emitted. The class/object
     /// line sits at `indent`.
-    fn emit_struct_namespace<'b>(&mut self, path: &str, all: &[&'b StructDecl], indent: usize, body: &mut String) {
-        // The direct children of `path`: a name is a child when it has exactly
-        // one more segment under `path`. Grandchildren are reached by
-        // recursing into the child that is itself a namespace prefix.
-        let prefix = format!("{path}.");
-        let is_child = |name: &str| -> bool {
-            name.strip_prefix(&prefix).is_some_and(|rest| !rest.contains('.'))
-        };
-        // A path that is a namespace (has descendants) but not this exact one.
-        let child_namespaces: Vec<String> = {
-            let mut seen: Vec<String> = Vec::new();
-            for s in all {
-                if let Some(rest) = s.name.strip_prefix(&prefix) {
-                    if let Some((head, _)) = rest.split_once('.') {
-                        let np = format!("{path}.{head}");
-                        if !seen.contains(&np) {
-                            seen.push(np);
-                        }
-                    }
-                }
-            }
-            seen
-        };
-        let own_struct = all.iter().copied().find(|s| s.name == path);
-        let last = path.rsplit('.').next().unwrap_or(path);
-        let pad = "    ".repeat(indent);
-        // Header: reopen a struct class, or open a namespace object.
+    fn emit_struct_namespace<'b>(&mut self, path: &str, all: &[&'b StructDecl], unions: &[(String, String)], indent: usize, body: &mut String) {
         let mut codecs: Vec<&'b StructDecl> = Vec::new();
-        self.out.clear();
-        match own_struct {
-            Some(s) => {
-                // `struct_class` emits the class line at this indent; reopen
-                // it with a body.
-                self.struct_class(s, indent);
-                let trimmed = self.out.trim_end_matches('\n').to_string();
-                self.out = format!("{trimmed} {{\n");
-                if s.has_wire_form {
-                    codecs.push(s);
-                }
-            }
-            None => {
-                self.out.push_str(&format!("{pad}object {last} {{\n"));
-            }
-        }
-        // Direct child structs that are leaves (no further nesting).
-        for s in all.iter().copied() {
-            if is_child(&s.name) && !child_namespaces.contains(&s.name) {
-                self.struct_class(s, indent + 1);
-                if s.has_wire_form {
-                    codecs.push(s);
-                }
-            }
-        }
-        // Flush the header + leaf children, then recurse into child
-        // namespaces (which append their own nested text), then close.
-        let header = std::mem::take(&mut self.out);
-        body.push_str(&header);
-        for np in &child_namespaces {
-            // Recurse: the child's class/object nests at indent + 1.
-            let before = body.len();
-            let mut nested_body = String::new();
-            self.emit_struct_namespace_into(np, all, indent + 1, &mut nested_body, &mut codecs);
-            body.push_str(&nested_body);
-            let _ = before;
-        }
-        body.push_str(&format!("{pad}}}\n"));
+        let mut text = String::new();
+        self.emit_struct_namespace_into(path, all, unions, indent, &mut text, &mut codecs);
+        body.push_str(&text);
         // Codecs at top level, after the whole tree.
         for s in codecs {
             self.out.clear();
@@ -1019,11 +994,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// Helper for [emit_struct_namespace] recursion: emits the class/object
     /// for `path` nested at `indent` into `nested_body`, collecting codecs
-    /// into `codecs` for the caller to emit at top level.
+    /// into `codecs` for the caller to emit at top level. `unions` are the
+    /// namespaced sealed unions of the module, by dotted name with their text
+    /// [kt-union-class]: each nests in the object of its namespace.
     fn emit_struct_namespace_into<'b>(
         &mut self,
         path: &str,
         all: &[&'b StructDecl],
+        unions: &[(String, String)],
         indent: usize,
         nested_body: &mut String,
         codecs: &mut Vec<&'b StructDecl>,
@@ -1034,8 +1012,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let child_namespaces: Vec<String> = {
             let mut seen: Vec<String> = Vec::new();
-            for s in all {
-                if let Some(rest) = s.name.strip_prefix(&prefix) {
+            let names = all.iter().map(|s| s.name.as_str()).chain(unions.iter().map(|(n, _)| n.as_str()));
+            for name in names {
+                if let Some(rest) = name.strip_prefix(&prefix) {
                     if let Some((head, _)) = rest.split_once('.') {
                         let np = format!("{path}.{head}");
                         if !seen.contains(&np) {
@@ -1052,6 +1031,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.clear();
         match own_struct {
             Some(s) => {
+                // `struct_class` emits the class line at this indent; reopen it with a body.
                 self.struct_class(s, indent);
                 let trimmed = self.out.trim_end_matches('\n').to_string();
                 self.out = format!("{trimmed} {{\n");
@@ -1069,9 +1049,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+        let inner = "    ".repeat(indent + 1);
+        for (name, text) in unions {
+            if is_child(name) {
+                for line in text.lines() {
+                    if line.is_empty() {
+                        self.out.push('\n');
+                    } else {
+                        self.out.push_str(&format!("{inner}{line}\n"));
+                    }
+                }
+            }
+        }
         nested_body.push_str(&std::mem::take(&mut self.out));
         for np in &child_namespaces {
-            self.emit_struct_namespace_into(np, all, indent + 1, nested_body, codecs);
+            self.emit_struct_namespace_into(np, all, unions, indent + 1, nested_body, codecs);
         }
         nested_body.push_str(&format!("{pad}}}\n"));
     }
@@ -1151,6 +1143,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for a in &arms {
             self.struct_class_of(a, 1, marker.as_deref());
+        }
+        // [kt-union-class] A union declared in the namespace beside the effect nests with the message arms.
+        for (name, text) in self.ns_unions.clone() {
+            if name.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')) {
+                for line in text.lines() {
+                    if line.is_empty() {
+                        self.out.push('\n');
+                    } else {
+                        self.out.push_str(&format!("    {line}\n"));
+                    }
+                }
+            }
         }
         let nested = std::mem::replace(&mut self.out, saved);
         self.out.push_str(&nested);
@@ -3879,9 +3883,6 @@ mod positional_tests {
         note_positional_union(&mut errors, 2);
         assert_eq!(errors.len(), 1);
         assert!(errors[0].starts_with("internal error: a union of 2 arms"), "{errors:?}");
-        let mut refused = vec!["main.sv: [kt-union-namespaced:unsupported] the union `Ns.B` is declared in a namespace".to_string()];
-        note_positional_union(&mut refused, 2);
-        assert_eq!(refused.len(), 1);
         let mut other = vec!["main.sv: some other refusal".to_string()];
         note_positional_union(&mut other, 2);
         assert_eq!(other.len(), 2);
