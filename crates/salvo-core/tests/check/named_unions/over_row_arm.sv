@@ -25,6 +25,36 @@ fn the_row_arm(r: Outcome<Int, ParseError | HttpError>) [] -> Str => r {
     return "ok"
 }
 
+//--- over_splits_a_binder_of_the_row_arm_by_member
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T ?| Fail ...E
+
+fn show(e: ParseError) [] -> Str => e { return "parse" }
+fn show(e: HttpError) [] -> Str => e { return "http" }
+
+fn the_binder(r: Outcome<Int, ParseError | HttpError>) [] -> Str => r {
+    if r is Fail r_fail {
+        return show(r_fail) over *
+    }
+    return "ok"
+}
+
+//--- a_binder_of_the_row_arm_needs_a_function_per_member
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T ?| Fail ...E
+
+fn show(e: ParseError) [] -> Str => e { return "parse" }
+
+fn the_binder(r: Outcome<Int, ParseError | HttpError>) [] -> Str => r {
+    if r is Fail r_fail {
+        //~ error[call-over:no-call]
+        return show(r_fail) over *
+    }
+    return "ok"
+}
+
 //--- over_splits_a_user_unions_row_arm_by_member
 struct Apple { a: Int }
 struct Pear { p: Int }

@@ -82,6 +82,11 @@ fn unit_answer(call: &Expr, operands: usize, cell: &[Vec<Ty>], declared: &dyn Fn
     })
 }
 
+/// [free-union] Whether a type is a tag whose payload is a free union (a row arm).
+fn is_row_arm(t: &Ty) -> bool {
+    matches!(t, Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Free { .. }))
+}
+
 /// [call-over] Whether an undeclared name is spelled as a type parameter
 /// is: one capital letter, digits after it (`T`, `K2`).
 fn looks_generic(name: &str) -> bool {
@@ -622,12 +627,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             UnionForm::Arms(arms) => union(arms),
             // [free-union] Narrowed to the row arm (`r is Err`), the value keeps its union's
             // subset, and a call on it splits by member.
-            UnionForm::One(a @ Ty::Tagged { payload, .. }) if matches!(&**payload, Ty::Free { .. }) => union(&vec![a.clone()]),
+            UnionForm::One(a) if is_row_arm(a) => union(&vec![a.clone()]),
             // A union read through `proj`/`ref` alone tests as its union
             // (`is_info`, `strip_proj_union`); any other qualified union has
             // no test that narrows it, so it is not carved.
             UnionForm::One(Ty::Qualified { quals, base }) if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => match base.as_ref().union_form() {
                 UnionForm::Arms(arms) => union(arms),
+                // [free-union] A binder of the row arm is a projection of it.
+                UnionForm::One(a) if is_row_arm(a) => union(&vec![a.clone()]),
                 _ => None,
             },
             UnionForm::One(Ty::Any) => opaque(),

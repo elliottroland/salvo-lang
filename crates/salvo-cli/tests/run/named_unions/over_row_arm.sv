@@ -275,3 +275,32 @@ fn main() [use] -> None {
 //= done 1
 //= invalid q
 //= gone
+
+//--- over_splits_a_binder_of_the_row_arm
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+type Outcome<T, ...E> = Done T ?| Fail ...E
+
+fn show(e: ParseError) -> Str => e { return "parse ${e.at}" }
+fn show(e: HttpError) -> Str => e { return "http ${e.code}" }
+
+fn errs(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
+    if r is Fail r_fail {
+        return show(r_fail) over *
+    }
+    return "ok"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Outcome<Int, ParseError | HttpError> = Fail(HttpError { code: 5 })
+    let b: Outcome<Int, ParseError | HttpError> = Fail(ParseError { at: 3 })
+    let c: Outcome<Int, ParseError | HttpError> = Done 2
+    println(errs(a))
+    println(errs(b))
+    println(errs(c))
+}
+//= stdout
+//= http 5
+//= parse 3
+//= ok
