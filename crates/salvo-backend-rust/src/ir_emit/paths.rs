@@ -134,9 +134,9 @@ pub enum SStep {
     /// (each the place's code), or a value of its own. The steps after it
     /// apply to each.
     Held(PathTy, String, Vec<(String, bool)>),
-    /// [rs-binder-path] The payload of the union arm named by the pattern, in the place rendered so far,
-    /// matched at each use (the pattern of the arm, what a shared and what a mutable borrow of its
-    /// binding spell). A binder is this path, never a borrow held across the subject's reads.
+    /// [rs-binder-path] The payload of the union arm named by the pattern (the whole pattern, binding
+    /// `__v_`), in the place rendered so far, matched at each use (and what a shared and what a mutable
+    /// borrow of the binding spell). A binder is this path, never a borrow held across the subject's reads.
     Arm(String, String, String),
 }
 
@@ -623,7 +623,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // (or lent whole) since the binding, which a held borrow would forbid.
                     let rest = steps[i + 1..].to_vec();
                     let (m, by) = if mutable { ("&mut ", by_mut) } else { ("&", by_ref) };
-                    let inner = format!("(*match {m}{out} {{ {pat}(__v_) => {by}, _ => unreachable!() }})");
+                    let inner = format!("(*match {m}{out} {{ {pat} => {by}, _ => unreachable!() }})");
                     return self.render_path(&inner, &rest, mutable);
                 }
                 SStep::Opaque(pt, code) => {

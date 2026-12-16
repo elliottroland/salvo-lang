@@ -104,7 +104,7 @@ type W = Arr List<W> | Text2 Str | Null2
 
 fn show(x: V) [] -> Str {
     return when x {
-        is Text t { t }
+        is Text t { copy(t) }
         is Number n { n.to_str() }
         is Null { "null" }
     }

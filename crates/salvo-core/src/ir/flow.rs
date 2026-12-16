@@ -1026,7 +1026,7 @@ impl<'f> Walker<'f> {
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
-            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str())))
+            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref().is_some_and(|e| e == v.as_str() || e == written_name(v))))
             .map(|(v, ls)| {
                 // [fate-held] A spared value is still poisoned through a fn
                 // value it holds the root by.
@@ -1674,10 +1674,22 @@ impl<'f> Walker<'f> {
                 self.note_own_links(*id, &local.0, moved);
                 // [binder-projection] A binder that is a projection of its subject's arm is poisoned
                 // by what changes the arm: its links stand as a `let` of a place's do.
-                if ty.is_ref() {
-                    if let Some(links) = self.fate.and_then(|f| f.narrow_binds.get(&id.0)) {
-                        moved.set_links(&local.0, Some(links));
-                    }
+                let own = self.fate.and_then(|f| f.narrow_binds.get(&id.0));
+                let arm = own.and_then(|ls| {
+                    ls.iter().find_map(|l| match l.path.as_ref().and_then(|p| p.last()) {
+                        Some(crate::place::Step::Arm(tag)) => Some(tag.clone()),
+                        _ => None,
+                    })
+                });
+                if let (Some(tag), Some(links)) = (arm, own) {
+                    // The binder is the arm's payload in the subject's place, not the subject's
+                    // storage: a move of it is a partial move of the subject, and what changes the
+                    // arm (a write of the subject, a call lending it whole) poisons it.
+                    self.alias_of.remove(&local.0);
+                    let mut path: Path = from.steps.iter().map(place_step).collect();
+                    path.push(crate::place::Step::Arm(tag));
+                    self.part_of.insert(local.0.clone(), PartOf { root: from.root.0.clone(), path, view: true });
+                    moved.set_links(&local.0, Some(links));
                 }
                 Flow::FallsThrough
             }

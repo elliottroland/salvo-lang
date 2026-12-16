@@ -5361,10 +5361,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-binder-path] A binder of a `Mut` arm written through is a path into its subject,
                 // the arm re-matched at each use, so the subject stays usable between the writes.
                 let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
-                if mutable && sarms.len() >= 2 && !sopt && ((is_proj(ty) && is_mut(ty) && self.f.written_through.contains(&local.0)) || beside) {
+                if mutable && (sarms.len() >= 2 || sopt) && ((self.writes_arm_binder(&local.0, ty)) || beside) {
                     self.f.arm_binder_roots.insert(src.clone());
                     let root = if from.steps.is_empty() && self.f.kinds.get(&from.root.0) == Some(&Kind::RefMut) { format!("(*{src})") } else { src.clone() };
-                    let step = super::paths::SStep::Arm(self.positional_arm(st, sarms.len(), i), "&**__v_".to_string(), "&mut **__v_".to_string());
+                    let (mut pat, by_ref, by_mut) = if sarms.len() >= 2 { (format!("{}(__v_)", self.positional_arm(st, sarms.len(), i)), "&**__v_", "&mut **__v_") } else { ("__v_".to_string(), "&*__v_", "&mut *__v_") };
+                    if sopt {
+                        pat = format!("Some({pat})");
+                    }
+                    let step = super::paths::SStep::Arm(pat, by_ref.to_string(), by_mut.to_string());
                     self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root, steps: vec![step] }));
                     return String::new();
                 }
@@ -5500,7 +5504,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let boxed = nn >= 2 && self.s.enums.boxed(from_ty, i);
         let (by_ref, by_mut, moved, copied, cloned) = if boxed { ("&**__v_", "&mut **__v_", "*__v_", "**__v_", "(**__v_).clone()") } else { ("__v_", "__v_", "__v_", "*__v_", "__v_.clone()") };
         let pat = |_: usize, inner: &str| -> String {
-            let p = format!("{arm_at}({inner})");
+            let p = if arm_at.is_empty() { inner.to_string() } else { format!("{arm_at}({inner})") };
             if opt { format!("Some({p})") } else { p }
         };
         let copy_or_ref = is_copy_ty(ty) || is_proj(ty);
@@ -5513,10 +5517,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-binder-path] A binder of a `Mut` arm written through is a path into its subject, the arm
         // re-matched at each use, so the subject stays usable between the writes (no `&mut` is held).
         let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
-        if nn >= 2 && !opt && is_mut(ty) && !arm_holds_ref && ((is_proj(ty) && self.f.written_through.contains(&local.0)) || beside) {
+        if (nn >= 2 || opt) && is_mut(ty) && !arm_holds_ref && (self.writes_arm_binder(&local.0, ty) || beside) {
             self.f.arm_binder_roots.insert(src.clone());
             let root = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("(*{src})") } else { src.clone() };
-            let step = super::paths::SStep::Arm(arm_at.clone(), by_ref.to_string(), by_mut.to_string());
+            let (by_ref, by_mut) = if nn >= 2 { (by_ref, by_mut) } else { ("&*__v_", "&mut *__v_") };
+            let step = super::paths::SStep::Arm(pat(i, "__v_"), by_ref.to_string(), by_mut.to_string());
             self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root, steps: vec![step] }));
             return String::new();
         }
@@ -5577,6 +5582,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         self.f.kinds.insert(local.0.clone(), kind);
         format!("{pad}let mut {n} = {code};\n")
+    }
+
+    /// [rs-binder-path] Whether a binder of a `Mut` arm is written through (or lent `Mut`) without
+    /// taking its payload out of the subject: a projection of it, or over an owned subject a binder
+    /// the flow pass left borrowing (nothing moved it).
+    fn writes_arm_binder(&self, local: &str, ty: &Ty) -> bool {
+        is_mut(ty) && (self.f.written_through.contains(local) || self.f.lent_mut.contains(local)) && (is_proj(ty) || (!self.f.consumed.contains(local) && !self.f.reassigned.contains(local)))
     }
 
     fn for_each(&mut self, local: &Local, ty: &Ty, iterable: &Expr, body: &Block, indent: usize) -> String {

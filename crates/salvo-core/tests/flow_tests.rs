@@ -391,12 +391,15 @@ type IntOrBool = Int | Bool
     // mutation — and its move is then not made (no second error); an owned
     // root's `is` binding takes ownership.
     ("s1_kept_param", "fn f(v: Str) [] -> Str => v {\n    let w = v\n    return w\n}\n"),
-    ("s1_is_binding_kept", "fn f(v: Str | Int) [] -> Str => v {\n    if v is Str s {\n        return s\n    }\n    return mk()\n}\n
-type StrOrInt = Str | Int
-"),
+    // [binder-projection] An `is Str s` binder of a kept parameter, returned, is no longer the flow
+    // pass's: the binder is a projection (`Str in v`), so the checker refuses the move
+    // (`proj-consume:moved`, check data `fate/derived.sv`), and this corpus holds no checker errors.
     ("s1_mutate_kept", "fn f(xs: Mut List<Str>) [] -> Int => xs {\n    let ys = xs\n    add(ys, mk())\n    return 0\n}\n"),
     ("s1_no_cascade", "fn f(v: Str) [] -> Int => v {\n    let w = v\n    eat(w)\n    return look(w)\n}\n"),
     ("mode_is_binding_owned", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n    }\n    return 0\n}\n"),
+    // [binder-projection] An owned subject's binder is a part of it: moving the binder moves the
+    // payload out, and the subject read afterwards is a use of what was moved.
+    ("is_binding_moves_out_of_the_subject", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n        return look(v)\n    }\n    return 0\n}\n"),
 ];
 
 fn program(cases: &[(&str, &str)]) -> Program {
@@ -663,10 +666,10 @@ fn the_flow_pass_reports_these_reads() {
         ("write_into_moved_part", &[(3, 5)]),
         ("write_puts_moved_part_back", &[]),
         ("s1_kept_param", &[(3, 12)]),
-        ("s1_is_binding_kept", &[(3, 16)]),
         ("s1_mutate_kept", &[(3, 5)]),
         ("s1_no_cascade", &[(3, 9)]),
         ("mode_is_binding_owned", &[]),
+        ("is_binding_moves_out_of_the_subject", &[(4, 21)]),
     ];
     assert_eq!(expected.len(), CASES.len(), "one expectation per case");
     let program = program(CASES);

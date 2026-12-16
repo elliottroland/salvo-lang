@@ -54,7 +54,7 @@ type Plain = Circle | Square
 
 fn plain(s: Plain) -> None {
     if s is Circle c {
-        //~ error[struct-mut:immutable-field-assign]
+        //~ error[proj-readonly:field-write]
         c.r = 1
     }
 }
@@ -160,4 +160,141 @@ fn in_when(s: Shapes) -> None {
             q = Mut Square { side: 1 }
         }
     }
+}
+
+//--- a_binder_over_an_owned_local_is_poisoned_by_a_change_of_its_arm
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn eat(c: Mut Circle) -> Int => !c {
+    return c.r
+}
+
+fn read_beside() -> Int {
+    let a: Shapes = Mut Circle { r: 1 }
+    if a is Circle c {
+        c.r = 2
+        let n = size_of(a)
+        c.r = n
+        return c.r
+    }
+    return 0
+}
+
+fn size_of(s: Shapes) -> Int {
+    if s is Circle c {
+        return c.r
+    }
+    return 0
+}
+
+fn rearmed() -> Int {
+    let a: Shapes = Mut Circle { r: 1 }
+    if a is Circle c {
+        c.r = 2
+        a = Mut Square { side: 1 }
+        //~ error[fate-poison:shared-root]
+        return c.r
+    }
+    return 0
+}
+
+fn moved_out(a: Shapes) -> Int => !a {
+    if a is Circle c {
+        let n = eat(c)
+        //~ error[flow-use-after-move:consumed]
+        return size_of(a) + n
+    }
+    return 0
+}
+
+fn whole() -> None {
+    let a: Shapes = Mut Circle { r: 1 }
+    //~ warning[var-unused:never-used]
+    if a is Circle c {
+        //~ error[binder-projection:assigned-whole]
+        c = Mut Circle { r: 1 }
+    }
+}
+
+//--- binders_of_options_chains_and_elements_are_projections
+struct Counter canbe Mut { n: Int }
+struct Node canbe Mut { n: Int }
+type Inner = Fine Int | Bad Mut Node
+type Outer = Good Inner | Worse Str
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn opt(o: Mut Counter?) -> None {
+    if o is Some c {
+        //~ type[Mut Counter in o]
+        type?(c)
+        c.n = c.n + 1
+    }
+}
+
+fn chain(v: Outer) -> None {
+    if v is Good Bad b {
+        //~ type[Mut Node in v]
+        type?(b)
+        b.n = b.n + 1
+        b.n = b.n + 1
+    }
+}
+
+fn chain_rearmed() -> Int {
+    let v: Outer = Good Bad Mut Node { n: 1 }
+    if v is Good Bad b {
+        b.n = 2
+        v = Worse "x"
+        //~ error[fate-poison:shared-root]
+        return b.n
+    }
+    return 0
+}
+
+fn eat(n: Mut Node) -> Int => !n {
+    return n.n
+}
+
+fn whole(v: Outer) -> Int {
+    return 0
+}
+
+fn chain_moved_out() -> Int {
+    let v: Outer = Good Bad Mut Node { n: 1 }
+    let k = 0
+    if v is Good Bad b {
+        b.n = 4
+        k = eat(b)
+    }
+    //~ error[flow-use-after-move:consumed]
+    return whole(v) + k
+}
+
+fn element(xs: Mut List<Shapes>) -> None {
+    for e in xs {
+        if e is Circle c {
+            //~ error[proj-handle:no-place-write]
+            c.r = 1
+        }
+    }
+}
+
+//--- a_local_bound_from_an_owned_binder_is_its_own
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn copied() -> Int {
+    let a: Shapes = Mut Circle { r: 1 }
+    if a is Circle c {
+        let d = c
+        d.r = 5
+        d = Mut Circle { r: 7 }
+        return d.r
+    }
+    return 0
 }

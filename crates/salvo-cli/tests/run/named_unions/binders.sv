@@ -278,3 +278,108 @@ fn main() [use] -> None {
 //= stdout
 //= bad x
 //= fine 3
+
+//--- a_binder_over_an_owned_local_is_a_projection_until_it_is_moved
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn show(s: Shapes) [use] -> None {
+    use StdConsole()
+    if s is Circle c { println("circle ${c.r}") }
+    if s is Square q { println("square ${q.side}") }
+}
+
+fn eat(c: Mut Circle) -> Int {
+    return c.r
+}
+
+fn pick(s: Shapes) -> Int => !s {
+    if s is Circle c {
+        c.r = c.r + 1
+        return eat(c)
+    }
+    return 0
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Shapes = Mut Circle { r: 1 }
+    if a is Circle c {
+        c.r = c.r + 1
+        show(a)
+        c.r = c.r + 1
+        show(a)
+    }
+    println("${pick(a)}")
+    let i = 0
+    let b: Shapes = Mut Circle { r: 10 }
+    while i < 2 {
+        if b is Circle d {
+            d.r = d.r + i
+            show(b)
+        }
+        b = Mut Square { side: i }
+        show(b)
+        b = Mut Circle { r: 20 }
+        i++
+    }
+}
+//= stdout
+//= circle 2
+//= circle 3
+//= 4
+//= circle 10
+//= square 0
+//= circle 21
+//= square 1
+
+//--- binders_of_an_option_and_after_a_prefix_chain_write_into_the_subject
+struct Counter canbe Mut { n: Int }
+struct Node canbe Mut { n: Int }
+type Inner = Fine Int | Bad Mut Node
+type Outer = Good Inner | Worse Str
+
+fn show(o: Counter?) [use] -> None {
+    use StdConsole()
+    if o is Some c { println("n ${c.n}") }
+}
+
+fn bump(o: Mut Counter?) [use] -> None {
+    if o is Some c {
+        c.n = c.n + 1
+        show(o)
+        c.n = c.n + 1
+    }
+}
+
+fn deep(v: Outer) -> None {
+    if v is Good Bad b {
+        b.n = b.n + 1
+        b.n = b.n + 1
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Mut Counter? = Mut Counter { n: 1 }
+    bump(a)
+    show(a)
+    if a is Some d {
+        d.n = d.n + 5
+        show(a)
+    }
+    let v: Outer = Good Bad Mut Node { n: 1 }
+    deep(v)
+    if v is Good Bad b { println("bad ${b.n}") }
+    if v is Good Bad b {
+        b.n = b.n * 10
+    }
+    if v is Good Bad b { println("bad ${b.n}") }
+}
+//= stdout
+//= n 2
+//= n 3
+//= n 8
+//= bad 3
+//= bad 30

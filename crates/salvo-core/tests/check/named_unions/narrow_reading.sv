@@ -29,7 +29,7 @@ fn bound(v: Verdict) [] -> Int {
 fn in_a_when(v: Verdict) [] -> Int {
     return when v {
         is Bad s {
-            //~ type[Str]
+            //~ type[Str in v]
             type?(s)
             size(s)
         }

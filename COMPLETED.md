@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 2): every arm binder is a projection — owned subjects, plain arms, chains, `Option` ([binder-projection] [rs-binder-path])
+
+User decisions, NAMED_UNIONS.md eighty-first batch Q6 (a binder is a projection of the subject's payload, claims from the arm, the
+subject stays usable, a change to the subject poisons the binder); the user asked part 1's four deviations closed in N23a.
+
+- **Owned subjects.** `arm_projection` links every user binder: over an owned local or a consumed parameter the binder keeps the
+  arm's own type (as `let h = t.field` does) and its links are the subject's, extended by the arm step. A write through it is a
+  handle write (`is_arm_binder` in `fate_mutation_kind`), not a "mutate" use, so it no longer takes the payload; a move does, as
+  the flow pass decides. The flow pass records such a binder as a part of its subject (`PartOf`, path ending in the arm) instead
+  of an alias of its storage: moving it is a partial move of the subject, and an assignment of the subject poisons it. On Rust a
+  written, unmoved binder is the arm path (`writes_arm_binder`), so a read of the subject between two writes compiles (was E0499).
+- **Plain arms** are read-only projections (`Circle in s`); a write is `proj-readonly:field-write`; returning one where an owned
+  value is answered is `proj-consume:moved` (three tests rewritten to `copy(…)` or the new id; std needed none).
+- **Chains.** `v is Good Bad b` links the binder at `[Arm(Good), Arm(Bad)]`: writes are carried into `v`. A latent flow-pass gap
+  fell out: the checker names a write's acting handle by its written name and the flow pass knew the binder as `b~5`, so the
+  write poisoned the writer; `poison` compares written names too.
+- **`Option`** subjects link through `Arm(Some)`; Rust renders `Some(__v_)` per use. A `for` element subject's binder is a
+  projection whose writes stay `proj-handle:no-place-write` (pinned).
+- **Tests.** Run data `named_unions/binders.sv` +2 programs (owned local, an `Option` and a chain subject); check data
+  `named_unions/binders.sv` +3 programs; `flow_tests` case `is_binding_moves_out_of_the_subject` (the kept-subject case
+  `s1_is_binding_kept` is now a checker error, pinned in `fate/derived.sv`).
+- **Reviewed** (gpu-reviewer, two rounds): the design note `notes/NU-N23a-owned.md`; the round-1 wrong-code hypothesis (a chain
+  binder over an owned local moved, then the subject read) was run and is reported, now pinned.
+
 ### 2027-02-26 — N23a (part 1): an `is`/`when` binder of a `Mut` arm is a projection of its subject ([binder-projection] [rs-binder-path])
 
 User decisions, NAMED_UNIONS.md seventy-ninth batch Q10 (as the eighty-first batch's Q6 corrected it: a binder is a projection,

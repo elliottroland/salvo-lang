@@ -26613,10 +26613,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             // use there [flow-use-after-move]: the flow pass reports it, so
             // the walk records the write as it would any other — R8 piece 8;
             // until then a poisoned handle's write returned early here.)
-            let handle_mut = self
-                .lookup(name)
-                .map(|v| v.narrowed.clone())
-                .is_some_and(|t| handle_ty(&t));
+            // [binder-projection] A binder of a `Mut` arm over an owned subject is written through as
+            // one over a kept subject is: the write lands in the subject, no take of the payload.
+            let arm_binder = self.lookup(name).is_some_and(|v| Self::is_arm_binder(v) && Self::carries_mut(&v.narrowed));
+            let handle_mut = arm_binder
+                || self
+                    .lookup(name)
+                    .map(|v| v.narrowed.clone())
+                    .is_some_and(|t| handle_ty(&t));
             // [struct-field-canbe-mut] A write that lands inside a field
             // declared `Mut` (`t.p.hp = 1` over a `Team` holding `p: Mut
             // Player`) writes the root in place, as a write through a `Mut`
@@ -44567,7 +44571,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // payload, in the place the subject names: a write through it lands in the subject.
             // Over a subject the binder may take ownership of (an owned local, a consumed parameter) the
             // flow pass decides, as it does for a `let` of a field.
-            if let Some((ty, links)) = self.binder_projection(subject, &matched, &bty, b.span, &links, false) {
+            if let Some((ty, links)) = self.binder_projection(subject, &pat.tags[..pat.tags.len().saturating_sub(1)], &matched, &bty, b.span, &links, false) {
                 self.out.expr_ty.insert(self.key(b.span), ty.clone());
                 return (b.clone(), ty, links, None);
             }
@@ -44590,18 +44594,25 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [binder-projection] What an `is` or a `when` arm binder is declared as: the projection of its
-    /// subject's arm (`arm_projection`) where the binder is a user's, over a subject it cannot take
-    /// ownership of (`links` are its subject's); `None` leaves it in let mode. A prefix step's value is
-    /// the stepped place (`++i is …`).
-    fn binder_projection(&mut self, subject: &Expr, matched: &Ty, bty: &Ty, bind_span: Span, links: &[FateLink], generated: bool) -> Option<(Ty, Vec<FateLink>)> {
-        if generated || links.is_empty() || self.may_take_ownership(links) {
+    /// subject's arm (`arm_projection`) where the binder is a user's (`links` are its subject's,
+    /// `outer` the outer tags of a chain check); `None` leaves it in let mode. A prefix step's value
+    /// is the stepped place (`++i is …`).
+    fn binder_projection(&mut self, subject: &Expr, outer: &[String], matched: &Ty, bty: &Ty, bind_span: Span, links: &[FateLink], generated: bool) -> Option<(Ty, Vec<FateLink>)> {
+        if generated || links.is_empty() {
             return None;
         }
+        let owned = self.may_take_ownership(links);
         let place_of = match subject {
             Expr::IncDec { operand, prefix: true, .. } => operand.as_ref(),
             other => other,
         };
-        self.arm_projection(place_of, matched, bty, bind_span)
+        self.arm_projection(place_of, outer, matched, bty, bind_span, links, owned)
+    }
+
+    /// [binder-projection] Whether `var` is the binder of an arm (its own declaration made a link
+    /// ending in the arm's step; a local bound from a binder links to the binder instead).
+    fn is_arm_binder(var: &LocalVar) -> bool {
+        var.links.iter().any(|l| l.bind_span == var.decl_span && matches!(l.path.as_ref().and_then(|p| p.last()), Some(Step::Arm(_))))
     }
 
     /// [binder-projection] `binder-projection:assigned-whole` when `name` is an `is`/`when` binder of an
@@ -44609,50 +44620,58 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// assigned whole. A local bound from a binder (`let d = c`) is a projection of its own.
     fn refuse_binder_assigned_whole(&mut self, name: &str, span: Span) {
         let Some(var) = self.lookup(name) else { return };
-        let is_binder = var.declared.is_proj() && var.links.iter().any(|l| l.bind_span == var.decl_span && matches!(l.path.as_ref().and_then(|p| p.last()), Some(Step::Arm(_))));
-        if is_binder {
+        if Self::is_arm_binder(var) {
             let subject = var.links.first().map(|l| l.root_name.clone()).unwrap_or_default();
             self.error(span, messages::binder_projection_assigned_whole(&name, &subject));
         }
     }
 
-    /// [binder-projection] The type and fate links of an `is T name` binder of the `Mut` arm `matched`
-    /// of the place `subject` names: `Mut T in subject`, a writable projection whose link ends in the
-    /// arm's step. `None` where the binder is no projection of a place (a subject that is no place, an
-    /// arm that is not written through): it stays what it was.
-    fn arm_projection(&mut self, subject: &Expr, matched: &Ty, bty: &Ty, bind_span: Span) -> Option<(Ty, Vec<FateLink>)> {
-        if !bty.is_mut() || bty.is_proj() {
+    /// [binder-projection] The type and fate links of an `is T name` binder of the arm `matched` of
+    /// the place `subject` names: `Mut T in subject` for a `Mut` arm, `T in subject` for a plain one,
+    /// or the arm's own type over a subject the binder may take ownership of (`owned`), with the
+    /// subject's links each extended by the arm's steps. `None` where the binder is no projection of
+    /// a place (a subject that is no place, a Copy scalar arm): it stays what it was.
+    fn arm_projection(&mut self, subject: &Expr, outer: &[String], matched: &Ty, bty: &Ty, bind_span: Span, links: &[FateLink], owned: bool) -> Option<(Ty, Vec<FateLink>)> {
+        // A scalar arm is a copy (the binder owns it); an arm with no struct-like shape has no place to
+        // project.
+        let viewable = bty.is_mut() || (matches!(bty.shape(), Ty::Named { .. } | Ty::Tuple(_) | Ty::Array(_)) && !crate::types::moves_for_free(bty) && !matches!(bty.shape(), Ty::Named { roots, .. } if !roots.is_empty()));
+        if !viewable || bty.is_proj() {
             return None;
         }
-        let Ty::Subset { ceiling, arms, .. } = matched.strip_quals() else { return None };
-        if !matched.strip_quals().is_one_arm_subset() || matched.is_option() || arms.len() == ceiling.info.arms.len() {
-            return None;
-        }
-        let tag = ceiling.info.arms[arms.iter().next()?].tag.clone();
-        let place = Place::of_expr(subject).filter(|p| p.narrowable())?;
-        let var = self.lookup(&place.root)?;
-        let (root_id, root_name) = (var.id, place.root.clone());
-        let roots = self.place_link_roots(&place).filter(|r| !r.is_empty())?;
-        let ty = bty.clone().qualify(vec![Qual { name: "ref".into(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }]);
-        let mut path = place.path.clone();
-        path.push(Step::Arm(tag));
-        let link = FateLink {
-            root_id,
-            root_name,
-            bind_span,
-            path: Some(path),
-            claim: None,
-            borrowed: true,
-            held: false,
-            elem_idx: None,
-            views: Vec::new(),
-            crosses: true,
-            at: None,
-            apart: false,
-            fn_held: false,
-            writes: false,
+        // [option] `x is Some v` (or a test of the payload's type) on an optional holds its one value arm.
+        let subject_option = outer.is_empty() && self.out.ty_of(self.file_idx, subject.span()).is_some_and(|t| t.strip_top_proj().is_option());
+        let tag = match matched.strip_quals() {
+            Ty::Subset { ceiling, arms, .. } if matched.strip_quals().is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => ceiling.info.arms[arms.iter().next()?].tag.clone(),
+            _ if subject_option && !matched.is_union_like() => "Some".to_string(),
+            _ => return None,
         };
-        Some((ty, vec![link]))
+        let place = Place::of_expr(subject).filter(|p| p.narrowable())?;
+        if links.is_empty() {
+            return None;
+        }
+        // Over a subject the binder may take ownership of it keeps the arm's own type (a move of it
+        // takes the payload out); the link is the same, so what changes the arm poisons it.
+        let ty = if owned {
+            bty.clone()
+        } else {
+            let roots = self.place_link_roots(&place).filter(|r| !r.is_empty())?;
+            let kind = if bty.is_mut() { "ref" } else { "proj" };
+            bty.clone().qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }])
+        };
+        // The subject's own links, each one arm deeper: a check that names a chain of tags
+        // (`v is Good Bad b`) steps through each outer arm first.
+        let mut arm_steps: Vec<Step> = outer.iter().map(|t| Step::Arm(t.rsplit('.').next().unwrap_or(t).to_string())).collect();
+        arm_steps.push(Step::Arm(tag));
+        let arm_links = links
+            .iter()
+            .map(|l| FateLink {
+                bind_span,
+                path: l.path.as_ref().map(|p| p.iter().cloned().chain(arm_steps.iter().cloned()).collect()),
+                crosses: true,
+                ..l.clone()
+            })
+            .collect();
+        Some((ty, arm_links))
     }
 
     /// [union-nominal] Where an `is` check on the set `subj` (stored as `repr`) reaches
@@ -46007,7 +46026,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let links = self.links_for_value(subject, b.span);
                 // [binder-projection] A binder of a `Mut` arm over a subject the binder cannot take
                 // ownership of is a writable projection of it, as an `is` binder is.
-                let projected = self.binder_projection(subject, &narrow_ty, &bty, b.span, &links, branch.hole.is_some());
+                let projected = self.binder_projection(subject, &[], &narrow_ty, &bty, b.span, &links, branch.hole.is_some());
                 match projected {
                     Some((ty, links)) => {
                         self.out.expr_ty.insert(self.key(b.span), ty.clone());

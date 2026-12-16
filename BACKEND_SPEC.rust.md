@@ -960,8 +960,12 @@ the blanket rule:
   s` is E0499). A narrowing of the same subject to a `Mut` arm after the binder (the read of `s`
   as the arm, until the view is removed) is a path too (`FnState::arm_binder_roots`). The
   `unreachable!()` arm is reached only if the subject changed arm while the binder lived, which
-  the poison rule forbids [fate-poison]. Not built, and refused loudly where reached: an `Option`
-  subject and a subject read as positions.
+  the poison rule forbids [fate-poison]. The same path is a binder over an owned local or a
+  consumed parameter that is written through or lent `Mut` and never moved (`writes_arm_binder`):
+  `let a: Shapes = …; if a is Circle c { c.r = 2; show(a); c.r = 3 }` compiles; a binder that is
+  moved keeps the move of the payload out of the subject. An `Option` subject's arm is `Some(__v_)`
+  (`&mut *__v_`); a chain binder's outer arms are their own narrowings, the last one the path.
+  Not built, and refused loudly where reached: a subject read as positions.
 * [rs-proj-held] **A writable projection owned on some path is a
   `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),
   [proj-mixed]; N17b-4): `Mut Player in (squad | None)` held in a local is

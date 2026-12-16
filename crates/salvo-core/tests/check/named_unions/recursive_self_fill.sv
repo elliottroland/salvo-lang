@@ -104,7 +104,7 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Null : ToStr<self> 
                 v.to_str()
             }
             is Array a { a.to_str() }
-            is Str s { s }
+            is Str s { copy(s) }
             is Null { "null" }
         }
     }

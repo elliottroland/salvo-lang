@@ -98,14 +98,13 @@ name, as for self-recursion. Not needed by S4f.
 
 ### 0ei — Left by N23a (2027-02-26)
 
-- **N23a is half built.** Left: `let Neg child = x` (the irrefutable arm pattern, 81 Q1: parser, printer, visitors, `salvo fmt`,
-  grammar, LSP, checker, IR, backends); a binder after a prefix chain (`v is Good Bad b`) is accepted today as a let-mode value
-  and is not yet a projection (a write through it is not carried); a binder over an owned local or a consumed parameter is let
-  mode, so on Rust `if a is Circle c { c.r = 1; show(a); c.r = 2 }` over `let a: Shapes` is E0499 (needs the same path for a
-  written, unmoved let-mode binder plus poison links for it: assigning `a` while `c` lives is not refused by the checker and
-  the old `&mut` is what rustc refuses today); a `Mut` arm of an `Option` subject and a `for` element subject
-  (`proj-handle:narrowed-union-write`) keep their old behaviour. Plain-arm binders keep the shared-fate borrow rather than a
-  read-only projection. `fate-poison:shared-root` names the subject for a second binder (`bound from `s``, wording).
+- **N23a is not finished.** Left: `let Neg child = x` (the irrefutable arm pattern, 81 Q1: parser, printer, visitors, `salvo fmt`,
+  grammar, LSP, checker, IR, backends); acceptance 3, 13, 14, 16–20 of the plan as data; the poison message names the subject
+  for a second binder (`bound from `s``, wording). A write through a binder of a `for` element over a list of `Mut`-armed unions
+  is `proj-handle:no-place-write` (the element has no position); lifting it needs positions for union elements.
+- **Defect: no poison through a lambda call.** `let h = Mut H { … }; let flip = () -> { h = Mut H { … } }; let c = h.c; c.r = 2;
+  flip(); println("${c.r}")` is accepted (the same with `if a is Circle c` over a local `flip` reassigns); Kotlin prints the old
+  payload, Rust fails to compile any read of a variable a live closure captured mutably (E0503, also without binders).
 - **Defect: assigning a projection's own name is accepted, with backend-dependent results** (found while planning N23, 2.2b).
   `let first = get(squad, 0) ?: unreachable!(); first = Mut Player { name: "Zed", hp: 99 }` with `squad: Mut List<Mut Player>`
   is accepted by the checker ([proj-local] says the local owns what it is given); it never writes `squad[0]`. Kotlin re-binds the

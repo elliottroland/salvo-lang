@@ -107,7 +107,7 @@ fn longest_name(persons: Array<Person>) -> Str => persons {
 
 fn is_binding(v: Str | Int) -> Str => v {
     if v is Str s {
-        //~ error[fate-derived-readonly:shares-fate]
+        //~ error[proj-consume:moved]
         return s
     }
     return "other"
