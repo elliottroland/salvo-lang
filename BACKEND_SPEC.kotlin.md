@@ -532,7 +532,11 @@ Conventions:
   `data object` over `Nothing` arguments whose `invoke(Unit)` answers itself,
   so every arm builds alike (`Shape.Done(Unit)`). Inside the declaration every
   type is written by its full path, since an arm class shadows the names its
-  payloads use (`data class Int(override val value: kotlin.Int)`).
+  payloads use (`data class Int(override val value: kotlin.Int)`). A payload-less
+  tag's own value is a class named by the union that declares it (`class
+  Stops_Cancelled_`, held as `Stops.Cancelled(Stops_Cancelled_())`, its codec
+  `__Codec_Stops_Cancelled_`), so a `struct Cancelled` beside it keeps its name
+  [tag-unit-name].
   * Which unions: every named union the IR's tables hold ([ir-union-tables],
     read through the `Ty::Inst` of each IR type [ir-union-instance]) except
     `Option` (a nullable, [kt-none-unit]) and a declaration with literal arms (a

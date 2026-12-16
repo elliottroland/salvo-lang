@@ -61,22 +61,24 @@ fn main() -> None {
     let _c = code(_a)
 }
 
-//--- a_payload_less_self_qualified_tag_beside_a_type_of_its_name_is_not_built_yet
+//--- a_payload_less_self_qualified_tag_beside_a_type_of_its_name
+// [tag-unit-name]
 struct Cancelled {
     n: Int
 }
 
-//~ error[union-decl:not-yet]
 type Stops = Timeout | Stops.Cancelled
 
 fn main() -> None {
+    let _a: Stops = Stops.Cancelled
+    let _c = Cancelled { n: 1 }
 }
 
-//--- a_payload_less_self_qualified_tag_beside_a_type_of_another_module_is_not_built_yet
-//~ error[union-decl:not-yet]
+//--- a_payload_less_self_qualified_tag_beside_a_type_of_another_module
 type Stops = Timeout | Stops.Shiny
 
 fn main() -> None {
+    let _a: Stops = Stops.Shiny
 }
 // FILE: other.sv
 struct Shiny {
@@ -128,4 +130,143 @@ fn main() -> None {
 // FILE: errors.sv
 export struct Cancelled {
     why: Str
+}
+
+//--- a_bare_name_that_is_a_tag_and_a_type_is_decided_by_the_expected_union
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled Int
+
+fn stop() -> Stops {
+    return Cancelled 3
+}
+
+fn pass(s: Stops) -> Int {
+    return when s {
+        is Timeout { 0 }
+        is Stops.Cancelled n { n }
+    }
+}
+
+fn main() -> None {
+    let _a: Stops = Cancelled 4
+    let _b = pass(Cancelled 5)
+    let _c = stop()
+    let _d = Cancelled { n: 1 }
+}
+
+//--- a_bare_name_that_is_a_tag_and_a_type_is_ambiguous_where_nothing_decides
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled Int
+
+fn main() -> None {
+    //~ error[union-tag-scope:type-or-tag]
+    let _a = Cancelled 3
+    //~ error[union-tag-scope:type-or-tag]
+    let _b: Int = Cancelled 3
+    let _c = Stops.Cancelled 3
+}
+
+//--- an_is_head_is_decided_by_the_subject
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled Int
+type Either = Cancelled | Int
+
+fn code(s: Stops) -> Int {
+    return when s {
+        is Timeout { 0 }
+        is Stops.Cancelled n { n }
+    }
+}
+
+fn bare(s: Stops) -> Int {
+    return when s {
+        is Timeout { 0 }
+        is Cancelled n { n }
+    }
+}
+
+fn kind(v: Either) -> Int {
+    return when v {
+        is Cancelled { 1 }
+        is Int { 2 }
+    }
+}
+
+fn any(a: Any) -> Bool {
+    return a is Cancelled
+}
+
+fn other(i: Int) -> Bool {
+    //~ error[union-tag-scope:type-or-tag]
+    return i is Cancelled
+}
+
+fn main() -> None {
+    let _a = code(Stops.Cancelled 3)
+    let _b = kind(Cancelled { n: 1 })
+}
+
+//--- a_type_named_with_its_module_in_an_is_head_is_the_type
+type AV = S Str | Bool Bool | Null Bool
+
+fn f(v: AV) -> Int {
+    if v is Bool@std.core.basic {
+        return 1
+    }
+    //~ error[is-union:no-arm-matches]
+    if v is AV.Null {
+        return 2
+    }
+    return 0
+}
+
+fn main() -> None {
+    let _a = f(AV.S "x")
+}
+
+//--- a_type_parameter_named_like_a_tag_is_the_parameter
+type Stops = Timeout | Cancelled
+
+fn same<Cancelled>(s: Stops, c: Cancelled) -> Bool {
+    let _c = c
+    return s is Timeout
+}
+
+fn main() -> None {
+    let _a = same(Timeout, 1)
+}
+
+//--- a_struct_literal_names_the_type_beside_a_tag_of_its_name
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled Int
+
+fn main() -> None {
+    let c = Cancelled { n: 1 }
+    let _n = c.n
+}
+
+//--- a_bare_payload_less_tag_beside_a_type_is_decided_by_the_expected_union
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled
+
+fn main() -> None {
+    let _a: Stops = Cancelled
+    let _c: Stops? = Cancelled
+    //~ error[union-tag-scope:type-or-tag]
+    let _b = Cancelled
 }

@@ -262,7 +262,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn struct_codec_name(&self, key: &str) -> String {
-        let plain = salvo_core::typekey::plain(key).replace('.', "_");
+        // [tag-unit-name] A payload-less tag's struct is named by its union.
+        let plain = match salvo_backend::names::unit_tag_struct(self.s.symbols, key) {
+            Some(name) => name.trim_end_matches('_').to_string(),
+            None => salvo_core::typekey::plain(key).replace('.', "_"),
+        };
         match self.s.symbols.key_modules.get(key) {
             Some(m) if **m != self.module.path || self.qualify => format!("{}.__Codec_{plain}_", kotlin_package(m)),
             _ => format!("__Codec_{plain}_"),
@@ -279,7 +283,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [kt-wire] `object __Codec_S : WireCodec<S>` for a struct with a wire form.
     pub(super) fn struct_codec(&mut self, s: &StructDecl) {
-        let codec_name = format!("__Codec_{}_", s.name.replace('.', "_"));
+        let unit = self.s.symbols.key_of_id(s.id).and_then(|k| salvo_backend::names::unit_tag_struct(self.s.symbols, k));
+        let codec_name = format!("__Codec_{}_", unit.as_deref().map_or_else(|| s.name.replace('.', "_"), |n| n.trim_end_matches('_').to_string()));
         let mut enc = String::new();
         let mut dec: Vec<String> = Vec::new();
         for f in &s.fields {
@@ -288,7 +293,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             dec.push(format!("{c}.dec(inp)"));
         }
         let ctor = dec.join(", ");
-        let name = &s.name;
+        let name = &unit.unwrap_or_else(|| s.name.clone());
         if self.decl_type_params(&s.name, &s.type_params).is_empty() {
             self.out.push_str(&format!(
                 "\nobject {codec_name} : salvo.WireCodec<{name}> {{\n    override fun enc(v: {name}, out: salvo.WireOut) {{\n{enc}    }}\n    override fun dec(inp: salvo.WireIn): {name} = {name}({ctor})\n}}\n"

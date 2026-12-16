@@ -25,3 +25,85 @@ fn main() [use] {
 }
 //= stdout
 //= 1 7 3
+
+//--- a_payload_less_self_qualified_tag_beside_a_struct_of_its_name
+// [tag-unit-name] The tag's empty struct is named by its union, so the struct `Cancelled` keeps
+// its own name: both are built, matched and written on the wire (the wire names the tag).
+import std.codec
+
+struct Cancelled {
+    n: Int
+}
+
+type Stops = Timeout | Stops.Cancelled
+type Jobs = Jobs.Cancelled | Done
+
+fn code(s: Stops) -> Int {
+    return when s {
+        is Timeout { 1 }
+        is Stops.Cancelled { 2 }
+    }
+}
+
+fn job(j: Jobs) -> Str {
+    return when j {
+        is Jobs.Cancelled { "cancelled" }
+        is Done { "done" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a: Stops = Stops.Cancelled
+    let t = Stops.Cancelled
+    let bare: Stops = Cancelled
+    let c = Cancelled { n: 3 }
+    println("${code(a)} ${code(t)} ${code(bare)} ${code(Timeout)} ${c.n}")
+    if a is Stops.Cancelled {
+        println("is cancelled")
+    }
+    let bytes = encode(a)
+    println(to_hex(copy(bytes)))
+    let back = decode<Stops>(bytes)
+    if back is Stops {
+        println(code(back))
+    }
+    let held = decode<Cancelled>(encode(c))
+    if held is Cancelled {
+        println(held.n)
+    }
+    let j: Jobs = Jobs.Cancelled
+    println("${job(j)} ${job(Done)}")
+}
+//= stdout
+//= 2 2 2 1 3
+//= is cancelled
+//= 0000000943616e63656c6c6564
+//= 2
+//= 3
+//= cancelled done
+
+//--- a_payload_less_tag_beside_a_struct_of_its_name_in_another_module
+import errors.Shiny
+
+type Stops = Timeout | Stops.Shiny
+
+fn code(s: Stops) -> Int {
+    return when s {
+        is Timeout { 1 }
+        is Stops.Shiny { 2 }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a: Stops = Stops.Shiny
+    let s = Shiny { n: 5 }
+    println("${code(a)} ${s.n}")
+}
+// FILE: errors.sv
+export struct Shiny {
+    n: Int
+}
+//= stdout
+//= 2 5

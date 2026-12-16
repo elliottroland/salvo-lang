@@ -97,6 +97,10 @@ pub struct Symbols<'p> {
     /// [tag-unit] The empty struct each payload-less tag stands for at the IR
     /// boundary, by tag name. The tag's key is its written name.
     pub unit_tag_structs: HashMap<&'p str, &'p StructDecl>,
+    /// [tag-unit] The union whose declaration declares each payload-less tag's struct (the
+    /// first that writes the tag; others share it), by tag name: what a backend names the
+    /// struct by, so it never clashes with a type of the tag's name.
+    pub unit_tag_unions: HashMap<&'p str, &'p str>,
     /// [tag-unit] The payload-less tags of each union declaration (by the
     /// declaration's address), in arm order.
     pub unit_tags_of: HashMap<usize, Vec<&'p str>>,
@@ -363,6 +367,7 @@ impl<'p> Symbols<'p> {
             symbols.unit_tags_of.entry(t.decl as *const TypeDecl as usize).or_default().push(name);
             let decl: &'p StructDecl = unit_struct(&salvo_syntax::ast::Ident { name: name.to_string(), span: t.span }, t.decl.exported, t.span);
             symbols.unit_tag_structs.insert(name, decl);
+            symbols.unit_tag_unions.insert(name, t.decl.name.name.as_str());
             symbols.structs.insert(name, decl);
             symbols.decl_keys.insert(decl as *const StructDecl as usize, name);
             symbols.key_modules.insert(name, t.module);

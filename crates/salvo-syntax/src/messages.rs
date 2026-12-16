@@ -5894,6 +5894,11 @@ messages! {
     union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
         "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"
     );
+    /// [union-tag-type-or-tag] A bare name at a use that is a declared tag and a type in scope,
+    /// where the expected type does not decide.
+    union_tag_scope_type_or_tag = "union-tag-scope:type-or-tag" (name: &str, tags: &str) => format!(
+        "`{name}` is a tag of a union in scope ({tags}) and also a type in scope, and nothing here picks the tag or the type: write the tag with its union, or the type as `{name}@<module>`"
+    );
     /// [union-row] A row parameter on a `type` that declares no union.
     union_row_not_a_union = "union-row:not-a-union" (name: &str) => format!(
         "`{name}` declares no union, so it has no arm to take a row (`...E`): a row parameter belongs to a union declaration"

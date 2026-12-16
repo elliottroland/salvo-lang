@@ -3368,7 +3368,8 @@ the blanket rule:
   makes it positional (2026-12, NAMED_UNIONS_BUILD.md N13a1): one `enum` per
   union declaration, declared in its module beside it, with a variant per
   arm named by the arm's tag and holding its payload (a payload-less tag
-  holds its unit struct), generic over the declaration's parameters, so
+  holds its unit struct, named by the union that declares it, `Stops_Cancelled_`
+  [tag-unit-name]), generic over the declaration's parameters, so
   every instance is one Rust type (`crate::std_core_result::Result<i32,
   String>`) and a subset is its ceiling's enum. The variants come from the
   IR's union tables (`Program::unions`, `IrUnion::declared`), and an IR type

@@ -634,7 +634,7 @@ Conventions:
   and `tag` is no word of the language: a field `tag: Str`, a local and a fn
   called `tag` are plain names. The tags of a declaration are names in scope
   wherever its union is [union-tag-scope]; a tag and a type of one name may
-  coexist, the type winning unless the expected type is the union. What the
+  coexist, and at a use the expected type decides [union-tag-type-or-tag]. What the
   retired item meant stays: a tag is a type [union-tag-type], a value
   [union-tag-apply], selected by `is` and a `when` arm [union-tag-test],
   lowered at the IR boundary [tag-ir] [tag-erasure], and a payload-less one is
@@ -653,14 +653,28 @@ Conventions:
   `Failed` whatever types of those names are in scope, and `Stops.Cancelled` names the tag at a use
   as before. A type is named through its module with the `@mod` selector, `Cancelled@errors`, in
   every type position (field, parameter, return type, type argument, union arm, `is` head, struct
-  literal); it never names a tag. Built: the payload form, and the payload-less form where no type
-  of the name exists. **Not built:** a payload-less self-qualified tag beside a type of its name
-  (`union-decl:not-yet`: the tag's unit struct and the type would be generated under one name), and
-  the use-site rule (a bare name that is both a tag and a type in scope is ambiguous; today the
-  type wins unless the expected type is the union [union-tag-scope]). `union-decl:tag-taken` stays
-  for a type another module declares that the writing module does not see. Hover at an arm says
-  which reading it got: a tag (`Stops.Cancelled Int`) or a type (`An arm of Stops: the type
-  Cancelled`).
+  literal); it never names a tag. Built in both forms, a payload-less self-qualified tag beside a
+  type of its name included (`type Stops = Timeout | Stops.Cancelled` next to `struct Cancelled`,
+  NAMED_UNIONS.md seventy-seventh batch, question 102 (a), N19b): the tag's unit struct is named
+  by its union [tag-unit-name]. `union-decl:tag-taken` stays for a type another module declares that
+  the writing module does not see. Hover at an arm says which reading it got: a tag
+  (`Stops.Cancelled Int`) or a type (`An arm of Stops: the type Cancelled`). **No warning** when a
+  bare arm reads as a type that came into scope (question 103 (c)): the compiler sees one program
+  state, so it would fire on every union of types, and a formatter does not change meaning; a tag
+  that must never be captured is written self-qualified.
+* [union-tag-type-or-tag] **A bare name that is a declared tag and a type in scope is decided by the
+  expected type** (user decision, NAMED_UNIONS.md seventy-seventh batch, question 101 (b), N19b).
+  When the expected type is the tag's union (or its optional), the name is the tag (`fn f() -> Stops
+  { return Cancelled 3 }` beside `struct Cancelled`); when it is the type, a union holding the type
+  as an arm, `Any` or a type variable, the name is the type; anywhere else (no expected type, or
+  another type) the use is `union-tag-scope:type-or-tag`, asking for `Stops.Cancelled` or
+  `Cancelled@<module>`. The positions are a payload-less tag as a value (`Checker::tag_value`), a tag
+  application (`find_tag`), and an `is` head or `when` arm, whose expected type is the subject's
+  (`Checker::head_tag_or_type`; `Bool` tested on a `type AV = S Str | Bool Bool | Null Bool` is the
+  tag, and `Bool@std.core.basic` the type, which matches both `Bool`-payload arms). A struct literal (`Cancelled { n: 1 }`) and a type position name
+  the type, as before. `ceiling::UnionTable::lookup` answers `Looked::Both` for such a name when the
+  expected union did not pick the tag. Rejected: (a) always ambiguous (it refused 11 check-data
+  programs and the generated aws `AttributeValue`'s `Bool Bool` uses), (c) the type always winning.
 * [union-tag-own-name] **Only a one-arm union may use its own name as its tag** (user decision
   2026-12, NAMED_UNIONS.md seventieth batch (1), Q95): in a union of several arms the union's own name is
   the type, not a tag, so an arm written with it (`type Wide = Wide Int | Other2 Str`) is refused at the
@@ -1009,6 +1023,15 @@ Conventions:
   { }`), with a hint naming the value. A bare arm named like a type of the
   program is that type, not a tag, so no unit struct competes with a type's key;
   two unions declaring one payload-less name share the struct.
+* [tag-unit-name] **A payload-less tag's struct is named by its union in the generated code** (user
+  decision, NAMED_UNIONS.md seventy-seventh batch, question 102 (a), N19b): `Cancelled` of `type
+  Stops = Timeout | Stops.Cancelled` is the Rust struct and Kotlin class `Stops_Cancelled_`, a name
+  the compiler makes [name-reserved], so a type the program declares under the tag's name
+  (`struct Cancelled`) keeps its own and the two never clash. The union is the one whose declaration
+  declares the struct (`Symbols::unit_tag_unions`; a second union declaring the name shares it);
+  the spelling is `salvo_backend::names::unit_tag_struct`, used where a backend names the struct
+  (its declaration, its codec, its type path). The key stays the tag's name, and so does the wire
+  name, which names the tag (`"Cancelled"`).
 * [union-decl] **A named union declaration names its arms** (user decisions
   2026-12, NAMED_UNIONS.md 4.1, 4.6; syntax in the named-union plan's N1, the
   declaration rules in N2b): `type Result<T, ...E> = Ok T ?| Err ...E`. An arm
@@ -1091,8 +1114,8 @@ Conventions:
   decisions 2026-12, NAMED_UNIONS.md 4.2, U10, U17): bare when one union in
   scope declares it, `Union.Tag` always. A bare tag two unions declare is
   `union-tag-scope:ambiguous` unless the expected union picks one; a bare tag
-  that is also a type name in scope is the type unless the expected type is the
-  union; a union declared in the writing module shadows a `std.core` union's
+  that is also a type name in scope is decided by the expected type, and is
+  `union-tag-scope:type-or-tag` where that decides nothing [union-tag-type-or-tag]; a union declared in the writing module shadows a `std.core` union's
   tag of the same name. **In its own declaration a tag leading an arm is the tag**, even
   when a type of that name is in scope (`Bool Bool`, `Str Str`: `UnionTable::tag_written_at`,
   2026-12-31, N14e). A std module sees only std's unions (std is a fixed

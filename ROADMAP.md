@@ -96,34 +96,35 @@ depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than
 120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
 name, as for self-recursion. Not needed by S4f.
 
-### 0ef — Left by N19, tags beside types (2027-02-22)
+### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
 
-N19 built the editor surfaces, the multi-line arm list and the declaration side of NAMED_UNIONS.md's twenty-first batch
-(COMPLETED.md, 2027-02-22). Three things of that batch are not built, each waiting on a call of the user:
+- **`is A | B` with one listed arm already handled is refused** although another listed arm can still pass.
+  `type Number = Int | Long | Double`; `if n is Int { return 1 }` then `if n is Int | Long { return 2 }` is
+  `is-union:no-arm-matches` (so is `n is Long | Double` after `Int` and `Long` were handled). docs/language/Unions.md says
+  `is A | B` means the tests joined with `||` and that a test the name may still pass stays accepted: the set as a whole may
+  still pass, so the refusal contradicts the second sentence ([is-impossible], N22's check). Either the set is tested as one
+  (accepted while any listed arm can pass, the handled ones dropped silently or with a warning), or each joined test must be
+  possible (refused as today, and the docs say so); the first reading is the docs'.
+- **A `for` over a `List` of a union with `Mut` arms, passing each element to a fn that writes through an arm, analyzes clean
+  and fails in rustc** (E0596, "cannot borrow `*s` as mutable, as it is behind a `&` reference"; loud, not silent):
+  ```salvo
+  struct Circle canbe Mut { r: Int }
+  struct Square canbe Mut { side: Int }
+  type Shapes = Mut Circle | Mut Square
+  fn grow(s: Shapes) -> None { when s { is Circle { s.r = s.r + 1 } is Square { s.side = s.side + 1 } } }
+  fn grow_all(shapes: List<Shapes>) -> None { for s in shapes { grow(s) } }
+  ```
+  `salvo run` on Rust. Either the checker refuses the call through a read-only `for` binding, or the Rust emitter borrows the
+  element mutably (iterating `iter_mut()` when the body writes through it).
 
-- **DECISION: a bare name that is both a declared tag and a type in scope at a use site.** The batch says it is ambiguous and
-  asks for `Stops.Cancelled` or `Cancelled@errors`. Today the type wins unless the expected type is the union (`ceiling.rs`
-  `lookup`: the expected-type `Hit` returns before the `Looked::Type` test; LANGUAGE_SPEC `[union-tag-scope]`). Option (a),
-  the literal reading (the expected type does not pick): measured 2027-02-22 with a temporary switch, it fails 11 of 824
-  check-data programs, all in `check/named_unions/` (`declarations.sv` 1, `expected_binds.sv` 2, `free_unions.sv` 3,
-  `narrowed_payload.sv` 4, `tag_scope.sv` 1; `a_type_of_the_tags_name_wins_over_the_tag` tests the old rule), and the
-  generated `modules/aws` `AttributeValue` (`Bool Bool`; its users would write `AttributeValue.Bool true`), plus whatever
-  the run data holds (not measured). Option (b): the expected union still picks, and only the cases it does not decide are
-  ambiguous. Option (c): leave the rule. Recommendation: (b) until a program shows (a) is needed; the batch's wording reads as
-  (a).
-- **A payload-less self-qualified tag beside a type of its name** (`type Stops = Timeout | Stops.Cancelled` with `struct
-  Cancelled`) is refused with `union-decl:not-yet`: the tag's unit struct is keyed by its written name and so is rendered
-  `Cancelled` next to the user's struct (rustc E0428/E0119, kotlinc redeclaration, checked with `salvo run`). Fixing it means
-  keying a unit tag by its union (a representation change in `Symbols::unit_tag_structs`, the IR builder's `erased.rs` and
-  both emitters). The payload form works on both backends.
-- **The accepted residue** (a bare arm written when no type existed reads as the type once one comes into scope): hover shows
-  the reading; whether `salvo fmt` should rewrite such an arm to the self-qualified form, or a warning be reported, is open.
+### 0ef — Left by N19 (2027-02-22)
 
-Smaller leftovers: `salvo fmt` was not run over `modules/aws/salvo` (generated; it drops struct field commas the generator
+(The twenty-first batch's three questions, tags beside types, were decided in NAMED_UNIONS.md's seventy-seventh batch and
+built by N19b: COMPLETED.md, 2027-02-25.) Leftovers: `salvo fmt` was not run over `modules/aws/salvo` (generated; it drops struct field commas the generator
 writes) nor over the test data (306 of 404 check files and 268 of 311 run files would change: they are deliberately terse,
 and the formatter's expansion of one-line blocks would move `//~` annotations); the tag index builds a second `UnionTable`
-per analysis and walks every project file for a rename (unmeasured); hover and rename do not find a use that the scope reads
-as the type because the expected type picked it.
+per analysis and walks every project file for a rename (unmeasured); hover and rename do not find a bare use of a tag that
+is also a type's name, which only the expected type reads as the tag (`UnionTable::tag_sites` looks without one).
 
 ### 0ed — Left by the named-union builds (2027-02)
 

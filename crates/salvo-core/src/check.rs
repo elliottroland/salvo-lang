@@ -7960,16 +7960,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(arm.span, messages::union_decl_tag_taken(&arm.tag));
             }
         }
-        // [union-decl-self-qualified] A payload-less tag shares its generated struct's name with a
-        // type of the same name: not built yet (the generated code would declare two).
-        for arm in d.arms.iter().filter(|a| a.unit && a.self_qualified) {
-            let own_key = self.symbols.unit_tag_struct(&arm.tag).is_some();
-            let beside = self.symbols.key_modules.keys().any(|k| crate::typekey::plain(k) == arm.tag && (!own_key || *k != arm.tag.as_str()));
-            if beside {
-                let what = format!("the payload-less tag `{}.{}` beside a type named `{}`", d.decl.name.name, arm.tag, arm.tag);
-                self.error(arm.span, messages::union_decl_not_yet(&what));
-            }
-        }
         for arm in &d.arms {
             let Some(payload) = &arm.payload else { continue };
             // A row arm's payload is the row parameter itself (`Err ...E`).
@@ -17584,7 +17574,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         match unions.declared_tag(scope, &writer, name, None, None) {
             crate::ceiling::Looked::Hit(hit) => Some(TagInfo { name: bare.to_string(), has_payload: hit.has_payload() }),
             crate::ceiling::Looked::Ambiguous(candidates) => Some(TagInfo { name: bare.to_string(), has_payload: candidates.iter().any(|(_, unit)| !unit) }),
-            crate::ceiling::Looked::Type => at.and_then(|r| unions.tag_written_at(r)).map(|has_payload| TagInfo { name: bare.to_string(), has_payload }),
+            crate::ceiling::Looked::Type | crate::ceiling::Looked::Both(_) => at.and_then(|r| unions.tag_written_at(r)).map(|has_payload| TagInfo { name: bare.to_string(), has_payload }),
             crate::ceiling::Looked::Unknown => None,
         }
     }
@@ -36661,6 +36651,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(at, messages::union_tag_scope_ambiguous(name, &format!("`{}`", names.join("`, `"))));
                 return Some(None);
             }
+            crate::ceiling::Looked::Both(unions) => {
+                if self.refuse_type_or_tag(name, at, &unions, expected, self.scope) {
+                    return Some(None);
+                }
+                return None;
+            }
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => return None,
         };
         let bare = hit.arm().tag.clone();
@@ -36755,8 +36751,55 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(id.span, messages::union_tag_scope_ambiguous(&id.name, &format!("`{}`", names.join("`, `"))));
                 Some(Ty::Unknown)
             }
+            crate::ceiling::Looked::Both(unions) => self.refuse_type_or_tag(&id.name, id.span, &unions, expected, self.scope).then_some(Ty::Unknown),
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
         }
+    }
+
+    /// [union-tag-type-or-tag] The key of the type `name` names in this scope: what an expected
+    /// type must hold for a bare name that is also a tag to read as that type.
+    fn scope_type_key(&self, name: &str, sc: &ModuleScope<'p>) -> String {
+        let addr = sc
+            .structs
+            .get(name)
+            .map(|d| *d as *const ast::StructDecl as usize)
+            .or_else(|| sc.type_aliases.get(name).map(|d| *d as *const ast::TypeDecl as usize))
+            .or_else(|| sc.opaque_types.get(name).map(|d| *d as *const ast::TypeDecl as usize))
+            .or_else(|| sc.effects.get(name).map(|d| *d as *const ast::EffectDecl as usize))
+            .or_else(|| sc.handlers.get(name).map(|d| *d as *const ast::HandlerDecl as usize));
+        addr.and_then(|a| self.symbols.decl_keys.get(&a)).map_or_else(|| name.to_string(), |k| k.to_string())
+    }
+
+    /// [union-tag-type-or-tag] An `is` head `r` that is a bare name of a declared tag and of a type
+    /// in scope, read against the subject as a value is against its expected type: `None` when it
+    /// is not both, or the subject accepts the type (the type reading goes on); `Some(Some(tag))`
+    /// when the subject is the tag's union; `Some(None)` when nothing decides (reported).
+    fn head_tag_or_type(&mut self, r: &TypeRef, subject: Option<&Ty>) -> Option<Option<String>> {
+        let name = r.name.name.as_str();
+        if name.contains('.') || !r.args.is_empty() || r.at.is_some() || !self.symbols.union_tags.contains(name) || self.names_generic(r) {
+            return None;
+        }
+        let unions = self.unions?;
+        let module = self.resolution.file_of(r).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let writer = crate::ceiling::Writer { module };
+        match unions.declared_tag(self.scope_of(r), &writer, name, expected_ceiling_key(subject), None) {
+            crate::ceiling::Looked::Hit(hit) if self.names_tag(r).is_none() => Some(Some(hit.arm().tag.clone())),
+            crate::ceiling::Looked::Both(unions) if self.names_tag(r).is_none() => self.refuse_type_or_tag(name, r.name.span, &unions, subject, self.scope_of(r)).then_some(None),
+            _ => None,
+        }
+    }
+
+    /// [union-tag-type-or-tag] A bare name at a use that is a declared tag and a type in scope: the
+    /// expected type decides (the tag's union was picked by the lookup; a type the expected type
+    /// accepts is the type). Reports and returns true when it decides nothing.
+    fn refuse_type_or_tag(&mut self, name: &str, at: Span, unions: &[(String, bool)], expected: Option<&Ty>, scope: &ModuleScope<'p>) -> bool {
+        let key = self.scope_type_key(name, scope);
+        if expected.is_some_and(|e| e.is_unknown() || expected_accepts_type(e, &key)) {
+            return false;
+        }
+        let list: Vec<String> = unions.iter().map(|(u, _)| format!("`{u}.{name}`")).collect();
+        self.error(at, messages::union_tag_scope_type_or_tag(name, &list.join(", ")));
+        true
     }
 
     /// [union-tag-scope] `Json.Null` read as a field: the payload-less tag `Null` of the union
@@ -44912,6 +44955,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [type-literal] `is "A"`: the check's one ref is the literal.
             if let Some(lit) = salvo_syntax::ast::TypeLit::from_ref_name(name) {
                 base = Some(Ty::Lit(lit));
+                continue;
+            }
+            // [union-tag-type-or-tag] A bare name that is a tag and a type: the subject's union
+            // picks the tag; a subject that accepts the type reads it; otherwise it is refused.
+            if let Some(decided) = self.head_tag_or_type(r, expected) {
+                match decided {
+                    Some(tag) => {
+                        self.record_def_ref(r.name.span, name);
+                        tags.push(tag);
+                    }
+                    None => unresolved = true,
+                }
                 continue;
             }
             // [union-tag-test] A tag in a check selects the arms over it.
@@ -61121,6 +61176,20 @@ fn expected_ceiling_key(expected: Option<&Ty>) -> Option<&str> {
     match e {
         s @ Ty::Subset { ceiling, .. } if !s.is_lit_set() => Some(ceiling.key.as_str()),
         _ => None,
+    }
+}
+
+/// [union-tag-type-or-tag] Whether `expected` is the type keyed `key` or holds it as an arm.
+fn expected_accepts_type(expected: &Ty, key: &str) -> bool {
+    let e = expected.strip_quals();
+    if matches!(e, Ty::Any | Ty::Var(_)) {
+        return true;
+    }
+    let e = if e.is_bare_option() { e.option_payload().map_or(e, Ty::strip_quals) } else { e };
+    let is = |t: &Ty| matches!(t.strip_quals(), Ty::Named { name: n, .. } if n == key);
+    match e.union_form() {
+        UnionForm::Arms(arms) => arms.iter().any(is),
+        UnionForm::One(one) => is(one),
     }
 }
 

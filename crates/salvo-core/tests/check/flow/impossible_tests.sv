@@ -4,9 +4,12 @@
 
 type AV = S Str | Bool Bool | Null Bool
 
+// `Bool` is a tag of `AV` and a type: tested on an `AV` the bare name is the tag
+// [union-tag-type-or-tag], so the type is written with its module.
+
 // A type test narrowed the name to its one remaining arm; a tag test of another arm cannot pass.
 fn a_tag_test_after_an_if_return(v: AV) [] -> Int {
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 1
     }
     //~ error[is-union:no-arm-matches]
@@ -37,11 +40,11 @@ fn tag_tests_after_tag_tests(v: AV) [] -> Int {
 
 // A type test on a name already narrowed to one arm.
 fn a_type_test_after_narrowing(v: AV) [] -> Int {
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 1
     }
     //~ error[is-union:no-arm-matches]
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 2
     }
     //~ error[is-union:no-arm-matches]
@@ -53,7 +56,7 @@ fn a_type_test_after_narrowing(v: AV) [] -> Int {
 
 // `&&`, `||` and `!is` are tests too.
 fn in_conditions(v: AV) [] -> Int {
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 1
     }
     //~ error[is-union:no-arm-matches]
@@ -88,7 +91,7 @@ fn in_a_when_arm(v: AV) [] -> Int {
 
 // A `while` head is a test.
 fn in_a_while_head(v: AV) [] -> Int {
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 1
     }
     //~ error[is-union:no-arm-matches]
@@ -100,7 +103,7 @@ fn in_a_while_head(v: AV) [] -> Int {
 
 // A condition chain's test is one too.
 fn in_a_condition_chain(v: AV) [] -> Int {
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 1
     }
     return when {
@@ -115,7 +118,7 @@ fn a_possible_test_stays_accepted(v: AV) [] -> Int {
     if v is AV.Bool {
         return 1
     }
-    if v is Bool {
+    if v is Bool@std.core.basic {
         return 2
     }
     if v is AV.S {
@@ -127,7 +130,7 @@ fn a_possible_test_stays_accepted(v: AV) [] -> Int {
 // A loop's back edge widens the subject again, so the test is possible on a later turn.
 fn a_loop_back_edge_widens(v: AV, other: AV) [] -> Int {
     let x = v
-    if x is Bool {
+    if x is Bool@std.core.basic {
         return 1
     }
     let n = 0

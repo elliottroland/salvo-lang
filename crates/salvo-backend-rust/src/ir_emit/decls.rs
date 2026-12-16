@@ -835,7 +835,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let bound_of = |t: &str| lent_bounds.get(t).map(|m| if *m { "crate::lent::LentMut" } else { "crate::lent::Lent" });
         let bounded_tps: Vec<String> = tps.iter().map(|t| match bound_of(t) { Some(b) => format!("{t}: {b}"), None => t.clone() }).collect();
         let def_generics = if tps.is_empty() { String::new() } else { format!("<{}>", bounded_tps.join(", ")) };
-        let name = rs_ident(&s.name);
+        // [tag-unit-name] A payload-less tag's struct is named by its union.
+        let name = salvo_backend::names::unit_tag_struct(self.s.symbols, &key).unwrap_or_else(|| rs_ident(&s.name));
         let mut opaque_fields: Vec<String> = Vec::new();
         let mut no_clone = false;
         let mut fields = String::new();

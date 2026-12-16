@@ -942,7 +942,7 @@ impl<'p> UnionTable<'p> {
         match self.lookup(scope, writer, name, expected, None, false) {
             Looked::Hit(hit) => TagLookup::Union { union: hit.visible, arm: hit.arm, qualified: hit.qualified },
             Looked::Ambiguous(names) => TagLookup::Ambiguous(names.into_iter().map(|(n, _)| n).collect()),
-            Looked::Type => TagLookup::Type,
+            Looked::Type | Looked::Both(_) => TagLookup::Type,
             Looked::Unknown => TagLookup::Unknown,
         }
     }
@@ -1026,7 +1026,10 @@ impl<'p> UnionTable<'p> {
         // type of that name and the tag it declares at once.
         let own_name = found.iter().any(|(vis, d, _)| vis.as_str() == name && d.arms.len() == 1);
         if !own_name && type_in_scope(name, scope, &[]) {
-            return Looked::Type;
+            if found.is_empty() {
+                return Looked::Type;
+            }
+            return Looked::Both(found.iter().map(|(v, d, arm)| ((*v).clone(), d.arms[*arm].unit)).collect());
         }
         match found.len() {
             0 => Looked::Unknown,
@@ -1184,8 +1187,12 @@ pub enum Looked<'a, 'p> {
     Hit(TagHit<'a, 'p>),
     /// Several unions declare it; each one's visible name, and whether its arm is payload-less.
     Ambiguous(Vec<(String, bool)>),
-    /// The name is a type here, and the expected type is not the union.
+    /// The name is a type here, and no union declares a tag of that name.
     Type,
+    /// The name is a type here and a declared tag of these unions (each one's visible name, and
+    /// whether its arm is payload-less), and the expected type is none of the unions: a
+    /// use site decides by what it expects, and is ambiguous when that decides nothing.
+    Both(Vec<(String, bool)>),
     Unknown,
 }
 

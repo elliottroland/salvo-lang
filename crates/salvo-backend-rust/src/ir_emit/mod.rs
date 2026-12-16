@@ -1485,6 +1485,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{}__Message", self.type_path(effect));
         }
         let plain = salvo_core::typekey::plain(key);
+        // [tag-unit-name] A payload-less tag's struct is named by its union.
+        if let (Some(m), Some(name)) = (self.s.symbols.key_modules.get(key), salvo_backend::names::unit_tag_struct(self.s.symbols, key)) {
+            return format!("{}{name}", self.s.prefix(m));
+        }
         match self.s.symbols.key_modules.get(key) {
             Some(m) => format!("{}{}", self.s.prefix(m), rs_ident(plain)),
             // [actor-msg] A generated enum is keyed by its module.

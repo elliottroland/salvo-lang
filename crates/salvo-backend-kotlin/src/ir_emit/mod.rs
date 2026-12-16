@@ -628,7 +628,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A type's Kotlin path, by its symbol key.
     fn type_path(&self, key: &str) -> String {
-        let plain = salvo_core::typekey::plain(key);
+        // [tag-unit-name] A payload-less tag's struct is named by its union.
+        let unit = salvo_backend::names::unit_tag_struct(self.s.symbols, key);
+        let plain = unit.as_deref().unwrap_or_else(|| salvo_core::typekey::plain(key));
         if self.s.sets.contains(key) {
             self.s.used_sets.borrow_mut().insert(key.to_string());
             return format!("{}.{plain}", sets::PACKAGE);
@@ -1068,6 +1070,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         nested_body.push_str(&format!("{pad}}}\n"));
     }
 
+    /// [tag-unit-name] A struct's class name: its last name segment, or for a payload-less tag's
+    /// struct the name its union gives it.
+    pub(super) fn struct_class_name(&self, s: &StructDecl) -> String {
+        let key = self.s.symbols.key_of_id(s.id).unwrap_or(&s.name);
+        salvo_backend::names::unit_tag_struct(self.s.symbols, key).unwrap_or_else(|| s.name.rsplit('.').next().unwrap_or(&s.name).to_string())
+    }
+
     /// The class line(s) of a struct, by its last name segment.
     fn struct_class(&mut self, s: &StructDecl, indent: usize) {
         self.struct_class_of(s, indent, None);
@@ -1078,7 +1087,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let sup = sup.map(|m| format!(" : {m}")).unwrap_or_default();
         let pad = "    ".repeat(indent);
         let tps = self.decl_type_params(&s.name, &s.type_params);
-        let name = s.name.rsplit('.').next().unwrap_or(&s.name).to_string();
+        let name = self.struct_class_name(s);
         if s.fields.is_empty() {
             self.out.push_str(&format!("{pad}class {name}{tps}{sup}\n"));
         } else {

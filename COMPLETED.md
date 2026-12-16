@@ -168,6 +168,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-25 — N19b: a bare name that is a tag and a type is decided by the expected type; a payload-less tag beside a type of its name ([union-tag-type-or-tag] [tag-unit-name] [union-decl-self-qualified])
+
+User decisions, NAMED_UNIONS.md seventy-seventh batch: question 101 (b), question 102 (a), question 103 (c).
+
+- **Question 101 (b).** At a use, a bare name that is both a declared tag and a type in scope is the tag when the expected
+  type is the tag's union, the type when the expected type is that type, a union holding it, `Any` or a type variable, and
+  otherwise `union-tag-scope:type-or-tag` (a new id; the message asks for `Stops.Cancelled` or `Cancelled@<module>`).
+  `ceiling::UnionTable::lookup` answers a new `Looked::Both` where it used to answer `Looked::Type` with a declared tag of the
+  name in scope; `Checker::refuse_type_or_tag` decides, from `tag_value` (a payload-less tag as a value) and `find_tag` (an
+  application). An `is` head or `when` arm (`head_tag_or_type`) is read against its subject as against an expected type:
+  over a `Stops`, `is Cancelled` is the tag. Taken as the decision's reading, not asked separately: a review round tried
+  refusing such heads instead, and it refused four run-data programs (`named_unions/expected_binds_call.sv`,
+  `narrowed_payload.sv`: `when j { is Number n … }` over `type Json = Number Number | …`) that already read as the tag,
+  since a type test of `Number` matches exactly the arm `Number Number`. The one head whose reading changed is in test
+  data (below). A struct literal and a type position name the type as before. Comparing the expected type with the type is by key
+  (`scope_type_key`), not by written name.
+  **Measured:** no program of std, the examples or `modules/aws` (with its examples) is newly refused, the generated
+  `AttributeValue`'s `Bool Bool` included (nothing tests or applies `Bool` without an expected `AttributeValue`). One test
+  program changed meaning instead: `check/flow/impossible_tests.sv` tested `v is Bool` on `type AV = S Str | Bool Bool | Null
+  Bool` meaning the type (which matches both `Bool`-payload arms); the subject `AV` now picks the tag, so the type tests are
+  written `Bool@std.core.basic`. No run-data or check-data program was refused.
+- **Question 102 (a).** A payload-less tag's unit struct is named by the union that declares it in the generated code:
+  `Stops_Cancelled_` on both backends (Rust struct, Kotlin class, Kotlin codec `__Codec_Stops_Cancelled_`), from
+  `salvo_backend::names::unit_tag_struct` over the new `Symbols::unit_tag_unions` (the first union writing the tag; others
+  share the struct, as before). Used in the Rust emitter's `struct_decl` and `type_path`, the Kotlin emitter's
+  `struct_class_name`, `type_path`, `struct_codec` and `struct_codec_name`. The key stays the tag's name, so the checker and
+  the IR are unchanged, and the wire name is still the tag (`"Cancelled"`). The `union-decl:not-yet` refusal of a
+  payload-less self-qualified tag beside a type of its name is gone. Std has one unit tag (`Read.End`, now `Read_End_`); no
+  hand-written host file names it.
+- **Question 103 (c).** No warning when a bare arm reads as a type that came into scope; nothing to build.
+- **Tests.** `check/named_unions/tag_and_type.sv`: `a_bare_name_that_is_a_tag_and_a_type_is_decided_by_the_expected_union`,
+  `…_is_ambiguous_where_nothing_decides`, `an_is_head_is_decided_by_the_subject`,
+  `a_bare_payload_less_tag_beside_a_type_is_decided_by_the_expected_union`,
+  `a_type_named_with_its_module_in_an_is_head_is_the_type`, `a_type_parameter_named_like_a_tag_is_the_parameter`,
+  `a_struct_literal_names_the_type_beside_a_tag_of_its_name`, and the two former `not_yet` cases now accepted
+  (`a_payload_less_self_qualified_tag_beside_a_type_of_its_name`, `…_of_another_module`); run data
+  `unions/tag_beside_type.sv`: `a_payload_less_self_qualified_tag_beside_a_struct_of_its_name` (construct, `when`, `is`, a wire
+  round trip of the union and of the struct, a second union sharing the tag) and
+  `a_payload_less_tag_beside_a_struct_of_its_name_in_another_module`, both backends.
+- **Gotchas.** An `is` head written `Bool@std.core.basic` must skip the tag reading: the first build read it as the tag
+  `Bool`, since `TypeRef::at` is not part of the name the tag lookup sees.
+
 ### 2027-02-24 — D1/G2: a `None` arm beside an optional payload keeps its levels ([option-arms] [option])
 
 - **What was built.** `type Weird = Good2 (Int?) | None` with `Good2 None` printed `none` from `if w is None` on Kotlin and failed rustc

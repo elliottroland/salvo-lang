@@ -811,11 +811,32 @@ standard-library name in its module, so a module may declare its own `Ok`.
 
 A tag and a type may share a name. In a declaration a bare arm name is the type when a type of that name is in scope
 and declares a tag otherwise: `type Number = Int | Long` has type arms, and `type Stops = Timeout | Cancelled` has tags
-when no such types exist. A bare arm written before its type existed reads as the type once the type comes into scope;
-writing the tag with its union's name (`Stops.Cancelled`) keeps it a tag, and hovering an arm shows which reading it got.
-At a use site, a bare name that is both a type in scope and a declared tag is read as the type, unless the type
-expected there is the tag's union, which picks the tag; `Stops.Cancelled` and `Cancelled@errors` say which in any
-position.
+when no such types exist. A bare arm written before its type existed reads as the type once the type comes into scope,
+and the compiler does not warn about it; writing the tag with its union's name (`Stops.Cancelled`) in the declaration
+keeps it a tag, and hovering an arm shows which reading it got.
+
+At a use site, a bare name that is both a type in scope and a declared tag is decided by the type expected there. When
+that is the tag's union, the name is the tag; when it is the type, or a union that holds the type, the name is the
+type. In an `is` test or a `when` arm, the expected type is the type of the value being tested, so `is Cancelled` over
+a `Stops` is the tag. Anywhere the expected type decides nothing (there is none, or it
+is some other type), the name is ambiguous (`union-tag-scope:type-or-tag`), and you write `Stops.Cancelled` for the tag
+or `Cancelled@errors` for the type:
+
+```salvo no-check
+struct Cancelled { n: Int }
+
+type Stops = Timeout | Stops.Cancelled Int
+
+fn stop() -> Stops {
+    return Cancelled 3          // the tag: the expected type is `Stops`
+}
+
+fn main() -> None {
+    let s: Stops = Cancelled 4  // the tag
+    let c = Cancelled { n: 1 }  // the struct: a struct literal names a type
+    let x = Cancelled 3         // error: nothing here says which `Cancelled` is meant
+}
+```
 
 A tag may be written with its union's name before a dot, which is always the tag, whatever types of that name
 are in scope; the type is then named through its module, `Cancelled@errors`:
@@ -826,8 +847,9 @@ struct Failed { n: Int }
 type Stops = Timeout | Stops.Failed Int     // the tag `Failed`, beside the struct `Failed`
 ```
 
-A payload-less tag written this way beside a type of the same name is refused (`union-decl:not-yet`); one with a
-payload works.
+A payload-less tag written this way works beside a type of the same name too
+(`type Stops = Timeout | Stops.Cancelled` next to `struct Cancelled`): the two are different types, and the
+generated code gives the tag's value a name of its own.
 
 A declaration with one arm beside `None` is its own type: `type Shape = Circle | None` is the `Option` of the one-arm
 union `Shape.Circle`, not a `Circle?` (an alias, `type Shape = Circle?`, is the `Circle?`). `type Maybe = Maybe Int |

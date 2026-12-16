@@ -68,3 +68,12 @@ mod tests {
         assert!(is_generated_local("v~2") && is_generated_local("__v_"));
     }
 }
+
+/// [tag-unit-name] The name of the empty struct a payload-less tag is, by the union that declares
+/// it: `Stops_Cancelled_` for `Cancelled` of `type Stops = Timeout | Cancelled`. A fixed name the
+/// compiler makes, so it is never a type the program declares (a `struct Cancelled` beside the
+/// tag keeps its own name). `None` when `key` is no payload-less tag's struct.
+pub fn unit_tag_struct(symbols: &salvo_core::Symbols<'_>, key: &str) -> Option<String> {
+    let union = symbols.unit_tag_unions.get(key)?;
+    Some(generated(&format!("{}_{key}", union.replace('.', "_"))))
+}
