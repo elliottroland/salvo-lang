@@ -64,7 +64,10 @@ export intrinsic type Any
 export intrinsic type Never
 
 // Any of the four numeric types.
-export type Number = Int | Long | Double | Float {
+export type Number = Int
+    | Long
+    | Double
+    | Float {
     // The text of the number it holds, as that type writes it: `3`, `3`,
     // `2.5`, `2.5`.
     fn to_str(value: Number) -> Str => value {
@@ -72,17 +75,31 @@ export type Number = Int | Long | Double | Float {
     }
 
     fn eq(a: Number, b: Number) -> Bool => a, b {
-        let eq_diag = eq(a, b) over * else { None }
+        let eq_diag = eq(a, b) over * else {
+            None
+        }
         if eq_diag !is None {
             return eq_diag
         }
         when {
-            a is Int && b is Double { return a.to_double() == (b :: -Double) }
-            a is Long && b is Double { return a.to_double() == (b :: -Double) }
-            a is Int && b is Float { return a.to_float() == (b :: -Float) }
-            a is Long && b is Float { return a.to_float() == (b :: -Float) }
-            a is Int && b is Long { return (a :: -Int) == (b :: -Long) }
-            else { return eq(b, a) }
+            a is Int && b is Double {
+                return a.to_double() == (b :: -Double)
+            }
+            a is Long && b is Double {
+                return a.to_double() == (b :: -Double)
+            }
+            a is Int && b is Float {
+                return a.to_float() == (b :: -Float)
+            }
+            a is Long && b is Float {
+                return a.to_float() == (b :: -Float)
+            }
+            a is Int && b is Long {
+                return (a :: -Int) == (b :: -Long)
+            }
+            else {
+                return eq(b, a)
+            }
         }
     }
 }

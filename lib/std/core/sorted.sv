@@ -248,7 +248,10 @@ export platform type SortedMap<K !canbe Mut, V>(?cmp: (K, K) -> Int) canbe Mut :
 // let prices = SortedMap("pear": 3, "apple": 2, "pear": 4)   // {apple: 2, pear: 4}
 // ```
 // @compilerrules [fn-type-named]
-export platform fn SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
+export platform fn SortedMap<K !canbe Mut, V>(
+    ...entries: Array<(K, V)>,
+    ?Ordered<K>
+) [] -> SortedMap<K, V>(?cmp) => !entries
 
 // The constructor **is** the type-named function: `SortedMap(...)` resolves
 // to this declaration (canonical key `SortedMap`; `Mut_SortedMap` for the
@@ -257,7 +260,10 @@ export platform fn SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordere
 
 // [SortedMap], answering a mutable map: `Mut SortedMap()` is an empty map
 // to fill.
-export platform fn Mut SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
+export platform fn Mut SortedMap<K !canbe Mut, V>(
+    ...entries: Array<(K, V)>,
+    ?Ordered<K>
+) [] -> Mut SortedMap<K, V>(?cmp) => !entries
 
 // The value stored under a key, borrowed, or `None` when the key is absent.
 //

@@ -125,7 +125,10 @@ export platform type Map<K !canbe Mut, V canbe linear>(?hash: (K) -> Long, ?eq: 
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K !canbe Mut, V canbe linear>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
+export platform fn Map<K !canbe Mut, V canbe linear>(
+    ...entries: Array<(K, V)>,
+    ?Hashed<K>
+) [] -> Map<K, V>(?hash, ?eq) => !entries
 
 // The constructor **is** the type-named function: `Map(...)` resolves to
 // this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
@@ -272,7 +275,10 @@ export platform fn replace<K !canbe Mut, V canbe linear>(map: Mut Map<K, V>(?has
 // let a = remove(m, "a")                   // 1; m is {b: 2}
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove<K !canbe Mut, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), key: K) [] -> V? => map: Mut, key
+export platform fn remove<K !canbe Mut, V canbe linear>(
+    map: Mut Map<K, V>(?hash, ?eq),
+    key: K
+) [] -> V? => map: Mut, key
 
 // Whether the map holds an entry under a key.
 //

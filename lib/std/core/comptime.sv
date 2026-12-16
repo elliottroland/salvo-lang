@@ -169,7 +169,11 @@ export comptime type Opaque = Basic | Generic
 // ```
 // @compilerrules [when-exhaustive]
 // @compilerknown
-export comptime type Kind = Struct | Union | Tuple | FnType | Opaque
+export comptime type Kind = Struct
+    | Union
+    | Tuple
+    | FnType
+    | Opaque
 
 // A type itself, as a binder's `.type` holds it.
 //

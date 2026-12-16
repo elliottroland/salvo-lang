@@ -234,7 +234,11 @@ struct ControlFrame {
     payload: Bytes
 }
 
-type Frame = MsgFrame | AnswerFrame | GrantFrame | OpenFrame | ControlFrame
+type Frame = MsgFrame
+    | AnswerFrame
+    | GrantFrame
+    | OpenFrame
+    | ControlFrame
 
 // The identity an actor's address has on the wire: the [node] it lives on,
 // its index [actor] there, and the random [bits] that make the address hard

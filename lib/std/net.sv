@@ -662,7 +662,10 @@ struct Intro {
     peers: List<NodeEndpoint>
 }
 
-type Handshake = Hello | Ack | Leaving | Intro
+type Handshake = Hello
+    | Ack
+    | Leaving
+    | Intro
 
 // The current node's control frames on [channel]
 // go to [sink], as the private `control(from, data)` message of the handler

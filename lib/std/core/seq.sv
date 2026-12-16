@@ -449,7 +449,11 @@ export fn next<It canbe linear, T, [E]>(t: Mut Taking<It, T, [E]>(?i, ?e)) [E] -
 // @param it  the source, which the adaptor takes over (see [detach])
 // @param n   how many elements to emit at most; none if it is 0 or less
 // @compilerrules [seq-lazy]
-export fn taking<It canbe linear, T, [E]>(it: It(?i), n: Int, ?Next<It, T in ?e, [E]>) [] -> Mut Taking<It, T, [E]>(?i, ?e) => !it, !n {
+export fn taking<It canbe linear, T, [E]>(
+    it: It(?i),
+    n: Int,
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut Taking<It, T, [E]>(?i, ?e) => !it, !n {
     return Mut Taking<It, T, [E]>(i, e) { src: it, step: copy(next), left: n }
 }
 

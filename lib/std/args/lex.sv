@@ -60,7 +60,10 @@ export struct WordToken {
 export struct EndToken {}
 
 // One argument of a command line, as [lex] reads it.
-export type Token = LongToken | ShortToken | WordToken | EndToken
+export type Token = LongToken
+    | ShortToken
+    | WordToken
+    | EndToken
 
 // The tokens of a command line, one per argument, in order.
 //

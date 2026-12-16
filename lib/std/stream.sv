@@ -368,7 +368,12 @@ export fn pipe(from: InStream, to: OutStream, done: Reply<Result<Long, Checked<S
 }
 
 // One step of [pipe]: write what arrived and ask for more, or finish.
-send fn pipe_step(to: OutStream, done: Reply<Result<Long, Checked<StreamError>>>, moved: Long, got: Read<Packet, Checked<StreamError>>) [Streams]
+send fn pipe_step(
+    to: OutStream,
+    done: Reply<Result<Long, Checked<StreamError>>>,
+    moved: Long,
+    got: Read<Packet, Checked<StreamError>>
+) [Streams]
 => !to, !done, !moved, !got {
     when got {
         is Ok {

@@ -122,9 +122,15 @@ export type Result<T canbe linear, ...E> = Ok T ?| Err ...E
 // @param eq  found at the call site: compares two successes, then two errors
 export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (E, E) -> Bool) -> Bool => a, b {
     return when {
-        a is Ok && b is Ok { eq(a, b) }
-        a is Err && b is Err { eq(a, b) }
-        else { false }
+        a is Ok && b is Ok {
+            eq(a, b)
+        }
+        a is Err && b is Err {
+            eq(a, b)
+        }
+        else {
+            false
+        }
     }
 }
 
@@ -143,8 +149,12 @@ export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (
 // @param to_str  found at the call site: the text of a success, then of an error
 export fn to_str<T, E>(r: Result<T, E>, ?to_str: (x: T) -> Str, ?to_str: (x: E) -> Str) [] -> Str => r {
     return when r {
-        is Ok { to_str(r) }
-        is Err { to_str(r) }
+        is Ok {
+            to_str(r)
+        }
+        is Err {
+            to_str(r)
+        }
     }
 }
 

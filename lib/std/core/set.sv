@@ -71,7 +71,11 @@
 // ```
 // @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, mod-used-only, qual-refn-type, union-variance]
 // @compilerknown
-export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut : Iter<self, SetIter<T>, T> {
+export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut : Iter<
+    self,
+    SetIter<T>,
+    T
+> {
     // Adding an element makes a set non-empty, which `add` cannot promise
     // itself: a mutating function may not hand back a claim it has never
     // heard of.

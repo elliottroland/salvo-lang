@@ -76,7 +76,11 @@ export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
 // let h = heap_of(5, 1, 9)
 // let one = peek(h)                        // 1, an Int
 // ```
-export fn heap_of<T>(first: T, ...elems: Array<T>, ?Ordered<T>) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
+export fn heap_of<T>(
+    first: T,
+    ...elems: Array<T>,
+    ?Ordered<T>
+) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
     let list = Mut List(first, ...elems)
     heapify(list)
     return list

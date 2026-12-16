@@ -769,7 +769,7 @@ class Scheduler : SchedTable {
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:884:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:889:38")
                 }
             }
         }
@@ -808,7 +808,7 @@ class Scheduler : SchedTable {
                     __pick2__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:912:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:917:38")
                 }
             }
         }
@@ -836,7 +836,7 @@ class Scheduler : SchedTable {
                     __pick3__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:929:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:934:38")
                 }
             }
         }
@@ -885,7 +885,7 @@ class Scheduler : SchedTable {
                     __pick4__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:951:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:956:38")
                 }
             }
         }
@@ -905,7 +905,7 @@ class Scheduler : SchedTable {
                     __pick5__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:961:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:966:37")
                 }
             }
         }
@@ -921,7 +921,7 @@ class Scheduler : SchedTable {
                     __pick6__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:967:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:972:37")
                 }
             }
         }
@@ -945,7 +945,7 @@ class Scheduler : SchedTable {
                     __pick7__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:981:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:986:38")
                 }
             }
         }
@@ -975,7 +975,7 @@ class Scheduler : SchedTable {
                         __pick8__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1001:33")
+                        throw AssertionError("salvo: unreachable at std.runtime:1006:33")
                     }
                 }
             }
@@ -1003,7 +1003,7 @@ class Scheduler : SchedTable {
                     __pick9__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1014:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:1019:37")
                 }
             }
         }
@@ -1029,7 +1029,7 @@ class Scheduler : SchedTable {
                     __pick10__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1035:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1040:38")
                 }
             }
         }
@@ -1089,7 +1089,7 @@ class Scheduler : SchedTable {
                     __pick11__2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1094:43")
+                    throw AssertionError("salvo: unreachable at std.runtime:1099:43")
                 }
             }
         }
@@ -1102,7 +1102,7 @@ class Scheduler : SchedTable {
                     __pick12__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1096:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:1101:37")
                 }
             }
         }
@@ -1120,7 +1120,7 @@ class Scheduler : SchedTable {
                     __pick13__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1103:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1108:38")
                 }
             }
         }
@@ -1142,7 +1142,7 @@ class Scheduler : SchedTable {
                 break
             }
             val entry: Entry? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>))
-            (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1120:13") else Unit)
+            (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1125:13") else Unit)
             val entry__3_: Entry = entry!!
             salvo.std.runtime.dropEntry(entry__3_)
         }
@@ -1205,7 +1205,7 @@ class Scheduler : SchedTable {
                         __pick14__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1156:43")
+                        throw AssertionError("salvo: unreachable at std.runtime:1161:43")
                     }
                 }
             }
@@ -1221,7 +1221,7 @@ class Scheduler : SchedTable {
                     __pick15__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1160:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1165:38")
                 }
             }
         }
@@ -1237,7 +1237,7 @@ class Scheduler : SchedTable {
                         __pick16__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1165:43")
+                        throw AssertionError("salvo: unreachable at std.runtime:1170:43")
                     }
                 }
             }
@@ -1253,7 +1253,7 @@ class Scheduler : SchedTable {
                     __pick17__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1169:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1174:38")
                 }
             }
         }
@@ -1269,7 +1269,7 @@ class Scheduler : SchedTable {
                         __pick18__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1174:43")
+                        throw AssertionError("salvo: unreachable at std.runtime:1179:43")
                     }
                 }
             }
@@ -1286,7 +1286,7 @@ class Scheduler : SchedTable {
                         __pick19__1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1178:43")
+                        throw AssertionError("salvo: unreachable at std.runtime:1183:43")
                     }
                 }
             }
@@ -1386,7 +1386,7 @@ fun resetAll(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                     __pick20__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1285:35")
+                    throw AssertionError("salvo: unreachable at std.runtime:1290:35")
                 }
             }
         }
@@ -1402,7 +1402,7 @@ fun resetAll(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                 break
             }
             val entry: Entry? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>))
-            (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1295:13") else Unit)
+            (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1300:13") else Unit)
             val entry__2_: Entry = entry!!
             salvo.std.runtime.dropEntry(entry__2_)
         }
@@ -1443,7 +1443,7 @@ fun resetAll(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                     __pick21__5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1309:34")
+                    throw AssertionError("salvo: unreachable at std.runtime:1314:34")
                 }
             }
         }
@@ -1539,7 +1539,7 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
                     __pick22__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1397:41")
+                    throw AssertionError("salvo: unreachable at std.runtime:1402:41")
                 }
             }
         }
@@ -1557,7 +1557,7 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
                         __pick23__2_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1402:50")
+                        throw AssertionError("salvo: unreachable at std.runtime:1407:50")
                     }
                 }
             }
@@ -1571,7 +1571,7 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
                     __pick24__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1403:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:1408:37")
                 }
             }
         }
@@ -1588,7 +1588,7 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
                     __pick25__6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1408:44")
+                    throw AssertionError("salvo: unreachable at std.runtime:1413:44")
                 }
             }
         }
@@ -1610,7 +1610,7 @@ fun reuseWaiter(waiters: salvo.platform.std.core.list.MutList<WaiterRec>, free: 
                     __pick26__2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1421:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1426:38")
                 }
             }
         }
@@ -1645,7 +1645,7 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
                     __pick27__2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1456:41")
+                    throw AssertionError("salvo: unreachable at std.runtime:1461:41")
                 }
             }
         }
@@ -1670,7 +1670,7 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
                     __pick28__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1469:41")
+                    throw AssertionError("salvo: unreachable at std.runtime:1474:41")
                 }
             }
         }
@@ -1697,7 +1697,7 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
                     __pick29__6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1481:37")
+                    throw AssertionError("salvo: unreachable at std.runtime:1486:37")
                 }
             }
         }
@@ -1717,7 +1717,7 @@ fun reportFault(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: s
                     __pick30__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1493:42")
+                    throw AssertionError("salvo: unreachable at std.runtime:1498:42")
                 }
             }
         }
@@ -1732,7 +1732,7 @@ fun reportFault(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: s
                     __pick31__3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1495:38")
+                    throw AssertionError("salvo: unreachable at std.runtime:1500:38")
                 }
             }
         }
@@ -1793,7 +1793,7 @@ fun fireIdle(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sa
                         __pick32__3_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime:1557:48")
+                        throw AssertionError("salvo: unreachable at std.runtime:1562:48")
                     }
                 }
             }
@@ -1856,7 +1856,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                 __pick33__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1616:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1621:33")
             }
         }
     }
@@ -1882,7 +1882,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                     __pick34__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1623:35")
+                    throw AssertionError("salvo: unreachable at std.runtime:1628:35")
                 }
             }
         }
@@ -1893,7 +1893,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                 val k: Int = at!!
                 val _slot: Long? = salvo.std.core.deque.removeAtPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), k)
                 val e: Entry? = salvo.std.core.deque.removeAtPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Entry>), k)
-                (if (!(!((e == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1630:17") else Unit)
+                (if (!(!((e == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1635:17") else Unit)
                 a.running = true
                 val body: salvo.platform.std.runtime.Body = kotlin.run {
                     val __pick35_: salvo.platform.std.runtime.Body? = salvo.std.runtime.slotTakePlatform_(a.body)
@@ -1903,7 +1903,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                             __pick35__5_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.runtime:1632:49")
+                            throw AssertionError("salvo: unreachable at std.runtime:1637:49")
                         }
                     }
                 }
@@ -1932,7 +1932,7 @@ fun markReady(a: ActorRec, pools: salvo.platform.std.core.list.MutList<PoolRec>,
                 __pick36__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1651:41")
+                throw AssertionError("salvo: unreachable at std.runtime:1656:41")
             }
         }
     }
@@ -1998,7 +1998,7 @@ fun deliverable(slots: kotlin.collections.ArrayDeque<Long>, gate: Long?): Int? {
                     __pick37__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime:1699:30")
+                    throw AssertionError("salvo: unreachable at std.runtime:1704:30")
                 }
             }
         } == gate__2_)) {
@@ -2019,7 +2019,7 @@ fun wakePool(pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int) {
                 __pick38__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1713:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1718:33")
             }
         }
     }
@@ -2040,7 +2040,7 @@ fun wakeEvery(pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int) {
                 __pick39__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1721:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1726:33")
             }
         }
     }
@@ -2073,7 +2073,7 @@ fun retireIfDone(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: 
                 __pick40__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.runtime:1745:33")
+                throw AssertionError("salvo: unreachable at std.runtime:1750:33")
             }
         }
     }
@@ -2293,7 +2293,7 @@ fun awaitAnswer(wid: Int): salvo.platform.std.runtime.Dyn {
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
         }
     }
-    throw AssertionError("salvo: unreachable at std.runtime:2051:5")
+    throw AssertionError("salvo: unreachable at std.runtime:2056:5")
     return salvo.std.runtime.unerasePlatform_(salvo.std.runtime.erasePlatform_(0))
 }
 
@@ -2352,7 +2352,7 @@ fun servePool(pool: Int) {
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
         }
     }
-    throw AssertionError("salvo: unreachable at std.runtime:2099:5")
+    throw AssertionError("salvo: unreachable at std.runtime:2104:5")
 }
 
 fun tokenToActor(addr: Int, slot: Long): Token {
