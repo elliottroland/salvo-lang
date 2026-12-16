@@ -203,7 +203,7 @@ fn rearmed() -> Int {
 fn moved_out(a: Shapes) -> Int => !a {
     if a is Circle c {
         let n = eat(c)
-        //~ error[flow-use-after-move:consumed]
+        //~ error[fate-partial-move:whole-use]
         return size_of(a) + n
     }
     return 0
@@ -270,7 +270,7 @@ fn chain_moved_out() -> Int {
         b.n = 4
         k = eat(b)
     }
-    //~ error[flow-use-after-move:consumed]
+    //~ error[fate-partial-move:whole-use]
     return whole(v) + k
 }
 
@@ -332,7 +332,7 @@ fn whole_of(e: Expr) -> Int { return 0 }
 fn moved(x: Expr.Neg) -> Int => !x {
     let Neg child = x
     let k = eat(child)
-    //~ error[flow-use-after-move:consumed]
+    //~ error[fate-partial-move:whole-use]
     return whole(x) + k
 }
 
@@ -412,6 +412,210 @@ fn f(v: V) -> Int {
     if v is Good g {
         g = 1
         if g is Int n { return n }
+    }
+    return 0
+}
+
+//--- binder_moves_payload_out_of_owned_subject
+// [binder-projection] [fate-move-mode] A binder moved takes the payload out of a consumed subject: the subject is
+// then unusable whole.
+fn consume(xs: List<Int>) -> Int => !xs {
+    return size(xs)
+}
+
+fn whole(r: Result<List<Int>, Str>) -> Int {
+    return 0
+}
+
+fn take(r: Result<List<Int>, Str>) -> Int => !r {
+    if r is Ok v {
+        let n = consume(v)
+        //~ error[fate-partial-move:whole-use]
+        return n + whole(r)
+    }
+    return 0
+}
+
+//--- binder_moved_on_one_branch
+// [binder-projection] [fate-move-mode] A binder moved on one branch takes the payload out at the binding, as
+// `let h = t.field` does: the subject is unusable whole on the other branch too.
+type Expr = Lit Int | Neg Expr | Name Str
+
+fn name_of(e: Expr) -> Str => !e {
+    if e is Name n { return n }
+    return "other"
+}
+
+fn show(e: Expr) -> Str {
+    return "?"
+}
+
+fn one_branch(flag: Bool) -> Str {
+    let e: Expr = Neg Name "x"
+    if e is Neg c {
+        if flag { return name_of(c) }
+        //~ error[fate-partial-move:whole-use]
+        return show(e)
+    }
+    return "?"
+}
+
+struct T { f: List<Int>, g: Int }
+
+fn eat(xs: List<Int>) -> Int => !xs {
+    return size(xs)
+}
+
+fn field_shape(flag: Bool) -> Int {
+    let t = T { f: List(1, 2), g: 1 }
+    let h = t.f
+    if flag { return eat(h) }
+    //~ error[fate-partial-move:overlapping-use]
+    return size(t.f)
+}
+
+//--- binder_on_a_one_arm_subject_of_an_option
+// [binder-projection] [let-arm] `Option`'s `Some` written as the arm: `let Some v = x` and `is Some w` bind its payload.
+fn some(x: Option.Some Int) -> Int {
+    let Some v = x
+    if x is Some w { return v + w }
+    return v
+}
+
+//--- binder_recreated_per_iteration_and_read_after_a_rearm
+// [binder-projection] [fate-poison] A loop re-arming its subject at the end of an iteration is valid (the binder is
+// dead at the back edge); reading the binder after a re-arm in the same iteration is not. So is a read after a call
+// that takes the whole subject `Mut`.
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+struct Plain { r: Int }
+type Flat = Plain | Other Int
+struct Holder canbe Mut { slot: Flat }
+
+fn per_iteration(k: Int) -> Int {
+    let s: Shapes = Mut Circle { r: 1 }
+    let t = 0
+    for i in range(0, k) {
+        if s is Circle c {
+            c.r = c.r + 1
+            t = t + c.r
+        }
+        s = Mut Circle { r: i }
+    }
+    return t
+}
+
+fn after_rearm(k: Int) -> Int {
+    let s: Shapes = Mut Circle { r: 1 }
+    let t = 0
+    for i in range(0, k) {
+        if s is Circle c {
+            s = Mut Circle { r: i }
+            //~ error[fate-poison:shared-root]
+            t = t + c.r
+        }
+    }
+    return t
+}
+
+fn reset(h: Mut Holder, i: Int) -> None {
+    h.slot = Plain { r: i }
+}
+
+fn read_after_mut(h: Mut Holder, k: Int) -> Int {
+    let t = 0
+    for i in range(0, k) {
+        if h.slot is Plain p {
+            reset(h, i)
+            //~ error[fate-poison:shared-root]
+            t = t + p.r
+        }
+    }
+    return t
+}
+
+//--- a_moved_binder_owns_the_payload
+// [binder-projection] [fate-move-mode] A binder that is moved took the payload at its binding: the subject may be
+// reassigned afterwards (and then read), a `when` arm's binder and a field subject's do the same, and a loop moves it
+// each iteration, as `let h = t.field` does.
+type Expr = Lit Int | Neg Expr | Name Str
+type Flat = Plain List<Int> | Other Int
+struct Holder canbe Mut { slot: Flat }
+
+fn name_of(e: Expr) -> Str => !e {
+    if e is Name n { return n }
+    return "other"
+}
+
+fn eat(xs: List<Int>) -> Int => !xs {
+    return size(xs)
+}
+
+fn show(e: Expr) -> Str {
+    return "?"
+}
+
+fn flat(f: Flat) -> Int {
+    return 0
+}
+
+fn then_reassigned() -> Str {
+    let e: Expr = Neg Name "x"
+    let out = ""
+    if e is Neg c {
+        out = name_of(c)
+        e = Lit 1
+    }
+    return "${out}${show(e)}"
+}
+
+fn in_when() -> Str {
+    let e: Expr = Neg Name "x"
+    let out = when e {
+        is Neg c { name_of(c) }
+        is Lit n { "lit${n}" }
+        is Name s { s }
+    }
+    //~ error[fate-partial-move:whole-use]
+    return "${out}${show(e)}"
+}
+
+fn of_field() -> Int {
+    let h = Mut Holder { slot: Plain List(1, 2) }
+    if h.slot is Plain p {
+        let n = eat(p)
+        h.slot = Other n
+    }
+    return flat(h.slot)
+}
+
+fn of_field_read() -> Int {
+    let h = Mut Holder { slot: Plain List(1, 2) }
+    if h.slot is Plain p {
+        let n = eat(p)
+        //~ error[fate-partial-move:overlapping-use]
+        return n + flat(h.slot)
+    }
+    return 0
+}
+
+fn in_loop(k: Int) -> Int {
+    let t = 0
+    for _i in range(0, k) {
+        let e: Expr = Neg Name "x"
+        if e is Neg c { t = t + size(name_of(c)) }
+    }
+    return t
+}
+
+//--- let_arm_refuses_a_narrowed_option
+// [let-arm] A name a test narrowed to `Some` is not a value written as the arm.
+fn f(x: Int?) -> Int {
+    if x is Some {
+        //~ error[let-arm:not-the-arm]
+        let Some v = x
+        return v
     }
     return 0
 }

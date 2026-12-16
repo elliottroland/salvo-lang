@@ -44622,6 +44622,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Subset { ceiling, arms, .. } if value_ty.view_root().is_none() && bare.is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => {
                 arms.iter().next().filter(|i| named(&ceiling.info.arms[*i].tag)).map(|i| ceiling.arm_ty(i))
             }
+            // A subset that is its payload at run time is written as its tag (`Option.Some Int`,
+            // `Verdict.Done`).
+            Ty::Tagged { tag: t, .. } if named(t) && value_ty.view_root().is_none() => Some(bare.clone()),
             _ => None,
         };
         let Some(arm) = arm else {

@@ -1668,6 +1668,24 @@ impl<'f> Walker<'f> {
             Stmt::Retype { local: None, .. } => Flow::FallsThrough,
             Stmt::Narrow { id, local, ty, from, because, .. } | Stmt::Retype { id, local: Some(local), ty, from, because, .. } => {
                 self.walk_steps(from, moved);
+                // [binder-projection] A binder moved on some path takes the payload out of the
+                // subject at the binding, as a `let` of a place does: the arm is moved out of the
+                // subject there, and the binder is a value of its own.
+                let bound = self.fate.and_then(|f| f.narrow_bound.get(&id.0)).cloned();
+                let taken = bound.as_ref().and_then(|(_, links, _)| {
+                    links.iter().find_map(|l| match l.path.as_ref().and_then(|p| p.last()) {
+                        Some(crate::place::Step::Arm(tag)) => Some(tag.clone()),
+                        _ => None,
+                    })
+                });
+                // A binder with no arm link (a generic payload's) keeps today's move at its use.
+                let taken = taken.and_then(|tag| self.place_of(&from.root.0, &from.steps, true).map(|(root, path)| (tag, root, path)));
+                if let (Some((name, links, span)), Some((tag, root, path))) = (&bound, &taken) {
+                    self.bind_away(Some(&(name.clone(), links.clone())), *span, moved);
+                    let mut path = path.clone();
+                    path.push(crate::place::Step::Arm(tag.clone()));
+                    moved.add_part(root, path, *span);
+                }
                 self.narrow_ty.insert(local.0.clone(), ty.clone());
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
                 self.bind_view(&local.0, ty, from, fresh, true, moved);
@@ -1690,6 +1708,10 @@ impl<'f> Walker<'f> {
                     path.push(crate::place::Step::Arm(tag));
                     self.part_of.insert(local.0.clone(), PartOf { root: from.root.0.clone(), path, view: true });
                     moved.set_links(&local.0, Some(links));
+                }
+                if taken.is_some() {
+                    self.alias_of.remove(&local.0);
+                    self.part_of.remove(&local.0);
                 }
                 Flow::FallsThrough
             }

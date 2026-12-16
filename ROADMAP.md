@@ -98,11 +98,20 @@ name, as for self-recursion. Not needed by S4f.
 
 ### 0ei — Left by N23a (2027-02-26)
 
-- **N23a is not finished.** Left: the remaining acceptance programs of the plan as data (3, 14's `binder_moved_on_one_branch`,
-  16, 17's `Option`/payload-less/row/literal one-arm subjects, 18's boxed `Mut` arm, 19, 20); LSP completion and rename of the tag
+- **N23a is not finished.** Left: LSP completion and rename of the tag
   in `let Neg child = x`; the end gates of the package; the poison message names the subject
   for a second binder (`bound from `s``, wording). A write through a binder of a `for` element over a list of `Mut`-armed unions
   is `proj-handle:no-place-write` (the element has no position); lifting it needs positions for union elements.
+- **Defect: a parameter written `Option.Some Int` takes no value.** `fn some(x: Option.Some Int)`: `some(2)`, `some(Some 2)`
+  and a narrowed `o: Int?` under `if o is Some` are all `no matching overload for some(Int)`, and `let s: Option.Some Int = 2`
+  is `expected Some Int, found Int` (loud). Found writing N23a's acceptance 17, which is check data for that subject.
+- **Defect: an `is` binder whose name starts with `_` is read as a type.** `if v is Done _again { … }` and `is Lit _n { … }`
+  in a `when` are `comptime-hygiene:generated-name` plus `name-resolve:unknown-type-or-qualifier` (the name after the tag is
+  parsed as a chained type), although `let Done _first = v` is accepted and `_name` is the documented way to mark an unused
+  local.
+- **Acceptance 18's boxed `Mut` arm cannot be written**: `struct Node canbe Mut { left: Tree, n: Int }` with `type Tree = Leaf |
+  Mut Node` is refused (`Node` contains itself through `left`), so the run case `write_through_a_recursive_arm_and_an_optional_subject`
+  (recursion through a `List<Tree>`) is the nearest program.
 - **Defect: no poison through a lambda call.** `let h = Mut H { … }; let flip = () -> { h = Mut H { … } }; let c = h.c; c.r = 2;
   flip(); println("${c.r}")` is accepted (the same with `if a is Circle c` over a local `flip` reassigns); Kotlin prints the old
   payload, Rust fails to compile any read of a variable a live closure captured mutably (E0503, also without binders).

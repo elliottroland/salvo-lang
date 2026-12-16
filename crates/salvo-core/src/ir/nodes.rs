@@ -533,6 +533,10 @@ pub struct FateFacts {
     /// through. Empty when it holds none: a use of it is never one of the
     /// subject's.
     pub narrow_binds: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
+    /// [binder-projection] [fate-move-mode] An `is` or `when` binding the decision made move mode (it
+    /// is moved on some path), by its `Narrow`: its name, the links it takes the payload through and
+    /// its span. The payload leaves the subject at the binding, as a `let` of a place's does.
+    pub narrow_bound: std::collections::HashMap<u32, (String, Vec<crate::check::FlowLink>, Span)>,
     /// [proj-anchor] An anchored parameter's links to its container (and
     /// the containers its anchor is in), by its local: what a change to
     /// the container poisons it by.

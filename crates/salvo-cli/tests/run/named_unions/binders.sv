@@ -580,3 +580,137 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 3
+
+//--- binder_moves_payload_out_of_owned_subject_and_scalar_arms_are_written_by_assigning_the_subject
+// [binder-projection] A moved binder takes the payload out of a consumed subject; a scalar arm's binder is a copy,
+// and the subject is written by assigning it (`o = n + 1`, QS), on a local and on a field.
+struct Holder canbe Mut { v: Number }
+type Number = Int | Long
+
+fn consume(xs: List<Int>) -> Int => !xs {
+    return size(xs)
+}
+
+fn take(r: Result<List<Int>, Str>) -> Int => !r {
+    if r is Ok v { return consume(v) }
+    return 0
+}
+
+fn bump_local() -> Number {
+    let o: Number = 1
+    if o is Int n { o = n + 1 }
+    if o is Int n {
+        let m = n
+        m = m + 10
+    }
+    return o
+}
+
+fn bump_field(h: Mut Holder) -> None {
+    if h.v is Int n { h.v = n + 1 }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println("${take(Ok(List(1, 2, 3)))}")
+    let o = bump_local()
+    if o is Int n { println("${n}") }
+    let h = Mut Holder { v: 5 }
+    bump_field(h)
+    if h.v is Int n { println("${n}") }
+}
+//= stdout
+//= 3
+//= 2
+//= 6
+
+//--- binder_on_a_one_arm_subject
+// [binder-projection] [let-arm] `is` and `let` on subjects written as one arm that is its payload at run time: a
+// payload-less arm, a row arm and an arm of a union with a literal arm.
+struct ParseError { at: Int }
+type Verdict = Good Int | Bad Str | Done
+type Outcome<T, ...E> = Ok T ?| Fail ...E
+type Lit = "a" | Num Int
+
+fn done(v: Verdict.Done) -> Str {
+    let Done _first = v
+    if v is Done { return "done" }
+    return "?"
+}
+
+fn fail(r: Outcome<Int, ParseError>.Fail) -> Int {
+    let Fail e = r
+    if r is Fail f { return e.at + f.at }
+    return e.at
+}
+
+fn num(l: Lit.Num) -> Int {
+    let Num n = l
+    if l is Num m { return n + m }
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(done(Done))
+    println("${fail(ParseError { at: 3 })}")
+    println("${num(Num 4)}")
+}
+//= stdout
+//= done
+//= 6
+//= 8
+
+//--- binder_recreated_per_iteration_and_read_only_binder_beside_a_later_mut_call
+// [binder-projection] An `Option`'s `Some` of a `Mut` payload written through; a loop re-arming its subject at the
+// end of each iteration; a read-only binder of a field followed by a call that takes the whole holder `Mut`.
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+struct Plain { r: Int }
+type Flat = Plain | Other Int
+struct Holder canbe Mut { slot: Flat }
+struct Counter canbe Mut { n: Int }
+
+fn opt(o: Mut Counter?) -> None {
+    if o is Some c { c.n = c.n + 1 }
+}
+
+fn rearm_each(k: Int) [Console] -> None {
+    let s: Shapes = Mut Circle { r: 1 }
+    for i in range(0, k) {
+        if s is Circle c {
+            c.r = c.r + 1
+            println("circle ${c.r}")
+        }
+        s = Mut Circle { r: i * 10 }
+    }
+}
+
+fn reset(h: Mut Holder, i: Int) -> None {
+    h.slot = Plain { r: i }
+}
+
+fn reads_then_mut(h: Mut Holder, k: Int) [Console] -> None {
+    for i in range(0, k) {
+        if h.slot is Plain p { println("plain ${p.r}") }
+        reset(h, i + 100)
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let o: Mut Counter? = Mut Counter { n: 1 }
+    opt(o)
+    if o is Some c { println("${c.n}") }
+    rearm_each(3)
+    let h = Mut Holder { slot: Plain { r: 7 } }
+    reads_then_mut(h, 2)
+}
+//= stdout
+//= 2
+//= circle 2
+//= circle 1
+//= circle 11
+//= plain 7
+//= plain 100

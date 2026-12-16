@@ -1647,7 +1647,9 @@ Conventions:
   consumed parameter) it keeps the arm's own type and its link is unborrowed, as `let h = t.field`
   over an owned `t`: a write through it is a write into the subject (it does not take the
   payload), and only a move of it does, which the flow pass decides [fate-move-mode]: the payload
-  leaves the subject, which is then unusable as a whole (the IR flow pass records the binder as a
+  leaves the subject at the binding, as it leaves `t` at `let h = t.field` (a binder moved on one
+  branch leaves the subject unusable whole on the others: `fate-partial-move:whole-use`;
+  `FateFacts::narrow_bound`), and the subject is then unusable as a whole (the IR flow pass records the binder as a
   part of the subject, `PartOf` ending in the arm). A write through a binder of a `for` element
   with no position (`proj-handle:no-place-write`) stays refused. On Rust a binder written through
   is the arm matched again at each use (`SStep::Arm`, [rs-binder-path] in BACKEND_SPEC.rust.md),
@@ -1656,7 +1658,8 @@ Conventions:
 * [let-arm] **`let Tag name = x` binds the payload of the one arm `x` holds** (NAMED_UNIONS.md 2,
   eighty-first batch Q1): `Pattern::Arm`, only as a `let`'s whole pattern (`let Neg (Pos c) = x`, a
   `for`, a tuple or a struct pattern holding one is a parse error). `x`'s type must be exactly that
-  arm, a one-arm subset whose arm has the tag (`Checker::check_let_arm`); anything else, a name a
+  arm, a one-arm subset whose arm has the tag, or the arm's tag type for a subset that is its
+  payload at run time (`Option.Some Int`, a payload-less `Verdict.Done`) (`Checker::check_let_arm`); anything else, a name a
   test narrowed to the arm included (its reading is the payload's until the view is removed), is
   `let-arm:not-the-arm`. The binder is the binder `is Tag name` gives [binder-projection], with no
   test: the IR narrows the value to the arm its type holds (`Justification::Held`,

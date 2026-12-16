@@ -276,6 +276,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     pub(crate) fn note_narrow_bind(&mut self, id: NodeId, name: &salvo_syntax::ast::Ident) {
         let links = match self.ctx.bind_links(self.file_idx, name.span) {
             Some((false, links)) => links,
+            Some((true, links)) => {
+                if !links.is_empty() {
+                    self.fate.narrow_bound.insert(id.0, (name.name.clone(), links, name.span));
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         self.fate.narrow_binds.insert(id.0, links);

@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-26 — N23a (part 5): a moved binder takes the payload at its binding; the remaining acceptance programs ([binder-projection] [fate-move-mode] [let-arm])
+
+- **Move at the binding.** A binder the decision makes move mode (moved on some path) now takes the payload out of the subject
+  at the binding, as `let h = t.field` takes it out of `t` (the plan's acceptance 14b: "whatever the same shape over `let h =
+  t.field` gives"): `FateFacts::narrow_bound` (from `note_narrow_bind`), and the flow pass's `Stmt::Narrow` moves the arm's
+  part (`add_part`) and poisons through the links (`bind_away`); the binder is then a value of its own. Before, a binder moved
+  on one branch left the subject whole on the other: Kotlin ran it, Rust's binding (a move of the payload out of the subject)
+  was rustc E0382. Three check-data annotations moved from `flow-use-after-move:consumed` to `fate-partial-move:whole-use`, the
+  diagnostic the field shape gives. A binder with no arm link (a generic payload's, let mode) is unchanged.
+- **`let Tag name = x` on a subset that is its payload at run time**, written as its tag type (`Option.Some Int`, a payload-less
+  `Verdict.Done`), is accepted (`check_let_arm`, `Ty::Tagged`).
+- **Acceptance.** Run data `named_unions/binders.sv` +3 programs (3 and 16: a moved binder of a consumed subject, a scalar arm
+  written by assigning the subject on a local and a field; 17: payload-less, row and literal-armed one-arm subjects; 18–20: an
+  `Option`'s `Some` of a `Mut` payload written through, a loop re-arming its subject, a read-only field binder beside a later
+  `Mut` call); check data +5 (3's twin, 14b beside the `let h = t.field` shape, 17's `Option.Some` subject, 19/20's poison, a moved
+  binder owning its payload: subject reassigned after, a `when` arm, a field subject, a loop).
+  18's boxed `Mut` arm cannot be declared (a struct containing itself is refused), so the `List<Tree>` case stands for it.
+  Found, in ROADMAP 0ei: an `Option.Some Int` parameter takes no value; an `is` binder named `_x` is parsed as a
+  type.
+
 ### 2027-02-26 — N23a (part 4): a union payload's binder is a projection; a narrowed recursive arm passes as the arm ([binder-projection] [rs-binder-path] [union-narrow-view])
 
 - **Wrong code closed.** After `if e is Neg` on `Expr = Lit Int | Neg Expr | Name Str`, `kid(e)` with `x: Expr.Neg` passed the
