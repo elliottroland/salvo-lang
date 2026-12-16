@@ -168,6 +168,18 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-24 — D1/G3: a set of tags of two unions is `union-set:none` ([union-set])
+
+- **What was built.** `Gone | Worse Int` and `Gone | Bad2`, with `Gone` and `Worse` declared by two different unions, were accepted and ran, though
+  no union holds the set. The written set was resolved and found to have no holder, but the error is withheld when an arm "names nothing"
+  (the typo is reported where it is written), and `arm_names_nothing` took a bare payload-less tag for a name that means nothing: a tag
+  is no type, and only a tag with a payload (`Slow Int`) or a qualified one (`Code.Gone`) counted as naming an arm. A bare name that is a
+  tag a declared union in scope declares now names that arm (`tag_of_ref`), so the set is reported as `union-set:none`.
+- **Refused programs.** None: std, the examples, the aws module and its examples analyze clean; the check data (salvo-core, 489 tests) and
+  the whole run data pass.
+- **Tests.** Check data `named_unions/ceilings.sv` case `a_set_of_tags_of_two_unions_is_held_by_neither`: payload-less with payload,
+  two payload-less, and the same pair held by one union (accepted).
+
 ### 2027-02-23 — N22: an impossible `is` test after narrowing ([is-impossible] [is-union])
 
 - **What was built.** A tag test (`is AV.Bool`) on a name already narrowed to one arm (the view `Str in v`) is `is-union:no-arm-matches`

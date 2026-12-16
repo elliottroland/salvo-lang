@@ -191,3 +191,16 @@ fn a_let_with_a_constructor_has_nothing_to_infer_from() -> None {
     //~ error[union-set:cannot-infer]
     let _e: Either.Left Int = Either.Left 3
 }
+
+//--- a_set_of_tags_of_two_unions_is_held_by_neither
+// [union-set] A tag exists only as an arm of a declared union: payload-less tags of two unions are no set.
+type Code = Gone | Slow Int
+type Fault = Bad2 | Worse Int
+
+//~ error[union-set:none]
+fn mixed_unit_and_payload(r: Gone | Worse Int) [] -> Int => r { return 1 }
+
+//~ error[union-set:none]
+fn mixed_units(r: Gone | Bad2) [] -> Int => r { return 1 }
+
+fn one_union(r: Gone | Slow Int) [] -> Int => r { return 1 }

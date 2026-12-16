@@ -31158,6 +31158,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-ceiling] `Shape.Circle`, an arm named through its union, names it.
                     && self.qualified_arm(base).is_none()
                     && !self.names_declared_arm(base)
+                    // [union-set] A bare tag of a declared union (`Gone`) names that arm.
+                    && self.tag_of_ref(base).is_none()
             }
             ast::Type::QualifiedGroup { base, .. } => self.arm_names_nothing(base),
             ast::Type::Marked { inner, .. } => self.arm_names_nothing(inner),

@@ -1242,7 +1242,8 @@ Conventions:
   unknown arm without a diagnostic). **One** union holds the set: its
   subset, a whole ceiling when every arm is written. **None** is
   `union-set:none`; **several** is `union-set:ambiguous` (write the set through its
-  union, `Number.(Int | Long)`); arms qualified with different unions is
+  union, `Number.(Int | Long)`); a payload-less tag is an arm that names the union declaring it, so
+  `Gone | Worse Int` over two unions is `union-set:none` as `Slow Int | Worse Int` is; arms qualified with different unions is
   `union-set:mixed-qualifiers`; **qualifying some arms and not others** (`Number.Int | Long`, one arm
   qualified for the whole set) is `union-set:partly-qualified`, which names the replacement. **A written set of two or more arms is refused for
   what a declaration would be** (the plan's N5b; Q12, decision 4): an arm that is a

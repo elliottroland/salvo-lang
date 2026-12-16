@@ -629,7 +629,9 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
 }
 ```
 
-- **No union holds the set** (`union-set:none`): declare one (`type Name = A | B`) and write its name or its arms.
+- **No union holds the set** (`union-set:none`): declare one (`type Name = A | B`) and write its name or its arms. Tags of
+  two different unions are such a set, payload-less or not: with `type Code = Gone | Slow Int` and `type Fault = Bad2 | Worse Int`,
+  `Gone | Worse Int` and `Gone | Bad2` are refused as `Slow Int | Worse Int` is.
 - **Several unions hold it** (`union-set:ambiguous`): write the set through the union it comes from,
   `Number.(Int | Long)`. This is what makes an import able to break code that named one union: a second union with the
   same arms in scope needs the qualification.
