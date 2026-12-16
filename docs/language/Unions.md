@@ -902,7 +902,9 @@ fn main() [use] -> None {
 
 At run time a named union is a sealed interface on Kotlin and an enum on Rust, with a variant per arm named by its tag,
 so `Good Int | Bad Int` holds two `Int`s that no test can confuse. The `?` after a tag's payload belongs to the payload:
-`type Slot = Held Int? | Empty` has the arm `Held (Int?)`, and `Held None` is a value of `Slot`, not its absence. An
+`type Slot = Held Int? | Empty` has the arm `Held (Int?)`, and `Held None` is a value of `Slot`, not its absence. The same
+holds when the union has a `None` arm of its own: in `type Weird = Good2 (Int?) | None`, `Good2 None` is the arm `Good2` holding
+`None`, and `x is None` is true only of the union's own `None`, on both backends. An
 optional of a tag application is bracketed, `(Held Int)?`.
 
 ### Recursive unions

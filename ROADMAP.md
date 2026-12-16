@@ -992,6 +992,10 @@ is left:
 - **Kotlin host ABI (N14b):** a program's generic platform fn over a `T?` is refused at a call whose type argument may be `None`
   or is a type variable (a generic wrapper over it is refused even where every instance is safe), and a generic platform effect
   with a `T?` member is refused whole. A per-instantiation check would let more through.
+- **Rust: a value lifted into a nested optional of a named union** is a rustc error (E0308, found 2027-02 by D1/G2): with
+  `type IntOrStr = Int | Str`, `let b: IntOrStr?? = 3` writes `Some(Some(Some(3i32)))` where `Some(Some(IntOrStr::Int(3)))` is
+  wanted, one `Some` too many and no wrap into the union (Kotlin is right; `Some None` and `None` are right on both). The same
+  lift is what `G 3` into `type Wide = G (IntOrStr?) | None` does. Loud.
 - **Flow joins over a nested optional give its declared type** whenever the paths differ.
 - **Walkers that rebuild a type from its `union_view` with `Ty::union_of` flatten a nested optional**: grep `union_of(` over a
   `union_view`'s arms before trusting a nested type at the IR.

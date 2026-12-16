@@ -1933,6 +1933,11 @@ Conventions:
     an instance payload is the instance with a `None` arm. Two or more arms of a named optional
     instance kept past `None` (`Json.(Bool | Null)?` after `?:`) are that instance in its
     ceiling's runtime form, which keeps its key, never a bare union of the arms.
+  - **A `None` arm beside one value arm whose payload is optional** (`type Weird = Good2 (Int?) | None`):
+    the IR type is the nested optional of the payload (`Int??`, `IntOrStr??`), erased as that type written out is,
+    not the flat `Int?` that tag erasure would give (`erased::nested_none_arm`): `Good2 None` is `Some None`, and
+    `is None` tests the outer level, on both backends. With two or more value arms the instance keeps its
+    positional arms and the `None` stays outside them.
   - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
     reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
     `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks

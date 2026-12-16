@@ -123,6 +123,15 @@ pub fn erase(ty: &Ty) -> Ty {
             ERASING.with(|e| e.borrow_mut().push(c.clone()));
         }
         crate::ir::unions::note(ty);
+        // [option-arms] [option] A declaration of one value arm and a `None` arm whose payload is
+        // an optional (`Good2 (Int?) | None`) is the nested optional of that payload: the arm
+        // holding `None` is not the declaration's own `None`.
+        if let Some(nested) = nested_none_arm(ty) {
+            if recursive.is_some() {
+                ERASING.with(|e| e.borrow_mut().pop());
+            }
+            return nested;
+        }
         let out = crate::ir::unions::instance(ty, erase_view(&ty.runtime_form().into_ty()).into_union_form());
         if recursive.is_some() {
             ERASING.with(|e| e.borrow_mut().pop());
@@ -227,6 +236,27 @@ pub fn erase(ty: &Ty) -> Ty {
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
+}
+
+/// [option-arms] The `Option` of an erased single arm's payload when the declaration is that
+/// arm and `None` and the payload is an optional itself: `Int??`, whose levels the backends keep
+/// apart. `None` for any other type.
+fn nested_none_arm(ty: &Ty) -> Option<Ty> {
+    let Ty::Subset { ceiling, arms: outer, .. } = ty else { return None };
+    if !ceiling.info.is_option() || outer.len() != 2 {
+        return None;
+    }
+    let payload = ceiling.args.first()?;
+    let Ty::Subset { ceiling: inner, arms, .. } = payload.strip_quals() else { return None };
+    if !inner.info.none_arm || inner.info.arms.len() != 1 || arms.len() != 1 || !ceiling.args[0].quals().is_empty() {
+        return None;
+    }
+    let held = crate::ir::unions::quiet(|| erase(payload));
+    if !held.has_none_arm() {
+        return None;
+    }
+    // The nested optional of the arm's payload, erased as `Int??` written out is.
+    Some(erase(&Ty::optional(inner.arm_payload(0))))
 }
 
 /// [type-union-arm-identity] [tag-erasure] The arms of a union no declaration holds, erased: two arms

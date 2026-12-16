@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-24 — D1/G2: a `None` arm beside an optional payload keeps its levels ([option-arms] [option])
+
+- **What was built.** `type Weird = Good2 (Int?) | None` with `Good2 None` printed `none` from `if w is None` on Kotlin and failed rustc
+  (E0308, `Some(None)` into an `Option<i32>`) on Rust: the IR typed every use of `Weird` as the flat `Int?`, because the declaration's
+  one value arm is erased to its payload `Int?` and the anonymous union of `[Int?, None]` merges the two `None`s. `erased::nested_none_arm`
+  now erases the optional of such a declaration (one value arm, whole, no claim, payload an optional) as `Int??` written out is, which the
+  IR already carried in the union table (`union Weird = Int??`) and both backends spell since N13c and N14b; a generic declaration
+  (`W<T> = G (T?) | None`) and a payload that is an optional of a named union (`IntOrStr?`) take the same path. With two or more value
+  arms the instance keeps positional arms and was already right (checked on both backends, not added as a test).
+- **Tests.** Run data `named_unions/none_arm_optional_payload.sv`, both backends: `Good2 None`, `Good2 3`, `None` through `is None`, a
+  `when` and a read of the arm's payload; a field, a list element, a call, a return and `Weird?`; a payload that is `IntOrStr?`; a
+  generic declaration.
+- **Left.** A `Mut` parameter of such a declaration is untested. Lifting a value into `IntOrStr??` on Rust (`let b: IntOrStr?? = 3`)
+  is a rustc error that predates this change (ROADMAP 0cy), so the `IntOrStr?` payload program writes only `G None` and `None`.
+
 ### 2027-02-24 — D1/G3: a set of tags of two unions is `union-set:none` ([union-set])
 
 - **What was built.** `Gone | Worse Int` and `Gone | Bad2`, with `Gone` and `Worse` declared by two different unions, were accepted and ran, though
