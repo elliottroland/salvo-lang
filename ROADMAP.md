@@ -85,13 +85,6 @@ should be its own type too is the user's call; nothing changed in S4m2.
 - **`Mixed."x"` does not read back.** `type?` of a `Mixed = "x" | "y" | Fst Int` narrowed by `is "x"` prints
   `Mixed."x"`, but the written annotation `Mixed."x"` lowers to another type (check data `named_unions/
   literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
-- **Two literal-armed declarations with the same run-time arms are one bare union in the IR** (found by S8, 2027-02,
-  both backends). `type Mixed = "on" | "off" | Fst Int`, `type Reply = "ok" | Other Str | Code Int` (both run-time `Str | Int`),
-  `struct Row { m: Mixed, r: Reply? }` and `encode(Row { m: "off", r: Other "x" })`: the IR types the literal values as the bare
-  `Str | Int`, which neither declaration claims (two have those arms), so each backend builds its structural set
-  (`Free_Str_Int`) where `Mixed`/`Reply` is expected (rustc E0308, kotlinc "argument type mismatch"). One such declaration in the
-  program works (`named_unions/wire_names.sv#a_literal_armed_union_is_its_runtime_arm`). The fix is the IR's: keep the
-  instance (`Ty::Inst`) for a literal-armed union's values.
 
 ### 0dw — Mutual recursion between declared unions has no finite row (found by N17b-3 S4e-1, 2027-02)
 

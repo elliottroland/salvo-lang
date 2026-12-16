@@ -487,6 +487,15 @@ pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
     }
 }
 
+/// The type a wrap builds a value of, at run time: the collapsed union, except that a declared
+/// union (or an optional of one) stays its own set, so a value is built as its declaration's
+/// instance and not as the bare union of its run-time arms, which another declaration may share.
+fn runtime_target(target: &Ty) -> Ty {
+    let declared = |t: &Ty| matches!(t, Ty::Subset { .. }) && !t.is_lit_set() && !t.is_option();
+    let held = target.option_payload().map_or_else(|| declared(target), |p| declared(p.strip_quals()));
+    if held { target.clone() } else { collapse_ty(target) }
+}
+
 /// [type-union-arm-identity] Rewrites the checker's coercions into the runtime
 /// arms, once, after the last round: an arm index into a declared union with
 /// literals becomes its runtime arm, a wrap into a union that collapsed to its
@@ -501,13 +510,13 @@ pub fn lower_tables(out: &mut crate::check::Checked) {
                 // A backend renders the target arm by arm, so it gets the
                 // runtime union itself.
                 match runtime_arm(target, *arm) {
-                    Some(r) => Some(ConvertStep::WrapUnion { target: collapse_ty(target), arm: r }),
-                    None if target.has_none_arm() => Some(ConvertStep::WrapOption { target: collapse_ty(target) }),
+                    Some(r) => Some(ConvertStep::WrapUnion { target: runtime_target(target), arm: r }),
+                    None if target.has_none_arm() => Some(ConvertStep::WrapOption { target: runtime_target(target) }),
                     None => None,
                 }
             }
             ConvertStep::WrapOption { target } if mentions_lit(target) => {
-                Some(ConvertStep::WrapOption { target: collapse_ty(target) })
+                Some(ConvertStep::WrapOption { target: runtime_target(target) })
             }
             ConvertStep::Rewrap { from, to, arms, inner } if (mentions_lit(from) || mentions_lit(to)) => {
                 // The arm map is in runtime arms already.

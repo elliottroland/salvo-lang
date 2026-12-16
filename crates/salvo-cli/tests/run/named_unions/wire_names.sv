@@ -169,3 +169,20 @@ fn main() [use] {
 //= 00000003537472000000036f666601000000054f74686572000000017800
 //= 0000000346737400000002000100000003537472000000026f6e
 //= fst 2
+//--- two_literal_armed_declarations_with_the_same_runtime_arms_stay_apart
+import std.codec
+
+type Mixed = "on" | "off" | Fst Int
+type Reply = "ok" | Other Str | Code Int
+struct Row { m: Mixed, r: Reply? }
+
+fn main() [use] {
+    use StdConsole()
+    let a = encode(Row { m: "off", r: Other "x" })
+    println(to_hex(a))
+    let b = encode(Row { m: Mixed.Fst 2, r: "ok" })
+    println(to_hex(b))
+}
+//= stdout
+//= 00000003537472000000036f666601000000054f746865720000000178
+//= 000000034673740000000201000000054f74686572000000026f6b

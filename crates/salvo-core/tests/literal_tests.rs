@@ -56,7 +56,9 @@ fn g() [] -> Mixed {{
         })
         .expect("a wrap into the mixed union");
     assert_eq!(wrap.1, 0, "\"other\" shares the first Str arm");
-    assert_eq!(wrap.0.to_string(), "Str | Int | P");
+    // The target stays the declaration, so a value is built as its instance; its run-time arms are the collapsed ones.
+    assert_eq!(wrap.0.to_string(), "Mixed");
+    assert_eq!(salvo_core::literal::collapse_ty(&wrap.0).to_string(), "Str | Int | P");
 }
 
 // ===== [type-literal-qualified] qualified literals =====

@@ -168,6 +168,16 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-20 — N17b-3: a literal-armed declaration's values keep their declaration in the IR ([type-union-arm-identity])
+Two declarations with the same run-time arms (`Mixed = "on" | "off" | Fst Int`, `Reply = "ok" | Other Str | Code Int`, both `Str | Int`
+at run time) were one bare union in the IR: `literal::lower_tables` rewrote a wrap's target to `collapse_ty(target)`, so a value was
+built as the structural set where the declaration was expected (rustc E0308, kotlinc argument mismatch). A wrap (`WrapUnion`,
+`WrapOption`) into a declared union, or an optional of one, now keeps the declared type as its target (`literal::runtime_target`);
+the arm index stays the run-time arm, and the IR's `MakeUnion` carries no arm reference for a literal-armed target (the ceiling's arm
+index is not the run-time one). Run data `named_unions/wire_names.sv#two_literal_armed_declarations_with_the_same_runtime_arms_stay_apart`
+(both backends); `literal_tests::the_backend_tables_are_the_runtime_arms` now asserts the target is `Mixed` and collapses to `Str | Int | P`.
+Baseline before the change: warm nextest 1074/1074 at `ef5203700` (6m19).
+
 ### 2027-02-19 — N17b-3 S8: Kotlin has no positional `UnionN`; a structural union is its set's sealed interface ([kt-union-set] [kt-union-positional] [kt-union-class])
 The Kotlin backend no longer generates `unions/UnionN.kt` or `UnionNCodec.kt`; a union that reaches the emitter without an
 interface is the internal error `kt-union-positional:no-set` (`note_positional_union`, once, a path that does not compile).

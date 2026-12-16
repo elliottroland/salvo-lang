@@ -405,7 +405,7 @@ pub fn wrap_arm(to: &Ty, value: Expr, span: Span) -> Expr {
 fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     match step {
         ConvertStep::WrapUnion { target, arm } => {
-            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value), union: crate::ir::unions::arm_ref(target, *arm) } }
+            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value), union: if crate::literal::mentions_lit(target) { None } else { crate::ir::unions::arm_ref(target, *arm) } } }
         }
         // [ir-coerce] The arm map is the checker's, in runtime arms.
         ConvertStep::Rewrap { from, to, arms, inner } => {
