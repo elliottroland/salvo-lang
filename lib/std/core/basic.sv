@@ -82,20 +82,20 @@ export type Number = Int
             return eq_diag
         }
         when {
-            a is Int && b is Double {
-                return a.to_double() == (b :: -Double)
+            a is Int a_int2 && b is Double b_double {
+                return a_int2.to_double() == b_double
             }
-            a is Long && b is Double {
-                return a.to_double() == (b :: -Double)
+            a is Long a_long && b is Double b_double2 {
+                return a_long.to_double() == b_double2
             }
-            a is Int && b is Float {
-                return a.to_float() == (b :: -Float)
+            a is Int a_int3 && b is Float b_float {
+                return a_int3.to_float() == b_float
             }
-            a is Long && b is Float {
-                return a.to_float() == (b :: -Float)
+            a is Long a_long2 && b is Float b_float2 {
+                return a_long2.to_float() == b_float2
             }
-            a is Int && b is Long {
-                return (a :: -Int) == (b :: -Long)
+            a is Int a_int && b is Long b_long {
+                return a_int == b_long
             }
             else {
                 return eq(b, a)

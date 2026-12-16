@@ -24,9 +24,9 @@
 // ```
 // for t in lex(List("-vp8080", "--out=a.txt", "-", "--", "-x")) {
 //     when t {
-//         is LongToken { println("long ${t.name} = ${t.value ?: "-"}") }   // long out = a.txt
-//         is ShortToken { println("short ${t.letters}") }                  // short vp8080
-//         is WordToken { println("word ${t.value}") }                      // word -, then word -x
+//         is LongToken t_longtoken { println("long ${t_longtoken.name} = ${t_longtoken.value ?: "-"}") }   // long out = a.txt
+//         is ShortToken t_shorttoken { println("short ${t_shorttoken.letters}") }                  // short vp8080
+//         is WordToken t_wordtoken { println("word ${t_wordtoken.value}") }                      // word -, then word -x
 //         is EndToken { println("end") }                                   // end
 //     }
 // }

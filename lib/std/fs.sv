@@ -34,9 +34,9 @@
 // fn count_lines(name: Str) [Fs] -> Int => name {
 //     let all = read_lines(path(name))
 //     when all {
-//         is Ok { return size(all) }
-//         is Err {
-//             ignore(all)
+//         is Ok all_ok { return size(all_ok) }
+//         is Err all_err {
+//             ignore(all_err)
 //             return 0
 //         }
 //     }
@@ -49,8 +49,8 @@
 //     use HostRawFs()
 //     use DefaultFs()
 //     let wrote = write_str(path("notes.txt"), "alpha\nbeta\n")
-//     if wrote is Err {
-//         println("cannot write: ${detach(wrote)}")
+//     if wrote is Err wrote_err {
+//         println("cannot write: ${detach(wrote_err)}")
 //         return None
 //     }
 //     println("${count_lines("notes.txt")} lines")       // 2 lines
@@ -70,11 +70,11 @@
 //     let wrote = write_str(path("data/a.txt"), "hello")
 //     expect(wrote is Ok, "wrote the file")
 //     let back = read_to_str(path("data/a.txt"))
-//     if back is Ok {
-//         let text: Str = back
+//     if back is Ok back_ok {
+//         let text: Str = back_ok
 //         expect_eq(text, "hello")
-//     } else {
-//         ignore(back)
+//     } elif back is Err back_err {
+//         ignore(back_err)
 //         throw(Failure { message: "read failed" })
 //     }
 // }
@@ -130,8 +130,8 @@ import std.stream
 //
 // ```
 // fn describe(e: FsError) [] -> Str => e {
-//     if e is NotFound {
-//         return "missing: ${e.path}"
+//     if e is NotFound e_notfound {
+//         return "missing: ${e_notfound.path}"
 //     }
 //     return to_str(e)
 // }
@@ -203,26 +203,26 @@ export struct Streaming {
 // @compilerrules [interp-to-str]
 export fn to_str(kind: FsError) [] -> Str => kind {
     when kind {
-        is NotFound {
-            return "no such file or directory: ${kind.path}"
+        is NotFound kind_notfound {
+            return "no such file or directory: ${kind_notfound.path}"
         }
-        is PermissionDenied {
-            return "permission denied: ${kind.path}"
+        is PermissionDenied kind_permissiondenied {
+            return "permission denied: ${kind_permissiondenied.path}"
         }
-        is AlreadyExists {
-            return "already exists: ${kind.path}"
+        is AlreadyExists kind_alreadyexists {
+            return "already exists: ${kind_alreadyexists.path}"
         }
-        is NotADirectory {
-            return "not a directory: ${kind.path}"
+        is NotADirectory kind_notadirectory {
+            return "not a directory: ${kind_notadirectory.path}"
         }
-        is PathEscapes {
-            return "path escapes the root: ${kind.path}"
+        is PathEscapes kind_pathescapes {
+            return "path escapes the root: ${kind_pathescapes.path}"
         }
-        is IoError {
-            return "io error: ${kind.path}: ${kind.message}"
+        is IoError kind_ioerror {
+            return "io error: ${kind_ioerror.path}: ${kind_ioerror.message}"
         }
-        is Streaming {
-            return to_str(kind.error)
+        is Streaming kind_streaming {
+            return to_str(kind_streaming.error)
         }
     }
 }
@@ -264,17 +264,20 @@ export struct FileInfo {
 //
 // fn first_line(file: Path) [Fs] -> Str? => file {
 //     let opened = open_read(file)
-//     if opened is Err {
-//         ignore(opened)
-//         return None
+//     when opened {
+//         is Err opened_err {
+//             ignore(opened_err)
+//             return None
+//         }
+//         is Ok s {
+//             let line = read_line(s)
+//             let closed = close(s)
+//             if closed is Err closed_err {
+//                 ignore(closed_err)
+//             }
+//             return line
+//         }
 //     }
-//     let s: InStream = opened
-//     let line = read_line(s)
-//     let closed = close(s)
-//     if closed is Err {
-//         ignore(closed)
-//     }
-//     return line
 // }
 // ```
 // @compilerrules [effect-prereq]
@@ -318,30 +321,37 @@ export effect Fs [Streams] {
 //
 // fn longest(file: Path) [Fs] -> Int => file {
 //     let opened = open_lines(file)
-//     if opened is Err {
-//         ignore(opened)
-//         return 0
-//     }
-//     let ls = opened
-//     let best = 0
-//     for line in ls {
-//         if size(line) > best {
-//             best = size(line)
+//     when opened {
+//         is Err opened_err {
+//             ignore(opened_err)
+//             return 0
+//         }
+//         is Ok ls {
+//             let best = 0
+//             for line in ls {
+//                 if size(line) > best {
+//                     best = size(line)
+//                 }
+//             }
+//             let closed = close(ls)
+//             if closed is Err closed_err {
+//                 ignore(closed_err)
+//             }
+//             return best
 //         }
 //     }
-//     let closed = close(ls)
-//     if closed is Err {
-//         ignore(closed)
-//     }
-//     return best
 // }
 // ```
 export fn open_lines(path: Path) [Fs] -> Result<Mut Lines, Checked<FsError>> => path {
     let opened = open_read(path)
-    if opened is Err {
-        return opened
+    when opened {
+        is Err {
+            return opened
+        }
+        is Ok opened_ok {
+            return Ok(lines(opened_ok))
+        }
     }
-    return Ok(lines(opened))
 }
 
 // Opens a file as an iterator over its bytes, in chunks of up to [size]
@@ -358,28 +368,35 @@ export fn open_lines(path: Path) [Fs] -> Result<Mut Lines, Checked<FsError>> => 
 //
 // fn total_bytes(file: Path) [Fs] -> Int => file {
 //     let opened = open_chunks(file, 65536)
-//     if opened is Err {
-//         ignore(opened)
-//         return 0
+//     when opened {
+//         is Err opened_err {
+//             ignore(opened_err)
+//             return 0
+//         }
+//         is Ok cs {
+//             let n = 0
+//             for chunk in cs {
+//                 n = n + size(chunk)
+//             }
+//             let closed = close(cs)
+//             if closed is Err closed_err {
+//                 ignore(closed_err)
+//             }
+//             return n
+//         }
 //     }
-//     let cs = opened
-//     let n = 0
-//     for chunk in cs {
-//         n = n + size(chunk)
-//     }
-//     let closed = close(cs)
-//     if closed is Err {
-//         ignore(closed)
-//     }
-//     return n
 // }
 // ```
 export fn open_chunks(path: Path, size: Int) [Fs] -> Result<Mut Chunks, Checked<FsError>> => path {
     let opened = open_read(path)
-    if opened is Err {
-        return opened
+    when opened {
+        is Err {
+            return opened
+        }
+        is Ok opened_ok2 {
+            return Ok(chunks(opened_ok2, size))
+        }
     }
-    return Ok(chunks(opened, size))
 }
 
 // ===== the one-shots =====
@@ -398,9 +415,9 @@ export fn open_chunks(path: Path, size: Int) [Fs] -> Result<Mut Chunks, Checked<
 // fn config(name: Str) [Fs] -> Str => name {
 //     let text = read_to_str(path(name))
 //     when text {
-//         is Ok { return text }
-//         is Err {
-//             ignore(text)
+//         is Ok text_ok { return text_ok }
+//         is Err text_err {
+//             ignore(text_err)
 //             return ""
 //         }
 //     }
@@ -409,25 +426,33 @@ export fn open_chunks(path: Path, size: Int) [Fs] -> Result<Mut Chunks, Checked<
 // @returns  the file's text, or the first failure of the open, the read or the close
 export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     let opened = open_read(path)
-    if opened is Err {
-        return opened
-    }
-    let s: InStream = opened
-    let content = read_all(s)
-    if content is Err {
-        // The read failed, and so may the close: report the read's error and
-        // acknowledge the other.
-        let closed = close(s)
-        if closed is Err {
-            ignore(closed)
+    when opened {
+        is Err {
+            return opened
         }
-        return Err(fs_stream_error(content))
+        is Ok opened_ok3 {
+            let s: InStream = opened_ok3
+            let content = read_all(s)
+            when content {
+                is Err content_err {
+                    // The read failed, and so may the close: report the read's error and
+                    // acknowledge the other.
+                    let closed = close(s)
+                    if closed is Err closed_err {
+                        ignore(closed_err)
+                    }
+                    return Err(fs_stream_error(content_err))
+                }
+                is Ok content_ok {
+                    let closed = close(s)
+                    if closed is Err closed_err2 {
+                        return Err(fs_stream_error(closed_err2))
+                    }
+                    return Ok(content_ok)
+                }
+            }
+        }
     }
-    let closed = close(s)
-    if closed is Err {
-        return Err(fs_stream_error(closed))
-    }
-    return Ok(content)
 }
 
 // Reads a whole file as a list of its lines, without their line endings.
@@ -444,9 +469,9 @@ export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path 
 // fn entries(name: Str) [Fs] -> Int => name {
 //     let all = read_lines(path(name))
 //     when all {
-//         is Ok { return size(all) }
-//         is Err {
-//             ignore(all)
+//         is Ok all_ok { return size(all_ok) }
+//         is Err all_err {
+//             ignore(all_err)
 //             return 0
 //         }
 //     }
@@ -454,20 +479,24 @@ export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path 
 // ```
 export fn read_lines(path: Path) [Fs] -> Result<List<Str>, Checked<FsError>> => path {
     let opened = open_read(path)
-    if opened is Err {
-        return opened
+    when opened {
+        is Err {
+            return opened
+        }
+        is Ok opened_ok4 {
+            let p = lines(opened_ok4)
+            let out: Mut List<Str> = Mut List()
+            for line in p {
+                out.add(line)
+            }
+            let closed = close(p)
+            if closed is Err closed_err3 {
+                return Err(fs_stream_error(closed_err3))
+            }
+            let done: List<Str> = out
+            return Ok(done)
+        }
     }
-    let p = lines(opened)
-    let out: Mut List<Str> = Mut List()
-    for line in p {
-        out.add(line)
-    }
-    let closed = close(p)
-    if closed is Err {
-        return Err(fs_stream_error(closed))
-    }
-    let done: List<Str> = out
-    return Ok(done)
 }
 
 // Writes text to a file, creating it or replacing what is there, and
@@ -483,23 +512,27 @@ export fn read_lines(path: Path) [Fs] -> Result<List<Str>, Checked<FsError>> => 
 // fn save(note: Str) [Fs, Console] -> None => note {
 //     let wrote = write_str(path("note.txt"), note)
 //     when wrote {
-//         is Ok { println("saved ${wrote} bytes") }
-//         is Err { println("not saved: ${detach(wrote)}") }
+//         is Ok wrote_ok { println("saved ${wrote_ok} bytes") }
+//         is Err wrote_err { println("not saved: ${detach(wrote_err)}") }
 //     }
 // }
 // ```
 export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsError>> => path, content {
     let opened = open_write(path)
-    if opened is Err {
-        return opened
+    when opened {
+        is Err {
+            return opened
+        }
+        is Ok opened_ok5 {
+            let s: OutStream = opened_ok5
+            let written = write(s, content)
+            let closed = close(s)
+            if closed is Err closed_err4 {
+                return Err(fs_stream_error(closed_err4))
+            }
+            return Ok(written)
+        }
     }
-    let s: OutStream = opened
-    let written = write(s, content)
-    let closed = close(s)
-    if closed is Err {
-        return Err(fs_stream_error(closed))
-    }
-    return Ok(written)
 }
 
 // Reads a whole file as bytes, with nothing decoded: [read_to_str] for data
@@ -512,9 +545,9 @@ export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsErr
 // fn digest_input(name: Str) [Fs] -> Str => name {
 //     let data = read_to_bytes(path(name))
 //     when data {
-//         is Ok { return to_hex(data) }
-//         is Err {
-//             ignore(data)
+//         is Ok data_ok { return to_hex(data_ok) }
+//         is Err data_err {
+//             ignore(data_err)
 //             return ""
 //         }
 //     }
@@ -522,25 +555,29 @@ export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsErr
 // ```
 export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => path {
     let opened = open_read(path)
-    if opened is Err {
-        return opened
-    }
-    let s: InStream = opened
-    let buf = mut_bytes()
-    let filling = fill_from(s, buf)
-    if filling is Err {
-        let closed = close(s)
-        if closed is Err {
-            ignore(closed)
+    when opened {
+        is Err {
+            return opened
         }
-        return Err(fs_stream_error(filling))
+        is Ok opened_ok6 {
+            let s: InStream = opened_ok6
+            let buf = mut_bytes()
+            let filling = fill_from(s, buf)
+            if filling is Err filling_err {
+                let closed = close(s)
+                if closed is Err closed_err5 {
+                    ignore(closed_err5)
+                }
+                return Err(fs_stream_error(filling_err))
+            }
+            let closed = close(s)
+            if closed is Err closed_err6 {
+                return Err(fs_stream_error(closed_err6))
+            }
+            let done: Bytes = buf
+            return Ok(done)
+        }
     }
-    let closed = close(s)
-    if closed is Err {
-        return Err(fs_stream_error(closed))
-    }
-    let done: Bytes = buf
-    return Ok(done)
 }
 
 // Writes bytes to a file, creating it or replacing what is there, and
@@ -553,23 +590,27 @@ export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => p
 //
 // fn save_header() [Fs] -> None {
 //     let wrote = write_bytes_to(path("header.bin"), bytes_of(to_byte(1), to_byte(2)))
-//     if wrote is Err {
-//         ignore(wrote)
+//     if wrote is Err wrote_err {
+//         ignore(wrote_err)
 //     }
 // }
 // ```
 export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<FsError>> => path, data {
     let opened = open_write(path)
-    if opened is Err {
-        return opened
+    when opened {
+        is Err {
+            return opened
+        }
+        is Ok opened_ok7 {
+            let s: OutStream = opened_ok7
+            let written = write_bytes(s, data)
+            let closed = close(s)
+            if closed is Err closed_err7 {
+                return Err(fs_stream_error(closed_err7))
+            }
+            return Ok(written)
+        }
     }
-    let s: OutStream = opened
-    let written = write_bytes(s, data)
-    let closed = close(s)
-    if closed is Err {
-        return Err(fs_stream_error(closed))
-    }
-    return Ok(written)
 }
 
 // ===== copying =====
@@ -588,8 +629,8 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<F
 //
 // fn backup(file: Path) [Fs] -> Bool => file {
 //     let copied = copy_file(file, with_extension(file, "bak"))
-//     if copied is Err {
-//         ignore(copied)
+//     if copied is Err copied_err {
+//         ignore(copied_err)
 //         return false
 //     }
 //     return true
@@ -597,42 +638,54 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<F
 // ```
 export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>> => from, to {
     let opened = open_read(from)
-    if opened is Err {
-        return opened
-    }
-    let s: InStream = opened
-    let created = open_write(to)
-    if created is Err {
-        let closed = close(s)
-        if closed is Err {
-            ignore(closed)
+    when opened {
+        is Err {
+            return opened
         }
-        return created
-    }
-    let w: OutStream = created
-    let moved = copy_stream(s, w)
-    // Both streams are closed whatever happened, and the *first* failure is
-    // the one reported — a close that also failed is acknowledged, since a
-    // linear error may not simply be dropped [linear-group].
-    let shut_w = close(w)
-    let shut_s = close(s)
-    if moved is Err {
-        if shut_w is Err {
-            ignore(shut_w)
+        is Ok opened_ok8 {
+            let s: InStream = opened_ok8
+            let created = open_write(to)
+            when created {
+                is Err {
+                    let closed = close(s)
+                    if closed is Err closed_err8 {
+                        ignore(closed_err8)
+                    }
+                    return created
+                }
+                is Ok created_ok {
+                    let w: OutStream = created_ok
+                    let moved = copy_stream(s, w)
+                    // Both streams are closed whatever happened, and the *first* failure is
+                    // the one reported — a close that also failed is acknowledged, since a
+                    // linear error may not simply be dropped [linear-group].
+                    let shut_w = close(w)
+                    let shut_s = close(s)
+                    when moved {
+                        is Err moved_err {
+                            if shut_w is Err shut_w_err {
+                                ignore(shut_w_err)
+                            }
+                            if shut_s is Err shut_s_err {
+                                ignore(shut_s_err)
+                            }
+                            return Err(fs_stream_error(moved_err))
+                        }
+                        is Ok moved_ok {
+                            if shut_w is Err shut_w_err2 {
+                                if shut_s is Err shut_s_err2 {
+                                    ignore(shut_s_err2)
+                                }
+                                return Err(fs_stream_error(shut_w_err2))
+                            }
+                            if shut_s is Err shut_s_err3 {
+                                return Err(fs_stream_error(shut_s_err3))
+                            }
+                            return Ok(moved_ok)
+                        }
+                    }
+                }
+            }
         }
-        if shut_s is Err {
-            ignore(shut_s)
-        }
-        return Err(fs_stream_error(moved))
     }
-    if shut_w is Err {
-        if shut_s is Err {
-            ignore(shut_s)
-        }
-        return Err(fs_stream_error(shut_w))
-    }
-    if shut_s is Err {
-        return Err(fs_stream_error(shut_s))
-    }
-    return Ok(moved)
 }

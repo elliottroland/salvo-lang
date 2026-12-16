@@ -20,13 +20,13 @@
 //     if true {
 //         use RestrictedFs(path("sandbox"))
 //         let wrote = write_str(path("notes/a.txt"), "hi")    // writes sandbox/notes/a.txt
-//         if wrote is Err {
-//             ignore(wrote)
+//         if wrote is Err wrote_err {
+//             ignore(wrote_err)
 //         }
 //         let secret = read_to_str(path("../secret.txt"))
 //         when secret {
 //             is Ok { println("read outside the sandbox") }
-//             is Err { println("${detach(secret)}") }      // path escapes the root: ../secret.txt
+//             is Err secret_err { println("${detach(secret_err)}") }      // path escapes the root: ../secret.txt
 //         }
 //     }
 //     println("${exists(path("sandbox/notes/a.txt"))}")   // true
@@ -132,8 +132,8 @@ fn fs_escaped(path: Str) [] -> Checked<FsError> => path {
 //     use MemFs()
 //     use RestrictedFs(root)
 //     let gone = delete(path("/etc/hosts"))                  // refused: absolute
-//     if gone is Err {
-//         ignore(gone)
+//     if gone is Err gone_err {
+//         ignore(gone_err)
 //     }
 // }
 // ```

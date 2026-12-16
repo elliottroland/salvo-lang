@@ -24,11 +24,11 @@
 //     let body = read_all(s)                           // the rest, as text
 //     let closed = close(s)
 //     when body {
-//         is Ok { println("${title}: ${body}") }
-//         is Err { println(to_str(detach(body))) }
+//         is Ok body_ok { println("${title}: ${body_ok}") }
+//         is Err body_err { println(to_str(detach(body_err))) }
 //     }
-//     if closed is Err {
-//         println(to_str(detach(closed)))
+//     if closed is Err closed_err {
+//         println(to_str(detach(closed_err)))
 //     }
 // }
 // ```
@@ -134,11 +134,11 @@ export struct StreamFailed {
 // @compilerrules [interp-to-str]
 export fn to_str(kind: StreamError) [] -> Str => kind {
     when kind {
-        is InvalidUtf8 {
-            return "not valid UTF-8: ${kind.source}"
+        is InvalidUtf8 kind_invalidutf8 {
+            return "not valid UTF-8: ${kind_invalidutf8.source}"
         }
-        is StreamFailed {
-            return "stream failed: ${kind.source}: ${kind.message}"
+        is StreamFailed kind_streamfailed {
+            return "stream failed: ${kind_streamfailed.source}: ${kind_streamfailed.message}"
         }
     }
 }
@@ -187,13 +187,13 @@ export noremote linear struct OutStream {
 // // answer asks for the next.
 // send fn count_from(total: Long, done: Reply<Long>, got: Read<Packet, Checked<StreamError>>) [Streams] => !done, !got {
 //     when got {
-//         is Ok {
-//             let {bytes, stream} = got
+//         is Ok got_ok {
+//             let {bytes, stream} = got_ok
 //             receive(stream, replyto count_from(total + to_long(size(bytes)), done))
 //         }
 //         is End { done.send(total) }                  // closed already
-//         is Err {
-//             ignore(got)
+//         is Err got_err {
+//             ignore(got_err)
 //             done.send(-1L)
 //         }
 //     }
@@ -212,9 +212,9 @@ export linear struct Packet {
 // ```
 // fn describe(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
 //     return when r {
-//         is Ok { "number ${r}" }
+//         is Ok r_ok { "number ${r_ok}" }
 //         is End { "end" }
-//         is Err { "failed: ${detach(r)}" }
+//         is Err r_err { "failed: ${detach(r_err)}" }
 //     }
 // }
 // ```
@@ -376,8 +376,8 @@ send fn pipe_step(
 ) [Streams]
 => !to, !done, !moved, !got {
     when got {
-        is Ok {
-            let { bytes, stream } = got
+        is Ok got_ok {
+            let { bytes, stream } = got_ok
             let written = write_bytes(to, bytes)
             receive(stream, replyto pipe_step(to, done, moved + written))
         }
@@ -396,8 +396,8 @@ send fn pipe_step(
             let closed = close(to)
             when closed {
                 is Ok {}
-                is Err {
-                    ignore(closed)
+                is Err closed_err {
+                    ignore(closed_err)
                 }
             }
             done.send(got)
@@ -432,8 +432,8 @@ export linear struct Lines : Next<self, Str, [Streams]> canbe Mut {
 //         n = n + 1
 //     }
 //     let closed = close(p)
-//     if closed is Err {
-//         ignore(closed)
+//     if closed is Err closed_err {
+//         ignore(closed_err)
 //         return -1
 //     }
 //     return n
@@ -495,8 +495,8 @@ export linear struct Chunks : Next<self, Bytes, [Streams]> canbe Mut {
 //         total = total + to_long(size(chunk))
 //     }
 //     let closed = close(c)
-//     if closed is Err {
-//         ignore(closed)
+//     if closed is Err closed_err {
+//         ignore(closed_err)
 //     }
 //     return total
 // }
@@ -518,17 +518,21 @@ export fn next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
     // buffer would have the next step overwrite what the caller is still
     // holding.
     let got = read_bytes(p.s, p.size)
-    if got is Err {
-        // The provider recorded the failure, and `close` reports it — so
-        // iteration ends here rather than losing the reason [fs-errors-at-close].
-        ignore(got)
-        return None
+    when got {
+        is Err got_err {
+            // The provider recorded the failure, and `close` reports it — so
+            // iteration ends here rather than losing the reason [fs-errors-at-close].
+            ignore(got_err)
+            return None
+        }
+        is Ok got_ok4 {
+            let data: Bytes = got_ok4
+            if size(data) == 0 {
+                return None
+            }
+            return data
+        }
     }
-    let data: Bytes = got
-    if size(data) == 0 {
-        return None
-    }
-    return data
 }
 
 // Closes the stream a [Chunks] iterator reads, reporting a failure
@@ -557,8 +561,8 @@ fn stream_chunk_size() [] -> Int {
 //     let filled = fill_from(s, buf)
 //     let closed = close(s)
 //     if filled is Err {
-//         if closed is Err {
-//             ignore(closed)
+//         if closed is Err closed_err {
+//             ignore(closed_err)
 //         }
 //         return filled
 //     }
@@ -577,13 +581,17 @@ export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Result<Long, Check
     let reading = true
     while reading {
         let got = read_to(s, buf, stream_chunk_size())
-        if got is Err {
-            return got
-        }
-        let n: Int = got
-        total = total + to_long(n)
-        if n == 0 {
-            reading = false
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok2 {
+                let n: Int = got_ok2
+                total = total + to_long(n)
+                if n == 0 {
+                    reading = false
+                }
+            }
         }
     }
     return Ok(total)
@@ -605,14 +613,18 @@ export fn copy_stream(s: InStream, w: OutStream) [Streams] -> Result<Long, Check
     while copying {
         clear(buf)
         let got = read_to(s, buf, stream_chunk_size())
-        if got is Err {
-            return got
-        }
-        let n: Int = got
-        if n == 0 {
-            copying = false
-        } else {
-            total = total + write_bytes(w, buf)
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok3 {
+                let n: Int = got_ok3
+                if n == 0 {
+                    copying = false
+                } else {
+                    total = total + write_bytes(w, buf)
+                }
+            }
         }
     }
     return Ok(total)
@@ -689,8 +701,8 @@ export fn write_value<T>(s: OutStream, v: T, ?encode: (v: T) -> Bytes) [Streams]
 export fn read_int(s: InStream) [Streams] -> Read<Int, Checked<StreamError>> => s {
     let r = read_fixed(s, 4)
     when r {
-        is Ok {
-            return Ok(to_int(r))
+        is Ok r_ok {
+            return Ok(to_int(r_ok))
         }
         is End {
             return End
@@ -730,23 +742,23 @@ export fn read_long(s: InStream) [Streams] -> Read<Long, Checked<StreamError>> =
 // fn load_points(s: InStream) [Streams] -> Mut List<Point> => !s {
 //     let out = Mut List<Point>()
 //     let n = read_int(s)
-//     if n is Ok {
+//     if n is Ok n_ok {
 //         let i = 0
-//         while i < n {
+//         while i < n_ok {
 //             let p = read_value<Point>(s)
 //             when p {
-//                 is Ok { add(out, p) }
+//                 is Ok p_ok { add(out, p_ok) }
 //                 is End {}
-//                 is Err { ignore(p) }
+//                 is Err p_err { ignore(p_err) }
 //             }
 //             i = i + 1
 //         }
-//     } elif n is Err {
-//         ignore(n)
+//     } elif n is Err n_err {
+//         ignore(n_err)
 //     }
 //     let closed = close(s)
-//     if closed is Err {
-//         ignore(closed)
+//     if closed is Err closed_err {
+//         ignore(closed_err)
 //     }
 //     return out
 // }
@@ -761,30 +773,43 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
     if len is End {
         return End
     }
-    if len is Err {
-        return len
+    when len {
+        is Err {
+            return len
+        }
+        is Ok len_ok {
+            let n: Int = len_ok
+            let data = read_bytes(s, n)
+            when data {
+                is Err data_err {
+                    let failed: Checked<StreamError> = data_err
+                    return Err(failed)
+                }
+                is Ok data_ok {
+                    let bytes: Bytes = data_ok
+                    if size(bytes) < n {
+                        return Err(
+                            checked<
+                                StreamError
+                            >(StreamFailed { source: "read_value", message: "the stream ended inside a value" })
+                        )
+                    }
+                    let v = decode(bytes)
+                    if v is None {
+                        return Err(
+                            checked<
+                                StreamError
+                            >(StreamFailed {
+                                source: "read_value",
+                                message: "the bytes are not a value of the type asked for"
+                            })
+                        )
+                    }
+                    return Ok(v)
+                }
+            }
+        }
     }
-    let n: Int = len
-    let data = read_bytes(s, n)
-    if data is Err {
-        let failed: Checked<StreamError> = data
-        return Err(failed)
-    }
-    let bytes: Bytes = data
-    if size(bytes) < n {
-        return Err(
-            checked<StreamError>(StreamFailed { source: "read_value", message: "the stream ended inside a value" })
-        )
-    }
-    let v = decode(bytes)
-    if v is None {
-        return Err(
-            checked<
-                StreamError
-            >(StreamFailed { source: "read_value", message: "the bytes are not a value of the type asked for" })
-        )
-    }
-    return Ok(v)
 }
 
 // [v] as [width] big-endian bytes, two's complement: the low byte is the
@@ -815,26 +840,32 @@ fn fixed_bytes(v: Long, width: Int) [] -> Bytes => v, width {
 // [width] big-endian bytes as a number: the first byte carries the sign.
 fn read_fixed(s: InStream, width: Int) [Streams] -> Read<Long, Checked<StreamError>> => s, width {
     let r = read_bytes(s, width)
-    if r is Err {
-        let failed: Checked<StreamError> = r
-        return Err(failed)
+    when r {
+        is Err r_err {
+            let failed: Checked<StreamError> = r_err
+            return Err(failed)
+        }
+        is Ok r_ok2 {
+            let data: Bytes = r_ok2
+            if size(data) == 0 {
+                return End
+            }
+            if size(data) < width {
+                return Err(
+                    checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" })
+                )
+            }
+            let first = to_long(to_int(get(data, 0) ?: unreachable!()))
+            if first >= 128L {
+                first = first - 256L
+            }
+            let v = first
+            let i = 1
+            while i < width {
+                v = v * 256L + to_long(to_int(get(data, i) ?: unreachable!()))
+                i = i + 1
+            }
+            return Ok(v)
+        }
     }
-    let data: Bytes = r
-    if size(data) == 0 {
-        return End
-    }
-    if size(data) < width {
-        return Err(checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" }))
-    }
-    let first = to_long(to_int(get(data, 0) ?: unreachable!()))
-    if first >= 128L {
-        first = first - 256L
-    }
-    let v = first
-    let i = 1
-    while i < width {
-        v = v * 256L + to_long(to_int(get(data, i) ?: unreachable!()))
-        i = i + 1
-    }
-    return Ok(v)
 }

@@ -1409,8 +1409,8 @@ fn release(
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
-    } else {
-        let p = get(pools, target.pool) ?: unreachable!()
+    } elif target is ToTask target_totask {
+        let p = get(pools, target_totask.pool) ?: unreachable!()
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
@@ -1457,35 +1457,39 @@ fn deliver_to(
     if tracked {
         release(actors, waiters, pools, target)
     }
-    if target is ToActor to {
-        let a = get(actors, to.addr) ?: unreachable!()
-        if a.dead {
-            drop_dyn(value)
-            return
+    when target {
+        is ToActor to {
+            let a = get(actors, to.addr) ?: unreachable!()
+            if a.dead {
+                drop_dyn(value)
+                return
+            }
+            add_last(a.slots, copy(slot))
+            let e: Entry = Answered { slot: slot, value: value }
+            add_last(a.queue, e)
+            if mark_ready(a, pools, copy(to.addr)) {
+                let pool = copy(a.pool)
+                wake_pool(pools, pool)
+            }
         }
-        add_last(a.slots, copy(slot))
-        let e: Entry = Answered { slot: slot, value: value }
-        add_last(a.queue, e)
-        if mark_ready(a, pools, copy(to.addr)) {
-            let pool = copy(a.pool)
-            wake_pool(pools, pool)
+        is ToWaiter tw {
+            let w = get(waiters, tw.wid) ?: unreachable!()
+            if w.slot != slot || w.filled {
+                drop_dyn(value)
+                return
+            }
+            slot_put(w.value, value)
+            w.filled = true
+            if w.parker is Parker p {
+                unpark(copy(p))
+            }
         }
-    } elif target is ToWaiter tw {
-        let w = get(waiters, tw.wid) ?: unreachable!()
-        if w.slot != slot || w.filled {
-            drop_dyn(value)
-            return
+        is ToTask target_totask2 {
+            let { pool, body } = target_totask2
+            let p = get(pools, pool) ?: unreachable!()
+            add_last(p.tasks, TaskRun { body: body, value: value })
+            wake_pool(pools, copy(pool))
         }
-        slot_put(w.value, value)
-        w.filled = true
-        if w.parker is Parker p {
-            unpark(copy(p))
-        }
-    } else {
-        let { pool, body } = target
-        let p = get(pools, pool) ?: unreachable!()
-        add_last(p.tasks, TaskRun { body: body, value: value })
-        wake_pool(pools, copy(pool))
     }
 }
 
@@ -1676,18 +1680,29 @@ fn work_of(a: Mut ActorRec, addr: Int, e: Entry, body: Body) [] -> Work? => a: M
         }
         return RunActor { addr: addr, pool: copy(a.pool), kind: 0, slot: 0, value: msg, body: body }
     }
-    if e is Reported r {
-        return RunActor { addr: addr, pool: copy(a.pool), kind: 2, slot: 0, value: erase(copy(r.reason)), body: body }
+    when e {
+        is Reported r {
+            return RunActor {
+                addr: addr,
+                pool: copy(a.pool),
+                kind: 2,
+                slot: 0,
+                value: erase(copy(r.reason)),
+                body: body
+            }
+        }
+        is Answered e_answered {
+            let { slot, value } = e_answered
+            let opens = false
+            if a.gate is Long g {
+                opens = g == slot
+            }
+            if opens {
+                a.gate = None
+            }
+            return RunActor { addr: addr, pool: copy(a.pool), kind: 1, slot: slot, value: value, body: body }
+        }
     }
-    let { slot, value } = e
-    let opens = false
-    if a.gate is Long g {
-        opens = g == slot
-    }
-    if opens {
-        a.gate = None
-    }
-    return RunActor { addr: addr, pool: copy(a.pool), kind: 1, slot: slot, value: value, body: body }
 }
 
 // The index of the entry that may be delivered next: the head, or — while

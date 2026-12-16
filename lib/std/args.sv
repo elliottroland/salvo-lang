@@ -238,8 +238,8 @@ export threadsafe platform handler HostArgs for Args
 //
 // ```
 // let e: ArgError = Invalid { what: "--port", value: "x", reason: "expected an integer" }
-// if e is HelpRequested {
-//     print(e.text)
+// if e is HelpRequested e_helprequested {
+//     print(e_helprequested.text)
 // } else {
 //     // error: invalid value 'x' for '--port': expected an integer
 //     println("error: ${message(e ::)}")
@@ -370,11 +370,11 @@ export struct UnknownCommand {
 // fn show_help() [Console] -> None {
 //     // `<to>` is missing, but help was asked for, so help is the answer.
 //     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("a", "--help"))
-//     if r is Err {
-//         for e in r {
+//     if r is Err r_err {
+//         for e in r_err {
 //             let one = copy(e)
-//             if one is HelpRequested {
-//                 print(one.text)                      // Copy a file. ...
+//             if one is HelpRequested one_helprequested {
+//                 print(one_helprequested.text)                      // Copy a file. ...
 //             }
 //         }
 //     }
@@ -397,35 +397,35 @@ export struct HelpRequested {
 // @compilerrules [args-errors]
 export fn message(e: ArgError) [] -> Str => e {
     when e {
-        is UnknownOption {
-            return "unknown option '${e.option}'"
+        is UnknownOption e_unknownoption {
+            return "unknown option '${e_unknownoption.option}'"
         }
-        is MissingValue {
-            return "option '${e.option}' needs a value"
+        is MissingValue e_missingvalue {
+            return "option '${e_missingvalue.option}' needs a value"
         }
-        is Missing {
-            return "'${e.what}' is required"
+        is Missing e_missing {
+            return "'${e_missing.what}' is required"
         }
-        is Invalid {
-            return "invalid value '${e.value}' for '${e.what}': ${e.reason}"
+        is Invalid e_invalid {
+            return "invalid value '${e_invalid.value}' for '${e_invalid.what}': ${e_invalid.reason}"
         }
-        is Unexpected {
-            return "unexpected argument '${e.value}'"
+        is Unexpected e_unexpected {
+            return "unexpected argument '${e_unexpected.value}'"
         }
-        is Repeated {
-            return "option '${e.option}' was given more than once"
+        is Repeated e_repeated {
+            return "option '${e_repeated.option}' was given more than once"
         }
-        is Requires {
-            return "'${e.option}' requires '${e.needs}'"
+        is Requires e_requires {
+            return "'${e_requires.option}' requires '${e_requires.needs}'"
         }
-        is Conflict {
-            return "'${e.option}' cannot be used with '${e.other}'"
+        is Conflict e_conflict {
+            return "'${e_conflict.option}' cannot be used with '${e_conflict.other}'"
         }
-        is MissingOne {
-            return "one of '${join(e.options, "', '")}' is required"
+        is MissingOne e_missingone {
+            return "one of '${join(e_missingone.options, "', '")}' is required"
         }
-        is UnknownCommand {
-            return "unrecognized command '${e.name}'"
+        is UnknownCommand e_unknowncommand {
+            return "unrecognized command '${e_unknowncommand.name}'"
         }
         is HelpRequested {
             return "help was requested"
@@ -722,35 +722,35 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
         i = i + 1
         when t {
             is EndToken {}
-            is WordToken {
+            is WordToken t_wordtoken {
                 // [args-commands] The first word names the sub-command, and
                 // everything after it is the sub-command's.
                 if !is_empty(spec.commands) && command is None && !failed_command {
-                    if has_command(spec, t.value) {
-                        command = copy(t.value)
+                    if has_command(spec, t_wordtoken.value) {
+                        command = copy(t_wordtoken.value)
                         while i < n {
                             add(rest, copy(get(args, i) ?: unreachable!()))
                             i = i + 1
                         }
                     } else {
-                        add(errors, UnknownCommand { name: copy(t.value) })
+                        add(errors, UnknownCommand { name: copy(t_wordtoken.value) })
                         failed_command = true
                         i = n
                     }
                 } else {
-                    add(words, t.value)
+                    add(words, t_wordtoken.value)
                 }
             }
-            is LongToken {
-                if t.name == "help" {
+            is LongToken t_longtoken {
+                if t_longtoken.name == "help" {
                     help = true
                 } else {
-                    let o = long_opt(spec, t.name)
+                    let o = long_opt(spec, t_longtoken.name)
                     if o is None {
-                        add(errors, UnknownOption { option: "--${t.name}" })
+                        add(errors, UnknownOption { option: "--${t_longtoken.name}" })
                     } else {
                         let flag = long_name(o.field)
-                        let attached = t.value
+                        let attached = t_longtoken.value
                         when {
                             !o.takes_value && attached is None {
                                 add(hits, Hit { field: copy(o.field), value: "" })
@@ -777,8 +777,8 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                     }
                 }
             }
-            is ShortToken {
-                let letters = t.letters
+            is ShortToken t_shorttoken {
+                let letters = t_shorttoken.letters
                 let k = 0
                 let len = size(letters)
                 while k < len {
@@ -1065,8 +1065,8 @@ fn word_at(tokens: List<Token>, i: Int) [] -> Str? => tokens {
         return None
     }
     let w = copy(t)
-    if w is WordToken {
-        return w.value
+    if w is WordToken w_wordtoken {
+        return w_wordtoken.value
     }
     return None
 }
@@ -1476,8 +1476,8 @@ export comptime qualifier Positional for Field
 // fn run(git: Git) [Console] -> None => git {
 //     let c = git.command
 //     when c {
-//         is Clone { println("clone ${c.url}, depth ${c.depth ?: 0}") }
-//         is Init { println("init ${c.dir ?: "."}") }
+//         is Clone c_clone { println("clone ${c_clone.url}, depth ${c_clone.depth ?: 0}") }
+//         is Init c_init { println("init ${c_init.dir ?: "."}") }
 //     }
 // }
 // ```
@@ -1601,9 +1601,9 @@ export fns FromArgs<T> {
 // fn try_it() [Console] -> None {
 //     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("-f", "a.txt", "b.txt"))
 //     when r {
-//         is Ok { println("${r.from} -> ${r.to}, force ${r.force}") }   // a.txt -> b.txt, force true
-//         is Err {
-//             for e in r {
+//         is Ok r_ok { println("${r_ok.from} -> ${r_ok.to}, force ${r_ok.force}") }   // a.txt -> b.txt, force true
+//         is Err r_err {
+//             for e in r_err {
 //                 println("error: ${message(copy(e))}")
 //             }
 //         }
@@ -1632,11 +1632,11 @@ export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Result<T, NonEmpty 
 //
 // fn clone_help() [Console] -> None {
 //     let r: Result<Clone, NonEmpty List<ArgError>> = parse_named(List("--help"), "git")
-//     if r is Err {
-//         for e in r {
+//     if r is Err r_err {
+//         for e in r_err {
 //             let one = copy(e)
-//             if one is HelpRequested {
-//                 print(one.text)                      // ... Usage: git clone <url> ...
+//             if one is HelpRequested one_helprequested {
+//                 print(one_helprequested.text)                      // ... Usage: git clone <url> ...
 //             }
 //         }
 //     }
@@ -1664,11 +1664,11 @@ export fn parse_named<T>(
     }
     let r: Result<T, NonEmpty List<ArgError>> = from_found(found)
     // A sub-command's help is the answer, whatever else is wrong.
-    if r is Err {
-        for e in r {
+    if r is Err r_err {
+        for e in r_err {
             let one: ArgError = copy(e)
             if one is HelpRequested {
-                let help: ArgError = one
+                let help: ArgError = copy(e)
                 return Err(List(help))
             }
         }
@@ -1722,11 +1722,11 @@ export fn parse_named<T>(
 export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T => args {
     let parsed: Result<T, NonEmpty List<ArgError>> = parse_args(args)
     when parsed {
-        is Ok {
-            return parsed
+        is Ok parsed_ok {
+            return parsed_ok
         }
-        is Err {
-            exit_with<T>(parsed)
+        is Err parsed_err {
+            exit_with<T>(parsed_err)
         }
     }
 }
@@ -1770,9 +1770,9 @@ export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T
 // fn show(line: List<Str>) [Console] -> None => line {
 //     let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
 //     when r {
-//         is Ok { println("width ${width(r)}") }        // width 7, for --min 3
-//         is Err {
-//             for e in r {
+//         is Ok r_ok { println("width ${width(r_ok)}") }        // width 7, for --min 3
+//         is Err r_err {
+//             for e in r_err {
 //                 // invalid value '30' for '--min': must not exceed --max, for --min 30
 //                 println("error: ${message(copy(e))}")
 //             }
@@ -1797,16 +1797,16 @@ export fn parse_valid<T, V>(
         is Err {
             return parsed
         }
-        is Ok {
+        is Ok parsed_ok2 {
             let checked = try {
-                validate(parsed)
+                validate(parsed_ok2)
             }
             when checked {
-                is Ok {
-                    return Ok(checked)
+                is Ok checked_ok {
+                    return Ok(checked_ok)
                 }
-                is Err {
-                    let e: ArgError = checked
+                is Err checked_err {
+                    let e: ArgError = checked_err
                     return Err(List(e))
                 }
             }
@@ -1859,11 +1859,11 @@ export fn valid_args_or_exit<T, V>(
 => args =>[validate] !o {
     let parsed: Result<V, NonEmpty List<ArgError>> = parse_valid<T, V>(args)
     when parsed {
-        is Ok {
-            return parsed
+        is Ok parsed_ok3 {
+            return parsed_ok3
         }
-        is Err {
-            exit_with<T>(parsed)
+        is Err parsed_err2 {
+            exit_with<T>(parsed_err2)
         }
     }
 }
@@ -1875,8 +1875,8 @@ export fn valid_args_or_exit<T, V>(
 fn exit_with<T>(errors: NonEmpty List<ArgError>, ?FromArgs<T>) [Console, Process] -> Never => errors {
     for e in errors {
         let one = copy(e)
-        if one is HelpRequested {
-            print(one.text)
+        if one is HelpRequested one_helprequested {
+            print(one_helprequested.text)
             exit(0)
         }
     }
@@ -2076,9 +2076,9 @@ fn literal_text(name: Str) [] -> Str => name {
 // @compilerrules [args-groups]
 fn group_errors<C>(errors: Mut List<ArgError>, r: Result<C, NonEmpty List<ArgError>>, skip: Int) [] -> None
 => errors: Mut, !r {
-    if r is Err {
+    if r is Err r_err2 {
         let i = 0
-        for e in r {
+        for e in r_err2 {
             if i >= skip {
                 add(errors, copy(e))
             }
@@ -2091,8 +2091,8 @@ fn group_errors<C>(errors: Mut List<ArgError>, r: Result<C, NonEmpty List<ArgErr
 // @compilerrules [args-groups]
 fn built<C>(r: Result<C, NonEmpty List<ArgError>>) [] -> C => !r {
     when r {
-        is Ok {
-            return r
+        is Ok r_ok {
+            return r_ok
         }
         is Err {
             unreachable!("a group failed after its checks passed")

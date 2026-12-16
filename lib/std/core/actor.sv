@@ -379,8 +379,8 @@ export intrinsic fn send<T canbe linear>(reply: Reply<T>, value: T) [] -> None =
 //
 // fn describe(m: message[Inventory]) [] -> Str => m {
 //     return when m {
-//         is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-//         is .Restock { "restock ${m.qty}" }
+//         is .Reserve m_reserve { "reserve ${m_reserve.qty} of ${m_reserve.sku}" }
+//         is .Restock m_restock { "restock ${m_restock.qty}" }
 //     }
 // }
 // ```

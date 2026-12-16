@@ -462,17 +462,17 @@ export fn print_verdict(verdict: Verdict) [Console] -> None => verdict {
         is Passed {
             println("##salvo-test ok")
         }
-        is Failed {
-            for line in verdict.detail {
+        is Failed verdict_failed {
+            for line in verdict_failed.detail {
                 println("##salvo-test detail ${line}")
             }
-            println("##salvo-test fail ${verdict.message}")
+            println("##salvo-test fail ${verdict_failed.message}")
         }
-        is Flaky {
-            for line in verdict.detail {
+        is Flaky verdict_flaky {
+            for line in verdict_flaky.detail {
                 println("##salvo-test detail ${line}")
             }
-            println("##salvo-test flaky ${verdict.message}")
+            println("##salvo-test flaky ${verdict_flaky.message}")
         }
     }
 }

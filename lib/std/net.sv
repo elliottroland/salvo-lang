@@ -176,8 +176,8 @@ export struct WireFailed {
 // fn report(outcome: Result<None, NetError>) [Console] -> None => outcome {
 //     when outcome {
 //         is Ok { println("sent") }
-//         is Err {
-//             let e: NetError = outcome
+//         is Err outcome_err {
+//             let e: NetError = copy(outcome_err)
 //             println(to_str(e))                       // unreachable: b:1
 //         }
 //     }
@@ -189,11 +189,11 @@ export type NetError = Unreachable | WireFailed
 // `wire failed to b:1: ` and the transport's reason.
 export fn to_str(e: NetError) [] -> Str => e {
     when e {
-        is Unreachable {
-            return "unreachable: ${to_str(e.to)}"
+        is Unreachable e_unreachable {
+            return "unreachable: ${to_str(e_unreachable.to)}"
         }
-        is WireFailed {
-            return "wire failed to ${to_str(e.to)}: ${e.reason}"
+        is WireFailed e_wirefailed {
+            return "wire failed to ${to_str(e_wirefailed.to)}: ${e_wirefailed.reason}"
         }
     }
 }
@@ -762,30 +762,30 @@ fn handshake(group: Str, from: NodeId, data: Bytes) [Transport] -> HandshakeRepl
 => group, !from, !data {
     let msg = decode<Handshake>(data)
     when msg {
-        is Hello {
-            if !eq(msg.group, group) {
+        is Hello msg_hello {
+            if !eq(msg_hello.group, group) {
                 return None
             }
-            add_route(copy(from), copy(msg.at))
-            set_peer_protocols(copy(from), copy(msg.protocols))
+            add_route(copy(from), copy(msg_hello.at))
+            set_peer_protocols(copy(from), copy(msg_hello.protocols))
             let ack: Handshake = Ack { group: copy(group), at: local_endpoint(), protocols: local_protocols() }
             send_control(copy(from), "", encode(ack))
-            return PeerHello { node: from, at: copy(msg.at) }
+            return PeerHello { node: from, at: copy(msg_hello.at) }
         }
-        is Ack {
-            if !eq(msg.group, group) {
+        is Ack msg_ack {
+            if !eq(msg_ack.group, group) {
                 return None
             }
-            add_route(copy(from), copy(msg.at))
-            set_peer_protocols(copy(from), copy(msg.protocols))
-            return PeerHello { node: from, at: copy(msg.at) }
+            add_route(copy(from), copy(msg_ack.at))
+            set_peer_protocols(copy(from), copy(msg_ack.protocols))
+            return PeerHello { node: from, at: copy(msg_ack.at) }
         }
         is Leaving {
             node_left(copy(from))
             return PeerGone { node: from }
         }
-        is Intro {
-            return PeerIntro { peers: copy(msg.peers) }
+        is Intro msg_intro {
+            return PeerIntro { peers: copy(msg_intro.peers) }
         }
         is None {
             return None
@@ -889,18 +889,18 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
     send fn control(from: NodeId, data: Bytes) => !from, !data {
         let event = handshake(name, from, data)
         when event {
-            is PeerHello {
-                if contains_key(known, event.node) {
+            is PeerHello event_peerhello {
+                if contains_key(known, event_peerhello.node) {
                     return
                 }
-                let n = Node { id: copy(event.node), at: copy(event.at) }
-                put(known, copy(event.node), copy(n))
+                let n = Node { id: copy(event_peerhello.node), at: copy(event_peerhello.at) }
+                put(known, copy(event_peerhello.node), copy(n))
                 for w in watchers {
                     w.joined(copy(n))
                 }
             }
-            is PeerGone {
-                let n = remove(known, event.node)
+            is PeerGone event_peergone {
+                let n = remove(known, event_peergone.node)
                 if n is None {
                     return
                 }
@@ -999,8 +999,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
     send fn control(from: NodeId, data: Bytes) => !from, !data {
         let event = handshake(name, from, data)
         when event {
-            is PeerHello {
-                if contains_key(known, event.node) {
+            is PeerHello event_peerhello2 {
+                if contains_key(known, event_peerhello2.node) {
                     return
                 }
                 // Everyone already known learns of the newcomer, and the
@@ -1011,18 +1011,18 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
                     if !(n is None) {
                         add(others, copy(n.at))
                     }
-                    introduce(copy(id), List(copy(event.at)))
+                    introduce(copy(id), List(copy(event_peerhello2.at)))
                 }
-                introduce(copy(event.node), others)
-                add(dialed, to_str(event.at))
-                let n = Node { id: copy(event.node), at: copy(event.at) }
-                put(known, copy(event.node), copy(n))
+                introduce(copy(event_peerhello2.node), others)
+                add(dialed, to_str(event_peerhello2.at))
+                let n = Node { id: copy(event_peerhello2.node), at: copy(event_peerhello2.at) }
+                put(known, copy(event_peerhello2.node), copy(n))
                 for w in watchers {
                     w.joined(copy(n))
                 }
             }
-            is PeerGone {
-                let n = remove(known, event.node)
+            is PeerGone event_peergone2 {
+                let n = remove(known, event_peergone2.node)
                 if n is None {
                     return
                 }
@@ -1030,8 +1030,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
                     w.left(copy(n), "left")
                 }
             }
-            is PeerIntro {
-                for e in event.peers {
+            is PeerIntro event_peerintro {
+                for e in event_peerintro.peers {
                     dial(dialed, name, copy(e))
                 }
             }

@@ -206,25 +206,25 @@ pub fn eq__Number_Number_(a: &crate::std_core_basic::Number, b: &crate::std_core
         return eq_diag__9_;
     };
     return if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
-        let mut a__10_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
-        let mut b__11_ = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
-        return (((a__10_) as f64) == b__11_);
+        let mut a_int2 = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b_double = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
+        return (((a_int2) as f64) == b_double);
     } else if (matches!(a, crate::std_core_basic::Number::Long(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
-        let mut a__12_ = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
-        let mut b__13_ = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
-        return (((a__12_) as f64) == b__13_);
+        let mut a_long = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        let mut b_double2 = match &b { crate::std_core_basic::Number::Double(__v_) => *__v_, _ => unreachable!() };
+        return (((a_long) as f64) == b_double2);
     } else if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Float(_))) {
-        let mut a__14_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
-        let mut b__15_ = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
-        return (((a__14_) as f32) == b__15_);
+        let mut a_int3 = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b_float = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
+        return (((a_int3) as f32) == b_float);
     } else if (matches!(a, crate::std_core_basic::Number::Long(_)) && matches!(b, crate::std_core_basic::Number::Float(_))) {
-        let mut a__16_ = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
-        let mut b__17_ = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
-        return (((a__16_) as f32) == b__17_);
+        let mut a_long2 = match &a { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        let mut b_float2 = match &b { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
+        return (((a_long2) as f32) == b_float2);
     } else if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Long(_))) {
-        let mut a__18_ = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
-        let mut b__19_ = match &b { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
-        return (((a__18_) as i64) == b__19_);
+        let mut a_int = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };
+        let mut b_long = match &b { crate::std_core_basic::Number::Long(__v_) => *__v_, _ => unreachable!() };
+        return (((a_int) as i64) == b_long);
     } else {
         return crate::std_core_basic::eq__Number_Number_(b, a);
     };

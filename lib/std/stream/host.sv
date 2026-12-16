@@ -24,8 +24,8 @@
 //         println(line)                                // one, then two
 //     }
 //     let closed = close(p)
-//     if closed is Err {
-//         ignore(closed)
+//     if closed is Err closed_err {
+//         ignore(closed_err)
 //     }
 // }
 // ```
@@ -124,14 +124,14 @@ export effect RawStreams {
 send fn host_received(reply: Reply<Read<Packet, Checked<StreamError>>>, handle: Long, got: Read<Bytes, StreamError>)
 => !reply, !handle, !got {
     when got {
-        is Ok {
-            reply.send(Ok(Packet { bytes: got, stream: InStream { handle: handle } }))
+        is Ok got_ok {
+            reply.send(Ok(Packet { bytes: got_ok, stream: InStream { handle: handle } }))
         }
         is End {
             reply.send(got)
         }
-        is Err {
-            reply.send(Err(checked<StreamError>(got)))
+        is Err got_err {
+            reply.send(Err(checked<StreamError>(got_err)))
         }
     }
 }
@@ -344,16 +344,16 @@ fn kind(source: Str, f: Fault) [] -> StreamError => !source, f {
 //         receive(s, r)                                // read on a host thread
 //     }
 //     when got {
-//         is Ok {
-//             let {bytes, stream} = got
+//         is Ok got_ok {
+//             let {bytes, stream} = got_ok
 //             println("${size(bytes)} bytes")          // 5 bytes
 //             let closed = close(stream)
-//             if closed is Err {
-//                 ignore(closed)
+//             if closed is Err closed_err {
+//                 ignore(closed_err)
 //             }
 //         }
 //         is End { println("empty") }
-//         is Err { ignore(got) }
+//         is Err got_err { ignore(got_err) }
 //     }
 // }
 // ```
@@ -365,11 +365,11 @@ export handler DefaultStreams [RawStreams] for Streams {
     fn read_all(s: InStream) -> Result<Str, Checked<StreamError>> => s {
         let r = raw_read_all(s.handle)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok {
+                return Ok(r_ok)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err {
+                return Err(checked<StreamError>(r_err))
             }
         }
     }
@@ -377,11 +377,11 @@ export handler DefaultStreams [RawStreams] for Streams {
     fn read_bytes(s: InStream, max: Int) -> Result<Bytes, Checked<StreamError>> => s {
         let r = raw_read_bytes(s.handle, max)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok2 {
+                return Ok(r_ok2)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err2 {
+                return Err(checked<StreamError>(r_err2))
             }
         }
     }
@@ -389,11 +389,11 @@ export handler DefaultStreams [RawStreams] for Streams {
     fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_bytes(s.handle, buf, max)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok3 {
+                return Ok(r_ok3)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err3 {
+                return Err(checked<StreamError>(r_err3))
             }
         }
     }
@@ -401,11 +401,11 @@ export handler DefaultStreams [RawStreams] for Streams {
     fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_str(s.handle, buf)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok4 {
+                return Ok(r_ok4)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err4 {
+                return Err(checked<StreamError>(r_err4))
             }
         }
     }
@@ -424,8 +424,8 @@ export handler DefaultStreams [RawStreams] for Streams {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err5 {
+                return Err(checked<StreamError>(r_err5))
             }
         }
     }
@@ -465,8 +465,8 @@ export handler DefaultStreams [RawStreams] for Streams {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err6 {
+                return Err(checked<StreamError>(r_err6))
             }
         }
     }
@@ -477,8 +477,8 @@ export handler DefaultStreams [RawStreams] for Streams {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<StreamError>(r))
+            is Err r_err7 {
+                return Err(checked<StreamError>(r_err7))
             }
         }
     }

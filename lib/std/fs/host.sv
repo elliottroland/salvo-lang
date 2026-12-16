@@ -103,11 +103,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_open_read(path_text)
         when r {
-            is Ok {
-                return Ok(InStream { handle: r })
+            is Ok r_ok {
+                return Ok(InStream { handle: r_ok })
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err {
+                return Err(checked<FsError>(r_err))
             }
         }
     }
@@ -116,11 +116,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_open_read_at(path_text, offset)
         when r {
-            is Ok {
-                return Ok(InStream { handle: r })
+            is Ok r_ok2 {
+                return Ok(InStream { handle: r_ok2 })
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err2 {
+                return Err(checked<FsError>(r_err2))
             }
         }
     }
@@ -129,11 +129,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_open_write(path_text)
         when r {
-            is Ok {
-                return Ok(OutStream { handle: r })
+            is Ok r_ok3 {
+                return Ok(OutStream { handle: r_ok3 })
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err3 {
+                return Err(checked<FsError>(r_err3))
             }
         }
     }
@@ -142,11 +142,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_open_append(path_text)
         when r {
-            is Ok {
-                return Ok(OutStream { handle: r })
+            is Ok r_ok4 {
+                return Ok(OutStream { handle: r_ok4 })
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err4 {
+                return Err(checked<FsError>(r_err4))
             }
         }
     }
@@ -160,11 +160,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_metadata(path_text)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok5 {
+                return Ok(r_ok5)
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err5 {
+                return Err(checked<FsError>(r_err5))
             }
         }
     }
@@ -173,11 +173,11 @@ export handler DefaultFs [RawFs] for Fs {
         let path_text = to_str(path)
         let r = raw_list_dir(path_text)
         when r {
-            is Ok {
-                return Ok(r)
+            is Ok r_ok6 {
+                return Ok(r_ok6)
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err6 {
+                return Err(checked<FsError>(r_err6))
             }
         }
     }
@@ -189,8 +189,8 @@ export handler DefaultFs [RawFs] for Fs {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err7 {
+                return Err(checked<FsError>(r_err7))
             }
         }
     }
@@ -202,8 +202,8 @@ export handler DefaultFs [RawFs] for Fs {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err8 {
+                return Err(checked<FsError>(r_err8))
             }
         }
     }
@@ -216,8 +216,8 @@ export handler DefaultFs [RawFs] for Fs {
             is Ok {
                 return Ok(None)
             }
-            is Err {
-                return Err(checked<FsError>(r))
+            is Err r_err9 {
+                return Err(checked<FsError>(r_err9))
             }
         }
     }

@@ -23,8 +23,8 @@
 //     use StdConsole()
 //     let r = parse_port("8080")
 //     when r {
-//         is Ok { println("port ${r}") }                // port 8080
-//         is Err { println("bad port: ${r}") }
+//         is Ok r_ok { println("port ${r_ok}") }                // port 8080
+//         is Err r_err { println("bad port: ${r_err}") }
 //     }
 // }
 // ```
@@ -122,11 +122,11 @@ export type Result<T canbe linear, ...E> = Ok T ?| Err ...E
 // @param eq  found at the call site: compares two successes, then two errors
 export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (E, E) -> Bool) -> Bool => a, b {
     return when {
-        a is Ok && b is Ok {
-            eq(a, b)
+        a is Ok a_ok3 && b is Ok b_ok3 {
+            eq(a_ok3, b_ok3)
         }
-        a is Err && b is Err {
-            eq(a, b)
+        a is Err a_err3 && b is Err b_err5 {
+            eq(a_err3, b_err5)
         }
         else {
             false
@@ -149,11 +149,11 @@ export fn eq<T, E>(a: Result<T, E>, b: Result<T, E>, ?eq: (T, T) -> Bool, ?eq: (
 // @param to_str  found at the call site: the text of a success, then of an error
 export fn to_str<T, E>(r: Result<T, E>, ?to_str: (x: T) -> Str, ?to_str: (x: E) -> Str) [] -> Str => r {
     return when r {
-        is Ok {
-            to_str(r)
+        is Ok r_ok {
+            to_str(r_ok)
         }
-        is Err {
-            to_str(r)
+        is Err r_err {
+            to_str(r_err)
         }
     }
 }
@@ -180,25 +180,25 @@ export fn both<A, B, E>(
 ) [] -> Result<(A, B), NonEmpty List<E>>
 => !a, !b {
     when a {
-        is Ok {
+        is Ok a_ok {
             when b {
-                is Ok {
-                    let x: A = a
-                    let y: B = b
+                is Ok b_ok {
+                    let x: A = a_ok
+                    let y: B = b_ok
                     return Ok((x, y))
                 }
-                is Err {
-                    return Err(b)
+                is Err b_err {
+                    return Err(b_err)
                 }
             }
         }
-        is Err {
+        is Err a_err {
             when b {
                 is Ok {
-                    return Err(a)
+                    return Err(a_err)
                 }
-                is Err {
-                    return Err(joined(a, b))
+                is Err b_err2 {
+                    return Err(joined(a_err, b_err2))
                 }
             }
         }
@@ -223,25 +223,25 @@ export fn map2<A, B, C, E, [Fx]>(
 ) -> Result<C, NonEmpty List<E>>
 => !a, !b, f =>[f] !x, !y {
     when a {
-        is Ok {
+        is Ok a_ok2 {
             when b {
-                is Ok {
-                    let x: A = a
-                    let y: B = b
+                is Ok b_ok2 {
+                    let x: A = a_ok2
+                    let y: B = b_ok2
                     return Ok(f(x, y))
                 }
-                is Err {
-                    return Err(b)
+                is Err b_err3 {
+                    return Err(b_err3)
                 }
             }
         }
-        is Err {
+        is Err a_err2 {
             when b {
                 is Ok {
-                    return Err(a)
+                    return Err(a_err2)
                 }
-                is Err {
-                    return Err(joined(a, b))
+                is Err b_err4 {
+                    return Err(joined(a_err2, b_err4))
                 }
             }
         }

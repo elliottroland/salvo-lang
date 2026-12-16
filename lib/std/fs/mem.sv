@@ -18,14 +18,14 @@
 //     use StdConsole()
 //     use MemFs()
 //     let wrote = write_str(path("logs/today.txt"), "started\n")
-//     if wrote is Err {
-//         ignore(wrote)
+//     if wrote is Err wrote_err {
+//         ignore(wrote_err)
 //     }
 //     println("${exists(path("logs"))}")                 // true: a file is in it
 //     let names = list_dir(path("logs"))
 //     when names {
-//         is Ok { println("${names}") }                  // [today.txt]
-//         is Err { ignore(names) }
+//         is Ok names_ok { println("${names_ok}") }                  // [today.txt]
+//         is Err names_err { ignore(names_err) }
 //     }
 // }
 // ```
@@ -92,15 +92,15 @@ struct MemWrite {
 // fn roundtrip() [use] -> Bool {
 //     use MemFs()
 //     let wrote = write_str(path("a.txt"), "héllo")
-//     if wrote is Err {
-//         ignore(wrote)
+//     if wrote is Err wrote_err {
+//         ignore(wrote_err)
 //         return false
 //     }
 //     let back = read_to_str(path("a.txt"))
 //     when back {
-//         is Ok { return back == "héllo" }
-//         is Err {
-//             ignore(back)
+//         is Ok back_ok { return back_ok == "héllo" }
+//         is Err back_err {
+//             ignore(back_err)
 //             return false
 //         }
 //     }
@@ -271,22 +271,30 @@ export handler MemFs for Fs, Streams {
     // @compilerrules [fs-read-to]
     fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_bytes(reads, s.handle, max)
-        if got is Err {
-            return got
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok {
+                let data: Bytes = got_ok
+                buf.append(data)
+                return Ok(size(data))
+            }
         }
-        let data: Bytes = got
-        buf.append(data)
-        return Ok(size(data))
     }
 
     fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_all(reads, s.handle)
-        if got is Err {
-            return got
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok2 {
+                let text: Str = got_ok2
+                buf.append(text)
+                return Ok(byte_size(text))
+            }
         }
-        let text: Str = got
-        buf.append(text)
-        return Ok(byte_size(text))
     }
 
     fn read_line_to(s: InStream, buf: Mut Str) -> Bool => s, buf: Mut {
@@ -325,20 +333,26 @@ export handler MemFs for Fs, Streams {
     // @compilerrules [stream-receive]
     fn receive(s: InStream, reply: Reply<Read<Packet, Checked<StreamError>>>) -> None => !s, !reply {
         let got = mem_read_bytes(reads, s.handle, 65536)
-        if got is Err {
-            let open = mem_read_state(reads, s.handle)
-            remove(reads, s.handle)
-            reply.send(Err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" })))
-            ignore(got)
-            return None
+        when got {
+            is Err got_err {
+                let open = mem_read_state(reads, s.handle)
+                remove(reads, s.handle)
+                reply.send(
+                    Err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" }))
+                )
+                ignore(got_err)
+                return None
+            }
+            is Ok got_ok3 {
+                let data: Bytes = got_ok3
+                if size(data) == 0 {
+                    remove(reads, s.handle)
+                    reply.send(End)
+                    return None
+                }
+                reply.send(Ok(Packet { bytes: data, stream: s }))
+            }
         }
-        let data: Bytes = got
-        if size(data) == 0 {
-            remove(reads, s.handle)
-            reply.send(End)
-            return None
-        }
-        reply.send(Ok(Packet { bytes: data, stream: s }))
     }
 
     // A stream over [data], in this table.
