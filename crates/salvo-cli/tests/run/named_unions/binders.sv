@@ -492,11 +492,11 @@ fn f(u: U) -> None {
 }
 
 fn bump(v: Verdict<List<Mut P>>) -> None {
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 
 fn show(v: Verdict<List<Mut P>>) [Console] -> None {
-    if v is Good { for p in v { println(p.n) } }
+    if v is Good v_good2 { for p in v_good2 { println(p.n) } }
 }
 
 fn via_nested(v: Verdict<Verdict<List<Mut P>>>) -> None {

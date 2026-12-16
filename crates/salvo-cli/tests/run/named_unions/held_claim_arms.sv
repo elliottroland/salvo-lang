@@ -8,13 +8,13 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Good List<Mut P> | Bad Str) -> None {
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 
 fn describe(v: Verdict<List<Mut P>>) -> Str {
     return when v {
-        is Good { "good ${size(v)}" }
-        is Bad { "bad ${v}" }
+        is Good v_good2 { "good ${size(v_good2)}" }
+        is Bad v_bad { "bad ${v_bad}" }
     }
 }
 
@@ -23,7 +23,7 @@ fn main() [use] -> None {
     let v: Good List<Mut P> | Bad Str = Good(Mut List(Mut P { n: 1 }, Mut P { n: 2 }))
     bump(v)
     println(describe(v))
-    if v is Good { for p in v { println(p.n) } }
+    if v is Good v_good3 { for p in v_good3 { println(p.n) } }
     let b: Good List<Mut P> | Bad Str = Bad "none"
     bump(b)
     println(describe(b))

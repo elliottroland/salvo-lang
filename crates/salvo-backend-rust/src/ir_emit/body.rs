@@ -1663,6 +1663,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     narrows.push((local.0.clone(), r.0.clone()));
                 }
             }
+            // [rs-binder-path] An element written through (`for p in v_good { p.n += 1 }`) uses the
+            // list it walks mutably, and through it the arm binder the list is.
+            Stmt::ForEach { local, ty, iterable, .. } if is_mut(ty) => {
+                if let Some(r) = bare(iterable) {
+                    narrows.push((local.0.clone(), r.0.clone()));
+                }
+            }
             _ => {}
         }, &mut |_| {});
         let mut used_mut: HashSet<String> = self.f.lent_mut.iter().chain(written_through.iter()).chain(mut_roots.iter()).cloned().collect();
@@ -5535,7 +5542,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let beside = self.f.arm_binder_roots.contains(&src) && !self.f.reassigned.contains(&local.0) && !self.f.consumed.contains(&local.0);
         // A read-only binder whose payload holds a `Mut` field (or `Mut` arms) written through is one
         // too: the write reaches the subject through its `Mut` parts.
-        let inside = !is_mut(ty) && is_proj(ty) && !is_copy_ty(ty) && matches!(root_kind, Kind::RefMut | Kind::Owned) && self.writes_arm_binder_inside(&local.0, ty);
+        // So is one whose arm holds `Mut` elements over storage it may write, which a walk writes in
+        // place (`for p in g { p.n += 1 }`, a walk a `lent_mut` parameter lends mutably).
+        let walked = nn >= 2 && !self.f.consumed.contains(&local.0) && !self.f.reassigned.contains(&local.0) && super::decls::ty_carries_mut(ty);
+        let inside = !is_mut(ty) && is_proj(ty) && !is_copy_ty(ty) && matches!(root_kind, Kind::RefMut | Kind::Owned) && (self.writes_arm_binder_inside(&local.0, ty) || walked);
         if (nn >= 2 || opt) && (is_mut(ty) || inside) && !arm_holds_ref && (self.writes_arm_binder(&local.0, ty) || inside || beside) {
             self.f.arm_binder_roots.insert(src.clone());
             let root = if from.steps.is_empty() && root_kind == Kind::RefMut { format!("(*{src})") } else { src.clone() };

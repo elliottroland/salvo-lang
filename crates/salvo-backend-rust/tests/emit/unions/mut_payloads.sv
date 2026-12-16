@@ -122,7 +122,7 @@ type Verdict<T> = Good T | Bad Str
 
 //~ emits: pub fn bump(v: &mut crate::Verdict<Vec<crate::P>>) {
 fn bump(v: Verdict<List<Mut P>>) -> None {
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 
 fn via_alias(v: Verdict<List<Mut P>>) -> None {
@@ -143,7 +143,7 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Verdict<List<Mut P>>) -> None {
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 
 fn apply(f: (v: Verdict<List<Mut P>>) -> None, v: Verdict<List<Mut P>>) -> None {

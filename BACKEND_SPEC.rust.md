@@ -970,7 +970,12 @@ the blanket rule:
   `Mut` (`writes_arm_binder_inside`, `FnState::lent_inside`): `if u is C c { add(c.xs, 1) }` with
   `C { xs: Mut List<Int> }` writes into `u`, and an alias narrowing of a `Mut` arm of such a
   payload reborrows `&mut`. A binder of a union payload handed to a parameter of the same enum
-  is the borrow itself (`same_enum_borrowed`: no arm-by-arm lend into the enum).
+  is the borrow itself (`same_enum_borrowed`: no arm-by-arm lend into the enum). So is a
+  read-only binder whose arm holds `Mut` elements over storage that may be written (a `lent_mut`
+  parameter, an owned local), since a walk of it writes in place: `if v is Good g { for p in g {
+  p.n += 10 } }` on a `Verdict<List<Mut P>>` walks `(&mut (*match &mut (*v) { Verdict::Good(__v_)
+  => __v_, … })).iter_mut()`, as the narrowed name did; a `for` whose element is `Mut` and is
+  written uses the list it walks mutably (`narrowed_mut`).
   Not built, and refused loudly where reached: a subject read as positions.
 * [rs-proj-held] **A writable projection owned on some path is a
   `crate::seq::Held`** (user, 2026-12, fifty-fifth batch Q81 (b),

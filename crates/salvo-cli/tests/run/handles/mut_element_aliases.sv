@@ -97,7 +97,7 @@ struct H { v: Verdict<List<Mut P>> }
 
 fn bump(h: H) -> None {
     let v = h.v
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 
 fn main() [use] -> None {

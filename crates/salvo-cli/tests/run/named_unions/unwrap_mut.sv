@@ -98,9 +98,9 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn total(v: Good List<Mut P> | Bad Str) -> Int {
-    if v is Good {
+    if v is Good v_good {
         let sum = 0
-        for p in v {
+        for p in v_good {
             sum += p.n
         }
         return sum
@@ -147,8 +147,8 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Good List<Mut P> | Bad Str) -> None {
-    if v is Good {
-        for p in v {
+    if v is Good v_good {
+        for p in v_good {
             p.n += 10
         }
     }
@@ -159,8 +159,8 @@ fn main() [use] -> None {
     let v: Good List<Mut P> | Bad Str = Good(Mut List(Mut P { n: 1 }, Mut P { n: 5 }))
     bump(v)
     bump(v)
-    if v is Good {
-        for p in v { println(p.n) }
+    if v is Good v_good2 {
+        for p in v_good2 { println(p.n) }
     }
 }
 //= stdout
@@ -176,8 +176,8 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Verdict<List<Mut P>>) -> None {
-    if v is Good {
-        for p in v { p.n += 10 }
+    if v is Good v_good {
+        for p in v_good { p.n += 10 }
     }
 }
 
@@ -187,9 +187,9 @@ fn bump_twice(v: Verdict<List<Mut P>>) -> None {
 }
 
 fn total(v: Verdict<List<Mut P>>) -> Int {
-    if v is Good {
+    if v is Good v_good2 {
         let s = 0
-        for p in v { s += p.n }
+        for p in v_good2 { s += p.n }
         return s
     }
     return -1
@@ -201,8 +201,8 @@ fn main() [use] -> None {
     bump(v)
     bump_twice(v)
     println(total(v))
-    if v is Good {
-        for p in v { println(p.n) }
+    if v is Good v_good3 {
+        for p in v_good3 { println(p.n) }
     }
     let bad: Verdict<List<Mut P>> = Bad "no"
     bump(bad)
@@ -222,7 +222,7 @@ struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
 fn bump(v: Verdict<List<Mut P>>) -> None {
-    if v is Good { for p in v { p.n += 10 } }
+    if v is Good v_good { for p in v_good { p.n += 10 } }
 }
 fn inc_all(xs: List<Mut P>) -> None {
     for p in xs { p.n += 100 }
@@ -232,16 +232,16 @@ fn via_alias(v: Verdict<List<Mut P>>) -> None {
     bump(w)
 }
 fn via_arm(v: Verdict<List<Mut P>>) -> None {
-    if v is Good { inc_all(v) }
+    if v is Good v_good2 { inc_all(v_good2) }
 }
 fn via_nested(v: Verdict<Verdict<List<Mut P>>>) -> None {
     if v is Good inner { bump(inner) }
 }
 fn via_optional(v: Verdict<List<Mut P>>?) -> None {
-    if v is Good { for p in v { p.n += 1000 } }
+    if v is Good v_good3 { for p in v_good3 { p.n += 1000 } }
 }
 fn show(v: Verdict<List<Mut P>>) [Console] -> None {
-    if v is Good { for p in v { println(p.n) } }
+    if v is Good v_good4 { for p in v_good4 { println(p.n) } }
 }
 
 fn main() [use] -> None {
@@ -259,7 +259,7 @@ fn main() [use] -> None {
     if nested is Good inner { show(inner) }
     let o: Verdict<List<Mut P>>? = Good(Mut List(Mut P { n: 4 }))
     via_optional(o)
-    if o is Good { for p in o { println(p.n) } }
+    if o is Good o_good { for p in o_good { println(p.n) } }
 }
 //= stdout
 //= 111
