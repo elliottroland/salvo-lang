@@ -20,7 +20,7 @@ fn swapped<S, T>(p: Pair<S, T>) -> Pair<T, S> => !p {
 
 let p = swapped(Pair { first: "one", second: 1 })   // a Pair<Int, Str>
 
-type Outcome<S, T> = Ok S | Err T                   // a generic alias
+type Outcome<S, T> = Done S | Fail T                 // a generic union
 ```
 
 The type arguments are usually inferred from the values, as in the call to
@@ -237,17 +237,13 @@ fn swap<T, S>(v: Either<T, S>) -> Either<S, T> => !v {
 }
 ```
 
-An optional of a variable is the one place a bare variable takes several arms:
-`T?` meeting `Num | Txt | Nul | None` binds `T = Num | Txt | Nul` (the `None`
-arm takes `None`, `T` the rest), which is how std's `eq<T>(a: T?, b: T?)`
-compares two optional unions with the union's own `eq`. The plain match is
-tried first, so a `T?` meeting `Int?` still binds `T = Int`.
+An optional of a variable binds the variable to what the optional holds: `T?`
+meeting a `Json?` binds `T = Json`, a whole named union, which is how std's
+`eq<T>(a: T?, b: T?)` compares two optional unions with the union's own `eq`.
+A `T?` meeting `Int?` binds `T = Int`.
 
-An arm that fits **several** of the argument's arms makes the call
-**ambiguous**: `Ok T | Err S` meeting `Ok A | Ok B | Err Str` does not bind
-`T = A | B` (a tag never spreads over a union). The error names the arms;
-write the type arguments, or carve the union at the call with `over`
-([Unions](Unions.md)).
+A tag never spreads over a union: `Ok T` meets the one `Ok` arm, and `T` is its whole payload, a union
+included (`T = A | B` is never made from two arms).
 
 ### The expected type binds first
 
@@ -327,9 +323,6 @@ distinct, and a call picks one by the tag of its argument. Leaving the argument 
 that takes its payload: `f(x: Verdict.Good)` is chosen over `f(x: Int)` for a
 `Verdict.Good`, including inside an `over` branch ([Unions](Unions.md)).
 
-The `...T` span spread of earlier versions is retired: write a declared union
-with tags for the arms that used to be captured as a group.
-
 ## Type aliases
 
 Type aliases make union and tuple types more readable. An alias may be
@@ -339,13 +332,12 @@ generic:
 type Choice<S, T> = Left S | Right T
 ```
 
-An alias is a name for the type it stands for, not a new type: it expands
-where it is used, with its type arguments substituted.
+A `type` of one type that is no union is an alias: a name for the type it stands for, not a new
+type. It expands where it is used, with its type arguments substituted, and has no body.
 
-An alias of a **union** is also a declaration of its own: it may state
-obligations and have a body of functions declared on it
-([A named union's functions](Unions.md#named-unions)).
-An alias of any other type has no body.
+A `type` whose right side is a union declares a union of its own, not an alias: it is a type
+distinct from any other with the same arms, may state obligations, and may have a body of functions declared on it
+([A named union's functions](Unions.md#named-unions-and-written-sets)).
 
 Type aliases need to be imported like everything else
 ([Modules](Modules.md)).

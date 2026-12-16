@@ -1,10 +1,5 @@
 # Unions
 
-> The sections marked *(new)* describe design that is decided but not built yet: which unions fit
-> where, the last limits on conversion, promotion at a call, two bare type variables, and tags that
-> never meet.
-> Everything else on this page is built.
-
 ## Overview
 
 A union `A | B | C` holds a value of exactly one of its **arms**. It is how Salvo says "one of these":
@@ -35,12 +30,11 @@ No function takes the union whole, so the call says how to split it: `over *` is
 `over` with a written list of parts (`eq(a, b) over Json | Str else { false }`) compares two `Json`s
 with `Json`'s `eq`, two strings with `Str`'s, and anything else as unequal.
 
-If you know TypeScript, a union is close to a TypeScript union type: written inline, its arms in any
-order, one union fitting where a wider one is expected. A name (`type Shape = Circle | Rect`) is a name
-for the union, as a TypeScript type alias is, and can carry functions as a Kotlin `sealed` class
-does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declared elsewhere, a call carved
-over a union is a test of the arm rather than a virtual call, and the same type may appear twice under
-different tags (`type Text = Full NonEmpty Str | Plain Str`).
+A union is closest to a Kotlin `sealed interface` or a Rust `enum`, with arms that may be types declared
+elsewhere. A name (`type Shape = Circle | Rect`) declares a type of its own that can carry functions, as a
+sealed class does; a set written inline, as a TypeScript union type is, is a subset of the declared union that holds it,
+and a subset fits where a wider one is expected. A call carved over a union is a test of the arm rather than a
+virtual call, and the same type may appear twice under different tags (`type Text = Full NonEmpty Str | Plain Str`).
 
 A union you use more than once has a name, and a name is more than a shorthand. `type Shape = Circle |
 Rect` declares a **named union**, a type of its own whose arms are `Circle` and `Rect`. A set written out
@@ -50,10 +44,30 @@ whole union is wanted. When no declared union holds a written set the compiler s
 declaration; when two do, you say which by writing the set through its union (`Shape.(Circle | Rect)`)
 ([Named unions and written sets](#named-unions-and-written-sets)).
 
+An arm can carry a **tag**, a name written before its payload, so that two arms may hold one type and an arm may
+hold nothing. A tag belongs to its union: it is applied like a function (`Good 3`), tested with `is Good`, and
+written through its union (`Verdict.Good`) where two unions declare one name. std's `Option` and `Result` are
+named unions of this kind: `Int?` is an `Option<Int>`, and `Result<T, ...E>` has the arms `Ok T` and `Err ...E`, the
+second holding a *row* of zero or more error types ([Rows and free unions](#rows-and-free-unions)). A declaration
+marks the arms the `?:`, `?.` and `?>` operators remove with `?|` ([The `?|` arms](#the--arms)).
+
+```salvo
+type Verdict = Good Int | Bad Str | Unsure
+
+fn describe(v: Verdict) -> Str {
+    return when v {
+        is Good { "good ${v}" }
+        is Bad { "bad: ${v}" }
+        is Unsure { "unsure" }
+    }
+}
+
+fn run() -> Str { return describe(Unsure) }
+```
+
 The sections below are, in order: testing arms; which unions fit where; named unions and written sets;
 converting a union to another type; calling a function with a union; carving a union with `over`; comparing and
-hashing unions; tags that never meet; writing an operator for a union; unions of literals; and what is
-not there yet.
+hashing unions; writing an operator for a union; unions of literals; and claims on a union and its arms.
 
 ## Testing an arm: `is` and `when`
 
@@ -63,14 +77,18 @@ C#:
 ```salvo
 type StrOrInt = Str | Int
 
-let string_or_number: StrOrInt = func()
-if string_or_number is Str s {
-    // The type of `string_or_number` is `Str` in this block
-}
+fn func() -> StrOrInt { return 1 }
 
-while string_or_number is Int i {
-    // The type of `string_or_number` is `Int`
-    string_or_number = func()
+fn demo() {
+    let string_or_number: StrOrInt = func()
+    if string_or_number is Str s {
+        // The type of `string_or_number` is `Str` in this block
+    }
+
+    while string_or_number is Int i {
+        // The type of `string_or_number` is `Int`
+        string_or_number = func()
+    }
 }
 ```
 
@@ -78,8 +96,8 @@ while string_or_number is Int i {
 flow](Control-Flow.md#when-expressions)) takes a union apart arm by arm and checks that every arm is
 handled.
 
-It makes no sense to have duplicate types in a union, unless they are qualified (see
-[Qualifiers](Qualifiers.md)): `Str | Str` is equivalent to `Str`, and simplified to it.
+A union has no duplicate arms: `Str | Str` is `Str`. Two arms of one type are told apart by tags, never by a claim alone
+(see [Tags and `?|` arms in a declaration](#tags-and--arms-in-a-declaration) and [Qualifiers](Qualifiers.md)).
 
 The type of a variable can never get more general (although its qualifiers can change; see
 [Qualifiers](Qualifiers.md)), and Salvo does not support variable shadowing. In the example above,
@@ -92,8 +110,14 @@ once per iteration, for a `while`. That is what makes the take-until-empty loop 
 drain a collection:
 
 ```salvo
-while remove_first(queue) is Ticket next {
-    redeem(next)                    // one `remove_first` per turn
+struct Ticket { id: Int }
+
+fn redeem(t: Ticket) { }
+
+fn drain(queue: Mut List<Ticket>) {
+    while remove_first(queue) is Ticket next {
+        redeem(next)                // one `remove_first` per turn
+    }
 }
 ```
 
@@ -138,7 +162,7 @@ A tag works the same way: `v is Good` on a `Verdict` narrows `v` to its `Good` a
 when the tag alone would be ambiguous. What follows the tag tests the payload: on a `Verdict<Verdict<Int>>`, `v is Good Bad`
 is true when `v` is a `Good` whose payload is a `Bad`, and narrows `v` to that payload, as `x is Some None` does on an `Int??`;
 `v is Good Str` on a `Verdict<IntOrStr>` tests the payload's arm in the same way. A `when` arm does not reach into a tag's
-payload yet: write the arm `is Good` and a `when` over its payload inside it.
+payload: write the arm `is Good` and a `when` over its payload inside it.
 
 **A name narrowed to one arm is a view of that arm's payload.** After `n is Int`, `n` is `Int in n`: the `Int` stored in the
 variable `n`, a projection of the payload rooted in the variable ([Projections](Projections.md)). It reads, ranks and is called
@@ -151,7 +175,7 @@ with no payload stays the arm (`U.Empty`). Hovering the name shows both: `Str in
 condition, beside `&&` and `||`, `!is`, or a `when` head) that none of the arms left can match is
 `is-union:no-arm-matches`, wherever it is written, whether it names a tag or a type:
 
-```salvo
+```salvo no-check
 type AV = S Str | Bool Bool | Null Bool
 
 fn f(v: AV) -> Int {
@@ -188,6 +212,9 @@ The view behaves like any projection of its variable:
   hands back) cannot be moved.
 - **A call that takes no payload takes the variable.** With only `f(Number)` in scope, `f(o)` passes `o` itself, the `Number`
   it is, with no copy; a union of `Mut` arms passed so is written through, and the caller sees the write.
+- **Where the union is wanted, the arm is passed, unless its payload is the union itself.** With `type U = Int | Count Int` and
+  `fn label(u: U)`, under `u is Count` the call `label(u)` gets the `Count`, and `return u` into a `U` returns it: the value keeps the tag it was
+  tested for. Only where the payload is the union (`eval(e)` under `is Neg` of `Expr`, above) is the payload passed.
 
 **A written arm type is the union's.** `Number.Int`, `Verdict.Good Int` and `Result.Ok Int` written as types (a parameter, a
 return type, a `let` annotation, a list's element) are values of their union known to hold that arm. They are values of their
@@ -203,17 +230,15 @@ written beside the tag is the claim inside it: `NonEmpty Branch List<Node>` is `
 tag reads this way: over a bracketed or optional payload (`Bad (Str | Bool)` is `Verdict<StrOrBool>.Bad`, `Held Int?` is
 `Slot.Held`), two tags in a row (`Good (Bad Int)` and `Good Bad Int` are both `Verdict.Good (Verdict.Bad Int)`), and beside `Mut`,
 `once` or a projection, which describe how the payload is held (`Good Mut List<Int>` is `Good (Mut List<Int>)`). A tag
-*applied* to a value with no type expected of it (`let x = Bad y`, an element of `List(Bad y)`) is still typed as the older
-tag over its payload for now: annotate it (`let x: Bad Int = Bad y`, `let vs: List<Bad Int> = …`) where it must pass as the
-arm. Such a value still **passes where only the payload is
+*applied* to a value with no type expected of it (`let x = Bad y`, an element of `List(Bad y)`) is typed as the tag over
+its payload, not as the arm: annotate it (`let x: Bad Int = Bad y`, `let vs: List<Bad Int> = …`) where it must pass as the
+arm. Such a value **passes where only the payload is
 wanted**, read out of the arm on the way: as an operand, a field read, an argument no union function takes, the subject of a
 `for`, a condition, a called fn value. It passes where its union or any subset holding its arm is wanted as it is, with no copy;
 a payload passes where the one-arm subset is wanted, put into the arm. `Either.Left Int` names the one arm of a generic union,
 and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). A
 `List<Number.Int>` holds `Number` values, each read as its `Int` where an `Int` is wanted. An optional of one arm
-(`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted. `Option`'s `Some` is the exception:
-an `Int?` known to be present is the `Int` itself, as before. So, for now, is one arm of a union that lists literals (`type Mode
-= "a" | "b" | Fst Int`), and an arm with no payload.
+(`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted.
 
 A **binding** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
 are the payloads, without the tag, and are no views of the variable.
@@ -252,7 +277,8 @@ values of those arms, none of them unwrapped. A written type picks a reading too
 `Expr`. In Rust terms, the narrowed `e` is the `child` of an `if let Expr::Neg(child) = &e` you would write by hand, and `x ::
 Expr.Neg` keeps the enum value; Kotlin's smart cast reads a narrowed name as its narrower type in the same way. An `over` is no
 such call: each part goes to the function for its arm. Unwrapping a value that may be any of several arms, `x :: -Expr.(Neg |
-Pos)` on one known to be `Neg` or `Pos`, is not built yet.
+Pos)` on one known to be `Neg` or `Pos` with one payload type, is refused (`union-narrow:unwrap-several`): take the
+payload with a binding in a `when` arm.
 
 A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
 matches the payload's arms, the subset being that union by value.
@@ -270,7 +296,7 @@ fn read(x: Int | Long) -> Str {
 ```
 
 On a subject that is one tagged arm holding a union, `r is Str` on a `Bad (Str | Bool)` tests that inner union, and both sides
-of the test stay inside the tag: `r` is a `Bad Str` where it holds. (A `when` over such a subject is not built yet.)
+of the test stay inside the tag: `r` is a `Bad Str` where it holds.
 
 ## Which arm a value goes into
 
@@ -290,10 +316,13 @@ fn label(u: Text) -> Str {
     }
 }
 
-let s = "abc"
-if s is NonEmpty {
-    let n = label(Proved s)     // "a name"
-    let m = label(Unproved s)   // "nothing": the tag decides
+fn demo(s: Str, t: Str) => !s, !t {
+    if s is NonEmpty {
+        let n = label(Proved s)     // "a name"
+    }
+    if t is NonEmpty {
+        let m = label(Unproved t)   // "nothing": the tag decides
+    }
 }
 ```
 
@@ -303,7 +332,7 @@ specific arm of the target, and a tag is part of what an arm is, so a `Left Int 
 although both hold an `Int`. Arm order does not matter: a `Fst Int | Snd Int` passed to a function over
 `Snd Int | Fst Int` keeps every value's tag.
 
-## Lifting, widening and joining inside one union *(new)*
+## Lifting, widening and joining inside one union
 
 Every union has a **ceiling**, the declared union that holds its arms, and a written set such as
 `Int | Long` is a subset of its ceiling (`Number`). Three things happen inside one ceiling without a
@@ -324,7 +353,7 @@ fn area(s: Shape) -> Int {
 }
 
 fn demo(flat: Circle | Square, c: Bool) -> Int {
-    let n: Number = 3                                  // lifted into the `Int` arm of `Number`
+    let _n: Number = 3                                 // lifted into the `Int` arm of `Number`
     let w: Shape = flat                                // a subset widens into its ceiling
     let j = if c { Circle { r: 1 } } else { Tri { b: 2 } }   // joins to `Circle | Tri` of `Shape`
     return area(w) + area(j) + area(flat)
@@ -349,8 +378,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 - **A tag as an alias.** A one-arm subset (`Text.Plain`, the declared arm of `type Text = Plain Str |
   Full NonEmpty Str`) names one arm, so a value that fits the payload lifts into it by itself, put into
   the arm: `let s: Text.Plain = "something"` works as `let s = Text.Plain "something"` does, and so do
-  a return, a field, an assignment and a call, `show("x")` for `fn show(t: Text.Plain)` (one arm: nothing
-  picks a union silently, so the call rule below does not apply). The payload keeps its claims: a
+  a return, a field, an assignment and a call, `show("x")` for `fn show(t: Text.Plain)`. The payload keeps its claims: a
   `Text.Full` takes a `NonEmpty Str` only. Inside a `List`, a tuple or a function type the subset and
   its payload stay two types.
 - **Joining into a written type.** Where the join has a union written for it (a return type, a
@@ -369,11 +397,14 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   `if c { get(xs, 0) ?: unreachable!() } else { 7 }` is a `Got(xs)`, and branches that view
   different places (`Str in xs`, `Str in ys`) are one `Got(xs | ys)`. Each branch takes the arm
   of the declaration that has its type (its tag, if it carries one). With a type written for the
-  value the join is held by that type as before. (Two branches of one type join to it, places or not.)
+  value the join is held by that type. (Two branches of one type join to it, places or not.)
 - **Joining rows.** Two instances of one union that differ only in their row join to the instance whose
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
   as a free union widens.
+- **Arms with their own tag.** A narrowed arm whose tag the outer union also carries enters the arm its tag names:
+  with `e: Result<Int, Str>.Err`, `return Ok e` for `-> Result<Result<Int, Str>, Int>` is that `Ok`, and `Err e` is
+  refused. A tag belongs to its union and does not change meaning with the payload's type.
 - **Optionals.** `T?` is the union `Option<T>(s) = Some (T in s) ?| None` from std (`(Str in xs)?` is
   `Option<Str>(xs)`), and every union with `None`
   among its arms is one: `A | B | None` is `(A | B)?`, whose set `A | B` names its union like any other.
@@ -437,6 +468,10 @@ fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused
 fn f(n: Number.Int) -> Str { return "int" }                 // refused
 ```
 
+The return type does not separate such a pair: `fn f(n: Number) -> Int` beside `fn f(n: Number.Int) -> Str` is the
+same error, while two functions whose parameters are identical stay an [overload set by return
+type](Functions.md#overloading-by-return-type).
+
 To treat some arms apart, take the union in one function and `when` over it, or give the other function
 another name. A subset parameter still restricts what its one function accepts. Over several parameters,
 a declaration is refused when every position agrees, each being the same type or the same union instance.
@@ -451,7 +486,7 @@ other: `f(Int?)` beside `f(Option.Some Int)` is refused.
 A type argument follows the same rule as a value: a subset widens where it is **only read** and not
 where it may be written, decided per type parameter and never by a container's name.
 
-```salvo
+```salvo no-check
 fn total(xs: List<Number>) -> Double { /* … */ }
 fn grow(xs: Mut List<Number>) { add(xs, 2.5) }          // adds a Double
 
@@ -475,7 +510,7 @@ fn demo(xs: List<Int | Long>, ys: Mut List<Int | Long>) {
   Str)` is no `(Number, Str)` and `List<Int>` is no `List<Number>`, and a one-arm subset is no
   payload there (`List<Number.Int>` is no `List<Int>`). Write the conversion element by element.
 
-## Which unions fit where *(new)*
+## Which unions fit where
 
 One union fits where another is expected when **every arm of the first fits some arm of the second**.
 A type that is not a union counts as a union of one arm. So:
@@ -483,23 +518,22 @@ A type that is not a union counts as a union of one arm. So:
 ```salvo
 type Wide = Int | Str | Bool
 
-let a: Int | Str = 3                      // a subset of `Wide`; `Int` fits the `Int` arm
-let b: Wide = a                           // each of `a`'s arms has a home
-let c: Int | Str = b                      // error: `Bool` has nowhere to go
-let d: Str | Int = a                      // arm order never matters
-let e: Str | Int = n                      // with `n: Positive Int`: it fits the `Int` arm
+fn demo(n: NonEmpty Str) {
+    let a: Int | Str = 3                  // a subset of `Wide`; `Int` fits the `Int` arm
+    let w: Wide = a                       // each of `a`'s arms has a home
+    let d: Str | Int = a                  // arm order never matters
+    let e: Str | Int = n                  // with `n: NonEmpty Str`: it fits the `Str` arm
+    // let c: Int | Str = w               // error: `Bool` has nowhere to go
+}
 ```
 
 An arm fits another the way any value fits a type: by dropping qualifiers it does not need (a
-`Positive Int` is an `Int`), a literal fitting its base (`"a"` is a `Str`), `None` fitting an optional.
-Two unions can each fit the other without being the same type: `Positive Int | Int` and `Int` do.
+`NonEmpty Str` is a `Str`), a literal fitting its base (`"a"` is a `Str`), `None` fitting an optional.
 
 **Inside a type argument nothing widens.** A `List<Int>` is not a `List<Int | Str>`, as a Kotlin
 `MutableList<Int>` is not a `MutableList<Any>`: something could add a `Str` to it. A written set
-that a declared union holds is laid out as that union whichever order its arms are written in, so
-`List<Int | Str>` and `List<Str | Int>` are one type there; a union that keeps its structural form
-(one with a `None` arm, say) fits inside a type argument only when written the same way (see
-[Not there yet](#not-there-yet)).
+that a declared union holds is that union's subset whichever order its arms are written in, so
+`List<Int | Str>` and `List<Str | Int>` are one type, and so are the two orders of a set with a `None` arm.
 
 ### A value into a named union is a conversion
 
@@ -541,7 +575,7 @@ type Shape = Circle | Square : ToStr<self> {
         }
     }
 
-    fn area(shape: Shape in _) -> Int {
+    fn area(shape: Shape) -> Int {
         return when shape {
             is Circle { 3 * shape.radius * shape.radius }
             is Square { shape.side * shape.side }
@@ -566,6 +600,10 @@ declared in its file, so that file may declare its operators, whatever files its
 The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
 data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
 name for that type, with no functions of its own, and a body on it is an error.
+
+A union may not share its name with a namespace of its module (`union-decl:namespace-name`): `namespace Json { struct
+Num { … } }` beside `type Json = Json.Num | Str` is refused, and the arms are written as tags instead (`type Json = Num
+Float | Text Str`).
 
 A declared union is a type of its own, and its **whole ceiling** is what its name means: `fn f(s: Shape)`
 takes a `Shape`, and a value of one arm enters it (`f(circle)`). The ceiling never narrows without a
@@ -623,8 +661,9 @@ fn two(v: Good Int | Bad Str) -> Int { return 1 }       // a subset of `Verdict`
 fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 ```
 
-A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
-carry yet: a `None` arm (`Int?`) or a literal.
+A set with a `None` arm is the optional of the set without it: `Int | Long | None` is `Number.(Int | Long)?`. A set of
+literals alone (`"a" | "b"`) is held by no declaration and stays a set of its base type's values; a literal beside an
+arm that is not a literal is `union-set:none` (declare `type Found = Int | "missing"`).
 A set whose arms carry claims (`NonEmpty Str | Int`, `Good Int | Bad Str` over `provenance qualifier Good<T> for T`,
 `Okay Int | Error Str` over `qualifier Okay<T> for T`, a qualifier with no body)
 is held like any other: by a union declaring those claimed arms (`type Either = NonEmpty Str | Int`), or it is `union-set:none`. A written set with a projection arm (`Str in xs | Int`)
@@ -712,11 +751,10 @@ of that arm: with `show(j: Json)` and `show(s: Str)`, `show(u) over *` on a `Key
 `show(Json)` for the `Json` arm and `show(Str)` for the `Str` arm ([Calling a function with a
 union](#calling-a-function-with-a-union)).
 
-**An optional is still flat.** Until optionals are a union of their own, `Key?` is the arms of `Json`
-spelled out, `Str` and `None`, and a value read back from it as a `Key` is wrapped into the `Json` arm
-again; nothing needs writing for either direction.
+**An optional of a named union is an `Option` of it.** `Key?` is `Option<Key>`: its `None` is the `Option`'s, not
+a `Null` arm of `Key`, and a `Key` read back out of it is the union as it was, with nothing to write in either direction.
 
-### Tags and `?|` arms in a declaration *(new, declarations only)*
+### Tags and `?|` arms in a declaration
 
 A union declaration can name its arms. A word before an arm's type is the arm's **tag**, a bare name with
 no type is an arm with no payload, and a `?|` in place of the `|` before an arm marks it for the `?` operators:
@@ -766,9 +804,16 @@ type B = Mutt List<Int> | Str   // warning: did you mean the qualifier `Mut`?
 ```
 
 A tag is a name wherever its union is in scope: written bare when only one union in scope declares it,
-and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`). A type of the tag's name
-is the type. A union you declare shadows a standard-library name in its module, so a module may declare
-its own `Ok`.
+and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`). A union you declare shadows a
+standard-library name in its module, so a module may declare its own `Ok`.
+
+A tag and a type may share a name. In a declaration a bare arm name is the type when a type of that name is in scope
+and declares a tag otherwise: `type Number = Int | Long` has type arms, and `type Stops = Timeout | Cancelled` has tags
+when no such types exist. A bare arm written before its type existed reads as the type once the type comes into scope;
+writing the tag with its union's name (`Stops.Cancelled`) keeps it a tag, and hovering an arm shows which reading it got.
+At a use site, a bare name that is both a type in scope and a declared tag is read as the type, unless the type
+expected there is the tag's union, which picks the tag; `Stops.Cancelled` and `Cancelled@errors` say which in any
+position.
 
 A tag may be written with its union's name before a dot, which is always the tag, whatever types of that name
 are in scope; the type is then named through its module, `Cancelled@errors`:
@@ -779,8 +824,12 @@ struct Failed { n: Int }
 type Stops = Timeout | Stops.Failed Int     // the tag `Failed`, beside the struct `Failed`
 ```
 
-A payload-less tag written this way beside a type of the same name is not supported yet
-(`union-decl:not-yet`).
+A payload-less tag written this way beside a type of the same name is refused (`union-decl:not-yet`); one with a
+payload works.
+
+A declaration with one arm beside `None` is its own type: `type Shape = Circle | None` is the `Option` of the one-arm
+union `Shape.Circle`, not a `Circle?` (an alias, `type Shape = Circle?`, is the `Circle?`). `type Maybe = Maybe Int |
+None` is not refused for naming its union: the `None` beside one arm makes an optional, not a second arm.
 
 Only a union of one arm may use its own name as its tag (`type Code = Code Int`). In a union of several
 arms the name is the union's, so an arm tagged with it is refused at the arm (`union-decl:own-name-tag`):
@@ -793,6 +842,66 @@ type Wide = Whole Int | Other Str  // give the arm another tag
 A use of the refused tag reads as `Unknown`, so the declaration is the one diagnostic.
 
 A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`).
+
+### Using tags
+
+`Good x` applies a tag a union declares to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a
+type, so a tag can be an arm of a written set: `Good Int | Bad Str` is a subset of the union that declares them. The
+value after a tag is one primary expression: a literal, a name, a call, a struct literal, a bracketed expression or
+another tag application, so `Err Invalid Diagnostic { pos, message }` is `Err(Invalid(Diagnostic { pos, message }))`,
+and `Err(Invalid Diagnostic { … })` and `Err Invalid(Diagnostic { … })` mean the same. Anything longer is bracketed:
+`Ok(a + b)`. A tag written through its union applies the same way: `Json.Object Map("name": "roland")` and
+`Json.Object(m)`. An arm with no tag of its own is applied through its union, `Json.Bool true`, which is `true` as the
+one arm `Json.Bool`. A call after a tag takes its type arguments from the arm's payload, as from any expected type:
+`Ok List("x")` into a `Result<List<Json>, Str>` is a `List<Json>`, and `Map(…) :: Json` puts the map into `Json`'s
+`Object` arm, the one arm whose payload it fits, as `let j: Json = Map(…)` does.
+
+A tag is its own type. `Good (Good Int)` is a different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`,
+and a union holds one payload type per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags
+over one payload type, `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments
+the payload fixes: for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, and `let r:
+Outcome<Int, Str> = Fine 3` says it. So does a parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when
+every overload of `take` the call could still mean takes that one type there.
+
+A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1` is `(Good x) + 1`
+and an `Int`, and a field read, a dot call or a `for` over a tagged value is the payload's. So is a one-arm subset of a
+named union. A container is not: a `List<Good Int>` is no `List<Int>`.
+
+```salvo
+type Verdict<T> = Good T | Bad T
+
+fn describe(n: Int) -> Int { return n }
+
+fn run(g: Good Int) -> Int {
+    return describe(g) + g + 1
+}
+```
+
+`is Good` and a `when` arm select the arms over a tag, so two tags over one payload type are told apart at run time, and
+a tag with no payload is a value of its own, written without braces (`Timeout { }` is `tag-unit:not-a-struct`):
+
+```salvo
+type Verdict = Good Int | Bad Int | Timeout
+
+fn describe(r: Verdict) -> Str {
+    return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+        is Timeout { "timeout" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(describe(Good 3))
+    println(describe(Timeout))
+}
+```
+
+At run time a named union is a sealed interface on Kotlin and an enum on Rust, with a variant per arm named by its tag,
+so `Good Int | Bad Int` holds two `Int`s that no test can confuse. The `?` after a tag's payload belongs to the payload:
+`type Slot = Held Int? | Empty` has the arm `Held (Int?)`, and `Held None` is a value of `Slot`, not its absence. An
+optional of a tag application is bracketed, `(Held Int)?`.
 
 ### Recursive unions
 
@@ -830,8 +939,7 @@ tag, a payload with no reference to it, or one with the reference under `?` or i
 `type Loop = Here Loop | There (Int, Loop)` has no value (`union-decl:no-base`). A struct still may not
 contain itself (`type-no-cycle`): a recursive union, or a `List` of the struct, is the way to write one.
 On Rust an arm that holds the union holds it boxed, which costs an allocation per level; Kotlin needs
-nothing. A recursive union with a row parameter, roots or `?|` arms that build no ceiling cannot be used yet
-(`union-decl:not-yet`).
+nothing. A recursive union with a row parameter cannot be declared at its own arguments (`union-decl:non-regular`, then `union-row:bare`), and one with roots cannot be used (`union-decl:not-yet`); `?|` arms are fine.
 
 A field or a tuple element narrowed to an arm that holds its own union (`if b.e is Neg { depth(b.e) }`) is
 refused: read in place it would be the whole value, and there is no name to say the arm. The `::` forms do not
@@ -866,7 +974,7 @@ following lines that begin with `|` or `?|`, with no parentheses:
 
 ```salvo
 type Reply = Data Str
-    | Pending
+    | Waiting
     ?| End
     ?| Failed Str
 ```
@@ -880,9 +988,9 @@ A pick over a union that marks no arm among the ones its subject holds is an err
 `x` is an `Int | Str | Bool`, or where `x` was narrowed to an arm that is not marked), and so is one where every arm the
 subject holds is marked (`arm-marked:all`: `r ?: 0` on a `Result<Int, Str>` narrowed to `Err`), which would leave
 nothing for the other side. `?.` applies its link to the unmarked arms and
-`?>` replaces them. The unions that have no declaration (a literal union) keep the old rule, the `None` arm or else the last.
+`?>` replaces them.
 
-### Rows and free unions *(new)*
+### Rows and free unions
 
 A union may take one **row parameter**, written last as `...E`. Its argument is zero or more types, and the arm
 whose payload is `...E` holds whichever the use binds:
@@ -919,8 +1027,8 @@ are not members (`free-union:member`), `Box<Int> | Box<Str>` are one class at ru
 a member may not be an arm of another member (`free-union:overlap`: `Circle | Shape` when `Shape` has a `Circle`
 arm). Two unions that share an arm are two members, and so are two one-arm unions of one tag and payload
 (`type Count = Num Int` and `type Other = Num Int`): a `Count` lifts into `Count`, `r is Other` is false for it, and a
-bare `Int`, which either would take, is ambiguous (`union-arm-entry:several`). A set that is written with its union's name
-(`Number.Int | Number.Long`) is a subset of that union and one type, and a set that is not is a free union even
+bare `Int`, which either would take, is ambiguous (`union-arm-entry:several`). In a row argument, a set that is written with its union's name
+(`Number.(Int | Long)`) is a subset of that union and one type, and a set that is not is a free union even
 if a named union of those arms is in scope.
 
 A free union is never a value you write: `let x: ParseError | HttpError` is `union-set:none`, and so is
@@ -968,6 +1076,11 @@ that holds it, never as a value of its own.
   tags are, the arm when all its members are, and a `when` that leaves some out names them:
 
   ```salvo
+  type Code = Gone | Slow Int
+  type Fault = Bad | Worse Int
+  struct Timeout { ms: Int }
+  type Outcome<T, ...E> = Done T ?| Fail ...E
+
   fn kind(r: Outcome<Int, Code | Fault | Timeout>) -> Str => r {
       return when r {
           is Done { "done" }
@@ -982,9 +1095,12 @@ that holds it, never as a value of its own.
   the member itself. Narrowed to the row arm, `if r is Fail { log(r) over * }` calls `log(Code)`, `log(Fault)` or
   `log(Timeout)`. A user's union with a row works the same way: on a `type Bag<...E> = Item ...E | Empty`,
   `name(b) over *` on a `Bag<Apple | Pear>` calls `name(Apple)`, `name(Pear)` and `name(Bag.Empty)`.
-- **No function takes a free union**, `eq` and `to_str` included: a call on the arm's payload is written with
-  `over`. A union with a row gets its `eq`, `hash`, `cmp` and `to_str` at an instance ([Comparing
-  unions](#comparing-unions)).
+- **No function is derived or filled in for a union that holds a free union**, `eq`, `hash`, `cmp` and `to_str`
+  included, and none takes the free union itself. `r1 == r2` on two `Result<Int, A | B>` is refused
+  (`union-derive:free-union`), and so is an implicit fill such as a `Set` or `sort` over one; a call is written with
+  `over` at each use (`eq(r1, r2) over * else { false }`). This holds for std's unions (`Result`, `Read`). A union of
+  your own with a row may declare a function per instance in its own file ([Stamping at a union](#stamping-at-a-union)).
+  A row of one type is that type, not a free union, so `Result<Int, A>` keeps std's generic functions.
 
 A row of no types leaves the arm out: `Outcome<Int>` is `Outcome.Done Int`, a `Fail` check on it is
 `is-union:no-arm-matches`, and `x ?: 0` on it removes nothing, which is a warning (`arm-marked:dead`). A value
@@ -993,9 +1109,16 @@ rebuilt: see [Widening a row](#widening-a-row).
 
 A `when` over a row of no types needs only the arms left: `when r { is Done { … } }` on an `Outcome<Int>`.
 
+A function may take a bare row type, `fn wrap<...E>(x: ...E) -> Result<Int, ...E> => !x { return Err x }`, with the limits
+`throw` has: the argument is one member's value, lifted in at the call, and in the body it can only be handed on (as
+a tag's payload, to `throw(x)`, or to another `...E`-typed parameter); an `is`, a call or a `let` copy of it is
+`union-row:value-use`.
+
 A function generic over a row takes `...E` as a type argument and passes the row arm on unchanged:
 
 ```salvo
+type Outcome<T, ...E> = Done T ?| Fail ...E
+
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) -> Outcome<U, ...E> => !r, f {
     if r is Done {
         return Done f(r)
@@ -1009,11 +1132,11 @@ check or a `when` head that names a member inside it is an error (`union-row:ins
 Fail`) is not. The caller, who knows the members, tests them. `...E | Timeout` adds a member to a row (one already
 in `E` is not added twice), and since a member is a named type, a call that binds `E` to a type that is not one
 (`Str`) is an error naming the signature that asks for it (`free-union:member`). A function that grows a row in its
-signature type-checks, and both backends generate it (Rust rebuilds the result at a call whose members are known, and refuses a call inside another generic whose row is still open, `rs-row-grow:open`). A row of no types is not yet inferred
+signature type-checks, and both backends generate it (Rust rebuilds the result at a call whose members are known, and refuses a call inside another generic whose row is still open, `rs-row-grow:open`). A row of no types is not inferred
 at a call to a function generic over the row. A row is no type of a value: writing it without `...` (`x: E`) is
 `union-row:bare`.
 
-### Message sets *(new)*
+### Message sets
 
 An actor effect's messages are a union the compiler writes for you: `message[Inventory]` is a named union with one arm per
 send member, each arm the struct of that member's parameters, so `m is .Restock` and `m is Inventory.Restock` test an arm as for
@@ -1032,14 +1155,19 @@ the rule for a conversion between two instances of one union: implicit at a `ret
 and a call argument.
 
 ```salvo
-fn fetch(url: Str) -> Outcome<Str, HttpError | ParseError> { … }
-fn report(r: Outcome<Str, HttpError | ParseError | Timeout>) { … }
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+struct Timeout { ms: Int }
+type Outcome<T, ...E> = Done T ?| Fail ...E
 
-fn load(url: Str) -> Outcome<Str, HttpError | ParseError | Timeout> {
+fn fetch(url: Str) -> Outcome<Str, HttpError | ParseError> => !url { return Done url }
+fn report(r: Outcome<Str, HttpError | ParseError | Timeout>) => !r { }
+
+fn load(url: Str) -> Outcome<Str, HttpError | ParseError | Timeout> => !url {
     return fetch(url)               // rebuilt at the return
 }
 
-fn show(url: Str) {
+fn show(url: Str) => !url {
     report(fetch(url))             // rebuilt at the call too
 }
 ```
@@ -1058,7 +1186,7 @@ same with the tag written: any one-arm value of the expected union's own tag pas
 ## Converting a union
 
 A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |
-Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Good Int | None` into `Int?`. Each
+Int` into `Int | Str`, `NonEmpty Str | Long` into `Str | Long`, `Good Int | None` into `Int?`. Each
 arm of the value enters its most specific arm of the target: `Yes Int | Other Str` into `Other Str | Yes Int`
 puts a `Yes Int` into the `Yes Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Int` enters the
 `NonEmpty Str` arm.
@@ -1070,12 +1198,14 @@ at a `let` with a type, a return, a field, a default, an assignment and a call a
 arm it is narrowed to reads as its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
 
 ```salvo
-fn read() -> Result<Int, Int> { … }
+fn read() -> Result<Int, Int> { return Ok 1 }
 
-let n: Int = read()               // error: the union fits `Int` only arm by arm
-let r = read()
-if r is Ok {
-    let n: Int = r                // fine: `r` is the `Ok` arm here, an `Int`
+fn demo() {
+    // let n: Int = read()        // error: the union fits `Int` only arm by arm
+    let r = read()
+    if r is Ok {
+        let n: Int = r            // fine: `r` is the `Ok` arm here, an `Int`
+    }
 }
 ```
 
@@ -1083,7 +1213,7 @@ Unions of literals are their base everywhere, since their arms are one arm at ru
 
 **A call over the arms is written `over`.** With only `takes(Int)`, `takes(read())` is an error, and
 `takes(read()) over *` runs `takes` once per arm, which matters when there is more than one overload
-(with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes(Ok Int)`). The same holds wherever a
+(with `takes(Int)` and `takes(Result<Int, Int>.Ok)`, the `Ok` arm reaches `takes(Result<Int, Int>.Ok)`). The same holds wherever a
 function is chosen for the argument: a generic one (`xs.add(read())` on a `List<Int>`), a function value
 (`f(u)` with `f: (n: Int) -> Str`), the enclosing function's own implicit (`to_str(u)`, `u == w`, `-u`
 and `u + 1` through a `?to_str`, `?eq`, `?neg` or `?plus` over `Int`, and a `for` over the union through
@@ -1139,18 +1269,21 @@ borrowed arms is never rebuilt (it is a place), and a container is converted ele
 `map`. Within one named union nothing is rebuilt: a subset widens in place, and a `::` there does
 nothing.
 
-**Re-typing** with `::` converts explicitly, widening, reordering or rebuilding. A type written after
-`::` is the target: `e :: Good Int | Bad Str | Timeout` widens, and `p :: Key` rebuilds a `Plain` as a
-`Key`. The type is read to the end
-of its line, a union included, so a pipeline after one needs parentheses (`(e :: Int | Str) |> f(_)`).
+**Re-typing** with `::` converts explicitly: it rebuilds a value as another declared union, or says what a narrowed
+name is read as. A type written after `::` is the target: `p :: Key` rebuilds a `Plain` as a `Key`. The type is read to
+the end of its line, a union included, so a pipeline after one needs parentheses (`(p :: Key) |> f(_)`).
 The bare form, `::` with nothing after it, converts to the type the position expects:
 
 ```salvo
-fn read() -> Good Int | Bad Str { … }
-fn report(r: Good Int | Bad Str | Timeout) -> None { … }
+type Integral = Int | Long
+type Number = Int | Long | Double
 
-report(read() ::)                       // widens into the parameter's union (implicit: `::` converts nothing)
-return read() ::                        // into the declared return type
+fn report(r: Number) -> None { }
+
+fn demo(i: Integral, j: Integral) -> Number => !i, !j {
+    report(i ::)                        // re-wrapped into the parameter's union
+    return j ::                         // into the declared return type
+}
 ```
 
 A bare `::` argument picks its overload by the value's own type, and converts to the parameter of the
@@ -1204,8 +1337,6 @@ fn pass(v: MAbc.(A | B)) -> None {
 a conversion would copy it (a rebuild into another named union, arms merged, `Mut` or a claim dropped, an owned arm added, a reshape); a container whose elements would convert
 (`List<Good Int | Bad Str>` into `List<Good Int | Bad Str | Timeout>`), which `map` converts element by
 element; and a value into a type it has no conversion to (`3 :: Str`). Each is an error saying which.
-*(new)* What a locator answers, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
-parameter the function keeps.
 
 ## Calling a function with a union
 
@@ -1216,6 +1347,8 @@ and `over` says how to carve the union (`f(u) over *` is one call per arm, as `w
 ```salvo
 struct A { x: Int }
 struct B { x: Str }
+type AB = A | B
+type IntOrStr = Int | Str
 
 fn f(a: A) -> Int {
     return a.x
@@ -1313,25 +1446,15 @@ Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and a plai
 refused: the generic takes `Json | Str` whole, so it prints `generic` for every value. A plain `show(j)`
 on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
 generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic over an
-optional of its variable takes it whole too, the variable taking the arms `None` leaves
+optional of its variable takes it whole too, the variable taking what `None` leaves
 ([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-subsets)): with
-`fn show<T>(x: T?)` in scope, `show(u)` on a `Json?` binds `T = Num | Txt | Nul` and prints `generic`.
+`fn show<T>(x: T?)` in scope, `show(u)` on a `Json?` binds `T = Json` and prints `generic`.
 
 A call with `over` does not have the problem, since each part is a call at the narrowed type, where the
 most specific function wins. [`over`](#carving-a-union-over) is the `when` you would write by hand,
 written once: `show(u) over Json | Str` prints `json` and `str` whatever generics are in scope.
 
-### Promotion at a call *(new)*
-
-When no candidate fits a call's arguments as they are, the arguments are promoted within their
-number class and the candidates tried again: passing an `Int` to a function with only a `Long`
-overload promotes it to a `Long`. It is a last step, so a candidate that fits exactly always beats one
-that needs promotion. Promotion is never between an integer and a float, never of a union's own arms,
-and never of a function value passed by name, an implicit fill, or a `Mut` or borrowed argument (a
-promoted value is a copy). A type variable bound by two arguments promotes the same way: `max(i, l)`
-with an `Int` and a `Long` binds `T = Long`.
-
-### Bare type variables *(new)*
+### Bare type variables
 
 A bare type variable is no arm of a written union (`fn f<T, S>(x: T | S)` is
 `union-set:untagged-variable`): a variable names no tag, so the arms are tagged in a declared union,
@@ -1341,7 +1464,7 @@ A bare type variable is no arm of a written union (`fn f<T, S>(x: T | S)` is
 
 `over` says, at a call, how its union arguments are split, and runs the call once per part:
 
-```salvo
+```salvo no-check
 f(u) over Json | Str | None                        // three parts of one union argument
 eq(a, b) over Json | Str else { false }            // two arguments, the same parts for each; cross-part is false
 eq(a, b) over Json | * else { false }              // Json as one part, every other arm as it is
@@ -1353,7 +1476,7 @@ part_cmp(a, b) over (*, *)                         // every pair of arms, one ca
 An `over` call means exactly the `when` you could have written by hand, with each branch's call spelled
 once. For `eq(a, b) over Json | Str else { false }` on `a, b: Json | Str`, that is:
 
-```salvo
+```salvo no-check
 when {
     a is Json && b is Json { eq(a, b) }     // Json's `eq`, at `(Json, Json)`
     a is Str && b is Str { eq(a, b) }       // Str's
@@ -1463,7 +1586,10 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
   names what to bind.
 - **What each call reaches.** Each call is made with one arm (`Json.Num`, its tag and payload) and
   must reach a function for that arm, for a smaller set of the union's arms, or for the arm's
-  payload. A call that would hand the arm back to a function taking the whole union (most often the
+  payload. Where a function for the arm (`show(Number.Int)`) and one for its payload (`show(Int)`) both fit, the arm's
+  is called. A function of another union that holds the payload is reached too (with `type V = Pt | Str` and `type W = Pt | Str |
+  Bool`, `wide(v) over *` for `wide(w: W)` passes the arm as its payload and wraps it), but one that takes `V?` takes the whole of `V` and is refused.
+  A call that would hand the arm back to a function taking the whole union (most often the
   function the `over` is in, which would never end) is refused: declare a function for the arm, or
   write the `when` out, which only warns about such a call. With several split arguments, one taken
   as a part is enough.
@@ -1486,7 +1612,7 @@ key's `:` in a call of `key: value` pairs), so `g(f(u) over A | B, x)` has `x` a
 Across lines, as for `is A | B`, a line may not start with `|`, `over` or `else` outside brackets.
 Parenthesize the whole expression, and inside it break anywhere:
 
-```salvo
+```salvo no-check
 return (part_cmp(a, b)
     over (Json, Json)
        | (Str, Str)
@@ -1500,7 +1626,7 @@ return (part_cmp(a, b)
 A part list can be given a name, so that functions which must agree on the parts (a `hash` and an `eq`
 for one key type) cannot drift apart:
 
-```salvo
+```salvo no-check
 over Key = Json | *
 
 fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
@@ -1512,7 +1638,7 @@ written as a clause's. Written in a clause, the name is replaced by the list's a
 and in written order, so they take part in the claims exactly as if written there: `over Key | (Str,
 Json)` is `over Json | * | (Str, Json)`. A list may name other lists, which expand in turn:
 
-```salvo
+```salvo no-check
 over Cross = (Json, Str) | (Str, Json)
 over All = Key | Cross
 
@@ -1539,7 +1665,7 @@ directly or through others, is an error.
 
 As a call argument, a function name followed by an `over` clause stands for a lambda that calls it:
 
-```salvo
+```salvo no-check
 same(t1, t2, eq = eq over Json | Str else { false })
 // is
 same(t1, t2, eq = (x, y) -> eq(x, y) over Json | Str else { false })
@@ -1588,7 +1714,7 @@ writing the lambda.
 With `over`, each call chooses `f` again at its narrowed types. With only `eq(a: Json, b: Json)` and
 `eq(a: Str, b: Str)` in scope, at a parameter `(x: Json | Str, y: Json | Str) -> Bool`:
 
-```salvo
+```salvo no-check
 same(t1, t2, eq = eq)                                  // error: no one `eq` takes `Json | Str`
 same(t1, t2, eq = eq over Json | Str else { false })   // Json's `eq` for two Jsons, Str's for two strings
 ```
@@ -1598,7 +1724,7 @@ for every pair, while the `over` form still calls the ones on each part, which a
 there. `eq` itself cannot take `Json | Str` outside the standard library (its arm `Str` is not your
 file's, [below](#writing-an-operator-for-a-union)), so take another name, `alike`:
 
-```salvo
+```salvo no-check
 fn alike(a: Json, b: Json) -> Bool { return true }
 fn alike(a: Str, b: Str) -> Bool { return a == b }
 fn alike(a: Json | Str, b: Json | Str) -> Bool { return false }
@@ -1612,21 +1738,20 @@ same(t1, t2, eq = alike over Json | Str else { false })   // `alike(Json, Json)`
 `==` is the call `eq(a, b)` ([Comparison and hashing](Comparison-and-Hashing.md)), so comparing unions
 is a matter of which `eq` a comparison reaches. **Equality on a union is opt-in**, as on a struct: the
 standard library compares and hashes optionals (`eq<T>(a: T?, b: T?)`, `hash<T>(value: T?)`: two `None`s
-are equal, a `None` equals nothing else, and two values compare with `T`'s own), and nothing else.
+are equal, a `None` equals nothing else, and two values compare with `T`'s own) and compares a `Result<T, E>` by its
+arms' own `eq`, and nothing else; an instance that holds a free union has no `eq` ([Rows and free unions](#rows-and-free-unions)).
 Two values of `Json | Str` have no `==` until you give them one, and neither does a `Set<Json | Str>`.
 
 An optional union compares through the optional's functions as soon as the union has its own: with
-`eq(a: Json, b: Json)` declared, `j1 == j2` over two `Json?` binds `eq<T>(a: T?, b: T?)`'s `T` to `Num |
-Txt | Nul` (the arms other than `None`) and calls `Json`'s `eq` when both are present, and a
+`eq(a: Json, b: Json)` declared, `j1 == j2` over two `Json?` binds `eq<T>(a: T?, b: T?)`'s `T` to `Json` and calls `Json`'s `eq` when both are present, and a
 `Set<Json?>` hashes with `hash<T>(value: T?)` and `Json`'s `hash`. A generic `same<T>(a: T, b: T, ?eq:
 (T, T) -> Bool)` over two `Json?` is filled the same way.
 
 There are three ways to give one:
 
 - **An operator over the union**, declared in the file that declares every arm: `json.sv`
-  may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Good Json.Number | Bad
-  Json.ParseError, b: Good Json.Number | Bad Json.ParseError)`, but not an `eq` over `Json | Str`, since
-  it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
+  may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Json?, b: Json?)`, but not an `eq` over
+  `Json | Str` written out, since it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 - **A function of your own, by hand, with `over`**: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.
 - **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
@@ -1635,7 +1760,7 @@ There are three ways to give one:
 A keyed collection over a union with the second way, `Json`'s `eq` deciding for the `Json` arms and
 every other arm as it is:
 
-```salvo
+```salvo no-check
 over Key = Json | *
 
 fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
@@ -1666,7 +1791,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
 - **A union written out can be stamped at**, with no alias: `fn key_eq(a: Json | Str, b: Json | Str) ->
   Bool by eq@auto`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
   `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both. A union written
-  out over the declaration's own type parameters is not stamped at yet.
+  out over the declaration's own type parameters is not stamped.
 - **A stamp sees the union in the order it is spelled where it is stamped**, for a named union and a
   union written out alike. So `cmp`, which orders values of different arms by their position, orders
   `Manual | Imported` with `Manual` first. A stamped declaration that spells one union twice (`a`, `b`,
@@ -1738,37 +1863,20 @@ position of their arms, as spelled where it is stamped, and two values of one ar
 `cmp`. A union with no `cmp` declared for it has none: compare its values after narrowing, or write a
 function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
 
-## Tags that never meet *(new)*
-
-A program can declare its tags apart:
-
-```salvo
-provenance qualifier Valid<T> for T !canbe Invalid
-provenance qualifier Invalid<T> for T
-```
-
-`!canbe Invalid` after the subject makes `Valid` and `Invalid` **incompatible**, both ways round (one
-side says it). Incompatible tags never stack, so `Valid Invalid Int` is an error, and `Valid(x)` given
-an `Invalid Str` makes a `Valid (Invalid Str)`. Nothing else changes: incompatible tags still drop into
-an untagged parameter (`Invalid Int` passes to `f(Int)`), and never decide which arm a value goes into.
-std's own provenance qualifiers are compatible with each other.
-
 ## Writing an operator for a union
 
 An operator is declared once per shape ([Comparison and
 hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
 declares the type. **A named union is declared in its file**, so its operators belong there, whatever
 its arms are: `type StrOrInt = Str | Int : Eq<self> by auto` gives `StrOrInt` an `eq` of its own, and
-no other union of `Str` and `Int`. A union written out (and a named union with a `None`, claim or
-type-variable arm, which is still read as its arms) is declared nowhere as a whole, so the rule there is
-per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`, `neg`, `to_str`,
-`iter`, `next`) may be declared on such a union in a file only if every arm is defined in that file**;
+no other union of `Str` and `Int`. An instance of a generic union is the union's too: `eq` over `Result<Int, Str>` can
+be declared only where `Result` is, in std. A union written out, and the optional of a union (`Key?`), is declared nowhere
+as a whole, so the rule there is per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`,
+`neg`, `to_str`, `iter`, `next`) may be declared on such a union in a file only if every arm is defined in that file**;
 writing the set through a named union (`StrOrInt.(Str | Int)`) makes the set that union's. An arm is defined in a file when its
-base type is declared there, or when its base is built from type variables and its qualifier is
-declared there (`Ok T` and `Ok List<T>` are `Ok`'s, so `std.core.result`'s). A bare type variable arm is
-defined nowhere, and neither is an arm carrying qualifiers from several files. One arm of a named union
-written as a type, by its tag (`Object Map<Str, Json>`) or through its union (`Json.Object`), is defined
-where the union is, so `to_str(json: Json.Object)` belongs in `json.sv` however it is spelled.
+base type is declared there. One arm of a named union written as a type, by its tag (`Object Map<Str, Json>`) or through
+its union (`Json.Object`), is defined where the union is, so `to_str(json: Json.Object)` belongs in `json.sv` however it
+is spelled.
 
 **`None` is neutral**: it neither makes nor breaks a home, so `eq(a: Json?, b: Json?)` belongs in
 `json.sv`. The one operator it rules out is one taking nothing but `None`. `std.core.union` is the one
@@ -1778,18 +1886,27 @@ T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in
 | declaration | where | allowed |
 |---|---|---|
 | `to_str(j: Json)`, `Json = Num \| Txt \| Nul` | `json.sv`, which declares the three structs | yes |
-| `eq` over `Ok T \| Err S` | `std.core.result`, which declares the `Result` union and the `Ok` qualifier (std declares none of its arms' types) | yes |
-| `eq` over `Ok Json.Number \| Err Json.ParseError` | `json.sv`: the bases are its | yes |
+| `eq<T, E>` over `Result<T, E>` | `std.core.result`, which declares `Result` | yes |
 | `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
 | `eq` on `type StrOrInt = Str \| Int` | the file declaring `StrOrInt` | yes: the union is its own |
 | `eq` over `Str \| Int` written out | a file of yours: `Str` and `Int` are std's | no |
 | `eq(a: None, b: None)` | a file of yours | no |
-| `eq` over `Ok Int \| Err Str` | `std.core.result`: `Int` and `Str` are declared elsewhere | no |
+| `eq` over `Result<Int, Str>` | a file of yours: `Result` is std's | no |
 | `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | yes: `Key` is declared there |
 
 **Why a name is enough.** A named union is a type of its own, not another spelling of its arms, so an
 `eq` declared on `StrOrInt` is `StrOrInt`'s alone: a second union of the same arms, or the arms
 themselves, are untouched by it.
+
+**A union's functions travel with it, an operator does not travel with its arms.** An operator on a union is declared
+where its arms are, so no import changes what an operator means on a union whose arms the importing file does not
+declare. A named union's own functions come with it by import, so in a file that uses a `Json` value without importing
+`Json`, `"${j}"` does not reach `Json`'s own `to_str`.
+
+**A named union declares its operators, and a free union has none.** Nothing is derived for a named union: its
+`to_str`, `eq` and the rest are declared in its body, or at the top level of its module, or with `by auto` (which
+counts as declaring them). A free union has no interpolation and no operator. An interpolated union is the call `to_str(u)`, never split arm by
+arm; write `"${to_str(u) over *}"` where that is meant.
 
 ## Unions of literals
 
@@ -1811,6 +1928,8 @@ where it is written. A plain `Str` is not a `Direction` either, since it could h
 first. `is` with several literals does that in one test, comparing the value:
 
 ```salvo
+type Direction = "north" | "south" | "east" | "west"
+
 fn direction(s: Str) [] -> Direction? => !s {
     if s is "north" | "south" | "east" | "west" {
         return s                         // a `Direction` here
@@ -1822,6 +1941,8 @@ fn direction(s: Str) [] -> Direction? => !s {
 `is` tests a literal, and `when` over a union of literals is exhaustive, as over any union:
 
 ```salvo
+type Direction = "north" | "south" | "east" | "west"
+
 fn arrow(d: Direction) [] -> Str => d {
     when d {
         is "north" { return "↑" }
@@ -1840,7 +1961,9 @@ named sub-union is a group you can test in one go:
 type Kms = "KmsDisabled" | "KmsThrottled"
 type Code = Kms | "QueueDoesNotExist" | Other Str
 
-if code is Kms { … }
+fn from_kms(code: Code) -> Bool {
+    return code is Kms
+}
 ```
 
 ### A literal union is a subset of its base
@@ -1848,8 +1971,9 @@ if code is Kms { … }
 A union of literals is a subset of its base type: `Direction` is a `Str` that is known to be one of four
 values, and each literal is its own one-value subset. A bare literal therefore fits every union that
 lists it, with no `::`, including a union that mixes literals with other arms (`type Mixed = "x" | "y"
-| Fst Int`: `name("y")` is fine). That is not a lift: `"y"` passed to `Int | Str` is a `Str` entering an
-arm and still needs `::`.
+| Fst Int`: `name("y")` is fine). A part of such a union that holds only literals (`Mixed.("x" | "y")`) fits where
+its literals do (`"x" | "y"`, `Str`). Nothing is wrapped: unlike `"y"` passed to an `Int | Str`, where the `Str` enters an
+arm, a literal is its base at run time.
 
 When two unions list the same literal, a bare `"GET"` fits both and an overload on each is ambiguous.
 Write the literal through the union that names it, `Method."GET"`, to pick one: the expression is a
@@ -1953,7 +2077,7 @@ fn round(s: Shapes.(Circle | Square)) -> None {
 **A subset's arms are the declared arms, claims included.** A written set cannot add or drop a claim on an arm:
 with `type MAB = Mut A | Mut B`, a written `Mut A | Mut B` is `MAB`, and `A | B` is the union declaring `A | B`
 (an error if only `MAB` exists). Other claims and qualifiers on a union, and a borrow or projection of a whole union
-(`(A | B) in c`), are unchanged. A later opt-in such as `Circle canbe Mut` is not part of the language yet.
+(`(A | B) in c`), are unchanged. `Mut` on one arm of a declaration is written on the arm (`Mut Circle | Mut Square`); `Circle canbe Mut` is not a spelling.
 
 A claim written inside an arm stays in that arm's payload: `type Slot = Got Mut Entry | Busy` holds an
 `Entry` that may be written through the `Got` arm, and `type Text = Full NonEmpty Str | Plain Str` gives
@@ -2050,12 +2174,9 @@ Arms told apart by what a claim is about need tags in the same way: with `type W
 for, and the claims drop when their list changes, as they do untagged.
 
 A tag over a borrow, a linear value, a `once` function or an effect is read as the payload would be: a
-`Good h` of a linear `h` is owed, and a `once` payload is spent by a call. A variable that holds one tag
-on every path keeps a claim of the payload only where every path keeps it (after `let g = a` and
-`if c { g = b }`, with `a: Good NonEmpty List<Int>` and `b: Good List<Int>`, `g` is a
-`Good List<Int>`); a value join of the two, `if c { a } else { b }`, is not built yet and is refused. A
-tag over a payload with `Mut` below its top (`Good List<Mut P>`, `Good (Int, Mut List<Int>)`) is the plain
-payload's: the tag is erased at run time, and the `Mut` makes the type invariant as it does untagged.
+`Good h` of a linear `h` is owed, and a `once` payload is spent by a call. A tag over a payload with `Mut` below its
+top (`Good List<Mut P>`, `Good (Int, Mut List<Int>)`) is the plain payload's, and the `Mut` makes the type invariant as
+it does untagged.
 
 ### Qualifiers on literals
 
@@ -2063,109 +2184,3 @@ A literal can carry a qualifier like any other type: `Short "port" | Short "verb
 qualifier erases, so at run time this is still one `Str`, and `is Short` is the test "the value is
 `"port"` or `"verbose"`". Because the value alone decides, a union may not list one literal twice under
 different qualifiers (`Short "port" | "port"`); that is an error naming both arms.
-
-## Not there yet
-
-**One layout per union type.** A written set that a declared union holds is laid out as that union.
-A set that keeps its structural form (a `None` arm, a claim arm without a tag, a literal) is still laid out
-in its written order: a union value converts between two orders, but a container cannot, so a
-`List<Int | Str | None>` is not a `List<Str | Int | None>`.
-
-**Optionals of optionals at run time.** The checker types `Int??` and keeps its levels apart, but no
-backend can hold one yet: a value, a local, a field or a signature whose type is one, a call that makes a
-function's `T?` one (`some(v)` with `v: Int?` for `fn some<T>(x: T) -> T?`), and a call of `flat` are
-refused when code is generated. A `when` does not reach an inner level yet (`is Some None` and `is Int` as
-heads of a `when` over an `Int??` match nothing): test with `is`, or take the outer level with `is Some`
-and match the payload. Once a check has taken the outer `None` out, the value reads as the payload, so
-`x is None` there is the inner `None` and `x is Some None` is refused. Generic code can still make one
-inside a body without meaning to:
-
-```salvo
-fn drain<T>(xs: Mut List<T>, ?eat: (x: T) -> None) -> None {
-    while true {
-        let x = remove_last(xs) ?: break   // `remove_last` answers a `T?`
-        eat(x)
-    }
-}
-```
-
-At `T = Int?`, a stored `None` and an empty list must stay apart, or the loop stops at the first stored
-`None`. Rust keeps them apart (`Option<Option<T>>`); a Kotlin `T?` cannot nest, so the Kotlin
-backend will need a sentinel value for "absent" at each level of nesting. Until then, generic code that
-stores optionals in an optional-answering container should not rely on telling the two apart on Kotlin.
-
-**Imports and operators.** An operator on a union is declared where its arms are, so no import can
-change what an operator means on a union whose arms the importing file does not declare. A named
-union's functions still travel with it by import, so in a file that uses a `Json` value without
-importing `Json`, `"${j}"` does not reach `Json`'s own `to_str`. Whether an operator should travel with
-its arms' types instead is still open.
-
-**`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
-`eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.
-
-**Declared tags** *(new)*. A tag is declared as an arm of a union, written before its payload: `type Verdict<T> = Good T | Bad T`
-declares `Good` and `Bad` over one payload each, and a bare arm no type answers to (`type Stops = Timeout | Cancelled`) a tag with
-none. There is no separate `tag` declaration. A tag is a name in scope wherever its union is; two unions may declare one name,
-and then it is written with its union (`First.Slow 3`) or picked by the expected type.
-`Good x` applies a tag to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a type, so a tag can be
-an arm of a written set: `Good Int | Bad Str`. The value after a tag is one primary expression: a literal, a
-name, a call, a struct literal, a bracketed expression or another tag application, so `Err Invalid Diagnostic
-{ pos, message }` is `Err(Invalid(Diagnostic { pos, message }))`, and `Err(Invalid Diagnostic { … })` and `Err
-Invalid(Diagnostic { … })` mean the same. Anything longer is bracketed: `Ok(a + b)`. A tag written through its
-union applies the same way: `Json.Object Map("name": "roland")` and `Json.Object(m)`. An arm with no tag of its
-own is applied through its union, `Json.Bool true`, which is `true` as the one arm `Json.Bool`. A call after a
-tag takes its type arguments from the arm's payload, as from any expected type: `Ok List("x")` into a
-`Result<List<Json>, Str>` is a `List<Json>`, and `Map(…) :: Json` puts the map into `Json`'s `Object` arm, the one
-arm whose payload it fits, as `let j: Json = Map(…)` does. A tag is its own type. `Good (Good Int)` is a
-different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`, and a union holds one payload type
-per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags over one payload type,
-`Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments the payload fixes:
-for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, and `let r: Outcome<Int, Str> = Fine 3` says it.
-So does a parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when every overload of `take` the call could
-still mean takes that one type there.
-
-A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1`
-is `(Good x) + 1` and an `Int`, and a field read, a dot call or a `for` over a tagged value is the
-payload's. So is a one-arm subset of a named union. A container is not: a `List<Good Int>` is no `List<Int>`.
-
-```salvo
-type Verdict<T> = Good T | Bad T
-
-fn describe(n: Int) -> Int => n
-
-fn run(g: Good Int, u: Good Int | Bad Str) -> Int {
-    return describe(g) + g + 1
-}
-```
-
-`is Good` and a `when` arm select the arms over a tag, so two tags over one payload type are told apart
-at run time, and a tag with no payload is a value of its own:
-
-```salvo
-type Verdict<T> = Good T | Bad T
-type Stops = Timeout | Cancelled
-
-fn describe(r: Good Int | Bad Int | Timeout) -> Str {
-    return when r {
-        is Good { "good" }
-        is Bad { "bad" }
-        is Timeout { "timeout" }
-    }
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    println(describe(Good 3))
-    println(describe(Timeout))
-}
-```
-
-A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `Int`s, `Good (Bad Int)` is an
-`Int`, and `Timeout` is an empty struct of that name, written as a value without braces (`Timeout { }` is
-refused). The `?` after a tag's payload belongs to the payload: `type Slot = Held Int? | Empty` has the arm
-`Held (Int?)`, and `Held None` is a value of `Slot`, not its absence. An optional of a tag application is
-bracketed, `(Held Int)?`. A tag over an optional payload beside `None` (`Good (Int?) | None`) is an
-optional of an optional at run time, which code generation refuses for now.
-
-Not built yet: a tag whose payload carries `Mut` below its top (`Good List<Mut P>`) is refused, and so
-is a union that would need a tagged arm's payload converted inside it.

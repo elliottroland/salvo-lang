@@ -546,7 +546,7 @@ A set of claimed arms, like any written set, must be held by a union in scope:
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 
-fn good<T>(value: T) -> +Good T {
+fn good<T>(value: T) -> +Good T => !value {
     return value
 }
 
@@ -557,10 +557,34 @@ fn check(input: Int) -> Good Int | Bad Str {
 }
 ```
 
-Without the declaration of `Checked`, `Good Int | Bad Str` is refused. (`provenance` is
-explained in [State and provenance](#state-and-provenance). The standard
+Without the declaration of `Checked`, `Good Int | Bad Str` is refused, even though the arms are
+claims. (`provenance` is explained in [State and provenance](#state-and-provenance). The standard
 library's `Result`, with its `Ok` and `Err` arms, is a [named union](Unions.md)
 whose `Ok` and `Err` are tags, not qualifiers.)
+
+A claim written outside a tag moves inside it: `NonEmpty Branch List<Node>` is `Branch NonEmpty List<Node>`, so no
+type has a claim on an arm, and the qualifier's functions see the payload, not the arm. Claimed arms and tags may
+share a union. When a bare value fits both a claimed arm and the arm of a tag, it is ambiguous
+(`type-union:ambiguous-arm`) and says which:
+
+```salvo
+provenance qualifier Good<T> for T
+
+fn good<T>(value: T) -> +Good T => !value {
+    return value
+}
+
+type Picked = Lost Int | Str
+type Verdict = Good Int | Picked
+
+fn first(n: Int) -> Verdict {
+    return good(n)              // the claimed arm; `return n` would be ambiguous
+}
+
+fn second(n: Int) -> Verdict {
+    return Lost n               // the tag's arm
+}
+```
 
 Constructive qualifiers can also be handled entirely by a backend's
 implementation; see [Backends](Backends.md).

@@ -70,7 +70,8 @@ effect Throw<...M> {
 `import std.throw` brings [`Throw`](../../lib/std/throw.sv#effect-throw),
 so a program that never throws links none of it. A test annex is the exception: the harness, not the
 author, puts `[Throw<Failure>]` on a test body, so a test file behaves as if
-it had written the import (see [Testing](Testing.md)).
+it had written the import (see [Testing](Testing.md)). A test body may throw any error, not only a `Failure`: any
+thrown value fails the test, with the value's text as its message.
 
 `throw` returns `Never`, the bottom type, so the code after it never runs,
 which is what keeps the frames in between silent. The message is moved into

@@ -149,7 +149,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Data and Types](Data-and-Types.md) | primitives, strings, tuples, unions, structs, and optional values without `null` |
-| [Unions](Unions.md) | testing arms, named unions, calls over a union's arms, carving a union with `over`, comparing unions, operators on unions, unions of literals (a draft: parts are not built yet) |
+| [Unions](Unions.md) | testing arms, named unions, calls over a union's arms, carving a union with `over`, comparing unions, operators on unions, tags, rows and free unions, unions of literals, claims on a union's arms |
 | [Collections](Collections.md) | `List`, `Set`, `Map` and their sorted kin, deques, buffers, arrays, `Any` and `Never` |
 | [Qualifiers](Qualifiers.md) | claims in a type: `Mut`, predicates, constructive qualifiers, state versus provenance, refinements |
 | [Dependent Qualifiers](Dependent-Qualifiers.md) | claims about one value's relation to another (`Idx`, `KeyOf`, `Disjoint`), and the total operations that consume them |

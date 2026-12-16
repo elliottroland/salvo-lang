@@ -363,9 +363,9 @@ anyway.
   beats `List<T>`. Which *kind* of qualifier never matters: ranking `Mut`
   against `NonEmpty` would ask you to know more than what is in front of
   you;
-- a **named union** beats the optional of one of its arms: with `type Pair
-  = Json | Str`, `eq(Pair, Pair)` beats `eq(Json?, Json?)` for a `Json`,
-  which the optional takes only by lifting it;
+- a plain value that two overloads each reach by a conversion is **ambiguous**,
+  whichever unions are involved: `f(1)` with `f(Number)` and `f(Int?)` is an
+  error (each wraps the `Int`), while `f(Int)` beside `f(Int?)` takes the `Int`;
 - a **fixed** parameter list beats a variadic one, so `List()` picks a
   no-argument overload over `List(...elems)`.
 

@@ -557,9 +557,10 @@ host; and two `eff[E]` compare with
 A `send fn` is shorthand for a message. `reserve(sku, 1, out)` sends the
 message `Inventory.Reserve { sku: sku, qty: 1, out: out }`, and
 [`message[E]`](../../lib/std/core/actor.sv#type-message) is every message of
-`E` as a value: a union with one arm per send member, each arm a
-struct of the member's parameters (one send member is its struct itself). The
-union needs no declaration: its arms are named types. The arms live in a namespace named after the
+`E` as a value: the actor's **message union**, a named union like any other,
+with one arm per send member, each arm a struct of the member's parameters (one
+send member is its struct itself), tagged by the member's name and sent by that
+name on the wire. The union needs no declaration: its arms are named types. The arms live in a namespace named after the
 effect, one per member, named after it in CamelCase, so they are reached as
 any namespace's types are: `Inventory.Reserve`, `.Reserve` where the type is
 known, and `import shop.Inventory` brings them with the effect. Because each

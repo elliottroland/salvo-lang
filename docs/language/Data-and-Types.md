@@ -365,8 +365,9 @@ fn show(u: IntOrStr) [Console] {
 }
 ```
 
-A union with no `to_str` of its own (std's `Result`, a union instance holding
-a free union) is printed per arm by carving the call
+std's `Result<T, E>` has a generic `to_str`, so `"${r}"` prints the arm a result holds. A union with no
+`to_str` of its own (a union instance holding a free union, or a union of yours that declares none) is
+printed per arm by carving the call
 ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)):
 `"${to_str(r) over *}"`, `println(r) over *`. A union nested in a type
 (`"${xs}"` with `xs: List<Int | Str>`) needs the union's own `to_str`, since a
@@ -490,14 +491,20 @@ Unions are tested with `is`, which narrows, and taken apart with `when`,
 which checks that every arm is handled:
 
 ```salvo
-let string_or_number: Str | Int = func()
-if string_or_number is Str s {
-    // The type of `string_or_number` is `Str` in this block
+type StrOrInt = Str | Int
+
+fn func() -> StrOrInt { return 1 }
+
+fn demo() {
+    let string_or_number: StrOrInt = func()
+    if string_or_number is Str s {
+        // The type of `string_or_number` is `Str` in this block
+    }
 }
 ```
 
 [Unions](Unions.md) is their page: testing arms (a call as the subject,
-several arms at once), named unions and the functions declared on them, a
+several arms at once), named unions and the functions declared on them,
 calling a function with a union and carving it with `over`, comparing
 and hashing unions, and unions of literals (`"north" | "south"`) with the
 open arm `Other`.
@@ -698,7 +705,7 @@ Optionals nest: `Int??` is an `Option<Option<Int>>`, whose values are `None`,
 `Some None` and `Some (Some 3)`. Looking up an `Int?` stored in a list answers
 one, so "no element" and "an element that is `None`" stay apart; `flat` turns
 an `Int??` into an `Int?` when the difference does not matter
-([Lifting, widening and joining](Unions.md#lifting-widening-and-joining-inside-one-union-new) has the details).
+([Lifting, widening and joining](Unions.md#lifting-widening-and-joining-inside-one-union) has the details).
 
 Such a value is called _nullable_, because the syntax resembles nullability in
 Kotlin, and it is checked the same way as in Kotlin:
@@ -719,8 +726,8 @@ union, not only on optionals, by treating **every arm but the `?|`-marked ones**
 value" and the marked arms as what is left: `None` for an optional, whose
 declaration marks it (`Some T ?| None`), and the arms a union you declare marks
 with `?|` (`type Either<T, E> = Good T ?| Bad E`, [The `?|` arms](Unions.md#the--arms)). A union
-with no declaration, such as a written `Good Int | Bad Str`, marks none: its `None`
-arm, or else the arm written last, is what is left.
+that marks no arm (a `Number`, a written `Good Int | Bad Str`) has nothing to pick: `x ?: 0` on one is `arm-marked:none`,
+and the way out is a `when` or a `?|` in the declaration.
 
 ```salvo
 fn greet(p: Person) -> Str {
@@ -807,7 +814,9 @@ does not survive, and where two paths narrowed a union to different arms, the
 variable is the union of the two, in the declared union's order:
 
 ```salvo
-fn f(x: Int | Str | Bool, c: Bool) -> None {
+type Wide = Int | Str | Bool
+
+fn f(x: Wide, c: Bool) -> None {
     let v = x
     if c {
         if v !is Int {
@@ -851,7 +860,7 @@ guards, so there is nothing to name.
 ### Defaults and early exits: `?:`
 
 `?:` **keeps every arm but the marked ones**. Its value is the subject when the
-subject holds any arm of its union that is not marked `?`; otherwise the right side runs.
+subject holds any arm of its union that is not marked `?|`; otherwise the right side runs.
 On an optional, `?:` keeps every value arm, as in `greet` above. It is the safe counterpart of
 Rust's `unwrap`: a path instead of a panic.
 
@@ -868,10 +877,9 @@ fn shout(p: Person) -> Str? {
 A right side that leaves contributes nothing to the type, so `nick` above is a
 plain `Str`.
 
-The pick elides the arms its union **marks with `?|`**. A union that
-has no declaration marks none: its `None` arm is the one elided, wherever it is written,
-since `None` has no position among a union's runtime arms, and without one it is the arm
-written last. A `Result<Int, Str>` marks its `Err` arm, which is last as well:
+The pick elides the arms its union **marks with `?|`**: `Option` marks `None`, and a
+`Result<Int, Str>` marks its `Err` arm. A union that marks none has nothing to elide, and a
+pick on one is an error (`arm-marked:none`):
 
 ```salvo
 fn twice(text: Str) -> Result<Int, Str> {
@@ -886,13 +894,13 @@ something that expects an error. That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
 
 An optional of a named union is an `Option` of that union: with `type Json =
-Json.Num | Json.Text | Json.Null`, a `Json?` is `Option<Json>`, its `None` is
-not `Json.Null`, and `j ?: Json.Null {}` is a `Json`. A check of an arm reaches
+Num Float | Text Str | Null`, a `Json?` is `Option<Json>`, its `None` is
+not `Json.Null`, and `j ?: Json.Null` is a `Json`. A check of an arm reaches
 through `Some`: `x is Int` on a `Number?` leaves `x` narrowed to `Number`'s `Int` arm, and
 `x !is None` leaves it a `Number`.
 
-A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm but its
-last, `s`; otherwise `rhs`, with `_` as `s`". Everything a `when` does follows:
+A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm its union does not
+mark with `?|`, `s`; otherwise `rhs`, with `_` as the marked arms". Everything a `when` does follows:
 narrowing, the checks on what each path moves, and the code a backend writes.
 
 A pick whose right side leaves also **narrows its subject** below, because the
