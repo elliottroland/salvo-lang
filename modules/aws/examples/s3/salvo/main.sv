@@ -21,13 +21,17 @@ import std.stream
 
 // What a failure says, in a line.
 fn describe(e: S3Failure) [] -> Str => e {
-    if e is AwsError {
-        return "${e.code}: ${e.message}"
+    when e {
+        is AwsError e_awserror {
+            return "${e_awserror.code}: ${e_awserror.message}"
+        }
+        is S3Error e_s3error {
+            if e_s3error.code is "NoSuchKey" {
+                return "no such key"
+            }
+            return "the service refused: ${e_s3error.code}"
+        }
     }
-    if e.code is "NoSuchKey" {
-        return "no such key"
-    }
-    return "the service refused: ${e.code}"
 }
 
 // The size of the file at [path], or absent when it cannot be read — which
@@ -35,11 +39,11 @@ fn describe(e: S3Failure) [] -> Str => e {
 fn size_of(path: Path) [Fs] -> Long? => path {
     let info = metadata(path)
     when info {
-        is Ok {
-            return info.size
+        is Ok info_ok {
+            return info_ok.size
         }
-        is Err {
-            ignore(info)
+        is Err info_err {
+            ignore(info_err)
             return None
         }
     }
@@ -50,19 +54,26 @@ fn size_of(path: Path) [Fs] -> Long? => path {
 // as it reads it, so the file's size goes with it as `content_length`.
 fn upload(bucket: Str, key: Str, path: Path, length: Long?) [S3, Fs, Console] => bucket, key, path, !length {
     let opened = open_read(path)
-    if opened is Err {
-        println("open ${path}: ${detach(opened)}")
-        return None
-    }
-    let put = waitfor r: Reply<Result<PutObjectOutput, Checked<S3Failure>>> {
-        put_object(PutObjectInput { bucket: copy(bucket), key: copy(key), body: opened, content_length: length }, r)
-    }
-    when put {
-        is Ok {
-            println("put ${key}: etag ${put.e_tag ?: "?"}")
+    when opened {
+        is Err opened_err {
+            println("open ${path}: ${detach(opened_err)}")
+            return None
         }
-        is Err {
-            println("put ${key}: ${describe(detach(put))}")
+        is Ok opened_ok {
+            let put = waitfor r: Reply<Result<PutObjectOutput, Checked<S3Failure>>> {
+                put_object(
+                    PutObjectInput { bucket: copy(bucket), key: copy(key), body: opened_ok, content_length: length },
+                    r
+                )
+            }
+            when put {
+                is Ok put_ok {
+                    println("put ${key}: etag ${put_ok.e_tag ?: "?"}")
+                }
+                is Err put_err {
+                    println("put ${key}: ${describe(detach(put_err))}")
+                }
+            }
         }
     }
 }
@@ -73,30 +84,38 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
     let got = waitfor r: Reply<Result<GetObjectOutput, Checked<S3Failure>>> {
         get_object(GetObjectInput { bucket: copy(bucket), key: copy(key) }, r)
     }
-    if got is Err {
-        println("get ${key}: ${describe(detach(got))}")
-        return None
-    }
-    let { body, content_length } = got
-    println("get ${key}: ${content_length ?: -1L} bytes")
-    let target = open_write(path)
-    if target is Err {
-        println("open ${path}: ${detach(target)}")
-        let closed = close(body)
-        if closed is Err {
-            ignore(closed)
+    when got {
+        is Err got_err {
+            println("get ${key}: ${describe(detach(got_err))}")
+            return None
         }
-        return None
-    }
-    let copied = waitfor r: Reply<Result<Long, Checked<StreamError>>> {
-        pipe(body, target, r)
-    }
-    when copied {
-        is Ok {
-            println("piped ${copied} bytes into ${path}")
-        }
-        is Err {
-            println("pipe: ${detach(copied)}")
+        is Ok got_ok {
+            let { body, content_length } = got_ok
+            println("get ${key}: ${content_length ?: -1L} bytes")
+            let target = open_write(path)
+            when target {
+                is Err target_err {
+                    println("open ${path}: ${detach(target_err)}")
+                    let closed = close(body)
+                    if closed is Err closed_err {
+                        ignore(closed_err)
+                    }
+                    return None
+                }
+                is Ok target_ok {
+                    let copied = waitfor r: Reply<Result<Long, Checked<StreamError>>> {
+                        pipe(body, target_ok, r)
+                    }
+                    when copied {
+                        is Ok copied_ok {
+                            println("piped ${copied_ok} bytes into ${path}")
+                        }
+                        is Err copied_err {
+                            println("pipe: ${detach(copied_err)}")
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -107,12 +126,12 @@ fn round_trip(key: Str) [S3, Fs, Console] => key {
     download("notes", copy(key), path("back.txt"))
     let back = read_to_str(path("back.txt"))
     when back {
-        is Ok {
-            println("back.txt: ${size(back)} bytes")
-            print(back)
+        is Ok back_ok {
+            println("back.txt: ${size(back_ok)} bytes")
+            print(back_ok)
         }
-        is Err {
-            println("back.txt: ${detach(back)}")
+        is Err back_err {
+            println("back.txt: ${detach(back_err)}")
         }
     }
 }
@@ -132,11 +151,11 @@ handler MemS3 [Streams] for S3 {
         let buf = mut_bytes()
         let filled = fill_from(body, buf)
         let closed = close(body)
-        if closed is Err {
-            ignore(closed)
+        if closed is Err closed_err2 {
+            ignore(closed_err2)
         }
-        if filled is Err {
-            reply.send(Err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled)}" } ::)))
+        if filled is Err filled_err {
+            reply.send(Err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled_err)}" } ::)))
             return None
         }
         let data: Bytes = buf
@@ -168,8 +187,8 @@ fn main() [use] {
     use StdConsole()
     use MemFs()
     let written = write_str(path("notes.txt"), "hello from Salvo\nsecond line\n")
-    if written is Err {
-        println("write: ${detach(written)}")
+    if written is Err written_err {
+        println("write: ${detach(written_err)}")
         return None
     }
 

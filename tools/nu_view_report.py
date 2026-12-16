@@ -46,6 +46,8 @@ def fn_at(names, line):
 
 
 def area_of(label, ctx, place):
+    if place.startswith("<std>/") or ctx == "std":
+        return "std"
     if label != "cargo":
         return label.split(":")[0]
     if ctx.startswith("corpus:"):

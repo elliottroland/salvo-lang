@@ -806,8 +806,8 @@ export handler FakeS3() [Streams] for S3, S3Calls {
         recorded.add("put_object")
         let unsized = input.content_length is None
         let closed = close(input)
-        if closed is Err {
-            ignore(closed)
+        if closed is Err closed_err {
+            ignore(closed_err)
         }
         if unsized {
             reply.send(Err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))

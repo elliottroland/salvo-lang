@@ -4215,15 +4215,14 @@ struct BindScope {
 #[derive(Clone, Debug)]
 struct EarlyExit {
     name: String,
-    /// Start of the `if`, and of its block: the header `if name is T ` is replaced.
+    /// Start of the `if`: `if name ` becomes `when name { `.
     if_start: usize,
-    block_start: usize,
     block_end: usize,
     /// The statements after the `if`: `rest_from..rest_to`.
     rest_from: usize,
     rest_to: usize,
-    tag: String,
-    binder: Option<String>,
+    /// The end of the tested name, before its `is`.
+    subject_end: usize,
 }
 
 /// `if .. { } elif .. { } else { }` where the else block reads a name the tests narrowed.
@@ -4315,7 +4314,15 @@ impl MutVisitor for ScopeFinder {
         for (i, st) in block.stmts.iter().enumerate() {
             let Stmt::Expr(Expr::If { branches, else_block: None, span }) = st else { continue };
             let [(cond, then)] = branches.as_slice() else { continue };
-            let Some((name, tag, binder)) = any_is(cond) else { continue };
+            let Some((name, _, _)) = any_is(cond) else { continue };
+            let subject_end = match cond {
+                Expr::Is { subject, .. } => subject.span().end as usize,
+                Expr::Sugar(sg) => match &**sg {
+                    Sugar::Is { subject, .. } => subject.span().end as usize,
+                    _ => continue,
+                },
+                _ => continue,
+            };
             let Some(last) = block.stmts.last().filter(|_| i + 1 < block.stmts.len()) else { continue };
             if !diverges(then) || block.terminal {
                 continue;
@@ -4323,12 +4330,10 @@ impl MutVisitor for ScopeFinder {
             self.early.push(EarlyExit {
                 name,
                 if_start: span.start as usize,
-                block_start: then.span.start as usize,
                 block_end: then.span.end as usize,
                 rest_from: then.span.end as usize,
                 rest_to: last.span().end as usize,
-                tag,
-                binder,
+                subject_end,
             });
         }
     }
@@ -4464,7 +4469,8 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
                     if inserted.insert(x.if_start) {
                         let line_start = text[..x.if_start].rfind('\n').map_or(0, |i| i + 1);
                         let indent: String = text[line_start..x.if_start].chars().take_while(|c| c.is_whitespace()).collect();
-                        edits.push(Edit { start: x.if_start, end: x.block_start, text: format!("when {} {{\n{indent}    is {}{} ", x.name, x.tag, x.binder.as_ref().map(|b| format!(" {b}")).unwrap_or_default()) });
+                        let is_at = x.subject_end + text[x.subject_end..].find("is").unwrap_or(0);
+                        edits.push(Edit { start: x.if_start, end: is_at, text: format!("when {} {{\n{indent}    ", x.name) });
                         edits.push(Edit { start: x.block_end, end: x.block_end, text: format!("\n{indent}    is {rem} {binder} {{") });
                         edits.push(Edit { start: x.rest_to, end: x.rest_to, text: format!("\n{indent}    }}\n{indent}}}") });
                     }
@@ -4490,7 +4496,7 @@ fn bind_text(text: &str, sites: &[BindSite], writes: &[(usize, String)]) -> (Vec
         let binder = chosen
             .entry((sc.insert, sc.to))
             .or_insert_with(|| {
-                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.trim_start_matches('.').to_lowercase()));
+                let base = sc.sibling.clone().unwrap_or_else(|| format!("{}_{}", sc.name, sc.tag.rsplit('.').next().unwrap_or(&sc.tag).to_lowercase()));
                 let mut cand = base.clone();
                 let mut n = 2;
                 while taken.contains(&cand) && sc.sibling.is_none() {
@@ -4709,12 +4715,22 @@ fn run_bind(args: &Args) -> Res<()> {
             continue;
         }
         files_changed += 1;
-        let Ok(new) = apply_edits(&text, edits) else {
-            let _ = writeln!(report, "refused\t{rel}\toverlapping edits");
-            continue;
+        let new = match apply_edits(&text, edits) {
+            Ok(new) => new,
+            Err(e) => {
+                let at: usize = e.rsplit(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let line = text[..at.min(text.len())].matches('\n').count() + 1;
+                let _ = writeln!(report, "refused\t{rel}:{line}\t{e}");
+                continue;
+            }
         };
         if salvo_syntax::parse_module(&new).1.iter().any(|d| d.is_error()) {
             let _ = writeln!(report, "refused\t{rel}\tthe result does not parse");
+            // Kept beside the report for the hand pass.
+            if let Some(r) = &opts.report {
+                let keep = r.with_extension(format!("{}.refused.sv", rel.replace('/', "_")));
+                let _ = std::fs::write(keep, &new);
+            }
             continue;
         }
         if !opts.dry {

@@ -4,49 +4,44 @@ package salvo.main
 fun show(v: salvo.aws.ddb.AttributeValue): String {
     return when {
         (v is salvo.aws.ddb.AttributeValue.S) -> {
-            val v__1_: String = ((v as salvo.aws.ddb.AttributeValue.S).value as String)
-            val v__2_: String = v__1_
-            return "\"${v__2_}\""
+            val vS: String = ((v as salvo.aws.ddb.AttributeValue.S).value as String)
+            return "\"${vS}\""
         }
         (v is salvo.aws.ddb.AttributeValue.N) -> {
-            val v__3_: String = ((v as salvo.aws.ddb.AttributeValue.N).value as String)
-            val v__4_: String = v__3_
-            return v__4_
+            val vN: String = ((v as salvo.aws.ddb.AttributeValue.N).value as String)
+            return vN
         }
         (v is salvo.aws.ddb.AttributeValue.Bool) -> {
-            val v__5_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Bool).value as Boolean)
-            val v__6_: Boolean = v__5_
-            return "${v__6_}"
+            val vBool: Boolean = ((v as salvo.aws.ddb.AttributeValue.Bool).value as Boolean)
+            return "${vBool}"
         }
         (v is salvo.aws.ddb.AttributeValue.Null) -> {
-            val v__7_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Null).value as Boolean)
+            val v__1_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Null).value as Boolean)
             return "null"
         }
         (v is salvo.aws.ddb.AttributeValue.Ss) -> {
-            val v__8_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ss).value as List<String>)
-            val v__9_: List<String> = v__8_
-            return "{${salvo.std.core.string.joinPlatform_(v__9_, ", ")}}"
+            val vSs: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ss).value as List<String>)
+            return "{${salvo.std.core.string.joinPlatform_(vSs, ", ")}}"
         }
         (v is salvo.aws.ddb.AttributeValue.Ns) -> {
-            val v__10_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ns).value as List<String>)
-            val v__11_: List<String> = v__10_
-            return "{${salvo.std.core.string.joinPlatform_(v__11_, ", ")}}"
+            val vNs: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ns).value as List<String>)
+            return "{${salvo.std.core.string.joinPlatform_(vNs, ", ")}}"
         }
         (v is salvo.aws.ddb.AttributeValue.B) -> {
-            val v__12_: salvo.platform.std.core.bytes.Bytes = ((v as salvo.aws.ddb.AttributeValue.B).value as salvo.platform.std.core.bytes.Bytes)
-            return "<${salvo.std.core.bytes.sizePlatform_(v__12_)} bytes>"
+            val vB: salvo.platform.std.core.bytes.Bytes = ((v as salvo.aws.ddb.AttributeValue.B).value as salvo.platform.std.core.bytes.Bytes)
+            return "<${salvo.std.core.bytes.sizePlatform_(vB)} bytes>"
         }
         (v is salvo.aws.ddb.AttributeValue.Bs) -> {
-            val v__13_: List<salvo.platform.std.core.bytes.Bytes> = ((v as salvo.aws.ddb.AttributeValue.Bs).value as List<salvo.platform.std.core.bytes.Bytes>)
-            return "<${salvo.std.core.list.sizePlatform_(v__13_)} blobs>"
+            val vBs: List<salvo.platform.std.core.bytes.Bytes> = ((v as salvo.aws.ddb.AttributeValue.Bs).value as List<salvo.platform.std.core.bytes.Bytes>)
+            return "<${salvo.std.core.list.sizePlatform_(vBs)} blobs>"
         }
         (v is salvo.aws.ddb.AttributeValue.L) -> {
-            val v__14_: List<salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.L).value as List<salvo.aws.ddb.AttributeValue>)
-            return "[${salvo.std.core.list.sizePlatform_(v__14_)} items]"
+            val vL: List<salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.L).value as List<salvo.aws.ddb.AttributeValue>)
+            return "[${salvo.std.core.list.sizePlatform_(vL)} items]"
         }
         (v is salvo.aws.ddb.AttributeValue.M) -> {
-            val v__15_: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.M).value as salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>)
-            return "{${salvo.std.core.map.sizePlatform_(v__15_)} attrs}"
+            val vM: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.M).value as salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>)
+            return "{${salvo.std.core.map.sizePlatform_(vM)} attrs}"
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:21:5"))
@@ -136,8 +131,8 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
             salvo.std.core.console.println__Str_(console_, "created table ${table}")
         }
         (made is salvo.std.core.result.Result.Err<*, *>) -> {
-            val made__2_: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((made as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "create_table: ${salvo.main.describe(salvo.std.core.checked.detach(made__2_))}")
+            val madeErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((made as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
+            salvo.std.core.console.println__Str_(console_, "create_table: ${salvo.main.describe(salvo.std.core.checked.detach(madeErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:121:5"))
@@ -153,11 +148,11 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     }
     when {
         (put is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val put__3_: salvo.aws.ddb.PutItemOutput = ((put as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.PutItemOutput)
+            val put__2_: salvo.aws.ddb.PutItemOutput = ((put as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.PutItemOutput)
         }
         (put is salvo.std.core.result.Result.Err<*, *>) -> {
-            val put__4_: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((put as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "put_item: ${salvo.main.describe(salvo.std.core.checked.detach(put__4_))}")
+            val putErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((put as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
+            salvo.std.core.console.println__Str_(console_, "put_item: ${salvo.main.describe(salvo.std.core.checked.detach(putErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:142:5"))
@@ -171,18 +166,18 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     }
     when {
         (got is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val got__5_: salvo.aws.ddb.GetItemOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.GetItemOutput)
-            val found: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>? = got__5_.item
+            val gotOk: salvo.aws.ddb.GetItemOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.GetItemOutput)
+            val found: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>? = gotOk.item
             if ((found == null)) {
                 salvo.std.core.console.println__Str_(console_, "got nothing")
             } else {
-                val found__6_: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = found!!
-                salvo.std.core.console.println__Str_(console_, "got ${salvo.main.showItem(found__6_)}")
+                val found__3_: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = found!!
+                salvo.std.core.console.println__Str_(console_, "got ${salvo.main.showItem(found__3_)}")
             }
         }
         (got is salvo.std.core.result.Result.Err<*, *>) -> {
-            val got__7_: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(got__7_))}")
+            val gotErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
+            salvo.std.core.console.println__Str_(console_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:153:5"))
@@ -196,12 +191,12 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     }
     when {
         (gone is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val gone__8_: salvo.aws.ddb.DeleteItemOutput = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.DeleteItemOutput)
+            val gone__4_: salvo.aws.ddb.DeleteItemOutput = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.DeleteItemOutput)
             salvo.std.core.console.println__Str_(console_, "deleted user-42")
         }
         (gone is salvo.std.core.result.Result.Err<*, *>) -> {
-            val gone__9_: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "delete_item: ${salvo.main.describe(salvo.std.core.checked.detach(gone__9_))}")
+            val goneErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
+            salvo.std.core.console.println__Str_(console_, "delete_item: ${salvo.main.describe(salvo.std.core.checked.detach(goneErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:171:5"))
@@ -211,16 +206,22 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun describe(e: salvo.aws.ddb.DdbFailure): String {
-    if ((e is salvo.aws.ddb.DdbFailure.AwsError)) {
-        val e__1_: salvo.aws.AwsError = ((e as salvo.aws.ddb.DdbFailure.AwsError).value as salvo.aws.AwsError)
-        return "${e__1_.code}: ${e__1_.message}"
+    return when {
+        (e is salvo.aws.ddb.DdbFailure.AwsError) -> {
+            val eAwserror: salvo.aws.AwsError = ((e as salvo.aws.ddb.DdbFailure.AwsError).value as salvo.aws.AwsError)
+            return "${eAwserror.code}: ${eAwserror.message}"
+        }
+        (e is salvo.aws.ddb.DdbFailure.DdbError) -> {
+            val eDdberror: salvo.aws.ddb.DdbError = ((e as salvo.aws.ddb.DdbFailure.DdbError).value as salvo.aws.ddb.DdbError)
+            if ((eDdberror.code == "ResourceNotFoundException")) {
+                return "no such table"
+            }
+            return "the service refused: ${eDdberror.code}"
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:183:5"))
+        }
     }
-    val e__2_: salvo.aws.ddb.DdbError = ((e as salvo.aws.ddb.DdbFailure.DdbError).value as salvo.aws.ddb.DdbError)
-    if ((e__2_.code == "ResourceNotFoundException")) {
-        return "no such table"
-    }
-    val e__3_: salvo.aws.ddb.DdbError = ((e as salvo.aws.ddb.DdbFailure.DdbError).value as salvo.aws.ddb.DdbError)
-    return "the service refused: ${e__3_.code}"
 }
 
 class MemDdb : salvo.aws.ddb.Ddb {
@@ -292,49 +293,47 @@ fun keyText(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.Attribut
     val v: salvo.aws.ddb.AttributeValue = found__1_
     return when {
         (v is salvo.aws.ddb.AttributeValue.S) -> {
-            val v__2_: String = ((v as salvo.aws.ddb.AttributeValue.S).value as String)
-            val v__3_: String = v__2_
-            return v__3_
+            val vS2: String = ((v as salvo.aws.ddb.AttributeValue.S).value as String)
+            return vS2
         }
         (v is salvo.aws.ddb.AttributeValue.N) -> {
-            val v__4_: String = ((v as salvo.aws.ddb.AttributeValue.N).value as String)
-            val v__5_: String = v__4_
-            return v__5_
+            val vN2: String = ((v as salvo.aws.ddb.AttributeValue.N).value as String)
+            return vN2
         }
         (v is salvo.aws.ddb.AttributeValue.B) -> {
-            val v__6_: salvo.platform.std.core.bytes.Bytes = ((v as salvo.aws.ddb.AttributeValue.B).value as salvo.platform.std.core.bytes.Bytes)
+            val v__2_: salvo.platform.std.core.bytes.Bytes = ((v as salvo.aws.ddb.AttributeValue.B).value as salvo.platform.std.core.bytes.Bytes)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.Ss) -> {
-            val v__7_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ss).value as List<String>)
+            val v__3_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ss).value as List<String>)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.Ns) -> {
-            val v__8_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ns).value as List<String>)
+            val v__4_: List<String> = ((v as salvo.aws.ddb.AttributeValue.Ns).value as List<String>)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.Bs) -> {
-            val v__9_: List<salvo.platform.std.core.bytes.Bytes> = ((v as salvo.aws.ddb.AttributeValue.Bs).value as List<salvo.platform.std.core.bytes.Bytes>)
+            val v__5_: List<salvo.platform.std.core.bytes.Bytes> = ((v as salvo.aws.ddb.AttributeValue.Bs).value as List<salvo.platform.std.core.bytes.Bytes>)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.M) -> {
-            val v__10_: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.M).value as salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>)
+            val v__6_: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.M).value as salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.L) -> {
-            val v__11_: List<salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.L).value as List<salvo.aws.ddb.AttributeValue>)
+            val v__7_: List<salvo.aws.ddb.AttributeValue> = ((v as salvo.aws.ddb.AttributeValue.L).value as List<salvo.aws.ddb.AttributeValue>)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.Bool) -> {
-            val v__12_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Bool).value as Boolean)
+            val v__8_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Bool).value as Boolean)
             return ""
         }
         (v is salvo.aws.ddb.AttributeValue.Null) -> {
-            val v__13_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Null).value as Boolean)
+            val v__9_: Boolean = ((v as salvo.aws.ddb.AttributeValue.Null).value as Boolean)
             return ""
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:272:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:276:5"))
         }
     }
 }
@@ -371,11 +370,11 @@ fun main() {
                 salvo.std.core.console.println__Str_(__handle__2_, "unexpected ok")
             }
             (missing is salvo.std.core.result.Result.Err<*, *>) -> {
-                val missing__9_: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-                salvo.std.core.console.println__Str_(__handle__2_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(missing__9_))}")
+                val missingErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
+                salvo.std.core.console.println__Str_(__handle__2_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(missingErr))}")
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:327:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:331:9"))
             }
         }
     }

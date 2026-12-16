@@ -45,12 +45,12 @@ object __Codec_StreamFailed_ : salvo.WireCodec<StreamFailed> {
 fun toStr(kind: StreamError): String {
     return when {
         (kind is StreamError.InvalidUtf8) -> {
-            val kind__1_: InvalidUtf8 = ((kind as StreamError.InvalidUtf8).value as InvalidUtf8)
-            return "not valid UTF-8: ${kind__1_.source}"
+            val kindInvalidutf8: InvalidUtf8 = ((kind as StreamError.InvalidUtf8).value as InvalidUtf8)
+            return "not valid UTF-8: ${kindInvalidutf8.source}"
         }
         (kind is StreamError.StreamFailed) -> {
-            val kind__2_: StreamFailed = ((kind as StreamError.StreamFailed).value as StreamFailed)
-            return "stream failed: ${kind__2_.source}: ${kind__2_.message}"
+            val kindStreamfailed: StreamFailed = ((kind as StreamError.StreamFailed).value as StreamFailed)
+            return "stream failed: ${kindStreamfailed.source}: ${kindStreamfailed.message}"
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:136:5"))
@@ -208,24 +208,24 @@ fun pipe(streams_: Streams, from: InStream, to: OutStream, done: salvo.SalvoRepl
 fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Long, got: Read<Packet, salvo.std.core.checked.Checked<StreamError>>) {
     when {
         (got is Read.Ok<*, *>) -> {
-            val got__1_: Packet = ((got as Read.Ok<*, *>).value as Packet)
-            val __destructured__2_: Packet = got__1_
-            val bytes: salvo.platform.std.core.bytes.Bytes = __destructured__2_.bytes
-            val stream: InStream = __destructured__2_.stream
+            val gotOk: Packet = ((got as Read.Ok<*, *>).value as Packet)
+            val __destructured__1_: Packet = gotOk
+            val bytes: salvo.platform.std.core.bytes.Bytes = __destructured__1_.bytes
+            val stream: InStream = __destructured__1_.stream
             val written: Long = streams_.writeBytes(to, bytes)
             streams_.receive(stream, kotlin.run { val __e0_ = streams_; val __c0_ = to; val __c1_ = done; val __c2_ = (moved + written); salvo.SalvoSched.mintTask(salvo.SalvoSched.currentPool(), { _: ByteArray -> kotlin.Pair(false, null) }) { __v_ -> salvo.std.stream.pipeStep(__e0_, __c0_, __c1_, __c2_, __v_ as Read<Packet, salvo.std.core.checked.Checked<StreamError>>) } })
         }
         (got is Read.End<*, *>) -> {
-            val got__3_: Read_End_ = ((got as Read.End<*, *>).value as Read_End_)
+            val got__2_: Read_End_ = ((got as Read.End<*, *>).value as Read_End_)
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.close__OutStream_(to)
             when {
                 (closed is salvo.std.core.result.Result.Ok<*, *>) -> {
-                    val closed__4_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
+                    val closed__3_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
                     salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(moved), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
                 }
                 (closed is salvo.std.core.result.Result.Err<*, *>) -> {
-                    val closed__5_: salvo.std.core.checked.Checked<StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-                    salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(closed__5_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
+                    val closed__4_: salvo.std.core.checked.Checked<StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+                    salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(closed__4_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:386:13"))
@@ -233,21 +233,21 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
             }
         }
         (got is Read.Err<*, *>) -> {
-            val got__6_: salvo.std.core.checked.Checked<StreamError> = ((got as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+            val got__5_: salvo.std.core.checked.Checked<StreamError> = ((got as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.close__OutStream_(to)
             when {
                 (closed is salvo.std.core.result.Result.Ok<*, *>) -> {
-                    val closed__7_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
+                    val closed__6_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
                 }
                 (closed is salvo.std.core.result.Result.Err<*, *>) -> {
-                    val closed__8_: salvo.std.core.checked.Checked<StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-                    salvo.std.core.checked.ignore(closed__8_)
+                    val closedErr: salvo.std.core.checked.Checked<StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+                    salvo.std.core.checked.ignore(closedErr)
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:397:13"))
                 }
             }
-            salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__6_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
+            salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__5_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:378:5"))
@@ -295,17 +295,24 @@ fun chunks(s: InStream, size: Int): Chunks {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun next__Chunks_(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.Bytes? {
     val got: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(p.s, p.size)
-    if ((got is salvo.std.core.result.Result.Err<*, *>)) {
-        val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-        salvo.std.core.checked.ignore(got__1_)
-        return null
+    return when {
+        (got is salvo.std.core.result.Result.Err<*, *>) -> {
+            val gotErr: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+            salvo.std.core.checked.ignore(gotErr)
+            return null
+        }
+        (got is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val gotOk4: salvo.platform.std.core.bytes.Bytes = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
+            val data: salvo.platform.std.core.bytes.Bytes = gotOk4
+            if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
+                return null
+            }
+            return data
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:521:5"))
+        }
     }
-    val got__2_: salvo.platform.std.core.bytes.Bytes = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-    val data: salvo.platform.std.core.bytes.Bytes = got__2_
-    if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
-        return null
-    }
-    return data
 }
 
 fun close__Chunks_(streams_: Streams, p: Chunks): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
@@ -325,15 +332,22 @@ fun fillFrom(streams_: Streams, s: InStream, buf: salvo.platform.std.core.bytes.
             break
         }
         val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readTo__InStream_Bytes_Int_(s, buf, salvo.std.stream.streamChunkSize())
-        if ((got is salvo.std.core.result.Result.Err<*, *>)) {
-            val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
-        }
-        val got__2_: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-        val n: Int = got__2_
-        total = (total + (n).toLong())
-        if ((n == 0)) {
-            reading = false
+        when {
+            (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
+            }
+            (got is salvo.std.core.result.Result.Ok<*, *>) -> {
+                val gotOk2: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+                val n: Int = gotOk2
+                total = (total + (n).toLong())
+                if ((n == 0)) {
+                    reading = false
+                }
+            }
+            else -> {
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:584:9"))
+            }
         }
     }
     return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(total)
@@ -350,16 +364,23 @@ fun copyStream(streams_: Streams, s: InStream, w: OutStream): salvo.std.core.res
         }
         salvo.std.core.bytes.clearPlatform_(buf)
         val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readTo__InStream_Bytes_Int_(s, buf, salvo.std.stream.streamChunkSize())
-        if ((got is salvo.std.core.result.Result.Err<*, *>)) {
-            val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
-        }
-        val got__2_: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-        val n: Int = got__2_
-        if ((n == 0)) {
-            copying = false
-        } else {
-            total = (total + streams_.writeBytes(w, buf))
+        when {
+            (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
+            }
+            (got is salvo.std.core.result.Result.Ok<*, *>) -> {
+                val gotOk3: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+                val n: Int = gotOk3
+                if ((n == 0)) {
+                    copying = false
+                } else {
+                    total = (total + streams_.writeBytes(w, buf))
+                }
+            }
+            else -> {
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:616:9"))
+            }
         }
     }
     return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(total)
@@ -384,19 +405,19 @@ fun readInt(streams_: Streams, s: InStream): Read<Int, salvo.std.core.checked.Ch
     val r: Read<Long, salvo.std.core.checked.Checked<StreamError>> = salvo.std.stream.readFixed(streams_, s, 4)
     return when {
         (r is Read.Ok<*, *>) -> {
-            val r__1_: Long = ((r as Read.Ok<*, *>).value as Long)
-            return Read.Ok<Int, salvo.std.core.checked.Checked<StreamError>>((r__1_).toInt())
+            val rOk: Long = ((r as Read.Ok<*, *>).value as Long)
+            return Read.Ok<Int, salvo.std.core.checked.Checked<StreamError>>((rOk).toInt())
         }
         (r is Read.End<*, *>) -> {
-            val r__2_: Read_End_ = ((r as Read.End<*, *>).value as Read_End_)
+            val r__1_: Read_End_ = ((r as Read.End<*, *>).value as Read_End_)
             return Read.End<Int, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
         }
         (r is Read.Err<*, *>) -> {
-            val r__3_: salvo.std.core.checked.Checked<StreamError> = ((r as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-            return Read.Err<Int, salvo.std.core.checked.Checked<StreamError>>(r__3_)
+            val r__2_: salvo.std.core.checked.Checked<StreamError> = ((r as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+            return Read.Err<Int, salvo.std.core.checked.Checked<StreamError>>(r__2_)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:691:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:703:5"))
         }
     }
 }
@@ -412,29 +433,43 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
         val len__1_: Read_End_ = ((len as Read.End<*, *>).value as Read_End_)
         return Read.End<T, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
     }
-    if ((len is Read.Err<*, *>)) {
-        val len__2_: salvo.std.core.checked.Checked<StreamError> = ((len as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(len__2_)
+    return when {
+        (len is Read.Err<*, *>) -> {
+            val len__2_: salvo.std.core.checked.Checked<StreamError> = ((len as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+            return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(len__2_)
+        }
+        (len is Read.Ok<*, *>) -> {
+            val lenOk: Int = ((len as Read.Ok<*, *>).value as Int)
+            val n: Int = lenOk
+            val data: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(s, n)
+            when {
+                (data is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val dataErr: salvo.std.core.checked.Checked<StreamError> = ((data as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+                    val failed: salvo.std.core.checked.Checked<StreamError> = dataErr
+                    return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(failed)
+                }
+                (data is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val dataOk: salvo.platform.std.core.bytes.Bytes = ((data as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
+                    val bytes: salvo.platform.std.core.bytes.Bytes = dataOk
+                    if ((salvo.std.core.bytes.sizePlatform_(bytes) < n)) {
+                        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the stream ended inside a value"))))
+                    }
+                    val v: T? = decode(bytes)
+                    if ((v == null)) {
+                        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the bytes are not a value of the type asked for"))))
+                    }
+                    val v__3_: T = (salvo.unsome((v as Any?)!!) as T)
+                    return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(v__3_)
+                }
+                else -> {
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:783:13"))
+                }
+            }
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:776:5"))
+        }
     }
-    val len__3_: Int = ((len as Read.Ok<*, *>).value as Int)
-    val n: Int = len__3_
-    val data: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(s, n)
-    if ((data is salvo.std.core.result.Result.Err<*, *>)) {
-        val data__4_: salvo.std.core.checked.Checked<StreamError> = ((data as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-        val failed: salvo.std.core.checked.Checked<StreamError> = data__4_
-        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(failed)
-    }
-    val data__5_: salvo.platform.std.core.bytes.Bytes = ((data as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-    val bytes: salvo.platform.std.core.bytes.Bytes = data__5_
-    if ((salvo.std.core.bytes.sizePlatform_(bytes) < n)) {
-        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the stream ended inside a value"))))
-    }
-    val v: T? = decode(bytes)
-    if ((v == null)) {
-        return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the bytes are not a value of the type asked for"))))
-    }
-    val v__6_: T = (salvo.unsome((v as Any?)!!) as T)
-    return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(v__6_)
 }
 
 fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
@@ -467,7 +502,7 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:809:34")
+                    throw AssertionError("salvo: unreachable at std.stream:834:34")
                 }
             }
         })
@@ -479,54 +514,61 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.core.checked.Checked<StreamError>> {
     val r: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(s, width)
-    if ((r is salvo.std.core.result.Result.Err<*, *>)) {
-        val r__1_: salvo.std.core.checked.Checked<StreamError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-        val failed: salvo.std.core.checked.Checked<StreamError> = r__1_
-        return Read.Err<Long, salvo.std.core.checked.Checked<StreamError>>(failed)
-    }
-    val r__2_: salvo.platform.std.core.bytes.Bytes = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-    val data: salvo.platform.std.core.bytes.Bytes = r__2_
-    if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
-        return Read.End<Long, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
-    }
-    if ((salvo.std.core.bytes.sizePlatform_(data) < width)) {
-        return Read.Err<Long, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read", message = "the stream ended inside a number"))))
-    }
-    var first: Long = ((kotlin.run {
-        val __pick2_: UByte? = salvo.std.core.bytes.getPlatform_(data, 0)
-        when {
-            (__pick2_ != null) -> {
-                val __pick2__3_: UByte = __pick2_!!
-                __pick2__3_
-            }
-            else -> {
-                throw AssertionError("salvo: unreachable at std.stream:829:48")
-            }
+    return when {
+        (r is salvo.std.core.result.Result.Err<*, *>) -> {
+            val rErr: salvo.std.core.checked.Checked<StreamError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
+            val failed: salvo.std.core.checked.Checked<StreamError> = rErr
+            return Read.Err<Long, salvo.std.core.checked.Checked<StreamError>>(failed)
         }
-    }).toInt()).toLong()
-    if ((first >= 128L)) {
-        first = (first - 256L)
-    }
-    var v: Long = first
-    var i: Int = 1
-    while (true) {
-        if (!((i < width))) {
-            break
-        }
-        v = ((v * 256L) + ((kotlin.run {
-            val __pick3_: UByte? = salvo.std.core.bytes.getPlatform_(data, i)
-            when {
-                (__pick3_ != null) -> {
-                    val __pick3__4_: UByte = __pick3_!!
-                    __pick3__4_
-                }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:836:55")
-                }
+        (r is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val rOk2: salvo.platform.std.core.bytes.Bytes = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
+            val data: salvo.platform.std.core.bytes.Bytes = rOk2
+            if ((salvo.std.core.bytes.sizePlatform_(data) == 0)) {
+                return Read.End<Long, salvo.std.core.checked.Checked<StreamError>>(Read_End_())
             }
-        }).toInt()).toLong())
-        i = (i + 1)
+            if ((salvo.std.core.bytes.sizePlatform_(data) < width)) {
+                return Read.Err<Long, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read", message = "the stream ended inside a number"))))
+            }
+            var first: Long = ((kotlin.run {
+                val __pick2_: UByte? = salvo.std.core.bytes.getPlatform_(data, 0)
+                when {
+                    (__pick2_ != null) -> {
+                        val __pick2__1_: UByte = __pick2_!!
+                        __pick2__1_
+                    }
+                    else -> {
+                        throw AssertionError("salvo: unreachable at std.stream:858:56")
+                    }
+                }
+            }).toInt()).toLong()
+            if ((first >= 128L)) {
+                first = (first - 256L)
+            }
+            var v: Long = first
+            var i: Int = 1
+            while (true) {
+                if (!((i < width))) {
+                    break
+                }
+                v = ((v * 256L) + ((kotlin.run {
+                    val __pick3_: UByte? = salvo.std.core.bytes.getPlatform_(data, i)
+                    when {
+                        (__pick3_ != null) -> {
+                            val __pick3__2_: UByte = __pick3_!!
+                            __pick3__2_
+                        }
+                        else -> {
+                            throw AssertionError("salvo: unreachable at std.stream:865:63")
+                        }
+                    }
+                }).toInt()).toLong())
+                i = (i + 1)
+            }
+            return Read.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(v)
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:843:5"))
+        }
     }
-    return Read.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(v)
 }
 

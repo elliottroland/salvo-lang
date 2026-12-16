@@ -493,8 +493,8 @@ impl crate::aws_s3::__Stateful_S3_ for FakeS3 {
         let mut r#unsized: bool = input.content_length.is_none();
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::aws_s3::close__PutObjectInput_(&self.__dep0_, input);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
-            let mut closed__1_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed__1_);
+            let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+            crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
         };
         if r#unsized {
             crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_s3::S3Failure>(crate::aws_s3::S3Failure::AwsError(crate::aws::AwsError { code: String::from("MissingContentLength"), message: String::from("S3 PutObject streams its body, so the input needs content_length: the body's length in bytes") }))));

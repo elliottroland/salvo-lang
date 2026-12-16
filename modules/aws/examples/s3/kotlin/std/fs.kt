@@ -106,32 +106,32 @@ object __Codec_Streaming_ : salvo.WireCodec<Streaming> {
 fun toStr(kind: FsError): String {
     return when {
         (kind is FsError.NotFound) -> {
-            val kind__1_: NotFound = ((kind as FsError.NotFound).value as NotFound)
-            return "no such file or directory: ${kind__1_.path}"
+            val kindNotfound: NotFound = ((kind as FsError.NotFound).value as NotFound)
+            return "no such file or directory: ${kindNotfound.path}"
         }
         (kind is FsError.PermissionDenied) -> {
-            val kind__2_: PermissionDenied = ((kind as FsError.PermissionDenied).value as PermissionDenied)
-            return "permission denied: ${kind__2_.path}"
+            val kindPermissiondenied: PermissionDenied = ((kind as FsError.PermissionDenied).value as PermissionDenied)
+            return "permission denied: ${kindPermissiondenied.path}"
         }
         (kind is FsError.AlreadyExists) -> {
-            val kind__3_: AlreadyExists = ((kind as FsError.AlreadyExists).value as AlreadyExists)
-            return "already exists: ${kind__3_.path}"
+            val kindAlreadyexists: AlreadyExists = ((kind as FsError.AlreadyExists).value as AlreadyExists)
+            return "already exists: ${kindAlreadyexists.path}"
         }
         (kind is FsError.NotADirectory) -> {
-            val kind__4_: NotADirectory = ((kind as FsError.NotADirectory).value as NotADirectory)
-            return "not a directory: ${kind__4_.path}"
+            val kindNotadirectory: NotADirectory = ((kind as FsError.NotADirectory).value as NotADirectory)
+            return "not a directory: ${kindNotadirectory.path}"
         }
         (kind is FsError.PathEscapes) -> {
-            val kind__5_: PathEscapes = ((kind as FsError.PathEscapes).value as PathEscapes)
-            return "path escapes the root: ${kind__5_.path}"
+            val kindPathescapes: PathEscapes = ((kind as FsError.PathEscapes).value as PathEscapes)
+            return "path escapes the root: ${kindPathescapes.path}"
         }
         (kind is FsError.IoError) -> {
-            val kind__6_: IoError = ((kind as FsError.IoError).value as IoError)
-            return "io error: ${kind__6_.path}: ${kind__6_.message}"
+            val kindIoerror: IoError = ((kind as FsError.IoError).value as IoError)
+            return "io error: ${kindIoerror.path}: ${kindIoerror.message}"
         }
         (kind is FsError.Streaming) -> {
-            val kind__7_: Streaming = ((kind as FsError.Streaming).value as Streaming)
-            return salvo.std.stream.toStr(kind__7_.error)
+            val kindStreaming: Streaming = ((kind as FsError.Streaming).value as Streaming)
+            return salvo.std.stream.toStr(kindStreaming.error)
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:205:5"))
@@ -228,199 +228,276 @@ class __Mon_Fs_(
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun openLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+        }
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            return salvo.std.core.result.Result.Ok<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.lines(openedOk))
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:347:5"))
+        }
     }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    return salvo.std.core.result.Result.Ok<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.lines(opened__2_))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun openChunks(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path, size: Int): salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+        }
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk2: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            return salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.chunks(openedOk2, size))
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:392:5"))
+        }
     }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    return salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.chunks(opened__2_, size))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path): salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_)
-    }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    val s: salvo.std.stream.InStream = opened__2_
-    val content: salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.readAll(s)
-    if ((content is salvo.std.core.result.Result.Err<*, *>)) {
-        val content__3_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((content as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-        if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-            val closed__4_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(closed__4_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_)
         }
-        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(content__3_))
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk3: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            val s: salvo.std.stream.InStream = openedOk3
+            val content: salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.readAll(s)
+            when {
+                (content is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val contentErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((content as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                        val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                        salvo.std.core.checked.ignore(closedErr)
+                    }
+                    return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(contentErr))
+                }
+                (content is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val contentOk: String = ((content as salvo.std.core.result.Result.Ok<*, *>).value as String)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                        val closedErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr2))
+                    }
+                    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<FsError>>(contentOk)
+                }
+                else -> {
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:436:13"))
+                }
+            }
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:429:5"))
+        }
     }
-    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-        val closed__5_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closed__5_))
-    }
-    val content__6_: String = ((content as salvo.std.core.result.Result.Ok<*, *>).value as String)
-    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<FsError>>(content__6_)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_)
-    }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    val p: salvo.std.stream.Lines = salvo.std.stream.lines(opened__2_)
-    val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
-    while (true) {
-        val __step__4_: String? = salvo.std.stream.next__Lines_(streams_, p)
-        when {
-            (__step__4_ != null) -> {
-                val __emitted__5_: String = __step__4_!!
-                val line: String = __emitted__5_
-                salvo.std.core.list.addPlatform_(out, line)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+        }
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk4: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            val p: salvo.std.stream.Lines = salvo.std.stream.lines(openedOk4)
+            val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
+            while (true) {
+                val __step__3_: String? = salvo.std.stream.next__Lines_(streams_, p)
+                when {
+                    (__step__3_ != null) -> {
+                        val __emitted__4_: String = __step__3_!!
+                        val line: String = __emitted__4_
+                        salvo.std.core.list.addPlatform_(out, line)
+                    }
+                    else -> {
+                        break
+                    }
+                }
             }
-            else -> {
-                break
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Lines_(streams_, p)
+            if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                val closedErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr3))
             }
+            val done: List<String> = out
+            return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<FsError>>(done)
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:482:5"))
         }
     }
-    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Lines_(streams_, p)
-    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-        val closed__6_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closed__6_))
-    }
-    val done: List<String> = out
-    return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<FsError>>(done)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path, content: String): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+        }
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk5: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
+            val s: salvo.std.stream.OutStream = openedOk5
+            val written: Long = streams_.write(s, content)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
+            if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                val closedErr4: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr4))
+            }
+            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:522:5"))
+        }
     }
-    val opened__2_: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
-    val s: salvo.std.stream.OutStream = opened__2_
-    val written: Long = streams_.write(s, content)
-    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
-    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-        val closed__3_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closed__3_))
-    }
-    return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_)
-    }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    val s: salvo.std.stream.InStream = opened__2_
-    val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
-    val filling: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.fillFrom(streams_, s, buf)
-    if ((filling is salvo.std.core.result.Result.Err<*, *>)) {
-        val filling__3_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((filling as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-        if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-            val closed__4_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(closed__4_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_)
         }
-        return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(filling__3_))
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk6: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            val s: salvo.std.stream.InStream = openedOk6
+            val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
+            val filling: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.fillFrom(streams_, s, buf)
+            if ((filling is salvo.std.core.result.Result.Err<*, *>)) {
+                val fillingErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((filling as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                    val closedErr5: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                    salvo.std.core.checked.ignore(closedErr5)
+                }
+                return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(fillingErr))
+            }
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                val closedErr6: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr6))
+            }
+            val done: salvo.platform.std.core.bytes.Bytes = buf
+            return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(done)
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:558:5"))
+        }
     }
-    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-        val closed__5_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closed__5_))
-    }
-    val done: salvo.platform.std.core.bytes.Bytes = buf
-    return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(done)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.path.Path, data: salvo.platform.std.core.bytes.Bytes): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(path)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+        }
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk7: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
+            val s: salvo.std.stream.OutStream = openedOk7
+            val written: Long = streams_.writeBytes(s, data)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
+            if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                val closedErr7: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr7))
+            }
+            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:600:5"))
+        }
     }
-    val opened__2_: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
-    val s: salvo.std.stream.OutStream = opened__2_
-    val written: Long = streams_.writeBytes(s, data)
-    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
-    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-        val closed__3_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closed__3_))
-    }
-    return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.path.Path, to: salvo.std.fs.path.Path): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>> {
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(from)
-    if ((opened is salvo.std.core.result.Result.Err<*, *>)) {
-        val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
-    }
-    val opened__2_: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-    val s: salvo.std.stream.InStream = opened__2_
-    val created: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(to)
-    if ((created is salvo.std.core.result.Result.Err<*, *>)) {
-        val created__3_: salvo.std.core.checked.Checked<FsError> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-        if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-            val closed__4_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(closed__4_)
+    return when {
+        (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
         }
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__3_)
-    }
-    val created__5_: salvo.std.stream.OutStream = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
-    val w: salvo.std.stream.OutStream = created__5_
-    val moved: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.copyStream(streams_, s, w)
-    val shutW: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(w)
-    val shutS: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
-    if ((moved is salvo.std.core.result.Result.Err<*, *>)) {
-        val moved__6_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((moved as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        if ((shutW is salvo.std.core.result.Result.Err<*, *>)) {
-            val shutW__7_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutW as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(shutW__7_)
+        (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val openedOk8: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
+            val s: salvo.std.stream.InStream = openedOk8
+            val created: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(to)
+            when {
+                (created is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val created__2_: salvo.std.core.checked.Checked<FsError> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
+                        val closedErr8: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                        salvo.std.core.checked.ignore(closedErr8)
+                    }
+                    return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__2_)
+                }
+                (created is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val createdOk: salvo.std.stream.OutStream = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
+                    val w: salvo.std.stream.OutStream = createdOk
+                    val moved: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.copyStream(streams_, s, w)
+                    val shutW: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(w)
+                    val shutS: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    when {
+                        (moved is salvo.std.core.result.Result.Err<*, *>) -> {
+                            val movedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((moved as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                            if ((shutW is salvo.std.core.result.Result.Err<*, *>)) {
+                                val shutWErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutW as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                                salvo.std.core.checked.ignore(shutWErr)
+                            }
+                            if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
+                                val shutSErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                                salvo.std.core.checked.ignore(shutSErr)
+                            }
+                            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(movedErr))
+                        }
+                        (moved is salvo.std.core.result.Result.Ok<*, *>) -> {
+                            val movedOk: Long = ((moved as salvo.std.core.result.Result.Ok<*, *>).value as Long)
+                            if ((shutW is salvo.std.core.result.Result.Err<*, *>)) {
+                                val shutWErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutW as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                                if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
+                                    val shutSErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                                    salvo.std.core.checked.ignore(shutSErr2)
+                                }
+                                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutWErr2))
+                            }
+                            if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
+                                val shutSErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+                                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutSErr3))
+                            }
+                            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(movedOk)
+                        }
+                        else -> {
+                            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:664:21"))
+                        }
+                    }
+                }
+                else -> {
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:648:13"))
+                }
+            }
         }
-        if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
-            val shutS__8_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(shutS__8_)
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:641:5"))
         }
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(moved__6_))
     }
-    if ((shutW is salvo.std.core.result.Result.Err<*, *>)) {
-        val shutW__9_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutW as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
-            val shutS__10_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(shutS__10_)
-        }
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutW__9_))
-    }
-    if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
-        val shutS__11_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-        return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutS__11_))
-    }
-    val moved__12_: Long = ((moved as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-    return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(moved__12_)
 }
 

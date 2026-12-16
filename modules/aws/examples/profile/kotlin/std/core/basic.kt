@@ -162,25 +162,25 @@ fun eq__Number_Number_(a: Number, b: Number): Boolean {
         return eqDiag__9_
     }
     return if (((a is Number.Int) && (b is Number.Double))) {
-        val a__10_: Int = ((a as Number.Int).value as Int)
-        val b__11_: Double = ((b as Number.Double).value as Double)
-        return ((a__10_).toDouble() == b__11_)
+        val aInt2: Int = ((a as Number.Int).value as Int)
+        val bDouble: Double = ((b as Number.Double).value as Double)
+        return ((aInt2).toDouble() == bDouble)
     } else if (((a is Number.Long) && (b is Number.Double))) {
-        val a__12_: Long = ((a as Number.Long).value as Long)
-        val b__13_: Double = ((b as Number.Double).value as Double)
-        return ((a__12_).toDouble() == b__13_)
+        val aLong: Long = ((a as Number.Long).value as Long)
+        val bDouble2: Double = ((b as Number.Double).value as Double)
+        return ((aLong).toDouble() == bDouble2)
     } else if (((a is Number.Int) && (b is Number.Float))) {
-        val a__14_: Int = ((a as Number.Int).value as Int)
-        val b__15_: Float = ((b as Number.Float).value as Float)
-        return ((a__14_).toFloat() == b__15_)
+        val aInt3: Int = ((a as Number.Int).value as Int)
+        val bFloat: Float = ((b as Number.Float).value as Float)
+        return ((aInt3).toFloat() == bFloat)
     } else if (((a is Number.Long) && (b is Number.Float))) {
-        val a__16_: Long = ((a as Number.Long).value as Long)
-        val b__17_: Float = ((b as Number.Float).value as Float)
-        return ((a__16_).toFloat() == b__17_)
+        val aLong2: Long = ((a as Number.Long).value as Long)
+        val bFloat2: Float = ((b as Number.Float).value as Float)
+        return ((aLong2).toFloat() == bFloat2)
     } else if (((a is Number.Int) && (b is Number.Long))) {
-        val a__18_: Int = ((a as Number.Int).value as Int)
-        val b__19_: Long = ((b as Number.Long).value as Long)
-        return ((a__18_).toLong() == b__19_)
+        val aInt: Int = ((a as Number.Int).value as Int)
+        val bLong: Long = ((b as Number.Long).value as Long)
+        return ((aInt).toLong() == bLong)
     } else {
         return salvo.std.core.basic.eq__Number_Number_(b, a)
     }

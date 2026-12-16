@@ -289,8 +289,8 @@ class FakeS3(private val __dep0_: salvo.std.stream.Streams) : S3, S3Calls {
         val unsized: Boolean = (input.contentLength == null)
         val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.aws.s3.close__PutObjectInput_(__dep0_, input)
         if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
-            val closed__1_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-            salvo.std.core.checked.ignore(closed__1_)
+            val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
+            salvo.std.core.checked.ignore(closedErr)
         }
         if (unsized) {
             salvo.SalvoSched.replyWire(reply, salvo.std.core.result.Result.Err<PutObjectOutput, salvo.std.core.checked.Checked<S3Failure>>(salvo.std.core.checked.checked(S3Failure.AwsError(salvo.aws.AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes")))), salvo.unions.salvo_std_core_result_ResultCodec(salvo.aws.s3.__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_s3_S3FailureCodec())))

@@ -615,7 +615,7 @@ final class Generator {
                 String len = salvoField(lengthOf(input(op).get()));
                 out.append("        let unsized = input.").append(len).append(" is None\n");
                 out.append("        let closed = close(input)\n");
-                out.append("        if closed is Err {\n            ignore(closed)\n        }\n");
+                out.append("        if closed is Err closed_err {\n            ignore(closed_err)\n        }\n");
                 out.append("        if unsized {\n            reply.send(").append(missingLength(op)).append(")\n")
                         .append("            return None\n        }\n");
             }

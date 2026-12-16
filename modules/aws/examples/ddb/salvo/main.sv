@@ -19,35 +19,35 @@ import aws.ddb
 // payload: a `Str` under `S`, a `List<Str>` under `Ss`.
 fn show(v: AttributeValue) [] -> Str => v {
     when v {
-        is S {
-            return "\"${v}\""
+        is S v_s {
+            return "\"${v_s}\""
         }
-        is N {
-            return copy(v)
+        is N v_n {
+            return copy(v_n)
         }
-        is AttributeValue.Bool {
-            return "${v}"
+        is AttributeValue.Bool v_bool {
+            return "${v_bool}"
         }
         is AttributeValue.Null {
             return "null"
         }
-        is Ss {
-            return "{${join(v, ", ")}}"
+        is Ss v_ss {
+            return "{${join(v_ss, ", ")}}"
         }
-        is Ns {
-            return "{${join(v, ", ")}}"
+        is Ns v_ns {
+            return "{${join(v_ns, ", ")}}"
         }
-        is B {
-            return "<${size(v)} bytes>"
+        is B v_b {
+            return "<${size(v_b)} bytes>"
         }
-        is Bs {
-            return "<${size(v)} blobs>"
+        is Bs v_bs {
+            return "<${size(v_bs)} blobs>"
         }
-        is L {
-            return "[${size(v)} items]"
+        is L v_l {
+            return "[${size(v_l)} items]"
         }
-        is M {
-            return "{${size(v)} attrs}"
+        is M v_m {
+            return "{${size(v_m)} attrs}"
         }
     }
 }
@@ -122,8 +122,8 @@ fn round_trip(table: Str) [Ddb, Console] => table {
         is Ok {
             println("created table ${table}")
         }
-        is Err {
-            println("create_table: ${describe(detach(made))}")
+        is Err made_err {
+            println("create_table: ${describe(detach(made_err))}")
         }
     }
 
@@ -141,8 +141,8 @@ fn round_trip(table: Str) [Ddb, Console] => table {
     }
     when put {
         is Ok {}
-        is Err {
-            println("put_item: ${describe(detach(put))}")
+        is Err put_err {
+            println("put_item: ${describe(detach(put_err))}")
         }
     }
 
@@ -151,16 +151,16 @@ fn round_trip(table: Str) [Ddb, Console] => table {
         get_item(GetItemInput { table_name: copy(table), key: Map(("id", s("user-42"))) }, r)
     }
     when got {
-        is Ok {
-            let found = got.item
+        is Ok got_ok {
+            let found = got_ok.item
             if found is None {
                 println("got nothing")
             } else {
                 println("got ${show_item(found)}")
             }
         }
-        is Err {
-            println("get_item: ${describe(detach(got))}")
+        is Err got_err {
+            println("get_item: ${describe(detach(got_err))}")
         }
     }
 
@@ -172,21 +172,25 @@ fn round_trip(table: Str) [Ddb, Console] => table {
         is Ok {
             println("deleted user-42")
         }
-        is Err {
-            println("delete_item: ${describe(detach(gone))}")
+        is Err gone_err {
+            println("delete_item: ${describe(detach(gone_err))}")
         }
     }
 }
 
 // What a failure says, in a line.
 fn describe(e: DdbFailure) [] -> Str => e {
-    if e is AwsError {
-        return "${e.code}: ${e.message}"
+    when e {
+        is AwsError e_awserror {
+            return "${e_awserror.code}: ${e_awserror.message}"
+        }
+        is DdbError e_ddberror {
+            if e_ddberror.code is "ResourceNotFoundException" {
+                return "no such table"
+            }
+            return "the service refused: ${e_ddberror.code}"
+        }
     }
-    if e.code is "ResourceNotFoundException" {
-        return "no such table"
-    }
-    return "the service refused: ${e.code}"
 }
 
 // DynamoDB in memory, written the way a test would: a flat map from a
@@ -270,11 +274,11 @@ fn key_text(item: Map<Str, AttributeValue>, name: Str) [] -> Str => item, !name 
     }
     let v: AttributeValue = copy(found)
     when v {
-        is S {
-            return copy(v)
+        is S v_s2 {
+            return copy(v_s2)
         }
-        is N {
-            return copy(v)
+        is N v_n2 {
+            return copy(v_n2)
         }
         is B {
             return ""
@@ -328,8 +332,8 @@ fn main() [use] {
             is Ok {
                 println("unexpected ok")
             }
-            is Err {
-                println("get_item: ${describe(detach(missing))}")
+            is Err missing_err {
+                println("get_item: ${describe(detach(missing_err))}")
             }
         }
     }

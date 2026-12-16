@@ -2,16 +2,22 @@ package salvo.main
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun describe(e: salvo.aws.sqs.SqsFailure): String {
-    if ((e is salvo.aws.sqs.SqsFailure.AwsError)) {
-        val e__1_: salvo.aws.AwsError = ((e as salvo.aws.sqs.SqsFailure.AwsError).value as salvo.aws.AwsError)
-        return "${e__1_.code}: ${e__1_.message}"
+    return when {
+        (e is salvo.aws.sqs.SqsFailure.AwsError) -> {
+            val eAwserror: salvo.aws.AwsError = ((e as salvo.aws.sqs.SqsFailure.AwsError).value as salvo.aws.AwsError)
+            return "${eAwserror.code}: ${eAwserror.message}"
+        }
+        (e is salvo.aws.sqs.SqsFailure.SqsError) -> {
+            val eSqserror: salvo.aws.sqs.SqsError = ((e as salvo.aws.sqs.SqsFailure.SqsError).value as salvo.aws.sqs.SqsError)
+            if ((eSqserror.code == "QueueDoesNotExist")) {
+                return "no such queue"
+            }
+            return "the service refused: ${eSqserror.code}"
+        }
+        else -> {
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:20:5"))
+        }
     }
-    val e__2_: salvo.aws.sqs.SqsError = ((e as salvo.aws.sqs.SqsFailure.SqsError).value as salvo.aws.sqs.SqsError)
-    if ((e__2_.code == "QueueDoesNotExist")) {
-        return "no such queue"
-    }
-    val e__3_: salvo.aws.sqs.SqsError = ((e as salvo.aws.sqs.SqsFailure.SqsError).value as salvo.aws.sqs.SqsError)
-    return "the service refused: ${e__3_.code}"
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -22,106 +28,113 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
         sqs_.createQueue(salvo.aws.sqs.CreateQueueInput(queueName = name, attributes = null, tags = null), r)
         salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.sqs.CreateQueueOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
     }
-    if ((created is salvo.std.core.result.Result.Err<*, *>)) {
-        val created__1_: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
-        salvo.std.core.console.println__Str_(console_, "create_queue: ${salvo.main.describe(salvo.std.core.checked.detach(created__1_))}")
-        null
-        return
-    }
-    val created__2_: salvo.aws.sqs.CreateQueueOutput = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.CreateQueueOutput)
-    val url: String = when {
-        (created__2_.queueUrl != null) -> {
-            val __narrowed__3_: String = created__2_.queueUrl!!
-            __narrowed__3_
-        }
-        else -> {
-            "?"
-        }
-    }
-    salvo.std.core.console.println__Str_(console_, "created ${url}")
-    val sent: salvo.std.core.result.Result<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
-        val (r, __wid_) = salvo.SalvoSched.waiter()
-        salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.aws.sqs.__Codec_SendMessageOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_sqs_SqsFailureCodec()))) })
-        sqs_.sendMessage(salvo.aws.sqs.SendMessageInput(queueUrl = url, messageBody = "hello from Salvo", delaySeconds = null, messageAttributes = null, messageSystemAttributes = null, messageDeduplicationId = null, messageGroupId = null), r)
-        salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
-    }
     when {
-        (sent is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val sent__4_: salvo.aws.sqs.SendMessageOutput = ((sent as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.SendMessageOutput)
-            salvo.std.core.console.println__Str_(console_, "sent ${when {
-                (sent__4_.messageId != null) -> {
-                    val __narrowed__5_: String = sent__4_.messageId!!
-                    __narrowed__5_
+        (created is salvo.std.core.result.Result.Err<*, *>) -> {
+            val createdErr: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
+            salvo.std.core.console.println__Str_(console_, "create_queue: ${salvo.main.describe(salvo.std.core.checked.detach(createdErr))}")
+            null
+            return
+        }
+        (created is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val createdOk: salvo.aws.sqs.CreateQueueOutput = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.CreateQueueOutput)
+            val url: String = when {
+                (createdOk.queueUrl != null) -> {
+                    val __narrowed__1_: String = createdOk.queueUrl!!
+                    __narrowed__1_
                 }
                 else -> {
                     "?"
                 }
-            }}")
-        }
-        (sent is salvo.std.core.result.Result.Err<*, *>) -> {
-            val sent__6_: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((sent as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
-            salvo.std.core.console.println__Str_(console_, "send_message: ${salvo.main.describe(salvo.std.core.checked.detach(sent__6_))}")
-        }
-        else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:47:5"))
-        }
-    }
-    val got: salvo.std.core.result.Result<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
-        val (r, __wid_) = salvo.SalvoSched.waiter()
-        salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
-        sqs_.receiveMessage(salvo.aws.sqs.ReceiveMessageInput(queueUrl = url, attributeNames = null, messageSystemAttributeNames = null, messageAttributeNames = null, maxNumberOfMessages = 10, visibilityTimeout = null, waitTimeSeconds = null, receiveRequestAttemptId = null), r)
-        salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
-    }
-    when {
-        (got is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val got__7_: salvo.aws.sqs.ReceiveMessageOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.ReceiveMessageOutput)
-            val messages: List<salvo.aws.sqs.Message> = when {
-                (got__7_.messages != null) -> {
-                    val __narrowed__8_: List<salvo.aws.sqs.Message> = got__7_.messages!!
-                    __narrowed__8_
+            }
+            salvo.std.core.console.println__Str_(console_, "created ${url}")
+            val sent: salvo.std.core.result.Result<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
+                val (r, __wid_) = salvo.SalvoSched.waiter()
+                salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.aws.sqs.__Codec_SendMessageOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_sqs_SqsFailureCodec()))) })
+                sqs_.sendMessage(salvo.aws.sqs.SendMessageInput(queueUrl = url, messageBody = "hello from Salvo", delaySeconds = null, messageAttributes = null, messageSystemAttributes = null, messageDeduplicationId = null, messageGroupId = null), r)
+                salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
+            }
+            when {
+                (sent is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val sentOk: salvo.aws.sqs.SendMessageOutput = ((sent as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.SendMessageOutput)
+                    salvo.std.core.console.println__Str_(console_, "sent ${when {
+                        (sentOk.messageId != null) -> {
+                            val __narrowed__2_: String = sentOk.messageId!!
+                            __narrowed__2_
+                        }
+                        else -> {
+                            "?"
+                        }
+                    }}")
+                }
+                (sent is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val sentErr: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((sent as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
+                    salvo.std.core.console.println__Str_(console_, "send_message: ${salvo.main.describe(salvo.std.core.checked.detach(sentErr))}")
                 }
                 else -> {
-                    salvo.std.core.list.List()
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:53:13"))
                 }
             }
-            salvo.std.core.console.println__Str_(console_, "received ${salvo.std.core.list.sizePlatform_(messages)} message(s)")
-            for (m in salvo.platform.std.core.list.each(messages)) {
-                salvo.std.core.console.println__Str_(console_, "  ${when {
-                    (m.body != null) -> {
-                        val __narrowed__9_: String = m.body!!
-                        __narrowed__9_
+            val got: salvo.std.core.result.Result<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
+                val (r, __wid_) = salvo.SalvoSched.waiter()
+                salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
+                sqs_.receiveMessage(salvo.aws.sqs.ReceiveMessageInput(queueUrl = url, attributeNames = null, messageSystemAttributeNames = null, messageAttributeNames = null, maxNumberOfMessages = 10, visibilityTimeout = null, waitTimeSeconds = null, receiveRequestAttemptId = null), r)
+                salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
+            }
+            when {
+                (got is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val gotOk: salvo.aws.sqs.ReceiveMessageOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.ReceiveMessageOutput)
+                    val messages: List<salvo.aws.sqs.Message> = when {
+                        (gotOk.messages != null) -> {
+                            val __narrowed__3_: List<salvo.aws.sqs.Message> = gotOk.messages!!
+                            __narrowed__3_
+                        }
+                        else -> {
+                            salvo.std.core.list.List()
+                        }
                     }
-                    else -> {
-                        ""
+                    salvo.std.core.console.println__Str_(console_, "received ${salvo.std.core.list.sizePlatform_(messages)} message(s)")
+                    for (m in salvo.platform.std.core.list.each(messages)) {
+                        salvo.std.core.console.println__Str_(console_, "  ${when {
+                            (m.body != null) -> {
+                                val __narrowed__4_: String = m.body!!
+                                __narrowed__4_
+                            }
+                            else -> {
+                                ""
+                            }
+                        }}")
                     }
-                }}")
+                }
+                (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val gotErr: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
+                    salvo.std.core.console.println__Str_(console_, "receive_message: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
+                }
+                else -> {
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:65:13"))
+                }
+            }
+            val gone: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
+                val (r, __wid_) = salvo.SalvoSched.waiter()
+                salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_sqs_SqsFailureCodec()))) })
+                sqs_.deleteQueue(salvo.aws.sqs.DeleteQueueInput(queueUrl = url), r)
+                salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
+            }
+            when {
+                (gone is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val gone__5_: Unit = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
+                    salvo.std.core.console.println__Str_(console_, "deleted")
+                }
+                (gone is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val goneErr: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
+                    salvo.std.core.console.println__Str_(console_, "delete_queue: ${salvo.main.describe(salvo.std.core.checked.detach(goneErr))}")
+                }
+                else -> {
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:81:13"))
+                }
             }
         }
-        (got is salvo.std.core.result.Result.Err<*, *>) -> {
-            val got__10_: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
-            salvo.std.core.console.println__Str_(console_, "receive_message: ${salvo.main.describe(salvo.std.core.checked.detach(got__10_))}")
-        }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:59:5"))
-        }
-    }
-    val gone: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>> = kotlin.run {
-        val (r, __wid_) = salvo.SalvoSched.waiter()
-        salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_sqs_SqsFailureCodec()))) })
-        sqs_.deleteQueue(salvo.aws.sqs.DeleteQueueInput(queueUrl = url), r)
-        salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>>
-    }
-    when {
-        (gone is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val gone__11_: Unit = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
-            salvo.std.core.console.println__Str_(console_, "deleted")
-        }
-        (gone is salvo.std.core.result.Result.Err<*, *>) -> {
-            val gone__12_: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
-            salvo.std.core.console.println__Str_(console_, "delete_queue: ${salvo.main.describe(salvo.std.core.checked.detach(gone__12_))}")
-        }
-        else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:75:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:41:5"))
         }
     }
 }
@@ -225,11 +238,11 @@ fun main() {
         }
         when {
             (missing is salvo.std.core.result.Result.Ok<*, *>) -> {
-                val missing__8_: salvo.aws.sqs.GetQueueUrlOutput = ((missing as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.GetQueueUrlOutput)
+                val missingOk: salvo.aws.sqs.GetQueueUrlOutput = ((missing as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.GetQueueUrlOutput)
                 salvo.std.core.console.println__Str_(__handle__2_, "unexpected: ${when {
-                    (missing__8_.queueUrl != null) -> {
-                        val __narrowed__9_: String = missing__8_.queueUrl!!
-                        __narrowed__9_
+                    (missingOk.queueUrl != null) -> {
+                        val __narrowed__8_: String = missingOk.queueUrl!!
+                        __narrowed__8_
                     }
                     else -> {
                         "?"
@@ -237,11 +250,11 @@ fun main() {
                 }}")
             }
             (missing is salvo.std.core.result.Result.Err<*, *>) -> {
-                val missing__10_: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
-                salvo.std.core.console.println__Str_(__handle__2_, "get_queue_url: ${salvo.main.describe(salvo.std.core.checked.detach(missing__10_))}")
+                val missingErr: salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.sqs.SqsFailure>)
+                salvo.std.core.console.println__Str_(__handle__2_, "get_queue_url: ${salvo.main.describe(salvo.std.core.checked.detach(missingErr))}")
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:192:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:200:9"))
             }
         }
     }

@@ -10,16 +10,20 @@ import aws.sqs
 import aws.sqs.host
 
 fn say(what: Str, e: SqsFailure) [Console] -> None => what, e {
-    if e is AwsError {
-        println("${what} failed: no answer: ${e.code}: ${e.message}")
-        return None
+    when e {
+        is AwsError e_awserror {
+            println("${what} failed: no answer: ${e_awserror.code}: ${e_awserror.message}")
+            return None
+        }
+        is SqsError e_sqserror {
+            // The service's own error: a code from the model, or `Other`.
+            if e_sqserror.code is "QueueDoesNotExist" {
+                println("${what} failed: no such queue (HTTP ${e_sqserror.status})")
+                return None
+            }
+            println("${what} failed: ${e_sqserror.code}: ${e_sqserror.message}")
+        }
     }
-    // The service's own error: a code from the model, or `Other`.
-    if e.code is "QueueDoesNotExist" {
-        println("${what} failed: no such queue (HTTP ${e.status})")
-        return None
-    }
-    println("${what} failed: ${e.code}: ${e.message}")
 }
 
 fn main() [use] {
@@ -33,34 +37,34 @@ fn main() [use] {
         create_queue(CreateQueueInput { queue_name: "salvo-demo" }, r)
     }
     when created {
-        is Err {
-            say("create_queue", detach(created))
+        is Err created_err {
+            say("create_queue", detach(created_err))
         }
-        is Ok {
-            let url = created.queue_url ?: "?"
+        is Ok created_ok {
+            let url = created_ok.queue_url ?: "?"
             println("created ${url}")
             let sent = waitfor r: Reply<Result<SendMessageOutput, Checked<SqsFailure>>> {
                 send_message(SendMessageInput { queue_url: copy(url), message_body: "hello from Salvo" }, r)
             }
             when sent {
-                is Ok {
-                    println("sent ${sent.message_id ?: "?"}")
+                is Ok sent_ok {
+                    println("sent ${sent_ok.message_id ?: "?"}")
                 }
-                is Err {
-                    say("send_message", detach(sent))
+                is Err sent_err {
+                    say("send_message", detach(sent_err))
                 }
             }
             let got = waitfor r: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>> {
                 receive_message(ReceiveMessageInput { queue_url: copy(url), wait_time_seconds: 1 }, r)
             }
             when got {
-                is Ok {
-                    for m in got.messages ?: List<Message>() {
+                is Ok got_ok {
+                    for m in got_ok.messages ?: List<Message>() {
                         println("received: ${m.body ?: ""}")
                     }
                 }
-                is Err {
-                    say("receive_message", detach(got))
+                is Err got_err {
+                    say("receive_message", detach(got_err))
                 }
             }
             let gone = waitfor r: Reply<Result<None, Checked<SqsFailure>>> {
@@ -70,8 +74,8 @@ fn main() [use] {
                 is Ok {
                     println("deleted the queue")
                 }
-                is Err {
-                    say("delete_queue", detach(gone))
+                is Err gone_err {
+                    say("delete_queue", detach(gone_err))
                 }
             }
             // A modeled error arrives as its own arm of `SqsError`.
@@ -79,11 +83,11 @@ fn main() [use] {
                 get_queue_url(GetQueueUrlInput { queue_name: "salvo-demo" }, r)
             }
             when missing {
-                is Ok {
-                    println("unexpected: ${missing.queue_url ?: "?"}")
+                is Ok missing_ok {
+                    println("unexpected: ${missing_ok.queue_url ?: "?"}")
                 }
-                is Err {
-                    say("get_queue_url", detach(missing))
+                is Err missing_err {
+                    say("get_queue_url", detach(missing_err))
                 }
             }
         }
