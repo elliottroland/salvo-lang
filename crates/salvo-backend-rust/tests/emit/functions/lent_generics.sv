@@ -100,8 +100,8 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
 
 fn poke(x: MAB) -> None {
     when x {
-        is A { add(x.xs, 9) }
-        is B { x.name = "poked" }
+        is A x_a { add(x_a.xs, 9) }
+        is B x_b { x_b.name = "poked" }
     }
 }
 
@@ -173,9 +173,9 @@ struct P canbe Mut { xs: Mut List<Int> }
 type Either<T> = Left Mut T | Right Str
 
 fn bump(e: Either<P>) -> Int {
-    if e is Left {
-        add(e.xs, 1)
-        return size(e.xs)
+    if e is Left e_left {
+        add(e_left.xs, 1)
+        return size(e_left.xs)
     }
     return 0
 }

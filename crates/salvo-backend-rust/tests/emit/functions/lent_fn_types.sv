@@ -140,8 +140,8 @@ struct Fixer { fix: (v: MAB) -> None }
 
 fn fix(v: MAB) -> None {
     when v {
-        is A { v.n = v.n + 100 }
-        is B { v.s = "fixed" }
+        is A v_a { v_a.n = v_a.n + 100 }
+        is B v_b { v_b.s = "fixed" }
     }
 }
 

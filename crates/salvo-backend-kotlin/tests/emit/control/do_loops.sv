@@ -53,7 +53,8 @@ fn walk(x: Int | Str) [Console] -> None {
     //~ emits: } while ((v is IntOrStr.Int))
     do {
         println(v)
-        v = step(v + 1)
+        let Int v_int = v
+        v = step(v_int + 1)
     } while v is Int
 }
 

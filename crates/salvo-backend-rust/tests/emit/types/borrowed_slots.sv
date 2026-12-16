@@ -117,11 +117,11 @@ fn maybe(x: (A | B)?) -> Str => x {
 
 //~ emits: x: crate::MAB__Lent<&mut crate::A, &mut crate::B>
 fn bump(x: MAB) -> None => x: None {
-    if x is A {
-        x.n = x.n + 1
+    if x is A x_a {
+        x_a.n = x_a.n + 1
     }
-    if x is B {
-        x.s = "${x.s}+"
+    if x is B x_b {
+        x_b.s = "${x_b.s}+"
     }
 }
 

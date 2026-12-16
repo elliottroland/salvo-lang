@@ -41,7 +41,10 @@ fn describe(value: Str | Int) [Console] -> None => !value {
         // An `is` head still declares its binding at the top of the branch.
         //~ emits(main.rs): let mut s = match &value { crate::StrOrInt::Str(__v_) => __v_, _ => unreachable!() };
         value is Str s { println("str ${s}") }
-        else { println("int ${value}") }
+        else {
+            let Int value_int = value
+            println("int ${value_int}")
+        }
     }
 }
 

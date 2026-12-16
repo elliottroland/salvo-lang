@@ -20,7 +20,7 @@ fn show(v: AnyABC.(A | B)) -> Int {
 
 fn grow(v: MAbc.(A | B)) -> None {
     when v {
-        is A { add(v.xs, 9) }
+        is A v_a2 { add(v_a2.xs, 9) }
         is B { }
     }
 }
@@ -36,7 +36,7 @@ fn wide(u: A | B | C) -> Int {
 
 fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A v_a3 { add(v_a3.xs, 7) }
         is B { }
         is C { }
     }

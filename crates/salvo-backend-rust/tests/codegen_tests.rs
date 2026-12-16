@@ -1305,8 +1305,8 @@ type Shape = Circle | Square
 
 fn area(s: Shape) -> Int => s {
     return when s {
-        is Circle { s.r }
-        is Square { s.side }
+        is Circle s_circle { s_circle.r }
+        is Square s_square { s_square.side }
     }
 }
 

@@ -946,7 +946,10 @@ fn sign(n: Int) -> Int {
 fn describe(value: Str | Int) [Console] -> None => !value {
     when {
         value is Str s { println("str ${s}") }
-        else { println("int ${value}") }
+        else {
+            let Int value_int = value
+            println("int ${value_int}")
+        }
     }
 }
 

@@ -139,8 +139,8 @@ handler Grower for Grow<A, B> {
     //~ emits: let mut x = x;
     fn grow(x: Either<A, B>) -> None {
         when x {
-            is Left { x.n += 1 }
-            is Right { x.s = "${x.s}!" }
+            is Left x_left { x_left.n += 1 }
+            is Right x_right { x_right.s = "${x_right.s}!" }
         }
     }
 }
