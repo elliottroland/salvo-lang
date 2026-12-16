@@ -19,8 +19,8 @@ fn apply<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
 
 fn fab(v: AB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 

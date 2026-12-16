@@ -105,11 +105,11 @@ fn main() [use] -> None {
         failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict :: -Ok}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict :: -Err}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }

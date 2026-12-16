@@ -4722,6 +4722,10 @@ fn data_target(ctx: &str) -> Option<(String, String)> {
         format!("crates/salvo-core/tests/check/{rest}")
     } else if let Some(rest) = file.strip_prefix("run/") {
         format!("crates/salvo-cli/tests/run/{rest}")
+    } else if let Some(rest) = file.strip_prefix("emit-rs/") {
+        format!("crates/salvo-backend-rust/tests/emit/{rest}")
+    } else if let Some(rest) = file.strip_prefix("emit-kt/") {
+        format!("crates/salvo-backend-kotlin/tests/emit/{rest}")
     } else {
         return None;
     };
@@ -4927,6 +4931,7 @@ mod tests {
     fn bind_data_names_the_data_file_and_case_of_a_listing_context() {
         assert_eq!(data_target("check/flow/loops.sv#a case"), Some(("crates/salvo-core/tests/check/flow/loops.sv".to_string(), "a case".to_string())));
         assert_eq!(data_target("run/actors/ping.sv#main"), Some(("crates/salvo-cli/tests/run/actors/ping.sv".to_string(), "main".to_string())));
+        assert_eq!(data_target("emit-rs/unions/over.sv#a"), Some(("crates/salvo-backend-rust/tests/emit/unions/over.sv".to_string(), "a".to_string())));
         assert_eq!(data_target("std"), None);
     }
 

@@ -13,7 +13,7 @@ struct C canbe Mut { n: Int }
 
 fn show(v: AnyABC.(A | B)) -> Int {
     return when v {
-        is A { size(v.xs) }
+        is A v_a { size(v_a.xs) }
         is B { 1 }
     }
 }

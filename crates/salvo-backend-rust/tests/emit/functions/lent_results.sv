@@ -24,8 +24,8 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 

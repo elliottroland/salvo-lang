@@ -157,8 +157,8 @@ fn main() [use] -> None {
     let w: Either<A, B> = Left(Mut A { n: 1 })
     grow_twice<A, B>(w)
     when w {
-        is Left { println("${w.n}") }
-        is Right { println(w.s) }
+        is Left w_left { println("${w_left.n}") }
+        is Right w_right { println(w_right.s) }
     }
 }
 

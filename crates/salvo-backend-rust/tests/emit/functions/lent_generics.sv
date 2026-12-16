@@ -181,8 +181,8 @@ fn bump(e: Either<P>) -> Int {
 }
 
 fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
-    if x is Left {
-        f(x)
+    if x is Left x_left {
+        f(x_left)
     }
 }
 

@@ -19,8 +19,8 @@ fn first_or_size(s: Str, n: Int) [] -> Arm(s) => s {
 
 fn show(r: Arm(?l)) [Console] -> None {
     when r {
-        is Count { println("int ${r}") }
-        is Seen { println("str ${r}") }
+        is Count r_count { println("int ${r_count}") }
+        is Seen r_seen { println("str ${r_seen}") }
     }
 }
 
@@ -49,8 +49,8 @@ fn first_or<T>(xs: List<T>, d: T) -> Either<T>(xs) => !d {
 
 fn value(e: Either<P>(?l)) -> Int {
     return when e {
-        is In { e.n }
-        is Out { e.n * 100 }
+        is In e_in { e_in.n }
+        is Out e_out { e_out.n * 100 }
     }
 }
 

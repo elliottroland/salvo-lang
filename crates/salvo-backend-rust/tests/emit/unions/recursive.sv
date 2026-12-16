@@ -17,8 +17,8 @@ fn negate(e: Expr) -> Expr => !e {
 //~ emits: crate::main::Expr::Neg(__v_) => &**__v_
 fn inner(e: Expr) -> Int => e {
     return when e {
-        is Neg { inner(e :: -Neg) }
-        is Num { e }
+        is Neg e_neg { inner(e_neg) }
+        is Num e_num { e_num }
         is Add { 0 }
         is Wrap { 0 }
     }

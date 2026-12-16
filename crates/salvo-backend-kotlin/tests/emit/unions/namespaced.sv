@@ -17,8 +17,8 @@ namespace Shapes {
 fn area(s: Shapes.Shape) -> Int {
     //~ emits: (s is Shapes.Shape.Sq) -> {
     return when s {
-        is .Sq { s.side * s.side }
-        is .Ci { 3 * s.r * s.r }
+        is .Sq s_sq { s_sq.side * s_sq.side }
+        is .Ci s_ci { 3 * s_ci.r * s_ci.r }
     }
 }
 
@@ -47,7 +47,7 @@ fn rank(l: Outer.Inner.Level) -> Int {
     //~ emits: (l is Outer.Inner.Level.High) -> {
     return when l {
         is .Low { 1 }
-        is .High { l.n }
+        is .High l_high { l_high.n }
     }
 }
 

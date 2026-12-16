@@ -91,11 +91,11 @@ struct B canbe Mut { s: Str }
 //~ emits: pub fn describe(x: &crate::AOrB) -> String
 //~ emits: pub fn describe_mab(mut x: crate::MAB__Lent<&mut crate::A, &mut crate::B>) -> String
 fn describe(x: A | B) -> Str => x {
-    if x is A {
-        return "a${x.n}"
+    if x is A x_a {
+        return "a${x_a.n}"
     }
-    if x is B {
-        return "b${x.s}"
+    if x is B x_b {
+        return "b${x_b.s}"
     }
     return "?"
 }
@@ -109,8 +109,8 @@ fn maybe(x: (A | B)?) -> Str => x {
     if x is None {
         return "none"
     }
-    if x is A {
-        return "A${x.n}"
+    if x is A x_a2 {
+        return "A${x_a2.n}"
     }
     return "other"
 }
@@ -126,8 +126,8 @@ fn bump(x: MAB) -> None => x: None {
 }
 
 fn describe_mab(x: MAB) -> Str => x {
-    if x is A {
-        return "a${x.n}"
+    if x is A x_a3 {
+        return "a${x_a3.n}"
     }
     return "b"
 }
@@ -144,8 +144,8 @@ fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
 //~ emits: pub enum Lend<A_arm0, A_arm1>
 fn describe_lent(x: Lend(?l)) -> Str => x {
     return when x {
-        is Lent { "a${x.n}" }
-        is Own { "b${x.s}" }
+        is Lent x_lent { "a${x_lent.n}" }
+        is Own x_own { "b${x_own.s}" }
     }
 }
 

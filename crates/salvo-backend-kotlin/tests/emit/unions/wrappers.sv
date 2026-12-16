@@ -35,11 +35,11 @@ fn describe(result: Result<Int, Str>) -> Str {
     //~ emits: unhandled union arm
     //~ !emits: IllegalStateException("salvo: unreachable arm")
     let msg = when result {
-        is Ok {
-            "age ${result :: -Ok}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result :: -Err}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -58,12 +58,12 @@ fn main() [use] -> None {
     // Precise `is NoStr` tests a single arm; `is Yes` another.
     //~ emits: precise is Precise.NoStr
     //~ emits: precise is Precise.Yes
-    if precise is NoStr {
-        println("err str: ${precise}")
-    } elif precise is Yes {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    if precise is NoStr precise_nostr {
+        println("err str: ${precise_nostr}")
+    } elif precise is Yes precise_yes {
+        println("ok: ${precise_yes}")
+    } elif precise is NoBool precise_nobool {
+        println("err bool: ${precise_nobool}")
     }
 
     let value = when good {
@@ -123,10 +123,14 @@ fn tag_err<T>(value: T) -> +Error T
 }
 
 fn describe(r: Outcome) -> Str {
-    if r is Okay {
-        return "ok ${r}"
+    when r {
+        is Okay r_okay {
+            return "ok ${r_okay}"
+        }
+        is Error r_error {
+            return "err ${r_error}"
+        }
     }
-    return "err ${r}"
 }
 
 fn main() [use] -> None {

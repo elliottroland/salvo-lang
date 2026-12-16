@@ -162,12 +162,12 @@ fn read_all(lines: List<Str>) [Throw<Str>, Console] -> Int
     let count = 0
     for outcome in reader(lines) {
         when outcome {
-            is Ok {
-                println("line ${outcome :: -Ok}")
+            is Ok outcome_ok {
+                println("line ${outcome_ok}")
                 count = count + 1
             }
-            is Err {
-                return throw("stopped: ${outcome :: -Err}")
+            is Err outcome_err {
+                return throw("stopped: ${outcome_err}")
             }
         }
     }
@@ -178,13 +178,13 @@ fn main() [use] {
     use StdConsole()
     let good = try { read_all(List("alpha", "beta")) }
     when good {
-        is Ok { println("read ${good :: -Ok}") }
-        is Err { println("failed: ${good :: -Err}") }
+        is Ok good_ok { println("read ${good_ok}") }
+        is Err good_err { println("failed: ${good_err}") }
     }
     let bad = try { read_all(List("alpha", "boom", "gamma")) }
     when bad {
-        is Ok { println("read ${bad :: -Ok}") }
-        is Err { println("failed: ${bad :: -Err}") }
+        is Ok bad_ok { println("read ${bad_ok}") }
+        is Err bad_err { println("failed: ${bad_err}") }
     }
 }
 

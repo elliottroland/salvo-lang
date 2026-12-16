@@ -207,7 +207,7 @@ fn main() [use] {
     let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
     //~ emits: add_platform_::<i32>(&mut (*match &mut d { crate::GoodList::List(__v_) => __v_, _ => unreachable!() }), 9i32);
-    when d { is Good { add(d, 9) } is Bad { } }
+    when d { is Good d_good { add(d_good, 9) } is Bad { } }
     if d is Good {
         d ::= -Good
         println("when ${to_str(d)}")

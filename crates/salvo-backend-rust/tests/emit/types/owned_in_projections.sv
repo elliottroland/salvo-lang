@@ -115,8 +115,8 @@ fn main() [use] {
     let xs = List("a")
     let r = label(xs, 3)
     when r {
-        is Owned { println(r) }
-        is View { println(r) }
+        is Owned r_owned { println(r_owned) }
+        is View r_view { println(r_view) }
     }
 }
 

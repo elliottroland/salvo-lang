@@ -18,8 +18,8 @@ handler Sink() for Parcel {
     state { total: Int = 0 }
     send fn sent(m: message[Parcel]) => !m {
         when m {
-            is .Message { total = total + m.n }
-            is .Other { total = total - m.n }
+            is .Message m_message { total = total + m_message.n }
+            is .Other m_other { total = total - m_other.n }
         }
     }
 }
