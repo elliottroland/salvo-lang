@@ -144,12 +144,13 @@ fn a_loop_back_edge_widens(v: AV, other: AV) [] -> Int {
     return 0
 }
 
-// The payload's own arms of a narrowed name are still tested: `is Some` on a narrowed `Int??`.
-// What is left is the arm `Some` holding `None`, which no `is None` of the name passes: the
-// name is the arm, and its payload is reached by a binder.
+// [option-arms] A narrowed name is tested by its own union's arms: on an `Int??` narrowed to
+// `Some`, the payload's `Some` is the chain `is Some Some`. What is left is the arm `Some` holding
+// `None`, which no `is None` of the name passes: the name is the arm, and its payload is reached
+// by the chain or a binder.
 fn a_payload_test_stays(o: Int??) [] -> Int {
     if o is Some {
-        if o is Some {
+        if o is Some Some {
             return 1
         }
         //~ type[Option.Some None]

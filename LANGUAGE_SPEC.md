@@ -1372,9 +1372,10 @@ Conventions:
 * [is-impossible] **An `is` test no remaining arm can pass is `is-union:no-arm-matches`**: a
   subject already narrowed (to a subset, or to one arm [union-narrow-arm]) is tested against the arms it still holds, for a tag test (`is AV.Bool`,
   `is Good Bad`) and a type test alike, in an `if` or `while` condition, beside `&&`, `||` and
-  `!is`, and in a `when` head. A test of one arm's payload (`reach_through`, `is Some` on a
-  narrowed `Int??`) is a test of the payload's arms and is not refused for the tag it does not
-  name. A loop is judged on its last walk, over what its head knows after every turn's back
+  `!is`, and in a `when` head. A test that reaches into one arm's payload (`reach_through`, `is Int`
+  on a `Good` of `Good BadOrInt`) is a test of the payload's arms and is not refused for the tag it does
+  not name; a tag the name's own union has names its arm (`is Some` on a narrowed `Int??` is the
+  always-true test of the `Some` it holds, `is None` there is refused [option-arms]). A loop is judged on its last walk, over what its head knows after every turn's back
   edge, so a test impossible on the first turn but possible after the body widens the name is
   accepted. Tests: `check/flow/impossible_tests.sv`.
 * [union-narrow-arm] **A name narrowed to one arm is that arm, as a name written as the arm is**
@@ -1988,12 +1989,19 @@ Conventions:
     (`Some None`, `is Some`); `None` is read by the expected type as `Option`'s arm or the
     void value: `Ok None` into a `Result<None, E>` holds void, `Some None` into an `Int??`
     holds the inner `Option.None`.
-  - **Tests of a narrowed `Some`** (N24): `is Some` of a name narrowed to `Option.Some (Int?)` tests the payload's own
-    arms, so `o is None` there is `is-union:no-arm-matches` (a name that is the arm is never the inner `None`); a `when` over
-    `Option.Some U` tests `U`'s arms (the unwrap is recorded at the subject); a call through a fn value or an implicit whose
-    arguments were typed before the callee was known reads a narrowed `Some` as its payload exactly as a declared call does.
-    Tests: `check/flow/impossible_tests.sv#a_payload_test_stays`, `check/flow/prefix_steps.sv#an_optional_local`,
-    `check/named_unions/option.sv#a_narrowed_optional_into_a_fn_value_parameter_is_read_as_its_arm`.
+  - **Tests of a narrowed `Some`** (N24; question 109 (c), N24b): on a name narrowed to the `Some` of a nested optional
+    (`o: Option.Some (Int?)` after `o is Some` on an `Int??`), a test names the arms of the name's own union, as on a
+    named union's known arm: a second `o is Some` is the always-true test of the arm (accepted with no warning, no test
+    at run time) and `o is None` is `is-union:no-arm-matches`. The payload's own arms are the prefix chain, `o is Some
+    None` / `o is Some Some` (`check::own_option_arm`: the rest of the chain tests the payload at the level the place
+    stores it), a binder (`is Some inner`, `let Some inner = o`), `o.flat()`, or several `?:`. A test of a type the
+    payload holds (`o is Int`) reaches through as on the whole `Int??`. A `when` over `Option.Some U` still tests `U`'s
+    arms (the unwrap is recorded at the subject; ROADMAP has the asymmetry with a named union's known arm); a call
+    through a fn value or an implicit whose arguments were typed before the callee was known reads a narrowed `Some`
+    as its payload exactly as a declared call does. Tests: `check/named_unions/nested_option.sv#a_narrowed_optional_tests_its_own_arms`,
+    `check/flow/impossible_tests.sv#a_payload_test_stays`, `check/flow/prefix_steps.sv#an_optional_local`,
+    `check/named_unions/option.sv#a_narrowed_optional_into_a_fn_value_parameter_is_read_as_its_arm`,
+    `run/named_unions/nested_option.sv#a_narrowed_optional_tests_its_own_arms` (both backends).
   - **Ranking** (Q76): a plain value that reaches a named union by a conversion and an
     `Option` by lifting is ambiguous between them (`f(1)` with `f(Number)` and `f(Int?)`;
     `eq(j, j)` for a `Json` with `eq(Pair, Pair)` and `eq(Json?, Json?)`); the payload's own

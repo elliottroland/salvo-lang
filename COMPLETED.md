@@ -168,6 +168,39 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03 — A narrowed optional is tested by its own arms, not its payload's (question 109 (c), N24b) ([option-arms])
+
+The user's decision (question 109 (c), raised by N24's review): on a name already narrowed to one arm, a test names the arm of the
+name's own union, for optionals as for every other union. After `if o is Some` on an `Int??` (`o: Option.Some (Int?)`), a second `o
+is Some` is the always-true test of the arm (accepted with no warning, the eighty-first batch Q2) and `o is None` is
+`is-union:no-arm-matches` (N22's rule); the inner optional is the prefix chain `o is Some None` / `o is Some Some` (eighty-first batch
+Q3 (a)) or a binder (`is Some inner`, `let Some inner = o`). The user's note: `o.flat()` or several `?:` reach the inner value. Options
+not taken: (a) keep N24's reading (`is Some` reached the payload's arms, `is None` was refused); (b) both reach the payload (`o is
+None` the inner `None`), which N24 recommended.
+- **Checker.** `check::own_option_arm` reads `is Some …` and `is None` on the `Some` of a nested optional (or on `Option.Some None`,
+  what is left once the inner value is out): `is Some` (and `is Some None` on `Option.Some None`) is decided, with no test recorded so
+  the IR reads it as `true`; `is None` is refused; the rest of a chain tests the payload, at the level the place stores it (an
+  `Option.Some (Option.Some Int)` is tested as the `Int?` it is stored as), through the payload-test path a test of a payload union
+  already took (`UnionTest::inner`). A chain into a deeper level (`is Some Some None` on the `Some` of an `Int???`) is tested per level
+  there (`nested_option_test`). `chain_rest` is the one reading of "the rest of `is Some …`" for `split_option`, `nested_option_test`
+  and the new path; giving it to `split_option` fixed `x is Some Some` on an unnarrowed `Int??`, refused before as "can never succeed".
+- **What stays.** A test of a type the payload holds (`o is Int`) reaches through as on the whole `Int??`, and named unions are
+  unchanged: their tags already name the outer union's arms (`r is Good` on `R.Good` holds, `r is Bad` is refused). A `when` over a
+  narrowed nested optional still matches the payload's arms (`is Int`, `is None`); with the named-union known arm's `when` it stays
+  the ROADMAP item it was.
+- **Sweep.** A `TEMPORARY` listing (an error at every test `own_option_arm` read) over check data, run data, emit data, std (with its
+  doc examples), the examples, `modules/aws` (generated module, examples and demos) and a copy of `demo/`: two sites, both rewritten
+  to the chain with their meaning kept (`check/flow/impossible_tests.sv#a_payload_test_stays`, `is Some` → `is Some Some`;
+  `run/named_unions/nested_option.sv#a_place_narrowed_into_the_payload_tests_the_inner_none`, `x is None` → `x is Some None`). The
+  listing was removed.
+- **Tests.** Check data `named_unions/nested_option.sv#a_narrowed_optional_tests_its_own_arms` (the always-true `is Some`, the refused
+  `is None`, both chains, binders, `flat()`, two `?:`, a three-level chain); run data
+  `run/named_unions/nested_option.sv#a_narrowed_optional_tests_its_own_arms` on both backends.
+- **Docs.** LANGUAGE_SPEC.md `[option-arms]` "Tests of a narrowed `Some`" and `[is-impossible]`; docs/language Unions.md (the
+  narrowing paragraph, and the nested-optional example with a binder, `flat()` and two `?:`); the ROADMAP DECISION removed.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 415s (`run_data` 118s);
+  `modules/aws/check.sh`, `salvo docs`, `salvo analyze` in `lib/` and std's 175 tests green.
+
 ### 2027-03 — `Option` follows the known-arm model: a narrowed optional is its `Some` arm (N24) ([option-arms])
 
 The seventy-ninth batch's Q4 and the eighty-second batch, built: `x !is None` (or an `is None` exit, or `is Int` on an `Int?`) leaves

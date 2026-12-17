@@ -1,6 +1,7 @@
 // [option-arms] [option] `T?` nests: `Int??` is `Option<Option<Int>>`, with the values
 // `None`, `Some None` and `Some (Some 3)`. `x is None` is the outer `None`, `x is Some None`
-// the inner one, and `x is Int` reaches through both levels. std's `flat` takes a level off.
+// the inner one, and `x is Int` reaches through both levels. std's `flat` takes a level off. A
+// name narrowed to `Some` is tested by the arms of the whole optional, never the payload's.
 // The checker keeps the levels apart everywhere a flat view would merge them: a join, a
 // conversion, a call, a generic `T?` at an optional `T`. (Code generation refuses a nested
 // optional on Rust until N13c; Kotlin runs them: `run/named_unions/nested_option.sv`.)
@@ -82,6 +83,96 @@ fn k(x: Number??) [] -> Int => x {
         return 1
     }
     return 2
+}
+
+//--- a_narrowed_optional_tests_its_own_arms
+// [option-arms] A name narrowed to `Some` is that arm of its optional, as a named union's known arm
+// is: `is Some` names the arm (always true, no warning) and `is None` the outer `None` it is not.
+// The payload's own arms are the chain `is Some None` / `is Some Some`, a binder, `flat`, or two
+// `?:`.
+fn f(o: Int??) [] -> Int => o {
+    if o is Some {
+        if o is Some {
+            //~ type[Option.Some (Int?)]
+            type?(o)
+        }
+        //~ error[is-union:no-arm-matches]
+        if o is None {
+            return 1
+        }
+        if o is Some None {
+            return 2
+        }
+        //~ type[Option.Some Option.Some Int]
+        type?(o)
+        if o is Some Some n {
+            return n
+        }
+    }
+    return 0
+}
+
+fn g(o: Int??) [] -> Int => o {
+    if o is Some {
+        if o is Some Some {
+            //~ type[Option.Some Option.Some Int]
+            type?(o)
+            return 1
+        }
+        //~ type[Option.Some None]
+        type?(o)
+        //~ error[is-union:no-arm-matches]
+        if o is Some Some {
+            return 2
+        }
+    }
+    return 0
+}
+
+fn h(o: Int??) [] -> Int => o {
+    if o is Some {
+        let Some inner = o
+        //~ type[Int?]
+        type?(inner)
+        let one = o.flat()
+        //~ type[Int?]
+        type?(one)
+        if o is Some inner2 {
+            return (inner ?: 0) + (inner2 ?: 0) + (one ?: 0)
+        }
+    }
+    return (o ?: None) ?: 4
+}
+
+fn k(o: Int??) [] -> Int => o {
+    if o !is Some {
+        return 0
+    }
+    // The other side of an always-true test holds nothing.
+    if o !is Some {
+        return 1
+    }
+    //~ type[Option.Some (Int?)]
+    type?(o)
+    return (o ?: None) ?: 2
+}
+
+// A chain reaches as deep as it is written, one level per `Some`.
+fn t(o: Int???) [] -> Int => o {
+    if o is Some {
+        if o is Some Some None {
+            return 1
+        }
+        if o is Some None {
+            return 2
+        }
+        //~ type[Option.Some (Option.Some (Int?))]
+        type?(o)
+        if o is Some Some Some {
+            return 3
+        }
+    }
+    return 0
 }
 
 //--- a_check_no_level_holds_is_refused

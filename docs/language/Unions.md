@@ -194,7 +194,9 @@ fn f(v: AV) -> Int {
 ```
 
 A test the name may still pass stays accepted, a loop whose back edge widens the name again tests it afresh on every turn,
-and a test of the arm's payload (`is Some` on a narrowed `Int??`, `is Good Bad` on a `Good`) is a test of the payload's arms.
+and a test that reaches into the arm's payload (`is Int` on a `Good` of `Good BadOrInt`, `is Good Bad` on a `Good`) is a
+test of the payload's arms. A tag of the name's own union names its arm: on an `Int??` narrowed to `Some`, a second `is
+Some` is always true and `is None` is refused; the inner optional is `is Some None` / `is Some Some`.
 
 ```salvo
 type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
@@ -469,7 +471,10 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   "present `None`" (`get` over a `List<Int?>` answers an `Int??`). `x is None` tests the outer `None` and
   `x is Some None` the inner one, while `x is Int` reaches through both levels. An `Int?` lifts into an
   `Int??` as its `Some`, but an `Int??` is no `Int?`: [flat](../../lib/std/core/option.sv#fn-flat) takes
-  a level off, turning both `None` and `Some None` into `None`.
+  a level off, turning both `None` and `Some None` into `None`. Once a test has narrowed `x` to its
+  `Some`, `x` is that arm: `x is Some` again is always true and `x is None` is refused, as on any union's
+  arm, so the inner optional is tested by the chain (`x is Some None`, `x is Some Some`), read by a binder
+  (`let Some inner = x`), by `x.flat()`, or by two `?:`.
 
   ```salvo
   fn first_set(xs: List<Int?>) -> Int? {
@@ -480,6 +485,20 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 
   fn first_or_none(xs: List<Int?>) -> Int? {
       return flat(copy(xs.get(0)))  // `None` for an empty list and for a stored `None`
+  }
+
+  fn describe(at: Int??) -> Str {
+      if at is Some {
+          // `at` is the `Some` arm: `at is None` here is refused.
+          let Some inner = at       // the Int? it holds
+          if at is Some None { return "a stored None" }
+          return "stored ${inner ?: 0}, flat ${at.flat() ?: 0}"
+      }
+      return "nothing"
+  }
+
+  fn first_or(xs: List<Int?>, d: Int) -> Int {
+      return (copy(xs.get(0)) ?: None) ?: d  // one `?:` per level
   }
   ```
 

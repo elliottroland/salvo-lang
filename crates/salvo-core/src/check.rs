@@ -44239,6 +44239,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let subj_ty = self.check_expr(subject, None);
         let repr = self.repr_of(subject, &subj_ty);
+        // [option-arms] A test of a narrowed `Some`'s own arm that needs nothing at run time.
+        let mut own_decided = false;
+        // [option-arms] The payload a chain on a narrowed `Some` tests, at its stored level.
+        let mut own_payload: Option<Ty> = None;
         let pat = match hole {
             // [call-over-cells] An `over` leaf's test: the arms the checker
             // chose for it, matched by identity as a lowered `when`'s are.
@@ -44261,7 +44265,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             None => {
                 let pat = self.parse_check(check, Some(&subj_ty));
                 let pat = self.expand_implied_tests(pat, &subj_ty, *span);
-                option_some_test(pat, &subj_ty)
+                // [option-arms] On a name narrowed to the `Some` of a nested optional, `is Some …`
+                // and `is None` name the arms of the whole optional, never the payload's, as a named
+                // union's known arm is tested by its union's arms: `is Some` is always true, `is
+                // None` never, and the rest of the chain (`is Some None`, `is Some Some`) tests the
+                // payload the arm holds.
+                match own_option_arm(&pat, &subj_ty) {
+                    Some(OwnArm::Payload(p, at)) => {
+                        own_payload = Some(at.qualify(subj_ty.quals().to_vec()));
+                        p
+                    }
+                    Some(OwnArm::Decided) => {
+                        own_decided = true;
+                        CheckPat { unresolved: true, ..pat }
+                    }
+                    Some(OwnArm::Refused) => {
+                        own_decided = true;
+                        self.error(*span, messages::is_union_no_arm_matches());
+                        CheckPat { unresolved: true, ..pat }
+                    }
+                    None => option_some_test(pat, &subj_ty),
+                }
             }
         };
 
@@ -44317,6 +44341,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             None
         };
+        let inner = own_payload.or(inner);
         // [union-arm-reading] A test of the payload's union reads the payload out of the arm the
         // subject holds; the test is no read of the name, which stays the arm.
         if inner.is_some() {
@@ -44360,7 +44385,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // argument is `m` bound to its fate roots.
         let mut dependent_args: HashMap<String, Vec<Ty>> = HashMap::new();
         let mut payload_level = false;
-        if is_predicate {
+        if own_decided {
+            // Decided (or refused) by the arm the name holds: no test is recorded, so the IR
+            // reads it as `true`.
+        } else if is_predicate {
             if let Some(base) = &pat.base {
                 if !crate::types::converts_into(subj_ty.strip_quals(), base) {
                     self.error(*span, messages::is_qualifies_never_succeeds());
@@ -44374,6 +44402,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else if let Some(test) = inner.is_none().then(|| self.nested_option_test(strip_proj_union(&repr), &pat)).flatten() {
             // [option] A check that reaches into a nested optional's payload is a test per level.
             self.out.tests.insert(self.key(*span), Test::Arms(test));
+        } else if let Some(test) = inner.as_ref().filter(|_| pat.some).and_then(|p| self.nested_option_test(strip_proj_union(p), &pat)) {
+            // [option-arms] The rest of a chain on a narrowed `Some` that reaches into a nested
+            // payload (`is Some Some None` on the `Some` of an `Int???`), tested per level there.
+            self.out.tests.insert(self.key(*span), Test::Arms(UnionTest { inner: true, ..test }));
         } else if let Some(test) = self.union_test_for(strip_proj_union(inner.as_ref().unwrap_or(&repr)), &pat) {
             // Runtime lowering against the declared union representation
             // [is-narrowing] [is-precise].
@@ -44999,7 +45031,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // and the inner one `x is Some None`. The other side keeps the whole type, since the
         // arm reached still holds the rest of its payload (and the outer `None` is not in it).
         if payload.is_bare_option() {
-            let inner = if pat.some { Some(CheckPat { some: false, is_none: pat.is_none || pat.base.as_ref().is_some_and(Ty::is_none_ty), base: pat.base.clone().filter(|b| !b.is_none_ty()), ..pat.clone() }) } else { None };
+            // A `Some` the rest still names is the payload's own (`is Some Some`), as
+            // `nested_option_test` reads it.
+            let inner = pat.some.then(|| chain_rest(pat, &payload));
             let all: Vec<&Ty> = flat.iter().collect();
             let outer_hit = !pat.some && !pat.is_none && pat.exact.is_none() && flat.iter().any(|a| self.arm_matches_among(a, &all, pat));
             if inner.is_some() || (!outer_hit && !pat.is_none && pat.exact.is_none()) {
@@ -45085,13 +45119,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let flat = flat.to_vec();
         // The rest of `is Some …` is about the payload; a `Some` it still names is the payload's
         // own (`is Some Some None`), and a `None` it ends on is the payload's `None`.
-        let inner = pat.some.then(|| {
-            let p = option_some_test(CheckPat { some: false, ..pat.clone() }, &payload);
-            if p.some || !p.tags.is_empty() {
-                return p;
-            }
-            CheckPat { is_none: p.is_none || p.base.as_ref().is_some_and(Ty::is_none_ty), base: p.base.clone().filter(|b| !b.is_none_ty()), ..p }
-        });
+        let inner = pat.some.then(|| chain_rest(pat, &payload));
         let all: Vec<&Ty> = flat.iter().collect();
         let outer_hit = !pat.some && !pat.is_none && pat.exact.is_none() && flat.iter().any(|a| self.arm_matches_among(a, &all, pat));
         if inner.is_none() && (outer_hit || pat.is_none || pat.exact.is_some()) {
@@ -61738,6 +61766,67 @@ fn option_part_of(narrowed: &Ty, declared: &Ty) -> Ty {
     } else {
         narrowed.clone()
     }
+}
+
+/// [option] The rest of `is Some …` on a nested optional, as a check of its `payload`: a `Some` it
+/// still names is the payload's own (`is Some Some`), and a `None` it ends on is the payload's.
+fn chain_rest(pat: &CheckPat, payload: &Ty) -> CheckPat {
+    let p = option_some_test(CheckPat { some: false, ..pat.clone() }, payload);
+    if p.some || !p.tags.is_empty() {
+        return p;
+    }
+    CheckPat { is_none: p.is_none || p.base.as_ref().is_some_and(Ty::is_none_ty), base: p.base.clone().filter(|b| !b.is_none_ty()), ..p }
+}
+
+/// [option-arms] What a test of `Some` or `None` is on a name narrowed to the `Some` of a nested
+/// optional, whose arms it names.
+enum OwnArm {
+    /// A test of the payload the arm holds: the rest of the chain (`is Some None` is `is None` of
+    /// it), and the payload it tests, at the level the place stores it (`Int?` for an `Option.Some
+    /// (Option.Some Int)`, whose `Some Int` an earlier test narrowed).
+    Payload(CheckPat, Ty),
+    /// Always true, so no test at run time (`is Some`; `is Some None` on the `Some` of the inner
+    /// `None`).
+    Decided,
+    /// Never true (`is None`).
+    Refused,
+}
+
+/// [option-arms] The reading of `pat` on `subj` when `subj` is the `Some` of a nested optional
+/// (`Option.Some (Int?)`, or `Option.Some None` once the inner value is out) and `pat` names one
+/// of its arms (`is Some …`, `is None`); `None` otherwise.
+fn own_option_arm(pat: &CheckPat, subj: &Ty) -> Option<OwnArm> {
+    if !subj.is_option_some() || pat.exact.is_some() {
+        return None;
+    }
+    let payload = subj.option_payload()?;
+    let nested = payload.is_bare_option();
+    if !nested && !payload.is_none_ty() {
+        return None;
+    }
+    if pat.is_none && pat.tags.is_empty() {
+        return Some(OwnArm::Refused);
+    }
+    if pat.tags.first().map(String::as_str) != Some(known::SOME_TAG) {
+        return None;
+    }
+    let rest = CheckPat { tags: pat.tags[1..].to_vec(), ..pat.clone() };
+    let whole = rest.tags.is_empty() && rest.base.is_none() && rest.quals.is_empty() && rest.roots.is_empty() && !rest.is_none;
+    let rest_none = rest.tags.is_empty() && rest.quals.is_empty() && (rest.is_none || rest.base.as_ref().is_some_and(Ty::is_none_ty));
+    if !nested {
+        return Some(if whole || rest_none { OwnArm::Decided } else { OwnArm::Refused });
+    }
+    if whole {
+        return Some(OwnArm::Decided);
+    }
+    // The value under the arm is stored at the payload's own level: a payload an earlier test
+    // narrowed to its `Some` is tested as the optional it is stored as.
+    let at = match payload.option_payload() {
+        Some(p) if payload.is_option_some() && p.is_none_ty() => return None,
+        Some(p) if payload.is_option_some() => Ty::optional(p.clone()),
+        _ => payload.clone(),
+    };
+    Some(OwnArm::Payload(chain_rest(&rest, &at), at))
 }
 
 /// [option-arms] The side of an `Option<payload>` that holds the flat arms `list` (some of

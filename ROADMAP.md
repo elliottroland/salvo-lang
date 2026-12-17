@@ -211,17 +211,14 @@ arm handled in another arm now passes the linear check and compiles on both back
 - **A named union's known arm refuses a `when` over its payload union** (found by N24, older than it): with `type R = Good BadOrInt |
   Fail Str`, after `if r is Fail { return … }`, `if r is Int { … }` reaches through `Good`'s payload, but `when r { is Bad { … } is Int
   { … } }` is "matches no remaining union arm", and `when r { is Good g { … } }` passes the checker and stops in the IR builder ("a
-  `when` over the payload … recorded no unwrap"). `Option`'s `Some` reaches through in both (N24). Make the two agree.
+  `when` over the payload … recorded no unwrap"). `Option`'s `Some` reaches the payload's arms in a `when` (N24), though its `is`
+  tests name its own arms since N24b (question 109 (c): `is Some` always true, `is None` refused, `is Some None` the inner one): a
+  `when o { is Int … is None … }` on an `Int??` narrowed to `Some` still matches the inner `None`. Make the three agree.
 - **`show(x) over T | None` with an implicit is accepted and does not compile** (found by N24, older than it): with `fn show<T>(x: T,
   ?show: (T) -> Str) -> Str`, `fn show(x: Int) -> Str`, `fn show(x: None) -> Str` and `fn pick<T>(x: T?, ?show: (T) -> Str) -> Str {
   return show(x) over T | None }`, `salvo analyze` is clean; Rust stops with "a value of type `?` reached rust code generation" and
   Kotlin emits `show__None_(null)` into a `Unit` parameter (and `pick(null, ::show__T_)` for the filled implicit). The `None` part's
   leaf is typed `?` (unresolved) in the checker, yet no diagnostic is reported. Repro dir was `tmp/n24b`.
-- **DECISION: what do `is Some` and `is None` test on a name already narrowed to `Option.Some (Int?)`?** (N24 review): after `if o is
-  Some` on an `Int??`, a second `o is Some` tests the payload's own arms (true when the inner optional holds a value) while `o is None`
-  is `is-union:no-arm-matches` (the name is the `Some` arm). Options: (a) keep this (a test of the payload's own union reaches through,
-  the arm is never `None`); (b) both reach the payload, so `o is None` tests the inner `None`; (c) both name the arm, so a second `is
-  Some` is an always-true test. Recommendation: (b), one rule for what a test of a narrowed one-arm name sees.
 - **A consumed linear optional reports a leak after an `is None` exit** (found by N24, older than it): `fn f(o: Lin?) { if o is None
   { return } return eat(o) }` reports leak-at-exit for `o`.
 - **The IR table field `positional_only`** (`ir/unions.rs`, shown in the dump as `[positional-only]`, tested by `ir_union_tests.rs`) is
@@ -1037,9 +1034,6 @@ The checker types nested optionals since N7c; Kotlin spells them since N14b ([kt
 into the payload is a test per level (`nested_option_test`), a value entering a nested optional is lifted one `WrapOption` per level
 (`lift_into_nested_option`, `option_levels`), and `Some` over a payload that may be `None` is a `Present` in the IR (`tagged`). What
 is left:
-- **A place narrowed to its payload** (after `if x is None { return }` an `x: Int??` is an `Int?`): `x is None` there is the inner
-  `None`, tested through the outer `Some` (`payload_level_test`, N14b), and its matched side keeps the payload type so a lift back is
-  `Some None`; `x is Some None` there is still `is-union:no-arm-matches` (write `x is None`).
 - **A `when` over a nested optional reaches no inner level:** heads `is Some None`, `is Int` are `when-exhaustive:dead-branch`; `is None`
   and `is Some` work. A three-level check after an inner one (`x is Int` on an `Int???` once `is Some Some None` was tested) is
   `is-union:no-arm-matches`.

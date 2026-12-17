@@ -159,12 +159,13 @@ fn main() [use] -> None {
 //= held some held some bare
 
 //--- a_place_narrowed_into_the_payload_tests_the_inner_none
-// After the outer `None` is out, `x is None` is the inner one, and `x` lifted back is `Some None`.
+// After the outer `None` is out, `x` is the arm `Some`: `x is Some None` is the inner `None`, and `x`
+// lifted back is `Some None`.
 fn f(x: Int??) [] -> Str => !x {
     if x is None {
         return "outer"
     }
-    if x is None {
+    if x is Some None {
         let y: Int?? = x
         if y is Some None {
             return "inner, lifted back as Some None"
@@ -187,6 +188,84 @@ fn main() [use] -> None {
 //= outer
 //= inner, lifted back as Some None
 //= value
+
+//--- a_narrowed_optional_tests_its_own_arms
+// [option-arms] On a name narrowed to `Some`, `is Some` is the arm (always true); the payload's arms
+// are the chain `is Some None` / `is Some Some`, a binder, `flat`, or two `?:`.
+fn level(x: Int??) [] -> Str => x {
+    if x is Some {
+        if x is Some {
+            if x is Some None {
+                return "Some None"
+            }
+            if x is Some Some n {
+                return "Some (Some ${n})"
+            }
+        }
+        return "unreachable"
+    }
+    return "None"
+}
+
+fn chain(x: Int??) [] -> Str => x {
+    if x !is Some {
+        return "None"
+    }
+    if x is Some Some {
+        return "value"
+    }
+    return "inner none"
+}
+
+fn reach(x: Int??) [] -> Int => x {
+    if x is Some {
+        let Some inner = x
+        return (inner ?: 10) + (x.flat() ?: 100)
+    }
+    return 1000
+}
+
+fn picks(x: Int??) [] -> Int => x {
+    return (x ?: None) ?: 7
+}
+
+fn three(x: Int???) [] -> Str => x {
+    if x is Some {
+        if x is Some None {
+            return "SN"
+        }
+        if x is Some Some None {
+            return "SSN"
+        }
+        if x is Some Some Some n {
+            return "SSS ${n}"
+        }
+        return "unreachable"
+    }
+    return "N"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = Some(Some 3)
+    println("${level(a)} | ${level(b)} | ${level(c)}")
+    println("${chain(a)} | ${chain(b)} | ${chain(c)}")
+    println("${reach(a)} ${reach(b)} ${reach(c)}")
+    println("${picks(a)} ${picks(b)} ${picks(c)}")
+    let n: Int??? = None
+    let sn: Int??? = Some None
+    let ssn: Int??? = Some(Some None)
+    let sss: Int??? = Some(Some(Some 4))
+    println("${three(n)} ${three(sn)} ${three(ssn)} ${three(sss)}")
+}
+//= stdout
+//= None | Some None | Some (Some 3)
+//= None | inner none | value
+//= 1000 110 6
+//= 7 7 3
+//= N SN SSN SSS 4
 
 //--- a_tag_holding_an_optional_lifts_one_level
 // `Held (Int?)` read as an `Int??` is `Some` of the held optional: one lift, so an inner `None` stays the
