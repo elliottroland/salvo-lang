@@ -112,7 +112,7 @@ const EXPECTED: &[(&str, &[(u32, u32, &str)])] = &[
     ("param_owned", &[]),
     ("param_kept", &[]),
     ("opt_if_is", &[]),
-    ("opt_if_is_drop", &[(3, 5, "some")]),
+    ("opt_if_is_drop", &[(2, 13, "leak")]),
     ("res_when", &[]),
     ("res_when_drop", &[(3, 5, "some")]),
     ("res_when_bind", &[]),

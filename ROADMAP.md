@@ -125,6 +125,18 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 ### 0ej — Left by N23c (2027-02)
 
+- **N23e: struct-like arms (`type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str }`) are not built.** The plan is
+  NAMED_UNIONS_BUILD.md "### N23e." with the eightieth and eighty-fifth batches; the resume plan (parser lookahead, AST node, synthesized
+  arm struct kept out of `Symbols.structs`, checker rules Q7/Q8, IR, both backends, wire) is in notes/NU-N23e.md.
+
+- **Question (eighty-sixth batch item 4, found not to hold): a join of values whose claims differ is refused, tagged or not.** The batch says
+  "a join of arms joins their payloads": `if c { Good a } else { Good b }` with `a: NonEmpty Str`, `b: Str` is a `Good Str`, and asks
+  for docs only. Today it is `union-join:none` (the types `NonEmpty Str`, `Str` "fit only arm by arm"), as is the plain
+  `if c { a } else { b }` (`NonEmpty Str | Str`, no union holds them) and, with an expected `Verdict`, "`NonEmpty Str | Str` fits `Str`
+  only arm by arm". Options: (a) a join drops the claims not every branch has (as a variable's join and the dependent claims do), which
+  makes the example true: recommended, one rule; (b) keep the refusal and write the claim in the annotation. Unions.md says nothing
+  about it until the user picks; no code was written.
+
 - **Kotlin: `x ::` between two declared unions with the same arms but other payload types** (`type Verdict = Good (NonEmpty Str) | Bad Int`,
   `type Plain = Good Str | Bad Int`, `show(v ::)` with `show(p: Plain)`) emits no conversion: kotlinc reports `actual type is 'Verdict', but
   'Plain' was expected`; Rust converts. Found by the question 106 work.
