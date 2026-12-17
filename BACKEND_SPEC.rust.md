@@ -3645,6 +3645,10 @@ the blanket rule:
     `let mut s = o.as_ref().unwrap();` otherwise — there is no smart cast to
     lean on. Reads of the narrowed name inside the branch are reads of that
     local, borrowed or cloned per position [rs-read-mode].
+* [rs-narrow-chain] A narrowing **consumed through a narrowing of it** (`r~5`, the `Report`
+  message, of `r~4`, the set a free union holds, of `m`) moves out of every level: each is
+  matched by value (`match m { Free::Shop(__v_) => __v_, … }`), as a narrowing of a parameter
+  consumed once is, so a linear arm is moved on and never cloned.
 * [rs-narrow-mut] A **mutable** use of a narrowed place binds the local
   through the mutable form instead, so it is a `&mut` *into the storage*:
   `let mut p_3 = p.as_mut().unwrap();` for a nullable repr,

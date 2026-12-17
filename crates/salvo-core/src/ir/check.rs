@@ -310,12 +310,32 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
         ExprKind::Branch { arms, otherwise, .. } => {
             let mut falls: Vec<Owed> = Vec::new();
             for (i, (cond, body)) in arms.iter().enumerate() {
-                // The condition is evaluated on the current path, before the
-                // fork — a `Never` or throwing call in it leaves here.
-                if walk_expr(cond, owed, ctx, out) == Flow::Leaves {
-                    return Flow::Leaves;
-                }
-                let mut path = owed.clone();
+                // [linear-obligation] A test through a set that is an arm of a free union
+                // (`m is Shop.Add | Shop.Clear`): the arm's test, then the set's, on the arm
+                // read out. The body is entered through both; every other path keeps the
+                // obligation, less the nested arms the failed tests ruled out.
+                // Only where the arm's body narrows the subject itself (a name; a field or an
+                // index is no narrowing): the body's narrowing owes what the tests leave.
+                let chain = chain_of(cond).filter(|ch| body.stmts.iter().any(|s| matches!(s, Stmt::Narrow { from, .. } if place_key(from) == ch.subject)));
+                let mut path = match &chain {
+                    Some(ch) => {
+                        let mut taken = owed.clone();
+                        let _ = walk_block(&ch.block, &mut taken, ctx, out);
+                        // `reach` is the read-out the test looks through: the body's own
+                        // narrowing of the name owes what the tested arms leave.
+                        taken.remove(&ch.reach);
+                        rule_out_chain(owed, ch);
+                        taken
+                    }
+                    None => {
+                        // The condition is evaluated on the current path, before the
+                        // fork — a `Never` or throwing call in it leaves here.
+                        if walk_expr(cond, owed, ctx, out) == Flow::Leaves {
+                            return Flow::Leaves;
+                        }
+                        owed.clone()
+                    }
+                };
                 // An earlier arm's positive arm-test failed to get here: its
                 // arms are proven absent on this path.
                 for (earlier, _) in &arms[..i] {
@@ -376,6 +396,7 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             }
             let base = owed.clone();
             *owed = join_paths(&base, falls, e.span, ctx, out);
+            owed.retain(|k, _| !k.starts_with(EXCL_PREFIX));
             Flow::FallsThrough
         }
         ExprKind::Switch { subject, arms, .. } => {
@@ -567,6 +588,8 @@ fn apply(o: &Obligation, owed: &mut Owed) {
     match o.kind {
         ObligationKind::GainParams | ObligationKind::Gain => {
             for r in &o.refs {
+                // A value owed again is no longer proven absent.
+                owed.remove(&ruled_out_key(&place_key(&r.place)));
                 owed.insert(
                     place_key(&r.place),
                     Outstanding {
@@ -653,11 +676,13 @@ fn join_paths(base: &Owed, falls: Vec<Owed>, span: Span, ctx: &Ctx, out: &mut Ve
     let mut conflicts: Vec<Key> = Vec::new();
     if falls.len() > 1 {
         for k in base.keys() {
-            if k.starts_with("__") {
+            if k.starts_with("__") || is_ruled_out_key(k) {
                 continue;
             }
+            let absent = ruled_out_key(k);
             let owing = falls.iter().filter(|p| p.keys().any(|q| descends(q, k))).count();
-            if owing > 0 && owing < falls.len() {
+            let neutral = falls.iter().filter(|p| p.contains_key(&absent) && !p.keys().any(|q| descends(q, k))).count();
+            if owing > 0 && owing + neutral < falls.len() {
                 conflicts.push(k.clone());
             }
         }
@@ -706,7 +731,7 @@ fn written_name(key: &str) -> &str {
 }
 
 fn report_all(owed: &Owed, out: &mut Vec<IrDiagnostic>, _at: Span) {
-    for (place, o) in owed {
+    for (place, o) in owed.iter().filter(|(k, _)| !is_ruled_out_key(k)) {
         report_one(place, o, out, messages::ir_linear_check_leak_at_exit);
     }
 }
@@ -715,7 +740,7 @@ fn report_all(owed: &Owed, out: &mut Vec<IrDiagnostic>, _at: Span) {
 /// call), with a context phrase. The obligation stays owed on the normal
 /// (non-throw) path, so the caller does not clear the set.
 fn report_all_msg(owed: &Owed, out: &mut Vec<IrDiagnostic>, _at: Span, leak: LeakMessage) {
-    for (place, o) in owed {
+    for (place, o) in owed.iter().filter(|(k, _)| !is_ruled_out_key(k)) {
         report_one(place, o, out, leak);
     }
 }
@@ -724,7 +749,7 @@ fn report_all_msg(owed: &Owed, out: &mut Vec<IrDiagnostic>, _at: Span, leak: Lea
 /// *inside* the loop (not present at the loop entry `base`). An obligation
 /// inherited from outside the loop is settled after the loop, not here.
 fn report_since(owed: &Owed, base: Option<&Owed>, out: &mut Vec<IrDiagnostic>, _at: Span) {
-    for (place, o) in owed {
+    for (place, o) in owed.iter().filter(|(k, _)| !is_ruled_out_key(k)) {
         let inherited = base.is_some_and(|b| b.contains_key(place));
         if !inherited {
             report_one(place, o, out, messages::ir_linear_check_leak_at_exit);
@@ -810,6 +835,77 @@ fn covers_whole_arms(test: &ArmTest) -> bool {
     }
 }
 
+/// [linear-obligation] The key under which a path records that `subject`'s
+/// obligation ended because its linear arms were proven absent on this path
+/// (a failed arm test), not because the value was consumed. It is no
+/// obligation: reports skip it. A fork's join counts the path as holding
+/// the value's obligation settled, so it is not a path that consumed the value
+/// where another narrowed it and still owes (`m is Shop && m is Add | Clear`).
+fn ruled_out_key(subject: &str) -> Key {
+    format!("\0absent:{subject}")
+}
+
+fn is_ruled_out_key(key: &str) -> bool {
+    key.starts_with('\0')
+}
+
+fn rule_out(owed: &mut Owed, subject: &Key) {
+    if let Some(mut o) = owed.remove(subject) {
+        o.arms = Some(Vec::new());
+        owed.insert(ruled_out_key(subject), o);
+    }
+}
+
+/// [linear-obligation] A branch test through a set held as an arm of a free union, as the
+/// builder lowers `m is Shop.Add | Shop.Clear` (`reach_chain`): `m is arm k`, and inside it the
+/// narrowing of `m` to the set (`reach`) and the set's own test on it.
+struct Chain<'a> {
+    subject: Key,
+    outer: usize,
+    reach: Key,
+    inner: Vec<usize>,
+    /// The set's linear arms (what the narrowing to `reach` gains).
+    inner_linear: Vec<usize>,
+    block: &'a Block,
+}
+
+const EXCL_PREFIX: &str = "\0excl:";
+
+fn chain_of(cond: &Expr) -> Option<Chain<'_>> {
+    let ExprKind::Branch { arms, otherwise: Some(other), .. } = &cond.kind else { return None };
+    let [(test, block)] = arms.as_slice() else { return None };
+    if !other.stmts.is_empty() || !matches!(other.value.as_deref().map(|v| &v.kind), Some(ExprKind::Bool(false))) {
+        return None;
+    }
+    let (subject, outer) = positive_arm_test(test)?;
+    let [outer] = outer.as_slice() else { return None };
+    let (reach, inner) = positive_arm_test(block.value.as_deref()?)?;
+    let narrowed = block.stmts.iter().any(|s| matches!(s, Stmt::Narrow { local, from, .. } if local.0 == reach && place_key(from) == subject));
+    if !narrowed {
+        return None;
+    }
+    let inner_linear = block.stmts.iter().find_map(|s| match s {
+        Stmt::Obligation(Obligation { kind: ObligationKind::Gain, refs, .. }) => refs.iter().find(|r| r.place.root.0 == reach && r.place.steps.is_empty()).and_then(|r| r.arms.clone()),
+        _ => None,
+    })?;
+    Some(Chain { subject, outer: *outer, reach, inner, inner_linear, block })
+}
+
+/// A failed chain test proves `subject` is not arm `outer` holding one of the set's tested arms:
+/// once the failed tests cover every linear arm of the set, the arm is proven absent.
+fn rule_out_chain(owed: &mut Owed, ch: &Chain) {
+    let key = format!("{EXCL_PREFIX}{}:{}", ch.subject, ch.outer);
+    let mut covered = owed.get(&key).and_then(|o| o.arms.clone()).unwrap_or_default();
+    covered.extend(ch.inner.iter().copied());
+    covered.sort_unstable();
+    covered.dedup();
+    if ch.inner_linear.iter().all(|a| covered.contains(a)) {
+        discharge_arms(owed, &ch.subject, &[ch.outer]);
+    }
+    let o = Outstanding { span: Span::default(), arms: Some(covered), pending_fields: Default::default(), had_fields: false, ty_name: None, arm_names: Vec::new() };
+    owed.insert(key, o);
+}
+
 /// Discharge `tested` arms of `subject`'s obligation on this path: the arms are
 /// proven absent. If no linear arms remain, the obligation is settled.
 fn discharge_arms(owed: &mut Owed, subject: &Key, tested: &[usize]) {
@@ -818,7 +914,7 @@ fn discharge_arms(owed: &mut Owed, subject: &Key, tested: &[usize]) {
         Some(live) => {
             live.retain(|a| !tested.contains(a));
             if live.is_empty() {
-                owed.remove(subject);
+                rule_out(owed, subject);
             }
         }
         None => {
@@ -836,7 +932,7 @@ fn discharge_complement(owed: &mut Owed, subject: &Key, held: &[usize]) {
     if let Some(live) = &mut o.arms {
         live.retain(|a| held.contains(a));
         if live.is_empty() {
-            owed.remove(subject);
+            rule_out(owed, subject);
         }
     }
 }

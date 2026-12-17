@@ -168,12 +168,24 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
-### 2027-03-05 — Defect fixes after N23f: members named like std trait methods ([rs-member-name])
+### 2027-03-05 — Defect fixes after N23f: members named like std trait methods, and a free union's Reply arm handled apart ([rs-member-name] [linear-obligation] [rs-narrow-chain])
 
 - **An actor member named `drop` (or `clone`, `into`, `to_owned`, ...) compiles on Rust.** The handle forwarders called
   `h.lock().unwrap().drop(n)`, which method syntax resolves to the guard's `Drop::drop` (E0040/E0061); `h.clone(n)` met the `Arc`'s
   `Clone`. `emit::member_ident` spells a member whose name a std trait also gives a method as `__m_<name>`, in the trait, the
   forwarders and every call. Run data `actors/member_names.sv`.
+- **A `when` over a free union whose set has a `Reply` arm, handled apart, passes the linear check** (`message[Shop, Pay]`,
+  `is .Add | .Clear { send(shop, m) }` then `is .Report r { send(shop, r) }`, or `is .Clear | .Report { send(shop, m) }`).
+  Three causes in `ir/check.rs`, `ir/obligations.rs` and the builder: (1) a failed arm test that empties an obligation now leaves
+  a *ruled-out* mark, so a fork's join no longer reads "owed on one path, empty on the other" as consumed on some paths; (2) the
+  narrowing of `m` in an `is .Add | .Clear` arm gained every linear arm of the set because the IR erases a subset to the whole set:
+  `FateFacts::held_sets` records the arms the last test names, and the gain keeps only those; (3) the `m is arm k && set is S` test
+  is a recognised chain (`chain_of`): its body is entered through both tests, and the failed chains' covered arms are added up
+  until they cover the set's linear arms, which settles `m`'s arm for the `when`'s `else`. On Rust a narrowing consumed through
+  a narrowing of it is matched by value at every level (`consumed` propagated up `Narrow` chains, [rs-narrow-chain]), which is
+  what the `.clone()` of the unreachable `Reply` arm in ROADMAP 0ed was: it compiles now. Run data `actors/messages.sv`
+  `a_reply_arm_of_a_message_set_in_a_free_union_is_handled_apart`; check data `actors/messages.sv` (accepted shapes, and the
+  `Reply` dropped in a handler's `sent`, still a leak). A named union holding a set stays open (ROADMAP 0ed).
 
 ### 2027-03-04 — N23f part 2: a list of a union with literal arms is an ordinary list; the forwarding shapes re-checked ([type-literal] [option-arms] [actor-sent])
 

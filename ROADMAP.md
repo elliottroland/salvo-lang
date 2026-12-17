@@ -183,14 +183,12 @@ narrowed optional as `h()` (E0618).
 **Left by the message-set build (2027-02), re-checked by N23f:** the three shapes (a handler generic over its face, a narrowed
 `message[A, B]`, a nested message set narrowed below its outer arm) no longer reproduce a rustc error: a generic relay forwards the
 whole `message[E]` (its `Reply` arm included) and compiles, and a free union or a set held in a named union narrowed with
-`is` forwards by the arms it holds on both backends (run data `actors/messages.sv`). The Rust `.clone()` of an unreachable `Reply`
-arm needs a narrowing the checker accepts with that arm still in the type, and it does not accept one (next bullet), so no program
-reaches it today.
-- **Defect: a `when` over a free union (`message[Inventory, Payments]`) or a set held in a named union whose face has a `Reply`
-  arm, with one arm `is .Restock | .Clear { send(st, m) }` and the `Reply` handled in another (`is .Report r { send(st, r) }`,
-  or `is .Remove | .Report { send(st, m) }`), is "`m` owns a linear value that is consumed on some paths but not others"**
-  (`ir/check.rs`), where the same `when` over `message[Inventory]` alone is accepted. The ledger of the narrowed `m` is
-  per runtime arm of a nested set; the free union's arms are the nested sets.
+`is` forwards by the arms it holds on both backends (run data `actors/messages.sv`). A `when` over a free union with the `Reply`
+arm handled in another arm now passes the linear check and compiles on both backends (COMPLETED.md, 2027-03-05).
+- **A `when` over a named union holding a set (`type ShopOrInt = message[Shop] | Int`) does not reach into the set's arms** (`is .Add |
+  .Clear` and `is Shop.Add` are "matches no remaining union arm"): the `when` side's reach (`when_reach_in`) covers rows of free
+  unions only. The same shape written as nested `if x is Shop.Add | Shop.Clear { … } else { if x is Shop.Report r { … } }` is
+  "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

@@ -1685,6 +1685,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.narrowed_mut.extend(used_mut);
+        // [rs-narrow-chain] A narrowing consumed through a narrowing of it (`r~5` of `r~4` of the
+        // set an arm of a free union holds) moves out of every level: each is read by value.
+        let mut steps_of: Vec<(String, String)> = Vec::new();
+        walk_block(b, &mut |s| {
+            if let Stmt::Narrow { local, from, .. } = s {
+                if from.steps.is_empty() {
+                    steps_of.push((local.0.clone(), from.root.0.clone()));
+                }
+            }
+        }, &mut |_| {});
+        let narrowed: HashSet<String> = steps_of.iter().map(|(l, _)| l.clone()).collect();
+        loop {
+            let before = consumed.len();
+            for (l, from) in &steps_of {
+                if consumed.contains(l) && narrowed.contains(from) {
+                    consumed.insert(from.clone());
+                }
+            }
+            if consumed.len() == before {
+                break;
+            }
+        }
         self.f.consumed.extend(consumed);
         self.f.assigned.extend(assigned);
         self.f.reassigned.extend(reassigned);

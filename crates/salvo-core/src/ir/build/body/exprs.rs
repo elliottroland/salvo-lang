@@ -3102,6 +3102,23 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 }
                 let narrow = self.narrow_in_arm(name, from, from_ty, to.clone(), Justification::Test { test: ids[k] });
+                // [linear-obligation] A name narrowed to the set the last test reads and tested
+                // for some of its arms (`m is Shop.Add | Shop.Clear`, `m` a free union's member
+                // set) holds only those arms: the IR type is the whole set, so the arms are
+                // recorded for the obligation pass.
+                if (k + 1 == last || k == last) && last > 0 && crate::types::same_repr(&to, &tys[last]) {
+                    if let Stmt::Narrow { id, .. } = &narrow {
+                        match arm_test(&tests[last]) {
+                            ArmTest::Arms(held) => {
+                                self.fate.held_sets.insert(id.0, held);
+                            }
+                            ArmTest::Arm(held) => {
+                                self.fate.held_sets.insert(id.0, vec![held]);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 let local = match &narrow {
                     Stmt::Narrow { local, id, .. } => {
                         // Only the last level's narrowing is the payload a binding names.

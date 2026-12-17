@@ -496,6 +496,9 @@ pub struct FateFacts {
     /// (by its local) holds, where its type is one arm held as its union: it owes only that
     /// arm's obligation.
     pub held_arms: std::collections::HashMap<u32, usize>,
+    /// [linear-obligation] The runtime arms a narrowing (by its statement's `NodeId`) to a proper
+    /// subset of a declared set holds: it owes only those arms' obligations.
+    pub held_sets: std::collections::HashMap<u32, Vec<usize>>,
     pub held_params: std::collections::HashMap<String, usize>,
     /// [fate-move-mode] The bindings (by their stamp, the binding's node
     /// [node-id]) that may take ownership — the checker's judgment where the

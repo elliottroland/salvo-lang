@@ -279,3 +279,63 @@ actor effect Ping {
 
 //~ error[actor-message:claim]
 fn claimed(m: message[Ordered Ping]) [] -> None => m {}
+
+//--- a free union's message set handled by its arms
+// [linear-obligation] `m is .Add | .Clear` on a set held in a free union tests the union's arm,
+// then the set's: the `Report` arm, handled in another `when` arm, is the one value `m` owes.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+actor effect Pay {
+    send fn charge(n: Int)
+}
+
+fn all_arms(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Add | .Clear {
+            send(shop, m)
+        }
+        is .Report r {
+            send(shop, r)
+        }
+        is .Charge { }
+    }
+}
+
+fn the_report_by_itself(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Clear | .Report {
+            send(shop, m)
+        }
+        is .Add { }
+        is .Charge { }
+    }
+}
+
+//--- a free union's message set whose reply is dropped
+// [linear-obligation] The `Report` arm handled by a `when` arm that does not send it on leaks, as
+// it does where the set is not held in a free union.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+actor effect Pay {
+    send fn charge(n: Int)
+}
+
+handler Dropper() for Shop, Pay {
+    mailbox { capacity: 8 }
+    //~ error[ir-linear-check:leak-at-exit]
+    send fn sent(m: message[Shop, Pay]) => !m {
+        when m {
+            is .Clear | .Report { }
+            is .Add { }
+            is .Charge { }
+        }
+    }
+}

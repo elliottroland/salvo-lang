@@ -55,7 +55,7 @@ fn annotate_fn(f: &mut FnDecl, env: &crate::wire::DeclEnv<'_, '_>) {
         .map(|p| p.local.0.clone())
         .collect();
     let tys = std::cell::RefCell::new(f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect());
-    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms, ended: Default::default() };
+    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms, held_sets: &f.fate.held_sets, ended: Default::default() };
 
     // [ir-obligation] GainParams: declared params (not effects/implicits)
     // that are linear and moved into the fn. A lent/kept parameter's
@@ -102,6 +102,8 @@ struct Annotator<'a, 'p> {
     spans: std::cell::RefCell<std::collections::HashMap<String, Span>>,
     /// [union-arm-reading] The one arm a binding holds, by statement id.
     held_arms: &'a std::collections::HashMap<u32, usize>,
+    /// [linear-obligation] The arms a narrowing to a subset of a set holds, by statement id.
+    held_sets: &'a std::collections::HashMap<u32, Vec<usize>>,
     /// [linear-group] The parameters a discharger's body ends, and the bindings of their arms:
     /// they owe nothing.
     ended: std::cell::RefCell<HashSet<String>>,
@@ -166,7 +168,7 @@ impl Annotator<'_, '_> {
             // set (its un-narrowed arms are proven absent here), and the
             // narrowed local gains whatever is still linear. A narrow to a
             // wholly non-linear type is a pure discharge of the source.
-            if let Stmt::Narrow { local, ty, from, from_ty, .. } | Stmt::Retype { local: Some(local), ty, from, from_ty, .. } = &s {
+            if let Stmt::Narrow { id: narrow_id, local, ty, from, from_ty, .. } | Stmt::Retype { id: narrow_id, local: Some(local), ty, from, from_ty, .. } = &s {
                 // A narrow of a borrowed value (a lent/kept parameter, or a
                 // view) transfers no obligation: it is a borrow of a borrow.
                 // [union-arm-reading] Nor does a read of one arm's payload its type proves (a view
@@ -182,8 +184,15 @@ impl Annotator<'_, '_> {
                     let dref = self.ref_of(from.clone(), from_ty);
                     out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Discharge, refs: vec![dref], span }));
                     if self.is_linear(ty) {
-                        let gref = self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty);
-                        out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Gain, refs: vec![gref], span }));
+                        let mut gref = self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty);
+                        // [linear-obligation] A narrowing to some arms of a set owes only those.
+                        let held = self.held_sets.get(&narrow_id.0);
+                        if let (Some(held), Some(arms)) = (held, gref.arms.as_mut()) {
+                            arms.retain(|a| held.contains(a));
+                        }
+                        if gref.arms.as_ref().is_none_or(|a| !a.is_empty()) {
+                            out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Gain, refs: vec![gref], span }));
+                        }
                     }
                 }
                 continue;

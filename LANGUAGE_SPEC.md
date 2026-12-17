@@ -21967,6 +21967,18 @@ replaced the working document TESTING.md).
       its exits' join, so a value a `while true` consumes before its only
       `break` is settled after it (the checker joined the loop's end state
       too, a false error).
+      A path that **proves the arms absent** (a failed arm test) is not one
+      that settled the value: it joins as owing nothing, beside a path that
+      still owes a narrowing of it (`m is arm k` false, or true with the
+      set's own test false).
+    * **A set held as an arm of a free union, tested through** [linear-obligation]:
+      `when m { is .Add | .Clear { … } is .Report r { … } }` on
+      `message[Shop, Pay]` tests the free union's arm, then the set's arms on
+      what it read out. The narrowing of `m` in the first `when` arm holds
+      only the arms the test names (`FateFacts::held_sets`), so it owes
+      nothing for `Report`; the arm test that fails owes the set's linear
+      arms still, until the failed tests of its `when` arms cover every one
+      (`m` is not that arm then), so the `when`'s `else` owes nothing.
     * **Assigning drops** [linear-obligation]: a written assignment of a
       whole local that still owes (`FateFacts::assign_spans`, by the value's
       span → the statement's) is the error at the statement; the new value,

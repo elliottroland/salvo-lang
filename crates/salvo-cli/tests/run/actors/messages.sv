@@ -592,3 +592,71 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= add 3; clear; 
+
+//--- a_reply_arm_of_a_message_set_in_a_free_union_is_handled_apart
+// [actor-message] [linear-obligation] A free union's message set narrowed to some of its messages in
+// one `when` arm, its `Reply` message handled in another, or with another message in one arm,
+// is sent on by what it holds, on both backends.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+actor effect Pay {
+    send fn charge(n: Int)
+}
+
+handler Cart() for Ordered Shop {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn add(n: Int) { log = "${log}add ${n}; " }
+    send fn clear() { log = "${log}clear; " }
+    send fn report(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+handler Till() for Ordered Pay {
+    mailbox { capacity: 16 }
+    state { sum: Int = 0 }
+    send fn charge(n: Int) { sum = sum + n }
+}
+
+fn apart(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Add | .Clear {
+            send(shop, m)
+        }
+        is .Report r {
+            send(shop, r)
+        }
+        is .Charge { }
+    }
+}
+
+fn together(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Clear | .Report {
+            send(shop, m)
+        }
+        is .Add { }
+        is .Charge { }
+    }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let shop = spawn Cart() on p
+    apart(copy(shop), Shop.Add { n: 1 })
+    apart(copy(shop), Pay.Charge { n: 5 })
+    together(copy(shop), Shop.Clear {})
+    together(copy(shop), Shop.Add { n: 2 })
+    apart(copy(shop), Shop.Add { n: 3 })
+    println(waitfor out: Reply<Str> { shop.report(out) })
+    println(waitfor out: Reply<Str> { apart(copy(shop), Shop.Report { out }) })
+    println(waitfor out: Reply<Str> { together(copy(shop), Shop.Report { out }) })
+}
+//= stdout
+//= add 1; clear; add 3; 
+//= add 1; clear; add 3; 
+//= add 1; clear; add 3; 
