@@ -19,7 +19,7 @@ use salvo_core::ModulePath;
 use salvo_core::ir::build::refs::{ref_container, storage};
 
 use super::body::Kind;
-use super::{rs_ident, ModuleEmitter, Shared};
+use super::{member_ident, rs_ident, ModuleEmitter, Shared};
 use crate::messages;
 use salvo_syntax::messages::Message;
 
@@ -1197,7 +1197,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut ps = self.s.unalias_params(&m.params);
                 ps[k].mode = PassMode::Lent;
                 let a = self.with_bound_anchor(&args[k], &prefix, bound, |me| me.args(&ps, args, super::decls::FnPos::DynParam, indent));
-                let code = format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "));
+                let code = format!("{inst}.{}({})", member_ident(&m.emitted_name), a.join(", "));
                 let opt = m.ret.strip_quals().has_none_arm();
                 Some(LocatorUse { pre, prefix, pt, code, opt })
             }

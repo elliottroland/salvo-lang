@@ -15,7 +15,7 @@ use salvo_core::ir::{Decl, DeclId, FnDecl, ImplDecl, InterfaceDecl, Module as Ir
 
 use crate::emit::{
     generate_lent_file, generate_scheduler_file, generate_seq_file, generate_strings_file, generate_time_file,
-    host_mod_name, module_mod_names, relative_path, rs_ident, CRATE_ATTRS,
+    host_mod_name, member_ident, module_mod_names, relative_path, rs_ident, CRATE_ATTRS,
 };
 use crate::EmittedFile;
 use crate::messages;

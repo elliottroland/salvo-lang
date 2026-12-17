@@ -191,7 +191,6 @@ reaches it today.
   or `is .Remove | .Report { send(st, m) }`), is "`m` owns a linear value that is consumed on some paths but not others"**
   (`ir/check.rs`), where the same `when` over `message[Inventory]` alone is accepted. The ledger of the narrowed `m` is
   per runtime arm of a nested set; the free union's arms are the nested sets.
-- **Defect: an actor member named `drop` is E0040/E0061 on Rust** (`h.lock().unwrap().drop(n)` reads as `Drop::drop`).
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

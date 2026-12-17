@@ -168,6 +168,13 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-05 — Defect fixes after N23f: members named like std trait methods ([rs-member-name])
+
+- **An actor member named `drop` (or `clone`, `into`, `to_owned`, ...) compiles on Rust.** The handle forwarders called
+  `h.lock().unwrap().drop(n)`, which method syntax resolves to the guard's `Drop::drop` (E0040/E0061); `h.clone(n)` met the `Arc`'s
+  `Clone`. `emit::member_ident` spells a member whose name a std trait also gives a method as `__m_<name>`, in the trait, the
+  forwarders and every call. Run data `actors/member_names.sv`.
+
 ### 2027-03-04 — N23f part 2: a list of a union with literal arms is an ordinary list; the forwarding shapes re-checked ([type-literal] [option-arms] [actor-sent])
 
 - **`List<Cmd>` of `type Cmd = "go" | "stop" | Move Int` is usable.** A declared union is no literal its argument wrote, so `widen`

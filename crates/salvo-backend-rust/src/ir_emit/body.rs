@@ -14,7 +14,7 @@ use salvo_core::ir::{ArmTest, Block, Expr, ExprKind, FnKind, FnRef, Justificatio
 
 use super::decls::{fn_ty_param_mode, FnPos};
 use super::{is_copy_ty, is_mut, is_mut_borrow, is_proj, is_ref, ModuleEmitter};
-use crate::emit::{escape_char, escape_format_text, escape_string, rs_ident, stateful_trait_name, stateless_trait_name};
+use crate::emit::{escape_char, escape_format_text, escape_string, member_ident, rs_ident, stateful_trait_name, stateless_trait_name};
 use crate::intrinsics::Spread;
 use crate::messages;
 
@@ -3935,7 +3935,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let a = self.args(&ps, args, FnPos::DynParam, indent);
                 self.f.call_subst = saved_subst;
-                format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "))
+                format!("{inst}.{}({})", member_ident(&m.emitted_name), a.join(", "))
             }
             ExprKind::Op { op, args } => self.op(e, *op, args, indent),
             ExprKind::HandlerCall { instance, member, args } => self.handler_call(instance, member, args, indent),
@@ -4857,7 +4857,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let a = self.args(&ps, args, FnPos::DynParam, indent);
                 let all: Vec<String> = std::iter::once(inst).chain(a).collect();
-                format!("{path}::{}({})", rs_ident(&mem.emitted_name), all.join(", "))
+                format!("{path}::{}({})", member_ident(&mem.emitted_name), all.join(", "))
             }
             salvo_core::ir::HandlerMember::Own(n) => {
                 let inst = self.raw(instance, indent);

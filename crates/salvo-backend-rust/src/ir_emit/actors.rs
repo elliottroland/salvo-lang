@@ -10,7 +10,7 @@ use salvo_core::ir::{Decl, Expr, ExprKind, FnDecl, ImplDecl, InterfaceDecl, Loca
 
 use super::body::rs_local;
 use super::{is_copy_ty, ModuleEmitter};
-use crate::emit::{rs_ident, stateful_trait_name, stateless_trait_name};
+use crate::emit::{member_ident, rs_ident, stateful_trait_name, stateless_trait_name};
 use crate::messages;
 
 pub(crate) fn variant(member: &str) -> String {
@@ -578,7 +578,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let tr = self.path_in(face.id.module(), &if h.stateful { stateful_trait_name(&face.name) } else { stateless_trait_name(&face.name) });
             let mut inline_args = vec!["self".to_string()];
             inline_args.extend(names.iter().cloned());
-            return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", rs_ident(&fm.emitted_name), inline_args.join(", "));
+            return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", member_ident(&fm.emitted_name), inline_args.join(", "));
         }
         let priv_enum = self.path_in(h.id.module(), &format!("__Priv_{}_", rs_ident(&h.name)));
         let built = if names.is_empty() { format!("{priv_enum}::{}", variant(member)) } else { format!("{priv_enum}::{}({})", variant(member), names.join(", ")) };

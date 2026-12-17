@@ -304,6 +304,24 @@ pub(crate) fn rs_ident(name: &str) -> String {
     }
 }
 
+/// [rs-member-name] A method of an effect's trait, spelled where it is
+/// declared and where it is called. A name that a prelude trait also gives a
+/// method (`drop`, `clone`, `into`...) is called through a handle's `Arc` or
+/// lock guard, where method syntax would reach the std trait's method on the
+/// wrapper first, so it is spelled `__m_<name>`.
+pub(crate) fn member_ident(name: &str) -> String {
+    let id = rs_ident(name);
+    if STD_TRAIT_METHODS.contains(&name) {
+        format!("__m_{id}")
+    } else {
+        id
+    }
+}
+
+const STD_TRAIT_METHODS: &[&str] = &[
+    "drop", "clone", "clone_from", "clone_into", "into", "try_into", "as_ref", "as_mut", "to_owned",
+];
+
 /// [rs-handle] The trait a **stateless** handler implements: the effect's
 /// members with `&self` receivers, shared through an `Arc` with no lock.
 pub(crate) fn stateless_trait_name(effect: &str) -> String {

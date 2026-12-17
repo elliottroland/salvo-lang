@@ -167,6 +167,15 @@ Conventions:
     are a struct's fields, so any module can reach them by path. A
     handler's fields stay private (except `__mailbox_capacity_`,
     [rs-mailbox]): only its own impls read them.
+* [rs-member-name] **An effect member named like a std trait method is spelled
+  `__m_<name>`.** A member is called through a handle's `Arc` or lock guard,
+  and method syntax finds the wrapper's own `Drop::drop`, `Clone::clone`,
+  `Into::into` and the like first (`h.lock().unwrap().drop(n)` is E0040).
+  `member_ident` spells every member's trait method, handle forwarder and
+  call, a platform effect's host trait included (`drop`, `clone`, `clone_from`,
+  `clone_into`, `into`, `try_into`, `as_ref`, `as_mut`, `to_owned`: the list
+  is `STD_TRAIT_METHODS`, the prelude's methods that apply to an `Arc` or a
+  guard); other names go through `rs_ident`.
 * [name-reserved] **Every name the compiler makes ends in `_`** (user
   decision 2026-11-13), so none is a name the program wrote: `rs_local`
   spells an IR local the compiler made with `salvo_backend::names::ir_local`

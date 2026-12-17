@@ -8,7 +8,7 @@ use salvo_core::ir::{Decl, ExprKind, FnDecl, FnKind, ImplDecl, InterfaceDecl, Pa
 use super::{is_copy_ty, is_mut, is_proj, ModuleEmitter};
 use crate::messages;
 use crate::emit::{
-    host_mod_name, platform_adapter_name, platform_trait_name, rs_ident, stateful_trait_name, stateless_trait_name,
+    host_mod_name, member_ident, platform_adapter_name, platform_trait_name, rs_ident, stateful_trait_name, stateless_trait_name,
 };
 
 /// Where a fn type is spelled: the shape of a callback differs by who holds it.
@@ -1035,7 +1035,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.lt = None;
         let lg = if lt.is_some() { "<'a_>" } else { "" };
         let ps = if ps.is_empty() { String::new() } else { format!(", {}", ps.join(", ")) };
-        format!("fn {}{lg}(&RECV{ps}){ret}", rs_ident(&m.emitted_name))
+        format!("fn {}{lg}(&RECV{ps}){ret}", member_ident(&m.emitted_name))
     }
 
     pub fn ret_ty(&mut self, t: &Ty) -> String {
@@ -1190,7 +1190,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .members
             .iter()
             .zip(&sigs)
-            .map(|(m, sig)| (m, sig.clone(), rs_ident(&m.emitted_name)))
+            .map(|(m, sig)| (m, sig.clone(), member_ident(&m.emitted_name)))
             .collect();
         for (m, sig, mname) in forwarded {
             let args: Vec<String> = m.params.iter().map(|p| rs_ident(&p.local.0)).collect();
@@ -1430,7 +1430,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => args.push(pname),
                 }
             }
-            let call = format!("self.0.{}({})", rs_ident(&m.emitted_name), args.join(", "));
+            let call = format!("self.0.{}({})", member_ident(&m.emitted_name), args.join(", "));
             bodies.push(match m.result_check.clone().filter(|_| checking) {
                 Some(plan) => {
                     let what = format!("`{}.{}`'s result", i.name, m.name);
