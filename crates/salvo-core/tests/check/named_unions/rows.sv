@@ -1,5 +1,5 @@
 // [union-row] [free-union] A union's row parameter binds zero, one, or two or more
-// types (NAMED_UNIONS.md 6.1, Q9). The tags are `Done` and `Fail` here: `Ok` and `Err`
+// types (the named-unions design record 6.1, Q9). The tags are `Done` and `Fail` here: `Ok` and `Err`
 // are still the provenance qualifiers until std's `Result` lands.
 
 //--- a_row_binds_zero_one_or_many_types

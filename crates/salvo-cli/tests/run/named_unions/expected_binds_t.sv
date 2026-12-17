@@ -1,4 +1,4 @@
-// [union-generic] [inference-written-wins] Arguments that bind a type variable two ways take it
+// [union-generic] Arguments that bind a type variable two ways take it
 // from the type written for the result, each argument wrapped into it.
 //
 // Compile-and-run data ([test-run-data]).

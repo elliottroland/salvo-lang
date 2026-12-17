@@ -1480,7 +1480,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.s.enums.use_free(key);
             return format!("crate::free_unions::{key}");
         }
-        // [rs-union-enum] A message set's enum is its effect's, beside it.
+        // [rs-union-enum] [rs-message-union] A message set's enum is its effect's, beside it.
         if let Some(effect) = salvo_core::union_model::message_union_effect(key) {
             return format!("{}__Message", self.type_path(effect));
         }

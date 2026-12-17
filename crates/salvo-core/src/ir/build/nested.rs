@@ -93,7 +93,7 @@ impl<'p> Ctx<'p> {
         let Some(file) = self.resolution.decls.loc(id).map(|l| l.file) else { return HashSet::new() };
         let mut out: HashSet<String> = HashSet::new();
         for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
-            crate::nu_list::nullable_vars(t, &mut out);
+            nullable_vars(t, &mut out);
         }
         if f.generics.is_empty() {
             return out;
@@ -312,4 +312,44 @@ fn mentions_held(ty: &Ty, held: &HashSet<String>) -> bool {
     let mut vars = HashSet::new();
     vars_in(ty, &mut vars);
     vars.iter().any(|v| held.contains(v))
+}
+
+/// The type variables a written type puts `?` over: `T?`, `Option<T>` and `T | None`.
+fn nullable_vars(ty: &ast::Type, out: &mut HashSet<String>) {
+    fn bare_name(t: &ast::Type) -> Option<&str> {
+        let mut bare = t;
+        while let ast::Type::QualifiedGroup { base, .. } = bare {
+            bare = base;
+        }
+        match bare {
+            ast::Type::Named { base, .. } if base.args.is_empty() => Some(base.name.name.as_str()),
+            _ => None,
+        }
+    }
+    match ty {
+        ast::Type::Nullable { inner, .. } => {
+            out.extend(bare_name(inner).map(str::to_string));
+            nullable_vars(inner, out);
+        }
+        ast::Type::Union { arms, .. } => {
+            if arms.iter().any(|a| bare_name(a) == Some("None")) {
+                out.extend(arms.iter().filter_map(bare_name).filter(|n| *n != "None").map(str::to_string));
+            }
+            arms.iter().for_each(|a| nullable_vars(a, out))
+        }
+        ast::Type::Named { base, .. } => {
+            if base.name.name == salvo_syntax::known::OPTION_TYPE && base.args.len() == 1 {
+                out.extend(bare_name(&base.args[0]).map(str::to_string));
+            }
+            base.args.iter().for_each(|a| nullable_vars(a, out))
+        }
+        ast::Type::QualifiedGroup { base, .. } => nullable_vars(base, out),
+        ast::Type::Array { elem, .. } | ast::Type::Spread { inner: elem, .. } | ast::Type::Marked { inner: elem, .. } => nullable_vars(elem, out),
+        ast::Type::Tuple { elems, .. } => elems.iter().for_each(|e| nullable_vars(e, out)),
+        ast::Type::Fn { params, ret, .. } => {
+            params.iter().for_each(|p| nullable_vars(p, out));
+            nullable_vars(ret, out);
+        }
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::StructArm { .. } => {}
+    }
 }

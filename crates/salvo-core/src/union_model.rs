@@ -414,7 +414,7 @@ pub fn unfold_self(ty: &Ty, info: &Arc<UnionInfo>) -> Ty {
 }
 
 /// The sort key of a free union's member: its qualified name as written
-/// (NAMED_UNIONS.md 6.3).
+/// (the named-unions design record 6.3).
 pub fn member_key(ty: &Ty) -> String {
     match ty {
         // Two types of one written name (declared in two modules) keep one order.

@@ -450,7 +450,7 @@ fn read_dir_cases(dir: &Path) -> (Vec<(String, Case)>, Vec<String>) {
 }
 
 /// `check` over every case on a pool of threads: each mismatch, in order.
-fn over_cases(prefix: &str, cases: &[(String, Case)], check: impl Fn(&Case) -> Option<String> + Sync) -> Vec<String> {
+fn over_cases(cases: &[(String, Case)], check: impl Fn(&Case) -> Option<String> + Sync) -> Vec<String> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let found = std::sync::Mutex::new(Vec::new());
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(cases.len().max(1));
@@ -459,7 +459,6 @@ fn over_cases(prefix: &str, cases: &[(String, Case)], check: impl Fn(&Case) -> O
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((name, case)) = cases.get(i) else { return };
-                salvo_core::nu_list::set_context(&format!("{prefix}/{name}#{}", case.name));
                 if let Some(report) = check(case) {
                     found.lock().unwrap().push((i, format!("{name}: {report}")));
                 }
@@ -476,7 +475,7 @@ fn over_cases(prefix: &str, cases: &[(String, Case)], check: impl Fn(&Case) -> O
 pub fn check_dir(dir: &Path) {
     let (cases, mut failures) = read_dir_cases(dir);
     crate::front::std("kt");
-    failures.extend(over_cases(&format!("check/{}", dir.file_name().unwrap().to_string_lossy()), &cases, check_case));
+    failures.extend(over_cases(&cases, check_case));
     assert!(failures.is_empty(), "{} of {} programs in {} disagree with their annotations:\n\n{}", failures.len(), cases.len(), dir.display(), failures.join("\n\n"));
 }
 
@@ -563,7 +562,7 @@ pub fn emit_dir(dir: &Path, backend: &Emitter) {
     salvo_syntax::diag::show_ids(true);
     let (cases, mut failures) = read_dir_cases(dir);
     crate::front::std(backend.ext);
-    failures.extend(over_cases(&format!("emit-{}/{}", backend.ext, dir.file_name().unwrap().to_string_lossy()), &cases, |c| emit_case(c, backend)));
+    failures.extend(over_cases(&cases, |c| emit_case(c, backend)));
     assert!(failures.is_empty(), "{} of {} programs in {} disagree with their annotations:\n\n{}", failures.len(), cases.len(), dir.display(), failures.join("\n\n"));
 }
 

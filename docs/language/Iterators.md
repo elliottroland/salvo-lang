@@ -385,7 +385,7 @@ fn skip_one<T>(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut {
 
 let it = iter(squad)
 let a = skip_one(it)
-if a is Some { a.hp = 50 }              // writes squad's second player
+if a is Some p { p.hp = 50 }            // writes squad's second player
 ```
 
 An effect member is called as a function of its signature is, so a member
@@ -403,7 +403,7 @@ effect Stepper {
 }
 
 let b = step(it)
-if b is Some { b.hp = 20 }              // writes squad's element, through the handler
+if b is Some p { p.hp = 20 }            // writes squad's element, through the handler
 ```
 
 On Rust, a member's step is called through its handler, which steps a walk

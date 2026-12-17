@@ -3404,7 +3404,7 @@ the blanket rule:
   renders as the enum, and a recursive enum's host factory takes each arm's
   declared payload (2026-12-31, N14e).
 * [rs-union-enum] **A named union is an enum of its own** when nothing
-  makes it positional (2026-12, NAMED_UNIONS_BUILD.md N13a1): one `enum` per
+  makes it positional (2026-12, the named-unions design record N13a1): one `enum` per
   union declaration, declared in its module beside it, with a variant per
   arm named by the arm's tag and holding its payload (a payload-less tag
   holds its unit struct, named by the union that declares it, `Stops_Cancelled_`
@@ -3541,8 +3541,8 @@ the blanket rule:
   [rs-free-enum] whose variants hold those enums (`Free_Inventory_Payments_…::Inventory(InventoryMessage)`). A `sent` over
   a set builds a message through each level.
 
-* [rs-free-enum] **A free union is an enum of its member set** (2026-12, NAMED_UNIONS_BUILD.md
-  N17b-1, NAMED_UNIONS.md 6.3): one `enum` per distinct set of members, declared once in the
+* [rs-free-enum] **A free union is an enum of its member set** (2026-12, the named-unions design record
+  N17b-1, the named-unions design record 6.3): one `enum` per distinct set of members, declared once in the
   shared module `free_unions` (`free_unions.rs`; `salvo/free_unions.sv.rs` in a host project's
   ABI files), so a set two modules (or std and a program) use is one Rust type. The enum is
   named from the canonical set (`Free_A_C_6cd877a9`: the members' names in canonical order;

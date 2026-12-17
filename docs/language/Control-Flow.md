@@ -101,8 +101,8 @@ branch are those of the last expression in that branch:
 
 ```salvo
 // Type of `full_name` is `Str | Str` which simplifies to `Str`
-let full_name = if person.surname is Str {
-    "${person.name} ${person.surname}"
+let full_name = if person.surname is Str s {
+    "${person.name} ${s}"
 } else {
     person.name
 }
@@ -112,8 +112,8 @@ The type of an unspecified `else` branch is `None`:
 
 ```salvo
 // Type of `full_name` is `Str | None` or `Str?`
-let full_name = if person.surname is Str {
-    "${person.name} ${person.surname}"
+let full_name = if person.surname is Str s {
+    "${person.name} ${s}"
 }
 ```
 
@@ -234,9 +234,9 @@ ownership of the subject when one moves or changes it. The binder of an arm
 A subject may be a *borrowed* union, `(A | B) in _`: a `proj` parameter, an
 element of a list of unions met in a `for`, a map entry's value (see
 [Projections](Projections.md#projections-as-parameters)).
-The `when` matches the union's arms, and each arm stays borrowed: inside
-`is A` the subject is a `A in _`, so its fields can be read without copying
-anything, and they read as borrows too.
+The `when` matches the union's arms, and each arm stays borrowed: the binder of
+`is A a` is an `A in _`, so its fields can be read without copying anything, and
+they read as borrows too.
 
 ```salvo
 type Json = Str Str | Number Int | Null
@@ -330,7 +330,7 @@ interpolation (`"${ { n } }"`). Its value follows the arm rules:
   assignment), or an empty `{}`, gives `None`.
 
 ```salvo
-let v = if x is Int { x } else { { return 0 } }   // `v` is an `Int`
+let v = if x is Int n { n } else { { return 0 } }   // `v` is an `Int`
 ```
 
 Written as a statement, a block is just a scope: what it declares ends with

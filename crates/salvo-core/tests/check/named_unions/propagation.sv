@@ -1,4 +1,4 @@
-// [free-widen] `?: return _` propagates the arm a pick removes (NAMED_UNIONS.md 6.4, Q17): `_` is the
+// [free-widen] `?: return _` propagates the arm a pick removes (the named-unions design record 6.4, Q17): `_` is the
 // `Fail` arm of an `Outcome<T, E1>`, returned from a function whose type is an `Outcome<U, E2>`.
 // `T` and `U` need not agree, since the `Done` arm is absent; `E1` is rebuilt as `E2`, as at any
 // widening. The payload may be passed straight on (`Fail(_)`, Q24). Tags are `Done` and `Fail`

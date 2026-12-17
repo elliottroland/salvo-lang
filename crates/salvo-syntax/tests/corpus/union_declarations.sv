@@ -1,5 +1,5 @@
 // [union-decl] [union-row] [literal-qualified] [union-tag-apply] The forms a
-// named-union declaration is written with (NAMED_UNIONS.md 4.1, 4.2, 4.6, 4.7,
+// named-union declaration is written with (the named-unions design record 4.1, 4.2, 4.6, 4.7,
 // 6.1): `?|` marked arms, a row parameter, `...E` as an argument and an arm,
 // a literal named through its union, and a tag applied with a leading dot.
 

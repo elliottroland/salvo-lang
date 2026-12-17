@@ -1,4 +1,4 @@
-// [union-decl] Named-union declarations (NAMED_UNIONS_BUILD.md, N2b): the
+// [union-decl] Named-union declarations (the named-unions design record, N2b): the
 // arms of a declaration that uses a tag, a `?` arm, a row parameter or a unit
 // arm are disjoint, a type variable or an arm with no named constructor is
 // tagged, and a tag is its arm's name. A declaration that uses none of them

@@ -1,7 +1,5 @@
-// Pins of what unions do **today**, where the named-unions design changes it
-// (NAMED_UNIONS_BUILD.md, package N0a). Each program records one outcome the
-// build flips; the package that flips it rewrites the program and says so
-// in its commit. Nothing here is a design statement.
+// Programs that pin how unions behave across the named-union model, one program per outcome.
+// The compile-and-run twin is `salvo-cli/tests/run/unions/regressions.sv`.
 
 //--- a_int_long_beside_number
 // (a) `Int | Long` is a subset of std's `Number` [union-ceiling]: it widens to

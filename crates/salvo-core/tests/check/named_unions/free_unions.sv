@@ -1,7 +1,7 @@
 // [free-union] A free union is the set of members a row argument holds: its identity is
 // that set, whatever order it was written in; it is never a type a program writes where a
 // value is wanted, and a check on a value that holds one reaches its members
-// (NAMED_UNIONS.md 6.1 to 6.3). Tags are `Done` and `Fail` until std's `Result` lands.
+// (the named-unions design record 6.1 to 6.3). Tags are `Done` and `Fail` until std's `Result` lands.
 
 //--- the_order_of_the_members_is_irrelevant
 struct ParseError { at: Int }
@@ -358,7 +358,7 @@ fn subset() [] -> Int {
 
 //--- a_one_arm_union_whose_tag_is_its_own_name_is_a_member
 // `type Code = Code Int` is the type `Code` and the tag `Code` at once: the way to put an `Int`
-// in a free union (NAMED_UNIONS.md 6.1).
+// in a free union (the named-unions design record 6.1).
 struct Seconds { n: Int }
 type Code = Code Int
 type Outcome<T, ...E> = Done T ?| Fail ...E

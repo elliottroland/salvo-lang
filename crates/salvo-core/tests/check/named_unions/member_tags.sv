@@ -1,7 +1,7 @@
 // [free-union] A value holding a free union in a row arm is tested by its members' tags
 // through the value itself: `r is UnexpectedEnd` narrows to that tag of the one member that
 // has it, a tag two members share is qualified with the member, and a `when` may mix member
-// heads and member-tag heads, a member covered when all its tags are (NAMED_UNIONS.md 6.5).
+// heads and member-tag heads, a member covered when all its tags are (the named-unions design record 6.5).
 // Tags are `Done` and `Fail` until std's `Result` lands.
 
 //--- a_check_on_a_members_tag_reaches_through_the_member

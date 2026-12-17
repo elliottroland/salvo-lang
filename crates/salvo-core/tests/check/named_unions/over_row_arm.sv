@@ -1,7 +1,7 @@
 // [free-union] [call-over] `f(v) over *` on a value that holds a free union in a row arm
 // splits that arm by member, beside the union's other arms, each call taking the member
 // unwrapped; narrowed to the row arm (`r is Fail`), the value keeps its union's subset and
-// splits the same way. One rule for any named union with a row arm (NAMED_UNIONS.md 6.1).
+// splits the same way. One rule for any named union with a row arm (the named-unions design record 6.1).
 
 //--- over_splits_a_result_like_row_arm_by_member
 struct ParseError { at: Int }

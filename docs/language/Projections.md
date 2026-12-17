@@ -956,7 +956,7 @@ fn lists(xs: List<Str>, ys: List<Str>, mine: List<Str>, ws: List<Str>) -> Int {
     let out: in (mine | ws) = filter(mine, keep)        // Mut List<Str in (mine | ws)>
     add(out, get(ws, 0) ?: "x")                         // fine
     let it: in (xs | ys) = iter(xs)                     // Mut ListIter<Str>(xs | ys)
-    let n = if first is Str { size(first) } else { 0 }
+    let n = if first is Str f { size(f) } else { 0 }
     for _s in it { n++ }
     return n + size(out)
 }

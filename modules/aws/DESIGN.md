@@ -198,7 +198,7 @@ then S3), picked up once namespaces made its central type expressible.
 - **`AttributeValue` is a Smithy *union***, which the generator refused until
   then. It is special-cased (not a general union mapping — see §9) to a
   **tagged recursive named union**, one tag per wire type (user decision,
-  2026-12-31, NAMED_UNIONS.md Q36): `type AttributeValue = S Str | N Str | B
+  2026-12-31, the named-unions design record Q36): `type AttributeValue = S Str | N Str | B
   Bytes | Ss List<Str> | Ns List<Str> | Bs List<Bytes> | M Map<Str,
   AttributeValue> | L List<AttributeValue> | Bool Bool | Null Bool`. An item is
   a `Map<Str, AttributeValue>`, a value is built `AttributeValue.S "x"` and read

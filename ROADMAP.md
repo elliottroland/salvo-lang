@@ -57,6 +57,12 @@ roots-in-types build, 2026-11-25; what it left is §0ce). 816 tests green
 
 ## The sequence
 
+### Next: naming (NAMING.md)
+
+Decided in part (NAMING.md §1a): `/` separates module paths and `.` reaches within a module, constructors are `List.new`, `empty` and
+`mut`, and the type-named functions are retired. Plan and build next: NAMING.md is the design document, and the first step is its
+plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECISIONs in it answered before code.
+
 ### N — A nested-namespace import (left by namespaces, 2026-10-16)
 
 `namespace X { … }` is built (COMPLETED.md, "Namespaces"). A **nested-namespace
@@ -135,7 +141,7 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
   `x :: -Tag` parses as a claim drop and is `qual-retype:tag-not-claim`; `x ::= U.Tag` is the plain conversion
   (`qual-retype:missing-arms` from a wider union).
 
-### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
+### 0eg — Defects found while writing the named-unions design record (2027-02-25)
 
 - **`is A | B` with one listed arm already handled is refused** although another listed arm can still pass.
   `type Number = Int | Long | Double`; `if n is Int { return 1 }` then `if n is Int | Long { return 2 }` is
@@ -158,7 +164,7 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 ### 0ef — Left by N19 (2027-02-22)
 
-(The twenty-first batch's three questions, tags beside types, were decided in NAMED_UNIONS.md's seventy-seventh batch and
+(The twenty-first batch's three questions, tags beside types, were decided in the named-unions design record's seventy-seventh batch and
 built by N19b: COMPLETED.md, 2027-02-25.) Leftovers: `salvo fmt` was not run over `modules/aws/salvo` (generated; it drops struct field commas the generator
 writes) nor over the test data (306 of 404 check files and 268 of 311 run files would change: they are deliberately terse,
 and the formatter's expansion of one-line blocks would move `//~` annotations); the tag index builds a second `UnionTable`
@@ -196,6 +202,21 @@ arm handled in another arm now passes the linear check and compiles on both back
 - A `when` arm does not reach into a tag's payload (`is Good Bad` or `is Good Str` as an arm over `Verdict<Verdict<Int>>`
   or `Verdict<IntOrStr>`: `when-exhaustive:dead-branch`), though the same `is` check does (`reach_through`); the `when`
   side's reach (`when_reach_in`) covers rows of free unions only. Check data `tags/selection.sv` `nested_when` pins it.
+
+**Left by N20 (2027-03):**
+- **`Option`'s `Some` still reads as its payload** (built, `[option-arms]`: "narrows by the same model ... its `Some` arm reads as its bare
+  payload"), against the seventy-ninth batch's Q4 (`x !is None` then `x + 1` becomes `is Some v` or `?:`; a one-arm subset never reads
+  as its payload) and the eighty-second batch (`o++` after the test is refused). Repro: `fn f(o: Int?) -> Int { if o is Int { return o
+  + 1 } return 0 }` and `fn g(o: Int?) -> Int { let c = copy(o); if c is Int { c++ } return 0 }` analyze clean; over `type Cnt = Int | Str`
+  the same reads are `union-arm-reading:payload-read`. The language pages' examples use binders (`is Some p`, `is Str s`) or `?:`; fixing
+  the compiler is a sweep of std and the tests (every `!is None` or `is None` exit followed by a use), the R3 class of the N23 plan.
+- **The IR table field `positional_only`** (`ir/unions.rs`, shown in the dump as `[positional-only]`, tested by `ir_union_tests.rs`) is
+  vestigial: no backend reads it any more. Remove it with its tests and the `[ir-union-tables]` sentence.
+- **Labels in code that no spec defines** (older than the named-unions build; found by the N20 audit): `actor-effect`, `actor-spawn`,
+  `canbe-linear`, `cli-facts`, `cmp-auto`, `comptime-hidden`, `effect-fn-deps`, `fate-move`, `generic-arity`, `intrinsic-std-only`,
+  `ir-actor-glue`, `kt-runtime`, `proj-slot-store`, `qual-value-args`, `rs-copy-by-value`, `state-take`, `struct-lit`, `unify-checker`
+  (and the LSP's `lsp-*` tags). Each needs a rule in LANGUAGE_SPEC.md or its tag removed. Rules defined in a spec that no code
+  carries (about 60, mostly `kt-*` and `rs-*`) were not audited.
 
 ### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
 
@@ -522,7 +543,7 @@ list to be complete.
 - **Defect (pre-existing):** mapping to a computed `Str` yields `List<Str in _>`.
 - **Defect (pre-existing):** `let o: (Str in names)? = if n is Some { n } else { None }` reports `proj-local:root-mismatch`.
 
-### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md packages 6a-i and 6a-ii, 2026-12-05)
+### 0cj — What tagged types left for the declared-tags plan (the named-unions design record packages 6a-i and 6a-ii, 2026-12-05)
 
 Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMPLETED.md,
 2026-12-05); the named-unions plan's N3 retired the `tag` item (tags are declared in unions).
@@ -557,7 +578,7 @@ Transitional refusals still in place, and the plan package that removes each:
   unique-shape home rule and the overload fit read the tagged operand (package 7, overloads and
   tags).
 - `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
-  Good Str` hash alike (UNION_TAGS.md section 3 item 9: tag names are not in the protocol hash
+  Good Str` hash alike (the named-unions design record section 3 item 9: tag names are not in the protocol hash
   in Phase 1).
 - `over` does not carve a tag over a union yet: `plain(g) over *` for `g: Good (Int | Str)`
   is not offered in the `type-union:no-whole` hint (package 8).
@@ -600,7 +621,7 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0cp — Left by N5a, a named union as one arm (2026-12-06)
 
-- **`is` reaches one named union deep** (cut, NAMED_UNIONS.md 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
+- **`is` reaches one named union deep** (cut, the named-unions design record 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
   | Bool` with `Code = ParseError | Timeout` is `is-union:no-arm-matches`; test `o is Code` first. A flat union read back two named
   unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are
   `union-nominal:nested-rewrap` until a conversion builds the nesting in steps (the backends wrap one level from the shapes).
@@ -713,10 +734,10 @@ works on both, which is what `run/tags/payload.sv` uses.
 Each is loud: a tagged program refused where its plain twin is accepted, or refused with another id. Every repro declares
 `type Verdict<T> = Good T | Bad T`; the plain twin drops the tags.
 - **`is Disjoint(a)` on a tagged value, and `to_set` over tagged `Mut` elements,** add `implicit-resolve:no-fit` beside what the plain
-  twin reports (left loud by UNION_TAGS 6b-3; N6c did not take it; unassigned).
+  twin reports (left loud by the named-unions design record 6b-3; N6c did not take it; unassigned).
 - **A written set of tags over `Mut` or linear payloads that no union holds** (`fn f(xs: Mut List<Good Str | Bad Int>)` beside
   `Verdict<T>`, whose arms take one `T`) is `union-set:cannot-infer` where the plain set is `union-set:none` (N6c did not take it; unassigned).
-- **A tagged borrow of a local returned** (UNION_TAGS 6b-3 probe t7, `return Good(get(xs, 0) ?: unreachable!())` of a local `xs`
+- **A tagged borrow of a local returned** (the named-unions design record 6b-3 probe t7, `return Good(get(xs, 0) ?: unreachable!())` of a local `xs`
   from a fn whose result names a parameter's slot) is `fn-syntax:return-mismatch` and `proj-infer:local-borrow` where the plain twin
   is `proj-consume:moved`.
 - **A union over a root has no `eq`**: `a == b` over two `Text(xs)` is `call-resolve:no-overload`, as for any named union without
@@ -1682,10 +1703,10 @@ A **collapse** is a conversion of a union that sends two of its arms into one ar
   return against its written or expected return type), a field of a written type (a struct literal's
   field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
   `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
-  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b, 3 and 4a, the collapse rule N6b removed,
+  converted. **Built**, the re-typing included (the named-unions design record packages 1b, 3 and 4a, the collapse rule N6b removed,
   `[qual-retype]`).
 - **At a call only with `::`** (an argument against a parameter): a union that fits a parameter that
-  is no union only arm by arm is `type-union:no-whole` (built, UNION_TAGS.md package 4a,
+  is no union only arm by arm is `type-union:no-whole` (built, the named-unions design record package 4a,
   `[type-union]`), collapsed with `f(x ::)` or run per arm with `over`. A single value still drops its
   qualifiers into a parameter (`Err Int` passes to `f(Int)`).
 - **Refused where a function value is fitted** (a function passed by name, an implicit fill, a lambda's
@@ -1699,7 +1720,7 @@ A conversion that is not a collapse (each arm into an arm of its own: `Str | Int
 ###### 6.4 Converting a value
 
 A converted value goes into its **most specific accepting arm**, and the arm map of a re-wrap is
-computed in core and spelled by each backend: **built** (UNION_TAGS.md package 1a, `[union-arm-entry]`,
+computed in core and spelled by each backend: **built** (the named-unions design record package 1a, `[union-arm-entry]`,
 `[ir-coerce]`), and so is the `Collapse` step at a written target (package 1b; removed by N6b). What
 is left of this section: the refusals below. A conversion copies one
 value. It is done for a value passed, returned or bound, and refused (with its own id) for a place (a
@@ -1709,7 +1730,7 @@ failure ROADMAP §0cf records), and at a kept parameter whose root reaches the r
 
 ###### 6.5 Re-typing
 
-**Built** (UNION_TAGS.md package 3, `[qual-retype]`): `e :: T` with a written type of any shape, and the
+**Built** (the named-unions design record package 3, `[qual-retype]`): `e :: T` with a written type of any shape, and the
 bare `e ::` to the expected type, convert (widen, collapse, reorder, enter a union); `takes(r :: Int)`
 collapses; a `Mut` or borrowed union, a container, arms with no home and a bare type variable are
 refused. `place ::= L` is the assignment `place = place :: L` (package 3b): a drop or keep list on the
@@ -4423,7 +4444,7 @@ a `MapKeyIter` and `values(m)` stays.
 ### 0bu — What per-arm dispatch left (2026-11-14, narrowed 2026-12-05)
 
 Built 2026-11-14 ([union-refusal]; COMPLETED.md's entry of that day), and since
-UNION_TAGS.md packages 4b, 4c and 4e nothing but an interpolation is applied to a union's
+the named-unions design record packages 4b, 4c and 4e nothing but an interpolation is applied to a union's
 arms with no `over`: a call and an implicit fill are carved with `over`, and an operator, a
 field read and the link of a `?.` or `?>` ask for narrowing when no function takes the union
 whole (COMPLETED.md, 2026-12-05). Package 4d deleted the per-arm machinery for calls,
@@ -4599,7 +4620,7 @@ Found building [type-query] and [type-assert] (COMPLETED.md).
   expression that would have to be checked; the alternative is to accept
   it and report the element type. (e) `assert!(x: T)` is a parse
   error, `type-assert:in-assert`, whose hint names `type!(x: T)` (it was the
-  re-typing `x: T` as the condition until UNION_TAGS.md package 4b).
+  re-typing `x: T` as the condition until the named-unions design record package 4b).
 - **Open defect: a claim a call returns through a held borrow is about the
   wrong value**: over `fn by_return(cursor: Cursor) -> Idx(cursor.str) Int`,
   a caller's `let c2 = Cursor { str: text, pos: 0 as! Idx(text) }` then
@@ -6573,18 +6594,9 @@ nor hides this.
 ## Recorded, not scheduled
 
 - **Kotlin union arms allocate on every write** (user, 2026-12, to revisit after the named-unions build is done). A union arm is an
-  immutable `data class X(override val value: …)`, so a write through a narrowed name (`if o is Int { o++ }`) re-wraps (`o =
-  Number.Int(old + 1)`) and `copy(o)` shares the object. That keeps value semantics without copying on `copy`, but every narrowed
-  write allocates. Rethink the Kotlin rendering (mutable arms with copy-on-duplicate, inline/value classes for scalar arms, or
-  another encoding) once the build is done; the Salvo rule (inside a branch narrowed to one arm the name is an alias into the
-  variable's payload; the thirty-sixth batch) does not change.
-
-- **Phase 2 of the union tags work: representation, canonical order, wire and row variables** (user, 2026-12; UNION_REPR.md holds
-  the scope, the decisions, the review findings and the last drafted packages). After Phase 1 (UNION_TAGS.md: `::`, explicit widening,
-  declared tags, the std move to tags, with tags kept as wrapper tags in today's positional unions): a core layout API with a canonical
-  key; specialisation of generics over union arms on both backends (so `is T` is testable); one flat generated enum per union on Rust;
-  one generic class per tag on Kotlin; the wire tag byte as the canonical rank; `...T` as zero or more arms, with an inference row
-  variable for unannotated locals. It needs its own plan and review (AGENTS.md, "Large changes") once Phase 1 has landed.
+  immutable `data class X(override val value: …)`, so assigning a union variable (`o = n + 1` after `o is Int n`) builds a new arm and
+  `copy(o)` shares the object. That keeps value semantics without copying on `copy`, but every assignment of a scalar arm allocates.
+  Rethink the Kotlin rendering (mutable arms with copy-on-duplicate, inline/value classes for scalar arms, or another encoding).
 
 - **Excluding non-transitive equality by construction** (user, 2026-11-28, from the union
   dispatch design, now §0ch's parked design, 11.7): with incompatible provenance tags (`provenance qualifier

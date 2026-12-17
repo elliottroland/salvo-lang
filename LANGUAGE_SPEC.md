@@ -266,7 +266,7 @@ Conventions:
     `Char`, `Byte`) and `Str`. `Mut Str` never reaches the question: a
     builder is converted first [str-drop-mut].
   * **A union is the call too, and nothing else** (user decision 2026-12,
-    NAMED_UNIONS.md thirty-second batch (5), retiring the per-arm dispatch of
+    the named-unions design record thirty-second batch (5), retiring the per-arm dispatch of
     2026-11-18): the part needs a `to_str` that takes the union whole. A
     named union's is the one its body declares (`: ToStr<self> by auto`, or a
     `fn to_str` written there; `by auto` counts as declaring [union-derive]);
@@ -405,7 +405,7 @@ Conventions:
     Json = (` / `Null` / `| Bool` / `)`, in every type position (an alias,
     with a body or an obligation clause after the `)`, a parameter, a
     return type, a field, a type argument, an effect member's signature).
-    [union-decl-lines] **One exception** (user decision, NAMED_UNIONS.md 2,
+    [union-decl-lines] **One exception** (user decision, the named-unions design record 2,
     thirteenth batch): a `type` declaration's own arm list continues on
     lines that begin with `|` or `?|`, with no parentheses (`type
     Result<T, ...E> = Ok T` / `  | Err ...E`); a `|` ending a line is still
@@ -520,7 +520,7 @@ Conventions:
     `Other Str` joins its literals in every union that lists them, so it is
     never split.)
 * [union-convert] **`::` rebuilds a value of one named union as another** (the plan's N6b;
-  NAMED_UNIONS.md 4.4, Q5, U8): each arm of the source enters the arm of the target with
+  the named-unions design record 4.4, Q5, U8): each arm of the source enters the arm of the target with
   the same tag, or, for an auto-tagged arm with no arm of its tag, the one arm its value
   lifts into, the most specific [union-arm-entry] (an arm whose type takes it first; a
   tagged arm by its payload only where none does, as `let t: T = 3` picks) (`union_convert::rebuild`, the one
@@ -647,7 +647,7 @@ Conventions:
   tag name. A tag is told apart by its name across the program, so a tag named
   like a type or qualifier another module declares (one the writing module does
   not see) is `union-decl:tag-taken`.
-* [union-decl-self-qualified] **A tag and a type of one name** (user decision, NAMED_UNIONS.md 2,
+* [union-decl-self-qualified] **A tag and a type of one name** (user decision, the named-unions design record 2,
   twenty-first batch; N19). In a declaration a bare arm name is the type when a type of that name is
   in scope, by any route, and declares a tag otherwise (`type Number = Int | Long` has type arms,
   `type Stops = Timeout | Cancelled` with no such types has tags); a tag written with a payload
@@ -658,7 +658,7 @@ Conventions:
   every type position (field, parameter, return type, type argument, union arm, `is` head, struct
   literal); it never names a tag. Built in both forms, a payload-less self-qualified tag beside a
   type of its name included (`type Stops = Timeout | Stops.Cancelled` next to `struct Cancelled`,
-  NAMED_UNIONS.md seventy-seventh batch, question 102 (a), N19b): the tag's unit struct is named
+  the named-unions design record seventy-seventh batch, question 102 (a), N19b): the tag's unit struct is named
   by its union [tag-unit-name]. `union-decl:tag-taken` stays for a type another module declares that
   the writing module does not see. Hover at an arm says which reading it got: a tag
   (`Stops.Cancelled Int`) or a type (`An arm of Stops: the type Cancelled`). **No warning** when a
@@ -666,7 +666,7 @@ Conventions:
   state, so it would fire on every union of types, and a formatter does not change meaning; a tag
   that must never be captured is written self-qualified.
 * [union-tag-type-or-tag] **A bare name that is a declared tag and a type in scope is decided by the
-  expected type** (user decision, NAMED_UNIONS.md seventy-seventh batch, question 101 (b), N19b).
+  expected type** (user decision, the named-unions design record seventy-seventh batch, question 101 (b), N19b).
   When the expected type is the tag's union (or its optional), the name is the tag (`fn f() -> Stops
   { return Cancelled 3 }` beside `struct Cancelled`); when it is the type, a union holding the type
   as an arm, `Any` or a type variable, the name is the type; anywhere else (no expected type, or
@@ -679,14 +679,14 @@ Conventions:
   expected union did not pick the tag. Rejected: (a) always ambiguous (it refused 11 check-data
   programs and the generated aws `AttributeValue`'s `Bool Bool` uses), (c) the type always winning.
 * [union-tag-own-name] **Only a one-arm union may use its own name as its tag** (user decision
-  2026-12, NAMED_UNIONS.md seventieth batch (1), Q95): in a union of several arms the union's own name is
+  2026-12, the named-unions design record seventieth batch (1), Q95): in a union of several arms the union's own name is
   the type, not a tag, so an arm written with it (`type Wide = Wide Int | Other2 Str`) is refused at the
   arm, `union-decl:own-name-tag` ("in a union of several arms `Wide` names the union; give the arm another
   tag"); a use of that tag reads as `Unknown` and reports nothing more. A `None` beside one other arm is that
   arm's optional, not a second arm (`type Maybe = Maybe Int | None` is not refused). `type Code = Code Int` stays valid
   [union-tag-scope].
 * [union-decl-namespace-name] **A union may not share its name with a namespace of its module**
-  (user decision 2026-12, NAMED_UNIONS.md thirty-fourth batch, N14e): `type Json = Json.Num |
+  (user decision 2026-12, the named-unions design record thirty-fourth batch, N14e): `type Json = Json.Num |
   Json.Text` beside `namespace Json { struct Num … }` is `union-decl:namespace-name`, on every
   backend, naming a member of the namespace and asking for tagged arms (`type Json = Num Float |
   Text Str`). The shape kept a union's arms apart before tags existed; tags do that now. A
@@ -724,7 +724,7 @@ Conventions:
     (`union-decl:not-yet`). An auto-tagged arm applies through its union
     [union-tag-auto-apply].
   * [union-tag-payload-primary] **What is a payload** (user decision 2026-12,
-    NAMED_UNIONS.md forty-seventh batch, Q59): **one primary expression** after the
+    the named-unions design record forty-seventh batch, Q59): **one primary expression** after the
     tag on its line: a literal, a name, a call, a struct literal `Name { … }`, a
     bracketed expression, or another tag application, chains associating to the right.
     `Err Invalid Diagnostic { pos, message }` is `Err(Invalid(Diagnostic { pos, message
@@ -804,7 +804,7 @@ Conventions:
     type that is one arm of the value's union (`x ::= U.Good` on a `U`) is the
     plain conversion, `qual-retype:missing-arms` where the value holds other arms.
 * [union-unwrap] **A tag is transparent; a one-arm subset is its arm** (user
-  decisions 2026-12; NAMED_UNIONS.md 4.3, decision 5; the seventy-ninth batch, Q1):
+  decisions 2026-12; the named-unions design record 4.3, decision 5; the seventy-ninth batch, Q1):
   where a plain payload is wanted, a value built by a tag with no expected type
   (`Good 3`, `Ty::Tagged`) stands for it with **every** tag dropped: `Ty::untag`,
   `Ty::shape` and `Ty::claims` step through it, so it is a field read, an operator
@@ -858,7 +858,7 @@ Conventions:
   type is the declared one (`narrowed_local`, at a narrowing binding), and Rust
   destructures an arm test's narrowing even when the payload's type is the union's
   ([rs-union-recursive]).
-* [union-recursive] **A named union may hold itself** (NAMED_UNIONS.md 4.8;
+* [union-recursive] **A named union may hold itself** (the named-unions design record 4.8;
   user decisions 2026-12-31): directly, in a tuple, under `?` or in a container
   (`type Expr = Num Int | Add (Expr, Expr) | Wrap Expr?`, `type Tree<T> = Leaf T |
   Node (Tree<T>, Tree<T>)`, `type Doc = Block List<Doc>`). The ceiling's record
@@ -925,14 +925,14 @@ Conventions:
   a branch that assigns a tagged variable compares bases under the tags,
   `same_base_under_tags`). A projection arm's slot and generic bindings are
   [union-root]'s.
-* [union-tag-payload] **A tag's payload keeps everything it has**: a tag is erased at run
-  time, so a `Mut` below the payload's top (`Good List<Mut P>`, `Good (Int, Mut P)`, `Bad
+* [union-tag-payload] **A tag's payload keeps everything it has**: a tag adds nothing to its
+  payload's type, so a `Mut` below the payload's top (`Good List<Mut P>`, `Good (Int, Mut P)`, `Bad
   (Good Mut List<Int>)`), a `proj`, `once`, an effect, a linear value and a claim about a
   place are the plain payload's, read through the tag [union-claim] [tag-claims] (the
   plan's N6a2 lifted N5c1's `union-tag-payload:mut-below-top`). It is the plain type's
   variance [union-variance] that keeps a `Mut` below a tag invariant.
 * [union-root] **A union may be generic over roots** (the plan's N5c2; Q29;
-  NAMED_UNIONS.md 8): `type Text(l) = View (Str in l) | Owned Str` declares the
+  the named-unions design record 8): `type Text(l) = View (Str in l) | Owned Str` declares the
   roots its projection arms view in parentheses after its type parameters
   (`type Either<T>(l) = In (T in l) | Out T`, `type Two(a, b) = …`), and is
   named with them as a struct with roots is (`Text(xs)`, a slot `Text(?l)` on a
@@ -1030,7 +1030,7 @@ Conventions:
   program is that type, not a tag, so no unit struct competes with a type's key;
   two unions declaring one payload-less name share the struct.
 * [tag-unit-name] **A payload-less tag's struct is named by its union in the generated code** (user
-  decision, NAMED_UNIONS.md seventy-seventh batch, question 102 (a), N19b): `Cancelled` of `type
+  decision, the named-unions design record seventy-seventh batch, question 102 (a), N19b): `Cancelled` of `type
   Stops = Timeout | Stops.Cancelled` is the Rust struct and Kotlin class `Stops_Cancelled_`, a name
   the compiler makes [name-reserved], so a type the program declares under the tag's name
   (`struct Cancelled`) keeps its own and the two never clash. The union is the one whose declaration
@@ -1039,7 +1039,7 @@ Conventions:
   (its declaration, its codec, its type path). The key stays the tag's name, and so does the wire
   name, which names the tag (`"Cancelled"`).
 * [union-decl] **A named union declaration names its arms** (user decisions
-  2026-12, NAMED_UNIONS.md 4.1, 4.6; syntax in the named-union plan's N1, the
+  2026-12, the named-unions design record 4.1, 4.6; syntax in the named-union plan's N1, the
   declaration rules in N2b): `type Result<T, ...E> = Ok T ?| Err ...E`. An arm
   is a tag and a payload (`Ok T`), a bare name no type answers to (a payload-less
   tag, `Timeout`), or a type, auto-tagged. A `?|` before an arm (in place of
@@ -1120,7 +1120,7 @@ Conventions:
   B`, which a named union in scope must hold. A provenance qualifier's name is
   never looked up as a tag, in a set, a body, an `is` test or an `over` part.
 * [union-tag-scope] **A tag is a name wherever its union is in scope** (user
-  decisions 2026-12, NAMED_UNIONS.md 4.2, U10, U17): bare when one union in
+  decisions 2026-12, the named-unions design record 4.2, U10, U17): bare when one union in
   scope declares it, `Union.Tag` always. A bare tag two unions declare is
   `union-tag-scope:ambiguous` unless the expected union picks one; a bare tag
   that is also a type name in scope is decided by the expected type, and is
@@ -1141,7 +1141,7 @@ Conventions:
   and the tag where a payload follows it (`Code 3`, `x: Code Int`); only the union that
   declares the tag is meant (`ceiling::UnionTable::lookup`, `Checker::names_own_union`).
 * [union-ceiling] **A written set names the declared unions that hold it**
-  (NAMED_UNIONS.md 4.2; the plan's N2b records the answer, N4a2 uses it):
+  (the named-unions design record 4.2; the plan's N2b records the answer, N4a2 uses it):
   `ceiling::UnionTable::ceilings` returns the one union, several, none, or
   `Mixed` when two arms are qualified with different unions, for a set of two
   or more arms besides `None` or any set with a tag. Arms match by tag when a
@@ -1180,7 +1180,7 @@ Conventions:
   no types below an arm (`Box<...E> = Kept Outcome<Int, ...E> | Empty` at `Box<>`); one with
   a recursive payload and a row stays `union-decl:not-yet`.
 * [union-tag-param] **A tag exists only as an arm of a declared union** (user, 2027-01-21: "I wrote `Object Map<...>`
-  as shorthand for `Json.Object Map<...>`"; NAMED_UNIONS.md's fiftieth, seventy-second to seventy-fourth batches): written
+  as shorthand for `Json.Object Map<...>`"; the named-unions design record's fiftieth, seventy-second to seventy-fourth batches): written
   as a type outside its declaration, a lone tag over its payload (`Object Map<Str, Json>`, `Count Int` for `type Value =
   Count Num | …`) is the one-arm subset of the union in scope declaring the tag. It is the type `Json.Object` is: the
   same overload per union instance [fn-overload-same-union], the same home [op-unique-shape], and a name narrowed to
@@ -1209,7 +1209,7 @@ Conventions:
     typed as the tag over its payload (`Ty::Tagged`, `check_tag_application`), so such a list is no `List<Bad Y>`
     (List is invariant) until annotated.
 * [union-subset-spelling] **A set of arms of one union is written through its union**
-  (the named-union plan's N14f-1; NAMED_UNIONS.md, thirty-sixth and thirty-eighth batches):
+  (the named-union plan's N14f-1; the named-unions design record, thirty-sixth and thirty-eighth batches):
   `Number.(Int | Long)` is the subset of `Number` holding `Int` and `Long`. An arm inside the
   parentheses is a tag of the union, written with its payload when it has one (`Result.(Ok Int | Err Str)`,
   `Verdict.(Good Int | Bad Str)`), or a literal (`Method.("GET" | "POST")`); a claim before the tag
@@ -1236,7 +1236,7 @@ Conventions:
   name other unions or other arguments (`Result<Int, Str>.Ok | Result<Bool, Str>.Err`) are
   `union-set:mixed-qualifiers`; a group of literals takes no arguments (`union-set:group-literal-head`, a parse
   error). The union is read in the scope of the file that wrote the tag (a stamp's copy, in the template's).
-* [union-narrow-payload] **An arm's payload may be written narrower than declared** (NAMED_UNIONS.md
+* [union-narrow-payload] **An arm's payload may be written narrower than declared** (the named-unions design record
   fiftieth batch, Q65 (a); built by N17e): where an arm's declared payload is a named union, a payload written
   after the tag that is a strict part of it reads the arm narrowed. A bare type is the payload union's arm
   (`Json.Number Int` is `Json.Number Number.Int`, with `type Json = Number Number | …` and `type Number = Int |
@@ -1253,7 +1253,7 @@ Conventions:
   (`let c: Json.Number = Number 21` wraps `21` into `Number`, `note_arm_slot`). Tests:
   `check/named_unions/narrowed_payload.sv`, `run/named_unions/narrowed_payload.sv`.
 * [union-subset-arguments] **A subset names every argument and root of its union**
-  (the named-union plan's N14f-2a; NAMED_UNIONS.md, thirty-sixth batch, rule 2, and the thirty-eighth, Q39):
+  (the named-union plan's N14f-2a; the named-unions design record, thirty-sixth batch, rule 2, and the thirty-eighth, Q39):
   where a subset of a generic union is written in a parameter, a result, a field, an alias or any type but a
   `let`'s annotation, each type argument and root (a row included, `Result<Int, ...E>.Ok`) of the union is written
   before the arms, fixed by the payloads written after the tags, or a generic the declaration declares
@@ -1263,7 +1263,7 @@ Conventions:
   no longer carries hole type variables: the generic is declared, and a call infers it as it infers any other.
   Tests: `check/named_unions/subset_arguments.sv`, `one_arm_param.sv`.
 * [union-set] **A written set is a subset of the declared union that holds it**
-  (the named-union plan's N4a2; NAMED_UNIONS.md 4.2, U6, R6): `check.rs`'s
+  (the named-union plan's N4a2; the named-unions design record 4.2, U6, R6): `check.rs`'s
   `written_subset`, called where `lower_type_subst` lowers a written union,
   resolves the set through `ceiling::UnionTable::locate` (arms match by tag or
   by type, claims erased; a set written through its union, `Number.(Int | Long)`, limits the lookup to that union) and
@@ -1334,7 +1334,7 @@ Conventions:
   wrapped again, since the two are different values at run time. A `?:`, `?.` or `?>` over a
   set removes the arms its union marks with `?|` ([arm-marked]): a set's arms are in its
   union's order, not as written.
-* [union-subset] **A one-arm subset** (the plan's N4b; NAMED_UNIONS.md 4.2, 4.3,
+* [union-subset] **A one-arm subset** (the plan's N4b; the named-unions design record 4.2, 4.3,
   decision 5): `Number.Int`, `Result.Ok Int` and `Verdict.Good Int` are the
   subset of one arm of the named union, **written** (a lone arm named through its
   union, `Checker::qualified_arm`; a lone tag qualified with its generic union,
@@ -1348,7 +1348,7 @@ Conventions:
   fit. A `when` over a one-arm subset whose payload is no union is
   `when-union-subject:not-a-union`, as over any value of one tag.
 * [union-narrow] **`is` and a `when` arm narrow a set to a subset of its
-  ceiling** (the plan's N4b; NAMED_UNIONS.md 4.3): `x is Int` on a `Number`
+  ceiling** (the plan's N4b; the named-unions design record 4.3): `x is Int` on a `Number`
   narrows `x` to `Number.Int` and the else side to the rest, `Number.Long |
   Double`; `x is Int | Long` (and `x is Number.Int | Long`, `x is Good | Bad`,
   `x !is …`) to the subset of the arms it names. `Checker::split_set` computes
@@ -1379,7 +1379,7 @@ Conventions:
   edge, so a test impossible on the first turn but possible after the body widens the name is
   accepted. Tests: `check/flow/impossible_tests.sv`.
 * [union-narrow-arm] **A name narrowed to one arm is that arm, as a name written as the arm is**
-  (NAMED_UNIONS.md 2, seventy-ninth batch, replacing the sixty-fourth's view of the payload):
+  (the named-unions design record 2, seventy-ninth batch, replacing the sixty-fourth's view of the payload):
   after `o is Int` on a `Number`, in a `when` arm, past an exit and on a `?:` kept side, `o` has
   the type `Number.Int`, the type a parameter written `Number.Int` has; a narrowing to two or more
   arms is a subset, and a payload-less arm stays the arm (`U.Empty`). There is no second reading of
@@ -1528,7 +1528,7 @@ Conventions:
   `run/named_unions/one_arm_reads.sv#a_fn_value_answering_one_arm_is_adapted_to_its_payload`, `run/named_unions/arm_nodes.sv`,
   `run/named_unions/one_arm_value.sv`, `run/named_unions/narrow_alias.sv`.
 * [union-claim] **`Mut` never applies to a union; a union whose payloads are written
-  through declares `Mut` on those arms** (the plan's N5c3; NAMED_UNIONS.md 2, seventeenth
+  through declares `Mut` on those arms** (the plan's N5c3; the named-unions design record 2, seventeenth
   batch). A named union is a type of its own and a fixed one: `Mut Shape`, `Mut
   (Shape.Circle | Square)` and `Mut MAB` are `union-claim:mut-on-union` (`Checker::mut_on_union`),
   asking for the arms to be declared (`type Shapes = Mut Circle | Mut Square`). A
@@ -1570,7 +1570,7 @@ Conventions:
   R6) and are written or declared elsewhere [union-subset-arguments]. A lone qualified tag inside a written set is that set's arm, no one-arm subset of
   its own (`set_arm`, as for `Number.Int`).
 * [binder-projection] **An `is T name` (or `when` arm) binder of a union's arm is a projection of
-  its subject's payload** (NAMED_UNIONS.md 2, seventy-ninth batch Q10 as the eighty-first batch's
+  its subject's payload** (the named-unions design record 2, seventy-ninth batch Q10 as the eighty-first batch's
   Q6 corrected it: a projection "as a `for` element and a `let` of a place are", not an `alias`).
   `is Circle c` on `Shapes = Mut Circle | Mut Square` gives `c: Mut Circle in s` over a kept
   subject, the type a `let` of a place has (`Checker::arm_projection`); a plain arm's binder is
@@ -1605,7 +1605,7 @@ Conventions:
   is the arm matched again at each use (`SStep::Arm`, [rs-binder-path] in BACKEND_SPEC.rust.md),
   so no `&mut` of the subject is held across a read of it; on Kotlin the payload is the object, so
   a field write reaches the subject with nothing more.
-* [let-arm] **`let Tag name = x` binds the payload of the one arm `x` holds** (NAMED_UNIONS.md 2,
+* [let-arm] **`let Tag name = x` binds the payload of the one arm `x` holds** (the named-unions design record 2,
   eighty-first batch Q1): `Pattern::Arm`, only as a `let`'s whole pattern (`let Neg (Pos c) = x`, a
   `for`, a tuple or a struct pattern holding one is a parse error). `x`'s type must be exactly that
   arm, a one-arm subset whose arm has the tag, or the arm's tag type for a subset that is its
@@ -1621,7 +1621,7 @@ Conventions:
   the arm value. The tag is a use of the tag for the editor: a rename moves it
   (`UnionTable::tag_sites`), and completion offers the tags where it is written.
 * [union-nominal] **A named union is a type of its own, and one arm of
-  another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
+  another** (the plan's N5a; the named-unions design record 4.3, 4.9, Q5): `type Code =
   ParseError | Timeout` has two arms, `ParseError` and `Timeout`, and a
   `ParseError` value enters the `ParseError` arm whole (a `WrapUnion`; an arm of
   `ParseError` enters it first, then the arm: `coerce_repr`). The declaration's
@@ -1697,7 +1697,7 @@ Conventions:
     other union arm by arm. The `std.core.auto` templates stamp once per named
     union, over its own arms (a named union among them is one arm, calling its
     own `eq`, `cmp`, `hash`) [comptime-union-flat]; a subset uses its ceiling's.
-* [union-wire] **A union arm crosses the wire by name** (the plan's N15a; NAMED_UNIONS.md
+* [union-wire] **A union arm crosses the wire by name** (the plan's N15a; the named-unions design record
   §9): a named union's arm is its tag, a free union's (and a union of base types such as
   `Number`'s) its member's qualified name (`Int`, `Name§module`, `List<Int>`, `(A|B)`, `T?`;
   `Bytes` is `List<Byte>`), as a `Str`, then the payload (nothing for a unit tag). A message is
@@ -1740,7 +1740,7 @@ Conventions:
   (check data), `named_unions/wire_subset.sv` and `host_subset.sv` (run data), `wire_tests.rs`, the
   emit cases `a_subset_no_decoder_can_check_fails_closed`.
 * [union-variance] **A subset of a union is covariant where a type only reads it and
-  invariant wherever it may be written** (the plan's N6a2; NAMED_UNIONS.md 4.4, Q6).
+  invariant wherever it may be written** (the plan's N6a2; the named-unions design record 4.4, Q6).
   A written name's variance is read from its declaration through the name table, so a program's own
   `Map` is not std's. `List<Int | Long>` passes where a `List<Number>` is read, and never where a `Mut
   List<Number>` is wanted (a `Double` could be written into it). The default is
@@ -1783,7 +1783,7 @@ Conventions:
   It is a conversion, never a subtype [union-subtype-arms]: the sites that convert
   (`converts_into`) accept it and record the wrap.
 * [union-widen] **A subset widens inside its ceiling by itself** (the named-unions
-  plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
+  plan's N6a1; the named-unions design record 4.4, Q6; U13): a value of a subset (`Int | Long` of
   `Number`) passed, assigned or returned where a wider subset or the whole ceiling of
   **the same union and arguments** is expected is the same value at run time (a one-arm
   subset included: it is its ceiling's union [union-unwrap]) (a set is
@@ -1797,7 +1797,7 @@ Conventions:
   stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
   parameters (`List<Int | Long>` into `List<Number>`) is [union-variance].
 * [union-subtype-arms] **Subtyping into a named union goes through its arms only**
-  (NAMED_UNIONS.md fiftieth batch): a set of a union's arms is a subtype of every wider set
+  (the named-unions design record fiftieth batch): a set of a union's arms is a subtype of every wider set
   of the same union, arm by arm (`Json.Null <: Json.(Null | Str) <: Json`); a bare value
   (no union, set, tag or type variable) is never a subtype of a named union, a one-arm
   subset included: it enters an arm by the implicit wrap [union-lift]
@@ -1809,7 +1809,7 @@ Conventions:
   is, recorded by the coercion (`WrapUnion`, `WrapArm`). Positions that convert nothing (a
   type argument, a tuple's element type, a fn type) keep the two apart [union-variance].
 * [union-lift] **A value lifts into the most specific arm that takes it, and only a
-  re-wrap is written** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
+  re-wrap is written** (N6a1; the named-unions design record 2 (decision 6, Q4, fifteenth batch), 4.4):
   where the position names its type (an annotated `let`, a returned value, a field, a
   default) a value that is no union enters the union's most specific accepting arm
   [union-arm-entry], several equally specific arms or none being the errors of that
@@ -1821,7 +1821,7 @@ Conventions:
   no bare value, and a union listing a literal keeps its open arm behind the tag
   [type-literal]. Checker: `tagged_payload_arms`, `lifts_into_tagged_arm`.
   * [union-lift-nested] **Lifting composes through nested unions** (the named-unions plan's
-    N17d; NAMED_UNIONS.md 4.4: `Number? = 1` is `Some (Int 1)`): a tagged value whose tag no
+    N17d; the named-unions design record 4.4: `Number? = 1` is `Some (Int 1)`): a tagged value whose tag no
     arm of the expected union carries enters the tagged arm whose payload is a union holding
     an arm of that tag (`return UnexpectedEnd` for `-> Result<Json, ParseError>` with `type
     ParseError = Empty | UnexpectedEnd | …` is `Err UnexpectedEnd`; `Invalid d` likewise).
@@ -1847,7 +1847,7 @@ Conventions:
     Candidates that disagree give none, and the call ranks the literal as written
     (`Checker::tuple_arg_expected`).
   **Everything but a re-wrap is implicit, at a call, a function or an operator alike**
-  (user decision 2026-12, NAMED_UNIONS.md 2, thirtieth batch, replacing the fifteenth batch's
+  (user decision 2026-12, the named-unions design record 2, thirtieth batch, replacing the fifteenth batch's
   call rule): wrapping a value into an arm of the union a parameter takes (`f(3)` for `fn f(u:
   IntOrStr)`, into `Int?`, into a one-arm subset), widening a subset within its ceiling
   [union-widen], widening a free union (a Rust rebuild is a backend detail), a union inferred
@@ -1892,7 +1892,7 @@ Conventions:
   level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
 
 * [union-join-rows] **Two instances of one union whose rows differ join to the instance whose row
-  is the union of the rows** (NAMED_UNIONS.md sixtieth batch (1); built by N17e): `if c { parse(1) } else {
+  is the union of the rows** (the named-unions design record sixtieth batch (1); built by N17e): `if c { parse(1) } else {
   read(1) }` over `Result<Int, ParseError>` and `Result<Int, IoError>` is `Result<Int, IoError | ParseError>`,
   holding every arm any value holds, every other argument alike (instances that differ in another argument
   join as before, a tag over two payloads). A row that is empty (`Result<Int>`) adds no member. Each value
@@ -1909,7 +1909,7 @@ Conventions:
   applications of one tag that enter the expected union one by one join to it, not to the tag
   (`lift_tails_into_expected`: the tag would be placed twice). Tests: `check/named_unions/joins.sv`
   (`a_join_drops_the_claims_not_every_branch_has`), `run/named_unions/widen_and_join.sv`.
-* [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
+* [union-join] **Values joined over one ceiling are its subset** (N6a1; the named-unions design record
   4.5). **A join with an expected union lifts each branch into it first** (user decision,
   N6a1): at a return, an annotated `let`, a field or any position whose expected type is a
   union (no `None` arm, no `Mut` arm), each branch that is no union enters the most specific
@@ -1930,7 +1930,7 @@ Conventions:
   `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
   (`join_in_ceiling`). Values told apart by a claim alone (`NonEmpty List<Int>` beside `List<Int>`) are
   no exception: with no type written they are `union-join:none` (N17b-3 S4c, Q55). With no type written for the value (user decision 2026-12,
-  NAMED_UNIONS.md thirty-second batch (3), N14e), values of two declared unions are
+  the named-unions design record thirty-second batch (3), N14e), values of two declared unions are
   `union-join:none` naming them (`Count`, `Other`; `join_across_ceilings`), and two tags
   over one payload type are looked for like any arms (`Many 1` and `Few 1` of two unions:
   none holds both). A tag application belongs to its union, as its one-arm subset (user
@@ -1952,7 +1952,7 @@ Conventions:
   claim, a literal or a type variable among the branch types, one tag over two payloads
   (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
   (`Good Int` and `Int`, the one-arm unwrap).
-* [option-arms] **`T?` is std's `Option<T>(s) = Some (T in s) ?| None`** (N7a; NAMED_UNIONS.md 2
+* [option-arms] **`T?` is std's `Option<T>(s) = Some (T in s) ?| None`** (N7a; the named-unions design record 2
   (Q1, Q7), 4.3, 4.5, 4.6; fifty-fourth batch, N17f slice 3). `std.core.option` declares it
   (`@compilerknown`, in the prelude), and
   every type with a `None` arm is an `Option`: `T?` lowers to it (`Ty::optional`), so does a
@@ -2021,7 +2021,7 @@ Conventions:
     stays one arm), so non-nested output is unchanged (nullable on Kotlin, `Option` on
     Rust). It equals and hashes as that view. It is no set to the readers of named unions
     (`Ty::is_set` is false): its arms may carry claims and links (`Idx(xs) Int?`).
-  - **Nested optionals** (N7c; NAMED_UNIONS.md 2 (Q7), 4.3, 4.6): `Int??` is
+  - **Nested optionals** (N7c; the named-unions design record 2 (Q7), 4.3, 4.6): `Int??` is
     `Option<Option<Int>>`, with the values `None`, `Some None` and `Some (Some 3)`, and a
     `T?` at an optional `T` is one (`get` over a `List<Int?>` answers an `Int??`), so
     generic code over `T?` keeps the two `None`s apart at every `T`. `x is None` is the outer
@@ -2059,7 +2059,7 @@ Conventions:
     (`is_subtype`: `P1?` is no `P2?` where the unions `P1` and `P2` have the same arms),
     though equality and hashing read the flat view.
 * [union-marked-order] **A marked arm is written after a `?|` separator, and every `?|` arm
-  comes after all the `|` arms** (NAMED_UNIONS.md 2, fifty-fourth batch Q78; sixty-sixth
+  comes after all the `|` arms** (the named-unions design record 2, fifty-fourth batch Q78; sixty-sixth
   batch (1), (2); N17f slice 1). In a type declaration's own arm list (the alias, or its
   parenthesised multi-line form) `?|` takes the place of `|` before an arm: `type Option<T> =
   Some T ?| None`, `Read<T, ...E> = Ok T ?| End ?| Err ...E`. A `?` that touches the `|`
@@ -2073,7 +2073,7 @@ Conventions:
   following lines that begin with `|` or `?|` [union-decl-lines], or inside its parentheses. The printer and hover write `?|`;
   the IR table dump keeps its `?tag` form. Marked arms follow the unmarked ones in the arm
   list, so they take the last positions.
-* [arm-marked] **`?|` marked arms drive `?:`, `?.` and `?>`** (N7b; NAMED_UNIONS.md 2 (Q14,
+* [arm-marked] **`?|` marked arms drive `?:`, `?.` and `?>`** (N7b; the named-unions design record 2 (Q14,
   U12), 4.6). A `?|` before an arm of a type declaration's union (`type Option<T> = Some T
   ?| None`, `type Either<T, E> = Good T ?| Bad E`) marks the arm a pick removes, and a use of a
   union with marked arms is a type like any declared union's. A pick over a value of a
@@ -2144,7 +2144,7 @@ Conventions:
   fewer arms only after a test and `::` (`qual-retype:missing-arms`), and one
   of the same arms in any order as an annotated value does.
 * [union-row] **A declaration takes at most one row parameter, and it is the
-  last** (user decision 2026-12, R2; NAMED_UNIONS.md 6.1): `type Result<T,
+  last** (user decision 2026-12, R2; the named-unions design record 6.1): `type Result<T,
   ...E>`, `effect Throw<...M>`, `fn f<T, ...E>`. `...E` also stands as a type
   argument (`Result<U, ...E>`), as an arm of a union (`...E | Timeout`) and
   after a tag (`Err ...E`), and a row may take zero arguments (`Result<Int>`,
@@ -2163,7 +2163,7 @@ Conventions:
   is its first argument; the check is by name, so a local that shadows the parameter is read as
   it). Tests:
   `named_unions/row_param_value.sv`; run `named_unions/row_param_value.sv` (both backends).
-  *Meaning* (N8a; NAMED_UNIONS.md Q9). **A row argument is zero or more types.** The
+  *Meaning* (N8a; the named-unions design record Q9). **A row argument is zero or more types.** The
   argument at a union's row position (`Result<Int, A | B>`; the last parameter) is
   **none** when it is left out (`Result<Int>`): the union's arms whose payload is the
   row are absent, so the type is the subset of the other arms (`Result<Int>` is
@@ -2182,7 +2182,7 @@ Conventions:
   of a value (Q16): a row parameter written without `...` in its declaration's signature or
   arms (`x: E`, `-> E`, `Item E`) is `union-row:bare`. A `fn` or an `effect` that declares a
   row has it as a type variable, and **a function generic over a row passes the row arm on
-  and cannot inspect it** (N8c; NAMED_UNIONS.md 6.6): nothing is known of `E`'s members, and
+  and cannot inspect it** (N8c; the named-unions design record 6.6): nothing is known of `E`'s members, and
   an erased body could not test for them, so an `is` check or a `when` head that names a
   member (or a member's tag) is `union-row:inspect` inside it (`is_generic_row_arm`), while
   a check of the arm's own tag (`r is Fail`), a pick (`?: return _`) and returning the arm
@@ -2202,7 +2202,7 @@ Conventions:
   declares a row is used and its tags applied as any other's ([union-tag-apply]): `Fail
   x` against `Outcome<Int, A | B>` takes `x` as the payload the row argument is, so a member
   lifts into the free union by its own type.
-* [free-union] **A free union is a row argument's set of members** (N8a; NAMED_UNIONS.md
+* [free-union] **A free union is a row argument's set of members** (N8a; the named-unions design record
   6.1 to 6.3; user decisions Q9, Q10, Q16). Two or more types in a row argument written
   with no union's name (`Result<Int, ParseError | HttpError>`) are one `Ty::Free`: **its
   identity is the set**, flattened, deduplicated, and canonically ordered by the members'
@@ -2240,7 +2240,7 @@ Conventions:
   member, and narrows the value to the member (its fields read); the other side keeps
   every arm, since the row arm still holds the rest. A member that is not in the set is
   `is-union:no-arm-matches`. **One rule wherever a free union is held** (N8c; the user's
-  fourteenth batch; NAMED_UNIONS.md 6.1, 6.5): any arm whose payload is a row argument, in
+  fourteenth batch; the named-unions design record 6.1, 6.5): any arm whose payload is a row argument, in
   any named union (`Outcome.Fail`, a user's `type Bag<...E> = Item ...E | Empty`), is
   tested and split by member through the value itself. **A member's tag** is reached
   through the one member that declares it: `r is UnexpectedEnd` on `Outcome<Int, ParseError
@@ -2267,7 +2267,7 @@ Conventions:
   `row_generic.sv`, `run/named_unions/over_row_arm.sv`. Code: `check.rs` `lower_row_arg`,
   `validate_row_arg`, `check_free_members`, `reach_through`, `free_member_hits`, `when_reach`, `whole_ceiling`;
   `types.rs` `Ty::free_of`; `union_model.rs` `member_key`.
-* [free-widen] **Widening a row rebuilds the value** (N8b; NAMED_UNIONS.md 4.4, 6.4, Q17, Q24).
+* [free-widen] **Widening a row rebuilds the value** (N8b; the named-unions design record 4.4, 6.4, Q17, Q24).
   Two instances of one named union whose row arguments differ in members (`Outcome<Int, A | B>`
   and `Outcome<Int, A | B | C>`, `Outcome<Int, A>` and `Outcome<Int, A | B>`; every other
   argument agreeing) are different types at run time, a free union being one type per member
@@ -2302,7 +2302,7 @@ Conventions:
   The refusal of a call whose argument would be rebuilt names `::`, not `over`
   (`call_widen_by_retype`, `Checker::rebuilt_operand`).
 * [result-type] **std's `Result<T canbe linear, ...E> = Ok T ?| Err ...E`** (N9a;
-  NAMED_UNIONS.md 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
+  the named-unions design record 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
   (no qualifier answers to either, so a written set led by one that no union holds is
   `union-set:none`); `Err` is the `?|` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
@@ -2324,7 +2324,7 @@ Conventions:
   `result_one_arm.sv`, `result_marked_arms.sv`, `generic_ceiling.sv`; run
   `named_unions/result_basics.sv` (both backends).
 * [literal-qualified] **A literal named through the union that lists it**
-  (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
+  (user decision 2026-12, the named-unions design record 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
   the dot touching the literal. As a value it is the literal, typed as the
   union that names it (`Method`), so an overload on `Method` and one on `Verb`
@@ -2336,7 +2336,7 @@ Conventions:
   `literal-qualified:not-a-union`. Tests: check `named_unions/literal_subset.sv`;
   run `named_unions/literal_subset.sv` (both backends).
 * [literal-subset] **A union of literals is a subset of its base type**
-  (user decision 2026-12, NAMED_UNIONS.md 4.7, Q15 and Q23): its ceiling is
+  (user decision 2026-12, the named-unions design record 4.7, Q15 and Q23): its ceiling is
   the base (`Str`, `Int`, ...), each literal is self-tagged by its value, and the
   run-time value is the base value (`literal.rs` keeps the collapse). A bare
   literal fits every union that lists it with no `::`: it is the literal's own
@@ -2348,7 +2348,7 @@ Conventions:
   one arm per base. A literal union is not a free-union member. A literal subset
   is checked at decode [union-wire]. Tests: as [literal-qualified].
 * [literal-other] **`Other` is the tag of the open arm of a union of literals**
-  (user decision 2026-12, NAMED_UNIONS.md 4.7, Q25 (a)): `type Code = "A" | "B" |
+  (user decision 2026-12, the named-unions design record 4.7, Q25 (a)): `type Code = "A" | "B" |
   Other Str` is `Str` divided into the listed literals and the rest; the tag is
   static, and the arm shares the literals' runtime arm [type-literal], so a
   `Code` is a plain string on both backends and on the wire. A written literal
@@ -2451,7 +2451,7 @@ Conventions:
   its bases, collapsed by [type-literal] (`literal::collapse_ty`); the IR
   erases it there (`erase`), never as an instance. Checker: `Ty::is_lit_set`,
   `Ty::is_literal_list`, `union_model::literal_info`.
-* [union-struct-arm] **An arm declares its fields in place** (user decisions 2027-03, NAMED_UNIONS.md
+* [union-struct-arm] **An arm declares its fields in place** (user decisions 2027-03, the named-unions design record
   eightieth and eighty-fifth batches): in a type declaration's arm list, `Tag { f: T, … }` (with the `Mut` it
   may carry, `Mut Rect { … }`) is a tagged arm over a struct of those fields. Parser: `Type::StructArm`,
   recognised at a `{` after the arm's name followed by a field and its `:` (the union's body begins with `fn`,
@@ -3409,7 +3409,7 @@ Conventions:
   `T?` is the familiar shape: keep `T`, link to `F`, result `F | None`.
   `(A | B | C)?.f()` where `f: (A | B) -> F` is `F | C` (arms collapse when
   `F` equals the pass-through arm).
-  * **A kept tagged arm keeps its union** (user, NAMED_UNIONS twenty-fourth batch; N9b): when
+  * **A kept tagged arm keeps its union** (user, the named-unions design record, twenty-fourth batch; N9b): when
     the subject is a named union whose kept part is one unmarked tagged arm whose payload is a
     type parameter (`Ok T` of `Result<T, ...E>`), the result is the same union with that
     parameter bound to the link's type: `r?.f` on `Result<T, E>` is `Result<F, E>`, and `r ?>
@@ -4255,7 +4255,7 @@ Conventions:
   `Box<Str> { value: 7 }` is still reported. Each field's declared type is
   unified against its value's type, in field order, so a later field may widen
   an earlier binding exactly as a later argument does.
-* [union-generic] **A generic binds the subset its arguments hold** (user decision, NAMED_UNIONS.md
+* [union-generic] **A generic binds the subset its arguments hold** (user decision, the named-unions design record
   Q8 option (b); the plan's N6c). `same(n)` with `n: Int | Long` of `Number` binds `T = Int | Long`
   and answers `Int | Long`: the body is opaque in `T`, so it can make no value of `T` outside the
   subset the caller gave it, and the subset is sound through any generic. Generic code is checked
@@ -4268,7 +4268,7 @@ Conventions:
     (`Mut List<T>`) the argument and the other uses must be the same subset: `grow(xs, 2.5)` with
     `xs: Mut List<Int | Long>` is `call-resolve:no-overload`. An explicit type argument names the
     subset and always applies (`same<Int | Long>(n)`). **Arguments that cannot agree take `T`
-    from a union written for the result** (user decision 2026-12, NAMED_UNIONS.md thirty-third
+    from a union written for the result** (user decision 2026-12, the named-unions design record thirty-third
     batch, Q35 (b), N14e): `let m: IntOrStr = pick(1, "x")` for `fn pick<T>(a: T, b: T) -> T` is
     `T = IntOrStr`, each argument wrapped into it, as a join lifts each branch into its expected
     type. Since N17d-2 this is one case of [call-expected-binds]. Not yet for a tagged union's
@@ -4312,7 +4312,7 @@ Conventions:
     payload through the name and is `union-arm-reading:payload-read`: bind it first, `is Good g { when g { … } }`
     [union-narrow-arm].
 * [call-expected-binds] **The expected type binds a generic call's type arguments first**
-  (NAMED_UNIONS.md sixty-second batch, Q91 (a); N17d-2): where a generic call has an expected type,
+  (the named-unions design record sixty-second batch, Q91 (a); N17d-2): where a generic call has an expected type,
   its type arguments come from that type wherever it determines them, and the arguments are checked
   against the result, each wrapping where needed; the arguments decide only what the expected type
   leaves open. `let m: Map<Str, Json> = Map("name": "roland", "age": 35)` is a `Map<Str, Json>`,
@@ -5918,7 +5918,7 @@ Conventions:
     set is that union, whose `Ok` and `Err` are tags.
 * [type-result-errs] **The accumulating outcome, `Result<T, NonEmpty List<E>>`**
   (the CLI design record X12, Q11; built 2026-10-20 as `Ok T | Errs NonEmpty List<E>`;
-  NAMED_UNIONS.md Q26 and U9 made it a `Result`, N9b), in `std.core.result`: every error, not
+  the named-unions design record Q26 and U9 made it a `Result`, N9b), in `std.core.result`: every error, not
   the first. The failure is `Err(List(e))` for one error; `both(a, b)` (both values as a pair)
   and `map2(a, b, f)` keep collecting after a failure: two failures give `a`'s errors then
   `b`'s. Joining two error lists copies them, so both take `?copy: (v: E) -> E`, as
@@ -6687,7 +6687,7 @@ Conventions:
   a `Str` or a possibly-absent `Bool?` into a decision, and guessing one
   is how a backend divergence gets in (Kotlin has no truthiness either;
   Rust would reject the `Option`). `is` checks evaluate to `Bool`. **A value built by a tag over
-  a `Bool` is its payload there** (user decision 2026-12, NAMED_UNIONS.md thirty-second
+  a `Bool` is its payload there** (user decision 2026-12, the named-unions design record thirty-second
   batch (4), N14e): `let g = Good true; if g`, and an operand of `&&`, `||` and `!`
   alike (`reads_as_bool`); at run time the value is that `Bool`. A one-arm subset (a
   parameter `g: Verdict.Good`, a name narrowed to the arm) is no condition: it is
@@ -7137,7 +7137,7 @@ Conventions:
     second pick a value of its own; with a place subject, as here, the first
     pick narrows `p`, so the second is `op-elvis:single-arm`.
   * **A conversion: `e :: T` and the bare `e ::`** (user decisions 2026-12,
-    package 3 of UNION_TAGS.md). After `::`, a written type of any shape
+    package 3 of the named-unions design record). After `::`, a written type of any shape
     other than a run of names (a union, an optional, a group, a literal, a
     tuple) is read by the type parser on the `::`'s line, so `e :: Ok Int |
     Err Str` takes the whole union and a pipeline after it needs
@@ -8103,7 +8103,7 @@ Conventions:
   an overload set — reported at the second one. Parameter names take no part
   in selection, so nothing at a call site could tell them apart.
 * [fn-overload-same-union] **One overload per union instance** (user decision 2026-12,
-  NAMED_UNIONS.md fifty-seventh and sixty-fourth batches, Q86, Q87): a written subset of a
+  the named-unions design record fifty-seventh and sixty-fourth batches, Q86, Q87): a written subset of a
   named union's arms is that union at run time, so parameter types that are the same union
   instance, or subsets of its arms, are the same parameter for overloading. Of `f(n:
   Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)` one may be declared in a
@@ -8628,7 +8628,7 @@ Conventions:
   * The leaves, the expansion and the evaluation order are
     [call-over-cells]'s.
 * [call-over-leaf] **An `over` leaf takes a strict part of the union it carves**
-  (NAMED_UNIONS.md fifty-first batch): a leaf of `f(x) over *` with `x: U` calls `f` with the
+  (the named-unions design record fifty-first batch): a leaf of `f(x) over *` with `x: U` calls `f` with the
   arm `U.Tag P`, and must resolve to a function taking a strict subtype of `U` (the arm, or a
   proper subset of its arms) or the arm's payload. A leaf whose call resolves, as the written
   `when` would, to a function taking all of `U` (the enclosing function handed its own value
@@ -9856,7 +9856,7 @@ Conventions:
     the argument.
   * **Parsing**: speculative like the rest of the lambda; `(xs)[0]` is
     still a subscript, since `->` never follows one.
-* [iter-option] **A `next` answers `T?`** (NAMED_UNIONS.md Q27, U2, built in
+* [iter-option] **A `next` answers `T?`** (the named-unions design record Q27, U2, built in
   N16a): the element, or `None` at the end. `for` binds the `Some` payload and
   stops at the outer `None` only, so an iterator over optionals answers a
   nested optional (`List<Int?>`'s `next` answers `Int??`) and an element that
@@ -11424,7 +11424,7 @@ Conventions:
   expansion names it per copy; the checker sees the ordinary call.
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
-* [union-derive] **The `std.core.auto` functions of a named union with tags** (N8c; NAMED_UNIONS.md
+* [union-derive] **The `std.core.auto` functions of a named union with tags** (N8c; the named-unions design record
   4.9, 6.2; the arm call's selector N8d). `eq`, `hash`, `cmp` and `to_str` stamp for every named union,
   tags included (`type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`): two
   values are equal when they hold the same arm, told apart by the tag (`Circle 1` is not
@@ -12075,7 +12075,7 @@ Conventions:
     (`parser::SITE_SELF_SELECTOR`) [comptime-site-self]; `canbe` there names
     only `self` (`comptime-hygiene:site-canbe`).
 * [comptime-site-self] **`name@[site](…)` never resolves to the function being
-  stamped** (the user, NAMED_UNIONS.md twenty-third batch): the stamp is left
+  stamped** (the user, the named-unions design record twenty-third batch): the stamp is left
   out of that call's own candidates, so a union's `eq@[site](a, b)` at an arm
   with no `eq` of its own takes the next function that fits (`Json?`'s for
   `Pair`'s arm `Json`) or none, `call-resolve:no-overload` with a hint naming
@@ -12480,7 +12480,7 @@ Conventions:
   inside. Chunks are provider-sized (64 KiB on the host and in memory) and
   never empty (decision 8).
 * [stream-read] **What a read answers is `std.stream`'s `type Read<T canbe linear, ...E> = Ok T
-  ?| End ?| Err ...E`** (NAMED_UNIONS.md Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
+  ?| End ?| Err ...E`** (the named-unions design record Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
   (the stream had ended; it was a struct `End {}` before), and `Err` the failure. `End` and `Err`
   are both marked, so `r ?: d` keeps the data and `r ?: return _` hands the ending or the
   failure on. `read_int`, `read_long`, `read_value` and `receive` answer it (the `Received`
@@ -12702,7 +12702,7 @@ Conventions:
   * The message type must fit the landing site's: a `Str` throw inside a
     fn declaring `[Throw<Int>]` is an error naming both
     (`throw-try:message-mismatch`), by the covering rule of [throw-row].
-* [throw-row] **`Throw` takes a row** (N10a; NAMED_UNIONS.md 7, Q21, Q24): `effect
+* [throw-row] **`Throw` takes a row** (N10a; the named-unions design record 7, Q21, Q24): `effect
   Throw<...M>`, `M` one type or a free union of members, as `Result`'s row argument
   [union-row] [free-union] (`[Throw<ParseError | HttpError>]`). The effect's row argument is
   read where an effect list is lowered (`lower_effect_ref`, `effect_row_position`; the
@@ -12770,7 +12770,7 @@ Conventions:
   declaring the `Try` effect in its signature any more than there is in
   declaring that it uses loops or if-expressions"). So no `Try` handler, no
   `[Try]` in signatures, and no collision with the fusion.
-  * It is an **expression** of type `Result<T, M>` (NAMED_UNIONS Q22), where
+  * It is an **expression** of type `Result<T, M>` (the named-unions design record, Q22), where
     `T` is the body's value type and `M` the message type: the body's value
     is the `Ok` arm, a throw that lands in it the `Err` arm, so `is`, `when`,
     `?:` and exhaustiveness need no new rules, and a `try` is returned,
@@ -21325,8 +21325,7 @@ replaced the working document TESTING.md).
     from a hand-written `hash`/`eq`/`cmp`, or `by auto` stamped — is refused
     in a result, since the host cannot hash or order it Salvo's way.
 * [platform-factory] **Factories build a union at the boundary** (user
-  decisions 2026-10-01, ABI D5). Positional unions stay; beside them the
-  compiler emits one factory per runtime arm for every union a host builds:
+  decisions 2026-10-01, ABI D5). The compiler emits one factory per runtime arm for every union a host builds:
   a **named** union reached from any platform signature (`type FsError = …`:
   Kotlin `object FsErrors`, Rust `impl FsError` with a `pub type FsError`),
   and a platform fn's or platform-handled member's **anonymous** result or
@@ -21334,7 +21333,7 @@ replaced the working document TESTING.md).
   `ReadToStr`, `GetQueueUrl`). They compose:
   `ReadToStr.err(FsErrors.notFound(NotFound(path)))`.
   * Names, by arm (`abi::factory_name`): a struct by its name (`notFound`),
-    a qualified arm by its first qualifier (`ok`, `err`), a base by its own
+    a tagged arm by its tag (`ok`, `err`), a base by its own
     (`str`, `int`, `list`); a base's literals share **one** factory of the
     base, which checks its argument when the arm is closed [platform-check];
     `None` has none (the host writes `null` / `None`). A name two arms would

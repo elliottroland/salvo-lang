@@ -1,4 +1,4 @@
-// [kt-union-class] [rs-union-class] A union declared in a namespace, to any depth: built, matched,
+// [kt-union-class] [rs-union-enum] A union declared in a namespace, to any depth: built, matched,
 // held by a free union, carried by an actor message and written on the wire.
 
 //--- a_union_in_a_namespace

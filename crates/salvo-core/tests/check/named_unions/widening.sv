@@ -1,5 +1,5 @@
 // [free-widen] A value of a union instance whose row of free-union members is a subset of another
-// instance's is rebuilt as that instance (NAMED_UNIONS.md 6.4): the two are different types at run
+// instance's is rebuilt as that instance (the named-unions design record 6.4): the two are different types at run
 // time. It is implicit at a return, an annotated `let` and a field, written `::` at a call argument,
 // by value only (it consumes an owned source), and refused behind a borrow or a container. Tags are
 // `Done` and `Fail` until std's `Result` lands.

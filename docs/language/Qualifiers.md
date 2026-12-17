@@ -82,8 +82,8 @@ the claim:
 ```salvo
 // Does not know there's a surname, so it has to check the optional field.
 fn full_name(person: Person) -> Str => person {
-    if person.surname is Str {
-        return "${person.name} ${person.surname}"
+    if person.surname is Str s {
+        return "${person.name} ${s}"
     }
     // Returns are explicit, unlike in Rust.
     return person.name
@@ -602,25 +602,29 @@ one arm (it is no tag: see [Tagging union arms](#tagging-union-arms)):
 let p: Surname Person | None = check_surname(person)
 
 // It is known statically whether `is` is being applied to a qualifier or not
-if p is Surname {
-    // Type of `p` is `Surname Person`
+if p is Surname s {
+    // `s` is a `Surname Person`
 }
 ```
 
-The arms of a union can overlap, in which case a test narrows to every arm
-that matches, and an earlier test removes what it handled:
+Two arms of one type cannot differ by a claim alone: `Surname Person | Person` is refused (`union-set:claim-only`), and a
+union declares them with tags, `type Named = Known Surname Person | Anyone Person`. A test then narrows by the tag, and an
+earlier test removes what it handled:
 
 ```salvo
-let p: Surname Person | Person | None = check_surname2(person)
+qualifier Surname for Person
 
-if p is Person {
-    // `p` holds `Surname Person | Person` because both arms match the check
-}
+struct Person { name: Str }
 
-if p is Surname {
-    // `p` holds its `Surname Person` arm because only one arm matches
-} elif p is Person {
-    // `p` holds its `Person` arm because the `Surname Person` arm was already handled
+type Named = Known Surname Person | Anyone Person | Nobody
+
+fn label(p: Named) -> Str {
+    if p is Known {
+        return "known"      // `p` is its `Known` arm
+    } elif p is Anyone {
+        return "anyone"     // the `Known` arm was already handled
+    }
+    return "nobody"
 }
 ```
 

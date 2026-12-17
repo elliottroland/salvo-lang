@@ -716,10 +716,9 @@ Kotlin, and it is checked the same way as in Kotlin:
 
 ```salvo
 // `Str?` is a union, so the normal union checks apply, and a check of the
-// value reaches through `Some`: inside the block, `person.surname` reads as
-// `Str`.
-if (person.surname is Str) {
-    println("Surname is ${person.surname}") // String interpolation like in Kotlin
+// value reaches through `Some`: the binder `s` is the `Str`.
+if (person.surname is Str s) {
+    println("Surname is ${s}") // String interpolation like in Kotlin
 }
 ```
 
@@ -750,12 +749,12 @@ since `numbers[i]` cannot be told apart from `numbers[j]`, so for those, bind
 the checked value with `is Str name` as shown for unions above.
 
 Narrowing changes what a place is known to hold, not where it is: writing a
-narrowed variable writes the variable. After `if count is Int { count++ }`,
-`count` holds the stepped value, below the branch as well as in it. That is an
-`Int?`, whose `Some` arm reads as its payload. A binder of a scalar arm (`is
-Int n`) is a copy, so writing `n` leaves `count` as it was; a binder of a
-struct arm is a projection of the payload, and writing it writes the payload
-in place ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
+narrowed variable writes the variable. After `if count is Int n { count = n + 1 }`,
+`count` holds the stepped value, below the branch as well as in it. A binder of a
+scalar arm (`is Int n`) is a copy, so writing `n` leaves `count` as it was, and
+the variable is assigned instead; a binder of a struct arm is a projection of the
+payload, and writing it writes the payload in place
+([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ```salvo
 fn start() [] -> Int? {
@@ -765,8 +764,8 @@ fn start() [] -> Int? {
 fn main() [use] -> None {
     use StdConsole()
     let count = start()
-    if count is Int {
-        count++
+    if count is Int c {
+        count = c + 1
     }
     println("${count ?: 0}")        // 13
     if count is Int n {
@@ -784,13 +783,14 @@ block (by `return`, `break`, `continue`, or a call that never comes back),
 what follows is on the else-path, so it reads with the remaining arms.
 
 ```salvo
-fn next(p: Mut ListIter<T>(?l)) -> (T in ?l)? => p: Mut {
-    let element = get(p.items, p.at)
-    if element is None {
-        return None             // the only way out for the empty case
+type StrOrInt = Str | Int
+
+fn size_of(s: StrOrInt) -> Int {
+    if s is Int {
+        return 0                // the only way out for an `Int`
     }
-    p.at = p.at + 1
-    return element              // `element` is `T in l` here, not `(T in l)?`
+    let Str text = s            // `s` is a `StrOrInt.Str` here
+    return size(text)
 }
 ```
 

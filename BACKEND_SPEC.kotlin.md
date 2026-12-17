@@ -291,7 +291,7 @@ Conventions:
 * [option-arms] std's `Option<T>(s)` (a named union since N17f slice 3) keeps this form: the IR
   marks a union as the optional by its declaration (`IrUnion::option`), never by a flag on
   its arms, and an `Option<Str>(xs)` is the nullable of the element it views.
-* [kt-option-box] **A nested optional** (NAMED_UNIONS.md 9.1): `None` is `null`;
+* [kt-option-box] **A nested optional** (the named-unions design record 9.1): `None` is `null`;
   `Some v` is `v` itself unless `v` is `null` or already a box, when it is
   `salvo.SomeBox(v)` (runtime `option.kt`, emitted with every program: `some`,
   `unsome`, `boxAs`, `someAt`, `someFirst`). `Unit` (a `None` bound to a type
@@ -595,7 +595,7 @@ Conventions:
   `WrapArm` the arm's construction, `Number.Int(v)`; a place narrowed to the arm it is held at
   (`Justification::Held`) is the same cast, bound. A cast that fails is the `ClassCastException`
   no program reaches: the value's type proves its arm.
-* [kt-free-union] **A free union is its member's own object** (NAMED_UNIONS.md 6.3, 9):
+* [kt-free-union] **A free union is its member's own object** (the named-unions design record 6.3, 9):
   no wrapper, typed `Any` (`Any?` with a `None` arm), an arm built as its member
   (`Outcome.Fail<Int, Any>(ParseError(at = n))`) and tested `is Member` (a generic member's
   arguments starred, a named union member its sealed interface). The arm index is the view's.

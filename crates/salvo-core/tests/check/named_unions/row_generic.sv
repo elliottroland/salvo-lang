@@ -1,6 +1,6 @@
 // [union-row] A function generic over a row passes the row arm on unchanged and cannot
 // inspect it: a check, or a `when` head, that names a member is refused inside it, since
-// only the caller knows the members (NAMED_UNIONS.md 6.6). `...E | X` in its signature holds
+// only the caller knows the members (the named-unions design record 6.6). `...E | X` in its signature holds
 // only named types, and a non-member at the call is an error naming the signature (U1). A
 // `when` over a row of no types takes the arms it has left.
 

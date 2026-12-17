@@ -680,6 +680,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [kt-option-box] An optional whose payload may itself be `None` holds a box: `Any?`
             // (a type variable's, `T?`, holds one too, and stays `T?`).
             Ty::Inst { .. } if t.is_anon_set() && boxes(t) && !var_payload(t) => qualify_kt_if(self.qualify, "Any?"),
+            // [kt-union-nullable] A `None` arm is outer nullability; one other arm stays a plain `T?`.
             Ty::Inst { view, .. } if t.is_anon_set() => {
                 let arms = view.parts();
                 let nullable = arms.iter().any(|a| a.is_none_ty());

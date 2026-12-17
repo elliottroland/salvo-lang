@@ -10,7 +10,7 @@ ownership, or borrowing in the source.
 
 - **S**implicity — a small, imperative core; minimal control flow.
 - **A**ffordancy — the type system exposes what you can *do* with data,
-  via qualifiers like `Ok Int` or `Mut List<T>`.
+  via qualifiers like `NonEmpty List<T>` or `Mut List<T>`.
 - **L**ocality — no hidden state: effects make dependencies explicit and
   handlers are registered in scope with `use`.
 - **V**erifiability — strong static types, exhaustive `when` over unions,
@@ -112,7 +112,7 @@ rustc --edition 2021 out_rs/main.rs -o program && ./program
 ```
 struct Person {
     name: Str,
-    surname: Str? = None,   // Str? is shorthand for Str | None
+    surname: Str? = None,   // Str? is shorthand for Option<Str>
     age: Int
 }
 
@@ -169,9 +169,15 @@ fn main() [use] {
   ordering is a different type from one built under another and the two refuse
   to mix — and a claim does the same, so a `Sorted` list is searched by the
   ordering that sorted it rather than by the host's. Arrays stay for fixed-size data and the variadic boundary.
-- **Unions & nullability**: `A | B` types, `T?` as `T | None` (no null
-  value), flow-sensitive narrowing via `is` — of variables and of field
-  chains (`p.address.city`) — and exhaustive `when`.
+- **Unions & optionals**: `type Shape = Circle | Rect` declares a named union, a
+  type of its own whose arms may be tagged (`Good Int | Bad Str`) or declare
+  their fields in place (`Failed { pos: Int, message: Str }`); a set written
+  inline is a subset of the declared union that holds it. `T?` is std's
+  `Option<T>`, an ordinary named union (no null value). A test narrows by
+  flow — of variables and of field chains (`p.address.city`) — to a union's
+  arm, and a binder (`is Circle c`) names the arm's payload as a projection
+  of it; `when` is exhaustive, and `over` runs a call's function for
+  whichever arm a value is in.
 - **Qualifiers**: type-level annotations (`NonEmpty List<T>`, `Surname Person`) enabling
   overloading and precise checks (a claim is never a union's tag); `Mut` opts structs and
   types (`canbe Mut`) into mutability. `is` narrows a value to a more
@@ -186,7 +192,7 @@ fn main() [use] {
   keeps a property it has never heard of. Structs and qualifiers can be namespaced
   under a struct (`Environment.Id`), giving wrapper types without nesting.
 - **Everything is an expression**: `if`/`when` produce values; branch types
-  union together. `when` is always exhaustive — over a union's arms with a
+  join to the declared union that holds them. `when` is always exhaustive — over a union's arms with a
   subject, or as a condition chain with a mandatory `else` when written
   without one (`when { n < 0 { … } else { … } }`), which is how a chain of
   conditions produces a value that is never absent. Conditions are `Bool`;

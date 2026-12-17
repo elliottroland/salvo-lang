@@ -214,9 +214,10 @@ A name narrowed to one arm behaves as a parameter written as that arm:
   `Count`, and `return u` into a `U` returns it: the value keeps the tag it was tested for. For an arm that holds its own union,
   `eval(e)` under `is Neg` of `Expr` passes the `Neg`, not its child (below).
 - **It writes through the arm's own binder.** `if o is Int n { … }` binds a copy of a scalar, and `o = n + 1` assigns the
-  variable; a struct payload is written through its binder (`s.x = 1` under `is Held h` is `h.x = 1`).
+  variable; a struct payload is written through its binder (`h.x = 1` under `is Held h`; `s.x = 1` through the narrowed name is refused).
 - **A `when` over it** takes that arm alone and is exhaustive with it: `fn f(v: Verdict.Good)` may `when v { is Good g { … } }`,
-  and so may `v` after `v is Good`. A head that names a type of the arm's payload union (`is Int i` over a `Wide.Good` holding
+  and so may `v` after `v is Good`. A test of the arm on a name already known to be in it
+  (`is Good g` after `v is Good`) is accepted, with no warning. A head that names a type of the arm's payload union (`is Int i` over a `Wide.Good` holding
   an `Int | Str`) reads the payload through the name, which is the same error: bind it first, `is Good g { when g { … } }`.
 
 **A written arm type is the union's.** `Number.Int`, `Verdict.Good Int` and `Result.Ok Int` written as types (a parameter, a
@@ -746,8 +747,8 @@ fn declared<C>(t: Tri<Int, Str, C>.(X | Y)) -> Int { return 3 }   // `C` is the 
 ```
 
 - **The spellings.** `Result<Int, Str>.(Ok | Err)` is the subset of two arms, `Result<Int, Str>.Ok` the subset of
-  one (`Result<Int, Str>.Ok Int` repeats the payload, which must be the declared one: `union-subset:payload`), and
-  `Result<Int, Str>.*` is the whole union, as `Result<Int, Str>`. A tag the union does not declare is
+  one (`Result<Int, Str>.Ok Int` repeats the payload, which must be the declared one: `union-subset:payload`); the
+  whole union is written as `Result<Int, Str>`. A tag the union does not declare is
   `union-subset:no-tag`, a union written with the wrong number of arguments is the ordinary arity error, and a name
   that is no named union is `union-subset:not-a-union`. A union over a root names it as the union's own type does:
   `Text(xs).Plain`.
@@ -2285,6 +2286,24 @@ passes where the arm as declared or the whole union is wanted, never the other w
 the declared arm at run time. A payload written after a `Mut` must be the declared one: a writable payload cannot
 be narrowed.
 
+**A union variable may drop the claims on its arms' payloads.** An assignment to a variable of a union type is accepted
+when the value is a valid value of the declared union once the claims on its arms' payloads are dropped, whichever arm
+the value is in, as an assignment drops the claims of a plain variable ([Control flow](Control-Flow.md#dropping-a-qualifier-x---q-and-x---q)).
+The value may not stop being a value of the union: an untagged arm is told apart by its claim, so a plain `Str` enters no
+arm of `type Text = NonEmpty Str | Int`, and a variable declared as some of a union's arms (`let x: Json.(Str | Number)`)
+takes only values of those arms. A tagged arm's claim drops:
+
+```salvo
+type Verdict = Good NonEmpty Str | Bad Int
+
+fn demo(v: Verdict, s: Str) -> Int => v, !s {
+    let w = copy(v)
+    w = Good s                  // `w` reads as a `Good Str` from here on
+    if w is Good g { return size(g) }
+    return 0
+}
+```
+
 **No owned value is passed twice to one call.** The parameters of a call are independent of each other, so a value
 holding a `Mut` (a union with a `Mut` arm, a struct with a `Mut` field) given to two parameters that may write it is
 an error (`proj-independent:shared`). Pass a `copy(...)` of one, or anchor the parameters in a third (see
@@ -2300,10 +2319,7 @@ declared with its roots in parentheses and named with the places it views:
 type Text(l) = View (Str in l) | Owned Str
 
 fn label(xs: List<Str>, i: Int) -> Text(xs) {
-    let v = get(xs, i)
-    if v is None {
-        return Owned "#${i}"
-    }
+    let v = get(xs, i) ?: return Owned "#${i}"
     return View v
 }
 

@@ -7532,9 +7532,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_module(&mut self, module: &'p Module) {
         let (iface, body) = (self.pass.interface(), self.pass.body());
         if iface {
-            if crate::nu_list::enabled() {
-                crate::nu_list::module(&self.nu_cx(), module);
-            }
             self.check_return_overloads(module);
             self.check_same_union_overloads(module);
         }
@@ -7854,9 +7851,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.check_fn_slots(&t.name.name, &t.fn_slots, &t.generics);
                     self.validate_auto_quals(&t.auto_qualifiers);
                     if let Some(alias) = &t.alias {
-                        if crate::nu_list::enabled() {
-                            crate::nu_list::declaration(&self.nu_cx(), t);
-                        }
                         // [mod-namespace] A leading-dot arm in the alias's own
                         // union-arm list (`type Type = .Int | .Str` inside
                         // `namespace Arg`) resolves against *this*
@@ -22881,7 +22875,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // [op-equality] [union-unwrap] A proper subset beside its ceiling's union (`s == u` for
         // `s: Score.Good`, `u: Score`) lifts into it, and the comparison is the union's: the
-        // operand that is the subset records its widening (user decision 2026-12, NAMED_UNIONS.md
+        // operand that is the subset records its widening (user decision 2026-12, the named-unions design record
         // thirty-second batch (4)).
         let (lt, rt) = match (lt.strip_quals(), rt.strip_quals()) {
             (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) if a == b && x != y && !a.info.is_option() => {
@@ -28693,34 +28687,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         lowered
     }
 
-    /// What the listing hook reads of this check.
-    fn nu_cx(&self) -> crate::nu_list::Cx<'_> {
-        crate::nu_list::Cx {
-            file_idx: self.file_idx,
-            file: &self.files[self.file_idx],
-            symbols: self.symbols,
-            generics: &self.generics,
-            decls: &self.resolution.decls,
-            unions: self.unions,
-            scope: self.scope,
-            writer: self.writer_module(),
-        }
-    }
-
-    /// Record (k) of the listing hook: a `T?` whose `T` is optional.
-    fn nu_nested(&self, ty: &ast::Type, inner_ast: &ast::Type, inner: &Ty, subst: &HashMap<String, Ty>) {
-        let optional = |t: &Ty| t.strip_quals().union_arms().is_some_and(|arms| arms.iter().any(|a| *a == Ty::none()));
-        if !optional(inner) {
-            return;
-        }
-        let cx = self.nu_cx();
-        match inner_ast {
-            ast::Type::Nullable { .. } => crate::nu_list::nested_optional(&cx, ty, "written", &inner.to_string()),
-            ast::Type::Named { base, .. } if subst.contains_key(&base.name.name) => crate::nu_list::nested_optional(&cx, ty, "var-bound", &format!("{} = {}", base.name.name, inner)),
-            _ => crate::nu_list::nested_optional(&cx, ty, "alias", &inner.to_string()),
-        }
-    }
-
     fn lower_type_subst(
         &mut self,
         ty: &ast::Type,
@@ -28877,9 +28843,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 UnionFormOwned::One(one) => one,
             },
             ast::Type::Union { arms, .. } => {
-                if crate::nu_list::enabled() {
-                    crate::nu_list::site(&self.nu_cx(), ty);
-                }
                 self.record_ceilings(ty, &arms.iter().collect::<Vec<_>>());
                 let lowered: Vec<Ty> = arms
                     .iter()
@@ -28918,9 +28881,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.mk_union(lowered)
             }
             ast::Type::Nullable { inner, .. } => {
-                if crate::nu_list::enabled() {
-                    crate::nu_list::site(&self.nu_cx(), ty);
-                }
                 // [tag-optional-payload] `Held Int?` is the tag over `Int?`, as in a declaration.
                 if let Some(rewritten) = self.tag_over_optional(inner, ty.span()) {
                     // A tag leading an arm of its own declaration stays that arm's tag (`tag_written_at`
@@ -28933,11 +28893,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.set_arm = saved;
                     return lowered;
                 }
-                let inner_ast = inner;
                 let inner = self.lower_type_subst(inner, subst, depth);
-                if crate::nu_list::enabled() {
-                    self.nu_nested(ty, inner_ast, &inner, subst);
-                }
                 // [option-arms] `T?` is `Option<T>`.
                 Ty::optional(inner)
             }
@@ -29083,9 +29039,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ast::Type::Union { arms, .. } = target else { return UnionFormOwned::One(self.lower_type_subst(target, subst, depth)) };
         if !self.unions.is_some_and(|u| u.is_body(target)) || arms.iter().any(|a| head_arm(a).is_some()) {
             return UnionFormOwned::One(self.lower_type_subst(target, subst, depth));
-        }
-        if crate::nu_list::enabled() {
-            crate::nu_list::site(&self.nu_cx(), target);
         }
         self.record_ceilings(target, &arms.iter().collect::<Vec<_>>());
         let lowered: Vec<Ty> = arms
@@ -32249,9 +32202,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => {
                 if at.is_written() && !self.judging_annotation {
                     let names: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
-                    if crate::nu_list::enabled() {
-                        crate::nu_list::join(&self.nu_cx(), at, "several", &text);
-                    }
                     self.error(at, messages::union_join_ambiguous(&text, &names.join("`, `")));
                 }
                 None
@@ -32339,9 +32289,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-join] `union-join:none` for values no union holds, naming their types.
     fn report_join_none(&mut self, arms: &[Ty], at: Span) {
         let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
-        if crate::nu_list::enabled() {
-            crate::nu_list::join(&self.nu_cx(), at, "none", &text);
-        }
         self.error(at, messages::union_join_none(&text));
     }
 
@@ -44275,9 +44222,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             unreachable!("is_info called on non-is expression")
         };
         let subj_ty = self.check_expr(subject, None);
-        if crate::nu_list::enabled() {
-            crate::nu_list::is_set(&self.nu_cx(), check, *span);
-        }
         let repr = self.repr_of(subject, &subj_ty);
         let pat = match hole {
             // [call-over-cells] An `over` leaf's test: the arms the checker
@@ -55120,11 +55064,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // where binding `T` from the first argument made the second a
             // mismatch.
             let mut seed = self.cand_seed(entry, type_args);
-            // [union-generic] [inference-written-wins] Arguments that bind a type variable two
+            // [union-generic] Arguments that bind a type variable two
             // ways (`pick(1, "x")` for `pick<T>(a: T, b: T) -> T`) take it from the expected
             // type when one is written for the result: `let m: IntOrStr = pick(1, "x")` is
             // `T = IntOrStr`, each argument wrapped into it (user decision 2026-12,
-            // NAMED_UNIONS.md thirty-third batch, Q35 (b)).
+            // the named-unions design record thirty-third batch, Q35 (b)).
             if let (Some(exp), CallCand::Fn(_)) = (expected, entry) {
                 if !exp.is_unknown() && *exp != Ty::Never {
                     let mut trial = seed.clone();
@@ -56281,11 +56225,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
-        if crate::nu_list::enabled() {
-            let optional = |t: &Ty| t.strip_quals().union_arms().is_some_and(|arms| arms.iter().any(|a| *a == Ty::none()));
-            let bound = decl.generics.iter().filter_map(|g| subst.get(&g.name).map(|t| (&g.name, optional(t), t.to_string())));
-            crate::nu_list::instantiation(&self.nu_cx(), span, name, decl, bound);
-        }
         // [proj-type-var] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
         self.check_proj_instantiation(span, name, decl, is_send, &subst, &callee_generics);
@@ -58588,7 +58527,7 @@ fn op_numeric(ty: &Ty) -> Option<(bool, u8)> {
 
 /// [expr-cond-bool] [union-unwrap] A one-arm subset or a tag over a `Bool` (`g: Verdict.Good`
 /// for `Good Bool`) is its payload in a condition: at run time it is that `Bool` (user decision
-/// 2026-12, NAMED_UNIONS.md thirty-second batch (4)).
+/// 2026-12, the named-unions design record thirty-second batch (4)).
 fn reads_as_bool(ty: &Ty) -> bool {
     let t = ty.strip_quals();
     let payload = match t {

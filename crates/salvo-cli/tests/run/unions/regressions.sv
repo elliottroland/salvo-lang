@@ -1,9 +1,6 @@
-// Pins of what unions do **today**, where the named-unions design changes it
-// (NAMED_UNIONS_BUILD.md, package N0a): compile-and-run data, one program per
-// outcome the build flips. The package that flips an outcome rewrites its
-// program in its own commit. The check-data twin is
-// `salvo-core/tests/check/named_unions/pins_today.sv`; the protocol-hash pin
-// is `wire_tests.rs`.
+// Programs that pin how unions behave across the named-union model: compile-and-run data, one
+// program per outcome. The check-data twin is `salvo-core/tests/check/named_unions/regressions.sv`;
+// the protocol-hash pin is `wire_tests.rs`.
 
 //--- c_a_named_union_inside_another_is_spread
 // (c) flipped by N5a: `Key = Json | Str` holds `Json` as one arm at run time. A
