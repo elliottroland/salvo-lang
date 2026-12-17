@@ -82,8 +82,8 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
             val __pick1_: T? = salvo.std.core.deque.removeFirstPlatform_(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
-                    __pick1__1_
+                    val __kept1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.deque:275:33")

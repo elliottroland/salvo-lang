@@ -215,8 +215,8 @@ class Streams : StreamTable {
                 val __pick1_: InEntry? = salvo.std.core.list.removeAtPlatform_(ins, at)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__1_: InEntry = __pick1_!!
-                        __pick1__1_
+                        val __kept1_: InEntry = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.streams:231:42")
@@ -239,8 +239,8 @@ class Streams : StreamTable {
                 val __pick2_: OutEntry? = salvo.std.core.list.removeAtPlatform_(outs, at)
                 when {
                     (__pick2_ != null) -> {
-                        val __pick2__1_: OutEntry = __pick2_!!
-                        __pick2__1_
+                        val __kept2_: OutEntry = __pick2_!!
+                        __kept2_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.streams:245:43")
@@ -267,19 +267,19 @@ class Streams : StreamTable {
                 break
             }
             if ((kotlin.run {
-                val __proj__2_: Pending = kotlin.run {
+                val __proj__1_: Pending = kotlin.run {
                     val __pick3_: Pending? = salvo.std.core.list.getPlatform_(pending, i)
                     when {
                         (__pick3_ != null) -> {
-                            val __pick3__1_: Pending = __pick3_!!
-                            __pick3__1_
+                            val __kept3_: Pending = __pick3_!!
+                            __kept3_
                         }
                         else -> {
                             throw AssertionError("salvo: unreachable at std.runtime.streams:265:36")
                         }
                     }
                 }
-                __proj__2_.handle
+                __proj__1_.handle
             } == handle)) {
                 return salvo.std.core.list.removeAtPlatform_(pending, i)
             }
@@ -299,8 +299,8 @@ fun indexIn(keys: List<Long>, handle: Long): Int {
             val __pick4_: Long? = salvo.std.core.list.getPlatform_(keys, i)
             when {
                 (__pick4_ != null) -> {
-                    val __pick4__1_: Long = __pick4_!!
-                    __pick4__1_
+                    val __kept4_: Long = __pick4_!!
+                    __kept4_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.runtime.streams:279:29")
@@ -327,8 +327,8 @@ fun unbusy(busy: salvo.platform.std.core.list.MutList<Long>, waiting: salvo.plat
             val __pick5_: salvo.platform.std.runtime.Parker? = salvo.std.core.list.removeAtPlatform_(waiting, 0)
             when {
                 (__pick5_ != null) -> {
-                    val __pick5__1_: salvo.platform.std.runtime.Parker = __pick5_!!
-                    __pick5__1_
+                    val __kept5_: salvo.platform.std.runtime.Parker = __pick5_!!
+                    __kept5_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.runtime.streams:296:41")
@@ -452,8 +452,8 @@ fun takeAhead(e: InEntry, n: Int): salvo.platform.std.core.bytes.Bytes {
         val __pick6_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes), 0, n)
         when {
             (__pick6_ != null) -> {
-                val __pick6__1_: salvo.platform.std.core.bytes.Bytes = __pick6_!!
-                __pick6__1_
+                val __kept6_: salvo.platform.std.core.bytes.Bytes = __pick6_!!
+                __kept6_
             }
             else -> {
                 salvo.std.core.bytes.bytesOf(mutableListOf<UByte>())
@@ -464,8 +464,8 @@ fun takeAhead(e: InEntry, n: Int): salvo.platform.std.core.bytes.Bytes {
         val __pick7_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes), n, all)
         when {
             (__pick7_ != null) -> {
-                val __pick7__2_: salvo.platform.std.core.bytes.Bytes = __pick7_!!
-                __pick7__2_
+                val __kept7_: salvo.platform.std.core.bytes.Bytes = __pick7_!!
+                __kept7_
             }
             else -> {
                 salvo.std.core.bytes.bytesOf(mutableListOf<UByte>())
@@ -508,8 +508,8 @@ fun readLine(e: InEntry): Pulled {
                 val __pick8_: UByte? = salvo.std.core.bytes.getPlatform_(line, (n - 1))
                 when {
                     (__pick8_ != null) -> {
-                        val __pick8__1_: UByte = __pick8_!!
-                        __pick8__1_
+                        val __kept8_: UByte = __pick8_!!
+                        __kept8_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.streams:477:52")
@@ -522,8 +522,8 @@ fun readLine(e: InEntry): Pulled {
                 val __pick9_: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.bytes.slicePlatform_(line, 0, n)
                 when {
                     (__pick9_ != null) -> {
-                        val __pick9__2_: salvo.platform.std.core.bytes.Bytes = __pick9_!!
-                        __pick9__2_
+                        val __kept9_: salvo.platform.std.core.bytes.Bytes = __pick9_!!
+                        __kept9_
                     }
                     else -> {
                         salvo.std.core.bytes.bytesOf(mutableListOf<UByte>())

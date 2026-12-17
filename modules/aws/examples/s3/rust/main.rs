@@ -175,8 +175,8 @@ pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate
         if matches!(put, crate::std_core_result::Result::Ok(_)) {
             let mut put_ok = match &put { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(console_, &format!("put {}: etag {}", key, if put_ok.e_tag.is_some() {
-                let mut __narrowed__1_ = put_ok.e_tag.as_ref().unwrap();
-                __narrowed__1_.to_string()
+                let mut __kept1_ = put_ok.e_tag.as_ref().unwrap();
+                __kept1_.to_string()
             } else {
                 String::from("?")
             }));
@@ -208,8 +208,8 @@ pub fn download(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &cra
         let mut body: crate::std_stream::InStream = __destructured__1_.body;
         let mut content_length: Option<i64> = __destructured__1_.content_length;
         crate::std_core_console::println__Str_(console_, &format!("get {}: {} bytes", key, if content_length.is_some() {
-            let mut content_length__2_ = content_length.unwrap();
-            content_length__2_
+            let mut __kept2_ = content_length.unwrap();
+            __kept2_
         } else {
             i64::wrapping_neg(1i64)
         }));

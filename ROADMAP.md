@@ -125,6 +125,12 @@ name, as for self-recursion. Not needed by S4f.
 
 ### 0ej — Left by N23b (2027-02)
 
+- **N23c's input: the reads the `SALVO_NU_VIEW` switch still lists after N23b**, left because they pin or test the view: the files that pin the view (named_unions/narrow_view, narrow_reading,
+  narrowed_payload, narrowing, union_and_option_unranked, over_arm_rank, one_arm_param, one_arm_lift, pins_today, overloads/rank in
+  check data; narrow_view, one_arm_reads, narrowed_place_assignment, rust_enum_boundary, unions/retype_expected in run data); the
+  `:: -Tag` tests; `B!` sites; reads narrowed on a loop's first turn only (loop_fixpoint); scalar writes through a narrowed name;
+  `PU` tests through a payload union; the `_` of a `?:` right side; `emits:` lines that pin the view's lowering. Counts and the
+  full list: notes/NU-N23b.md, "Final switch counts".
 - **Defect: an `is` binder of a name narrowed through an arm into its payload's union binds at the wrong level.**
   `type Inner = Timeout | Late; type Code = Inner | Other; fn d(c: Code) -> Int { if c !is Timeout { return 0 }; if c is
   Timeout t { return t.after }; return 1 }`: the checker decides the second test, and the IR builder's `bind_decided_arm`

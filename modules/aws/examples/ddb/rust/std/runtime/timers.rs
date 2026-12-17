@@ -174,16 +174,16 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
             if ({
                 let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.ats, i);
                 if __pick1_.is_some() {
-                    let mut __pick1__1_ = __pick1_.unwrap();
-                    __pick1__1_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.runtime.timers:120:32")
                 }
             } <= now) {
                 let mut _at: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.ats, i);
-                let mut __subject__2_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.dones, i);
-                if __subject__2_.is_some() {
-                    let mut r = __subject__2_.unwrap();
+                let mut __subject__1_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.dones, i);
+                if __subject__1_.is_some() {
+                    let mut r = __subject__1_.unwrap();
                     crate::std_core_list::add_platform_::<crate::scheduler::SalvoReply>(&mut due, r);
                 };
             } else {

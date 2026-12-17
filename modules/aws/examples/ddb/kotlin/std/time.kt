@@ -366,8 +366,8 @@ class ManualTime : Timer, TimerCtl {
                 val __pick1_: Long? = salvo.std.core.list.getPlatform_(deadlines, at)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__2_: Long = __pick1_!!
-                        __pick1__2_
+                        val __kept1_: Long = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.time:694:55")
@@ -376,9 +376,9 @@ class ManualTime : Timer, TimerCtl {
             }
             salvo.std.core.list.removeAtPlatform_(deadlines, at)
             now = deadline
-            val __subject__3_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(pending, at)
-            if ((__subject__3_ != null)) {
-                val token: salvo.SalvoReply = __subject__3_!!
+            val __subject__2_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(pending, at)
+            if ((__subject__2_ != null)) {
+                val token: salvo.SalvoReply = __subject__2_!!
                 salvo.SalvoSched.replyWire(token, Fired(at = Tick(nanos = deadline)), __Codec_Fired_)
             }
         }
@@ -438,8 +438,8 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
             val __pick2_: Long? = salvo.std.core.list.getPlatform_(deadlines, i)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__1_: Long = __pick2_!!
-                    __pick2__1_
+                    val __kept2_: Long = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.time:719:44")

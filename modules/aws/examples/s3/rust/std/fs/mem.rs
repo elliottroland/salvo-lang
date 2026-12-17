@@ -402,8 +402,8 @@ pub fn mem_find_newline(data: &crate::std_core_bytes::Bytes, mut from: i32) -> i
         if ((({
             let mut __pick1_: Option<u8> = crate::std_core_bytes::get_platform_(data, i);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at std.fs.mem:414:35")
             }
@@ -457,8 +457,8 @@ pub fn mem_read_line(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem
     let mut line: crate::std_core_bytes::Bytes = {
         let mut __pick2_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&bytes, at, stop);
         if __pick2_.is_some() {
-            let mut __pick2__1_ = __pick2_.unwrap();
-            __pick2__1_
+            let mut __kept2_ = __pick2_.unwrap();
+            __kept2_
         } else {
             panic!("salvo: unreachable at std.fs.mem:473:42")
         }
@@ -473,8 +473,8 @@ pub fn mem_read_line(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem
         return None;
     };
     crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (open.source).to_string(), data: bytes, at: next_at, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-    let mut text__2_ = text.as_ref().unwrap();
-    return Some(crate::std_core_string::trim_suffix_platform_(text__2_, &String::from("\r")));
+    let mut text__1_ = text.as_ref().unwrap();
+    return Some(crate::std_core_string::trim_suffix_platform_(text__1_, &String::from("\r")));
 }
 
 pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem::MemRead>, mut handle: i64) -> crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -488,8 +488,8 @@ pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem:
     let mut rest: crate::std_core_bytes::Bytes = {
         let mut __pick3_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&bytes, open.at, end);
         if __pick3_.is_some() {
-            let mut __pick3__1_ = __pick3_.unwrap();
-            __pick3__1_
+            let mut __kept3_ = __pick3_.unwrap();
+            __kept3_
         } else {
             panic!("salvo: unreachable at std.fs.mem:500:46")
         }
@@ -500,8 +500,8 @@ pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem:
         return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: (source).to_string() })));
     };
     crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (source).to_string(), data: bytes, at: end, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-    let mut text__2_ = text.unwrap();
-    return crate::std_core_result::Result::Ok(text__2_);
+    let mut text__1_ = text.unwrap();
+    return crate::std_core_result::Result::Ok(text__1_);
 }
 
 pub fn mem_read_bytes(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem::MemRead>, mut handle: i64, mut max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -522,8 +522,8 @@ pub fn mem_read_bytes(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_me
     let mut taken: crate::std_core_bytes::Bytes = {
         let mut __pick4_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&bytes, open.at, stop);
         if __pick4_.is_some() {
-            let mut __pick4__1_ = __pick4_.unwrap();
-            __pick4__1_
+            let mut __kept4_ = __pick4_.unwrap();
+            __kept4_
         } else {
             panic!("salvo: unreachable at std.fs.mem:530:48")
         }

@@ -88,8 +88,8 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
             val __pick1_: T? = salvo.std.core.list.removeLastPlatform_(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
-                    __pick1__1_
+                    val __kept1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:599:32")
@@ -116,8 +116,8 @@ fun<T> first__NonEmptyList_(list: List<T>): T {
         val __pick2_: T? = salvo.std.core.list.getPlatform_(list, 0)
         when {
             (__pick2_ != null) -> {
-                val __pick2__1_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
-                __pick2__1_
+                val __kept2_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
+                __kept2_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.list:644:28")
@@ -156,8 +156,8 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
             val __pick3_: T? = salvo.std.core.list.getPlatform_(list, n)
             when {
                 (__pick3_ != null) -> {
-                    val __pick3__1_: T = (salvo.unsome((__pick3_ as Any?)!!) as T)
-                    __pick3__1_
+                    val __kept3_: T = (salvo.unsome((__pick3_ as Any?)!!) as T)
+                    __kept3_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:714:50")
@@ -179,8 +179,8 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
             val __pick4_: T? = salvo.std.core.list.getPlatform_(list, (at - 1))
             when {
                 (__pick4_ != null) -> {
-                    val __pick4__1_: T = (salvo.unsome((__pick4_ as Any?)!!) as T)
-                    __pick4__1_
+                    val __kept4_: T = (salvo.unsome((__pick4_ as Any?)!!) as T)
+                    __kept4_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:733:47")
@@ -293,8 +293,8 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
             val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick5_ != null) -> {
-                    val __pick5__1_: T = (salvo.unsome((__pick5_ as Any?)!!) as T)
-                    __pick5__1_
+                    val __kept5_: T = (salvo.unsome((__pick5_ as Any?)!!) as T)
+                    __kept5_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:863:31")
@@ -323,8 +323,8 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
             val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick6_ != null) -> {
-                    val __pick6__1_: T = (salvo.unsome((__pick6_ as Any?)!!) as T)
-                    __pick6__1_
+                    val __kept6_: T = (salvo.unsome((__pick6_ as Any?)!!) as T)
+                    __kept6_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:891:34")
@@ -350,8 +350,8 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
             val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__1_: T = (salvo.unsome((__pick7_ as Any?)!!) as T)
-                    __pick7__1_
+                    val __kept7_: T = (salvo.unsome((__pick7_ as Any?)!!) as T)
+                    __kept7_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:910:33")
@@ -378,8 +378,8 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
             val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
                 (__pick8_ != null) -> {
-                    val __pick8__1_: T = (salvo.unsome((__pick8_ as Any?)!!) as T)
-                    __pick8__1_
+                    val __kept8_: T = (salvo.unsome((__pick8_ as Any?)!!) as T)
+                    __kept8_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:935:33")
@@ -517,8 +517,8 @@ fun<T> binarySearch(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? {
         val __pick9_: Int? = salvo.std.core.list.searchSortedByPlatform_(list, elem, cmp)
         when {
             (__pick9_ != null) -> {
-                val __pick9__1_: Int = __pick9_!!
-                __pick9__1_
+                val __kept9_: Int = __pick9_!!
+                __kept9_
             }
             else -> {
                 return null

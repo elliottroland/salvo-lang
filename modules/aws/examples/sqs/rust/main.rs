@@ -128,8 +128,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
     } else if matches!(created, crate::std_core_result::Result::Ok(_)) {
         let mut created_ok = match &created { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut url: String = if created_ok.queue_url.is_some() {
-            let mut __narrowed__1_ = created_ok.queue_url.as_ref().unwrap();
-            __narrowed__1_.to_string()
+            let mut __kept1_ = created_ok.queue_url.as_ref().unwrap();
+            __kept1_.to_string()
         } else {
             String::from("?")
         };
@@ -143,8 +143,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
         if matches!(sent, crate::std_core_result::Result::Ok(_)) {
             let mut sent_ok = match &sent { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(console_, &format!("sent {}", if sent_ok.message_id.is_some() {
-                let mut __narrowed__2_ = sent_ok.message_id.as_ref().unwrap();
-                __narrowed__2_.to_string()
+                let mut __kept2_ = sent_ok.message_id.as_ref().unwrap();
+                __kept2_.to_string()
             } else {
                 String::from("?")
             }));
@@ -163,16 +163,16 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
         if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok = match &got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut messages: Vec<crate::aws_sqs::Message> = if got_ok.messages.is_some() {
-                let mut __narrowed__3_ = got_ok.messages.as_ref().unwrap();
-                __narrowed__3_.clone()
+                let mut __kept3_ = got_ok.messages.as_ref().unwrap();
+                __kept3_.clone()
             } else {
                 crate::std_core_list::List::<crate::aws_sqs::Message>()
             };
             crate::std_core_console::println__Str_(console_, &format!("received {} message(s)", crate::std_core_list::size_platform_::<crate::aws_sqs::Message>(&messages)));
             for mut m in messages.iter() {
                 crate::std_core_console::println__Str_(console_, &format!("  {}", if m.body.is_some() {
-                    let mut __narrowed__4_ = m.body.as_ref().unwrap();
-                    __narrowed__4_.to_string()
+                    let mut __kept4_ = m.body.as_ref().unwrap();
+                    __kept4_.to_string()
                 } else {
                     String::from("")
                 }));
@@ -190,7 +190,7 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
             *crate::scheduler::salvo_wait(__wid_).downcast::<crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>().expect("the awaited answer")
         };
         if matches!(gone, crate::std_core_result::Result::Ok(_)) {
-            let mut gone__5_ = match &gone { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            let mut gone__1_ = match &gone { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(console_, &String::from("deleted"));
         } else if matches!(gone, crate::std_core_result::Result::Err(_)) {
             let mut gone_err = match gone { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
@@ -308,8 +308,8 @@ pub fn main() {
         if matches!(missing, crate::std_core_result::Result::Ok(_)) {
             let mut missing_ok = match &missing { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("unexpected: {}", if missing_ok.queue_url.is_some() {
-                let mut __narrowed__8_ = missing_ok.queue_url.as_ref().unwrap();
-                __narrowed__8_.to_string()
+                let mut __kept5_ = missing_ok.queue_url.as_ref().unwrap();
+                __kept5_.to_string()
             } else {
                 String::from("?")
             }));

@@ -399,8 +399,8 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
             return crate::std_runtime_streams::TakenIn::InEntry({
                 let mut __pick1_: Option<crate::std_runtime_streams::InEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::InEntry>(&mut self.ins, at);
                 if __pick1_.is_some() {
-                    let mut __pick1__1_ = __pick1_.unwrap();
-                    __pick1__1_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.runtime.streams:231:42")
                 }
@@ -420,8 +420,8 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
             return crate::std_runtime_streams::TakenOut::OutEntry({
                 let mut __pick2_: Option<crate::std_runtime_streams::OutEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, at);
                 if __pick2_.is_some() {
-                    let mut __pick2__1_ = __pick2_.unwrap();
-                    __pick2__1_
+                    let mut __kept2_ = __pick2_.unwrap();
+                    __kept2_
                 } else {
                     panic!("salvo: unreachable at std.runtime.streams:245:43")
                 }
@@ -446,16 +446,16 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
                 break;
             };
             if ({
-                let mut __proj__2_: &crate::std_runtime_streams::Pending = {
+                let mut __proj__1_: &crate::std_runtime_streams::Pending = {
                     let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
                     if __pick3_.is_some() {
-                        let mut __pick3__1_ = __pick3_.unwrap();
-                        __pick3__1_
+                        let mut __kept3_ = __pick3_.unwrap();
+                        __kept3_
                     } else {
                         panic!("salvo: unreachable at std.runtime.streams:265:36")
                     }
                 };
-                __proj__2_.handle
+                __proj__1_.handle
             } == handle) {
                 return crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::Pending>(&mut self.pending, i);
             };
@@ -474,8 +474,8 @@ pub fn index_in(keys: &Vec<i64>, mut handle: i64) -> i32 {
         if ({
             let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(keys, i);
             if __pick4_.is_some() {
-                let mut __pick4__1_ = __pick4_.unwrap();
-                __pick4__1_
+                let mut __kept4_ = __pick4_.unwrap();
+                __kept4_
             } else {
                 panic!("salvo: unreachable at std.runtime.streams:279:29")
             }
@@ -499,8 +499,8 @@ pub fn unbusy(busy: &mut Vec<i64>, waiting: &mut Vec<crate::std_runtime::Parker>
         { let __arg1__ = {
             let mut __pick5_: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_at_platform_::<crate::std_runtime::Parker>(&mut *waiting, 0i32);
             if __pick5_.is_some() {
-                let mut __pick5__1_ = __pick5_.unwrap();
-                __pick5__1_
+                let mut __kept5_ = __pick5_.unwrap();
+                __kept5_
             } else {
                 panic!("salvo: unreachable at std.runtime.streams:296:41")
             }
@@ -617,8 +617,8 @@ pub fn take_ahead(e: &mut crate::std_runtime_streams::InEntry, mut n: i32) -> cr
     let mut front: crate::std_core_bytes::Bytes = {
         let mut __pick6_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&e.ahead, 0i32, n);
         if __pick6_.is_some() {
-            let mut __pick6__1_ = __pick6_.unwrap();
-            __pick6__1_
+            let mut __kept6_ = __pick6_.unwrap();
+            __kept6_
         } else {
             crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
         }
@@ -626,8 +626,8 @@ pub fn take_ahead(e: &mut crate::std_runtime_streams::InEntry, mut n: i32) -> cr
     let mut rest: crate::std_core_bytes::Bytes = {
         let mut __pick7_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&e.ahead, n, all);
         if __pick7_.is_some() {
-            let mut __pick7__2_ = __pick7_.unwrap();
-            __pick7__2_
+            let mut __kept7_ = __pick7_.unwrap();
+            __kept7_
         } else {
             crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
         }
@@ -677,8 +677,8 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
             if ((n > 0i32) && ((({
                 let mut __pick8_: Option<u8> = crate::std_core_bytes::get_platform_(&line, i32::wrapping_sub(n, 1i32));
                 if __pick8_.is_some() {
-                    let mut __pick8__1_ = __pick8_.unwrap();
-                    __pick8__1_
+                    let mut __kept8_ = __pick8_.unwrap();
+                    __kept8_
                 } else {
                     panic!("salvo: unreachable at std.runtime.streams:477:52")
                 }
@@ -688,8 +688,8 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
             return crate::std_runtime_streams::Pulled { data: {
                 let mut __pick9_: Option<crate::std_core_bytes::Bytes> = crate::std_core_bytes::slice_platform_(&line, 0i32, n);
                 if __pick9_.is_some() {
-                    let mut __pick9__2_ = __pick9_.unwrap();
-                    __pick9__2_
+                    let mut __kept9_ = __pick9_.unwrap();
+                    __kept9_
                 } else {
                     crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
                 }

@@ -168,6 +168,37 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-27 — N23b: narrowed reads swept to binders; picks and stamps read through generated binders; `let Arm b = x` on a narrowed name ([pick-kept-binder] [let-arm] [binder-projection] [rs-binder-path] [call-over] [free-union])
+
+User decisions: NAMED_UNIONS.md seventy-ninth to eighty-third batches (the sweep's rules, the switch, a pick keeping the payload or the subset of its kept arms,
+`let Arm b = x` on a name narrowed to exactly that arm). Commits 46a26eb4 … 2e41f368 (notes/NU-N23b.md lists them by slice).
+
+- **The switch and the codemod.** `SALVO_NU_VIEW=<file>` (crates/salvo-core/src/nu_view.rs) lists every read the view reading
+  decides (P, W, L, R, PU, B, B!, U, …, `tools/nu-view.sh`, `tools/nu_view_report.py`); `nu_codemod bind` rewrites them by rule:
+  R1/R2 a binder on the test or `when` arm, R3 an early exit as a `when` over the remaining arm, an `else` as `elif x is Rem b`,
+  `x :: -Tag` as the binder, and R9 `let Tag b = x` before the first statement that reads a name the flow narrowed (an
+  `assert!`, a guard, a fall-through). It skips an `over` line (the leaf keeps its own reading), a type query, a scope that writes
+  the name, a literal arm, and a `B!` site (the view passes the name as its own union there; a binder would pass the payload).
+  Swept: std, modules/aws (the generator's template too), examples, check data, run data, emit data and the inline emit
+  programs, the corpus.
+- **Picks and stamps through generated binders (b2a).** Every kept branch of `?:`, `?.` and `?>` binds `__keptN_` in let mode
+  (a move or copy, not a projection), so a pick's kept value is the payload, or the subset of the kept arms (`let v:
+  Result.Ok Int = r ?: …` is now `union-set:cannot-infer`: write `Result<Int, Str>.Ok` or a plain `let`). Comptime's
+  `UnwrapSubject` and `UnwrapArms::Stamp` are gone: a `[when v]` copy reads `v` through `__stampedN_` on its generated branch.
+- **`over` on a row arm's binder.** `show(r_fail) over *` under `if r is Fail r_fail` was `call-over:no-subjects`: the binder is
+  `proj`-qualified, which `over_position` did not look through for a row arm (`is_row_arm`).
+- **`let Arm b = x` on a narrowed name (R9).** `check_let_arm` accepts a name a flow narrowed to exactly that arm; the IR
+  (`bind_decided_arm`) narrows the storage behind the narrowing local, since that local holds the payload already (narrowing it
+  again was a Kotlin `ClassCastException` and a rustc mismatch). A name narrowed through an arm into the union it holds (`c is
+  Timeout` with `Timeout` in `Inner` in `Code`) is still refused: the decided binder is lowered at the wrong level there
+  (ROADMAP §0ej).
+- **Rust: binders of `Mut`-element arms.** A `for` over `Mut` elements links the element to its list, and a read-only binder of an
+  arm holding `Mut` elements is the per-use `SStep::Arm` path, so writes through such binders compile ([rs-binder-path]).
+- **Left for N23c:** the reads the switch still lists, by class, are in ROADMAP §0ej.
+- **Tests.** Check data: binders.sv (let on a narrowed name, by test, early exit, assert, payload-less; refusals), over_row_arm.sv
+  (a binder splits, a missing member function is named); run data: binders.sv (let on a narrowed name, a `Mut` write),
+  over_row_arm.sv (the binder on both backends); codemod tests (R9, the lone-case listing). The suite: 1089 tests, all green.
+
 ### 2027-02-26 — N23a (part 6): the poison message names the binder written through; the tag of `let Neg child = x` in the editor ([binder-projection] [let-arm] [lsp-rename])
 
 - **Wording.** A read of a binder another binder of the same arm wrote through said "`s` was mutated at line 8"; it now says

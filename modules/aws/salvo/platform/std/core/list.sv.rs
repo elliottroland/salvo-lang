@@ -119,8 +119,8 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut list: Vec<T>
         { let __arg1__ = {
             let mut __pick1_: Option<T> = crate::std_core_list::remove_last_platform_::<T>(&mut m);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at std.core.list:599:32")
             }
@@ -511,8 +511,8 @@ pub fn binary_search<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: cr
     let mut found: i32 = {
         let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
         if __pick9_.is_some() {
-            let mut __pick9__1_ = __pick9_.unwrap();
-            __pick9__1_
+            let mut __kept9_ = __pick9_.unwrap();
+            __kept9_
         } else {
             return None;
         }

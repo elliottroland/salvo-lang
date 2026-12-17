@@ -115,8 +115,8 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut d: std::coll
         { let __arg1__ = {
             let mut __pick1_: Option<T> = crate::std_core_deque::remove_first_platform_::<T>(&mut m);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept1_ = __pick1_.unwrap();
+                __kept1_
             } else {
                 panic!("salvo: unreachable at std.core.deque:275:33")
             }

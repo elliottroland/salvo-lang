@@ -62,8 +62,8 @@ fun upload(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.core.
                     val putOk: salvo.aws.s3.PutObjectOutput = ((put as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.s3.PutObjectOutput)
                     salvo.std.core.console.println__Str_(console_, "put ${key}: etag ${when {
                         (putOk.eTag != null) -> {
-                            val __narrowed__1_: String = putOk.eTag!!
-                            __narrowed__1_
+                            val __kept1_: String = putOk.eTag!!
+                            __kept1_
                         }
                         else -> {
                             "?"
@@ -107,8 +107,8 @@ fun download(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.cor
             val contentLength: Long? = __destructured__1_.contentLength
             salvo.std.core.console.println__Str_(console_, "get ${key}: ${when {
                 (contentLength != null) -> {
-                    val contentLength__2_: Long = contentLength!!
-                    contentLength__2_
+                    val __kept2_: Long = contentLength!!
+                    __kept2_
                 }
                 else -> {
                     (-1L)

@@ -39,8 +39,8 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
             val createdOk: salvo.aws.sqs.CreateQueueOutput = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.CreateQueueOutput)
             val url: String = when {
                 (createdOk.queueUrl != null) -> {
-                    val __narrowed__1_: String = createdOk.queueUrl!!
-                    __narrowed__1_
+                    val __kept1_: String = createdOk.queueUrl!!
+                    __kept1_
                 }
                 else -> {
                     "?"
@@ -58,8 +58,8 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
                     val sentOk: salvo.aws.sqs.SendMessageOutput = ((sent as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.SendMessageOutput)
                     salvo.std.core.console.println__Str_(console_, "sent ${when {
                         (sentOk.messageId != null) -> {
-                            val __narrowed__2_: String = sentOk.messageId!!
-                            __narrowed__2_
+                            val __kept2_: String = sentOk.messageId!!
+                            __kept2_
                         }
                         else -> {
                             "?"
@@ -85,8 +85,8 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
                     val gotOk: salvo.aws.sqs.ReceiveMessageOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.ReceiveMessageOutput)
                     val messages: List<salvo.aws.sqs.Message> = when {
                         (gotOk.messages != null) -> {
-                            val __narrowed__3_: List<salvo.aws.sqs.Message> = gotOk.messages!!
-                            __narrowed__3_
+                            val __kept3_: List<salvo.aws.sqs.Message> = gotOk.messages!!
+                            __kept3_
                         }
                         else -> {
                             salvo.std.core.list.List()
@@ -96,8 +96,8 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
                     for (m in salvo.platform.std.core.list.each(messages)) {
                         salvo.std.core.console.println__Str_(console_, "  ${when {
                             (m.body != null) -> {
-                                val __narrowed__4_: String = m.body!!
-                                __narrowed__4_
+                                val __kept4_: String = m.body!!
+                                __kept4_
                             }
                             else -> {
                                 ""
@@ -121,7 +121,7 @@ fun roundTrip(sqs_: salvo.aws.sqs.Sqs, console_: salvo.std.core.console.Console,
             }
             when {
                 (gone is salvo.std.core.result.Result.Ok<*, *>) -> {
-                    val gone__5_: Unit = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
+                    val gone__1_: Unit = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
                     salvo.std.core.console.println__Str_(console_, "deleted")
                 }
                 (gone is salvo.std.core.result.Result.Err<*, *>) -> {
@@ -241,8 +241,8 @@ fun main() {
                 val missingOk: salvo.aws.sqs.GetQueueUrlOutput = ((missing as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.sqs.GetQueueUrlOutput)
                 salvo.std.core.console.println__Str_(__handle__2_, "unexpected: ${when {
                     (missingOk.queueUrl != null) -> {
-                        val __narrowed__8_: String = missingOk.queueUrl!!
-                        __narrowed__8_
+                        val __kept5_: String = missingOk.queueUrl!!
+                        __kept5_
                     }
                     else -> {
                         "?"

@@ -905,22 +905,22 @@ pub fn bump_in(versions: &mut crate::std_core_map::Map<i32, i64>, waiters: &mut 
             break;
         };
         if ({
-            let mut __proj__2_: &crate::std_runtime_routing::ViewWaiter = {
+            let mut __proj__1_: &crate::std_runtime_routing::ViewWaiter = {
                 let mut __pick1_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, i) { Some(__l3__) => Some(&waiters[__l3__]), None => None } };
                 if __pick1_.is_some() {
-                    let mut __pick1__1_ = __pick1_.unwrap();
-                    __pick1__1_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:375:32")
                 }
             };
-            __proj__2_.group
+            __proj__1_.group
         } == group) {
             let mut w: crate::std_runtime_routing::ViewWaiter = {
                 let mut __pick2_: Option<crate::std_runtime_routing::ViewWaiter> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_routing::ViewWaiter>(&mut *waiters, i);
                 if __pick2_.is_some() {
-                    let mut __pick2__3_ = __pick2_.unwrap();
-                    __pick2__3_
+                    let mut __kept2_ = __pick2_.unwrap();
+                    __kept2_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:376:52")
                 }
@@ -1120,8 +1120,8 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
             { let __arg1__ = {
                 let mut __pick3_: Option<crate::std_runtime_routing::Staged> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_routing::Staged>(&mut self.outbox, 0i32);
                 if __pick3_.is_some() {
-                    let mut __pick3__1_ = __pick3_.unwrap();
-                    __pick3__1_
+                    let mut __kept3_ = __pick3_.unwrap();
+                    __kept3_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:539:46")
                 }
@@ -1204,8 +1204,8 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
             if ({
                 let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.task_keys, i);
                 if __pick4_.is_some() {
-                    let mut __pick4__1_ = __pick4_.unwrap();
-                    __pick4__1_
+                    let mut __kept4_ = __pick4_.unwrap();
+                    __kept4_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:613:38")
                 }
@@ -1317,16 +1317,16 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
                 break;
             };
             if ({
-                let mut __proj__2_: &crate::std_runtime_routing::ViewWaiter = {
+                let mut __proj__1_: &crate::std_runtime_routing::ViewWaiter = {
                     let mut __pick5_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.view_waiters, i) { Some(__l1__) => Some(&self.view_waiters[__l1__]), None => None } };
                     if __pick5_.is_some() {
-                        let mut __pick5__1_ = __pick5_.unwrap();
-                        __pick5__1_
+                        let mut __kept5_ = __pick5_.unwrap();
+                        __kept5_
                     } else {
                         panic!("salvo: unreachable at std.runtime.routing:708:41")
                     }
                 };
-                __proj__2_.id
+                __proj__1_.id
             } == id) {
                 let mut _w: Option<crate::std_runtime_routing::ViewWaiter> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_routing::ViewWaiter>(&mut self.view_waiters, i);
                 return;
@@ -1379,8 +1379,8 @@ pub fn wake_senders(waiters: &mut Vec<crate::std_runtime::Parker>) {
         { let __arg1__ = {
             let mut __pick6_: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_at_platform_::<crate::std_runtime::Parker>(&mut *waiters, 0i32);
             if __pick6_.is_some() {
-                let mut __pick6__1_ = __pick6_.unwrap();
-                __pick6__1_
+                let mut __kept6_ = __pick6_.unwrap();
+                __kept6_
             } else {
                 panic!("salvo: unreachable at std.runtime.routing:773:41")
             }
@@ -1409,8 +1409,8 @@ pub fn restage(routes: &crate::std_core_map::Map<i64, crate::std_core_bytes::Byt
         { let __arg1__ = {
             let mut __pick7_: Option<crate::std_runtime_routing::Parked> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_routing::Parked>(&mut *parked, 0i32);
             if __pick7_.is_some() {
-                let mut __pick7__1_ = __pick7_.unwrap();
-                __pick7__1_
+                let mut __kept7_ = __pick7_.unwrap();
+                __kept7_
             } else {
                 panic!("salvo: unreachable at std.runtime.routing:804:46")
             }
@@ -1741,16 +1741,16 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
             if crate::std_runtime_routing::before(&crate::std_runtime_routing::identity({
                 let mut __pick8_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&left, i);
                 if __pick8_.is_some() {
-                    let mut __pick8__1_ = __pick8_.unwrap();
-                    __pick8__1_
+                    let mut __kept8_ = __pick8_.unwrap();
+                    __kept8_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:1253:47")
                 }
             }), &crate::std_runtime_routing::identity({
                 let mut __pick9_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&left, best);
                 if __pick9_.is_some() {
-                    let mut __pick9__2_ = __pick9_.unwrap();
-                    __pick9__2_
+                    let mut __kept9_ = __pick9_.unwrap();
+                    __kept9_
                 } else {
                     panic!("salvo: unreachable at std.runtime.routing:1254:50")
                 }
@@ -1762,8 +1762,8 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
         { let __arg1__ = {
             let mut __pick10_: Option<i32> = crate::std_core_list::remove_at_platform_::<i32>(&mut left, best);
             if __pick10_.is_some() {
-                let mut __pick10__3_ = __pick10_.unwrap();
-                __pick10__3_
+                let mut __kept10_ = __pick10_.unwrap();
+                __kept10_
             } else {
                 panic!("salvo: unreachable at std.runtime.routing:1260:43")
             }
