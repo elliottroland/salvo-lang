@@ -641,8 +641,8 @@ fn payload_less(w: Wait) -> Int {
     return 0
 }
 
-//--- let_arm_refuses_a_name_narrowed_into_an_arms_union
-// [let-arm] A name narrowed through an arm into its payload's union is no arm of its own union.
+//--- let_arm_takes_a_name_narrowed_into_an_arms_union
+// [let-arm] A name narrowed through an arm into its payload's union is that arm of the inner union.
 struct Timeout { after: Int }
 struct Late { at: Int }
 struct Other { s: Str }
@@ -653,7 +653,6 @@ fn describe(c: Code) -> Int => c {
     if c !is Timeout {
         return 0
     }
-    //~ error[let-arm:not-the-arm]
     let Timeout t = c
     return t.after
 }

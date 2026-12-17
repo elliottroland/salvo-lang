@@ -168,6 +168,14 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-02-28 — N23c (step 0): a binder of a name narrowed through an arm into its payload's union narrows level by level ([let-arm] [union-nominal])
+
+ROADMAP 0ej's defect: `c !is Timeout` then `c is Timeout t` (`Timeout` in `Inner`, `Inner` in `Code`) made the IR builder's
+`bind_decided_arm` narrow the `Code` storage with `held arm 0`, `Inner`'s index (rustc E0609, a Kotlin cast). It now returns
+the statements and narrows one union at a time along `arm_path_to`; `check_let_arm`'s one-level refusal is gone, so
+`let Timeout t = c` binds there. Run cases `a_binder_of_a_name_narrowed_through_an_arm_into_its_payload_union` and
+`a_binder_of_a_field_narrowed_through_an_arm_into_its_payload_union` (both backends); check case `let_arm_takes_a_name_narrowed_into_an_arms_union`.
+
 ### 2027-02-27 — N23b: narrowed reads swept to binders; picks and stamps read through generated binders; `let Arm b = x` on a narrowed name ([pick-kept-binder] [let-arm] [binder-projection] [rs-binder-path] [call-over] [free-union])
 
 User decisions: NAMED_UNIONS.md seventy-ninth to eighty-third batches (the sweep's rules, the switch, a pick keeping the payload or the subset of its kept arms,

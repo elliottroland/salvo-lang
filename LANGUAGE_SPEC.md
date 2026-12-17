@@ -1663,7 +1663,9 @@ Conventions:
   payload at run time (`Option.Some Int`, a payload-less `Verdict.Done`) (`Checker::check_let_arm`); a name a flow
   narrowed to exactly that arm (an `is` test, an early exit, an `assert!`, a guard) is that arm, so
   `if e is Neg { let Neg child = e … }` binds the same projection `is Neg child` does (the sweep's
-  rule R9); anything else (a wider union, another arm, a narrowed optional) is
+  rule R9), and so does a name narrowed through an arm into the union that arm holds (`c is Timeout`
+  with `Timeout` in `Inner`, `Inner` in `Code`: the IR narrows the storage one union at a time,
+  `arm_path_to`); anything else (a wider union, another arm, a narrowed optional) is
   `let-arm:not-the-arm`. The binder is the binder `is Tag name` gives [binder-projection], with no
   test: the IR narrows the value to the arm its type holds (`Justification::Held`,
   `bind_decided_arm`), as it does for an `is` test the checker decided. A payload-less arm binds

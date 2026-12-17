@@ -303,7 +303,8 @@ fn describe(c: Code) -> Int => c {
     if c !is Timeout {
         return 0
     }
-    return c.after
+    let Timeout t = c
+    return t.after
 }
 
 fn main() [use] -> None {

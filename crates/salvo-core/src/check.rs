@@ -44731,14 +44731,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let bare = value_ty.strip_quals();
         let named = |t: &str| t.rsplit('.').next().unwrap_or(t) == tag.name;
-        // A name narrowed through an arm into its payload's union (`c is Timeout` with `Timeout`
-        // an arm of `Inner`, an arm of `c`'s `Code`) is no arm of its own union: not bound here.
-        let one_level = value_ty.view_root().and_then(|root| self.lookup(root)).is_none_or(|var| match (var.declared.strip_quals(), bare) {
-            (Ty::Subset { ceiling: declared, .. }, Ty::Subset { ceiling, .. }) => declared == ceiling,
-            _ => false,
-        });
         let arm = match bare {
-            _ if !one_level => None,
             Ty::Subset { ceiling, arms, .. } if bare.is_one_arm_subset() && arms.len() != ceiling.info.arms.len() => {
                 arms.iter().next().filter(|i| named(&ceiling.info.arms[*i].tag)).map(|i| ceiling.arm_ty(i))
             }

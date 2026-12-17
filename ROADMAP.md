@@ -131,13 +131,6 @@ name, as for self-recursion. Not needed by S4f.
   `:: -Tag` tests; `B!` sites; reads narrowed on a loop's first turn only (loop_fixpoint); scalar writes through a narrowed name;
   `PU` tests through a payload union; the `_` of a `?:` right side; `emits:` lines that pin the view's lowering. Counts and the
   full list: notes/NU-N23b.md, "Final switch counts".
-- **Defect: an `is` binder of a name narrowed through an arm into its payload's union binds at the wrong level.**
-  `type Inner = Timeout | Late; type Code = Inner | Other; fn d(c: Code) -> Int { if c !is Timeout { return 0 }; if c is
-  Timeout t { return t.after }; return 1 }`: the checker decides the second test, and the IR builder's `bind_decided_arm`
-  narrows `c` (a `Code`) with `held arm 0`, the index of `Timeout` in `Inner`, not the arm of `Code` (`narrow[held arm 0] t:
-  Timeout in c = c`). Rust refuses the generated code (E0609); Kotlin's cast happens to hold. `let Timeout t = c` there is
-  refused (`let-arm:not-the-arm`, `check_let_arm`'s one-level check) until this is fixed. The read `c.after` itself is lowered
-  level by level and is right.
 
 ### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
 

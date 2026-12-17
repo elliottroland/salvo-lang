@@ -770,3 +770,68 @@ fn main() [use] -> None {
 //= circle 11
 //= plain 7
 //= plain 100
+
+//--- a_binder_of_a_name_narrowed_through_an_arm_into_its_payload_union
+// [let-arm] [binder-projection] `Timeout` is an arm of `Inner`, an arm of `Code`: the binder narrows the
+// storage level by level, not at `Inner`'s arm index on a `Code`.
+struct Timeout { after: Int }
+struct Late { at: Int }
+struct Other { s: Str }
+type Inner = Timeout | Late
+type Code = Inner | Other
+
+fn by_test(c: Code) -> Int {
+    if c !is Timeout { return 0 }
+    if c is Timeout t { return t.after }
+    return 1
+}
+
+fn by_let(c: Code) -> Int {
+    if c !is Timeout { return 0 }
+    let Timeout t = c
+    return t.after
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Code = Timeout { after: 5 }
+    let b: Code = Other { s: "x" }
+    let l: Code = Late { at: 9 }
+    println(by_test(a))
+    println(by_test(b))
+    println(by_test(l))
+    println(by_let(a))
+    println(by_let(b))
+}
+//= stdout
+//= 5
+//= 0
+//= 0
+//= 5
+//= 0
+
+//--- a_binder_of_a_field_narrowed_through_an_arm_into_its_payload_union
+// [let-arm] The storage of a field subject is narrowed one union at a time too.
+struct Timeout { after: Int }
+struct Late { at: Int }
+struct Other { s: Str }
+type Inner = Timeout | Late
+type Code = Inner | Other
+struct Holder { code: Code }
+
+fn field(h: Holder) -> Int {
+    if h.code !is Timeout { return 0 }
+    if h.code is Timeout t { return t.after }
+    return 1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Code = Timeout { after: 4 }
+    let x: Code = Other { s: "x" }
+    println(field(Holder { code: a }))
+    println(field(Holder { code: x }))
+}
+//= stdout
+//= 4
+//= 0

@@ -2897,7 +2897,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             match (binding, self.stored_place_of(subject)) {
                 (Some(b), Some(place)) if self.in_condition => {
                     let bind = self.bind_decided_arm(b, subject, place, span);
-                    self.pending_after_test.push(bind);
+                    self.pending_after_test.extend(bind);
                 }
                 // The branch the test guards always runs, so the subject is
                 // evaluated where the branch starts, in the condition's order.
@@ -2972,27 +2972,44 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `v: Verdict.Good`), and of `let Good g = v`: the subject itself at the binder's type, or, where
     /// the subject is one arm held as its union, its narrowing to that arm (no test: the value's type
     /// holds it), so a backend reads the payload out of the union and a write through it lands there.
-    pub(crate) fn bind_decided_arm(&mut self, b: &ast::Ident, subject: &AExpr, place: Place, span: Span) -> Stmt {
+    pub(crate) fn bind_decided_arm(&mut self, b: &ast::Ident, subject: &AExpr, place: Place, span: Span) -> Vec<Stmt> {
         let ty = self.ty_of(b.span);
-        let held = self.ctx.checked.ty_of(self.file_idx, subject.span()).and_then(|t| t.strip_quals().tagged_arm());
+        let subject_ty = self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned();
+        let held = subject_ty.as_ref().and_then(|t| t.strip_quals().tagged_arm());
         if let Some(arm) = held {
             // [let-arm] A name a flow narrowed to the arm is bound to its payload already: the
             // binder narrows the storage behind it, as it would a value written as the arm.
-            let place = match self.storage.get(&place.root) {
+            let mut place = match self.storage.get(&place.root) {
                 Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
                 _ => place,
             };
-            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned()).unwrap_or(Ty::Unknown);
-            let from_ty = self.ctx.ir_ty(&stored);
+            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| subject_ty.clone()).unwrap_or(Ty::Unknown);
+            let mut out = Vec::new();
+            let mut from_ty = self.ctx.ir_ty(&stored);
+            // [union-nominal] A name narrowed through an arm into the union that arm holds (`c is
+            // Timeout`, `Timeout` in `Inner`, `Inner` in `Code`) is stored at the outer union: its
+            // arm is the inner union's, so the storage is narrowed level by level to the union the
+            // binder's arm belongs to.
+            if let Some(path) = subject_ty.as_ref().and_then(|t| arm_path_to(&stored, t)) {
+                for (k, level) in path {
+                    let local = self.fresh("__reach");
+                    let id = self.id();
+                    let level_ty = self.ctx.ir_ty(&level);
+                    out.push(Stmt::Narrow { id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k } });
+                    place = Place { root: local, steps: Vec::new() };
+                    from_ty = level_ty;
+                }
+            }
             let local = self.binding_local(&b.name, ty.clone());
             let id = self.id();
             self.note_narrow_bind(id, b);
-            return Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm } };
+            out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm } });
+            return out;
         }
         let local = self.bind(&b.name, ty.clone());
         let id = self.id();
         self.note_bind(id, b);
-        Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } }
+        vec![Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } }]
     }
 
     /// [union-nominal] `c is UnexpectedEnd` reaching through the arm `outer` picks (a
@@ -5119,4 +5136,22 @@ fn binds_local(stmts: &[Stmt], name: &str) -> bool {
 /// program wrote.
 fn is_generated_binder(name: &str) -> bool {
     name.starts_with("__") && name.ends_with('_')
+}
+
+/// The arms from the union `from` is stored as down to the union `target` is a subset of, each with
+/// the type of the union it reaches: empty when `from` is already that union, `None` when no chain of
+/// arms holding unions leads there.
+fn arm_path_to(from: &Ty, target: &Ty) -> Option<Vec<(usize, Ty)>> {
+    let (Ty::Subset { ceiling: want, .. }, Ty::Subset { ceiling: have, .. }) = (target.strip_quals(), from.strip_quals()) else { return None };
+    if have == want {
+        return Some(Vec::new());
+    }
+    for k in 0..have.info.arms.len() {
+        let payload = have.arm_payload(k);
+        if let Some(mut rest) = arm_path_to(&payload, target) {
+            rest.insert(0, (k, payload));
+            return Some(rest);
+        }
+    }
+    None
 }

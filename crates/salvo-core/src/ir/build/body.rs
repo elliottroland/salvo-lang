@@ -724,7 +724,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Place { root: tmp, steps: Vec::new() }
                 }
             };
-            out.push(self.bind_decided_arm(binder, value, place, span));
+            out.extend(self.bind_decided_arm(binder, value, place, span));
             return out;
         }
         // [union-arm-reading] The value meets the type the binding writes.
