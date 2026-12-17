@@ -168,6 +168,24 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-03 — N23f: accepted programs a backend failed on, fixed or refused ([option-arms] [call-over] [literal-other] [option])
+
+Defects that ROADMAP kept open in 0ej, 0ee, 0cy and 0dz, in which the checker accepted a program and a backend then failed on it.
+- **`over *` on a name narrowed to an arm that holds a union** (`when j { is Number { j.to_str() over * } … }`, also with struct
+  arms) is refused, `call-over:narrowed-arm`: a `when` over such a name sees only the arm (`when j { is Int … }` is
+  `when-exhaustive`'s dead branch), so `over` carving the payload disagreed with it and both emitters bound the arm where the leaf
+  read the payload. The binder form (`is Number n { n.to_str() over * }`) carves.
+- **A conditional of `Double?` and `Int?` into `Number?`** entered `Number` at the arm positions of the join's subset
+  (`Number.(Int | Double)?`: `Double` at 1, the `Long` arm): `rewrap_arms` now moves the arms of an optional of a proper subset to
+  its ceiling's positions (`Ty::option_runtime_arm`).
+- **`"ok" | Other Str | Str`** is refused, `union-decl:overlapping-base`: the open arm already takes every `Str` no literal lists, and
+  the plain arm made two runtime arms of one type (the IR and both backends indexed a third arm of two).
+- **A value lifted into a nested optional of a named union** (`let b: IntOrStr?? = 3`, Rust E0308; Kotlin a ClassCastException)
+  enters the union first (`lift_into_nested_option`). A tag over an optional of a union (`G 3` for `G (IntOrStr?)`) takes the
+  expected union's lowered payload type, so the union is built before the optional (Rust E0308 before, with no nesting). `G 3`
+  into a union with a `None` arm of its own stays open (ROADMAP 0cy).
+- **The `Expr` stack overflow of 0dz does not reproduce** (`a_recursive_union_read_through_a_list_get_compiles`).
+
 ### 2027-03-02 — N23 summary, and N23d: the docs describe the known-arm model ([union-narrow-arm] [binder-projection] [let-arm] [union-arm-reading] [pick-last-binder] [pick-chain-arm])
 
 User decisions: NAMED_UNIONS.md seventy-ninth to eighty-fourth batches (UNION_MODELS.md position P2). N23 is the change from

@@ -40,6 +40,9 @@ pub enum Problem {
     DuplicateTag { span: Span, tag: String },
     /// Two auto-tagged arms of one type once claims are erased.
     ClaimOnly { span: Span, tag: String },
+    /// A plain arm of the base type of the union's literals, beside the open arm `Other`: a value of
+    /// the base could be either [literal-other].
+    OverlappingBase { span: Span, base: String },
     /// An arm of a union of several arms whose tag is the union's own name [union-tag-own-name].
     OwnNameTag { span: Span, name: String },
     /// `Union.Tag` names the arm and also something else.
@@ -655,6 +658,19 @@ fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, proble
             }
         } else {
             seen.insert(&a.tag, a);
+        }
+        // [literal-other] The open arm takes the values of the literals' base that no literal
+        // lists; a plain arm of that base beside it would take them as well.
+        if a.auto_tagged && !a.unit {
+            let text = type_text(&bare(inner));
+            let lit_base = |x: &ArmSrc<'_>| match marked(x.ty).0 {
+                Type::Literal { value, .. } => Some(value.base()),
+                _ => None,
+            };
+            let open = arms.iter().any(|o| o.tag == "Other" && !o.auto_tagged && o.payload.as_ref().is_some_and(|p| type_text(p) == text));
+            if open && arms.iter().any(|l| lit_base(l) == Some(text.as_str())) {
+                problems.push(Problem::OverlappingBase { span: a.span, base: text });
+            }
         }
         // `Union.Tag` is the arm: another thing of that name makes it ambiguous.
         let dotted = format!("{}.{}", t.name.name, a.tag);

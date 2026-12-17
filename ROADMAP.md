@@ -135,16 +135,6 @@ name, as for self-recursion. Not needed by S4f.
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
   (`Ok Str`) for now.
-- **Defect: `over *` on a name narrowed to a one-arm subset whose payload is a union is accepted and does not compile** (found by
-  N23d on the demo copy, notes/NU-N23d-demo.md). The checker lets an `over` leaf read the payload through the narrowed name
-  (`over_leaf_args`), but both emitters bind the arm and not the payload union: rustc E0308 (`expected i32, found Number`),
-  kotlinc `initializer type mismatch`. Loud. Repro: `type J = Number | Text Str`, `fn show(j: J) -> Str { return when j { is Number {
-  "${j.to_str() over *}" } is Text s { s.copy() } } }`, `salvo run --backend rust`. The binder form (`is Number n { n.to_str() over * }`)
-  works. Either the emitters carry the read, or the leaf is refused with the bind-first error.
-- **Defect: a conditional of `Double?` and `Int?` assigned to `Number?` lifts the `Double?` through the `Long` arm** (found by
-  N23d; not narrowing). `let v: Number? = if c { parse_double(s) } else { parse_int(s) }` is `Number::Long(__v_)` over an `f64`
-  (Rust E0308) and a `Long(it as Double)` (Kotlin). Loud. A direct `let v: Number? = parse_double(s)` and an `if` whose branch
-  first binds `let d: Number? = parse_double(s)` are correct. Not checked whether it predates N23c.
 - **Stale wording: `qual-retype:tag-not-claim`'s message says "a tagged value is already its payload where one is wanted"**
   (`messages.rs`), which is true of a value built by a tag and false of a name narrowed to an arm; the message should say a
   binder reaches the payload. `x :: Str` on a `Json.Str` is accepted (an arm and its payload type fit each other,
@@ -682,8 +672,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0dz — Left by N17f slice 2, narrowed views (2027-01-14)
 
-- **A compiler stack overflow** (also at 6d4a7abd2): `type Expr = Lit Int | Neg Expr`, `fn depth(e: Expr) -> Int => e
-  { return 0 }`, `fn f(xs: List<Expr>) -> Int => xs { let first = get(xs, 0) ?: return 0  return depth(first) }`.
 - **A view's root is the variable's name**, not its local id: a shadowing `let` of the same name inside the narrowed
   scope would print (and match in `type!`) as the inner variable. Ranking does not read the root.
 
@@ -779,14 +767,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   Str // b\n | N Str )` prints the arms bare with the two comments below it, so a doc comment on an arm does not survive a
   format and a file holding one is not its own print (`print_tests`). The aws generator writes the arms' descriptions in the
   union's doc comment instead.
-
-### 0ee — Open defect: two non-literal arms over the literals' base index the wrong arm (found 2027-02, N17b-3 S7)
-
-- `type Reply = "ok" | Other Str | Str` (two arms over `Str` beside a literal) compiles on both backends but the arm of a plain `Str` is
-  built as `Union2::U3` on a two-arm union (Rust: `no variant U3`; Kotlin: `unresolved reference 'U3'`). The declared arm index is used
-  where the runtime layout (`salvo_core::literal::runtime_groups`: with two joiners none joins the literals) has fewer or other arms.
-  Repro: the program above with `when r { is "ok" … is Other … is Str … }` and `describe(s)` of a `Str` local. The backends'
-  `runtime_arms` unit test covers the Rust enum layout; the IR's arm index for the third arm is what is wrong.
 
 ### 0dg — Left by N11b, `Other` as a tag (2026-12-25)
 
@@ -1052,10 +1032,7 @@ is left:
 - **Kotlin host ABI (N14b):** a program's generic platform fn over a `T?` is refused at a call whose type argument may be `None`
   or is a type variable (a generic wrapper over it is refused even where every instance is safe), and a generic platform effect
   with a `T?` member is refused whole. A per-instantiation check would let more through.
-- **Rust: a value lifted into a nested optional of a named union** is a rustc error (E0308, found 2027-02 by D1/G2): with
-  `type IntOrStr = Int | Str`, `let b: IntOrStr?? = 3` writes `Some(Some(Some(3i32)))` where `Some(Some(IntOrStr::Int(3)))` is
-  wanted, one `Some` too many and no wrap into the union (Kotlin is right; `Some None` and `None` are right on both). The same
-  lift is what `G 3` into `type Wide = G (IntOrStr?) | None` does. Loud.
+- **Rust: `G 3` into `type Wide = G (IntOrStr?) | None`** (a tag over an optional of a named union, in a union with a `None` arm of its own, so a nested optional) builds the payload as `Some(3i32)` where `Some(Some(IntOrStr::Int(3)))` is wanted (rustc E0308; Kotlin runs it). The plain value `let b: IntOrStr?? = 3` and the same tag in a union with no `None` arm (`G (IntOrStr?) | Other Int`) are right on both. Loud. The lift to the nested optional counts the tag's arm payload as already converted (`lift_into_nested_option`), but the payload's `3` records `make_union[Int]` (a union of the one arm) where the optional of the union is wanted.
 - **Flow joins over a nested optional give its declared type** whenever the paths differ.
 - **Walkers that rebuild a type from its `union_view` with `Ty::union_of` flatten a nested optional**: grep `union_of(` over a
   `union_view`'s arms before trusting a nested type at the IR.

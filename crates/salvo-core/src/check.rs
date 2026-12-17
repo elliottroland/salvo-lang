@@ -8016,6 +8016,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
                 Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
+                Problem::OverlappingBase { span, base } => self.error(*span, messages::union_decl_overlapping_base(base)),
                 Problem::OwnNameTag { span, name } => self.error(*span, messages::union_decl_own_name_tag(name)),
                 Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
                 Problem::AmbiguousQualified { span, tag, written } => self.error(*span, messages::union_decl_ambiguous_qualified(written, tag)),
@@ -36538,6 +36539,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(info) if info.is_recursive() => Some(crate::union_model::unfold_self(w, &info)).filter(binds_a_union).or(want),
                 _ => want,
             },
+            // [tag-optional-payload] The declaration's own payload names a union inside its optional unlowered
+            // (`G (IntOrStr?)`); the expected union's arm holds it as the checker types it.
+            (Some(w), Some(Some((bare, _))), Some(exp)) if w.strip_quals().option_payload().is_some_and(|p| matches!(p, Ty::Named { .. })) => tag_payload_in(exp, bare).filter(|t| t.strip_quals().is_option()).or(want),
             _ => want,
         };
         let payload_ty = self.check_expr(payload, want.as_ref());
@@ -47157,7 +47161,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [option] Into a nested optional, a value is lifted level by level.
-        if self.lift_into_nested_option(span, logical, expected) {
+        if self.lift_into_nested_option(span, logical, expected, site) {
             return;
         }
         // [union-unwrap] A name narrowed to one tagged arm means its payload where the payload
@@ -47603,7 +47607,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `Int?` is `Some` of it, a `Some None` is `Some` of the inner `None`). The `None` value is
     /// the outer `None`, and a value already at the expected depth is itself. Whether it was
     /// handled; a flat optional is left to the rules below, which build it as they always have.
-    fn lift_into_nested_option(&mut self, span: Span, logical: &Ty, expected: &Ty) -> bool {
+    fn lift_into_nested_option(&mut self, span: Span, logical: &Ty, expected: &Ty, site: CoerceSite) -> bool {
         let want = expected.strip_quals();
         if !want.option_payload().is_some_and(Ty::may_be_none) || logical.strip_quals().is_none_ty() {
             return false;
@@ -47614,6 +47618,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             t @ Ty::Subset { ceiling, arms, .. } if t.is_option() && arms.len() == 1 => match arms.iter().next() {
                 Some(0) => option_levels(&ceiling.args[0]).max(usize::from(ceiling.args[0].strip_quals().is_none_ty())),
                 _ => return false,
+            },
+            // [tag-optional-payload] A tag's value enters the arm of its tag, whose payload the tag's own argument
+            // already converted to the arm's (`G 3` into `G (IntOrStr?) | None` holds `IntOrStr?`).
+            Ty::Tagged { tag, .. } => match want.value_arms().iter().find_map(|a| match a {
+                Ty::Tagged { tag: t, payload } if t == tag => Some(option_levels(payload)),
+                _ => None,
+            }) {
+                Some(levels) => levels,
+                None => option_levels(logical.strip_quals()),
             },
             t => option_levels(t),
         };
@@ -47628,7 +47641,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(p) = at.option_payload().cloned() else { break };
             at = p;
         }
-        let steps = targets.into_iter().rev().map(|target| ConvertStep::WrapOption { target }).collect();
+        // [option] The innermost payload is the value's own level: a union there takes the value as an arm
+        // first (`3` into `IntOrStr??` is `Some (Some (IntOrStr 3))`).
+        let mut steps = if !matches!(logical.strip_quals(), Ty::Tagged { .. }) && at.strip_quals().is_union_like() && !at.is_none_ty() && !crate::types::same_repr(&at.strip_quals().runtime_view(), &logical.strip_quals().runtime_view()) {
+            self.payload_steps(span, logical, &at, site)
+        } else {
+            Vec::new()
+        };
+        steps.extend(targets.into_iter().rev().map(|target| ConvertStep::WrapOption { target }));
         self.out.converts.insert(self.key(span), Convert { steps });
         true
     }
@@ -47848,6 +47868,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         match crate::literal::runtime_arm_map(&fa, &ta, &map) {
             Ok(arms) => {
+                // [option-arms] An optional of a proper subset (`Number.(Int | Double)?`, a branch
+                // join's type) counts its arms flat; they enter the ceiling's runtime union at
+                // their ceiling positions.
+                let arms: Vec<Option<usize>> = if to.strip_quals().is_option() && !held_opt(to) {
+                    arms.into_iter().map(|a| a.map(|j| to.option_runtime_arm(j))).collect()
+                } else {
+                    arms
+                };
                 let positions = crate::literal::runtime_positions(&fa);
                 let mut inner_rt: Vec<Option<Box<crate::union_convert::Rebuild>>> = vec![None; arms.len()];
                 for (i, r) in inner.into_iter().enumerate() {

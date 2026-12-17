@@ -37,10 +37,10 @@ fn three(a: Json | Str, b: Json | Str, c: Json | Str, d: Json | Str) [] -> Str {
 }
 
 // The same place again inside a leaf is narrowed there, as by hand: the
-// inner call has no union to carve in the `Str` leaf, and no `Str` arm in
-// the other.
+// inner call has no union to carve in the `Str` leaf, and in the other the
+// place is the `Json` arm, which is bound before its union is carved.
 fn narrowed(a: Json | Str) [] -> Str {
-    //~ error[call-over:no-such-arm]
+    //~ error[call-over:narrowed-arm]
     //~ error[call-over:no-subjects]
     return k(a, show(a) over Json | Str) over Json | Str
 }

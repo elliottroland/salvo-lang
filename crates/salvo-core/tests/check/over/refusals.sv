@@ -74,6 +74,18 @@ fn no_subjects(n: Int) [] -> Int {
     return two(n, n) over Int
 }
 
+// A name narrowed to an arm that holds a union is the arm: bind the payload first.
+type Shown = Json | Label Str
+fn narrowed_arm(s: Shown) [] -> Int {
+    return when s {
+        is Json {
+            //~ error[call-over:narrowed-arm]
+            only(s) over *
+        }
+        is Label { 0 }
+    }
+}
+
 // A named argument is not carved.
 fn argument(u: Json | Str) [] -> Int {
     //~ error[call-over:argument]

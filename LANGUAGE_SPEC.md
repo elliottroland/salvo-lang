@@ -1008,7 +1008,9 @@ Conventions:
     declaration's `split_lead`). An optional of the tag application is bracketed,
     `(Held Int)?`, or written `Held Int | None` or `Option<Held Int>`, and displays as
     `(Held Int)?`. The payload lifted where it is checked (`Held 3` for `Held (Int?)`)
-    is not lifted again by the tag's conversion. A tag over an optional
+    is not lifted again by the tag's conversion. A payload that names a union under its `?` is checked against the
+    expected union's lowered payload, so a value of one of its arms is built into the union
+    first (`G 3` for `G (IntOrStr?) | Other Int` is `G (Some (IntOrStr 3))`). A tag over an optional
     payload beside `None` (`Good (Int?) | None`) is an `Option` of a tag whose
     payload may be `None`, a nested optional ([option]): a tag is its payload at run
     time, so the IR refuses it as it refuses `Int??` (`Ty::may_be_none`). A tag over
@@ -1065,7 +1067,8 @@ Conventions:
   from colliding constructors (`union-decl:duplicate-tag`); two auto-tagged
   arms of one type once claims are erased (`union-decl:claim-only-arms`, Q12:
   `type Text = Full NonEmpty Str | Plain Str`, not `NonEmpty Str | Str`); an arm
-  with no named constructor and no tag (`union-decl:untagged-arm`); a
+  with no named constructor and no tag (`union-decl:untagged-arm`); a plain arm of the literals' base beside the open arm (`"ok" | Other Str | Str`,
+  `union-decl:overlapping-base`: `Other` already takes every value no literal lists); a
   type-variable arm with no tag (`union-decl:untagged-variable`, decision 4); `Union.Tag`
   naming the arm and also another declaration, as `namespace Number { struct
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
@@ -3325,6 +3328,11 @@ Conventions:
   * The mapping **consumes** its input, so it takes an owned copy: the subject is
     still readable after the form ([op-elvis-guard], and the arms the right side
     reads). Kotlin needs no copy, its values being references.
+  * **Positions in the ceiling**: an optional of a proper subset (`Number.(Int | Double)?`, the type a branch join
+    gives) counts its arms flat, and a conversion into the optional of the whole union enters each at its ceiling's
+    position (`Ty::option_runtime_arm`): a conditional of `Double?` and `Int?` into `Number?` builds `Double` at its own
+    arm. A value entering a nested optional of a union (`let b: IntOrStr?? = 3`) enters the union first, then each
+    `Some` level (`lift_into_nested_option`).
 
   * **A union narrowed to some of its arms is read as the narrower union**
     (2026-10-20): the IR's narrowing binding already holds it, so a use is
@@ -8516,6 +8524,9 @@ Conventions:
     position (the stamped body is what is checked). An operand of unknown
     type is no position; when every operand is unknown the clause says
     nothing [type-unknown-lenient]; no position is `call-over:no-subjects`.
+    An operand that is one arm of a union, that arm holding a union (a name narrowed by `is Number`
+    where `type J = Number | Text Str`), is `call-over:narrowed-arm`: it is the arm, as a `when`
+    over it sees it, and its payload union is reached by a binder (`is Number n`), whose `over` is carved.
     Only a subject keeps what its probe reported; every other operand's
     probe is forgotten (`Checked::forget_checked`) and it is checked in each
     leaf at the parameter's type there. A tuple alternative has a part per

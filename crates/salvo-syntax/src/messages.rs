@@ -1086,6 +1086,11 @@ messages! {
     call_over_no_subjects = "call-over:no-subjects" () =>
         "no argument of this call is a union, an optional, `Any` or a type variable, so `over` \
          has nothing to carve: remove it";
+    /// An `over` operand that is the arm of a union holding a union.
+    call_over_narrowed_arm = "call-over:narrowed-arm" (ty: &str) => format!(
+        "this operand is `{ty}`, one arm of its union, which holds a union of its own: `over` would carve the arm, \
+         not the union inside it. Bind the payload first (`is Arm payload`) and write `over` on the binder"
+    );
     /// An `over` nested too deep in copies.
     call_over_too_deep = "call-over:too-deep" () =>
         "this `over` call is nested too deeply inside other `over` calls or calls dispatched over \
@@ -5708,6 +5713,10 @@ messages! {
     /// [union-decl] Two arms of one union with one tag.
     union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(
         "two arms of this union are tagged `{tag}`: write a different tag on one of them"
+    );
+    /// [literal-other] A plain arm of the literals' base beside the open arm.
+    union_decl_overlapping_base = "union-decl:overlapping-base" (base: &str) => format!(
+        "a plain `{base}` arm overlaps the literals and the open arm `Other {base}`, which already takes every `{base}` no literal lists: drop this arm"
     );
     /// [union-tag-own-name] An arm of a union of several arms tagged with the union's own name.
     union_decl_own_name_tag = "union-decl:own-name-tag" (name: &str) => format!(

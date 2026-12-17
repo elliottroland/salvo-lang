@@ -171,6 +171,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             if let Some(pos) = self.over_position(i, t) {
+                // [call-over] A name narrowed to an arm that holds a union is the arm, as a `when`
+                // over it sees it; its payload union is reached by a binder.
+                if t.strip_quals().tagged_arm().is_some() && t.strip_quals().payload_union().is_some() {
+                    self.error(operands[i].span(), messages::call_over_narrowed_arm(&t.strip_quals().to_string()));
+                    return self.over_refused(&mut probed, &|_| true, else_block.as_ref());
+                }
                 positions.push(pos);
             }
         }

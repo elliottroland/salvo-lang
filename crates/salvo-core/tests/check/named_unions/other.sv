@@ -190,3 +190,7 @@ fn uses() -> Int {
     let _x = Other "z"
     return 1
 }
+
+//--- a_plain_arm_of_the_base_beside_the_open_arm_is_refused
+//~ error[union-decl:overlapping-base]
+type Reply = "ok" | Other Str | Str
