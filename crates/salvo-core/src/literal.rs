@@ -153,6 +153,25 @@ pub fn mentions_lit(ty: &Ty) -> bool {
     }
 }
 
+/// [type-literal] Whether a type mentions a literal written outside any declared union: a declared
+/// union (`Cmd = "go" | Move Int`) is a type of its own wherever it is an argument, so its literal
+/// arms are not mentioned here, where [`mentions_lit`] reads through it.
+pub fn mentions_bare_lit(ty: &Ty) -> bool {
+    if ty.strip_quals().is_set() {
+        return false;
+    }
+    match ty.walk_form() {
+        UnionForm::One(Ty::Lit(_)) => true,
+        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(mentions_bare_lit),
+        UnionForm::One(Ty::Named { args, .. }) => args.iter().any(mentions_bare_lit),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions_bare_lit(base),
+        UnionForm::One(Ty::Tagged { payload, .. }) => mentions_bare_lit(payload),
+        UnionForm::One(Ty::Array(e)) => mentions_bare_lit(e),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => params.iter().any(mentions_bare_lit) || mentions_bare_lit(ret),
+        _ => false,
+    }
+}
+
 /// The runtime representation of a type: every literal becomes its base, and
 /// every union collapses its literals as the module documentation says.
 pub fn collapse_ty(ty: &Ty) -> Ty {
@@ -209,6 +228,16 @@ pub fn widen(ty: &Ty) -> Ty {
         return widen_arms(ty);
     }
     widen_arms(ty)
+}
+
+/// [type-literal] [`widen`] for a type that is an argument of another: a declared union inside it
+/// (`List<Cmd>`) stays itself, as it is no literal the argument wrote.
+pub fn widen_written(ty: &Ty) -> Ty {
+    if ty.strip_quals().is_set() || mentions_bare_lit(ty) {
+        widen(ty)
+    } else {
+        ty.clone()
+    }
 }
 
 fn widen_arms(ty: &Ty) -> Ty {

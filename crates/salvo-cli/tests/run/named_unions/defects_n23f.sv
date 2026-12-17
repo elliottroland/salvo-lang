@@ -185,3 +185,65 @@ fn main() [use] -> None {
 //= stdout
 //= 1
 //= 1
+
+//--- a_list_of_a_union_with_literal_arms_is_an_ordinary_list
+// [type-literal] A `List<Cmd>` of a union with literal arms is walked, built from literals and tags,
+// sized, read, mapped and tested element by element like any list.
+type Cmd = "go" | "stop" | Move Int
+
+fn describe(c: Cmd) [] -> Str {
+    return when c {
+        is "go" { "going" }
+        is "stop" { "stopping" }
+        is Move n { "move ${n}" }
+    }
+}
+
+fn count_moves(xs: List<Cmd>) [] -> Int {
+    let n = 0
+    for c in xs {
+        if c is Move {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs: List<Cmd> = List<Cmd>("go", Move 3, "stop", Move 4)
+    for c in xs {
+        println(describe(c))
+    }
+    println("${size(xs)}")
+    println("${get(xs, 1) is Move}")
+    println("${get(xs, 0) is Move}")
+    let ds = map(xs, describe)
+    println(join(ds, ","))
+    println("${count_moves(xs)}")
+    let ys: Mut List<Cmd> = Mut List()
+    add(ys, "stop")
+    add(ys, Move 9)
+    println("${size(ys)} ${count_moves(ys)}")
+    let e = first(xs)
+    println("${e is "go"}")
+    println("${get(xs, 0) is "go"} ${get(xs, 1) is "stop"}")
+    let m: Cmd = Move 5
+    if m is Move {
+        println("${size(List<Cmd>(m))}")
+    }
+}
+//= stdout
+//= going
+//= move 3
+//= stopping
+//= move 4
+//= 4
+//= true
+//= false
+//= going,move 3,stopping,move 4
+//= 2
+//= 2 1
+//= true
+//= true false
+//= 1

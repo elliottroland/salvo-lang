@@ -71,3 +71,23 @@ type Port = "port"
 type Bad = Short "port" | "port"
 //~ error[type-literal-qualified:listed-twice]
 type BadAliased = Short Port | "port" | "host"
+
+// [type-literal] A literal meets the type a written or earlier-bound type argument gives its parameter, and only
+// the literals that type lists.
+type Cmd = "go" | "stop" | Move Int
+
+fn takes<T>(x: T) [] -> Int {
+    return 2
+}
+
+fn built(ys: Mut List<Cmd>) [] -> None => ys {
+    let _ok = List<Cmd>("go", Move 3)
+    add(ys, "stop")
+    let _one = takes<Cmd>("go")
+    //~ error[call-resolve:no-overload]
+    let _bad = List<Cmd>("bogus")
+    //~ error[call-resolve:no-overload]
+    add(ys, "other")
+    //~ error[call-resolve:no-overload]
+    let _bad2 = takes<Cmd>("nope")
+}

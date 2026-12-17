@@ -127,13 +127,6 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 - **Transitional: a literal-set arm and a payload-less arm may still be read as the payload** (`allowed_payload_read` in
   `check.rs`). Question 105 (literal arms) decides it; the allowance goes with the answer.
-- **Defect: a list of a union with literal arms is refused where it is used** (N23f made `List(x)` of such an `x` a `List<Cmd>`; found
-  after it). With `type Cmd = "go" | "stop" | Move Int`: `for c in xs { describe(c) }` over a `List<Cmd>` types `c` as `(Str | Move
-  Int) in xs` and is `call-resolve:no-overload` for `describe(Cmd)`; `List<Cmd>("go", Move 3)` is `no matching overload for
-  List(Str, Move Int)`; `size(xs)` (std's `size<T canbe linear>`) is `no matching overload` at `T = Cmd`; and over a name narrowed to
-  `Move` the variadic slot reads it as its payload (`union-arm-reading:payload-read`): the literal collapse keeps such an arm its
-  payload at run time (`tagged_arm` is `None`). All loud. The element, the variadic slot and a generic's `T` take the collapsed
-  runtime union where the declared one is meant.
 - **Defect F1: a written `U.Arm` of an auto-tagged arm inside a tag payload type becomes its payload.** With
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
@@ -187,13 +180,18 @@ and the `Arc` is `'static`; the same literal written in the arm is `move`); and 
 (`type Slot = Held (() -> Int)? | Empty`, `Held(() -> k * 2)`) builds `Some(closure)` without the `Arc` (E0308) and calls the
 narrowed optional as `h()` (E0618).
 
-**Left by the message-set build (2027-02):** a message narrowed to a strict subset of its protocol and sent on with
-`send(to, m)` is forwarded by a switch over the arms the part holds, when the call is in a handler for a concrete protocol
-(`message_send` reads the part from the checker's type of `m`). In a handler generic over its face (`lower_forwards`, after
-instantiation) the part is not known: the switch covers every arm, and on Rust an arm that holds a `Reply` reads it as
-`.clone()` (`SalvoReply` has none, rustc E0599) though it cannot be reached. The same holds for a narrowed `message[A, B]` (a free union) and a nested message set narrowed below its outer arm: the switch covers every arm. A rustc error, never wrong output. Fix: the
-instantiated call needs the held arms of its `m` (the checker's type of the argument, kept per call span, or the enclosing
-switch arm's test).
+**Left by the message-set build (2027-02), re-checked by N23f:** the three shapes (a handler generic over its face, a narrowed
+`message[A, B]`, a nested message set narrowed below its outer arm) no longer reproduce a rustc error: a generic relay forwards the
+whole `message[E]` (its `Reply` arm included) and compiles, and a free union or a set held in a named union narrowed with
+`is` forwards by the arms it holds on both backends (run data `actors/messages.sv`). The Rust `.clone()` of an unreachable `Reply`
+arm needs a narrowing the checker accepts with that arm still in the type, and it does not accept one (next bullet), so no program
+reaches it today.
+- **Defect: a `when` over a free union (`message[Inventory, Payments]`) or a set held in a named union whose face has a `Reply`
+  arm, with one arm `is .Restock | .Clear { send(st, m) }` and the `Reply` handled in another (`is .Report r { send(st, r) }`,
+  or `is .Remove | .Report { send(st, m) }`), is "`m` owns a linear value that is consumed on some paths but not others"**
+  (`ir/check.rs`), where the same `when` over `message[Inventory]` alone is accepted. The ledger of the narrowed `m` is
+  per runtime arm of a nested set; the free union's arms are the nested sets.
+- **Defect: an actor member named `drop` is E0040/E0061 on Rust** (`h.lock().unwrap().drop(n)` reads as `Drop::drop`).
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

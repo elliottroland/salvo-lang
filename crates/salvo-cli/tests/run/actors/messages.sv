@@ -549,3 +549,46 @@ fn main() [use, spawn] {
 }
 //= stdout
 //= message 1; other 2; 
+
+//--- a_message_set_held_in_a_union_is_sent_on_by_the_arms_it_holds
+// [actor-message] A message set that is one arm of a named union, narrowed to some of its messages
+// with `is`, is sent on as the member it is, on both backends.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn remove(n: Int)
+    send fn clear()
+}
+
+actor effect Seen {
+    send fn seen(out: Reply<Str>) => !out
+}
+
+handler Cart() for Ordered Shop, Ordered Seen {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn add(n: Int) { log = "${log}add ${n}; " }
+    send fn remove(n: Int) { log = "${log}remove ${n}; " }
+    send fn clear() { log = "${log}clear; " }
+    send fn seen(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+type ShopOrInt = message[Shop] | Int
+
+fn forward(shop: eff[Shop], x: ShopOrInt) [] -> None => !x {
+    if x is Shop.Add | Shop.Clear {
+        send(shop, x)
+    }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let (shop, seen) = spawn Cart() on p
+    forward(copy(shop), Shop.Add { n: 3 })
+    forward(copy(shop), 7)
+    forward(copy(shop), Shop.Clear {})
+    forward(copy(shop), Shop.Remove { n: 1 })
+    println(waitfor out: Reply<Str> { seen.seen(out) })
+}
+//= stdout
+//= add 3; clear; 

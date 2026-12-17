@@ -41575,7 +41575,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// one only with `next`'s result shape, `T?` (D-3): a
     /// `next` of any other shape is an ordinary fn [op-unique-shape].
     fn for_fits(&mut self, name: &str, ty: &Ty) -> bool {
-        let arg = crate::literal::widen(ty).strip_quals().clone();
+        let arg = crate::literal::widen_written(ty).strip_quals().clone();
         let shaped = |ret: &Ty| name != "next" || ret.is_unknown() || step_element(ret.strip_quals()).is_some();
         if self.own_implicits.iter().any(|p| Self::own_for_fit(p, name, ty) == ArgFit::Whole) {
             return true;
@@ -41764,7 +41764,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn for_subject(&mut self, iter_ty: &Ty, iterable: &'p Expr, for_span: Span) -> Ty {
         let span = iterable.span();
         // [union-unwrap] A tagged subject is walked as its payload.
-        let ty = crate::literal::widen(iter_ty.untag());
+        let ty = crate::literal::widen_written(iter_ty.untag());
         let subject = ty.shape().clone();
         if subject.is_unknown() || matches!(subject, Ty::Never) {
             return Ty::Unknown;
@@ -45242,6 +45242,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             t.match_none = true;
             return Some(t);
         }
+        // [option-arms] A borrowed union with literal arms is one arm of its optional, tested as the
+        // optional's (`get(xs, 0) is Move` over a `List<Cmd>`).
+        if let Some(t) = self.borrowed_optional_test(repr, pat) {
+            return Some(t);
+        }
         if crate::literal::mentions_lit(repr) {
             return self.literal_union_test(repr, pat);
         }
@@ -45257,9 +45262,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             return self.union_test_for(repr, &CheckPat { exact: Some(flat), ..pat.clone() });
-        }
-        if let Some(t) = self.borrowed_optional_test(repr, pat) {
-            return Some(t);
         }
         // [union-ceiling] A set's arms sit where its ceiling's do (T4): the test is
         // over the runtime union.
@@ -49015,7 +49017,15 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     // A declared union with a literal arm (`Cmd = "go" | Move Int`) is itself a type a variable binds, not
     // the base its literals widen to.
     let names_a_union = arg.is_set() && matches!(param.union_form(), UnionForm::One(Ty::Var(_)));
-    if crate::literal::mentions_lit(arg) && !crate::literal::mentions_lit(param) && !names_a_union {
+    // A variable already bound to a type the literal fits (`g<Cmd>("go")`) takes it as it is.
+    if let (UnionForm::One(Ty::Var(g)), true) = (param.union_form(), matches!(arg, Ty::Lit(_))) {
+        if subst.get(g).is_some_and(|bound| crate::types::converts_into(arg, bound)) {
+            return true;
+        }
+    }
+    // Inside a type argument (`List<Cmd>`) a declared union stays itself too.
+    let lit_arg = if arg.is_set() { crate::literal::mentions_lit(arg) } else { crate::literal::mentions_bare_lit(arg) };
+    if lit_arg && !crate::literal::mentions_lit(param) && !names_a_union {
         let w = crate::literal::widen(arg);
         if w != *arg {
             return unify(param, &w, subst);
@@ -54750,6 +54760,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [type-literal] A literal argument is typed without an expected
             // type (its base, `Str`); where this candidate's parameter lists
             // the literal, it is that literal for the fit.
+            // A type argument written for the call (`List<Cmd>("go")`) is the type a literal meets.
+            // So is what the other arguments bind (`add(xs, "stop")` over a `Mut List<Cmd>`).
+            let written_generics: HashSet<String> = entry.generic_names().into_iter().collect();
+            let mut written: HashMap<String, Ty> = if type_args.is_empty() { HashMap::new() } else { self.cand_seed(entry, type_args) };
+            if !written_generics.is_empty() && args.iter().any(|a| expr_literal(a).is_some()) {
+                for (i, t) in arg_tys.iter().enumerate() {
+                    if let (Some(p), None) = (patterns.get(i), expr_literal(args[i])) {
+                        let mut trial = written.clone();
+                        if !t.is_unknown() && unify(p, t, &mut trial) {
+                            written = trial;
+                        }
+                    }
+                }
+            }
             let lit_tys: Vec<Ty> = arg_tys
                 .iter()
                 .enumerate()
@@ -54783,7 +54807,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     patterns
                         .get(i)
-                        .and_then(|p| expr_literal(args[i]).and_then(|l| adopt_literal(Some(p), l)))
+                        .and_then(|p| {
+                            let p = if written.is_empty() { p.clone() } else { substitute_vars(p, &written, &written_generics) };
+                            expr_literal(args[i]).and_then(|l| adopt_literal(Some(&p), l))
+                        })
                         .unwrap_or_else(|| t.clone())
                 })
                 .collect();

@@ -472,6 +472,9 @@ Conventions:
     that arm (`"A" | "B"` is a `Str`; with `None`, a `Str?`).
     `salvo_core::literal` is the one definition (`collapse_ty`,
     `collapse_ast`, `runtime_arm`).
+  * A **declared** union with literal arms is a type of its own where it is a type argument: `List<Cmd>` is never widened to
+    `List<Str | Move Int>` (unification, a `for` subject, std's generics over it; `mentions_bare_lit`, `widen_written`), and a
+    literal argument meets the type a written or earlier-bound type argument gives its parameter (`List<Cmd>("go", Move 3)`).
   * The checker reasons over the *declared* union (narrowing and
     exhaustiveness are about the literals); the side tables a backend reads
     (`converts`, `tests`, `narrowed_reads`) are in runtime arms —

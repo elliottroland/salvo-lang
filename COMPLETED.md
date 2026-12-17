@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-04 — N23f part 2: a list of a union with literal arms is an ordinary list; the forwarding shapes re-checked ([type-literal] [option-arms] [actor-sent])
+
+- **`List<Cmd>` of `type Cmd = "go" | "stop" | Move Int` is usable.** A declared union is no literal its argument wrote, so `widen`
+  leaves it alone where it is a type argument (`mentions_bare_lit`, `widen_written`, used by unification, the `for` subject and its
+  `next`/`iter` probe); the literal arms made `for c in xs` type `c` as `(Str | Move Int) in xs`, and `size`, `get`, `map` and
+  every std generic over the list were `no matching overload`. A literal argument meets the type a written or earlier-bound type
+  argument gives its parameter (`List<Cmd>("go", Move 3)`, `add(ys, "stop")`, `g<Cmd>("go")`), and a literal the type does not list is
+  still refused (check data `literals/literals.sv`). A test of the optional `get` answers (`get(xs, 0) is Move`) is
+  the borrowed optional's test, tried before the literal-union test, which found no arm and emitted an empty pattern. Run data
+  `named_unions/defects_n23f.sv` `a_list_of_a_union_with_literal_arms_is_an_ordinary_list`.
+- **The three message-forwarding shapes of ROADMAP 0ed** (a handler generic over its face, a narrowed `message[A, B]`, a set below its
+  outer arm) no longer reproduce a Rust error: the first forwards the whole set, the others forward by the arms held (run data
+  `actors/messages.sv` `a_message_set_held_in_a_union_is_sent_on_by_the_arms_it_holds`). Found beside them and recorded in ROADMAP
+  0ed: a linear `Reply` arm split across the arms of a `when` over a free union, and an actor member named `drop` on Rust.
+
 ### 2027-03-03 — N23f: accepted programs a backend failed on, fixed or refused ([option-arms] [call-over] [literal-other] [option])
 
 Defects that ROADMAP kept open in 0ej, 0ee, 0cy and 0dz, in which the checker accepted a program and a backend then failed on it.
@@ -189,7 +204,7 @@ Defects that ROADMAP kept open in 0ej, 0ee, 0cy and 0dz, in which the checker ac
   arm's type so a `let` with no annotation infers the trait object); `a_once_arm_is_called` runs on both backends now. The
   second shape of that item, `when f { is Good { return f() } }`, is a `union-arm-reading:payload-read` refusal since N23c.
 - **Cleanups**: `qual-retype:tag-not-claim` says a binder reaches a tag's payload (not that a tagged value is its payload); comments citing `[tag-transparent]` cite `[union-arm-reading]`, and `[is-check]` is `[is-union]`.
-- **`List(x)` of a declared union with literal arms** (`type Cmd = "go" | "stop" | Move Int`) is a `List<Cmd>`: unification no longer widens a named union that mentions literals when it binds a type variable (`unify_inner`, [type-literal]). Using such a list (iterating it, std's generics over it) is still refused; ROADMAP 0ej.
+- **`List(x)` of a declared union with literal arms** (`type Cmd = "go" | "stop" | Move Int`) is a `List<Cmd>`: unification no longer widens a named union that mentions literals when it binds a type variable (`unify_inner`, [type-literal]). Using such a list is the entry above.
 - **Mutual recursion between declared unions** (`Tree = Node Forest | …`, `Forest = Many List<Tree> | …`) is refused, `union-decl:mutual-recursion` (`UnionTable::refuse_mutual_recursion`): the expansion had no finite row and hung `analyze`; accepting it needs the recursion machinery generalized to cycles (ROADMAP 0dw).
 - **The `Expr` stack overflow of 0dz does not reproduce** (`a_recursive_union_read_through_a_list_get_compiles`).
 
