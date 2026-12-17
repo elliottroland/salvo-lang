@@ -63,6 +63,12 @@ Decided in part (NAMING.md §1a): `/` separates module paths and `.` reaches wit
 `mut`, and the type-named functions are retired. Plan and build next: NAMING.md is the design document, and the first step is its
 plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECISIONs in it answered before code.
 
+### Then: error traces (ERROR_TRACES.md)
+
+A survey; its questions (Q1–Q8, with Q2 split into Q2a–Q2c) are open. Recommendation: record the error path and show it in
+`salvo test` reports, carried with the failure and kept in a caught `Err` (option C2), with a cause form of `throw` for a
+caught-and-replaced error.
+
 ### N — A nested-namespace import (left by namespaces, 2026-10-16)
 
 `namespace X { … }` is built (COMPLETED.md, "Namespaces"). A **nested-namespace
