@@ -168,3 +168,27 @@ fn read(a: Attr) [] -> Int => a {
         is L a_l { size(a_l) }
     }
 }
+
+//--- two_unions_that_hold_each_other_are_refused
+// [union-recursive] A union holds only itself: a cycle of two declarations has no finite row.
+struct Leaf { n: Int }
+//~ error[union-decl:mutual-recursion]
+type Tree = Node Forest | Tip Leaf
+//~ error[union-decl:mutual-recursion]
+//~ error[union-decl:not-yet]
+type Forest = Many List<Tree> | Empty
+
+//--- a_cycle_through_an_alias_is_refused_too
+struct Leaf { n: Int }
+type Ts = List<Tree>
+//~ error[union-decl:mutual-recursion]
+//~ error[union-decl:not-yet]
+type Tree = Node Forest | Tip Leaf
+//~ error[union-decl:mutual-recursion]
+type Forest = Many Ts | Empty
+
+//--- a_struct_between_two_unions_breaks_the_cycle
+struct Leaf { n: Int }
+type Tree = Node Wrap | Tip Leaf
+struct Wrap { f: Forest }
+type Forest = Many List<Tree> | Empty

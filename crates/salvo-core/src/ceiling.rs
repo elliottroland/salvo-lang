@@ -40,6 +40,9 @@ pub enum Problem {
     DuplicateTag { span: Span, tag: String },
     /// Two auto-tagged arms of one type once claims are erased.
     ClaimOnly { span: Span, tag: String },
+    /// An arm that names another declared union which names this one back: a cycle of two or more
+    /// declarations has no finite row [union-recursive].
+    MutualRecursion { span: Span, name: String },
     /// A plain arm of the base type of the union's literals, beside the open arm `Other`: a value of
     /// the base could be either [literal-other].
     OverlappingBase { span: Span, base: String },
@@ -791,11 +794,15 @@ impl<'p> UnionTable<'p> {
     /// qualifier keys seeded on `symbols`.
     pub fn build(program: &'p Program, resolution: &Resolution<'p>, symbols: &Symbols<'p>) -> UnionTable<'p> {
         let mut table = UnionTable::default();
+        let mut aliases: HashMap<(String, String), &'p Type> = HashMap::new();
         for (file, module) in program.modules.iter().enumerate() {
             let path = &program.files[file].module;
             let scope = &resolution.scopes[file];
             for item in &module.items {
                 let Item::Type(t) = item else { continue };
+                if let (Some(body), true) = (t.alias.as_ref(), t.generics.is_empty()) {
+                    aliases.insert((path.to_string(), t.name.name.clone()), body);
+                }
                 if let Some(declared) = analyze(t, file, path, scope, symbols) {
                     if let Some(alias) = t.alias.as_ref() {
                         table.bodies.insert(alias as *const Type as usize);
@@ -811,7 +818,62 @@ impl<'p> UnionTable<'p> {
                 }
             }
         }
+        table.refuse_mutual_recursion(&aliases);
         table
+    }
+
+    /// [union-recursive] A declared union that reaches itself through another declared union's
+    /// payload is refused where the arm that continues the cycle is written. Its references stay
+    /// names, as a union's own are, so the declarations lower finitely and the refusal is all there is.
+    fn refuse_mutual_recursion(&mut self, aliases: &HashMap<(String, String), &'p Type>) {
+        let decls: Vec<usize> = self.by_decl.keys().copied().collect();
+        let names: HashMap<usize, String> = decls.iter().map(|&d| (d, self.by_decl[&d].decl.name.name.clone())).collect();
+        // A payload holds `name` when it writes it, or writes an alias of the same module that does.
+        fn holds(ty: &Type, name: &str, module: &str, aliases: &HashMap<(String, String), &Type>, depth: usize) -> bool {
+            mentions(ty, name)
+                || depth < 8 && aliases.iter().any(|((m, alias), body)| m == module && mentions(ty, alias) && holds(body, name, module, aliases, depth + 1))
+        }
+        let edges = |from: usize| -> Vec<usize> {
+            let d = &self.by_decl[&from];
+            let module = d.module.to_string();
+            decls
+                .iter()
+                .copied()
+                .filter(|&to| to != from && self.by_decl[&to].module == d.module && d.arms.iter().any(|a| a.payload.as_ref().is_some_and(|p| holds(p, &names[&to], &module, aliases, 0))))
+                .collect()
+        };
+        let reaches = |start: usize, goal: usize| -> bool {
+            let mut seen = vec![start];
+            let mut stack = vec![start];
+            while let Some(at) = stack.pop() {
+                for next in edges(at) {
+                    if next == goal {
+                        return true;
+                    }
+                    if !seen.contains(&next) {
+                        seen.push(next);
+                        stack.push(next);
+                    }
+                }
+            }
+            false
+        };
+        let mut found: Vec<(usize, Span, String)> = Vec::new();
+        for &d in &decls {
+            let next = edges(d).into_iter().find(|&n| reaches(n, d));
+            let Some(n) = next else { continue };
+            let decl = &self.by_decl[&d];
+            let module = decl.module.to_string();
+            if let Some(arm) = decl.arms.iter().find(|a| a.payload.as_ref().is_some_and(|p| holds(p, &names[&n], &module, aliases, 0))) {
+                found.push((d, arm.span, names[&n].clone()));
+            }
+        }
+        for (d, span, name) in found {
+            if let Some(declared) = self.by_decl.get_mut(&d) {
+                declared.recursive = true;
+                declared.problems.push(Problem::MutualRecursion { span, name });
+            }
+        }
     }
 
     /// [union-tag-scope] Every declared tag of the table, with where each is written in the

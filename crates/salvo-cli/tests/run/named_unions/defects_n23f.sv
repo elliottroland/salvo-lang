@@ -162,3 +162,26 @@ fn main() [use] -> None {
 //= 41
 //= 12
 //= 11
+
+//--- a_list_of_a_union_with_literal_arms_keeps_the_union
+// [type-literal] A variable bound to a declared union with literal arms is that union, not the
+// base its literals widen to.
+type Cmd = "go" | "stop" | Move Int
+
+fn pick(x: Cmd) -> List<Cmd> => !x {
+    let xs: List<Cmd> = List(x)
+    return xs
+}
+
+fn how_many(xs: List<Cmd>) -> Int => xs {
+    return 1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(how_many(pick("go")))
+    println(how_many(pick(Move 3)))
+}
+//= stdout
+//= 1
+//= 1

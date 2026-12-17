@@ -8016,6 +8016,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
                 Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
+                Problem::MutualRecursion { span, name } => self.error(*span, messages::union_decl_mutual_recursion(&d.decl.name.name, name)),
                 Problem::OverlappingBase { span, base } => self.error(*span, messages::union_decl_overlapping_base(base)),
                 Problem::OwnNameTag { span, name } => self.error(*span, messages::union_decl_own_name_tag(name)),
                 Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
@@ -49011,7 +49012,10 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     // [type-literal] A literal argument binds a type variable to its *base*
     // (`List("a", "b")` is a `List<Str>`), and a union of literals meets a
     // non-literal parameter as its base — the widening rule.
-    if crate::literal::mentions_lit(arg) && !crate::literal::mentions_lit(param) {
+    // A declared union with a literal arm (`Cmd = "go" | Move Int`) is itself a type a variable binds, not
+    // the base its literals widen to.
+    let names_a_union = arg.is_set() && matches!(param.union_form(), UnionForm::One(Ty::Var(_)));
+    if crate::literal::mentions_lit(arg) && !crate::literal::mentions_lit(param) && !names_a_union {
         let w = crate::literal::widen(arg);
         if w != *arg {
             return unify(param, &w, subst);

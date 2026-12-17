@@ -1069,7 +1069,9 @@ Conventions:
   `type Text = Full NonEmpty Str | Plain Str`, not `NonEmpty Str | Str`); an arm
   with no named constructor and no tag (`union-decl:untagged-arm`); a plain arm of the literals' base beside the open arm (`"ok" | Other Str | Str`,
   `union-decl:overlapping-base`: `Other` already takes every value no literal lists); a
-  type-variable arm with no tag (`union-decl:untagged-variable`, decision 4); `Union.Tag`
+  union that reaches itself through another declared union (`type Tree = Node Forest | …`, `type Forest = Many List<Tree> | …`) is
+  `union-decl:mutual-recursion`, reported at the arm that continues the cycle (a union holds only itself [union-recursive]);
+  a type-variable arm with no tag (`union-decl:untagged-variable`, decision 4); `Union.Tag`
   naming the arm and also another declaration, as `namespace Number { struct
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
   *Uses.* A tag of a union applies and stands as a value [union-tag-apply], and

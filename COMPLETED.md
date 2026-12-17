@@ -189,6 +189,8 @@ Defects that ROADMAP kept open in 0ej, 0ee, 0cy and 0dz, in which the checker ac
   arm's type so a `let` with no annotation infers the trait object); `a_once_arm_is_called` runs on both backends now. The
   second shape of that item, `when f { is Good { return f() } }`, is a `union-arm-reading:payload-read` refusal since N23c.
 - **Cleanups**: `qual-retype:tag-not-claim` says a binder reaches a tag's payload (not that a tagged value is its payload); comments citing `[tag-transparent]` cite `[union-arm-reading]`, and `[is-check]` is `[is-union]`.
+- **`List(x)` of a declared union with literal arms** (`type Cmd = "go" | "stop" | Move Int`) is a `List<Cmd>`: unification no longer widens a named union that mentions literals when it binds a type variable (`unify_inner`, [type-literal]). Using such a list (iterating it, std's generics over it) is still refused; ROADMAP 0ej.
+- **Mutual recursion between declared unions** (`Tree = Node Forest | …`, `Forest = Many List<Tree> | …`) is refused, `union-decl:mutual-recursion` (`UnionTable::refuse_mutual_recursion`): the expansion had no finite row and hung `analyze`; accepting it needs the recursion machinery generalized to cycles (ROADMAP 0dw).
 - **The `Expr` stack overflow of 0dz does not reproduce** (`a_recursive_union_read_through_a_list_get_compiles`).
 
 ### 2027-03-02 — N23 summary, and N23d: the docs describe the known-arm model ([union-narrow-arm] [binder-projection] [let-arm] [union-arm-reading] [pick-last-binder] [pick-chain-arm])
@@ -581,7 +583,7 @@ way: views became arm lists (`UnionForm`, `InstView`, S5/S9 C1), the IR's option
 (S6), Rust and Kotlin lost their positional `UnionN` wrappers (S7, S8: every union is an enum or a sealed interface, a set
 without a declaration its generated `Free_…`), `message[E]` became a named union (Q99), a join of places that differ in type
 needs a declared union over the root (Q100), and a literal-armed declaration keeps its declaration in the IR. The per-package
-records are the entries below, newest first. What stayed open is in ROADMAP.md (0dm, 0du, 0dw, 0ed, 0ee).
+records are the entries below, newest first. What stayed open is in ROADMAP.md (0dm, 0du, 0dw, 0ed).
 
 ### 2027-02-21 — N17b-3 S9: the `Ty::Union` variant is gone; a union no declaration holds is the anonymous set ([union-model] [tag-erasure] [ir-union-instance])
 `Ty::Union(Vec<Ty>)` is deleted. A union no declaration holds is `Ty::anon_union(arms)`: a `Ty::Inst` keyed `ANON_SET_KEY`

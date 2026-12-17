@@ -5714,6 +5714,10 @@ messages! {
     union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(
         "two arms of this union are tagged `{tag}`: write a different tag on one of them"
     );
+    /// [union-recursive] Two or more declared unions that hold one another.
+    union_decl_mutual_recursion = "union-decl:mutual-recursion" (name: &str, other: &str) => format!(
+        "`{name}` and `{other}` hold each other, and a union may hold only itself: give the cycle one union (`{name}` with the arms of `{other}`) or break it with a struct"
+    );
     /// [literal-other] A plain arm of the literals' base beside the open arm.
     union_decl_overlapping_base = "union-decl:overlapping-base" (base: &str) => format!(
         "a plain `{base}` arm overlaps the literals and the open arm `Other {base}`, which already takes every `{base}` no literal lists: drop this arm"

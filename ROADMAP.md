@@ -86,15 +86,15 @@ should be its own type too is the user's call; nothing changed in S4m2.
   `Mixed."x"`, but the written annotation `Mixed."x"` lowers to another type (check data `named_unions/
   literal_arm_ceiling.sv` avoids it). Repro: `//~ type[Mixed."x"]` above `type?(m)` inside `if m is "x"`.
 
-### 0dw — Mutual recursion between declared unions has no finite row (found by N17b-3 S4e-1, 2027-02)
+### 0dw — Mutual recursion between declared unions (found by N17b-3 S4e-1, 2027-02; refused by N23f)
 
-`type Tree = Node Forest | Tip Leaf` with `type Forest = Many List<Tree> | Empty`: both declarations get a row, but
-`Declared::recursive` is set only for a payload that names its *own* union, so each body expands the other until the
-depth guard (about 13 levels, ending in `?`). Same at `09a770d1e`, so older than the row work. Repro:
-`notes/NU-s4f-repro/main.sv` (an actor member `send fn plant(t: Tree)` reports a wire error naming
-`List<Node (Many List<Node (… | Tip Leaf>`); a `when` over `type?(t)` of such a value made `salvo analyze` run past
-120 s. Fix: detect the cycle over the declaration graph (`ceiling::analyze`'s `recursive`) and keep the reference as a
-name, as for self-recursion. Not needed by S4f.
+`type Tree = Node Forest | Tip Leaf` with `type Forest = Many List<Tree> | Empty` is refused, `union-decl:mutual-recursion` (before, each
+body expanded the other until the depth guard, a meaningless wire error and an `analyze` that ran past 120 s or never ended). The refusal
+sets `Declared::recursive` on each declaration of a cycle so that it lowers finitely; one more error (`union-decl:not-yet`, "using
+the union `Tree`, declared with a recursive payload and a row…") follows at the use inside the other declaration. To *accept* such
+a pair, the self-recursion machinery (`UnionInfo::is_recursive`, `unfold_self`, `lower_recursive_union`, the IR's recursive arms) is
+to be generalized from "a payload names its own union" to a cycle over the declaration graph (`ceiling::analyze`'s `recursive`),
+with the references inside a cycle kept as names; a struct in the cycle (`struct Forest { trees: List<Tree> }`) works today.
 
 ### 0ei — Left by N23a (2027-02-26)
 
@@ -127,10 +127,13 @@ name, as for self-recursion. Not needed by S4f.
 
 - **Transitional: a literal-set arm and a payload-less arm may still be read as the payload** (`allowed_payload_read` in
   `check.rs`). Question 105 (literal arms) decides it; the allowance goes with the answer.
-- **Defect: `List(x)` of a union with literal arms infers the structural union.** With `type Cmd = "go" | "stop" | Move Int`,
-  `let xs: List<Cmd> = List(x)` for an `x: Cmd` is `expected List<Cmd>, found NonEmpty List<Str | Move Int>` (loud; the same
-  with a `Verdict` works), and over a name narrowed to `Move` the variadic slot reads it as its payload
-  (`union-arm-reading:payload-read`): the literal collapse keeps such an arm its payload at run time (`tagged_arm` is `None`).
+- **Defect: a list of a union with literal arms is refused where it is used** (N23f made `List(x)` of such an `x` a `List<Cmd>`; found
+  after it). With `type Cmd = "go" | "stop" | Move Int`: `for c in xs { describe(c) }` over a `List<Cmd>` types `c` as `(Str | Move
+  Int) in xs` and is `call-resolve:no-overload` for `describe(Cmd)`; `List<Cmd>("go", Move 3)` is `no matching overload for
+  List(Str, Move Int)`; `size(xs)` (std's `size<T canbe linear>`) is `no matching overload` at `T = Cmd`; and over a name narrowed to
+  `Move` the variadic slot reads it as its payload (`union-arm-reading:payload-read`): the literal collapse keeps such an arm its
+  payload at run time (`tagged_arm` is `None`). All loud. The element, the variadic slot and a generic's `T` take the collapsed
+  runtime union where the declared one is meant.
 - **Defect F1: a written `U.Arm` of an auto-tagged arm inside a tag payload type becomes its payload.** With
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
