@@ -201,9 +201,9 @@ pub fn eq__Number_Number_(a: &crate::std_core_basic::Number, b: &crate::std_core
     } else {
         None
     };
-    if !(eq_diag.is_none()) {
-        let mut eq_diag__9_ = eq_diag.unwrap();
-        return eq_diag__9_;
+    if eq_diag.is_some() {
+        let mut eq_diag_some = eq_diag.unwrap();
+        return eq_diag_some;
     };
     return if (matches!(a, crate::std_core_basic::Number::Int(_)) && matches!(b, crate::std_core_basic::Number::Double(_))) {
         let mut a_int2 = match &a { crate::std_core_basic::Number::Int(__v_) => *__v_, _ => unreachable!() };

@@ -23,7 +23,7 @@ fn main() [use] -> None {
     // A `Mut Bytes` reaches the read surface by dropping its `Mut`.
     let text = str_of_bytes(buf)
     when text {
-        is Str { println("text: ${text}") }
+        is Str text_str { println("text: ${text_str}") }
         is None { println("text: invalid") }
     }
     // Invalid UTF-8 decodes to nothing, strictly, on both backends.
@@ -165,7 +165,7 @@ fn main() [use] -> None {
             let s: InStream = tail_ok
             let line = read_line(s)
             when line {
-                is Str { println("at 6: ${line}") }
+                is Str line_str { println("at 6: ${line_str}") }
                 is None { println("at 6: end") }
             }
             println("position: ${position(s)}")

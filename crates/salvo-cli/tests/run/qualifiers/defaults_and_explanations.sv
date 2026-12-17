@@ -160,8 +160,8 @@ fn seven() [] -> Int {
 fn show(m: Str?) [Console] -> None => m {
     if m is None {
         println("ok")
-    } else {
-        println(m)
+    } elif m is Some m_some {
+        println(m_some)
     }
 }
 

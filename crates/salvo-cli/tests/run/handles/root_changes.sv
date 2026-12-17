@@ -10,11 +10,11 @@ fn main() [use] {
     use StdConsole()
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    if h !is None {
-        h.hp = 10
+    if h is Some h_some {
+        h_some.hp = 10
         let gone = remove_front(xs, 1)
         let again = get(xs, 0)
-        if again !is None { again.hp = 50 }
+        if again is Some again_some { again_some.hp = 50 }
         for g in gone { println("gone ${g.hp}") }
     }
     for p in xs { println("${p.hp}") }

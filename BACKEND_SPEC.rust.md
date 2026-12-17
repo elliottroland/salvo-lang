@@ -374,6 +374,9 @@ Conventions:
 * [option-arms] std's `Option<T>(s)` (a named union since N17f slice 3) is Rust's `Option`,
   marked by its declaration (`IrUnion::option`); its root parameter is the payload's
   (`Option<Str>(xs)` is the `Option` of the borrowed element).
+  * A borrowed binder of the `Some` of an optional whose payload is a declared union (`is Some u` on a lent
+    `AB?`) borrows the payload's enum where it stands: `match &o { Some(__v_) => __v_, None => unreachable!() }`
+    (`&mut` for a written one; a mutable binder of a read-only root is `rs_narrow_mut_read_only_arm`).
 * [rs-option] `T?` maps to `Option<T>`: `None`→`None`, `is None`→
   `.is_none()`, `x ?: unreachable!()`→ the test-and-unwrap block [rs-assert-trap]. Optionals
   are *physical* in Rust, so the checker's `WrapOption` coercion emits

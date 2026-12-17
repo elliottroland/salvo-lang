@@ -122,7 +122,7 @@ fn example_type_check_dump_is_stable() {
 fn the_type_check_dump_spells_each_kind_of_choice() {
     let main = "struct Box<T> {\n    v: T\n}\n\n\
                 fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {\n    return cmp(a, b) < 0\n}\n\n\
-                fn f(x: Int?, n: Long) -> Int {\n    let b = Box { v: 1 }\n    let k: (Int) -> Int = (a) -> { return a * 2 }\n    let s = (2 + 3) * b.v\n    if x is Int {\n        return k(x)\n    }\n    for y in range(0, 2) {\n        let z = \"${y + 1}\"\n    }\n    let w = n + 1\n    return s\n}\n\n\
+                fn f(x: Int?, n: Long) -> Int {\n    let b = Box { v: 1 }\n    let k: (Int) -> Int = (a) -> { return a * 2 }\n    let s = (2 + 3) * b.v\n    if x is Int i {\n        let o: Int? = x\n        return k(i) + size(List(o))\n    }\n    for y in range(0, 2) {\n        let z = \"${y + 1}\"\n    }\n    let w = n + 1\n    return s\n}\n\n\
                 fn g() -> Bool {\n    return least(1, 2)\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", main)]);
     let symbols = salvo_core::Symbols::collect(&program);
@@ -137,7 +137,7 @@ fn the_type_check_dump_spells_each_kind_of_choice() {
         "return cmp@std.core.basic(cmp(a, b), 0) < 0",
         "= (a: Int) -> Int {\n        return times@std.core.basic(a, 2)\n    }",
         "let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)",
-        "return k(x#{narrowed from Int?})",
+        "let o: Int? = x#{narrowed from Int?}#{as Int?}",
         "for y in range@std.core.range(0, 2) #{next@std.core.range}",
         "let z: Str = \"${to_str@std.core.basic(plus@std.core.basic(y, 1))}\"",
         "let w: Long = plus@std.core.basic(n, 1#{as Long})",
@@ -451,19 +451,19 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
-        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} __kept2_ {\n            __kept2_.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
-        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} __kept3_ {\n            plus@std.core.basic(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
-        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Str} __kept4_ {\n            __kept4_\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
-        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Int} __kept5_ {\n            __kept5_\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
+        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Option.Some Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
+        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Option.Some Str} __kept2_ {\n            __kept2_.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
+        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Option.Some Int} __kept3_ {\n            plus@std.core.basic(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
+        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Option.Some Str} __kept4_ {\n            __kept4_\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
+        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Option.Some Int} __kept5_ {\n            __kept5_\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
-    assert!(typed.contains("is #{kept: Int} __kept1_ {\n            __kept1_#{: Int}\n        }"), "{typed}");
+    assert!(typed.contains("is #{kept: Option.Some Int} __kept1_ {\n            __kept1_#{: Int}\n        }"), "{typed}");
     // [op-elvis-last] Every arm but the last is kept, `None` the last; the join of the kept arm's
     // `Int | Str` and the `0` is the subset of the one union holding them [union-join].
-    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
+    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Option.Some IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
     for want in ["let a: Int = f@main() ?: 0", "let n: Int? = p.name?.size()", "y ?> plus@std.core.basic(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {

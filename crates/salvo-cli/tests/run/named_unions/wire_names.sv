@@ -20,8 +20,8 @@ fn main() [use] {
     let back = decode<Named>(bytes)
     if back is None {
         println("lost")
-    } else {
-        let p = back.p
+    } elif back is Some back_some {
+        let p = back_some.p
         println(when p {
             is Cat { "cat" }
             is Dog p_dog { "dog ${p_dog.name}" }
@@ -61,9 +61,9 @@ fn main() [use] {
     let bytes = encode(Row { r: Fail(ParseError { at: 1 }) })
     println(to_hex(bytes))
     let back = decode<Row>(bytes)
-    println(if back is None { "lost" } else { show(back) })
+    println(if back is Some back_some { show(back_some) } else { "lost" })
     let ok = decode<Row>(encode(Row { r: Done 4 }))
-    println(if ok is None { "lost" } else { show(ok) })
+    println(if ok is Some ok_some { show(ok_some) } else { "lost" })
     let fake = decode<Row>(encode(Fake { name: "Fail", at: 1 }))
     println("fake is none: ${fake is None}")
 }
@@ -100,8 +100,8 @@ fn main() [use] {
     let back = decode<Deep>(bytes)
     if back is None {
         println("lost")
-    } else {
-        println("${level(back.a)} / ${level(back.b)} / ${level(back.c)}")
+    } elif back is Some back_some {
+        println("${level(back_some.a)} / ${level(back_some.b)} / ${level(back_some.c)}")
     }
 }
 //= stdout
@@ -131,8 +131,8 @@ fn main() [use] {
     let back = decode<Box1>(bytes)
     if back is None {
         println("lost")
-    } else {
-        println(eval(back.e))
+    } elif back is Some back_some {
+        println(eval(back_some.e))
     }
 }
 //= stdout

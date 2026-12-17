@@ -437,7 +437,8 @@ fn h(xs: List<Str>, n: Int) -> Text(xs) {
     if v is None {
         return Owned label(n)
     }
-    return View v
+    let Some v_some = v
+    return View v_some
 }
 
 fn k(xs: List<Str>, n: Int) -> Str in xs {

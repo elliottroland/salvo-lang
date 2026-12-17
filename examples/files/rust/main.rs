@@ -218,8 +218,8 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
             let mut s: crate::std_stream::InStream = resumed_ok;
             let mut line: Option<String> = streams_.read_line(&s);
             if line.is_some() {
-                let mut line__4_ = line.as_ref().unwrap();
-                crate::std_core_console::println__Str_(console_, &format!("at {}: {}", at, line__4_));
+                let mut line_str = line.as_ref().unwrap();
+                crate::std_core_console::println__Str_(console_, &format!("at {}: {}", at, line_str));
             } else if line.is_none() {
                 crate::std_core_console::println__Str_(console_, &format!("at {}: end of file", at));
             } else {
@@ -312,7 +312,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
         };
         let mut done: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
         if matches!(done, crate::std_core_result::Result::Ok(_)) {
-            let mut done__5_ = match &done { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+            let mut done__4_ = match &done { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(console_, &String::from("unexpected: the failure was not recorded"));
         } else if matches!(done, crate::std_core_result::Result::Err(_)) {
             let mut done_err3 = match done { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
@@ -407,10 +407,10 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
         let mut p: crate::std_stream::Chunks = ch_ok;
         let mut seen: i32 = 0i32;
         loop {
-            let mut __step__7_: Option<crate::std_core_bytes::Bytes> = crate::std_stream::next__Chunks_(streams_, &mut p);
-            if __step__7_.is_some() {
-                let mut __emitted__8_ = __step__7_.unwrap();
-                let mut chunk: crate::std_core_bytes::Bytes = __emitted__8_;
+            let mut __step__6_: Option<crate::std_core_bytes::Bytes> = crate::std_stream::next__Chunks_(streams_, &mut p);
+            if __step__6_.is_some() {
+                let mut __emitted__7_ = __step__6_.unwrap();
+                let mut chunk: crate::std_core_bytes::Bytes = __emitted__7_;
                 seen = i32::wrapping_add(seen, crate::std_core_bytes::size_platform_(&chunk));
             } else {
                 break;

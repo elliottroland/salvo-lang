@@ -7,10 +7,10 @@ fn half(n: Int) [] -> Result<Int, Str> {
 
 fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> {
     let n = parse_int(s)
-    if n is None {
-        return Err(List("not a port: ${s}"))
+    if n is Some p {
+        return Ok(p)
     }
-    return Ok(n)
+    return Err(List("not a port: ${s}"))
 }
 
 fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {

@@ -334,7 +334,7 @@ fn main() [use] -> None {
     put(m, Point {x: 5, y: 0}, 2)
     let v = get(m, Point {x: 5, y: 0})
     when v {
-        is Int { println("${size(s)} ${size(m)} ${v}") }
+        is Int v_int { println("${size(s)} ${size(m)} ${v_int}") }
         is None { println("${size(s)} ${size(m)} missing") }
     }
 }

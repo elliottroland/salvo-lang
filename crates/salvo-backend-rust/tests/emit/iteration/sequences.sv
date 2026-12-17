@@ -164,9 +164,9 @@ fn main() -> None {
     let it = iter(squad)
     let a = next(it)
     //~ emits:     let mut a = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: it.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); it.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
-    if a is Some {
-        //~ emits:         squad[a__1_].hp = 3i32;
-        a.hp = 3
+    if a is Some a_some {
+        //~ emits:         squad[a_some].hp = 3i32;
+        a_some.hp = 3
     }
 }
 
@@ -226,7 +226,7 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let a = next(iter(squad))
     //~ emits:     if a.is_some() {
-    if a is Some { println(a.name) }
+    if a is Some a_some { println(a_some.name) }
 }
 
 //--- a_held_walk_of_positions_inside_a_wrapped_callback_is_refused
@@ -368,9 +368,9 @@ fn main() -> None {
     let w = walk(squad)
     //~ emits:     let mut a = { let mut __w_ = crate::Walk { items: &squad, at: w.at }; let __s_ = crate::step(&mut __w_); w.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
     let a = step(w)
-    if a is Some {
-        //~ emits:         squad[a__1_].hp = 50i32;
-        a.hp = 50
+    if a is Some a_some {
+        //~ emits:         squad[a_some].hp = 50i32;
+        a_some.hp = 50
     }
 }
 
@@ -404,9 +404,9 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let w = mwalk(squad)
     let a = mstep(w)
-    if a is Some {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
@@ -454,9 +454,9 @@ fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let a = step(walk(squad))
-    if a is Some {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
@@ -474,9 +474,9 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
     let a = step(it)
-    if a is Some {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
@@ -496,8 +496,8 @@ fn main() -> None {
     let it = iter(squad)
     //~ emits: let __s_ = crate::here(&mut __w_); it.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
     let o = here(it)
-    if o is Player {
-        o.hp = 3
+    if o is Player o_player {
+        o_player.hp = 3
     }
 }
 

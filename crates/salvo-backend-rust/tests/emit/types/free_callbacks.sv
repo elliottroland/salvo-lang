@@ -191,7 +191,8 @@ fn main() -> None {
     //~ emits: crate::set_hp::<usize>(&mut { __h2__ }, &mut |x| {
     //~|         let x: usize = *x;
     //~|         squad[x].hp = 66i32;
-    set_hp(h, (x) -> { x.hp = 66 })
+    let Some h_some = h
+    set_hp(h_some, (x) -> { x.hp = 66 })
 }
 
 //--- a_placed_locator_over_positions_answers_the_stored_position
@@ -220,7 +221,8 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn second_if<T>(xs: List<T>, keep: (x: T) -> Bool) -> (T in xs)? => xs {
     let p = get(xs, 1)
     if p is None { return None }
-    if keep(p) { return p }
+    let Some p_some = p
+    if keep(p_some) { return p }
     return None
 }
 

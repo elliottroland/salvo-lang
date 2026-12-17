@@ -51,8 +51,8 @@ comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
             }
         }
     })
-    if failure is Str {
-        return Failed { message: failure, detail: List<Str>() }
+    if failure is Str message {
+        return Failed { message: message, detail: List<Str>() }
     }
     return Passed {}
 }

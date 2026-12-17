@@ -459,8 +459,8 @@ fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {
 fn f(x: Int?, n: Long) -> Int {
     let b = Box { v: 1 }
     let s = (2 + 3) * b.v
-    if x is Int {
-        return s + x
+    if x is Int i {
+        return s + i
     }
     for y in range(0, 2) {
         let z = "${y + 1}"
@@ -489,8 +489,8 @@ fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {
 fn f(x: Int?, n: Long) -> Int {
     let b: Box@main<Int> = Box<Int> { v: 1 }
     let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)
-    if x is Int {
-        return plus@std.core.basic(s, x#{narrowed from Int?})
+    if x is Int i {
+        return plus@std.core.basic(s, i)
     }
     for y in range@std.core.range(0, 2) #{next@std.core.range} {
         let z: Str = "${to_str@std.core.basic(plus@std.core.basic(y, 1))}"

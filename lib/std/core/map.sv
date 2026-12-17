@@ -405,7 +405,8 @@ export fn eq<K !canbe Mut, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq)
         if theirs is None {
             return false
         }
-        if !eq(value, theirs) {
+        let Some t = theirs
+        if !eq(value, t) {
             return false
         }
     }
@@ -549,7 +550,8 @@ export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> MapEntry<
         let key = key_at(p.map, here)
         if !(key is None) {
             let value = value_at(p.map, here)
-            return MapEntry<K, V> { key: key, value: value }
+            let Some key_some = key
+            return MapEntry<K, V> { key: key_some, value: value }
         }
     }
     return None

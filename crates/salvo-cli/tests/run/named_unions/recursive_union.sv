@@ -12,10 +12,10 @@ fn eval(e: Expr) -> Int => e {
         is Add e_add { eval(e_add.0) + eval(e_add.1) }
         is Neg e_neg { 0 - eval(e_neg) }
         is Wrap e_wrap {
-            if e_wrap is None {
-                0
+            if e_wrap is Some e_wrap_some {
+                eval(e_wrap_some)
             } else {
-                eval(e_wrap)
+                0
             }
         }
     }
@@ -154,7 +154,8 @@ fn main() [use] -> None {
         if v is None {
             continue
         }
-        println("${k}=${show(copy(v))}")
+        let Some v_some = v
+        println("${k}=${show(copy(v_some))}")
     }
     println(show(Value.M m))
 }

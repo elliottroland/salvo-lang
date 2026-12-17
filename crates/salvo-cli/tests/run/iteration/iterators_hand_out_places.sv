@@ -12,8 +12,8 @@ fn main() [use] {
     let a = next(it)
     let b = next(it)
     let c = next(it)
-    if a is Some { println(a.name) }
-    if b is Some { println(b.name) }
+    if a is Some a_some { println(a_some.name) }
+    if b is Some b_some { println(b_some.name) }
     println(c is None)
 }
 //= stdout
@@ -138,9 +138,9 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let it = iter(squad)
     let a = next(it)
-    if a is Some { a.hp = 50 }
+    if a is Some a_some { a_some.hp = 50 }
     let b = next(it)
-    if b is Some { b.hp = b.hp + 1 }
+    if b is Some b_some { b_some.hp = b_some.hp + 1 }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -165,7 +165,7 @@ fn main() [use] {
     for p in iter(hurt) { p.hp = p.hp + 2 }
     let it = iter(hurt)
     let a = next(it)
-    if a is Some { heal(a) }
+    if a is Some a_some { heal(a_some) }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -259,7 +259,7 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 2 })
     let it = iter(squad)
     let a = skip_one(it)
-    if a is Some { a.hp = 50 }
+    if a is Some a_some { a_some.hp = 50 }
     let b = skip_one(it)
     println(b is None)
     for p in squad { println("${p.name} ${p.hp}") }
@@ -300,13 +300,13 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let w = walk(squad)
     let a = step(w)
-    if a is Some { a.hp = 50 }
+    if a is Some a_some { a_some.hp = 50 }
     let b = step(w)
-    if b is Some { b.hp = b.hp + 1 }
+    if b is Some b_some { b_some.hp = b_some.hp + 1 }
     let hurt = filter(squad, (q) -> q.hp < 10)
     let v = walk(hurt)
     let c = step(v)
-    if c is Some { c.hp = c.hp + 100 }
+    if c is Some c_some { c_some.hp = c_some.hp + 100 }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
@@ -328,7 +328,7 @@ fn main() [use] {
     for p in reversed(hurt) { println(p.name) }
     let it = reversed(hurt)
     let a = next(it)
-    if a is Some { a.hp = a.hp * 2 }
+    if a is Some a_some { a_some.hp = a_some.hp * 2 }
     for e in enumerate(hurt) { println("${e.index} ${e.elem.name} ${e.elem.hp}") }
     for e in enumerate_rev(hurt) {
         let f = e

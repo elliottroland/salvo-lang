@@ -11,7 +11,8 @@ fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> => s {
     if n is None {
         return Err(List("not a port: ${s}"))
     }
-    return Ok(n)
+    let Some n_some = n
+    return Ok(n_some)
 }
 
 fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {
@@ -47,7 +48,8 @@ fn main() [use] -> None {
 //--- the_value_parsers_agree
 fn show(d: Double?) [] -> Str => d {
     if d is None { return "none" }
-    return "${d}"
+    let Some d_some = d
+    return "${d_some}"
 }
 
 fn read<T>(s: Str, ?from_str: (s: Str) -> T?) [] -> T? => s {

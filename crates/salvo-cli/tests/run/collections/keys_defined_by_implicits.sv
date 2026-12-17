@@ -66,8 +66,8 @@ fn main() [use] -> None {
     put(names, Circle { r: 2 }, "two")
     put(names, Count { n: 7 }, "SEVEN")
     let seven = get(names, Count { n: 7 })
-    if seven is Str {
-        println("${size(names)} ${seven}")
+    if seven is Str seven_str {
+        println("${size(names)} ${seven_str}")
     }
     let ranked: Mut SortedSet<Shape> = Mut SortedSet()
     add(ranked, Count { n: 5 })
@@ -99,8 +99,8 @@ fn main() [use] -> None {
     put(tables, Map("a": 1, "b": 2), "first")
     put(tables, Map("b": 2, "a": 1), "again")
     let found = get(tables, Map("a": 1, "b": 2))
-    if found is Str {
-        println("${size(tables)} ${found}")
+    if found is Str found_str {
+        println("${size(tables)} ${found_str}")
     }
     let rows: Mut Set<(Int, Str, Bool, Char, Long, Int)> = Mut Set()
     add(rows, (1, "a", true, 'x', 2L, 3))
@@ -173,8 +173,8 @@ fn main() [use] -> None {
     let missing: Str? = None
     let ada = get(names, "ada")
     let anon = get(names, missing)
-    if ada is Int && anon is Int {
-        println("${size(names)} ${ada} ${anon}")
+    if ada is Int ada_int && anon is Int anon_int {
+        println("${size(names)} ${ada_int} ${anon_int}")
     }
     let built = Set<Str?>("x", None, "x")
     println("${size(built)} ${contains(built, None)}")

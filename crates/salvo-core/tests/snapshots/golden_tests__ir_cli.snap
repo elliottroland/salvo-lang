@@ -50,11 +50,11 @@ fn describe@main(lent t: Tool@main) -> Str {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] c_serve: Serve@main in c = c
       bind#4 let tls: (Tls@main in c)? = held(read c_serve.tls)
-      bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is none) {
-        value "plain"
+      bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is arm 0) {
+        narrow#7[check#6] tls_some: Tls@main in c = tls
+        value concat("tls ", read tls_some.cert)
       } else {
-        narrow#7[after branch#0.cond#0] tls~1: Tls@main in c = tls
-        value concat("tls ", read tls~1.cert)
+        value "plain"
       }
       return concat("serve ", call join@std.core.string(read c_serve.files, ","), " on ", read c_serve.net.host, ":", call to_str(Int)@std.core.basic(read c_serve.port), " as ", read c_serve.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c_serve.net.workers {
         arm#0 (arm 0) {
@@ -79,7 +79,7 @@ fn describe@main(lent t: Tool@main) -> Str {
           value concat("file ", read s_fromfile.file)
         }
         arm#2 (arm 2) {
-          narrow#16[switch#13.arm#2] s~2: FromStdin@main = s
+          narrow#16[switch#13.arm#2] s~1: FromStdin@main = s
           value "standard input"
         }
         arm#3 (else) {

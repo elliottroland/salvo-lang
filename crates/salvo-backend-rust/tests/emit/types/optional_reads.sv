@@ -80,7 +80,8 @@ fn main() [use] {
     //~ emits: &mut (*match &mut xs { Some(__v_) => &mut *__v_, _ => unreachable!() })
     //~ !emits: .clone()
     add(xs ?: unreachable!(), 3)
-    println("xs ${size(xs)}")
+    let Some xs_some = xs
+    println("xs ${size(xs_some)}")
 }
 
 //--- a_narrowed_read_borrows_unless_the_position_owns
@@ -97,32 +98,32 @@ fn main() [use] {
     let name: Str? = "hello"
     // The narrowing is consumed by its last use, so the payload is moved out
     // once; kept positions borrow it — no clone anywhere.
-    //~ emits: let mut name__3_ = name.unwrap();
-    //~ emits: crate::std_core_string::size_platform_(&name__3_)
-    //~ emits: crate::len_of(&name__3_)
+    //~ emits: let mut name_str = name.unwrap();
+    //~ emits: crate::std_core_string::size_platform_(&name_str)
+    //~ emits: crate::len_of(&name_str)
     //~ !emits: .clone()
-    if name is Str {
-        println("size ${size(name)}")
-        println("kept ${len_of(name)}")
+    if name is Str name_str {
+        println("size ${size(name_str)}")
+        println("kept ${len_of(name_str)}")
         // A binding never consumed borrows; the consuming parameter takes the value.
-        //~ emits: let mut held = &name__3_;
-        let held: Str = name
+        //~ emits: let mut held = &name_str;
+        let held: Str = name_str
         println("held ${held}")
-        //~ emits: crate::shout(name__3_)
-        println("owned ${shout(name)}")
+        //~ emits: crate::shout(name_str)
+        println("owned ${shout(name_str)}")
     }
     let b = Box { label: "boxed" }
     // A narrowed **field** read is a borrow of the field's payload.
-    //~ emits: let mut __narrowed__4_ = b.label.as_ref().unwrap();
-    //~ emits: crate::len_of(__narrowed__4_)
-    if b.label is Str {
-        println("field ${len_of(b.label)}")
+    //~ emits: let mut label = b.label.as_ref().unwrap();
+    //~ emits: crate::len_of(label)
+    if b.label is Str label {
+        println("field ${len_of(label)}")
     }
     let n: Int? = 4
     // A Copy payload is copied out of the representation.
-    //~ emits: let mut n__5_ = n.unwrap();
-    //~ emits: i32::wrapping_add(n__5_, n__5_)
-    if n is Int {
-        println("copy ${n + n}")
+    //~ emits: let mut n_int = n.unwrap();
+    //~ emits: i32::wrapping_add(n_int, n_int)
+    if n is Int n_int {
+        println("copy ${n_int + n_int}")
     }
 }

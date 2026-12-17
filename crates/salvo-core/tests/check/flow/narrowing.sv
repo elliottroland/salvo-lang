@@ -33,7 +33,7 @@ fn an_optional(o: Int?) [] -> None => o {
     type!(o: Int?)
     type!(o: None | Int)
     if o is Int {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(o)
     }
 }
@@ -155,23 +155,27 @@ fn main() {}
 // operators. Nothing after the expression is narrowed.
 fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool) [] -> Bool {
     let v = a !is None && {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(a)
-        a > 0
+        let Some a_some = a
+        a_some > 0
     }
     //~ type[None | Int]
     type?(a)
     let _w = a is None || {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(a)
-        a > 0
+        let Some a_some2 = a
+        a_some2 > 0
     }
     //~ type[None | Int]
     type?(a)
     return v && ((a is None && b is None) || (a !is None && b !is None && {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(b)
-        a == b
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
     }))
 }
 
@@ -179,7 +183,11 @@ fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool)
 // its left side failed: below, `a` is `None` there, and `b` is not narrowed,
 // so `a == b` is std's `eq` over two optionals.
 fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
-    let both = (a is None && b is None) || (a !is None && b !is None && a == b)
+    let both = (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
+    })
     let _either = a !is None || {
         //~ type[None]
         type?(a)
@@ -194,8 +202,10 @@ fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
 // field place.
 struct Holder { n: Int? }
 
-fn positive(n: Int) [] -> Bool {
-    return n > 0
+// It takes the arm a narrowed optional is.
+fn positive(n: Option.Some Int) [] -> Bool {
+    let Some v = n
+    return v > 0
 }
 
 fn shown(b: Bool) [] -> Str {
@@ -247,7 +257,7 @@ fn a_borrowed_optional_of_a_union(xs: List<NABC>) [] -> None => xs {
             type?(z)
         }
         is NA {
-            //~ type[NA in xs]
+            //~ type[Option.Some (NA in xs)]
             type?(z)
         }
     }

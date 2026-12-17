@@ -46,8 +46,8 @@ fn show(x: Environment.Id | Environment.Name) -> Str {
 }
 
 fn maybe(t: Environment.Tag Str | None) -> Str {
-    if t is Environment.Tag {
-        return "tagged ${t}"
+    if t is Environment.Tag t_tag {
+        return "tagged ${t_tag}"
     }
     return "none"
 }

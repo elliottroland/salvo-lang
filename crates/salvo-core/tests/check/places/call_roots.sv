@@ -144,10 +144,10 @@ fn main() [use] -> None {
     let keep = get(xs, 0) ?: return
     let out: Mut List<Str in xs> = Mut List()
     when g = get(names(), 0) {
-        is Str {
-            println(g)
+        is Str g_str {
+            println(g_str)
             //~ error[var-no-widen:roots]
-            keep = g
+            keep = g_str
             //~ error[proj-type:root-mismatch]
             add(out, g)
         }
@@ -246,12 +246,12 @@ fn main(xs: List<Str>, pick: (c: List<Str>) -> (Str in c)?) -> None {
 // the name usable.
 fn main(xs: Mut List<Str>, name: Str?) -> None {
     when v = get(xs, 0) {
-        is Str {
-            //~ type[Str in xs]
+        is Str v_str {
+            //~ type[Option.Some (Str in xs)]
             type?(v)
             add(xs, "c")
             //~ error[fate-poison:shared-root]
-            let _n = size(v)
+            let _n = size(v_str)
         }
         is None {}
     }
@@ -465,7 +465,7 @@ fn walk(b: Box, x: Bool) -> Int {
     //~ type[Mut ListIter<Int>(b.items | b.all)]
     type?(it)
     let other = iter(if x { b.all } else { b.items ?: b.all })
-    let third = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
+    let third = iter(when xs = b.items { is None { b.all } is List<Int> xs_list { xs_list } })
     let n = 0
     while next(it) is Some m { n = n + m }
     while next(other) is Some m { n = n + m }

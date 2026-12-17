@@ -27,8 +27,8 @@ fn main() [use] -> None {
     }
     println(to_hex(encode(a)))
     let back = decode<Shapes.Shape>(encode(b))
-    if back is Shapes.Shape {
-        println(area(back))
+    if back is Shapes.Shape back_shape {
+        println(area(back_shape))
     }
 }
 //= stdout
@@ -120,7 +120,7 @@ fn main() [use] -> None {
     println(code(copy(p)))
     let one: Net.Pick = Net.Ok { n: 1 }
     let q: Net.Pick? = first_err(one, p)
-    if q is Net.Pick { println(code(q)) }
+    if q is Net.Pick q_pick { println(code(q_pick)) }
     let r: Net.Reply<Str> = Good("text")
     println(when r {
         is Good { "good" }

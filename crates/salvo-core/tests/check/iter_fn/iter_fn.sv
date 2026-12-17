@@ -154,7 +154,8 @@ iter fn take(xs: List<Int>, count: Int) -> Int {
         return None
     }
     at = at + 1
-    return copy(e)
+    let Some v = e
+    return copy(v)
 }
 fn go_take() -> Int {
     let xs = List(1, 2, 3)
@@ -308,7 +309,8 @@ iter fn iter(bag: Bag2) -> Int {
         return None
     }
     at = at + 1
-    return copy(e)
+    let Some v = e
+    return copy(v)
 }
 fn go_bag2() -> Int {
     let b = Bag2 { items: List(1, 2) }
@@ -331,7 +333,8 @@ fn next(p: Mut Bag3Iter(?r)) -> Int? => p: Mut {
         return None
     }
     p.at = p.at + 1
-    return copy(e)
+    let Some v = e
+    return copy(v)
 }
 
 // An obligation with no minter behind it is an error at the struct.

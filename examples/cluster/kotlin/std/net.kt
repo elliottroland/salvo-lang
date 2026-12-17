@@ -210,12 +210,12 @@ fun credits(a: Int): Int? {
     if ((c == null)) {
         return null
     }
-    val c__1_: Int = c!!
-    if ((c__1_ < 0)) {
+    val cSome: Int = c!!
+    if ((cSome < 0)) {
         return 0
     }
-    val c__2_: Int = c!!
-    return c__2_
+    val c__1_: Int = c!!
+    return c__1_
 }
 
 interface Outbound {
@@ -613,7 +613,7 @@ fun handshake(transport_: Transport, group: String, from: NodeId, data: salvo.pl
             return null
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:764:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:765:5"))
         }
     }
 }
@@ -670,8 +670,8 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
                     val id: NodeId = __emitted__3_
                     val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
-                        val n__4_: Node = n!!
-                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__4_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                        val nSome: Node = n!!
+                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                     }
                 }
                 else -> {
@@ -706,17 +706,17 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
                     return
                 }
                 for (w in salvo.platform.std.core.list.each(watchers)) {
-                    val n__1_: Node = n!!
-                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__1_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    val nSome2: Node = n!!
+                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(nSome2, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerIntro) -> {
-                val event__2_: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
+                val event__1_: PeerIntro = ((event as HandshakeReply.PeerIntro).value as PeerIntro)
             }
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:891:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:893:9"))
             }
         }
     }
@@ -774,8 +774,8 @@ fun knownNodes(known: salvo.platform.std.core.map.Map<NodeId, Node>): List<Node>
                 val id: NodeId = __emitted__3_
                 val n: Node? = salvo.std.core.map.getPlatform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
                 if (!((n == null))) {
-                    val n__4_: Node = n!!
-                    salvo.std.core.list.addPlatform_(allKnown, n__4_)
+                    val nSome3: Node = n!!
+                    salvo.std.core.list.addPlatform_(allKnown, nSome3)
                 }
             }
             else -> {
@@ -814,8 +814,8 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                     val id: NodeId = __emitted__3_
                     val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
-                        val n__4_: Node = n!!
-                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__4_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                        val nSome4: Node = n!!
+                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome4), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                     }
                 }
                 else -> {
@@ -847,8 +847,8 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                             val id: NodeId = __emitted__3_
                             val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                             if (!((n == null))) {
-                                val n__4_: Node = n!!
-                                salvo.std.core.list.addPlatform_(others, n__4_.at)
+                                val nSome5: Node = n!!
+                                salvo.std.core.list.addPlatform_(others, nSome5.at)
                             }
                             salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(eventPeerhello2.at, mutableListOf<NodeEndpoint>()))
                         }
@@ -872,8 +872,8 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                     return
                 }
                 for (w in salvo.platform.std.core.list.each(watchers)) {
-                    val n__5_: Node = n!!
-                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__5_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    val nSome6: Node = n!!
+                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(nSome6, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerIntro) -> {
@@ -885,7 +885,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:1001:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:1006:9"))
             }
         }
     }
@@ -1110,8 +1110,8 @@ class ActorGrouping(private val name: String, private val proto: Protocol) : Act
         if ((got == null)) {
             return
         }
-        val got__1_: kotlin.Pair<String, List<Int>> = got!!
-        if (!(((got__1_.first) == (proto.hash)))) {
+        val gotSome: kotlin.Pair<String, List<Int>> = got!!
+        if (!(((gotSome.first) == (proto.hash)))) {
             return
         }
         if (!(salvo.std.net.containsNode(peers, from))) {
@@ -1119,8 +1119,7 @@ class ActorGrouping(private val name: String, private val proto: Protocol) : Act
             salvo.std.net.shareMembers(name, proto.hash, from, all)
         }
         var changed: Boolean = false
-        val got__2_: kotlin.Pair<String, List<Int>> = got!!
-        for (m in salvo.platform.std.core.list.each(got__2_.second)) {
+        for (m in salvo.platform.std.core.list.each(gotSome.second)) {
             if (salvo.std.net.admit(all, m)) {
                 changed = true
                 for (w in salvo.platform.std.core.list.each(watchers)) {
@@ -1220,8 +1219,8 @@ fun withdraw(list: salvo.platform.std.core.list.MutList<Int>, a: Int): Boolean {
     if ((mutIndex == null)) {
         return false
     }
-    val mutIndex__1_: Int = mutIndex!!
-    val _removed: Int? = salvo.std.core.list.removeAtPlatform_(list, mutIndex__1_)
+    val mutIndexSome: Int = mutIndex!!
+    val _removed: Int? = salvo.std.core.list.removeAtPlatform_(list, mutIndexSome)
     return true
 }
 
@@ -1329,9 +1328,9 @@ fun leastLoaded(view: RouteView, preferLocal: Boolean): Int? {
         if ((best == null)) {
             best = a
             bestPending = load
-        } else {
-            val best__1_: RouteMember = best!!
-            val b: RouteMember = best__1_
+        } else if ((best != null)) {
+            val bestSome: RouteMember = best!!
+            val b: RouteMember = bestSome
             val take: Boolean = (if (((preferLocal && a.local) && !(b.local))) {
                 true
             } else if (((preferLocal && !(a.local)) && b.local)) {
@@ -1560,8 +1559,8 @@ class MemNetwork : MemNet {
             return
         }
         count = (count + 1)
-        val sink__1_: Int = sink!!
-        salvo.SalvoSched.replyWire(out, sink__1_, salvo.OptCodec(salvo.EffCodec))
+        val sinkSome: Int = sink!!
+        salvo.SalvoSched.replyWire(out, sinkSome, salvo.OptCodec(salvo.EffCodec))
     }
     override fun partition(a: NodeEndpoint, b: NodeEndpoint) {
         salvo.std.core.set.addPlatform_(cuts, salvo.std.net.cutKey(a, b), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -1644,8 +1643,8 @@ class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transpo
         if ((sink == null)) {
             return salvo.std.core.result.Result.Err<Unit, NetError>(NetError.Unreachable(Unreachable(to = to)))
         }
-        val sink__1_: Int = sink!!
-        salvo.SalvoSched.sendWire(sink__1_, __Msg_Inbound_.ReceiveFrame(me, frame), __PROTO_Inbound_, __Codec___Msg_Inbound__)
+        val sinkSome2: Int = sink!!
+        salvo.SalvoSched.sendWire(sinkSome2, __Msg_Inbound_.ReceiveFrame(me, frame), __PROTO_Inbound_, __Codec___Msg_Inbound__)
         return salvo.std.core.result.Result.Ok<Unit, NetError>(Unit)
     }
     override fun localEndpoint(): NodeEndpoint {

@@ -90,8 +90,8 @@ fn main() [use] {
 fn g(vs: List<Number.(Int | Long)>) [Console] -> None {
     when z = get(vs, 0) {
         is None { println("none") }
-        is Int { println("int ${z}") }
-        is Long { println("long ${z}") }
+        is Int z_int { println("int ${z_int}") }
+        is Long z_long { println("long ${z_long}") }
     }
 }
 

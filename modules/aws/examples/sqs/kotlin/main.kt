@@ -168,9 +168,9 @@ class MemSqs : salvo.aws.sqs.Sqs {
             null
             return
         }
+        val heldSome: List<String> = held!!
         val grown: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
-        val held__1_: List<String> = held!!
-        for (b in salvo.platform.std.core.list.each(held__1_)) {
+        for (b in salvo.platform.std.core.list.each(heldSome)) {
             salvo.std.core.list.addPlatform_(grown, b)
         }
         val id: String = "m${(salvo.std.core.list.sizePlatform_(grown) + 1)}"
@@ -186,10 +186,10 @@ class MemSqs : salvo.aws.sqs.Sqs {
             null
             return
         }
+        val heldSome: List<String> = held!!
         val out: salvo.platform.std.core.list.MutList<salvo.aws.sqs.Message> = mutableListOf<salvo.aws.sqs.Message>()
         var i: Int = 0
-        val held__1_: List<String> = held!!
-        for (b in salvo.platform.std.core.list.each(held__1_)) {
+        for (b in salvo.platform.std.core.list.each(heldSome)) {
             i = (i + 1)
             salvo.std.core.list.addPlatform_(out, salvo.aws.sqs.Message(messageId = "m${i}", receiptHandle = "m${i}", md5OfBody = null, body = b, attributes = null, md5OfMessageAttributes = null, messageAttributes = null))
         }
@@ -254,7 +254,7 @@ fun main() {
                 salvo.std.core.console.println__Str_(__handle__2_, "get_queue_url: ${salvo.main.describe(salvo.std.core.checked.detach(missingErr))}")
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:200:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:202:9"))
             }
         }
     }

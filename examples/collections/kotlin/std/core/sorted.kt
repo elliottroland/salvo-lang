@@ -139,8 +139,8 @@ fun<K, V> eq__SortedMap_SortedMap_(a: salvo.platform.std.core.sorted.SortedMap<K
                 if ((theirs == null)) {
                     return false
                 }
-                val theirs__5_: V = (salvo.unsome((theirs as Any?)!!) as V)
-                if (!(eq(value, theirs__5_))) {
+                val t: V = (salvo.unsome((theirs as Any?)!!) as V)
+                if (!(eq(value, t))) {
                     return false
                 }
             }
@@ -180,7 +180,7 @@ fun<T> min(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:474:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:475:28")
             }
         }
     }
@@ -196,7 +196,7 @@ fun<T> max(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:479:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:480:28")
             }
         }
     }
@@ -212,7 +212,7 @@ fun<K, V> firstKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
                 __kept3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:484:34")
+                throw AssertionError("salvo: unreachable at std.core.sorted:485:34")
             }
         }
     }
@@ -228,7 +228,7 @@ fun<K, V> lastKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
                 __kept4_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:489:33")
+                throw AssertionError("salvo: unreachable at std.core.sorted:490:33")
             }
         }
     }

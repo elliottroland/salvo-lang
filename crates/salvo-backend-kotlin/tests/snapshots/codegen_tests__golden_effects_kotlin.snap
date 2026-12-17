@@ -162,9 +162,9 @@ fun eq__Number_Number_(a: Number, b: Number): Boolean {
     } else {
         null
     })
-    if (!((eqDiag == null))) {
-        val eqDiag__9_: Boolean = eqDiag!!
-        return eqDiag__9_
+    if ((eqDiag != null)) {
+        val eqDiagSome: Boolean = eqDiag!!
+        return eqDiagSome
     }
     return if (((a is Number.Int) && (b is Number.Double))) {
         val aInt2: Int = ((a as Number.Int).value as Int)
@@ -837,8 +837,8 @@ fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Enumerated<T>? {
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return Enumerated<T>(index = index, elem = elem__1_)
+    val elemSome: T = (salvo.unsome((elem as Any?)!!) as T)
+    return Enumerated<T>(index = index, elem = elemSome)
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
@@ -978,8 +978,8 @@ fun charAtPlatform_(str: String, index: Int): Char? = salvo.platform.std.core.st
 fun charAt(str: String, index: Int): Char {
     val char: Char? = salvo.std.core.string.charAtPlatform_(str, index)
     (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:167:5") else Unit)
-    val char__1_: Char = char!!
-    return char__1_
+    val charSome: Char = char!!
+    return charSome
 }
 
 fun iter(str: String): StrIter {
@@ -1059,7 +1059,7 @@ fun substr(str: String, at: Span): String {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:362:45")
+                throw AssertionError("salvo: unreachable at std.core.string:363:45")
             }
         }
     }

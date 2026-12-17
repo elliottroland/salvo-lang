@@ -45,7 +45,7 @@ fn half_if_even(x: Int) -> Int? {
 
 fn show(label: Str, v: Int?) [Console] -> None {
     when v {
-        is Int { println("${label} present ${v}") }
+        is Int v_int { println("${label} present ${v_int}") }
         is None { println("${label} absent") }
     }
 }

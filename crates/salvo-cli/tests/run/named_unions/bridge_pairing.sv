@@ -103,7 +103,8 @@ fn main() [use] -> None {
     if v is None {
         return None
     }
-    let c: Cell = copy(v)
+    let Some v_some = v
+    let c: Cell = copy(v_some)
     when c {
         is Num c_num { println("num ${c_num}") }
         is Word c_word { println("word ${c_word}") }

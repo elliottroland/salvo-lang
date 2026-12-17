@@ -61,10 +61,10 @@ pub fn parent(p: &crate::std_fs_path::Path) -> Option<crate::std_fs_path::Path> 
     if cut.is_none() {
         return None;
     };
-    let mut cut__1_ = cut.as_ref().unwrap();
-    let mut __destructured__2_: (String, String) = cut__1_.clone();
-    let mut dir: String = __destructured__2_.0;
-    let mut _name: String = __destructured__2_.1;
+    let mut cut_some = cut.as_ref().unwrap();
+    let mut __destructured__1_: (String, String) = cut_some.clone();
+    let mut dir: String = __destructured__1_.0;
+    let mut _name: String = __destructured__1_.1;
     if crate::std_core_string::is_empty(&dir) {
         if (crate::std_core_string::starts_with_platform_(&text, &String::from("/")) && (crate::std_core_string::size_platform_(&text) > 1i32)) {
             return Some(crate::std_fs_path::path(&String::from("/")));
@@ -83,10 +83,10 @@ pub fn file_name(p: &crate::std_fs_path::Path) -> Option<String> {
         };
         return Some(text);
     };
-    let mut cut__1_ = cut.unwrap();
-    let mut __destructured__2_: (String, String) = cut__1_;
-    let mut _dir: String = __destructured__2_.0;
-    let mut name: String = __destructured__2_.1;
+    let mut cut_some2 = cut.unwrap();
+    let mut __destructured__1_: (String, String) = cut_some2;
+    let mut _dir: String = __destructured__1_.0;
+    let mut name: String = __destructured__1_.1;
     if crate::std_core_string::is_empty(&name) {
         return None;
     };
@@ -101,10 +101,10 @@ pub fn extension(p: &crate::std_fs_path::Path) -> Option<String> {
         if cut.is_none() {
             return None;
         };
-        let mut cut__1_ = cut.unwrap();
-        let mut __destructured__2_: (String, String) = cut__1_;
-        let mut stem: String = __destructured__2_.0;
-        let mut ext: String = __destructured__2_.1;
+        let mut cut_some3 = cut.unwrap();
+        let mut __destructured__1_: (String, String) = cut_some3;
+        let mut stem: String = __destructured__1_.0;
+        let mut ext: String = __destructured__1_.1;
         if crate::std_core_string::is_empty(&stem) {
             return None;
         };
@@ -121,10 +121,10 @@ pub fn stem(p: &crate::std_fs_path::Path) -> Option<String> {
         if cut.is_none() {
             return Some(n);
         };
-        let mut cut__1_ = cut.unwrap();
-        let mut __destructured__2_: (String, String) = cut__1_;
-        let mut stem: String = __destructured__2_.0;
-        let mut _ext: String = __destructured__2_.1;
+        let mut cut_some4 = cut.unwrap();
+        let mut __destructured__1_: (String, String) = cut_some4;
+        let mut stem: String = __destructured__1_.0;
+        let mut _ext: String = __destructured__1_.1;
         if crate::std_core_string::is_empty(&stem) {
             return Some(n);
         };

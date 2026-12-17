@@ -39,7 +39,8 @@ fn level(l: ("low" | "high")?) [] -> Str => !l {
     if l is None {
         return "-"
     }
-    return l
+    let Some l_some = l
+    return l_some
 }
 
 fn serve(args: List<Str>) [Console] -> None => args {
@@ -250,7 +251,7 @@ fn show(args: List<Str>) [Console] -> None => args {
                 is FromStdin { "stdin" }
             }
             let t = r_ok.tls
-            let tls = if t is None { "-" } else { "${t.cert}+${t.key}+${t.ca ?: "-"}" }
+            let tls = if t is Some t_some { "${t_some.cert}+${t_some.key}+${t_some.ca ?: "-"}" } else { "-" }
             println("ok ${r_ok.net.host}:${r_ok.net.port} ${tls} ${s} ${r_ok.output}")
         }
         is Err r_err {

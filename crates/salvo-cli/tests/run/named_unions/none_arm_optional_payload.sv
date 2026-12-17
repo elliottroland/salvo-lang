@@ -55,8 +55,8 @@ type Weird = Good2 (Int?) | None
 fn payload(w: Weird) -> Str {
     if w is Good2 {
         let inner: Int? = w
-        if inner is Int {
-            return "good, holding ${inner}"
+        if inner is Int inner_int {
+            return "good, holding ${inner_int}"
         }
         return "good, holding none"
     }

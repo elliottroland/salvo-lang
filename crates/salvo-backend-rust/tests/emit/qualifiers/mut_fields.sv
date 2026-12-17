@@ -54,9 +54,9 @@ struct Player canbe Mut { hp: Int }
 struct Team canbe Mut { p: Mut Player }
 
 fn opt(o: Team?) -> None {
-    if o is Team {
+    if o is Team o_team {
         //~ refused[rs-mut-field:shared-borrow]
-        o.p.hp = 2
+        o_team.p.hp = 2
     }
 }
 

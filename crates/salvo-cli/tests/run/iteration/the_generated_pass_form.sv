@@ -290,7 +290,7 @@ fn main() [use] {
     let p = iter(c)
     let first = next(p)
     when first {
-        is Some { println("first ${first}") }
+        is Some first_some { println("first ${first_some}") }
         is None { println("empty") }
     }
     for n in p {
@@ -343,8 +343,9 @@ fn main() [use] {
     if head is None {
         return
     }
-    println("${take(copy(head))}")
-    println("${head.name}")
+    let Some head_some = head
+    println("${take(copy(head_some))}")
+    println("${head_some.name}")
 }
 //= stdout
 //= ann

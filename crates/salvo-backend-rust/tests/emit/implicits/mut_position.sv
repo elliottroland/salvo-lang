@@ -29,8 +29,8 @@ fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U>
     while going {
         let step = next(it)
         when step {
-            is Some {
-                add(out, mapper(step))
+            is Some step_some {
+                add(out, mapper(step_some))
             }
             is None {
                 going = false

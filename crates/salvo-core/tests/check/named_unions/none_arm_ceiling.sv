@@ -14,14 +14,14 @@ fn is_none(s: Source) [] -> Int {
     if s is None {
         return 0
     }
-    //~ type[Source.(Manual | Imported)]
+    //~ type[Option.Some Source]
     type?(s)
     return 1
 }
 
 fn by_arm(s: Source) [] -> Int {
     if s is Manual {
-        //~ type[Source.Manual]
+        //~ type[Option.Some Source.Manual]
         type?(s)
         return 2
     }
@@ -33,7 +33,7 @@ type Pick = Two | None | Tag Int
 
 fn by_tag(p: Pick) [] -> Int {
     if p is Tag {
-        //~ type[Pick.Tag Int]
+        //~ type[Option.Some Pick.Tag Int]
         type?(p)
         return 1
     }
@@ -51,7 +51,7 @@ fn one(s: Shape) [] -> Int {
 
 fn narrow(s: Shape) [] -> Int {
     if s is Circle {
-        //~ type[Shape.Circle]
+        //~ type[Option.Some Shape]
         type?(s)
         return 2
     }
@@ -74,8 +74,8 @@ fn pair(p: Pick.(Two | Three)) [] -> Int {
 }
 
 fn whole(p: Pick) [] -> Int {
-    if p is Tag {
-        return tagged(p)
+    if p is Tag p_tag {
+        return tagged(p_tag)
     }
     return 0
 }
@@ -96,7 +96,7 @@ fn lead(l: Lead) [] -> Int {
     //~ type[Lead]
     type?(l)
     if l is Right {
-        //~ type[Lead.Right Str]
+        //~ type[Option.Some Lead.Right Str]
         type?(l)
         return 1
     }

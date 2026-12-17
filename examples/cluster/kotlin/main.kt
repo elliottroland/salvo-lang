@@ -446,8 +446,8 @@ class Gathering : Gather {
             val out: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(pending)
             when {
                 (out != null) -> {
-                    val out__1_: salvo.SalvoReply = out!!
-                    salvo.SalvoSched.replyWire(out__1_, total, salvo.IntCodec)
+                    val outReply: salvo.SalvoReply = out!!
+                    salvo.SalvoSched.replyWire(outReply, total, salvo.IntCodec)
                 }
                 (out == null) -> {
                 }
@@ -592,8 +592,8 @@ class Racing : Race {
         val out: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(pending)
         when {
             (out != null) -> {
-                val out__1_: salvo.SalvoReply = out!!
-                salvo.SalvoSched.replyWire(out__1_, answer, salvo.StrCodec)
+                val outReply2: salvo.SalvoReply = out!!
+                salvo.SalvoSched.replyWire(outReply2, answer, salvo.StrCodec)
             }
             (out == null) -> {
             }
@@ -880,8 +880,8 @@ class Booting(private val at: salvo.std.net.NodeEndpoint, private val all: List<
     override fun stop(done: salvo.SalvoReply) {
         val group: Int? = nodes
         if (!((group == null))) {
-            val group__1_: Int = group!!
-            salvo.SalvoSched.sendWire(group__1_, salvo.std.net.__Msg_NodeGroup_.Leave(), salvo.std.net.__PROTO_NodeGroup_, salvo.std.net.__Codec___Msg_NodeGroup__)
+            val groupSome: Int = group!!
+            salvo.SalvoSched.sendWire(groupSome, salvo.std.net.__Msg_NodeGroup_.Leave(), salvo.std.net.__PROTO_NodeGroup_, salvo.std.net.__Codec___Msg_NodeGroup__)
         }
         salvo.SalvoSched.replyWire(done, true, salvo.BoolCodec)
     }
@@ -1027,15 +1027,15 @@ class Elected__Sequencer_(private val group: Int, private val config: salvo.std.
             }
             val to: Int? = chosen
             if (!((to == null))) {
-                val to__1_: Int = to!!
-                val __fwd_to__m1_: Int = to__1_
+                val toSome: Int = to!!
+                val __fwd_to__m1_: Int = toSome
                 val __fwd_msg__m2_: Sequencer.Next = m
                 salvo.SalvoSched.sendWire(__fwd_to__m1_, __Msg_Sequencer_.Next(__fwd_msg__m2_.out), __PROTO_Sequencer_, __Codec___Msg_Sequencer__)
                 return
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1896:9")
+        throw AssertionError("salvo: unreachable at std.net:1906:9")
     }
 }
 
@@ -1108,7 +1108,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
                             __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.net:1796:83")
+                            throw AssertionError("salvo: unreachable at std.net:1806:83")
                         }
                     }
                 }
@@ -1119,7 +1119,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1792:9")
+        throw AssertionError("salvo: unreachable at std.net:1802:9")
     }
 }
 

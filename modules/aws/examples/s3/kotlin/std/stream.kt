@@ -458,8 +458,8 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
                     if ((v == null)) {
                         return Read.Err<T, salvo.std.core.checked.Checked<StreamError>>(salvo.std.core.checked.checked(StreamError.StreamFailed(StreamFailed(source = "read_value", message = "the bytes are not a value of the type asked for"))))
                     }
-                    val v__3_: T = (salvo.unsome((v as Any?)!!) as T)
-                    return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(v__3_)
+                    val value: T = (salvo.unsome((v as Any?)!!) as T)
+                    return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(value)
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:783:13"))
@@ -502,7 +502,7 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:834:34")
+                    throw AssertionError("salvo: unreachable at std.stream:835:34")
                 }
             }
         })
@@ -537,7 +537,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                         __kept2_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.stream:858:56")
+                        throw AssertionError("salvo: unreachable at std.stream:859:56")
                     }
                 }
             }).toInt()).toLong()
@@ -558,7 +558,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                             __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.stream:865:63")
+                            throw AssertionError("salvo: unreachable at std.stream:866:63")
                         }
                     }
                 }).toInt()).toLong())
@@ -567,7 +567,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
             return Read.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(v)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:843:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:844:5"))
         }
     }
 }

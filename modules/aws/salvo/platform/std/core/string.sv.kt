@@ -23,8 +23,8 @@ fun charAtPlatform_(str: String, index: Int): Char? = salvo.platform.std.core.st
 fun charAt(str: String, index: Int): Char {
     val char: Char? = salvo.std.core.string.charAtPlatform_(str, index)
     (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:167:5") else Unit)
-    val char__1_: Char = char!!
-    return char__1_
+    val charSome: Char = char!!
+    return charSome
 }
 
 fun iter(str: String): StrIter {
@@ -104,7 +104,7 @@ fun substr(str: String, at: Span): String {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:362:45")
+                throw AssertionError("salvo: unreachable at std.core.string:363:45")
             }
         }
     }

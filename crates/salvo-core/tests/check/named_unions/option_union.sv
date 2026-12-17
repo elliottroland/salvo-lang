@@ -50,7 +50,7 @@ fn f(x: Int??) [] -> Int => x {
         return 0
     }
     if x is Some {
-        //~ type[Int?]
+        //~ type[Option.Some (Int?)]
         type?(x)
         return 1
     }

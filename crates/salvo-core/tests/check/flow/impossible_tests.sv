@@ -145,11 +145,16 @@ fn a_loop_back_edge_widens(v: AV, other: AV) [] -> Int {
 }
 
 // The payload's own arms of a narrowed name are still tested: `is Some` on a narrowed `Int??`.
+// What is left is the arm `Some` holding `None`, which no `is None` of the name passes: the
+// name is the arm, and its payload is reached by a binder.
 fn a_payload_test_stays(o: Int??) [] -> Int {
     if o is Some {
         if o is Some {
             return 1
         }
+        //~ type[Option.Some None]
+        type?(o)
+        //~ error[is-union:no-arm-matches]
         if o is None {
             return 2
         }

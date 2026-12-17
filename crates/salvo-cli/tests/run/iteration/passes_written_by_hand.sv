@@ -13,13 +13,13 @@ struct Reader : Next<self, Result<Str, Str>> canbe Mut {
 
 fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
     let line = get(r.lines, r.at)
-    if line is Str {
+    if line is Str line_str {
         r.at = r.at + 1
-        if line == "boom" {
+        if line_str == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
             return bad
         }
-        let good: Result<Str, Str> = Ok(copy(line))
+        let good: Result<Str, Str> = Ok(copy(line_str))
         return good
     }
     return None
@@ -77,11 +77,11 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
 fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is Str && r is Int {
+    if l is Str l_str && r is Int {
         z.at = z.at + 1
         // `get` hands back borrows [copy-opt-in]: building a tuple *stores*
         // the element, so the copy is written where it happens.
-        return ((copy(l), r))
+        return ((copy(l_str), r))
     }
     return None
 }

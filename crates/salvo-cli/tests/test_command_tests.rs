@@ -938,8 +938,8 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                 }
             }
         })
-        if failure is Str {
-            return Failed { message: "${test.name}, run ${i + 1}: ${failure}", detail: List<Str>() }
+        if failure is Str failure_str {
+            return Failed { message: "${test.name}, run ${i + 1}: ${failure_str}", detail: List<Str>() }
         }
         i = i + 1
     }

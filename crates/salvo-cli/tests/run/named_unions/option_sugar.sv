@@ -111,7 +111,8 @@ fn opt(o: Outer?) -> Str {
     if o is None {
         return "none"
     }
-    return name(o)
+    let Some o_some = o
+    return name(o_some)
 }
 
 fn main() [use] {

@@ -38,8 +38,8 @@ pub fn char_at_platform_(str: &str, mut index: i32) -> Option<char> {
 pub fn char_at(str: &str, mut index: i32) -> char {
     let mut char: Option<char> = crate::std_core_string::char_at_platform_(str, index);
     if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:167:5") };
-    let mut char__1_ = char.unwrap();
-    return char__1_;
+    let mut char_some = char.unwrap();
+    return char_some;
 }
 
 pub fn iter(str: &str) -> crate::std_core_string::StrIter<'_> {
@@ -157,7 +157,7 @@ pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str
             let mut __kept1_ = __pick1_.unwrap();
             __kept1_
         } else {
-            panic!("salvo: unreachable at std.core.string:362:45")
+            panic!("salvo: unreachable at std.core.string:363:45")
         }
     };
 }

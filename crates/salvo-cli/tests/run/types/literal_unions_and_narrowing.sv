@@ -112,7 +112,8 @@ fn pick(s: Str?) [] -> Str => !s {
     if s is None {
         return "none"
     }
-    return "other ${s}"
+    let Some s_some = s
+    return "other ${s_some}"
 }
 
 fn main() [use] -> None {

@@ -135,8 +135,8 @@ fn wide(u: A | B | C) -> Int {
 }
 
 fn opt(o: AB?) -> Int {
-    if o !is None {
-        return show(o)
+    if o is Some o_some {
+        return show(o_some)
     }
     return 0
 }

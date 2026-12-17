@@ -140,8 +140,8 @@ fun<It, T, U, E> next__Mapping_(e_: E, m: Mapping<It, T, U, E>): U? {
         return null
     }
     val f: (E, T) -> U = m.f
-    val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
-    val y: U = f(e_, x__1_)
+    val xSome: T = (salvo.unsome((x as Any?)!!) as T)
+    val y: U = f(e_, xSome)
     return (salvo.some(y) as U?)
 }
 
@@ -168,12 +168,13 @@ fun<It, T, E> next__Filtering_(e_: E, t: Filtering<It, T, E>): T? {
         if ((x == null)) {
             return null
         }
-        val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
-        if (keep(e_, x__1_)) {
+        val xSome2: T = (salvo.unsome((x as Any?)!!) as T)
+        if (keep(e_, xSome2)) {
+            val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
             return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:377:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:378:5")
     return null
 }
 
@@ -227,8 +228,9 @@ fun<It, T, E> next__TakingWhile_(e_: E, t: TakingWhile<It, T, E>): T? {
         return null
     }
     val keep: (E, T) -> Boolean = t.keep
-    val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
-    if (keep(e_, x__1_)) {
+    val xSome3: T = (salvo.unsome((x as Any?)!!) as T)
+    if (keep(e_, xSome3)) {
+        val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
         return (salvo.some(x__1_) as T?)
     }
     t.done = true
@@ -291,14 +293,14 @@ fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): T? {
         if ((x == null)) {
             return null
         }
-        val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
-        if (!(skip(e_, x__1_))) {
+        val xSome4: T = (salvo.unsome((x as Any?)!!) as T)
+        if (!(skip(e_, xSome4))) {
             t.started = true
-            val x__2_: T = (salvo.unsome((x as Any?)!!) as T)
-            return (salvo.some(x__2_) as T?)
+            val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
+            return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:604:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:607:5")
     return null
 }
 

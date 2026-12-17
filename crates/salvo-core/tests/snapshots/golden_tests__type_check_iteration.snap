@@ -159,7 +159,8 @@ fn next(__p_: Mut BagIter(?bag)) -> Int? => __p_: Mut {
         return None
     }
     __p_.at = plus@std.core.basic(__p_.at, 1)
-    return copy@std.core.basic<Int>(e#{narrowed from Int?})#{as Int?}
+    let Some e_some = e#{narrowed from Int?}
+    return copy@std.core.basic<Int>(e_some)#{as Int?}
 }
 
 // The iterator struct of `iter fn fibs`, generated from it [iter-fn].

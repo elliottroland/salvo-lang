@@ -255,8 +255,8 @@ class Desking(private val room: Int) : Desk {
         val next: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(waiting)
         when {
             (next != null) -> {
-                val next__1_: salvo.SalvoReply = next!!
-                salvo.SalvoSched.replyWire(next__1_, "served ${name}", salvo.StrCodec)
+                val nextReply: salvo.SalvoReply = next!!
+                salvo.SalvoSched.replyWire(nextReply, "served ${name}", salvo.StrCodec)
             }
             (next == null) -> {
             }

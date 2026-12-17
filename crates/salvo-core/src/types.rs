@@ -1042,6 +1042,11 @@ impl Ty {
     /// instance whose arms `f` changes is the anonymous set of the new arms.
     pub fn map_union_arms(&self, mut f: impl FnMut(&Ty) -> Ty) -> Ty {
         match self {
+            // [option-arms] `Option`'s `Some` stays its arm: mapping its payload adds no `None`.
+            Ty::Subset { .. } if self.is_option_some() => match self.option_payload() {
+                Some(p) => Ty::option_some(f(p)),
+                None => self.clone(),
+            },
             Ty::Subset { .. } if self.is_bare_option() => match self.option_payload() {
                 Some(p) => Ty::optional(f(p)),
                 None => self.clone(),
@@ -1665,6 +1670,12 @@ impl Ty {
 
     #[track_caller]
     fn union_of_in(arms: Vec<Ty>, keep_named: bool) -> Ty {
+        // [option-arms] `Option`'s `Some` alone is itself, whose flat view is its payload.
+        if let [one] = arms.as_slice() {
+            if matches!(one, Ty::Subset { .. }) && one.is_option_some() {
+                return one.clone();
+            }
+        }
         // [option-arms] [union-join] A union with `None` among its arms is `Option` of the rest:
         // an `Option` arm gives its payload and its `None`, so `Int?` and `None` are `Int?`
         // (never `Int??`) and `Double?` and `Int?` are `(Double | Int)?`.
@@ -1733,7 +1744,7 @@ impl Ty {
     /// legacy union holding a `None`.
     fn has_none_part(arms: &[Ty]) -> bool {
         let legacy = |a: &Ty| a.anon_arms().is_some_and(|xs| xs.iter().any(Ty::is_none_ty));
-        arms.iter().any(|a| a.is_none_ty() || (matches!(a, Ty::Subset { .. }) && a.is_option()) || legacy(a))
+        arms.iter().any(|a| a.is_none_ty() || (matches!(a, Ty::Subset { .. }) && a.is_option() && !a.is_option_some()) || legacy(a))
     }
 
     /// [option-arms] [`Ty::union_of`] without reading `None` as `Option`'s: the flat union of the
@@ -1956,6 +1967,18 @@ impl Ty {
     /// `None` of it).
     pub fn is_option(&self) -> bool {
         matches!(self.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.info.is_option())
+    }
+
+    /// [option-arms] The arm `Some` of `Option<inner>`: a value that holds the arm. Its payload
+    /// is reached by a binder, never by a read of the name.
+    pub fn option_some(inner: Ty) -> Ty {
+        Ty::subset(Ceiling::new(crate::union_model::option_info(), vec![inner]), ArmSet::of(vec![0]))
+    }
+
+    /// [option-arms] Whether this is the arm `Some` of an `Option`: a value that holds the arm,
+    /// whose payload a binder reaches.
+    pub fn is_option_some(&self) -> bool {
+        matches!(self.strip_quals(), Ty::Subset { ceiling, arms, .. } if ceiling.info.is_option() && arms.len() == 1 && arms.contains(0))
     }
 
     /// [option-arms] Whether this is an `Option` with no claim over it.
@@ -3105,7 +3128,8 @@ pub fn join_links(a: &Ty, b: &Ty) -> Ty {
     let all = |xs: &[Ty], ys: &[Ty]| -> Vec<Ty> { xs.iter().zip(ys).map(|(x, y)| join_links(x, y)).collect() };
     // [union-ceiling] A set's arms hold no link: rebuilt from its arms it would lose
     // its ceiling's positions.
-    if a.is_set() {
+    // [option-arms] Nor does `Option`'s `Some`, which its flat view reads as its payload.
+    if a.is_set() || a.is_option_some() {
         return a.clone();
     }
     match (a.walk_form(), b.walk_form()) {
@@ -3999,6 +4023,11 @@ fn same_type_with_inner(a: &Ty, b: &Ty, links: bool) -> bool {
     let same_qual = |a: &Qual, b: &Qual| {
         a.name == b.name && a.effect == b.effect && all(&a.args, &b.args) && (!links || !is_proj_name(&a.name) || chain_same(&a.links, &b.links))
     };
+    // [option-arms] `Option`'s `Some` is its arm, never its payload, which its flat view reads it as.
+    let some = |t: &Ty| matches!(t, Ty::Subset { .. }) && t.is_option_some();
+    if some(a) || some(b) {
+        return some(a) && some(b) && matches!((a.option_payload(), b.option_payload()), (Some(x), Some(y)) if same_type_with(x, y, links));
+    }
     // [union-recursive] A walker: a union naming itself is compared with that reference as its
     // name, so two uses of one recursive union end.
     match (a.walk_form(), b.walk_form()) {
@@ -4100,6 +4129,10 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
     // the flat optional they erase to, so `P1?` and `P2?` of two unions with the same arms are equal
     // there, and a `P1` is no `P2`.
     if let (Some(pa), Some(pb)) = (a.option_payload(), b.option_payload()) {
+        // [option-arms] `Option`'s `Some` fits an `Option` (or its `Some`) whose payload its own fits.
+        if a.is_option_some() && matches!(a, Ty::Subset { .. }) && matches!(b, Ty::Subset { .. }) {
+            return is_subtype(pa, pb) || (b.is_bare_option() && !b.is_option_some() && is_subtype(pa, b));
+        }
         // [free-widen] An optional of an instance is no optional of the instance with a wider row:
         // the rebuild is of the value, which the optional hides (narrow it first).
         if crate::union_convert::row_widening(pa, pb) {
@@ -4216,7 +4249,11 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         // arm, or may drop its group qualifiers (checked before the any-arm
         // rule below, which would compare the whole group against arms)
         // [qual-group].
-        (UnionForm::One(Ty::Qualified { quals, base }), _) if (**base).is_union_like() => {
+        (UnionForm::One(one @ Ty::Qualified { quals, base }), _) if (**base).is_union_like() => {
+            // [option-arms] `Option`'s `Some` is read here as its payload, its one form.
+            if !std::ptr::eq(one, a) && matches!(a, Ty::Subset { .. }) && a.is_option_some() {
+                return is_subtype(one, b);
+            }
             if let Some(arms) = b.union_arms() {
                 if arms.iter().any(|arm| same_but_links(a, arm) && links_fit(a, arm)) {
                     return true;
@@ -4919,7 +4956,12 @@ pub fn is_copy_scalar(ty: &Ty) -> bool {
 /// own type, not the parameter's, so a generic `T` bound to `Int` is free
 /// too.
 pub fn moves_for_free(ty: &Ty) -> bool {
-    is_copy_scalar(ty.shape())
+    let shape = ty.shape();
+    // [option-arms] `Option`'s `Some` of a Copy scalar is that scalar at run time.
+    if matches!(shape, Ty::Subset { .. }) && shape.is_option_some() {
+        return shape.option_payload().is_some_and(moves_for_free);
+    }
+    is_copy_scalar(shape)
 }
 
 pub fn compatible(a: &Ty, b: &Ty) -> bool {
@@ -5499,6 +5541,12 @@ impl fmt::Display for Ty {
         // (`Number.Int | Long`), a free union as its members.
         // [option-arms] `Option<T>` reads as `T?`, bracketed where `T` is a union, a fn type or
         // a projection: `(Int | Long)?`, `(Str in xs)?`.
+        // [option-arms] The arm `Some` alone reads as the arm: `Option.Some Int`.
+        if let (true, Some(payload)) = (matches!(self, Ty::Subset { .. }) && self.is_option_some(), self.option_payload()) {
+            let tagged = matches!(payload.strip_quals(), Ty::Tagged { .. }) && !payload.strip_quals().is_unit_tag();
+            let bracket = (payload.is_union_like() && (payload.is_option() || !prints_as_atom(payload))) || tagged || matches!(payload, Ty::Fn { .. }) || (payload.is_proj() && !LINKS_HIDDEN.with(|s| s.get()));
+            return if bracket { write!(f, "Option.Some ({payload})") } else { write!(f, "Option.Some {payload}") };
+        }
         if let (Ty::Subset { .. }, Some(payload)) = (self, self.option_payload()) {
             // A declaration with a `None` arm reads by its name when it holds every arm.
             if let Ty::Subset { ceiling, arms, .. } = payload {

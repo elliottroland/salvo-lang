@@ -29,8 +29,8 @@ fn walk(c: Mut Ctr, d: Mut Ctr, ?next: (c: Mut Ctr) -> Int?) [Console] -> None =
         println("for: ${x}")
     }
     let r = next(d)
-    if r is Int {
-        println("call: ${r}")
+    if r is Int r_int {
+        println("call: ${r_int}")
     }
 }
 

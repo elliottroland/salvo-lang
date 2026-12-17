@@ -63,7 +63,7 @@ fn f(r: Good (Int?) | None) [] -> Int => r {
     if r is None {
         return 0
     }
-    //~ type[Good (Int?)]
+    //~ type[Option.Some (Good (Int?))]
     type?(r)
     return 1
 }

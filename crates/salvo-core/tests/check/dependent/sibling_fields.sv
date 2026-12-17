@@ -13,7 +13,8 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
-    return c
+    let Some c_some = c
+    return c_some
 }
 
 struct Cursor(r) canbe Mut {
@@ -266,26 +267,26 @@ fn after_a_loop_that_steps(s: Str) [] -> Char => s {
     return s.read_char(i)
 }
 
-// A `when` arm that steps the subject hands on the stepped value.
+// A `when` arm that writes the subject (its binder is a copy) hands on the written value.
 fn after_a_when_arm_that_steps(s: Str, j: (Idx(s) Int)?) [] -> Char => s, j {
     let i = j
     when i {
         is None { return 'x' }
-        is Int { i++ }
+        is Int n { i = n + 1 }
     }
     //~ error[call-resolve:no-overload]
     return s.read_char(i)
 }
 
-// An `if` that picked an arm and stepped it leaves no claim on the arm.
+// An `if` that picked an arm and wrote it leaves no claim on the arm.
 fn after_an_arm_step(s: Str, j: (Idx(s) Int)?) [] -> Char => s, j {
     let i = j
-    if i is Int {
-        i++
+    if i is Int n {
+        i = n + 1
     }
-    if i is Int {
+    if i is Int i_int3 {
         //~ error[fn-syntax:return-mismatch]
-        return s.read_char(i)
+        return s.read_char(i_int3)
     }
     return 'x'
 }
@@ -557,9 +558,9 @@ fn after_a_for_that_may_not_run(s: Str, xs: List<Int>) [] -> Char => s, xs {
 fn a_mutation_strips_a_claim_on_an_arm(xs: Mut List<Int>) [] -> Int? => xs: Mut {
     let i = index_of(xs, 3)
     let _gone = remove_last(xs)
-    if i is Int {
+    if i is Int i_int4 {
         //~ error[var-let-infer:annotation-mismatch]
-        let _n: Int = get(xs, i)
+        let _n: Int = get(xs, i_int4)
     }
     return None
 }

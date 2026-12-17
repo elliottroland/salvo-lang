@@ -41,8 +41,8 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
             return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
         }
         val handle: Long = salvo.std.stream.freshHandle()
-        val content__1_: salvo.platform.std.core.bytes.Bytes = content!!
-        salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = content__1_, at = 0, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val contentSome: salvo.platform.std.core.bytes.Bytes = content!!
+        salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = contentSome, at = 0, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle))
     }
     override fun openReadAt(path: salvo.std.fs.path.Path, offset: Long): salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
@@ -55,13 +55,13 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         if ((at < 0)) {
             at = 0
         }
-        val content__1_: salvo.platform.std.core.bytes.Bytes = content!!
-        val end: Int = salvo.std.core.bytes.sizePlatform_(content__1_)
+        val contentSome2: salvo.platform.std.core.bytes.Bytes = content!!
+        val end: Int = salvo.std.core.bytes.sizePlatform_(contentSome2)
         if ((at > end)) {
             at = end
         }
         val handle: Long = salvo.std.stream.freshHandle()
-        salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = content__1_, at = at, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = contentSome2, at = at, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle))
     }
     override fun openWrite(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
@@ -76,9 +76,9 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val existing: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         val start: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         if ((existing == null)) {
-        } else {
-            val existing__1_: salvo.platform.std.core.bytes.Bytes = existing!!
-            salvo.std.core.bytes.appendPlatform_(start, existing__1_)
+        } else if ((existing != null)) {
+            val existingSome: salvo.platform.std.core.bytes.Bytes = existing!!
+            salvo.std.core.bytes.appendPlatform_(start, existingSome)
         }
         val handle: Long = salvo.std.stream.freshHandle()
         salvo.std.core.map.putPlatform_(writes, handle, MemWrite(path = pathText, buffer = start), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -100,8 +100,8 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
             }
             return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
         }
-        val content__1_: salvo.platform.std.core.bytes.Bytes = content!!
-        return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = (salvo.std.core.bytes.sizePlatform_(content__1_)).toLong(), isDir = false))
+        val contentSome3: salvo.platform.std.core.bytes.Bytes = content!!
+        return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = (salvo.std.core.bytes.sizePlatform_(contentSome3)).toLong(), isDir = false))
     }
     override fun listDir(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -126,11 +126,11 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
                         val cut: Int? = salvo.std.core.string.indexOfPlatform_(rest, "/")
                         var name: String = rest
                         if ((cut != null)) {
-                            val cut__5_: Int = cut!!
-                            val head: String? = salvo.std.core.string.substrPlatform_(rest, 0, cut__5_)
+                            val cutInt: Int = cut!!
+                            val head: String? = salvo.std.core.string.substrPlatform_(rest, 0, cutInt)
                             if ((head != null)) {
-                                val head__6_: String = head!!
-                                name = head__6_
+                                val headStr: String = head!!
+                                name = headStr
                             }
                         }
                         salvo.std.core.set.addPlatform_(names, name, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -166,8 +166,8 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         if ((content == null)) {
             return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = fromText))))
         }
-        val content__1_: salvo.platform.std.core.bytes.Bytes = content!!
-        val bytes: salvo.platform.std.core.bytes.Bytes = content__1_
+        val contentSome4: salvo.platform.std.core.bytes.Bytes = content!!
+        val bytes: salvo.platform.std.core.bytes.Bytes = contentSome4
         salvo.std.core.map.removePlatform_(files, fromText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         salvo.std.core.map.putPlatform_(files, toText, bytes, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
@@ -196,7 +196,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
                 return salvo.std.core.result.Result.Ok<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.bytes.sizePlatform_(data))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:274:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:278:9"))
             }
         }
     }
@@ -215,7 +215,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
                 return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.string.byteSizePlatform_(text))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:288:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:292:9"))
             }
         }
     }
@@ -223,15 +223,15 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val line: String? = salvo.std.fs.mem.memReadLine(reads, s.handle)
         return when {
             (line != null) -> {
-                val line__1_: String = line!!
-                salvo.std.core.string.appendPlatform_(buf, line__1_)
+                val lineStr: String = line!!
+                salvo.std.core.string.appendPlatform_(buf, lineStr)
                 return true
             }
             (line == null) -> {
                 return false
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:302:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:306:9"))
             }
         }
     }
@@ -276,7 +276,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
                 reply.send(salvo.std.stream.Read.Ok<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.stream.Packet(bytes = data, stream = s)))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:336:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.mem:340:9"))
             }
         }
     }
@@ -350,7 +350,7 @@ fun memFindNewline(data: salvo.platform.std.core.bytes.Bytes, from: Int): Int {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.fs.mem:414:35")
+                    throw AssertionError("salvo: unreachable at std.fs.mem:418:35")
                 }
             }
         }).toInt() == 10)) {
@@ -373,19 +373,19 @@ fun memAppend(writes: salvo.platform.std.core.map.MutMap<Long, MemWrite>, handle
 fun memReadState(reads: salvo.platform.std.core.map.Map<Long, MemRead>, handle: Long): MemRead {
     val open: MemRead? = salvo.std.core.map.getPlatform_(reads, handle, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((open == null)) {
-        throw AssertionError(("salvo: " + ("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]") + " at std.fs.mem:441:9"))
+        throw AssertionError(("salvo: " + ("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]") + " at std.fs.mem:445:9"))
     }
-    val open__1_: MemRead = open!!
-    return MemRead(source = open__1_.source, data = open__1_.data, at = open__1_.at, failed = open__1_.failed)
+    val openSome: MemRead = open!!
+    return MemRead(source = openSome.source, data = openSome.data, at = openSome.at, failed = openSome.failed)
 }
 
 fun memWriteState(writes: salvo.platform.std.core.map.Map<Long, MemWrite>, handle: Long): MemWrite {
     val open: MemWrite? = salvo.std.core.map.getPlatform_(writes, handle, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((open == null)) {
-        throw AssertionError(("salvo: " + ("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]") + " at std.fs.mem:449:9"))
+        throw AssertionError(("salvo: " + ("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]") + " at std.fs.mem:454:9"))
     }
-    val open__1_: MemWrite = open!!
-    return MemWrite(path = open__1_.path, buffer = open__1_.buffer)
+    val openSome2: MemWrite = open!!
+    return MemWrite(path = openSome2.path, buffer = openSome2.buffer)
 }
 
 fun memReadLine(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long): String? {
@@ -408,7 +408,7 @@ fun memReadLine(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.fs.mem:473:42")
+                throw AssertionError("salvo: unreachable at std.fs.mem:479:42")
             }
         }
     }
@@ -422,8 +422,8 @@ fun memReadLine(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle
         return null
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = open.source, data = bytes, at = nextAt, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    val text__1_: String = text!!
-    return salvo.std.core.string.trimSuffixPlatform_(text__1_, "\r")
+    val textSome: String = text!!
+    return salvo.std.core.string.trimSuffixPlatform_(textSome, "\r")
 }
 
 fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long): salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
@@ -442,7 +442,7 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
                 __kept3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.fs.mem:500:46")
+                throw AssertionError("salvo: unreachable at std.fs.mem:507:46")
             }
         }
     }
@@ -452,8 +452,8 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
         return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = source, data = bytes, at = end, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    val text__1_: String = text!!
-    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(text__1_)
+    val t: String = text!!
+    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(t)
 }
 
 fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
@@ -479,7 +479,7 @@ fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handl
                 __kept4_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.fs.mem:530:48")
+                throw AssertionError("salvo: unreachable at std.fs.mem:538:48")
             }
         }
     }

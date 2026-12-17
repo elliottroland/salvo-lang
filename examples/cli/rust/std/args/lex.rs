@@ -152,11 +152,11 @@ pub fn lex(args: &Vec<String>) -> Vec<crate::std_args_lex::Token> {
             let mut parts: Option<(String, String)> = crate::std_core_string::split_once(&body, &String::from("="));
             if parts.is_none() {
                 crate::std_core_list::add_platform_::<crate::std_args_lex::Token>(&mut out, crate::std_args_lex::Token::LongToken(crate::std_args_lex::LongToken { name: body, value: None }));
-            } else {
-                let mut parts__1_ = parts.unwrap();
-                let mut __destructured__2_: (String, String) = parts__1_;
-                let mut name: String = __destructured__2_.0;
-                let mut value: String = __destructured__2_.1;
+            } else if parts.is_some() {
+                let mut parts_some = parts.unwrap();
+                let mut __destructured__1_: (String, String) = parts_some;
+                let mut name: String = __destructured__1_.0;
+                let mut value: String = __destructured__1_.1;
                 crate::std_core_list::add_platform_::<crate::std_args_lex::Token>(&mut out, crate::std_args_lex::Token::LongToken(crate::std_args_lex::LongToken { name: name, value: Some(value) }));
             };
         } else if ((crate::std_core_string::starts_with_platform_(&a, &String::from("-")) && !((&a[..] == &String::from("-")[..]))) && !(crate::std_args_lex::is_number(&a))) {
@@ -173,15 +173,14 @@ pub fn is_number(a: &str) -> bool {
     if first.is_none() {
         return false;
     };
-    let mut first__1_ = first.unwrap();
-    if crate::std_args_lex::is_digit(first__1_) {
+    let mut first_some = first.unwrap();
+    if crate::std_args_lex::is_digit(first_some) {
         return true;
     };
     let mut second: Option<char> = crate::std_core_string::char_at_platform_(a, 2i32);
-    let mut first__2_ = first.unwrap();
-    if ((first__2_ == '.') && !(second.is_none())) {
-        let mut second__3_ = second.unwrap();
-        return crate::std_args_lex::is_digit(second__3_);
+    if ((first_some == '.') && second.is_some()) {
+        let mut second_some = second.unwrap();
+        return crate::std_args_lex::is_digit(second_some);
     };
     return false;
 }

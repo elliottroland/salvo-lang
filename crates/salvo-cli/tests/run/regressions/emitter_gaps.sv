@@ -111,11 +111,12 @@ fn rebind(m: Mut Map<Int, Node>, k: Int) [] -> Int => m: Mut {
     let seen = 0
     for id in keys(m) {
         let n = get(m, id)
-        if !(n is None) { seen = seen + size(n.label) }
+        if n is Some n_got { seen = seen + size(n_got.label) }
     }
     let n = remove(m, k)
     if n is None { return -1 }
-    for _i in List(1, 2) { seen = seen + copy(n).id }
+    let Some n_removed = n
+    for _i in List(1, 2) { seen = seen + copy(n_removed).id }
     return seen
 }
 

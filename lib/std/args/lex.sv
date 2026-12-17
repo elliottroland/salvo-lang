@@ -92,8 +92,8 @@ export fn lex(args: List<Str>) [] -> List<Token> => args {
                 let parts = split_once(body, "=")
                 if parts is None {
                     add(out, LongToken { name: body, value: None })
-                } else {
-                    let (name, value) = parts
+                } elif parts is Some parts_some {
+                    let (name, value) = parts_some
                     add(out, LongToken { name: name, value: value })
                 }
             }
@@ -115,12 +115,13 @@ fn is_number(a: Str) [] -> Bool => a {
     if first is None {
         return false
     }
-    if is_digit(first) {
+    let Some first_some = first
+    if is_digit(first_some) {
         return true
     }
     let second = char_at(a, 2)
-    if first == '.' && second !is None {
-        return is_digit(second)
+    if first_some == '.' && second is Some second_some {
+        return is_digit(second_some)
     }
     return false
 }

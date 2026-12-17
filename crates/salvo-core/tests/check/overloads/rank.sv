@@ -222,7 +222,11 @@ fn an_optional_generic_beside_a_concrete_overload() -> None {
 // overload of its own has none, at a call and at an implicit position alike.
 fn same(a: Int, b: Int) [] -> Bool { return a == b }
 fn same<T>(a: T?, b: T?, ?same: (T, T) -> Bool) [] -> Bool => a, b {
-    return (a is None && b is None) || (a !is None && b !is None && same(a, b))
+    return (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        same(a_some, b_some)
+    })
 }
 
 fn wants_same(a: Note, b: Note, ?same: (Note, Note) -> Bool) [] -> Bool => a, b { return same(a, b) }

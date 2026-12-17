@@ -43,8 +43,8 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("2. key order ", call to_str(SortedSet<T>)@std.core.sorted<Str>(drop_mut(read ranked), fn to_str@std.core.string)))
   bind#10 let smallest: Str? = call min(SortedSet<T>)@std.core.sorted<Str>(drop_mut(read ranked))
   branch#11 cond#0 check#12 (read smallest is arm 0) {
-    narrow#13[check#12] smallest~3: Str = smallest
-    call println(Str)@std.core.console(read __handle~2, concat("2. min is cheap here ", read smallest~3))
+    narrow#13[check#12] smallest_str: Str = smallest
+    call println(Str)@std.core.console(read __handle~2, concat("2. min is cheap here ", read smallest_str))
   }
   bind#14 let corners: Mut Set<Point@main> = call Mut_Set@std.core.set<Point@main>(array[Array<Point@main>](), fn hash@main, fn eq(Point, Point)@main)
   call add@std.core.set<Point@main>(read corners, construct Point@main { x: 0, y: 0 }, fn hash@main, fn eq(Point, Point)@main)
@@ -54,8 +54,8 @@ fn main@main() -> None {
   call put@std.core.map<Point@main, Str>(read labels, construct Point@main { x: 1, y: 1 }, "diagonal", fn hash@main, fn eq(Point, Point)@main)
   bind#17 let found: (Str in labels)? = call get(Map<K, V>(?hash, ?eq), K)@std.core.map<Point@main, Str>(drop_mut(read labels), construct Point@main { x: 1, y: 1 }, fn hash@main, fn eq(Point, Point)@main)
   branch#18 cond#0 check#19 (read found is arm 0) {
-    narrow#20[check#19] found~4: Str in labels = found
-    call println(Str)@std.core.console(read __handle~2, concat("3. looked up by value ", read found~4))
+    narrow#20[check#19] found_str: Str in labels = found
+    call println(Str)@std.core.console(read __handle~2, concat("3. looked up by value ", read found_str))
   }
   bind#21 let a: Point@main = construct Point@main { x: 1, y: 2 }
   bind#22 let b: Point@main = construct Point@main { x: 1, y: 2 }
@@ -76,8 +76,8 @@ fn main@main() -> None {
   bind#31 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("alpha", array[Array<Str>]("be"))
   bind#34 let lengths: Map<Str, Int>(hash, eq) = call to_map(List<T>, (T) [E] -> (K, V))@std.core.map<Str, Str, Int, ()>(tuple(), read words, lambda(lent __leff0_: (), lent w: Str) -> (Str, Int) {
     value branch#33 cond#0 true {
-      bind#32 let __part~5: Int = call size@std.core.string(read w)
-      value tuple(!read w, !read __part~5)
+      bind#32 let __part~3: Int = call size@std.core.string(read w)
+      value tuple(!read w, !read __part~3)
     }
   }, fn hash(Str)@std.core.compare, fn eq@std.core.string)
   call println(Str)@std.core.console(read __handle~2, concat("5. to_map with a rule ", call to_str@std.core.map<Str, Int>(read lengths, fn to_str@std.core.string, fn to_str(Int)@std.core.basic, fn hash(Str)@std.core.compare, fn eq@std.core.string)))
@@ -88,9 +88,9 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("6. after add, first is ", call to_str(Int)@std.core.basic(call first(NonEmpty List<T>)@std.core.list<Int>(drop_mut(read growing)))))
   bind#37 let ordered: List<Int> = call sort@std.core.list<Int>(call List(T, Array<T>)@std.core.list<Int>(40, array[Array<Int>](10, 30, 20)), fn cmp(Int, Int)@std.core.basic)
   call println(Str)@std.core.console(read __handle~2, concat("6. sorted ", call to_str@std.core.list<Int>(read ordered, fn to_str(Int)@std.core.basic)))
-  bind#40 let __subject~6: Int? = call binary_search@std.core.list<Int>(read ordered, 30, fn cmp(Int, Int)@std.core.basic)
-  branch#38 cond#0 check#39 (read __subject~6 is arm 0) {
-    narrow#41[check#39] at: Int = __subject~6
+  bind#40 let __subject~4: Int? = call binary_search@std.core.list<Int>(read ordered, 30, fn cmp(Int, Int)@std.core.basic)
+  branch#38 cond#0 check#39 (read __subject~4 is arm 0) {
+    narrow#41[check#39] at: Int = __subject~4
     call println(Str)@std.core.console(read __handle~2, concat("6. found 30 at ", call to_str(Int)@std.core.basic(read at)))
   }
   bind#42 let live: Mut List<Int> = call mut_sort@std.core.list<Int>(call List(T, Array<T>)@std.core.list<Int>(10, array[Array<Int>](30)), fn cmp(Int, Int)@std.core.basic)
@@ -99,20 +99,20 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("6. still sorted ", call to_str@std.core.list<Int>(drop_mut(read live), fn to_str(Int)@std.core.basic)))
   bind#43 let bylen: List<Str> = call sort@std.core.list<Str>(call List(T, Array<T>)@std.core.list<Str>("alpha", array[Array<Str>]("be", "z")), fn by_len@main)
   call println(Str)@std.core.console(read __handle~2, concat("6. by length ", call to_str@std.core.list<Str>(read bylen, fn to_str@std.core.string)))
-  bind#46 let __subject~7: Int? = call binary_search@std.core.list<Str>(read bylen, "hi", fn by_len@main)
-  branch#44 cond#0 check#45 (read __subject~7 is arm 0) {
-    narrow#47[check#45] at_len: Int = __subject~7
+  bind#46 let __subject~5: Int? = call binary_search@std.core.list<Str>(read bylen, "hi", fn by_len@main)
+  branch#44 cond#0 check#45 (read __subject~5 is arm 0) {
+    narrow#47[check#45] at_len: Int = __subject~5
     call println(Str)@std.core.console(read __handle~2, concat("6. a two-letter word at ", call to_str(Int)@std.core.basic(read at_len)))
   }
   bind#48 let unique: List<Int> = call to_list@std.core.set<Int>(read deduped)
   call println(Str)@std.core.console(read __handle~2, concat("6. distinct ", call to_str@std.core.list<Int>(read unique, fn to_str(Int)@std.core.basic), " of ", call to_str(Int)@std.core.basic(call count_unique@main(read unique))))
-  bind#50 let __pass~8: Mut SetIter<Str> = call iter@std.core.set<Str>(read vowels)
+  bind#50 let __pass~6: Mut SetIter<Str> = call iter@std.core.set<Str>(read vowels)
   loop#49 {
-    bind#51 let __step~9: Str? = call next@std.core.set(read __pass~8)
-    switch#52 read __step~9 {
+    bind#51 let __step~7: Str? = call next@std.core.set(read __pass~6)
+    switch#52 read __step~7 {
       arm#0 (arm 0) {
-        narrow#53[switch#52.arm#0] __emitted~10: Str = __step~9
-        bind#54 let v: Str = !read __emitted~10
+        narrow#53[switch#52.arm#0] __emitted~8: Str = __step~7
+        bind#54 let v: Str = !read __emitted~8
         member print@Console(read __handle~2, read v)
       }
       arm#1 (else) {
@@ -121,15 +121,15 @@ fn main@main() -> None {
     }
   }
   call println(Str)@std.core.console(read __handle~2, "")
-  bind#56 let __pass~11: Mut MapEntriesIter<Str, Int>(ages) = call iter@std.core.map(read ages)
+  bind#56 let __pass~9: Mut MapEntriesIter<Str, Int>(ages) = call iter@std.core.map(read ages)
   loop#55 {
-    bind#57 let __step~12: MapEntry<Str, Int>(ages)? = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~11)
-    switch#58 read __step~12 {
+    bind#57 let __step~10: MapEntry<Str, Int>(ages)? = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~9)
+    switch#58 read __step~10 {
       arm#0 (arm 0) {
-        narrow#59[switch#58.arm#0] __emitted~13: MapEntry<Str, Int>(ages) = __step~12
-        bind#60 let __elem~14: MapEntry<Str, Int>(ages) = !read __emitted~13
-        bind#61 let name: Str in ages = !read __elem~14.key
-        bind#62 let age: Int = !read __elem~14.value
+        narrow#59[switch#58.arm#0] __emitted~11: MapEntry<Str, Int>(ages) = __step~10
+        bind#60 let __elem~12: MapEntry<Str, Int>(ages) = !read __emitted~11
+        bind#61 let name: Str in ages = !read __elem~12.key
+        bind#62 let age: Int = !read __elem~12.value
         call println(Str)@std.core.console(read __handle~2, concat("7. ", read name, " is ", call to_str(Int)@std.core.basic(read age)))
       }
       arm#1 (else) {

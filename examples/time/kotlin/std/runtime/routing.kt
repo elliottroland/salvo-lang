@@ -1068,9 +1068,9 @@ fun sendRemote(addr: Int, proto: String, payload: salvo.platform.std.core.bytes.
         val got: Int = __module_use0_0_.takeCredit(addr, salvo.std.runtime.thisParkerPlatform_())
         if ((got == 1)) {
             val from: Long = salvo.std.runtime.routing.hereNode()
-            val r__1_: RemoteRef = r!!
-            val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.MsgFrame(MsgFrame(to = r__1_.node, actor = r__1_.actor, bits = r__1_.bits, from = from, proto = proto, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
-            __module_use0_0_.stage(from, r__1_.node, frame)
+            val rSome: RemoteRef = r!!
+            val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.MsgFrame(MsgFrame(to = rSome.node, actor = rSome.actor, bits = rSome.bits, from = from, proto = proto, payload = payload)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
+            __module_use0_0_.stage(from, rSome.node, frame)
             salvo.std.runtime.routing.flush()
             return
         }
@@ -1319,7 +1319,7 @@ fun viewMembers(group: Int): List<Int> {
                         __kept8_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:1253:47")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:1254:47")
                     }
                 }
             }), salvo.std.runtime.routing.identity(kotlin.run {
@@ -1330,7 +1330,7 @@ fun viewMembers(group: Int): List<Int> {
                         __kept9_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.routing:1254:50")
+                        throw AssertionError("salvo: unreachable at std.runtime.routing:1255:50")
                     }
                 }
             }))) {
@@ -1346,7 +1346,7 @@ fun viewMembers(group: Int): List<Int> {
                     __kept10_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.routing:1260:43")
+                    throw AssertionError("salvo: unreachable at std.runtime.routing:1261:43")
                 }
             }
         })

@@ -84,10 +84,10 @@ fn main() [use] -> None {
 // loops.
 //--- terminal_scopes
 fn label(x: Str?) [Console] -> None {
-    if x is Str ... else {
+    if x is Str x_str ... else {
         println("absent")
     }
-    println("present ${x}")
+    println("present ${x_str}")
 }
 fn count(xs: List<Int>) [Console] -> None {
     let total = 0
@@ -174,7 +174,11 @@ type AnyAStrInt = A | Str | Int
 struct Box { n: Int? }
 
 fn eq_not_none<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
-    return (a is None && b is None) || (a !is None && b !is None && a == b)
+    return (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
+    })
 }
 
 fn positive(n: Int) [] -> Bool {
@@ -186,15 +190,15 @@ fn shown(b: Bool) [] -> Str {
 }
 
 fn checks(a: Int?, box: Box) [] -> Str {
-    let let_value = a !is None && positive(a)
-    let or_value = a is None || positive(a)
-    let field = box.n is Int && box.n > 1
-    return "${let_value} ${or_value} ${field} ${shown(a is Int && a > 2)}"
+    let let_value = if a is Some a_v { positive(a_v) } else { false }
+    let or_value = if a is Some a_o { positive(a_o) } else { true }
+    let field = if box.n is Some box_n { box_n > 1 } else { false }
+    return "${let_value} ${or_value} ${field} ${shown(if a is Some a_s { a_s > 2 } else { false })}"
 }
 
 fn big(a: Int?) [] -> Bool {
-    if a !is None && positive(a) {
-        return a > 3
+    if a is Some a_some2 && positive(a_some2) {
+        return a_some2 > 3
     }
     return false
 }

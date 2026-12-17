@@ -10,8 +10,8 @@ fn show(x: Int??) [] -> Str => x {
     if x is None {
         return "absent"
     }
-    if x is Int {
-        return "${x}"
+    if x is Int x_int {
+        return "${x_int}"
     }
     return "?"
 }

@@ -63,7 +63,7 @@ fn passes(n: Int) -> Result<Int, Str> {
 
 fn sign(n: Int?) -> Result<Int, Str> {
     return when n {
-        is Int { Ok n }
+        is Int n_int { Ok n_int }
         is None { Err "none" }
     }
 }

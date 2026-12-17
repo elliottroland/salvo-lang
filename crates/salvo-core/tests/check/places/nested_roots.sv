@@ -34,7 +34,8 @@ fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (T in xs, U in ys) = (x, y)
+        let Some y_some = y
+        let pair: (T in xs, U in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }
@@ -80,7 +81,8 @@ fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (T in xs, U in ys) = (x, y)
+        let Some y_some = y
+        let pair: (T in xs, U in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }

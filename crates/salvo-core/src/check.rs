@@ -20046,9 +20046,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             .lookup(name)
             .map(|v| v.narrowed.clone())
             .is_some_and(|t| {
-                !t.is_union_like()
+                (!t.is_union_like()
                     && Self::interp_native(&t)
-                    && t.strip_quals() != &Ty::named("Str")
+                    && t.strip_quals() != &Ty::named("Str"))
+                    // [option-arms] `Option`'s `Some` of a Copy scalar is that scalar.
+                    || (t.strip_quals().is_option_some() && crate::types::moves_for_free(&t))
             });
         if scalar {
             return false;
@@ -28770,6 +28772,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
+                // [option-arms] `Option.Some Int` is the arm `Some` of `Int?`: the type a name narrowed to it
+                // has. What follows the tag is its payload (`Option.Some Pick.Tag Int`).
+                if let Some((q, rest)) = qualifiers.split_first() {
+                    if matches!(q.name.name.rsplit_once('.'), Some(("Option" | "std.core.option.Option", "Some"))) && !lowered.is_unknown() {
+                        let payload = if rest.is_empty() { lowered } else { self.lower_type_subst(&ast::Type::Named { qualifiers: rest.to_vec(), base: base.clone() }, subst, depth) };
+                        return some_arm_of_written(payload);
+                    }
+                }
                 // [union-set] R6: `Result.Ok Int`, a lone qualified tag of a generic union, is a one-arm subset of it.
                 if let [q] = qualifiers.as_slice() {
                     if q.name.name.contains('.') && !lowered.is_unknown() && self.set_arm != Some(ty.span()) {
@@ -28804,6 +28814,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [union-ceiling] A borrowed set (`(A | B) in _`) is its holder's subset under the
                 // projection, as any written set is.
                 let lowered = self.lower_type_subst(base, subst, depth);
+                // [option-arms] `Option.Some (Int?)`: the arm `Some` over a bracketed payload.
+                if let [q] = qualifiers.as_slice() {
+                    if matches!(q.name.name.rsplit_once('.'), Some(("Option" | "std.core.option.Option", "Some"))) && !lowered.is_unknown() {
+                        return some_arm_of_written(lowered);
+                    }
+                }
                 let (tags, claims) = self.split_tags(qualifiers);
                 // [union-tag-param] A tag over a bracketed or optional payload (`Held Int?`, `Bad (Str | Bool)`)
                 // is its union's arm as one over a plain payload is. A tag over a row (`Fail ...E`) is
@@ -44547,6 +44563,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if matches!(t, Ty::Never) {
                         return t;
                     }
+                    // [option-arms] `Option`'s `Some` keeps its arm, its payload narrowed.
+                    if subj_ty.is_option_some() && matches!(subj_ty.strip_quals(), Ty::Subset { .. }) {
+                        return Ty::option_some(t).qualify(subj_ty.quals().to_vec());
+                    }
                     if let Some((ceiling, arms, i)) = &one_arm {
                         if let Some(narrowed) = self.narrow_payload(ceiling, *i, &t) {
                             return Ty::subset(narrowed, arms.clone()).qualify(subj_ty.quals().to_vec());
@@ -44959,8 +44979,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Qualified { .. } => return None,
             _ => Vec::new(),
         };
-        let Some(flat) = subj.strip_quals().union_arms() else { return None };
-        let flat = flat.to_vec();
+        // [option-arms] `Option`'s `Some` of a union: a check reaches into the payload's arms.
+        let some_arms = if subj.is_option_some() { payload.union_arms().map(<[Ty]>::to_vec) } else { None };
+        let flat = match some_arms {
+            Some(arms) => arms,
+            None => {
+                let Some(flat) = subj.strip_quals().union_arms() else { return None };
+                flat.to_vec()
+            }
+        };
         if Self::literal_on_base_arm(&flat, pat) {
             return None;
         }
@@ -45895,6 +45922,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-row] [union-narrow-arm] A `when` over a one-arm subset of a named union (a union whose
         // row holds no types is the arms it has left: `Outcome<Int>` takes `Done` alone) takes that
         // arm alone, exhaustive with it.
+        // [option-arms] [union-arm-reading] A `when` over `Option`'s `Some` whose payload is a union
+        // tests the payload's arms, read out of the arm, as an `is` test of it does.
+        if subj_ty.strip_quals().is_option_some() && subj_ty.strip_quals().payload_union().is_some() {
+            self.record_unwrap_arm_allowed(subject.span(), subj_ty);
+        }
         let zero_row_arm: Vec<Ty> = match subj_ty.strip_quals() {
             t @ Ty::Subset { .. } if t.is_one_arm_subset() && !t.is_option() => vec![t.view_ty().into_owned()],
             _ => Vec::new(),
@@ -46128,7 +46160,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // arm's payload), even when that is itself one arm of a named union.
                 let bty = match binding_payload(&narrow_ty) {
                     _ if literal_base.is_some() => literal_base.clone().unwrap_or(Ty::Unknown),
-                    Some(_) if branch.hole.is_some() && strip_proj_union(subj_ty).is_option() => narrow_ty.clone(),
+                    Some(_) if branch.hole.is_some() && strip_proj_union(subj_ty).is_option() => match narrow_ty.strip_quals().option_payload().filter(|_| narrow_ty.strip_quals().is_option_some()) {
+                        Some(part) => if narrow_ty.quals().is_empty() { part.clone() } else { part.clone().qualify(narrow_ty.quals().to_vec()) },
+                        None => narrow_ty.clone(),
+                    },
                     Some(p) => p,
                     // A read-only borrow of a union matches its arms as written: a tagged arm's binder
                     // binds its payload, still borrowed.
@@ -47279,6 +47314,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if arm_value(expected) {
                     self.note_arm_slot(span, &read, expected);
                 }
+                return;
+            }
+        }
+        // [option-arms] `Option`'s `Some` where its payload is wanted: the payload-read is the one
+        // diagnostic, so the payload is what converts.
+        if logical.is_option_some() && !expected.is_unknown() && self.takes_payload(logical, expected) {
+            if let Some(payload) = logical.strip_quals().option_payload().cloned() {
+                let payload = payload.qualify(logical.quals().to_vec());
+                self.coerce_repr_inner(span, &payload, &payload, expected, site);
+                self.record_unwrap_arm(span, logical);
                 return;
             }
         }
@@ -50126,7 +50171,14 @@ fn literal_binder_base(matched: &Ty) -> Option<Ty> {
 
 fn binding_payload(matched: &Ty) -> Option<Ty> {
     let bare = matched.strip_quals();
-    if !bare.is_one_arm_subset() || bare.is_option() || matched.is_option() {
+    // [option-arms] `Option`'s `Some` binds what its payload part binds: the part itself, or the
+    // payload of the one arm a test reached through `Some` (`n is Int i` on a `Number?` binds `Int`).
+    if bare.is_option_some() {
+        let part = bare.option_payload()?.clone();
+        let part = if matched.quals().is_empty() { part } else { part.qualify(matched.quals().to_vec()) };
+        return Some(binding_payload(&part).unwrap_or(part));
+    }
+    if !bare.is_one_arm_subset() || bare.is_option() {
         return None;
     }
     let Ty::Subset { ceiling, arms, .. } = bare else { return None };
@@ -50193,7 +50245,7 @@ fn claims_inside_arm(ty: &Ty, quals: &[Qual]) -> Option<Ty> {
 
 /// [union-arm-reading] The payload a value typed `ty`, one arm of a named union, is read as
 /// (`Int` for `Number.Int`), its claims kept; `None` where the type is its own payload (a
-/// payload-less arm, a row arm, the whole of a one-arm union, `Option`'s `Some`).
+/// payload-less arm, a row arm, the whole of a one-arm union).
 pub(crate) fn arm_payload(ty: &Ty) -> Option<Ty> {
     binding_payload(ty)
 }
@@ -54305,7 +54357,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             // [union-arm-reading] A value of one arm held as its union, into a parameter that
             // takes its payload.
-            if aty.strip_quals().tagged_arm().is_some() {
+            // [option-arms] A narrowed optional typed before the call knew its parameter is read
+            // here, as `check_expr` against the parameter reads it.
+            if aty.strip_quals().tagged_arm().is_some() || (typed.is_some() && arm_value(&aty)) {
                 if self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
                     self.over_leaf_args.insert(a.span());
                 }
@@ -58404,6 +58458,10 @@ fn borrowed_arm_value(arg: &Ty, want: &Ty) -> Option<Ty> {
         return None;
     }
     let base = arg.strip_top_proj();
+    // An `Option`'s `Some` of a borrowed payload (`Some (Str in xs)`) borrows inside its arm.
+    if base == *arg {
+        return None;
+    }
     let same = base.is_one_arm_subset() && matches!((want.strip_quals(), base.strip_quals()), (Ty::Subset { ceiling: pc, .. }, Ty::Subset { ceiling: ac, .. }) if pc.key == ac.key);
     same.then_some(base)
 }
@@ -58448,7 +58506,7 @@ fn tag_payload_in(expected: &Ty, tag: &str) -> Option<Ty> {
 /// `Some` is not one: it stays its payload.
 pub(crate) fn arm_value(ty: &Ty) -> bool {
     let bare = ty.strip_quals();
-    bare.is_one_arm_subset() && !bare.is_option()
+    bare.is_one_arm_subset() && (!bare.is_option() || bare.is_option_some())
 }
 
 /// [union-arm-reading] A payload read the model allows for now: a one-arm subset that is its
@@ -58458,7 +58516,7 @@ pub(crate) fn arm_value(ty: &Ty) -> bool {
 /// literal arms is its arm, as every other one-arm subset is.
 fn allowed_payload_read(ty: &Ty) -> bool {
     let bare = ty.strip_quals();
-    if bare.is_lit_set() {
+    if bare.is_lit_set() || bare.is_option_some() {
         return false;
     }
     if bare.tagged_arm().is_some() {
@@ -61684,7 +61742,8 @@ fn option_part_of(narrowed: &Ty, declared: &Ty) -> Ty {
 
 /// [option-arms] The side of an `Option<payload>` that holds the flat arms `list` (some of
 /// `payload`'s arms, and perhaps `None`): `Never` for none, `None` for `None` alone, the
-/// payload part for value arms alone (the `Some` unwrapped), and an `Option` of it for both.
+/// the arm `Some` over the payload part for value arms alone (the name holds the arm; a binder
+/// reaches the payload), and an `Option` of the part for both.
 fn option_side(payload: &Ty, list: Vec<Ty>) -> Ty {
     let none = list.iter().any(Ty::is_none_ty);
     let values: Vec<Ty> = list.into_iter().filter(|a| !a.is_none_ty()).collect();
@@ -61692,7 +61751,7 @@ fn option_side(payload: &Ty, list: Vec<Ty>) -> Ty {
     match (value, none) {
         (Ty::Never, false) => Ty::Never,
         (Ty::Never, true) => Ty::none(),
-        (v, false) => v,
+        (v, false) => Ty::option_some(v),
         (v, true) => Ty::optional(v),
     }
 }
@@ -61716,6 +61775,16 @@ fn option_payload_part(payload: &Ty, values: Vec<Ty>) -> Ty {
         }
     }
     Ty::union_of(values)
+}
+
+/// [option-arms] The arm `Some` a written `Option.Some P` names: of `P?`, or, where `P` names a
+/// declaration with a `None` arm (`Source`, read as the `Option` of its other arms), that
+/// declaration's own `Some`.
+fn some_arm_of_written(payload: Ty) -> Ty {
+    match payload.option_payload() {
+        Some(inner @ Ty::Subset { ceiling, .. }) if payload.is_bare_option() && ceiling.info.none_arm => Ty::option_some(inner.clone()),
+        _ => Ty::option_some(payload),
+    }
 }
 
 /// [option-arms] What [`Checker::find_tag`] answers for std's `Option.Some`, which no tagged

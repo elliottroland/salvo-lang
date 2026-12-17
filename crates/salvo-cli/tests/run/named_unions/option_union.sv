@@ -1,17 +1,20 @@
-// [option-arms] `Option` as std's named union `Option<T>(s)`: a narrowed optional is its
-// payload, written in place (`if o is Int { o++ }`) and copied by `let`; nested optionals keep
+// [option-arms] `Option` as std's named union `Option<T>(s)`: a narrowed optional is its `Some`
+// arm, whose scalar binder is a copy, so a step is assigned back (`if o is Int n { n++; o = n }`)
+// and the arm is copied by `let`; nested optionals keep
 // their levels; an optional of a projection (`Option<Str>(xs)`, `(Str in xs)?`) reads the element
 // where it is.
 
-//--- a_narrowed_optional_is_written_in_place
+//--- a_narrowed_optional_is_assigned_its_stepped_binder
 fn main() [use] -> None {
     use StdConsole()
     let o: Int? = 3
-    if o is Int {
-        o++
+    if o is Int o_int {
+        o_int++
+        o = o_int
         let n = o
-        o++
-        println("${n} ${o}")
+        o_int++
+        o = o_int
+        println("${n} ${o_int}")
     }
     println("${o ?: 0}")
     let none: Int? = None
@@ -30,8 +33,8 @@ fn level(x: Int??) -> Str {
     if x is None {
         return "none"
     }
-    if x is Int {
-        return "some ${x}"
+    if x is Int x_int {
+        return "some ${x_int}"
     }
     return "unreachable"
 }
@@ -69,8 +72,8 @@ fn main() [use] -> None {
     let xs = List("alpha", "beta")
     let a: (Str in xs)? = head_of(xs)
     let b: Option<Str>(xs) = second(xs)
-    if a !is None {
-        println("${a} ${size(a)}")
+    if a is Some a_some {
+        println("${a_some} ${size(a_some)}")
     }
     println(b ?: "-")
     let ys = List<Str>()

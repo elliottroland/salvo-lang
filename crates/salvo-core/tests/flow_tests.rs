@@ -177,12 +177,12 @@ type IntOrBool = Int | Bool
     ("narrowed_scalar_twice", "fn f(v: Int | Bool) [] -> Int => !v {\n    if v is Int n {\n        take(n)\n        take(n)\n        return n\n    }\n    return 0\n}\n
 type IntOrBool = Int | Bool
 "),
-    ("narrowed_consume", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str {\n        eat(v)\n    }\n    if v is Str {\n        return look(v)\n    }\n    return 0\n}\n"),
-    ("narrowed_after_guard", "fn f(v: Str?) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    eat(v)\n    return look(v)\n}\n"),
+    ("narrowed_consume", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n    }\n    if v is Str {\n        return 1\n    }\n    return 0\n}\n"),
+    ("narrowed_after_guard", "fn f(v: Str?) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    let Some s = v\n    eat(s)\n    return look(s)\n}\n"),
     // A narrowing that persists from a guard is the variable's: a move
     // through it reaches every later narrowing of the variable.
-    ("narrowed_kept_in_arm", "fn f(v: Str?, c: Bool) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    eat(v)\n    if c {\n        return look(v)\n    }\n    return 0\n}\n"),
-    ("narrowed_moved_in_arm", "fn f(v: Str?, c: Bool) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    if c {\n        eat(v)\n    }\n    return look(v)\n}\n"),
+    ("narrowed_kept_in_arm", "fn f(v: Str?, c: Bool) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    let Some s = v\n    eat(s)\n    if c {\n        return look(s)\n    }\n    return 0\n}\n"),
+    ("narrowed_moved_in_arm", "fn f(v: Str?, c: Bool) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    let Some s = v\n    if c {\n        eat(s)\n    }\n    return look(s)\n}\n"),
     // The same-call rule: the later argument is the use.
     ("same_call", "fn f() [] -> None {\n    let s = mk()\n    eat2(s, s)\n}\n"),
     ("nested_lambda", "fn f() [] -> Int {\n    let g = () -> Int {\n        let t = mk()\n        eat(t)\n        return look(t)\n    }\n    return g()\n}\n"),
@@ -302,8 +302,8 @@ type IntOrBool = Int | Bool
     ("part_then_whole_moved", "fn f() [] -> Int {\n    let p = newrec()\n    eatl(p.tags)\n    takep(p)\n    return look(p.name)\n}\n"),
     // Through a move-mode binding of the field, and through narrowings.
     ("part_move_mode_binding", "fn f() [] -> Int {\n    let p = newrec()\n    let t = p.tags\n    eatl(t)\n    return look(p.name) + peek(p.tags)\n}\n"),
-    ("part_narrowed_root", "fn f(p: Rec?) [] -> None => !p {\n    if p is Rec {\n        eatl(p.tags)\n        takep(p)\n    }\n}\n"),
-    ("part_narrowed_field", "fn f(o: OptRec) [] -> Int => !o {\n    if o.inner is Rec {\n        eatl(o.inner.tags)\n    }\n    return peek(o.inner)\n}\n"),
+    ("part_narrowed_root", "fn f(p: Rec?) [] -> None => !p {\n    if p is Rec r {\n        eatl(r.tags)\n        takep(r)\n    }\n}\n"),
+    ("part_narrowed_field", "fn f(o: OptRec) [] -> Int => !o {\n    if o.inner is Rec r {\n        eatl(r.tags)\n    }\n    return peek(o.inner)\n}\n"),
     // Near misses: a Copy scalar field, and immutable data, never move.
     ("part_copy_scalar", "fn f(c: Cnt) [] -> Int => !c {\n    take(c.n)\n    take(c.n)\n    return c.n + peek(c)\n}\n"),
     ("part_immutable_field", "fn f() [] -> Int {\n    let p = newrec()\n    eat(p.name)\n    takep(p)\n    return 0\n}\n"),
@@ -351,7 +351,7 @@ type IntOrBool = Int | Bool
     ("poison_copy", "fn f() [] -> Int {\n    let s = mk()\n    let t = copy(s)\n    eat(s)\n    return look(t)\n}\n"),
     ("poison_scalar", "fn f(c: Cnt) [] -> Int => !c {\n    let n = c.n\n    take(c)\n    return n\n}\n"),
     // A narrowed root, a lambda, the same call.
-    ("poison_narrowed_root", "fn f(o: Str?) [] -> Int => !o {\n    if o is Str {\n        let t = o\n        eat(o)\n        return look(t)\n    }\n    return 0\n}\n"),
+    ("poison_narrowed_root", "fn f(o: Str?) [] -> Int => !o {\n    if o is Str s {\n        let t = s\n        eat(s)\n        return look(t)\n    }\n    return 0\n}\n"),
     ("poison_lambda_mutated", "fn f() [] -> Int {\n    let xs = Mut List<Str>()\n    let g = () -> size(xs)\n    add(xs, \"a\")\n    return g()\n}\n"),
     ("poison_lambda_moved", "fn f() [] -> Int {\n    let s = mk()\n    let g = () -> look(s)\n    eat(s)\n    return g()\n}\n"),
     ("poison_same_call", "fn f() [] -> None {\n    let s = mk()\n    let t = s\n    eatlook(s, t)\n}\n"),
@@ -399,7 +399,7 @@ type IntOrBool = Int | Bool
     ("mode_is_binding_owned", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n    }\n    return 0\n}\n"),
     // [binder-projection] An owned subject's binder is a part of it: moving the binder moves the
     // payload out, and the subject read afterwards is a use of what was moved.
-    ("is_binding_moves_out_of_the_subject", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n        return look(v)\n    }\n    return 0\n}\n"),
+    ("is_binding_moves_out_of_the_subject", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n        return peek(v)\n    }\n    return 0\n}\n"),
 ];
 
 fn program(cases: &[(&str, &str)]) -> Program {
@@ -507,9 +507,9 @@ fn the_flow_pass_reports_these_reads() {
         ("narrowed_scalar", &[]),
         ("narrowed_scalar_twice", &[]),
         ("narrowed_consume", &[(5, 8)]),
-        ("narrowed_after_guard", &[(6, 17)]),
-        ("narrowed_kept_in_arm", &[(7, 21)]),
-        ("narrowed_moved_in_arm", &[(8, 17)]),
+        ("narrowed_after_guard", &[(7, 17)]),
+        ("narrowed_kept_in_arm", &[(8, 21)]),
+        ("narrowed_moved_in_arm", &[(9, 17)]),
         ("same_call", &[(3, 13)]),
         ("nested_lambda", &[(5, 21)]),
         ("lambda_reads_moved", &[(4, 24)]),

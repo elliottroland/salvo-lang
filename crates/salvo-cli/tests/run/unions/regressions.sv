@@ -196,14 +196,14 @@ fn main() [use] {
     let strict = decode<Strict>(bytes)
     if strict is None {
         println("strict refused")
-    } else {
-        println("strict accepted ${strict.code}")
+    } elif strict is Some strict_some {
+        println("strict accepted ${strict_some.code}")
     }
     let wide = decode<Wide>(bytes)
     if wide is None {
         println("wide refused")
-    } else {
-        println("wide accepted ${wide.code}")
+    } elif wide is Some wide_some {
+        println("wide accepted ${wide_some.code}")
     }
 }
 //= stdout

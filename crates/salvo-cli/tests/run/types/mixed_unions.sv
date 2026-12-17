@@ -205,7 +205,7 @@ fn main() [use] {
     println("${s}")
     add(ms, label(4))
     let t = second(ms)
-    if t is None { println("none") } else { println("${t}") }
+    if t is Some t_some { println("${t_some}") } else { println("none") }
     let one = Mut List(get(xs, 9) ?: label(1))
     println("${second(one) ?: label(9)}")
 }

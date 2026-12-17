@@ -60,11 +60,11 @@ impl Desking(lent room: Int) for Desk@main stateful {
     obligation gain [next.arms{0}]
     switch#2 read next {
       arm#0 (arm 0) {
-        narrow#3[switch#2.arm#0] next~1: Reply<Str> = next
+        narrow#3[switch#2.arm#0] next_reply: Reply<Str> = next
         obligation discharge [next.arms{0}]
-        obligation gain [next~1]
-        obligation release [next~1]
-        call send(Reply<T>, T)@std.core.actor<Str>(!read next~1, concat("served ", read name))
+        obligation gain [next_reply]
+        obligation release [next_reply]
+        call send(Reply<T>, T)@std.core.actor<Str>(!read next_reply, concat("served ", read name))
       }
       arm#1 (none) {
       }

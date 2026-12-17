@@ -72,10 +72,10 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
     fn to_json(j: Json) -> Json { return Null }
 }
 fn to_json<T>(value: T?, ?to_json: (T) -> Json) -> Json {
-    if value is None {
-        return Null
+    if value is Some value_some {
+        return to_json(value_some)
     }
-    return to_json(value)
+    return Null
 }
 fn wrap(j: Json?) -> Json {
     return to_json(j)

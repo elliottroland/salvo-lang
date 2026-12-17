@@ -27,7 +27,7 @@ fn main() [use] -> None {
     // A `Mut Bytes` reaches the read surface by dropping its `Mut`.
     let text = str_of_bytes(buf)
     when text {
-        is Str { println("text: ${text}") }
+        is Str text_str { println("text: ${text_str}") }
         is None { println("text: invalid") }
     }
     // Invalid UTF-8 decodes to nothing, strictly, on both backends.

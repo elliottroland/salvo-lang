@@ -131,8 +131,8 @@ fn workflow() [Fs, Console] -> None {
                     let s: InStream = resumed_ok
                     let line = read_line(s)
                     when line {
-                        is Str {
-                            println("at ${at}: ${line}")
+                        is Str line_str {
+                            println("at ${at}: ${line_str}")
                         }
                         is None {
                             println("at ${at}: end of file")

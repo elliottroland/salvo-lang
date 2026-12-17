@@ -590,8 +590,8 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
             if v.is_none() {
                 return crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::StreamFailed(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") })));
             };
-            let mut v__3_ = v.unwrap();
-            return crate::std_stream::Read::Ok(v__3_);
+            let mut value = v.unwrap();
+            return crate::std_stream::Read::Ok(value);
         } else {
             panic!("salvo: unhandled union arm at std.stream:783:13");
         }
@@ -628,7 +628,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.stream:834:34")
+                panic!("salvo: unreachable at std.stream:835:34")
             }
         });
         j = i32::wrapping_sub(j, 1i32);
@@ -657,7 +657,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                 let mut __kept2_ = __pick2_.unwrap();
                 __kept2_
             } else {
-                panic!("salvo: unreachable at std.stream:858:56")
+                panic!("salvo: unreachable at std.stream:859:56")
             }
         }) as i32)) as i64);
         if (first >= 128i64) {
@@ -675,13 +675,13 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                     let mut __kept3_ = __pick3_.unwrap();
                     __kept3_
                 } else {
-                    panic!("salvo: unreachable at std.stream:865:63")
+                    panic!("salvo: unreachable at std.stream:866:63")
                 }
             }) as i32)) as i64));
             i = i32::wrapping_add(i, 1i32);
         }
         return crate::std_stream::Read::Ok(v);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:843:5");
+        panic!("salvo: unhandled union arm at std.stream:844:5");
     };
 }

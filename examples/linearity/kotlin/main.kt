@@ -68,8 +68,8 @@ fun aQueueOfTickets(console_: salvo.std.core.console.Console) {
     val first: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
     when {
         (first != null) -> {
-            val first__1_: Ticket = first!!
-            salvo.main.redeem(console_, first__1_)
+            val firstTicket: Ticket = first!!
+            salvo.main.redeem(console_, firstTicket)
         }
         (first == null) -> {
         }
@@ -78,11 +78,11 @@ fun aQueueOfTickets(console_: salvo.std.core.console.Console) {
         }
     }
     while (true) {
-        val __subject__2_: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
-        if (!((__subject__2_ != null))) {
+        val __subject__1_: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
+        if (!((__subject__1_ != null))) {
             break
         }
-        val next: Ticket = __subject__2_!!
+        val next: Ticket = __subject__1_!!
         salvo.main.redeem(console_, next)
     }
     salvo.std.core.deque.drain(Unit, queue, fun(__fx0_: Unit, __a0_: Ticket) {

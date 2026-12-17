@@ -6,7 +6,7 @@
 
 fn show(step: (Str in ?root)?) [Console] -> None {
     when step {
-        is Some { println(step) }
+        is Some step_some { println(step_some) }
         is None { println("done") }
     }
 }

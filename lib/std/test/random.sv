@@ -209,8 +209,8 @@ export fn map_not_null<T, U>(g: Gen<T>, f: (value: T) -> U?) [] -> Gen<U> => !g,
         let tries = 0
         while tries < 100 {
             let made = f(g.run(rng))
-            if made !is None {
-                return made
+            if made is Some made_some {
+                return made_some
             }
             tries = tries + 1
         }

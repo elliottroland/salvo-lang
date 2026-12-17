@@ -132,7 +132,8 @@ handler Deadlines for DeadlineTable {
     fn next_deadline() -> Long? {
         let earliest: Long? = None
         for at in ats {
-            if earliest is None || at < earliest {
+            let earlier = if earliest is Some e { at < e } else { true }
+            if earlier {
                 earliest = copy(at)
             }
         }
@@ -176,7 +177,8 @@ handler Wheeling for Ordered Wheel {
             if until is None {
                 return
             }
-            let wait = until - now_nanos()
+            let Some until_some = until
+            let wait = until_some - now_nanos()
             if wait > 0 {
                 park_nanos(this_parker(), wait)
             }
@@ -224,8 +226,8 @@ export fn after_nanos(delay: Long, done: Reply<Fired>) [] -> None => delay, !don
         return
     }
     let p = waker()
-    if p is Parker {
-        unpark(p)
+    if p is Parker p_parker {
+        unpark(p_parker)
     }
 }
 

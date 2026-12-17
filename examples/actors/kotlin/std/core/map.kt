@@ -96,8 +96,8 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
                 if ((theirs == null)) {
                     return false
                 }
-                val theirs__5_: V = (salvo.unsome((theirs as Any?)!!) as V)
-                if (!(eq(value, theirs__5_))) {
+                val t: V = (salvo.unsome((theirs as Any?)!!) as V)
+                if (!(eq(value, t))) {
                     return false
                 }
             }
@@ -189,8 +189,8 @@ fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): MapEntry<K, V>? {
         val key: K? = salvo.std.core.map.keyAtPlatform_(p.map, here)
         if (!((key == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
-            val key__1_: K = (salvo.unsome((key as Any?)!!) as K)
-            return MapEntry<K, V>(key = key__1_, value = value)
+            val keySome: K = (salvo.unsome((key as Any?)!!) as K)
+            return MapEntry<K, V>(key = keySome, value = value)
         }
     }
     return null

@@ -40,8 +40,9 @@ fn main() [use] {
         println("decode failed")
         return
     }
-    println("${back.at.x} ${back.at.y} ${back.label ?: "-"} ${size(back.tags)} ${back.ok}")
-    let kind = back.kind
+    let Some back_some = back
+    println("${back_some.at.x} ${back_some.at.y} ${back_some.label ?: "-"} ${size(back_some.tags)} ${back_some.ok}")
+    let kind = back_some.kind
     when kind {
         is Circle { println("circle") }
         is Square kind_square { println("square ${kind_square.side}") }

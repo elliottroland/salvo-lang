@@ -298,8 +298,8 @@ type AB = A | B
 fn g(vs: List<AB>, i: Int) [Console] -> None {
     when z = get(vs, i) {
         is None { println("none") }
-        is A { println("a ${z.x}") }
-        is B { println("b ${z.s}") }
+        is A z_a { println("a ${z_a.x}") }
+        is B z_b { println("b ${z_b.s}") }
     }
     let w = get(vs, i)
     if w is B { println("is b ${w.s}") }

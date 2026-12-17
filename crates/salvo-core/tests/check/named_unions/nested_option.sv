@@ -28,7 +28,7 @@ fn f(x: Int??) [] -> Int => x {
         type?(x)
         return 0
     }
-    //~ type[Int?]
+    //~ type[Option.Some (Int?)]
     type?(x)
     return 1
 }
@@ -48,13 +48,13 @@ fn g(x: Int??) [] -> Int => x {
 }
 
 fn h(x: Int??) [] -> Int => x {
-    if x is Int {
-        //~ type[Int]
+    if x is Int x_int {
+        //~ type[Option.Some Int]
         type?(x)
-        return x
+        return x_int
     }
     if x is Some {
-        //~ type[Int?]
+        //~ type[Option.Some (Int?)]
         type?(x)
         return 2
     }
@@ -63,7 +63,7 @@ fn h(x: Int??) [] -> Int => x {
 
 fn j(x: Int??) [] -> Int => x {
     if x is Some Int {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(x)
         return 1
     }
@@ -72,12 +72,12 @@ fn j(x: Int??) [] -> Int => x {
 
 fn k(x: Number??) [] -> Int => x {
     if x is Int {
-        //~ type[Number.Int]
+        //~ type[Option.Some Number.Int]
         type?(x)
         return 0
     }
     if x is Some Long {
-        //~ type[Number.Long]
+        //~ type[Option.Some Number.Long]
         type?(x)
         return 1
     }

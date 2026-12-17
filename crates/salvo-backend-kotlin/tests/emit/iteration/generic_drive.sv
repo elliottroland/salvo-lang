@@ -312,7 +312,7 @@ fn main() [use] {
     let p = iter(c)
     let first = next(p)
     when first {
-        is Some { println("first ${first}") }
+        is Some first_some { println("first ${first_some}") }
         is None { println("empty") }
     }
     for n in p {

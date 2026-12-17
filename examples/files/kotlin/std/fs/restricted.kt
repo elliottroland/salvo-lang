@@ -79,8 +79,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openRead(salvo.std.fs.path.Path(value = real__1_))
+        val realSome: String = real!!
+        return __dep0_.openRead(salvo.std.fs.path.Path(value = realSome))
     }
     override fun openReadAt(path: salvo.std.fs.path.Path, offset: Long): salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -88,8 +88,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openReadAt(salvo.std.fs.path.Path(value = real__1_), offset)
+        val realSome2: String = real!!
+        return __dep0_.openReadAt(salvo.std.fs.path.Path(value = realSome2), offset)
     }
     override fun openWrite(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -97,8 +97,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openWrite(salvo.std.fs.path.Path(value = real__1_))
+        val realSome3: String = real!!
+        return __dep0_.openWrite(salvo.std.fs.path.Path(value = realSome3))
     }
     override fun openAppend(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -106,8 +106,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openAppend(salvo.std.fs.path.Path(value = real__1_))
+        val realSome4: String = real!!
+        return __dep0_.openAppend(salvo.std.fs.path.Path(value = realSome4))
     }
     override fun exists(path: salvo.std.fs.path.Path): Boolean {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -115,8 +115,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return false
         }
-        val real__1_: String = real!!
-        return __dep0_.exists(salvo.std.fs.path.Path(value = real__1_))
+        val realSome5: String = real!!
+        return __dep0_.exists(salvo.std.fs.path.Path(value = realSome5))
     }
     override fun metadata(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -124,8 +124,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.metadata(salvo.std.fs.path.Path(value = real__1_))
+        val realSome6: String = real!!
+        return __dep0_.metadata(salvo.std.fs.path.Path(value = realSome6))
     }
     override fun listDir(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -133,8 +133,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.listDir(salvo.std.fs.path.Path(value = real__1_))
+        val realSome7: String = real!!
+        return __dep0_.listDir(salvo.std.fs.path.Path(value = realSome7))
     }
     override fun createDirs(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -142,8 +142,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.createDirs(salvo.std.fs.path.Path(value = real__1_))
+        val realSome8: String = real!!
+        return __dep0_.createDirs(salvo.std.fs.path.Path(value = realSome8))
     }
     override fun delete(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -151,8 +151,8 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.delete(salvo.std.fs.path.Path(value = real__1_))
+        val realSome9: String = real!!
+        return __dep0_.delete(salvo.std.fs.path.Path(value = realSome9))
     }
     override fun renamePath(from: salvo.std.fs.path.Path, to: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val fromText: String = salvo.std.fs.path.toStr(from)
@@ -165,9 +165,9 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((realTo == null)) {
             return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(toText))
         }
-        val realFrom__1_: String = realFrom!!
-        val realTo__2_: String = realTo!!
-        return __dep0_.renamePath(salvo.std.fs.path.Path(value = realFrom__1_), salvo.std.fs.path.Path(value = realTo__2_))
+        val realFromSome: String = realFrom!!
+        val realToSome: String = realTo!!
+        return __dep0_.renamePath(salvo.std.fs.path.Path(value = realFromSome), salvo.std.fs.path.Path(value = realToSome))
     }
 }
 

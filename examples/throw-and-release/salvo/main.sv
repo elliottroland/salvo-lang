@@ -63,10 +63,11 @@ fn parse_port(text: Str) [Throw<Str>] -> Int => text {
     if n is None {
         throw("not a number: ${text}")
     }
-    if n < 1 {
+    let Some n_some = n
+    if n_some < 1 {
         throw("port must be positive")
     }
-    return n
+    return n_some
 }
 
 // An intermediate frame only *inherits* the effect: nothing here mentions the
@@ -100,7 +101,8 @@ fn strict_port(text: Str) [Throw<StrOrInt>] -> Int => text {
     if n is None {
         throw(size(text))
     }
-    return n
+    let Some n_some2 = n
+    return n_some2
 }
 
 // ===== 3. the delimiter: `try` =====

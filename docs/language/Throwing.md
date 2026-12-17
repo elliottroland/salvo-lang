@@ -221,10 +221,10 @@ after a failure:
 ```salvo
 fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> => s {
     let n = parse_int(s)
-    if n is None {
-        return Err(List("not a port: ${s}"))
+    if n is Some i {
+        return Ok(i)
     }
-    return Ok(n)
+    return Err(List("not a port: ${s}"))
 }
 
 map2(port("x"), name(""), (p: Int, n: Str) -> "${n}:${p}")

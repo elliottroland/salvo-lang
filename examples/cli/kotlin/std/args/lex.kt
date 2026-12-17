@@ -67,11 +67,11 @@ fun lex(args: List<String>): List<Token> {
             val parts: kotlin.Pair<String, String>? = salvo.std.core.string.splitOnce(body, "=")
             if ((parts == null)) {
                 salvo.std.core.list.addPlatform_(out, Token.LongToken(LongToken(name = body, value = null)))
-            } else {
-                val parts__1_: kotlin.Pair<String, String> = parts!!
-                val __destructured__2_: kotlin.Pair<String, String> = parts__1_
-                val name: String = __destructured__2_.first
-                val value: String = __destructured__2_.second
+            } else if ((parts != null)) {
+                val partsSome: kotlin.Pair<String, String> = parts!!
+                val __destructured__1_: kotlin.Pair<String, String> = partsSome
+                val name: String = __destructured__1_.first
+                val value: String = __destructured__1_.second
                 salvo.std.core.list.addPlatform_(out, Token.LongToken(LongToken(name = name, value = value)))
             }
         } else if (((salvo.std.core.string.startsWithPlatform_(a, "-") && !(((a) == ("-")))) && !(salvo.std.args.lex.isNumber(a)))) {
@@ -88,15 +88,14 @@ fun isNumber(a: String): Boolean {
     if ((first == null)) {
         return false
     }
-    val first__1_: Char = first!!
-    if (salvo.std.args.lex.isDigit(first__1_)) {
+    val firstSome: Char = first!!
+    if (salvo.std.args.lex.isDigit(firstSome)) {
         return true
     }
     val second: Char? = salvo.std.core.string.charAtPlatform_(a, 2)
-    val first__2_: Char = first!!
-    if (((first__2_ == '.') && !((second == null)))) {
-        val second__3_: Char = second!!
-        return salvo.std.args.lex.isDigit(second__3_)
+    if (((firstSome == '.') && (second != null))) {
+        val secondSome: Char = second!!
+        return salvo.std.args.lex.isDigit(secondSome)
     }
     return false
 }

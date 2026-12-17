@@ -39,7 +39,7 @@ fn main() [use] {
     let first = remove_first(ms)
     when first {
         is None { println("none") }
-        is Str { println("first ${first}") }
+        is Str first_str { println("first ${first_str}") }
     }
     println(size(ms))
 }
@@ -193,7 +193,8 @@ fn hp_or<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int {
     if a is None {
         return f(d)
     }
-    return f(a)
+    let Some a_some = a
+    return f(a_some)
 }
 
 fn main() [use] {

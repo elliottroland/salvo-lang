@@ -472,8 +472,8 @@ fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Enumerated<T>? {
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    val elem__1_: T = (salvo.unsome((elem as Any?)!!) as T)
-    return Enumerated<T>(index = index, elem = elem__1_)
+    val elemSome: T = (salvo.unsome((elem as Any?)!!) as T)
+    return Enumerated<T>(index = index, elem = elemSome)
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {

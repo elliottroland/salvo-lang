@@ -44,7 +44,13 @@
 // @compilerrules [op-equality, op-optional-operand, op-unique-shape, union-arm-home]
 export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
 => a, b, eq {
-    return (a is None && b is None) || (a !is None && b !is None && a == b)
+    if a is Some a_some {
+        if b is Some b_some {
+            return a_some == b_some
+        }
+        return false
+    }
+    return b is None
 }
 
 // The hash of a possibly-absent value: `0` for `None`, and the value's own
@@ -64,8 +70,8 @@ export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
 // @param hash  found at the call site: the hash of a present value
 // @compilerrules [col-hashed-ordered, col-key-eligible, type-slot-resolve, union-arm-home]
 export fn hash<T>(value: T?, ?hash: (x: T) -> Long) [] -> Long => value {
-    if value is None {
-        return 0L
+    if value is Some value_some {
+        return hash(value_some)
     }
-    return hash(value)
+    return 0L
 }

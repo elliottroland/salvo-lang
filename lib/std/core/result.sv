@@ -13,10 +13,10 @@
 // ```
 // fn parse_port(s: Str) [] -> Result<Int, Str> => s {
 //     let n = parse_int(s)
-//     if n is None {
-//         return Err "not a number: ${s}"
+//     if n is Some i {
+//         return Ok(i)
 //     }
-//     return Ok(n)
+//     return Err "not a number: ${s}"
 // }
 //
 // fn main() [use] -> None {
@@ -42,10 +42,10 @@
 // ```
 // fn parse_port(s: Str) [] -> Result<Int, Str> => s {
 //     let n = parse_int(s)
-//     if n is None {
-//         return Err "not a number: ${s}"
+//     if n is Some i {
+//         return Ok(i)
 //     }
-//     return Ok(n)
+//     return Err "not a number: ${s}"
 // }
 //
 // fn next_port(s: Str) [] -> Result<Int, Str> => s {
@@ -68,10 +68,10 @@
 // ```
 // fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> => s {
 //     let n = parse_int(s)
-//     if n is None {
-//         return Err(List("not a port: ${s}"))
+//     if n is Some i {
+//         return Ok(i)
 //     }
-//     return Ok(n)
+//     return Err(List("not a port: ${s}"))
 // }
 //
 // fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {

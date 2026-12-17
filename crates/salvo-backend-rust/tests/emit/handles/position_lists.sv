@@ -293,7 +293,9 @@ fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
     if q is None { return }
     //~ emits:     let __h5__: usize = crate::pick::<usize>(__h3__, __h4__, c);
     //~|     squad[__h5__].hp = 9i32;
-    let w = pick(p, q, c)
+    let Some p_some = p
+    let Some q_some = q
+    let w = pick(p_some, q_some, c)
     w.hp = 9
 }
 
@@ -343,12 +345,15 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 fn write(teams: Mut List<Mut Team>, c: Bool) -> None => teams: Mut {
     let t = get(teams, 0)
     if t is None { return }
-    let p = get(t.members, 0)
-    let q = get(t.members, 1)
+    let Some t_some = t
+    let p = get(t_some.members, 0)
+    let q = get(t_some.members, 1)
     if p is None { return }
     if q is None { return }
     //~ refused[rs-slot-root:position]
-    let w = pick(p, q, c)
+    let Some p_some = p
+    let Some q_some = q
+    let w = pick(p_some, q_some, c)
     w.hp = 9
 }
 
@@ -365,7 +370,8 @@ fn hp_or<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int {
     if a is None {
         return f(d)
     }
-    return f(a)
+    let Some a_some = a
+    return f(a_some)
 }
 
 fn main() [use] {
@@ -385,7 +391,8 @@ fn hp_take<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int => !d {
     if a is None {
         return f(d)
     }
-    return f(a)
+    let Some a_some = a
+    return f(a_some)
 }
 
 fn main() [use] {
@@ -481,7 +488,9 @@ fn zip_heal<T, U>(xs: Mut List<T in ?a>, ys: Mut List<U in ?b>, f: (x: Mut T, y:
         let y = get(ys, i)
         if x is None { return }
         if y is None { return }
-        f(x, y)
+        let Some x_some = x
+        let Some y_some = y
+        f(x_some, y_some)
     }
 }
 
@@ -509,7 +518,9 @@ fn zip_heal<T, U>(xs: Mut List<T in ?a>, ys: Mut List<U in ?b>, f: (x: Mut T, y:
         let y = get(ys, i)
         if x is None { return }
         if y is None { return }
-        f(x, y)
+        let Some x_some = x
+        let Some y_some = y
+        f(x_some, y_some)
     }
 }
 
@@ -565,7 +576,9 @@ fn zip_heal<T, U>(xs: List<T in ?a>, ys: List<U in ?b>, f: (x: Mut T, y: Mut U) 
         if y is None { return }
         //~ refused[rs-canbe-proj:elem-written]
         //~ refused[rs-canbe-proj:elem-written]
-        f(x, y)
+        let Some x_some = x
+        let Some y_some = y
+        f(x_some, y_some)
     }
 }
 

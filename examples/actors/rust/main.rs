@@ -423,8 +423,8 @@ impl crate::__Stateful_Desk_ for Desking {
     fn serve(&mut self, name: String) {
         let mut next: Option<crate::scheduler::SalvoReply> = crate::std_core_deque::remove_first_platform_::<crate::scheduler::SalvoReply>(&mut self.waiting);
         if next.is_some() {
-            let mut next__1_ = next.unwrap();
-            crate::scheduler::salvo_reply_wire::<String>(next__1_, format!("served {}", name));
+            let mut next_reply = next.unwrap();
+            crate::scheduler::salvo_reply_wire::<String>(next_reply, format!("served {}", name));
         } else if next.is_none() {
         } else {
             panic!("salvo: unhandled union arm at main:118:9");

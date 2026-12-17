@@ -110,11 +110,11 @@ fun describe(t: Tool): String {
         (c is ServeOrFetch.Serve) -> {
             val cServe: Serve = ((c as ServeOrFetch.Serve).value as Serve)
             val tls: Tls? = cServe.tls
-            val secure: String = (if ((tls == null)) {
-                "plain"
+            val secure: String = (if ((tls != null)) {
+                val tlsSome: Tls = tls!!
+                "tls ${tlsSome.cert}"
             } else {
-                val tls__1_: Tls = tls!!
-                "tls ${tls__1_.cert}"
+                "plain"
             })
             return "serve ${salvo.std.core.string.joinPlatform_(cServe.files, ",")} on ${cServe.net.host}:${cServe.port} as ${cServe.output}, ${secure}, ${when {
                 (cServe.net.workers != null) -> {
@@ -139,7 +139,7 @@ fun describe(t: Tool): String {
                     "file ${sFromfile.file}"
                 }
                 (s is InputSource.FromStdin) -> {
-                    val s__2_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
+                    val s__1_: FromStdin = ((s as InputSource.FromStdin).value as FromStdin)
                     "standard input"
                 }
                 else -> {

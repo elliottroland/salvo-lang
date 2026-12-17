@@ -204,12 +204,26 @@ arm handled in another arm now passes the linear check and compiles on both back
   side's reach (`when_reach_in`) covers rows of free unions only. Check data `tags/selection.sv` `nested_when` pins it.
 
 **Left by N20 (2027-03):**
-- **`Option`'s `Some` still reads as its payload** (built, `[option-arms]`: "narrows by the same model ... its `Some` arm reads as its bare
-  payload"), against the seventy-ninth batch's Q4 (`x !is None` then `x + 1` becomes `is Some v` or `?:`; a one-arm subset never reads
-  as its payload) and the eighty-second batch (`o++` after the test is refused). Repro: `fn f(o: Int?) -> Int { if o is Int { return o
-  + 1 } return 0 }` and `fn g(o: Int?) -> Int { let c = copy(o); if c is Int { c++ } return 0 }` analyze clean; over `type Cnt = Int | Str`
-  the same reads are `union-arm-reading:payload-read`. The language pages' examples use binders (`is Some p`, `is Str s`) or `?:`; fixing
-  the compiler is a sweep of std and the tests (every `!is None` or `is None` exit followed by a use), the R3 class of the N23 plan.
+- **A kept parameter's optional `Mut` field, held in a local and tested, writes through** (found by N24, older than it): with
+  `fn f(t: Team) { let m = t.maybe; if m is Mut Player b { b.hp = 3 } }` (`maybe: (Mut Player)?` a field of the kept `t`) analyzes
+  clean, where `m.hp = 3` is `fate-derived-readonly:shares-fate`. The binder of a derived local's `Mut` arm writes without the
+  derived-readonly check. `check/places/field_locals.sv` pins the refusal on the direct write only.
+- **A named union's known arm refuses a `when` over its payload union** (found by N24, older than it): with `type R = Good BadOrInt |
+  Fail Str`, after `if r is Fail { return … }`, `if r is Int { … }` reaches through `Good`'s payload, but `when r { is Bad { … } is Int
+  { … } }` is "matches no remaining union arm", and `when r { is Good g { … } }` passes the checker and stops in the IR builder ("a
+  `when` over the payload … recorded no unwrap"). `Option`'s `Some` reaches through in both (N24). Make the two agree.
+- **`show(x) over T | None` with an implicit is accepted and does not compile** (found by N24, older than it): with `fn show<T>(x: T,
+  ?show: (T) -> Str) -> Str`, `fn show(x: Int) -> Str`, `fn show(x: None) -> Str` and `fn pick<T>(x: T?, ?show: (T) -> Str) -> Str {
+  return show(x) over T | None }`, `salvo analyze` is clean; Rust stops with "a value of type `?` reached rust code generation" and
+  Kotlin emits `show__None_(null)` into a `Unit` parameter (and `pick(null, ::show__T_)` for the filled implicit). The `None` part's
+  leaf is typed `?` (unresolved) in the checker, yet no diagnostic is reported. Repro dir was `tmp/n24b`.
+- **DECISION: what do `is Some` and `is None` test on a name already narrowed to `Option.Some (Int?)`?** (N24 review): after `if o is
+  Some` on an `Int??`, a second `o is Some` tests the payload's own arms (true when the inner optional holds a value) while `o is None`
+  is `is-union:no-arm-matches` (the name is the `Some` arm). Options: (a) keep this (a test of the payload's own union reaches through,
+  the arm is never `None`); (b) both reach the payload, so `o is None` tests the inner `None`; (c) both name the arm, so a second `is
+  Some` is an always-true test. Recommendation: (b), one rule for what a test of a narrowed one-arm name sees.
+- **A consumed linear optional reports a leak after an `is None` exit** (found by N24, older than it): `fn f(o: Lin?) { if o is None
+  { return } return eat(o) }` reports leak-at-exit for `o`.
 - **The IR table field `positional_only`** (`ir/unions.rs`, shown in the dump as `[positional-only]`, tested by `ir_union_tests.rs`) is
   vestigial: no backend reads it any more. Remove it with its tests and the `[ir-union-tables]` sentence.
 - **Labels in code that no spec defines** (older than the named-unions build; found by the N20 audit): `actor-effect`, `actor-spawn`,

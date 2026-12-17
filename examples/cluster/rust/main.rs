@@ -834,8 +834,8 @@ impl Gathering {
         if (self.left == 0i32) {
             let mut out: Option<crate::scheduler::SalvoReply> = crate::std_core_deque::remove_first_platform_::<crate::scheduler::SalvoReply>(&mut self.pending);
             if out.is_some() {
-                let mut out__1_ = out.unwrap();
-                crate::scheduler::salvo_reply_wire::<i32>(out__1_, self.total);
+                let mut out_reply = out.unwrap();
+                crate::scheduler::salvo_reply_wire::<i32>(out_reply, self.total);
             } else if out.is_none() {
             } else {
                 panic!("salvo: unhandled union arm at main:148:13");
@@ -1050,8 +1050,8 @@ impl Racing {
     fn first(&mut self, answer: String) {
         let mut out: Option<crate::scheduler::SalvoReply> = crate::std_core_deque::remove_first_platform_::<crate::scheduler::SalvoReply>(&mut self.pending);
         if out.is_some() {
-            let mut out__1_ = out.unwrap();
-            crate::scheduler::salvo_reply_wire::<String>(out__1_, answer);
+            let mut out_reply2 = out.unwrap();
+            crate::scheduler::salvo_reply_wire::<String>(out_reply2, answer);
         } else if out.is_none() {
         } else {
             panic!("salvo: unhandled union arm at main:188:9");
@@ -1379,8 +1379,8 @@ impl crate::__Stateful_Boot_ for Booting {
     fn stop(&mut self, done: crate::scheduler::SalvoReply) {
         let mut group = &self.nodes;
         if !(group.is_none()) {
-            let mut group__1_ = group.unwrap();
-            crate::scheduler::salvo_send_wire(group__1_, crate::std_net::__Msg_NodeGroup_::Leave, crate::std_net::__PROTO_NodeGroup_);
+            let mut group_some = group.unwrap();
+            crate::scheduler::salvo_send_wire(group_some, crate::std_net::__Msg_NodeGroup_::Leave, crate::std_net::__PROTO_NodeGroup_);
         };
         crate::scheduler::salvo_reply_wire::<bool>(done, true);
     }
@@ -1800,15 +1800,15 @@ impl crate::__Stateful_Sequencer_ for Elected__Sequencer_ {
             };
             let mut to: Option<usize> = (self.chosen).clone();
             if !(to.is_none()) {
-                let mut to__1_ = to.unwrap();
-                let mut __fwd_to__m1_: usize = to__1_;
+                let mut to_some = to.unwrap();
+                let mut __fwd_to__m1_: usize = to_some;
                 let mut __fwd_msg__m2_: crate::SequencerNext = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Sequencer_::Next(__fwd_msg__m2_.out), crate::__PROTO_Sequencer_);
                 return;
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1896:9");
+        panic!("salvo: unreachable at std.net:1906:9");
     }
 }
 
@@ -1902,7 +1902,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
             let mut n: i32 = crate::std_core_list::size_platform_::<crate::std_net::RouteMember>(&view.members);
             if (n > 0i32) {
-                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1796:83");
+                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1806:83");
                 let mut __fwd_to__m1_: usize = view.members[__h1__].addr;
                 let mut __fwd_msg__m2_: crate::InventoryReserve = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Inventory_::Reserve(__fwd_msg__m2_.sku, __fwd_msg__m2_.qty, __fwd_msg__m2_.out), crate::__PROTO_Inventory_);
@@ -1910,7 +1910,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1792:9");
+        panic!("salvo: unreachable at std.net:1802:9");
     }
 }
 

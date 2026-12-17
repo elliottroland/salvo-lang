@@ -1496,9 +1496,9 @@ pub fn send_remote(mut addr: i32, mut proto: String, mut payload: crate::std_cor
         let mut got: i32 = crate::std_runtime_routing::__module_use0_0_().take_credit(addr, crate::std_runtime::this_parker_platform_());
         if (got == 1i32) {
             let mut from: i64 = crate::std_runtime_routing::here_node();
-            let mut r__1_ = r.as_ref().unwrap();
-            let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::MsgFrame(crate::std_runtime_routing::MsgFrame { to: r__1_.node, actor: r__1_.actor, bits: r__1_.bits, from: from, proto: proto, payload: payload }); crate::wire::salvo_encode(&__enc_) };
-            crate::std_runtime_routing::__module_use0_0_().stage(from, r__1_.node, frame);
+            let mut r_some = r.as_ref().unwrap();
+            let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::std_runtime_routing::Frame = crate::std_runtime_routing::Frame::MsgFrame(crate::std_runtime_routing::MsgFrame { to: r_some.node, actor: r_some.actor, bits: r_some.bits, from: from, proto: proto, payload: payload }); crate::wire::salvo_encode(&__enc_) };
+            crate::std_runtime_routing::__module_use0_0_().stage(from, r_some.node, frame);
             crate::std_runtime_routing::flush();
             return;
         };
@@ -1744,7 +1744,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
                     let mut __kept8_ = __pick8_.unwrap();
                     __kept8_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.routing:1253:47")
+                    panic!("salvo: unreachable at std.runtime.routing:1254:47")
                 }
             }), &crate::std_runtime_routing::identity({
                 let mut __pick9_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&left, best);
@@ -1752,7 +1752,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
                     let mut __kept9_ = __pick9_.unwrap();
                     __kept9_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.routing:1254:50")
+                    panic!("salvo: unreachable at std.runtime.routing:1255:50")
                 }
             })) {
                 best = i;
@@ -1765,7 +1765,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
                 let mut __kept10_ = __pick10_.unwrap();
                 __kept10_
             } else {
-                panic!("salvo: unreachable at std.runtime.routing:1260:43")
+                panic!("salvo: unreachable at std.runtime.routing:1261:43")
             }
         }; crate::std_core_list::add_platform_::<i32>(&mut out, __arg1__) };
     }

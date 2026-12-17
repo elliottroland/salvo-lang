@@ -129,9 +129,10 @@ fn opt(k: Key?) [] -> Int => k {
     if k is None {
         return 0
     }
-    //~ type[Key]
+    //~ type[Option.Some Key]
     type?(k)
-    return key(k)
+    let Some k_some = k
+    return key(k_some)
 }
 
 fn into(k: Key) [] -> Int => k {
@@ -157,7 +158,8 @@ fn opt(o: Outer?) [] -> Str => o {
     if o is None {
         return "none"
     }
-    return name(o)
+    let Some o_some = o
+    return name(o_some)
 }
 
 //--- a_tag_dropped_into_a_named_arm_is_refused
@@ -175,12 +177,13 @@ provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 type Graded = Good Int | Bad Long | Str
 
-fn g(x: Graded?) [] -> Str => x {
+fn g(x: Graded?) [] -> Str => !x {
     if x is None {
         return "none"
     }
+    let Some y = x
     //~ error[union-nominal:nested-rewrap]
-    return f(x ::)
+    return f(y ::)
 }
 
 //--- two_unions_of_the_same_arms_are_two_arms
@@ -215,7 +218,8 @@ fn back(o: Wrap?) [] -> Int => o {
     if o is None {
         return 0
     }
-    return w(o)
+    let Some o_some = o
+    return w(o_some)
 }
 
 fn into(x: Wrap) [] -> Int => x {

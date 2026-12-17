@@ -350,8 +350,8 @@ struct Library canbe Mut { albums: List<Mut Album> }
 // A mint reaching two levels into the library.
 fn track(lib: Library, i: Int, j: Int) -> (Mut Track in lib)? {
     let al = get(lib.albums, i)
-    if al is Album {
-        return get(al.tracks, j)
+    if al is Album al_album {
+        return get(al_album.tracks, j)
     }
     return None
 }
@@ -502,8 +502,8 @@ fn first(c: Bool) -> Int {
     let r = while c {
         break s
     }
-    if r is Str {
-        return look(r)
+    if r is Str r_str {
+        return look(r_str)
     }
     return 0
 }
@@ -702,7 +702,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 // Generic over the container: the handle's path is opaque here.
@@ -781,8 +782,8 @@ fn print_one(w: Word) [Console] => w {
 }
 
 fn maybe_print(w: (Word in ?root)?) [Console] => w {
-    if w is Word {
-        println(w.text)
+    if w is Word w_word {
+        println(w_word.text)
     }
 }
 
@@ -799,9 +800,11 @@ export fn main() [use] -> None {
     print_one(y ?: unreachable!())
     maybe_print(x)
     maybe_print(z)
-    let owned = keep(copy(y))
+    let Some y_some = y
+    let owned = keep(copy(y_some))
     let w = y
-    w.text = "changed"
+    let Some w_some = w
+    w_some.text = "changed"
     println("${owned.text} ${(get(a.b.c, 0) ?: unreachable!()).text}")
 }
 //= stdout
@@ -1383,9 +1386,9 @@ export fn main() [use] -> None {
 struct Entity canbe Mut { hp: Int }
 
 fn heal(e: Mut Entity?) -> Int => e: Mut {
-    if e is Entity {
-        e.hp = e.hp + 1
-        return e.hp
+    if e is Entity e_entity {
+        e_entity.hp = e_entity.hp + 1
+        return e_entity.hp
     }
     return -1
 }
@@ -1396,8 +1399,8 @@ fn heal_twice(e: Mut Entity?) -> None => e: Mut {
 }
 
 fn shout(s: Mut Str?) -> None => s: Mut {
-    if s is Mut Str {
-        append(s, "!")
+    if s is Mut Str s_mut {
+        append(s_mut, "!")
     }
 }
 
@@ -1434,7 +1437,7 @@ fn pick(which: Int) -> Str? {
 
 fn show(r: Str?, tag: Str) [Console] -> None {
     when r {
-        is Str { println("${tag}: ${r}") }
+        is Str r_str { println("${tag}: ${r_str}") }
         is None { println("${tag}: none") }
     }
 }
@@ -1468,7 +1471,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {

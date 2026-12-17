@@ -132,7 +132,8 @@ iter fn iter(bag: Bag) -> Int {
         return None
     }
     at = at + 1
-    return copy(e)
+    let Some e_some = e
+    return copy(e_some)
 }
 
 // ===== 3. an effectful iterator, and an unbounded one =====

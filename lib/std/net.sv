@@ -443,7 +443,8 @@ export fn credits<E>(a: eff[E]) [] -> Int? => a {
     if c is None {
         return None
     }
-    if c < 0 {
+    let Some c_some = c
+    if c_some < 0 {
         return 0
     }
     return c
@@ -876,7 +877,8 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
         for id in keys(known) {
             let n = get(known, id)
             if !(n is None) {
-                w.joined(copy(n))
+                let Some n_some = n
+                w.joined(copy(n_some))
             }
         }
         add(watchers, w)
@@ -905,7 +907,8 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
                     return
                 }
                 for w in watchers {
-                    w.left(copy(n), "left")
+                    let Some n_some2 = n
+                    w.left(copy(n_some2), "left")
                 }
             }
             // A static group knows its list already; an introduction is news
@@ -922,7 +925,8 @@ fn known_nodes(known: Map<NodeId, Node>) [] -> List<Node> => known {
     for id in keys(known) {
         let n = get(known, id)
         if !(n is None) {
-            add(all_known, copy(n))
+            let Some n_some3 = n
+            add(all_known, copy(n_some3))
         }
     }
     return all_known
@@ -986,7 +990,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
         for id in keys(known) {
             let n = get(known, id)
             if !(n is None) {
-                w.joined(copy(n))
+                let Some n_some4 = n
+                w.joined(copy(n_some4))
             }
         }
         add(watchers, w)
@@ -1009,7 +1014,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
                 for id in keys(known) {
                     let n = get(known, id)
                     if !(n is None) {
-                        add(others, copy(n.at))
+                        let Some n_some5 = n
+                        add(others, copy(n_some5.at))
                     }
                     introduce(copy(id), List(copy(event_peerhello2.at)))
                 }
@@ -1027,7 +1033,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
                     return
                 }
                 for w in watchers {
-                    w.left(copy(n), "left")
+                    let Some n_some6 = n
+                    w.left(copy(n_some6), "left")
                 }
             }
             is PeerIntro event_peerintro {
@@ -1417,7 +1424,8 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
         if got is None {
             return
         }
-        if !eq(got.0, proto.hash) {
+        let Some got_some = got
+        if !eq(got_some.0, proto.hash) {
             return
         }
         if !contains_node(peers, copy(from)) {
@@ -1425,7 +1433,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
             share_members(name, proto.hash, copy(from), all)
         }
         let changed = false
-        for m in got.1 {
+        for m in got_some.1 {
             if admit(all, copy(m)) {
                 changed = true
                 for w in watchers {
@@ -1478,7 +1486,8 @@ fn withdraw<E>(list: Mut List<eff[E]>, a: eff[E]) [] -> Bool => list: Mut, !a {
     if mut_index is None {
         return false
     }
-    let _removed = remove_at(list, mut_index)
+    let Some mut_index_some = mut_index
+    let _removed = remove_at(list, mut_index_some)
     return true
 }
 
@@ -1598,8 +1607,8 @@ export fn route_view<E>(group: eff[ActorGroup<E>]) [] -> RouteView<E> => group {
 //     while true {
 //         let view = route_view(group)
 //         let m = get(view.members, 0)
-//         if !(m is None) {
-//             return copy(m.addr)
+//         if m is Some member {
+//             return copy(member.addr)
 //         }
 //         wait = route_wait(group, view, wait, config)
 //     }
@@ -1676,8 +1685,8 @@ export fn least_loaded<E>(view: RouteView<E>, prefer_local: Bool) [] -> eff[E]? 
         if best is None {
             best = copy(a)
             best_pending = load
-        } else {
-            let b: RouteMember<E> = best
+        } elif best is Some best_some {
+            let b: RouteMember<E> = best_some
             // A local member beats a remote one when locality is preferred;
             // otherwise, or between two of the same locality, the lighter
             // queue wins.
@@ -1736,7 +1745,8 @@ export handler LeastLoaded<E>(
             let view = route_view(group)
             let best = least_loaded(view, copy(prefer_local))
             if !(best is None) {
-                send(best, m)
+                let Some best_some2 = best
+                send(best_some2, m)
                 return
             }
             wait = route_wait(group, view, wait, config)
@@ -1901,7 +1911,8 @@ export handler Elected<E>(group: eff[ActorGroup<E>], config: RouteConfig = defau
             }
             let to = copy(chosen)
             if !(to is None) {
-                send(to, m)
+                let Some to_some = to
+                send(to_some, m)
                 return
             }
             wait = route_wait(group, view, wait, config)
@@ -2083,7 +2094,8 @@ export handler MemNetwork for Ordered MemNet {
             return
         }
         count = count + 1
-        out.send(copy(sink))
+        let Some sink_some = sink
+        out.send(copy(sink_some))
     }
 
     send fn partition(a: NodeEndpoint, b: NodeEndpoint) => !a, !b {
@@ -2144,7 +2156,8 @@ export handler MemTransport(me: NodeEndpoint, net: eff[MemNet]) for Transport {
         if sink is None {
             return Err(Unreachable { to: copy(to) })
         }
-        sink.receive_frame(copy(me), frame)
+        let Some sink_some2 = sink
+        sink_some2.receive_frame(copy(me), frame)
         return Ok(None)
     }
 

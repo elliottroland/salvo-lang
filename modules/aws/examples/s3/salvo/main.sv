@@ -177,7 +177,8 @@ handler MemS3 [Streams] for S3 {
             )
             return None
         }
-        let data: Bytes = copy(found)
+        let Some found_some = found
+        let data: Bytes = copy(found_some)
         let length = to_long(size(data))
         reply.send(Ok(GetObjectOutput { body: from_bytes(data), content_length: length }))
     }

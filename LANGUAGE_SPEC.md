@@ -147,10 +147,9 @@ Conventions:
   (`Display` is not implemented), so leniency made the backends disagree
   observably. `Unknown`/`Never` operands stay lenient
   [type-unknown-lenient].
-  * A narrowable *place* is enough: `if p.surname is Str { "${p.surname}" }`
-    is accepted, because field chains flow-narrow [flow-place]. Element
-    reads (`arr[i]`) do not narrow, so those still need the
-    `is Str name` binding form.
+  * A narrowable *place* narrows like a name [flow-place]: after `p.surname is Str` the field is
+    the arm `Some` of its optional, read through a binder (`if p.surname is Str s { "${s}" }`)
+    [option-arms]. Element reads (`arr[i]`) do not narrow at all.
 * [op-compound] `x += e`, `-=`, `*=`, `/=`, `**=`: **pure desugar** to
   `x = x op e`, before resolution [syntax-lowered] (the parser keeps it as
   `Stmt::CompoundAssign`) (user decision 2026-09-22, the heap plan's item 6;
@@ -1418,9 +1417,10 @@ Conventions:
     `explicit_conversion`); and a set of a union into a set of the same union is never
     "arm by arm" (`arm_wise_only`), so `tell(n)` with `n: Json.Number` into `tell(j: Json.Number)`
     is accepted though the arm's payload is the union `Number`.
-  * **`Option`** narrows by the same model (N17f slice 3): its `Some` arm reads as its bare
-    payload [option-arms], so `x !is None` gives the payload, rooted where the optional was
-    (`Str in xs` for a `(Str in xs)?`).
+  * **`Option`** narrows by the same model (N17f slice 3, N24): `x !is None` leaves `x` its `Some` arm
+    (`Option.Some Int`), rooted where the optional was (`Option.Some (Str in xs)` for a `(Str in xs)?`), and the
+    arm is read through a binder (`is Some v`, `let Some v = x`) or a pick (`x ?: d`) like any one-arm subset: a
+    read of `x` as its payload is `union-arm-reading:payload-read` [option-arms].
   Tests: `check/named_unions/narrow_payload.sv` (`a_narrowed_name_is_the_written_arm`,
   `a_narrowed_name_read_as_payload_is_an_error`, `ranking_is_the_unions_first`, `when_over_a_one_arm_subset`,
   `a_binder_may_not_reuse_its_subject_name`, `let_arm_on_a_narrowed_name`), `narrowing.sv`, `read.sv`,
@@ -1448,8 +1448,8 @@ Conventions:
   step about the payload, a `Held` included; a wrap before a trailing `IntoMut`/`Promote`;
   `Convert::to_ty` passes over both, and a fn value's result convert of arm steps alone makes no
   adapter). A one-arm value is
-  a subset of one arm of a named union (`check::arm_value`); `Option`'s `Some` is not one, it
-  stays its payload [option-arms]. A slot takes the value **as its arm** when it is a bare type
+  a subset of one arm of a named union (`check::arm_value`), `Option`'s `Some` included (N24)
+  [option-arms]. A slot takes the value **as its arm** when it is a bare type
   variable (a rooted one, `It(?i)`, included), a tag, or a set of the value's own union, at the top or as one arm of a union
   (`Number`, `Number.(Int | Long)`, `Number?`, `Number | Str`; `check::slot_takes_arm`); any
   other slot takes its **payload** (`Int`, `Int?`, `Int | Str`, a second named union whose arm is
@@ -1973,8 +1973,9 @@ Conventions:
   - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
     reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
     `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks
-    that record, not a flag on its arms. Its `Some` arm reads as its bare payload (`arm_ty`),
-    which is what makes `Int?` read as `Int | None`. A program checked without std (a unit
+    that record, not a flag on its arms. Its `Some` arm's type is its bare payload (`arm_ty`),
+    which is what makes `Int?` read as `Int | None`; a name narrowed to the arm is the one-arm subset
+    `Option.Some P` (`Ty::option_some`), no `P` (N24). A program checked without std (a unit
     test of the type model) uses `option_without_std`, the same record
     (`ceiling_tests::option_record_is_the_declarations`).
   - **The root parameter `(s)`** is folded into the argument: `Option<Str>(xs)` is `(Str in
@@ -1987,6 +1988,12 @@ Conventions:
     (`Some None`, `is Some`); `None` is read by the expected type as `Option`'s arm or the
     void value: `Ok None` into a `Result<None, E>` holds void, `Some None` into an `Int??`
     holds the inner `Option.None`.
+  - **Tests of a narrowed `Some`** (N24): `is Some` of a name narrowed to `Option.Some (Int?)` tests the payload's own
+    arms, so `o is None` there is `is-union:no-arm-matches` (a name that is the arm is never the inner `None`); a `when` over
+    `Option.Some U` tests `U`'s arms (the unwrap is recorded at the subject); a call through a fn value or an implicit whose
+    arguments were typed before the callee was known reads a narrowed `Some` as its payload exactly as a declared call does.
+    Tests: `check/flow/impossible_tests.sv#a_payload_test_stays`, `check/flow/prefix_steps.sv#an_optional_local`,
+    `check/named_unions/option.sv#a_narrowed_optional_into_a_fn_value_parameter_is_read_as_its_arm`.
   - **Ranking** (Q76): a plain value that reaches a named union by a conversion and an
     `Option` by lifting is ambiguous between them (`f(1)` with `f(Number)` and `f(Int?)`;
     `eq(j, j)` for a `Json` with `eq(Pair, Pair)` and `eq(Json?, Json?)`); the payload's own
@@ -8640,6 +8647,10 @@ Conventions:
   `over` is stricter because the compiler writes leaves the user does not see. (The fifty-first
   batch's ambiguity where `f(U.Tag)` and `f(P)` both fit is left to N17f, whose one-overload
   rule makes the pair a duplicate declaration.) Checker: `over_leaf_subjects`.
+  * **An `over` leaf for an optional's `T` part** (`show(x) over T | None`, `x: T?`; N24, an orchestrator
+    reading of the eighty-first batch Q4 (b), open to the user's revision) binds a bare type variable of
+    the callee to the arm `Option.Some T`, as a leaf of a named union's arm does: the leaf's candidates are the arm and
+    the payload, ranked as a call, the arm first. `check/over/positions.sv` (`optional`) pins that the program is accepted.
 * [call-over-cells] **An `over` call is a condition chain of leaves**, built
   from the checker's plan (`Checked::over_plans`, `OverPlan`) by one
   definition, `desugar::over_when`, which the checker, and the IR builder,
@@ -21855,12 +21866,15 @@ replaced the working document TESTING.md).
     `else` of `if one is A` read `one` as that arm's index, a
     `ClassCastException` on Kotlin and a type error on Rust.
   * **A write to a narrowed name writes the variable** (2026-11-11): an
-    assignment or a step of a local read through a narrowing (`o = 5`,
-    `o += 1`, `o++`, `while ++o is Idx(s)`) is an `Assign` to its storage.
+    assignment or a step of a local read through a narrowing (`i = 5`,
+    `i += 1`, `i++`, `while ++i is Idx(s)`: a claim narrows `i`, which stays
+    its own `Int`) is an `Assign` to its storage. A narrowed optional or
+    arm is not stepped: the name is the arm, a step reads it as its payload
+    [union-arm-reading], and the payload is stepped through a binder.
     After an assignment the name is the storage in *every* scope out to its
     declaration, so a later read narrows the storage afresh. A step, an
     expression, writes the narrowing it read as well, since a read later in
-    the same statement (`"${o++} ${o}"`, the right side of `++o is Q && o <
+    the same statement (`"${i++} ${i}"`, the right side of `++i is Q && i <
     n`) has no statement boundary to narrow afresh at; enclosing scopes
     bound to another narrowing read the storage again. A loop that writes
     the name binds it to the storage before the loop starts, since a read

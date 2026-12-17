@@ -25,7 +25,7 @@ fn main() [use] {
     use StdConsole()
     for w in List(Wide { body: Ping { n: 1 } }, Wide { body: Pong { n: 2 } }, Wide { body: Done { n: 3 } }) {
         let back = decode<Envelope>(encode(w))
-        println(if back is None { "refused" } else { show(back) })
+        println(if back is Some back_some { show(back_some) } else { "refused" })
     }
 }
 //= stdout
@@ -274,10 +274,11 @@ fn main() [use, spawn] {
         println("addr did not decode")
         return
     }
-    far.bump(Ping { n: 1 })
-    far.bump(Pong { n: 2 })
-    far.bump(Ping { n: 3 })
-    let sum = waitfor out: Reply<Int> { far.total(out) }
+    let Some far_some = far
+    far_some.bump(Ping { n: 1 })
+    far_some.bump(Pong { n: 2 })
+    far_some.bump(Ping { n: 3 })
+    let sum = waitfor out: Reply<Int> { far_some.total(out) }
     println("total over the wire: ${sum}")
 }
 //= stdout

@@ -576,10 +576,10 @@ fn merge_group<C>(
         )
     }
     for o in child.opts {
-        let group = if o.group is None {
-            copy(key)
+        let group = if o.group is Some g {
+            "${key}/${g}"
         } else {
-            "${key}/${o.group}"
+            copy(key)
         }
         add(opts, OptSpec {
             field: copy(o.field),
@@ -648,8 +648,8 @@ fn arg_name(field: Str) [] -> Str => field {
 fn command_name(type_name: Str) [] -> Str => type_name {
     let last = type_name
     let cut = split_last(type_name, ".")
-    if cut !is None {
-        let (_, tail) = cut
+    if cut is Some cut_some {
+        let (_, tail) = cut_some
         last = tail
     }
     let out: Mut Str = Mut Str("")
@@ -748,28 +748,28 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                     let o = long_opt(spec, t_longtoken.name)
                     if o is None {
                         add(errors, UnknownOption { option: "--${t_longtoken.name}" })
-                    } else {
-                        let flag = long_name(o.field)
+                    } elif o is Some o_some {
+                        let flag = long_name(o_some.field)
                         let attached = t_longtoken.value
                         when {
-                            !o.takes_value && attached is None {
-                                add(hits, Hit { field: copy(o.field), value: "" })
+                            !o_some.takes_value && attached is None {
+                                add(hits, Hit { field: copy(o_some.field), value: "" })
                             }
-                            !o.takes_value {
+                            !o_some.takes_value {
                                 add(
                                     errors,
                                     Invalid { what: flag, value: attached ?: "", reason: "the option takes no value" }
                                 )
                             }
-                            attached !is None {
-                                add(hits, Hit { field: copy(o.field), value: attached })
+                            attached is Some attached_some {
+                                add(hits, Hit { field: copy(o_some.field), value: attached_some })
                             }
                             else {
                                 let v = word_at(tokens, i)
                                 if v is None {
                                     add(errors, MissingValue { option: flag })
-                                } else {
-                                    add(hits, Hit { field: copy(o.field), value: v })
+                                } elif v is Some v_some {
+                                    add(hits, Hit { field: copy(o_some.field), value: v_some })
                                     i = i + 1
                                 }
                             }
@@ -788,31 +788,32 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                         help = true
                     } else {
                         let o = short_opt(spec, c)
-                        when {
-                            o is None {
-                                add(errors, UnknownOption { option: "-${c}" })
-                            }
-                            !o.takes_value {
-                                add(hits, Hit { field: copy(o.field), value: "" })
-                            }
-                            // The rest of the bundle is the value (`-p8080`),
-                            // or the next word is (`-p 8080`).
-                            k < len {
-                                add(
-                                    hits,
-                                    Hit { field: copy(o.field), value: copy(substr(letters, k, len) ?: unreachable!()) }
-                                )
-                                k = len
-                            }
-                            else {
-                                let v = word_at(tokens, i)
-                                if v is None {
-                                    add(errors, MissingValue { option: "-${c}" })
-                                } else {
-                                    add(hits, Hit { field: copy(o.field), value: v })
-                                    i = i + 1
+                        if o is Some os {
+                            when {
+                                !os.takes_value {
+                                    add(hits, Hit { field: copy(os.field), value: "" })
+                                }
+                                // The rest of the bundle is the value (`-p8080`),
+                                // or the next word is (`-p 8080`).
+                                k < len {
+                                    add(
+                                        hits,
+                                        Hit { field: copy(os.field), value: copy(substr(letters, k, len) ?: unreachable!()) }
+                                    )
+                                    k = len
+                                }
+                                else {
+                                    let v = word_at(tokens, i)
+                                    if v is Some v_some2 {
+                                        add(hits, Hit { field: copy(os.field), value: v_some2 })
+                                        i = i + 1
+                                    } else {
+                                        add(errors, MissingValue { option: "-${c}" })
+                                    }
                                 }
                             }
+                        } else {
+                            add(errors, UnknownOption { option: "-${c}" })
                         }
                     }
                 }
@@ -846,8 +847,8 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
             // of an exclusive group), required only once the group is used.
             let why = unmet_group(spec, hits, o.group)
             when {
-                why is Str {
-                    add(errors, Requires { option: why, needs: copy(flag) })
+                why is Str why_str {
+                    add(errors, Requires { option: why_str, needs: copy(flag) })
                 }
                 live(spec, hits, o.group) {
                     add(errors, Missing { what: copy(flag) })
@@ -865,11 +866,11 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                 if a.kind == "arm" && parent_is(a.key, g.key) {
                     add(names, first_option(spec, a.key))
                     let here = given_in(spec, hits, a.key)
-                    if here !is None {
-                        if first is None {
-                            first = here
+                    if here is Some here_some {
+                        if first is Some first_some {
+                            add(errors, Conflict { option: here_some, other: copy(first_some) })
                         } else {
-                            add(errors, Conflict { option: here, other: copy(first) } ::)
+                            first = copy(here_some)
                         }
                     }
                 }
@@ -921,7 +922,8 @@ fn parent_key(key: Str) [] -> Str? => key {
     if cut is None {
         return None
     }
-    let (parent, _) = cut
+    let Some cut_some2 = cut
+    let (parent, _) = cut_some2
     return parent
 }
 
@@ -932,7 +934,8 @@ fn parent_is(key: Str, parent: Str) [] -> Bool => key, parent {
     if p is None {
         return false
     }
-    return p == parent
+    let Some p_some = p
+    return p_some == parent
 }
 
 // Whether an option's group is exactly `key`.
@@ -940,7 +943,8 @@ fn in_group(group: Str?, key: Str) [] -> Bool => group, key {
     if group is None {
         return false
     }
-    return group == key
+    let Some group_some = group
+    return group_some == key
 }
 
 // The first option given in the group `key` (or nested in
@@ -949,8 +953,8 @@ fn in_group(group: Str?, key: Str) [] -> Bool => group, key {
 fn given_in<T>(spec: Spec<T>, hits: List<Hit>, key: Str) [] -> Str? => spec, hits, key {
     for h in hits {
         for o in spec.opts {
-            if o.field == h.field && o.group !is None {
-                let g = copy(o.group)
+            if o.field == h.field && o.group is Some og {
+                let g = copy(og)
                 if g == key || starts_with(g, "${key}/") {
                     return long_name(o.field)
                 }
@@ -982,8 +986,8 @@ fn first_option<T>(spec: Spec<T>, key: Str) [] -> Str => spec, key {
 // @compilerrules [args-groups]
 fn live<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Bool => spec, hits, key {
     let k = key
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some {
+        let here = copy(k_some)
         for g in spec.groups {
             if g.key == here && (g.kind == "together" || g.kind == "arm") && given_in(spec, hits, here) is None {
                 return false
@@ -1000,8 +1004,8 @@ fn live<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Bool => spec, hits, 
 // @compilerrules [args-groups]
 fn unmet_group<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Str? => spec, hits, key {
     let k = key
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some2 {
+        let here = copy(k_some2)
         for g in spec.groups {
             if g.key == here && (g.kind == "together" || g.kind == "arm") {
                 let why = given_in(spec, hits, here)
@@ -1034,7 +1038,8 @@ fn is_command(found: Found, name: Str) [] -> Bool => found, name {
     if c is None {
         return false
     }
-    return c == name
+    let Some c_some = c
+    return c_some == name
 }
 
 // The option spelled `--name`.
@@ -1064,7 +1069,8 @@ fn word_at(tokens: List<Token>, i: Int) [] -> Str? => tokens {
     if t is None {
         return None
     }
-    let w = copy(t)
+    let Some t_some = t
+    let w = copy(t_some)
     if w is WordToken w_wordtoken {
         return w_wordtoken.value
     }
@@ -1217,8 +1223,8 @@ fn value_name(field: Str) [] -> Str => field {
 // @compilerrules [args-help]
 export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
     let out: Mut Str = Mut Str("")
-    if spec.about !is None {
-        append(out, "${spec.about}\n\n")
+    if spec.about is Some about {
+        append(out, "${about}\n\n")
     }
     append(out, "${usage(spec)}\n")
     let lefts: Mut List<Str> = Mut List<Str>()
@@ -1250,10 +1256,10 @@ export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
         add(section_of, heading)
     }
     for o in spec.opts {
-        let left: Mut Str = Mut Str(if o.short is None {
-            "    "
+        let left: Mut Str = Mut Str(if o.short is Some c {
+            "-${c}, "
         } else {
-            "-${o.short}, "
+            "    "
         })
         append(left, long_name(o.field))
         if o.takes_value {
@@ -1264,8 +1270,8 @@ export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
         if !is_empty(o.choices) {
             append(right, " [possible values: ${join(o.choices, ", ")}]")
         }
-        if o.default_text !is None {
-            append(right, " [default: ${o.default_text}]")
+        if o.default_text is Some d {
+            append(right, " [default: ${d}]")
         }
         add(rights, trim(right))
     }
@@ -1331,7 +1337,8 @@ fn one_line(text: Str?) [] -> Str => text {
     if text is None {
         return ""
     }
-    return replace(text, "\n", " ")
+    let Some text_some = text
+    return replace(text_some, "\n", " ")
 }
 
 // The rows `rows` of help's two columns, the left padded to `width`.
@@ -1361,10 +1368,11 @@ fn section<T>(spec: Spec<T>, group: Str?) [] -> Str => spec, group {
     if group is None {
         return ""
     }
-    let top = copy(group)
+    let Some group_some2 = group
+    let top = copy(group_some2)
     let cut = split_once(top, "/")
-    if cut !is None {
-        let (head, _) = cut
+    if cut is Some cut_some3 {
+        let (head, _) = cut_some3
         top = head
     }
     for g in spec.groups {
@@ -1652,10 +1660,10 @@ export fn parse_named<T>(
 ) [] -> Result<T, NonEmpty List<ArgError>> => args, !prefix {
     let base: Spec<T> = arg_spec()
     check_spec(base)
-    let spec = if prefix is None {
-        base
+    let spec = if prefix is Some p {
+        Spec<T> { ...base, name: "${p} ${base.name}" }
     } else {
-        Spec<T> { ...base, name: "${prefix} ${base.name}" }
+        base
     }
     let found = scan(spec, args)
     if found.help {
@@ -1907,14 +1915,14 @@ fn check_spec<T>(spec: Spec<T>) [] -> None => spec {
             unreachable!("`--help` is the parser's own: name the field of `${spec.name}` something else")
         }
         let s = o.short
-        if s !is None {
-            if s == 'h' {
+        if s is Some s_some {
+            if s_some == 'h' {
                 unreachable!("`Short('h')` on `${o.field}` takes help's short name")
             }
-            if contains(shorts, s) {
-                unreachable!("two options of `${spec.name}` have the short name `-${s}`")
+            if contains(shorts, s_some) {
+                unreachable!("two options of `${spec.name}` have the short name `-${s_some}`")
             }
-            add(shorts, s)
+            add(shorts, s_some)
         }
     }
     // [args-groups] An exclusive arm is chosen by its options, so one whose
@@ -1988,18 +1996,18 @@ fn eval<Q>(f: once () -> Q) [] -> Q => !f {
 fn read_value<B, Q>(found: Found, field: Str, default: Q?, refine: (v: B) -> Q?, ?from_str: (s: Str) -> B?) [] -> Q
 => found, field, !default, refine =>[refine] !v {
     let s = value_of(found, field)
-    if s !is None {
-        let v = from_str(s)
-        if v !is None {
-            let q = refine(v)
-            if q !is None {
-                return q
+    if s is Some s_some {
+        let v = from_str(s_some)
+        if v is Some v_some3 {
+            let q = refine(v_some3)
+            if q is Some q_some {
+                return q_some
             }
         }
         unreachable!("`${field}`'s value was checked")
     }
-    if default !is None {
-        return default
+    if default is Some default_some {
+        return default_some
     }
     unreachable!("`${field}` was checked as required")
 }
@@ -2008,10 +2016,10 @@ fn read_value<B, Q>(found: Found, field: Str, default: Q?, refine: (v: B) -> Q?,
 // @compilerrules [args-derive]
 fn read_optional<E>(found: Found, field: Str, ?from_str: (s: Str) -> E?) [] -> E? => found, field {
     let s = value_of(found, field)
-    if s is None {
-        return None
+    if s is Some s_some {
+        return from_str(s_some)
     }
-    return from_str(s)
+    return None
 }
 
 // Every value found for `field`, parsed.
@@ -2020,8 +2028,8 @@ fn read_all<E>(found: Found, field: Str, ?from_str: (s: Str) -> E?) [] -> List<E
     let out: Mut List<E> = Mut List<E>()
     for s in values_of(found, field) {
         let v = from_str(copy(s))
-        if v !is None {
-            add(out, v)
+        if v is Some v_some4 {
+            add(out, v_some4)
         }
     }
     return out
@@ -2046,10 +2054,10 @@ fn check_value<B>(
         let v = from_str(copy(s))
         if v is None {
             add(errors, Invalid { what: copy(shown), value: copy(s), reason: "expected ${what}" })
-        } else {
-            let why = test(v)
-            if why !is None {
-                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why })
+        } elif v is Some v_some5 {
+            let why = test(v_some5)
+            if why is Some why_some {
+                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why_some })
             }
         }
     }

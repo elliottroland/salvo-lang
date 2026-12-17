@@ -12,7 +12,7 @@ fn normalize(raw: Long) -> Long? {
 
 fn show(v: Long?) -> Str {
     return when u = v {
-        is Long { to_str(u) }
+        is Long u_long { to_str(u_long) }
         is None { "none" }
     }
 }
@@ -43,7 +43,7 @@ fn normalize(raw: Long) -> Long? {
 
 fn show(v: Long?) -> Str {
     return when u = v {
-        is Long { to_str(u) }
+        is Long u_long { to_str(u_long) }
         is None { "none" }
     }
 }

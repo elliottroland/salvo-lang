@@ -130,8 +130,8 @@ fn main() [use] {
     println(to_hex(wb))
     let tr = decode<Row>(tb)
     let wr = decode<Row>(wb)
-    println(if tr is None { "lost" } else { show(tr) })
-    println(if wr is None { "lost" } else { show(wr) })
+    println(if tr is Some tr_some { show(tr_some) } else { "lost" })
+    println(if wr is Some wr_some { show(wr_some) } else { "lost" })
 }
 //= stdout
 //= 000000044661696c0000000d54696d656f7574c2a76d61696e00000001

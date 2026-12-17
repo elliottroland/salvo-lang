@@ -1153,6 +1153,21 @@ impl<'a, 'p> Lower<'a, 'p> {
             from = Place { root: held, steps: Vec::new() };
             from_ty = arm;
         }
+        // [option-arms] A name narrowed to `Option`'s `Some` of an optional (`b` of `IntOrStr??`
+        // past `None`, then past `Int`) is stored at the outer optional: the narrowing reaches the
+        // `Some`'s payload first, one level of optional at a time.
+        if raw.as_ref().is_some_and(|r| r.strip_quals().is_option_some()) {
+            if from_ty.strip_quals().has_none_arm() {
+                let inner = from_ty.strip_quals().without_none();
+                if inner.has_none_arm() && logical.has_none_arm() && !same_repr(&inner, &logical) && !same_repr(&from_ty, &logical) {
+                    let held = self.fresh("__reach");
+                    let id = self.id();
+                    self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: inner.clone(), from, from_ty, because });
+                    from = Place { root: held, steps: Vec::new() };
+                    from_ty = inner;
+                }
+            }
+        }
         for step in nested_arm_path(&bound.ty, &logical) {
             let held = self.fresh("__reach");
             let id = self.id();

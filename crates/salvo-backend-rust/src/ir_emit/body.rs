@@ -5492,6 +5492,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ if nn >= 2 => arm_of(from_ty, ty),
             _ => None,
         };
+        // [option-arms] A borrowed binder of the `Some` of an optional whose payload is a union (`is
+        // Some u` on a lent `AB?`): the storage is `Option` of the payload's enum, so the binder
+        // borrows the enum where it stands.
+        if nn >= 2 && arm.is_none() && opt && is_proj(ty) {
+            let base_ty = ty.strip_quals();
+            let to_arms: Vec<Ty> = base_ty.value_arms().into_iter().cloned().collect();
+            let whole = !base_ty.has_none_arm()
+                && to_arms.len() == nn
+                && to_arms.iter().zip(&from_arms).all(|(t, f)| salvo_core::types::same_repr(t, f))
+                && self.s.enums.of_ty(base_ty).is_some();
+            if whole && !self.f.consumed.contains(&local.0) && !self.f.captured.contains(&local.0) && !self.f.reassigned.contains(&local.0) {
+                let mutable = self.f.narrowed_mut.contains(&local.0);
+                if mutable && root_kind == Kind::Ref {
+                    let r = rs_local(&from.root.0);
+                    self.error(messages::rs_narrow_mut_read_only_arm(&r));
+                }
+                let r = if mutable { "&mut " } else { "&" };
+                self.f.kinds.insert(local.0.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
+                return format!("{pad}let mut {n} = match {r}{src} {{ Some(__v_) => __v_, None => unreachable!(\"salvo: value is absent\") }};\n");
+            }
+        }
         // A sub-union of the storage: rewrapped, owned.
         if nn >= 2 && arm.is_none() {
             let moving = root_kind == Kind::Owned && from.steps.is_empty() && self.f.consumed.contains(&local.0);

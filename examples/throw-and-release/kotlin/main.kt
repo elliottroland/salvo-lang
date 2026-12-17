@@ -37,12 +37,11 @@ fun parsePort(text: String): Int {
     if ((n == null)) {
         throw salvo.ThrowSignal("not a number: ${text}", "Str")
     }
-    val n__1_: Int = n!!
-    if ((n__1_ < 1)) {
+    val nSome: Int = n!!
+    if ((nSome < 1)) {
         throw salvo.ThrowSignal("port must be positive", "Str")
     }
-    val n__2_: Int = n!!
-    return n__2_
+    return nSome
 }
 
 fun portOf(config: String): Int {
@@ -66,8 +65,8 @@ fun strictPort(text: String): Int {
     if ((n == null)) {
         throw salvo.ThrowSignal(salvo.std.core.string.sizePlatform_(text), "Int")
     }
-    val n__1_: Int = n!!
-    return n__1_
+    val nSome2: Int = n!!
+    return nSome2
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -87,7 +86,7 @@ fun report(console_: salvo.std.core.console.Console, label: String, config: Stri
             salvo.std.core.console.println__Str_(console_, "3. ${label}: rejected — ${outcomeErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:115:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:117:5"))
         }
     }
 }
@@ -117,7 +116,7 @@ fun main() {
             salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: rejected — ${guardedErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:142:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:144:5"))
         }
     }
     val mixed: salvo.std.core.result.Result<Int, StrOrInt> = try {
@@ -148,12 +147,12 @@ fun main() {
                     salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: length ${whyInt}")
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:162:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:164:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:156:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:158:5"))
         }
     }
     val outer: salvo.std.core.result.Result<Int, String> = try {
@@ -174,7 +173,7 @@ fun main() {
                 salvo.main.parsePort("also nope")
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:179:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:181:9"))
             }
         })
     } catch (__signal_: salvo.ThrowSignal) {
@@ -190,7 +189,7 @@ fun main() {
             salvo.std.core.console.println__Str_(__handle__2_, "3. outer caught: ${outerErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:190:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:192:5"))
         }
     }
 }

@@ -204,11 +204,11 @@ fn a_claim_on_an_arm(o: Int?, ys: Mut List<Int>) [] -> None => o, ys: Mut {
     assert!(q is Idx(ys))
     let r: (Idx(ys) Int)? = q
     if r is Int && remove_last(ys) is Int {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(r)
     } else {
         if r is Int {
-            //~ type[Int]
+            //~ type[Option.Some Int]
             type?(r)
         }
     }
@@ -290,18 +290,23 @@ fn a_binding_stepped_on_the_right(s: Str, o: Int?, n: Int) [] -> None => s, o, n
     }
 }
 
-// A local stored as an optional and narrowed to its `Int` keeps that
-// storage when its step is tested.
+// A local narrowed to `Option`'s `Some` is the arm, which no step writes: its
+// binder, a copy of the payload, is stepped and tested instead.
 fn an_optional_local(s: Str, o: Int?) [] -> None => s, o {
     let x = o
-    if x is Int {
-        while ++x is Idx(s) {
+    if x is Int n {
+        let i = n
+        while ++i is Idx(s) {
             //~ type[Idx(s) Int]
-            type?(x)
-            let _c = at(s, x)
+            type?(i)
+            let _c = at(s, i)
         }
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(x)
+    }
+    if x is Int {
+        //~ error[union-arm-reading:payload-read]
+        x++
     }
 }
 

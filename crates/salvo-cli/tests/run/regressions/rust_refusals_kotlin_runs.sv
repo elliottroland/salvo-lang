@@ -66,7 +66,9 @@ fn zip_heal<T, U>(xs: List<T in ?a>, ys: List<U in ?b>, f: (x: Mut T, y: Mut U) 
         let y = get(ys, i)
         if x is None { return }
         if y is None { return }
-        f(x, y)
+        let Some x_some = x
+        let Some y_some = y
+        f(x_some, y_some)
     }
 }
 

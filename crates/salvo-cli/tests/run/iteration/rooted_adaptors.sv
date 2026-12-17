@@ -98,8 +98,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T i
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Some {
-        if keep(x) {
+    while x is Some x_some {
+        if keep(x_some) {
             return x
         }
         x = step(t.src)
@@ -281,7 +281,8 @@ fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> (U in 
         return None
     }
     let swap = s.swap
-    return swap(x)
+    let Some x_some = x
+    return swap(x_some)
 }
 
 fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap {
@@ -366,8 +367,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> T? => t: Mut
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Some {
-        if keep(x) {
+    while x is Some x_some {
+        if keep(x_some) {
             return x
         }
         x = step(t.src)
@@ -422,7 +423,8 @@ fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> (U in 
         return None
     }
     let swap = s.swap
-    return swap(x)
+    let Some x_some = x
+    return swap(x_some)
 }
 
 fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, label: (x: T) [E] -> Str, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap, !label {

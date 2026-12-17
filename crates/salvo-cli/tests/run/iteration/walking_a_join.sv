@@ -121,7 +121,7 @@ fn walk_if(b: Box, first: Bool) [Console] -> None {
 }
 
 fn walk_when(b: Box) [Console] -> None {
-    let it = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
+    let it = iter(when xs = b.items { is None { b.all } is List<Int> xs_list { xs_list } })
     while next(it) is Some m {
         println("when ${m}")
     }

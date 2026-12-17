@@ -98,7 +98,7 @@ fn main() [use] {
     use StdConsole()
     for e in List(Envelope { body: good(5) }, Envelope { body: bad("x") }) {
         let back = decode<Envelope>(encode(e))
-        println(if back is None { "refused" } else { show(back) })
+        println(if back is Some back_some { show(back_some) } else { "refused" })
     }
 }
 //= stdout

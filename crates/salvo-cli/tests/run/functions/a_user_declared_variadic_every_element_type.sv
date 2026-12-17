@@ -59,10 +59,12 @@ fn main() [use] {
     use StdConsole()
     let maybe: Str? = "hello"
     if contains(maybe ?: unreachable!(), "ell") { println("found") }
-    println("upper ${to_upper(maybe)}")
+    let Some maybe_some = maybe
+    println("upper ${to_upper(maybe_some)}")
     let xs: Mut List<Int>? = Mut List(1)
     add(xs ?: unreachable!(), 3)
-    println("xs ${size(xs)}")
+    let Some xs_some = xs
+    println("xs ${size(xs_some)}")
 }
 //= stdout
 //= found

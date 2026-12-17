@@ -37,7 +37,7 @@ fn main() [use] {
         for p in uiter(hurt) { p.hp = p.hp + 10 }
         let w = uiter(hurt)
         let a = next(w)
-        if a is Some { a.hp = 50 }
+        if a is Some a_some { a_some.hp = 50 }
     }
     for p in squad { println("${p.name} ${p.hp}") }
     println("-- iter O")
@@ -45,7 +45,7 @@ fn main() [use] {
         for p in uiter(squad) { p.hp = p.hp + 10 }
         let w = uiter(squad)
         let a = next(w)
-        if a is Some { a.hp = 50 }
+        if a is Some a_some2 { a_some2.hp = 50 }
     }
     for p in squad { println("${p.name} ${p.hp}") }
 }
@@ -171,7 +171,8 @@ fn next<T>(p: Mut UEnum<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
     }
     let index = p.at.copy()
     p.at = p.at + 1
-    return (Enumerated<T> { index: index, elem: elem })
+    let Some elem_some = elem
+    return (Enumerated<T> { index: index, elem: elem_some })
 }
 
 fn main() [use] {

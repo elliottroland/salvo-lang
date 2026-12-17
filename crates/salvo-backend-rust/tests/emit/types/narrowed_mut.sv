@@ -25,8 +25,8 @@ struct Flat {
 
 fn show(step: Int?) [Console] {
     when step {
-        is Some {
-            println("got ${step}")
+        is Some step_some {
+            println("got ${step_some}")
         }
         is None { println("end") }
     }
@@ -38,8 +38,8 @@ iter fn iter(f: Flat) -> Int {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
         // binding of the storage.
         //~ emits: next__ListIter_::<i32>(&mut (*match &mut __p_.inner { Some(__v_) => &mut *__v_, _ => unreachable!() }))
-        if inner is Mut ListIter<Int> {
-            let step = next(inner)
+        if inner is Mut ListIter<Int> inner_mut {
+            let step = next(inner_mut)
             when step {
                 is Some {
                     return step
@@ -52,7 +52,8 @@ iter fn iter(f: Flat) -> Int {
             return None
         }
         at = at + 1
-        inner = iter(row)
+        let Some row_some = row
+        inner = iter(row_some)
     }
     return None
 }
@@ -63,11 +64,11 @@ fn main() [use] {
     let p: Mut ListIter<Int>(base)? = iter(base)
     // The optional, narrowed into a `&mut` binding of the storage.
     //~ !emits: &mut (p.as_ref
-    if p is Mut ListIter<Int> {
+    if p is Mut ListIter<Int> p_mut {
         //~ emits: next__ListIter_::<i32>(&mut (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }))
-        show(next(p))
-        show(next(p))
-        show(next(p))
+        show(next(p_mut))
+        show(next(p_mut))
+        show(next(p_mut))
     }
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
@@ -79,11 +80,11 @@ fn main() [use] {
     }
     let rs = List(1, 2, 3)
     let r: Mut ListIter<Int>(rs)? = iter(rs)
-    if r is Mut ListIter<Int> {
+    if r is Mut ListIter<Int> r_mut {
         // The assignment base.
         //~ emits: (*match &mut r { Some(__v_) => &mut *__v_, _ => unreachable!() }).at = 2i32;
-        r.at = 2
-        show(next(r))
+        r_mut.at = 2
+        show(next(r_mut))
     }
     // Literals, not constructor calls: the element constructors claim
     // `NonEmpty` [col-of-nonempty], which a plain `List<List<Int>>` field
@@ -182,13 +183,13 @@ fn main() [use] {
     // a `&mut` binding of the storage.
     //~ emits: crate::std_core_list::add_platform_::<i32>(&mut (*match &mut a { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
     //~ !emits: .as_ref().unwrap().clone().push(
-    if a is Mut { add(a, 9) }
-    if a is Mut { println("var ${to_str(a)}") }
+    if a is Mut a_mut { add(a_mut, 9) }
+    if a is Mut a_mut2 { println("var ${to_str(a_mut2)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
     //~ emits: add_platform_::<i32>(&mut (*match &mut b.items { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
-    if b.items is Mut { add(b.items, 9) }
-    if b.items is Mut { println("field ${to_str(b.items)}") }
+    if b.items is Mut List<Int> items { add(items, 9) }
+    if b.items is Mut List<Int> items2 { println("field ${to_str(items2)}") }
 
     let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // The arm's shadow: a borrow into the storage.
@@ -281,8 +282,8 @@ fn main() [use] -> None {
     use StdConsole()
     let p = inner()
     //~ emits: (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }).n
-    if p is Inner {
-        p.n++
+    if p is Inner p_inner {
+        p_inner.n++
     }
     let s = name()
     //~ emits: let mut k = s.as_ref().unwrap();

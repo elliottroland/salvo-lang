@@ -165,7 +165,8 @@ export platform fn char_at(str: Str, index: Int) [] -> Char? => str, index
 export fn char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let char = str.char_at(index :: Int)
     assert!(char is Char)
-    return char
+    let Some char_some = char
+    return char_some
 }
 
 // A fresh iterator over the characters of [str], in order. This is what
@@ -569,11 +570,11 @@ export fn lines(str: Str) [] -> Mut List<Str> => str {
 //
 // ```
 // let kv = split_once("a=b=c", "=")                      // ("a", "b=c")
-// if kv is None {
-//     println("no separator")
-// } else {
-//     let (key, value) = kv
+// if kv is Some pair {
+//     let (key, value) = pair
 //     println("${key} is ${value}")                      // a is b=c
+// } else {
+//     println("no separator")
 // }
 // ```
 // @compilerrules [str-salvo]

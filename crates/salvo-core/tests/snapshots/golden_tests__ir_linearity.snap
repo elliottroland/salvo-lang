@@ -76,11 +76,11 @@ fn a_queue_of_tickets@main(lent console_: Console) -> None {
   obligation gain [first.arms{0}]
   switch#3 read first {
     arm#0 (arm 0) {
-      narrow#4[switch#3.arm#0] first~1: Ticket@main = first
+      narrow#4[switch#3.arm#0] first_ticket: Ticket@main = first
       obligation discharge [first.arms{0}]
-      obligation gain [first~1]
-      obligation release [first~1]
-      call redeem@main(read console_, !read first~1)
+      obligation gain [first_ticket]
+      obligation release [first_ticket]
+      call redeem@main(read console_, !read first_ticket)
     }
     arm#1 (none) {
     }
@@ -89,13 +89,13 @@ fn a_queue_of_tickets@main(lent console_: Console) -> None {
     }
   }
   loop#5 {
-    bind#7 let __subject~2: Ticket@main? = call remove_first@std.core.deque<Ticket@main>(read queue)
-    obligation gain [__subject~2.arms{0}]
-    branch#9 cond#0 !(check#6 (read __subject~2 is arm 0)) {
+    bind#7 let __subject~1: Ticket@main? = call remove_first@std.core.deque<Ticket@main>(read queue)
+    obligation gain [__subject~1.arms{0}]
+    branch#9 cond#0 !(check#6 (read __subject~1 is arm 0)) {
       break
     }
-    narrow#8[check#6] next: Ticket@main = __subject~2
-    obligation discharge [__subject~2.arms{0}]
+    narrow#8[check#6] next: Ticket@main = __subject~1
+    obligation discharge [__subject~1.arms{0}]
     obligation gain [next]
     obligation release [next]
     call redeem@main(read console_, !read next)

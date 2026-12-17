@@ -38,8 +38,8 @@ fn main() [use] -> None {
     let by: Mut Map<Point, Str> = Mut Map<Point, Str>()
     put(by, Point { x: 9, y: 9 }, "nine")
     let hit = get(by, Point { x: 9, y: 9 })
-    if hit is Str {
-        println("struct lookup: ${hit}")
+    if hit is Str hit_str {
+        println("struct lookup: ${hit_str}")
     }
 
     let a = Version { parts: List(1, 2, 0), label: ("a", 1) }

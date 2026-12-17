@@ -3467,7 +3467,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)                  // .teams{slot}.roster[i]
+    let Some team = t
+    return get(team.roster, n)               // .teams{slot}.roster[i]
 }
 
 let star = get(league, "red", 1) ?: unreachable!()

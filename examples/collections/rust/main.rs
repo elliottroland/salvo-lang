@@ -150,8 +150,8 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("2. key order {}", crate::std_core_sorted::to_str__SortedSet_::<String>(&ranked, &mut |__a0_: &str| format!("{}", __a0_))));
     let mut smallest: Option<String> = crate::std_core_sorted::min_platform_::<String>(&ranked);
     if smallest.is_some() {
-        let mut smallest__3_ = smallest.as_ref().unwrap();
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("2. min is cheap here {}", smallest__3_));
+        let mut smallest_str = smallest.as_ref().unwrap();
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("2. min is cheap here {}", smallest_str));
     };
     let mut corners: crate::std_core_set::Set<crate::Point> = crate::std_core_set::Mut_Set_platform_::<crate::Point>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
     crate::std_core_set::add_platform_::<crate::Point>(&mut corners, crate::Point { x: 0i32, y: 0i32 }, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
@@ -162,8 +162,8 @@ pub fn main() {
     let mut __tmp1__ = crate::Point { x: 1i32, y: 1i32 };
     let mut found: Option<&str> = { match crate::std_core_map::get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
     if found.is_some() {
-        let mut found__4_ = found.unwrap();
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("3. looked up by value {}", found__4_));
+        let mut found_str = found.unwrap();
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("3. looked up by value {}", found_str));
     };
     let mut a: crate::Point = crate::Point { x: 1i32, y: 2i32 };
     let mut b: crate::Point = crate::Point { x: 1i32, y: 2i32 };
@@ -184,8 +184,8 @@ pub fn main() {
     let mut words: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("alpha"), crate::lent::SalvoArray(vec![String::from("be")]));
     let mut lengths: crate::std_core_map::Map<String, i32> = crate::std_core_map::to_map::<String, String, i32, ()>(&(), &words, &mut |mut __leff0_, mut w| -> (String, i32) {
         {
-            let mut __part__5_: i32 = crate::std_core_string::size_platform_(w);
-            (w.to_string(), __part__5_)
+            let mut __part__3_: i32 = crate::std_core_string::size_platform_(w);
+            (w.to_string(), __part__3_)
         }
     }, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. to_map with a rule {}", crate::std_core_map::to_str::<String, i32>(&lengths, &mut |__a0_: &str| format!("{}", __a0_), &mut |__a0_: i32| format!("{}", __a0_), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))));
@@ -196,9 +196,9 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. after add, first is {}", crate::std_core_list::first__NonEmptyList_::<_, crate::seq::Stored>(&growing)));
     let mut ordered: Vec<i32> = crate::std_core_list::sort::<i32>(&crate::std_core_list::List__T_TArray_::<i32>(40i32, crate::lent::SalvoArray(vec![10i32, 30i32, 20i32])), &mut |__a0_: i32, __a1_: i32| (Ord::cmp(&(__a0_), &(__a1_)) as i32));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. sorted {}", crate::std_core_list::to_str::<i32>(&ordered, &mut |__a0_: i32| format!("{}", __a0_))));
-    let mut __subject__6_: Option<i32> = crate::std_core_list::binary_search::<i32>(&ordered, 30i32, &mut |__a0_: i32, __a1_: i32| (Ord::cmp(&(__a0_), &(__a1_)) as i32));
-    if __subject__6_.is_some() {
-        let mut at = __subject__6_.unwrap();
+    let mut __subject__4_: Option<i32> = crate::std_core_list::binary_search::<i32>(&ordered, 30i32, &mut |__a0_: i32, __a1_: i32| (Ord::cmp(&(__a0_), &(__a1_)) as i32));
+    if __subject__4_.is_some() {
+        let mut at = __subject__4_.unwrap();
         crate::std_core_console::println__Str_(&__handle__2_, &format!("6. found 30 at {}", at));
     };
     let mut live: Vec<i32> = crate::std_core_list::mut_sort::<i32>(&crate::std_core_list::List__T_TArray_::<i32>(10i32, crate::lent::SalvoArray(vec![30i32])), &mut |__a0_: i32, __a1_: i32| (Ord::cmp(&(__a0_), &(__a1_)) as i32));
@@ -207,33 +207,33 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. still sorted {}", crate::std_core_list::to_str::<i32>(&live, &mut |__a0_: i32| format!("{}", __a0_))));
     let mut bylen: Vec<String> = crate::std_core_list::sort::<String>(&crate::std_core_list::List__T_TArray_::<String>(String::from("alpha"), crate::lent::SalvoArray(vec![String::from("be"), String::from("z")])), &mut |__a0_: &str, __a1_: &str| crate::by_len(__a0_, __a1_));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. by length {}", crate::std_core_list::to_str::<String>(&bylen, &mut |__a0_: &str| format!("{}", __a0_))));
-    let mut __subject__7_: Option<i32> = crate::std_core_list::binary_search::<String>(&bylen, &String::from("hi"), &mut |__a0_: &str, __a1_: &str| crate::by_len(__a0_, __a1_));
-    if __subject__7_.is_some() {
-        let mut at_len = __subject__7_.unwrap();
+    let mut __subject__5_: Option<i32> = crate::std_core_list::binary_search::<String>(&bylen, &String::from("hi"), &mut |__a0_: &str, __a1_: &str| crate::by_len(__a0_, __a1_));
+    if __subject__5_.is_some() {
+        let mut at_len = __subject__5_.unwrap();
         crate::std_core_console::println__Str_(&__handle__2_, &format!("6. a two-letter word at {}", at_len));
     };
     let mut unique: Vec<i32> = crate::std_core_set::to_list_platform_::<i32>(&deduped);
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. distinct {} of {}", crate::std_core_list::to_str::<i32>(&unique, &mut |__a0_: i32| format!("{}", __a0_)), crate::count_unique(&unique)));
-    let mut __pass__8_: crate::std_core_set::SetIter<String> = crate::std_core_set::iter::<String>(&vowels);
+    let mut __pass__6_: crate::std_core_set::SetIter<String> = crate::std_core_set::iter::<String>(&vowels);
     loop {
-        let mut __step__9_: Option<String> = crate::std_core_set::next(&mut __pass__8_);
-        if __step__9_.is_some() {
-            let mut __emitted__10_ = __step__9_.unwrap();
-            let mut v: String = __emitted__10_;
+        let mut __step__7_: Option<String> = crate::std_core_set::next(&mut __pass__6_);
+        if __step__7_.is_some() {
+            let mut __emitted__8_ = __step__7_.unwrap();
+            let mut v: String = __emitted__8_;
             __handle__2_.print(&v);
         } else {
             break;
         };
     }
     crate::std_core_console::println__Str_(&__handle__2_, &String::from(""));
-    let mut __pass__11_: crate::std_core_map::MapEntriesIter<'_, String, i32> = crate::std_core_map::iter(&ages);
+    let mut __pass__9_: crate::std_core_map::MapEntriesIter<'_, String, i32> = crate::std_core_map::iter(&ages);
     loop {
-        let mut __step__12_: Option<crate::std_core_map::MapEntry<'_, String, i32>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__11_);
-        if __step__12_.is_some() {
-            let mut __emitted__13_ = __step__12_.unwrap();
-            let mut __elem__14_: crate::std_core_map::MapEntry<'_, String, i32> = __emitted__13_;
-            let mut name: &str = __elem__14_.key;
-            let mut age: i32 = *__elem__14_.value;
+        let mut __step__10_: Option<crate::std_core_map::MapEntry<'_, String, i32>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__9_);
+        if __step__10_.is_some() {
+            let mut __emitted__11_ = __step__10_.unwrap();
+            let mut __elem__12_: crate::std_core_map::MapEntry<'_, String, i32> = __emitted__11_;
+            let mut name: &str = __elem__12_.key;
+            let mut age: i32 = *__elem__12_.value;
             crate::std_core_console::println__Str_(&__handle__2_, &format!("7. {} is {}", name, age));
         } else {
             break;

@@ -310,7 +310,8 @@ export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>(?i, ?e,
         return None
     }
     let f = m.f
-    let y = f(x)
+    let Some x_some = x
+    let y = f(x_some)
     return y
 }
 
@@ -379,7 +380,8 @@ export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It, T, [E]>(?i, ?e)) [E
         if x is None {
             return None
         }
-        if keep(x) {
+        let Some x_some2 = x
+        if keep(x_some2) {
             return x
         }
     }
@@ -489,7 +491,8 @@ export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It, T, [E]>(?i, ?e)) 
         return None
     }
     let keep = t.keep
-    if keep(x) {
+    let Some x_some3 = x
+    if keep(x_some3) {
         return x
     }
     t.done = true
@@ -606,7 +609,8 @@ export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It, T, [E]>(?i, ?e)
         if x is None {
             return None
         }
-        if !skip(x) {
+        let Some x_some4 = x
+        if !skip(x_some4) {
             t.started = true
             return x
         }

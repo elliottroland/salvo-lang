@@ -134,7 +134,8 @@ fn main() [use, spawn] {
     println("b sees ${size(seen_b)}: ${names_of(seen_b)}")
     let first_b = get(seen_b, 0)
     if !(first_b is None) {
-        println("b knows a's Counter protocol: ${!(peer_protocol(first_b.id, "Counter") is None)}")
+        let Some first_b_some = first_b
+        println("b knows a's Counter protocol: ${!(peer_protocol(first_b_some.id, "Counter") is None)}")
     }
 
     // B leaves; A hears it.

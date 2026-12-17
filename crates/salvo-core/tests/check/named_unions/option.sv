@@ -29,7 +29,7 @@ fn f(x: Int | Str | None) [] -> Int => x {
     //~ type[IntOrStr?]
     type?(x)
     if x !is None {
-        //~ type[IntOrStr]
+        //~ type[Option.Some IntOrStr]
         type?(x)
     }
     return 0
@@ -38,7 +38,7 @@ fn f(x: Int | Str | None) [] -> Int => x {
 //--- a_check_reaches_through_some
 fn f(x: Number?) [] -> Int => x {
     if x is Int x_int {
-        //~ type[Number.Int]
+        //~ type[Option.Some Number.Int]
         type?(x)
         return x_int + 1
     }
@@ -47,7 +47,7 @@ fn f(x: Number?) [] -> Int => x {
     if x is None {
         return 0
     }
-    //~ type[Number.(Long | Double | Float)]
+    //~ type[Option.Some Number.(Long | Double | Float)]
     type?(x)
     return 2
 }
@@ -59,14 +59,15 @@ fn f(x: Int?) [] -> Int => x {
         type?(x)
         return 0
     }
-    //~ type[Int]
+    //~ type[Option.Some Int]
     type?(x)
-    return x
+    let Some x_some = x
+    return x_some
 }
 
 fn g(x: Str?) [] -> Int => x {
     if x is Some {
-        //~ type[Str]
+        //~ type[Option.Some Str]
         type?(x)
         return 1
     }
@@ -86,12 +87,12 @@ fn h(x: Int?) [] -> Int => x {
 fn f(x: Number?) [] -> Int => x {
     return when x {
         is Int {
-            //~ type[Number.Int]
+            //~ type[Option.Some Number.Int]
             type?(x)
             1
         }
         is Long | Double {
-            //~ type[Number.(Long | Double)]
+            //~ type[Option.Some Number.(Long | Double)]
             type?(x)
             2
         }
@@ -151,7 +152,7 @@ fn f(j: Json?) [] -> Int => j {
     if j is None {
         return 0
     }
-    //~ type[Json]
+    //~ type[Option.Some Json]
     type?(j)
     if j is Null {
         return 1
@@ -205,7 +206,7 @@ type Key = Json | Str
 
 fn f(k: Key?) [] -> Int => k {
     if k is Json {
-        //~ type[Key.Json]
+        //~ type[Option.Some (Key.Json)]
         type?(k)
         return 1
     }
@@ -228,4 +229,98 @@ fn f(o: P1?, p: P2?) [] -> Int => o, p {
     //~ error[call-resolve:no-overload]
     let _a = take(o)
     return take(p)
+}
+
+//--- a_narrowed_optional_into_a_fn_value_parameter_is_read_as_its_arm
+// [option-arms] [union-arm-reading] A call through a fn value takes the payload only through a binder.
+fn through(o: Str?, p: (s: Str) -> Int) [] -> Int => o, p {
+    if o is None {
+        return 0
+    }
+    //~ error[union-arm-reading:payload-read]
+    return p(o)
+}
+
+fn through_implicit(o: Str?, ?p: (s: Str) -> Int) [] -> Int => o {
+    if o is Some s {
+        return p(s)
+    }
+    return 0
+}
+
+fn through_implicit_bare(o: Str?, ?p: (s: Str) -> Int) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    //~ error[union-arm-reading:payload-read]
+    return p(o)
+}
+
+fn value_of2(f: Str, field: Str) [] -> Str? => f, field { return None }
+
+fn read_optional2<E>(found: Str, field: Str, ?from_str: (s: Str) -> E?) [] -> E? => found, field {
+    let s = value_of2(found, field)
+    if s is None {
+        return None
+    }
+    //~ error[union-arm-reading:payload-read]
+    return from_str(s)
+}
+
+fn variant_a(found: Str, ?from_str: (s: Str) -> Int?) [] -> Int? => found {
+    let s = value_of2(found, found)
+    if s is None {
+        return None
+    }
+    //~ error[union-arm-reading:payload-read]
+    return from_str(s)
+}
+
+fn variant_b(found: Str, ?from_str: (s: Str) -> Int?) [] -> Int? => found {
+    let s = value_of2(found, found)
+    if s is None {
+        return None
+    }
+    //~ error[union-arm-reading:payload-read]
+    let r = from_str(s)
+    return r
+}
+
+fn variant_c<E>(found: Str, ?from_str: (s: Str) -> E?) [] -> E? => found {
+    let s = value_of2(found, found)
+    if s is None {
+        return None
+    }
+    //~ error[union-arm-reading:payload-read]
+    let r = from_str(s)
+    return r
+}
+
+fn plain_take(s: Str) [] -> Int => s { return 1 }
+
+fn variant_d(found: Str) [] -> Int => found {
+    let s = value_of2(found, found)
+    if s is None {
+        return 0
+    }
+    //~ error[union-arm-reading:payload-read]
+    return plain_take(s)
+}
+
+fn variant_e(found: Str, p: (s: Str) -> Int) [] -> Int => found {
+    let s = value_of2(found, found)
+    if s is None {
+        return 0
+    }
+    //~ error[union-arm-reading:payload-read]
+    return p(s)
+}
+
+fn variant_f(found: Str, o: Str?, p: (s: Str) -> Int) [] -> Int => found, o {
+    let s = o
+    if s is None {
+        return 0
+    }
+    //~ error[union-arm-reading:payload-read]
+    return p(s)
 }

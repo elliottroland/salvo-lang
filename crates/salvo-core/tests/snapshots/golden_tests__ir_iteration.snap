@@ -111,8 +111,8 @@ fn next(Mut BagIter(?bag))@main(lent_mut __p_: Mut BagIter@main) -> Int? {
     return none[None]
   }
   assign __p_.at = (read __p_.at + 1)
-  narrow#4[after branch#2.cond#0] e~1: Int = e
-  return present(call copy@std.core.basic<Int>(read e~1))
+  narrow#4[held arm 0] e_some: Int = e
+  return present(call copy@std.core.basic<Int>(read e_some))
 }
 
 struct Fibs canbe Mut wire {

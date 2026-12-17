@@ -805,7 +805,8 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
                             })
                         )
                     }
-                    return Ok(v)
+                    let Some value = v
+                    return Ok(value)
                 }
             }
         }

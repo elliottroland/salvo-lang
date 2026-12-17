@@ -129,8 +129,9 @@ handler MemSqs for Sqs {
             reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
+        let Some held_some = held
         let grown = Mut List<Str>()
-        for b in held {
+        for b in held_some {
             grown.add(copy(b))
         }
         let id = "m${size(grown) + 1}"
@@ -150,9 +151,10 @@ handler MemSqs for Sqs {
             reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
+        let Some held_some = held
         let out = Mut List<Message>()
         let i = 0
-        for b in held {
+        for b in held_some {
             i = i + 1
             out.add(Message { message_id: "m${i}", receipt_handle: "m${i}", body: copy(b) })
         }

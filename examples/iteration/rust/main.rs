@@ -219,8 +219,8 @@ pub fn next__BagIter_(__p_: &mut crate::BagIter<'_>) -> Option<i32> {
         return None;
     };
     __p_.at = i32::wrapping_add(__p_.at, 1i32);
-    let mut e__1_ = e.unwrap();
-    return Some(e__1_);
+    let mut e_some = e.unwrap();
+    return Some(e_some);
 }
 
 #[derive(Clone, Debug, PartialEq)]

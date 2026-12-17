@@ -89,8 +89,8 @@
 //     let pending = Mut List(Ticket { id: 1 }, Ticket { id: 2 })
 //     add(pending, Ticket { id: 3 })
 //     let one = remove_first(pending)
-//     if one is Ticket {
-//         redeem(one)                      // redeemed 1
+//     if one is Ticket ticket {
+//         redeem(ticket)                   // redeemed 1
 //     }
 //     drain(pending, redeem)               // redeemed 2, then 3
 // }
@@ -789,8 +789,8 @@ export fn slice<T>(list: Mut List<T>) [] -> Mut Array<T> in list => list {
 // ```
 // let xs = List(5, 8, 3, 8)
 // let hit = find_first(xs, (x) -> x > 6)
-// if hit is Int {
-//     println("${hit}: ${get(xs, hit)}")   // 1: 8
+// if hit is Int i {
+//     println("${i}: ${get(xs, i)}")       // 1: 8
 // }
 // ```
 // @compilerrules [col-salvo]
@@ -1127,7 +1127,8 @@ export fn next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Enumerated<T>(?l)? => p
     // Copied, not linked: the emitted index must survive `get`'s step below.
     let index = p.at.copy()
     p.at = p.at + p.step
-    return Enumerated<T> { index: index, elem: elem }
+    let Some elem_some = elem
+    return Enumerated<T> { index: index, elem: elem_some }
 }
 
 // The text form of a list, `[1, 2, 3]`: what `"${xs}"` prints.
@@ -1300,8 +1301,8 @@ export fn add_sorted<T>(list: Mut Sorted<T>(?cmp) List<T>, elem: T) [] -> None
 // ```
 // let xs = sort(List(30, 10, 20))
 // let found = binary_search(xs, 20)
-// if found is Int {
-//     println("${get(xs, found)}")         // 20
+// if found is Int i {
+//     println("${get(xs, i)}")             // 20
 // }
 // ```
 // @compilerrules [col-sorted-list, col-membership]

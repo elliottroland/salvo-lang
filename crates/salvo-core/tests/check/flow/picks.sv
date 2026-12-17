@@ -62,7 +62,7 @@ fn placeholder(r: Result<Int, Str>) [] -> None {
 // A leaving right side narrows the subject below to the kept arms.
 fn narrowing_after(ab: A | B | None, u: Int | Str | Bool) [] -> None {
     let _m = ab ?: return
-    //~ type[A | B]
+    //~ type[Option.Some AnyABStr.(A | B)]
     type?(ab)
     //~ error[arm-marked:none]
     let _k = u ?: return

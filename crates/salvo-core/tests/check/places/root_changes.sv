@@ -9,20 +9,20 @@ struct P canbe Mut { hp: Int }
 fn write_after_not_none() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    if h !is None {
+    if h is Some h_some {
         let _gone = remove_front(xs, 1)
         //~ error[fate-poison:shared-root]
-        h.hp = 50
+        h_some.hp = 50
     }
 }
 
 fn read_after_not_none() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    if h !is None {
+    if h is Some h_some2 {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
-        let _hp = h.hp
+        let _hp = h_some2.hp
     }
 }
 
@@ -31,18 +31,19 @@ fn negated_is_none(c: Bool) -> None {
     let h = get(xs, 0)
     if c && !(h is None) {
         add(xs, Mut P { hp: 3 })
+        let Some h_some3 = h
         //~ error[fate-poison:shared-root]
-        h.hp = 4
+        h_some3.hp = 4
     }
 }
 
 fn while_not_none() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    while h !is None {
+    while h is Some h_some4 {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
-        h.hp = 4
+        h_some4.hp = 4
         return
     }
 }
@@ -50,10 +51,10 @@ fn while_not_none() -> None {
 fn is_p() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    if h is P {
+    if h is P h_p {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
-        h.hp = 4
+        h_p.hp = 4
     }
 }
 
@@ -71,10 +72,10 @@ fn when_arm() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
     when h {
-        is P {
+        is P h_p2 {
             add(xs, Mut P { hp: 3 })
             //~ error[fate-poison:shared-root]
-            h.hp = 4
+            h_p2.hp = 4
         }
         is None { }
     }
@@ -92,10 +93,10 @@ fn narrowed_next_result() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = next(it)
-    if a is Some {
+    if a is Some a_some {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
-        let _hp = a.hp
+        let _hp = a_some.hp
     }
 }
 
@@ -103,10 +104,10 @@ fn written_next_result() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = next(it)
-    if a !is None {
+    if a is Some a_some2 {
         add(xs, Mut P { hp: 3 })
         //~ error[fate-poison:shared-root]
-        a.hp = 5
+        a_some2.hp = 5
     }
 }
 
@@ -130,11 +131,11 @@ struct P canbe Mut { hp: Int }
 fn main() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let h = get(xs, 0)
-    if h !is None {
-        h.hp = 10
+    if h is Some h_some {
+        h_some.hp = 10
         let _gone = remove_front(xs, 1)
         let again = get(xs, 0)
-        if again !is None { again.hp = 50 }
+        if again is Some again_some { again_some.hp = 50 }
     }
 }
 
@@ -345,7 +346,8 @@ fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(A in xs, B in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (A in xs, B in ys) = (x, y)
+        let Some y_some = y
+        let pair: (A in xs, B in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }

@@ -65,12 +65,12 @@ fn main() [use] {
     let bytes = encode(a)
     println(to_hex(copy(bytes)))
     let back = decode<Stops>(bytes)
-    if back is Stops {
-        println(code(back))
+    if back is Stops back_stops {
+        println(code(back_stops))
     }
     let held = decode<Cancelled>(encode(c))
-    if held is Cancelled {
-        println(held.n)
+    if held is Cancelled held_cancelled {
+        println(held_cancelled.n)
     }
     let j: Jobs = Jobs.Cancelled
     println("${job(j)} ${job(Done)}")

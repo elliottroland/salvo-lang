@@ -214,8 +214,8 @@ class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
             null
             return
         }
-        val found__1_: salvo.platform.std.core.bytes.Bytes = found!!
-        val data: salvo.platform.std.core.bytes.Bytes = found__1_
+        val foundSome: salvo.platform.std.core.bytes.Bytes = found!!
+        val data: salvo.platform.std.core.bytes.Bytes = foundSome
         val length: Long = (salvo.std.core.bytes.sizePlatform_(data)).toLong()
         reply.send(salvo.std.core.result.Result.Ok<salvo.aws.s3.GetObjectOutput, salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure>>(salvo.aws.s3.GetObjectOutput(body = __dep0_.fromBytes(data), deleteMarker = null, acceptRanges = null, expiration = null, restore = null, lastModified = null, contentLength = length, eTag = null, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, missingMeta = null, versionId = null, cacheControl = null, contentDisposition = null, contentEncoding = null, contentLanguage = null, contentRange = null, contentType = null, websiteRedirectLocation = null, serverSideEncryption = null, metadata = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, bucketKeyEnabled = null, storageClass = null, requestCharged = null, replicationStatus = null, partsCount = null, tagCount = null, objectLockMode = null, objectLockRetainUntilDate = null, objectLockLegalHoldStatus = null, objectLockEventHold = null, objectLockEventHoldDurationDays = null, objectLockEventHoldDurationYears = null)))
     }

@@ -188,9 +188,9 @@ struct Entity canbe Mut { hp: Int }
 
 //~ emits: pub fn heal(mut e: Option<&mut crate::Entity>) -> i32
 fn heal(e: Mut Entity?) -> Int => e: Mut {
-    if e is Entity {
-        e.hp = e.hp + 1
-        return e.hp
+    if e is Entity e_entity {
+        e_entity.hp = e_entity.hp + 1
+        return e_entity.hp
     }
     return -1
 }
@@ -201,8 +201,8 @@ fn heal_twice(e: Mut Entity?) -> None => e: Mut {
 }
 
 fn shout(s: Mut Str?) -> None => s: Mut {
-    if s is Mut Str {
-        append(s, "!")
+    if s is Mut Str s_mut {
+        append(s_mut, "!")
     }
 }
 

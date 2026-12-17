@@ -96,10 +96,10 @@ fn describe(t: Tool) [] -> Str => t {
     when c {
         is Serve c_serve {
             let tls = c_serve.tls
-            let secure = if tls is None {
-                "plain"
+            let secure = if tls is Some tls_some {
+                "tls ${tls_some.cert}"
             } else {
-                "tls ${tls.cert}"
+                "plain"
             }
             return "serve ${join(c_serve.files, ",")} on ${c_serve.net.host}:${c_serve.port} as ${c_serve.output}, ${secure}, ${c_serve.net.workers ?: 1} worker(s)"
         }

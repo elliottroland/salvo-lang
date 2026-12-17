@@ -1122,16 +1122,16 @@ comptime fn describe<T>(arg: Arg<T>, ?to_str: (x: T) -> Str) -> Str => arg {
     [for field in Arg<T>.fields] {
         [when field.name] {
             is "short_name" | "description" {
-                if arg.[field] !is None {
-                    detail.append("${arg.[field]} ")
+                if arg.[field] is Some value {
+                    detail.append("${value} ")
                 }
             }
             is "required" {
                 detail.append(if arg.required { "(Required)" } else { "(Optional)" })
             }
             is "default" {
-                if arg.default !is None {
-                    detail.append(" (default: ${arg.default})")
+                if arg.default is Some value {
+                    detail.append(" (default: ${value})")
                 }
             }
         }

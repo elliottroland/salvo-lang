@@ -461,7 +461,8 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   the branches gives its own `None` (`if c { a } else { None }` with `a: Int?` is `Int?`), and two
   optionals join their payloads (`Double?` and `Int?` to `Number.(Int | Double)?`). A check reaches
   through `Some`: `x is Int` on an `x: Number?` narrows `x` to `Number`'s `Int` arm, the other side a
-  `Number.(Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
+  `Number.(Long | Double)?`, and `x !is None` leaves it the `Some` arm of a `Number`, which `is Some n` reads as a
+  `Number`. An optional of a named union is
   never spread into it: `Json?`'s `None` is not `Json.Null`.
 - **Optionals nest.** `Int??` is `Option<Option<Int>>`, with the values `None`, `Some None` and `Some
   (Some 3)`, and a `T?` at an optional `T` is one, so generic code over `T?` never mixes up "absent" and
@@ -1044,10 +1045,10 @@ fn eval(e: Expr) -> Int => e {
         is Add pair { eval(pair.0) + eval(pair.1) }
         is Neg child { 0 - eval(child) }   // the binder is the child
         is Wrap inner {
-            if inner is None {
-                0
+            if inner is Some wrapped {
+                eval(wrapped)              // the child, past the `None`
             } else {
-                eval(inner)                // the child, past the `None`
+                0
             }
         }
     }

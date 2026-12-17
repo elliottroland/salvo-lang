@@ -129,8 +129,8 @@ fun next__BagIter_(__p_: BagIter): Int? {
         return null
     }
     __p_.at = (__p_.at + 1)
-    val e__1_: Int = e!!
-    return e__1_
+    val eSome: Int = e!!
+    return eSome
 }
 
 data class Fibs(

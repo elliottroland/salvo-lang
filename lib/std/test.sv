@@ -273,10 +273,10 @@ export fn expect_trap_with(
         is None {
             throw(Failure { message: "expected a trap: ${label}" })
         }
-        is Str {
-            if !contains(trap, needle) {
+        is Str trap_str {
+            if !contains(trap_str, needle) {
                 throw(Failure {
-                    message: "expected a trap containing `${needle}`, got `${trap}`: ${label}"
+                    message: "expected a trap containing `${needle}`, got `${trap_str}`: ${label}"
                 })
             }
         }
@@ -338,11 +338,11 @@ fn lookup(keys: List<Str>, values: List<Str>, key: Str) [] -> Str? => keys, valu
     let i = 0
     while i < size(keys) {
         let k = get(keys, i)
-        if k is Str {
-            if k == key {
+        if k is Str k_str {
+            if k_str == key {
                 let found = get(values, i)
-                if found is Str {
-                    return copy(found)
+                if found is Str found_str {
+                    return copy(found_str)
                 }
             }
         }
@@ -365,8 +365,8 @@ fn lookup_any(config: TestConfig, key: Str) [] -> Str? => config, key {
 // @compilerrules [test-kind]
 export fn arg_or(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
-    if v is Str {
-        return parse_int(v) ?: fallback
+    if v is Str v_str {
+        return parse_int(v_str) ?: fallback
     }
     return fallback
 }
@@ -374,8 +374,8 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Int) [] -> Int => confi
 // @compilerrules [test-kind]
 export fn arg_or(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
-    if v is Str {
-        return parse_long(v) ?: fallback
+    if v is Str v_str2 {
+        return parse_long(v_str2) ?: fallback
     }
     return fallback
 }
@@ -383,8 +383,8 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Long) [] -> Long => con
 // @compilerrules [test-kind]
 export fn arg_or(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
-    if v is Str {
-        return parse_long(v) ?: fallback
+    if v is Str v_str3 {
+        return parse_long(v_str3) ?: fallback
     }
     return fallback
 }
@@ -392,8 +392,8 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => c
 // @compilerrules [test-kind]
 export fn arg_or(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
-    if v is Str {
-        return parse_bool(v) ?: fallback
+    if v is Str v_str4 {
+        return parse_bool(v_str4) ?: fallback
     }
     return fallback
 }
@@ -401,8 +401,8 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => con
 // @compilerrules [test-kind]
 export fn arg_or(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
-    if v is Str {
-        return v
+    if v is Str v_str5 {
+        return v_str5
     }
     return fallback
 }
@@ -412,8 +412,8 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Str) [] -> Str => confi
 // @compilerrules [test-kind]
 export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
     let v = lookup_any(config, key)
-    if v is Str {
-        return parse_int(v) ?: fallback
+    if v is Str v_str6 {
+        return parse_int(v_str6) ?: fallback
     }
     return fallback
 }
@@ -421,8 +421,8 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Int) [] -> Int
 // @compilerrules [test-kind]
 export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
     let v = lookup_any(config, key)
-    if v is Str {
-        return parse_long(v) ?: fallback
+    if v is Str v_str7 {
+        return parse_long(v_str7) ?: fallback
     }
     return fallback
 }
@@ -430,8 +430,8 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long) [] -> Lo
 // @compilerrules [test-kind]
 export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
     let v = lookup_any(config, key)
-    if v is Str {
-        return parse_long(v) ?: fallback
+    if v is Str v_str8 {
+        return parse_long(v_str8) ?: fallback
     }
     return fallback
 }
@@ -439,8 +439,8 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long?) [] -> L
 // @compilerrules [test-kind]
 export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
     let v = lookup_any(config, key)
-    if v is Str {
-        return parse_bool(v) ?: fallback
+    if v is Str v_str9 {
+        return parse_bool(v_str9) ?: fallback
     }
     return fallback
 }
@@ -448,8 +448,8 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Bool) [] -> Bo
 // @compilerrules [test-kind]
 export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
     let v = lookup_any(config, key)
-    if v is Str {
-        return v
+    if v is Str v_str10 {
+        return v_str10
     }
     return fallback
 }

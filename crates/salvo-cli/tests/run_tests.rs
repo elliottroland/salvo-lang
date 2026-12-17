@@ -196,7 +196,8 @@ fn main() [use] -> None {
         printerr("no input\n")
         return
     }
-    println("hello ${name}")
+    let Some name_some = name
+    println("hello ${name_some}")
     let second = readln()
     printerr("second: ${second ?: "<eof>"}\n")
 }

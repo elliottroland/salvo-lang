@@ -24,7 +24,7 @@ fn main() [use] {
     let it = iter(squad)
     let b = step(it)
     //~ refused[rs-iter-place:unsupported]
-    if b is Some { b.hp = 20 }
+    if b is Some b_some { b_some.hp = 20 }
 }
 
 //--- a_read_through_a_members_step_is_a_shared_borrow
@@ -50,5 +50,5 @@ fn main() [use] {
     let it = iter(squad)
     //~ emits: let mut b: Option<&crate::Player> = 
     let b = step(it)
-    if b is Some { println(b.hp) }
+    if b is Some b_some { println(b_some.hp) }
 }

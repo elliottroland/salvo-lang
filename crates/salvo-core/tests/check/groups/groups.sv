@@ -64,9 +64,9 @@ struct Zip<A, B> : Step<self, (A, B)> canbe Mut {
 fn advance<A, B>(z: Mut Zip<A, B>) -> (A, B)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is A && r is B {
+    if l is A l_a && r is B r_b {
         z.at = z.at + 1
-        return (copy(l), copy(r))
+        return (copy(l_a), copy(r_b))
     }
     return None
 }

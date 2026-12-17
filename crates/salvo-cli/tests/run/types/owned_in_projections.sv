@@ -57,7 +57,7 @@ type Text(l) = View (Str in l) | Owned Str
 
 fn walk_list(xs: List<Str>) [] -> Int => xs {
     let first = get(xs, 0)
-    let k: Text(xs)? = if first is None { None } else { View first }
+    let k: Text(xs)? = if first is Some first_some { View first_some } else { None }
     let n = 0
     while k !is None {
         let here = when k {
@@ -68,8 +68,8 @@ fn walk_list(xs: List<Str>) [] -> Int => xs {
         let next = up(here)
         if next is None {
             k = None
-        } else {
-            k = Owned next
+        } elif next is Some next_some {
+            k = Owned next_some
         }
     }
     return n
@@ -505,7 +505,7 @@ fn retag(v: Arm(?root)) [Console] -> None {
 }
 
 fn tell(x: Maybe(?a)) [Console] -> None {
-    if x.v is Str { println("some ${x.v}") } else { println("none") }
+    if x.v is Str x_v { println("some ${x_v}") } else { println("none") }
     println(x.v ?: "dflt")
 }
 

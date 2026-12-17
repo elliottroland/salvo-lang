@@ -108,8 +108,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T i
     let x = step(t.src)
     //~ type[(T in e)?]
     type?(x)
-    while x is Some {
-        if keep(x) {
+    while x is Some x_some {
+        if keep(x_some) {
             return x
         }
         x = step(t.src)

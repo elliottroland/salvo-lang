@@ -38,9 +38,9 @@ struct Doubling : Next<self, Int> canbe Mut {
 fn next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
-        is Some {
+        is Some step_some {
             let g = d.f
-            return g(step)
+            return g(step_some)
         }
         is None {
             return None
@@ -79,9 +79,9 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
 fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is Str && r is Int {
+    if l is Str l_str && r is Int {
         z.at = z.at + 1
-        return (copy(l), r)
+        return (copy(l_str), r)
     }
     return None
 }
@@ -140,14 +140,14 @@ struct Reader : Next<self, Result<Str, Str>> canbe Mut {
 
 fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
     let line = get(r.lines, r.at)
-    if line is Str {
+    if line is Str line_str {
         r.at = r.at + 1
-        if line == "boom" {
+        if line_str == "boom" {
             let bad: Result<Str, Str> = Err("bad line at ${r.at}")
             //~ emits: return Some(bad);
             return bad
         }
-        let good: Result<Str, Str> = Ok(copy(line))
+        let good: Result<Str, Str> = Ok(copy(line_str))
         return good
     }
     return None
@@ -454,7 +454,7 @@ fn main() [use] {
     let p = iter(c)
     let first = next(p)
     when first {
-        is Some { println("first ${first}") }
+        is Some first_some { println("first ${first_some}") }
         is None { println("empty") }
     }
     for n in p {
@@ -466,7 +466,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] An effectful `next` takes its handlers as leading arguments,
     // threaded into every turn of the loop.
-    //~ emits: crate::next__NoisyIter_(&__handle__2_, &mut __pass__13_);
+    //~ emits: crate::next__NoisyIter_(&__handle__2_, &mut __pass__12_);
     for v in noisy {
         println("v ${v}")
     }

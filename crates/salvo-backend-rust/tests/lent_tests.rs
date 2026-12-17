@@ -37,8 +37,8 @@ fn show(v: A | B) -> Int {
 }
 
 fn first_name(o: B?) -> Str {
-    if o is B {
-        return o.name
+    if o is B b {
+        return b.name
     }
     return "none"
 }

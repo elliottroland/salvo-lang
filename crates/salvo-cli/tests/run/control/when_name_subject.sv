@@ -10,7 +10,7 @@ struct Meta {
 
 fn nanos(m: Meta) -> Long {
     return when last_updated = m.last_updated {
-        is Long { last_updated }
+        is Long last_updated_long { last_updated_long }
         is None { -1L }
     }
 }

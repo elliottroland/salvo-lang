@@ -38,7 +38,8 @@ fn touch_address(a: Mut Address) [] -> None => a: Mut {
 // interpolation [interp-no-none] used to reject is now legal.
 fn field_narrows_in_branch(p: Mut Person) -> Str => p: Mut {
     if p.surname is Str {
-        return "${p.surname}"
+        let Some s = p.surname
+        return "${s}"
     }
     return p.name
 }
@@ -79,7 +80,8 @@ fn sibling_fields_are_independent(p: Mut Person) -> Str => p: Mut {
 // [flow-place] Field *chains* narrow, not just one level.
 fn field_chain_narrows(p: Mut Person) -> Str => p: Mut {
     if p.address.city is Str {
-        return "${p.address.city}"
+        let Some s = p.address.city
+        return "${s}"
     }
     return p.name
 }
@@ -87,7 +89,9 @@ fn field_chain_narrows(p: Mut Person) -> Str => p: Mut {
 // [flow-place] `&&` accumulates place facts, as it does for variables.
 fn conjunction_accumulates_place_facts(p: Mut Person) -> Str => p: Mut {
     if p.surname is Str && p.nick is Str {
-        return "${p.surname} ${p.nick}"
+        let Some s = p.surname
+        let Some t = p.nick
+        return "${s} ${t}"
     }
     return p.name
 }
@@ -110,7 +114,8 @@ fn else_branch_carries_the_negative_fact(p: Mut Person) -> Str => p: Mut {
 fn assignment_to_a_sibling_preserves_the_fact(p: Mut Person) -> Str => p: Mut {
     if p.surname is Str {
         p.nick = None
-        return "${p.surname}"
+        let Some s = p.surname
+        return "${s}"
     }
     return p.name
 }
@@ -142,7 +147,8 @@ fn mut_keeping_call_invalidates(p: Mut Person) -> Str => p: Mut {
 fn a_mut_call_through_a_projection_spares_a_sibling(p: Mut Person) -> Str => p: Mut {
     if p.address.city is Str && p.surname is Str {
         touch_address(p.address)
-        return "${p.surname}"
+        let Some s = p.surname
+        return "${s}"
     }
     return p.name
 }
@@ -162,7 +168,8 @@ fn a_mut_call_through_a_projection_invalidates_that_subtree(p: Mut Person) -> St
 fn kept_immutable_call_preserves_the_fact(p: Mut Person) -> Str => p: Mut {
     if p.surname is Str {
         read(p)
-        return "${p.surname}"
+        let Some s = p.surname
+        return "${s}"
     }
     return p.name
 }
@@ -183,7 +190,8 @@ fn array_elements_do_not_narrow(p: Mut Person) -> Str => p: Mut {
 // checked tuple element narrows exactly like a field.
 fn tuple_element_narrows(p: Mut Person) -> Str => p: Mut {
     if p.pair.0 is Str {
-        return "${p.pair.0}"
+        let Some s = p.pair.0
+        return "${s}"
     }
     return p.name
 }

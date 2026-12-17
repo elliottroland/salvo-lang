@@ -124,18 +124,18 @@ pub fn a_queue_of_tickets(console_: &crate::std_core_console::Console) {
     crate::std_core_console::println__Str_(console_, &format!("6. queued {}", crate::std_core_deque::size_platform_::<crate::Ticket>(&queue)));
     let mut first: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
     if first.is_some() {
-        let mut first__1_ = first.unwrap();
-        crate::redeem(console_, first__1_);
+        let mut first_ticket = first.unwrap();
+        crate::redeem(console_, first_ticket);
     } else if first.is_none() {
     } else {
         panic!("salvo: unhandled union arm at main:133:5");
     };
     loop {
-        let mut __subject__2_: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
-        if !(__subject__2_.is_some()) {
+        let mut __subject__1_: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
+        if !(__subject__1_.is_some()) {
             break;
         };
-        let mut next = __subject__2_.unwrap();
+        let mut next = __subject__1_.unwrap();
         crate::redeem(console_, next);
     }
     crate::std_core_deque::drain::<crate::Ticket, ()>(&(), queue, &mut |mut __fx0_, mut __a0_| {

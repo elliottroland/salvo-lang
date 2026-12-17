@@ -3006,6 +3006,33 @@ impl<'a, 'p> Lower<'a, 'p> {
             out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm, bound: true } });
             return out;
         }
+        // [option-arms] A name the flow narrowed to `Option`'s `Some` is stored as the optional: the
+        // binder narrows that storage to the payload, taking its obligations as a test's binder does.
+        if subject_ty.as_ref().is_some_and(|t| t.strip_quals().is_option_some()) {
+            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| subject_ty.clone()).unwrap_or(Ty::Unknown);
+            if stored.strip_quals().has_none_arm() {
+                let place = match self.storage.get(&place.root) {
+                    Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                    _ => place,
+                };
+                let from_ty = self.ctx.ir_ty(&stored);
+                // A payload that is itself a union is several runtime arms beside `None`: no one
+                // arm index names it, so the narrowing is justified as a read of the narrowed name.
+                let because = if from_ty.strip_quals().value_arms().len() >= 2 {
+                    match (self.current_test, self.last_branch) {
+                        (Some(j), _) => j,
+                        (None, Some(b)) => Justification::After { branch: b, arm: 0 },
+                        (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
+                    }
+                } else {
+                    Justification::Held { arm: 0, bound: true }
+                };
+                let local = self.binding_local(&b.name, ty.clone());
+                let id = self.id();
+                self.note_narrow_bind(id, b);
+                return vec![Stmt::Narrow { id, local, ty, from: place, from_ty, because }];
+            }
+        }
         let local = self.bind(&b.name, ty.clone());
         let id = self.id();
         self.note_bind(id, b);

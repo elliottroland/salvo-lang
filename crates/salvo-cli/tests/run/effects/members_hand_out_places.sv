@@ -32,9 +32,9 @@ fn own_step(p: Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None {
     let it = iter(squad)
     let a = own_step(it)
-    when a { is Some { a.hp = 10 } is None {} }
+    when a { is Some a_some { a_some.hp = 10 } is None {} }
     let b = step(it)
-    when b { is Some { b.hp = 20 } is None {} }
+    when b { is Some b_some { b_some.hp = 20 } is None {} }
 }
 
 fn main() [use] {
@@ -72,7 +72,7 @@ fn main() [use] {
     let it = iter(squad)
     let _ = step@Stepper(it)
     let b = step@Stepper(it)
-    if b is Some { b.hp = 7 }
+    if b is Some b_some { b_some.hp = 7 }
     for p in squad { println("${p.hp}") }
 }
 //= stdout
@@ -103,8 +103,8 @@ fn main() [use] {
     let it = iter(squad)
     let a = step(it)
     let b = step(it)
-    if a is Some { println(a.hp) }
-    if b is Some { println(b.hp) }
+    if a is Some a_some { println(a_some.hp) }
+    if b is Some b_some { println(b_some.hp) }
     println(step(it) is None)
 }
 //= stdout

@@ -106,7 +106,7 @@ fn main() [use] -> None {
             let s: InStream = tail_ok
             let line = read_line(s)
             when line {
-                is Str { println("at 6: ${line}") }
+                is Str line_str { println("at 6: ${line_str}") }
                 is None { println("at 6: end") }
             }
             println("position: ${position(s)}")

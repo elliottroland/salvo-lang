@@ -855,7 +855,8 @@ fn describe(s: Str?) -> Str => !s {
     if s !is Str {
         return "nothing"
     }
-    return s                    // `s` is `Str` here
+    let Some text = s           // `s` is the arm `Some` here; `text` is its `Str`
+    return text
 }
 ```
 
@@ -906,7 +907,7 @@ An optional of a named union is an `Option` of that union: with `type Json =
 Num Float | Text Str | Null`, a `Json?` is `Option<Json>`, its `None` is
 not `Json.Null`, and `j ?: Json.Null` is a `Json`. A check of an arm reaches
 through `Some`: `x is Int` on a `Number?` leaves `x` narrowed to `Number`'s `Int` arm, and
-`x !is None` leaves it a `Number`.
+`x !is None` leaves it the `Some` arm of a `Number`, which `is Some n` reads as a `Number`.
 
 A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm its union does not
 mark with `?|`, a copy (or a move) of what that arm holds, as a `let` takes it; otherwise `rhs`, with `_` as the

@@ -43,8 +43,8 @@ iter fn halving(start: Int) -> Int {
 }
 
 fn show(x: Int?) [] -> Str => x {
-    if x is Int {
-        return "${x}"
+    if x is Int x_int {
+        return "${x_int}"
     }
     return "none"
 }

@@ -96,7 +96,7 @@ fn main() -> None {
     for i in List(1, 2) {
         const o = pick(i)
         if o is Int {
-            //~ type[Int]
+            //~ type[Option.Some Int]
             type?(o)
         }
     }

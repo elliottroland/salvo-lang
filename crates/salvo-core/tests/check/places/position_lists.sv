@@ -77,8 +77,9 @@ fn main(squad: Mut List<Player>) [use] -> None {
     add(squad, Player { name: "Cy", hp: 1 })
     //~ error[fate-poison:shared-root]
     println(size(worst))
+    let Some first_some = first
     //~ error[fate-poison:shared-root]
-    println(first.name)
+    println(first_some.name)
     //~ error[fate-poison:shared-root]
     println(size(all))
 }

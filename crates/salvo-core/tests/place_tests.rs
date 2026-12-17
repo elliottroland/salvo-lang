@@ -239,7 +239,7 @@ fn a_temporary_s_root_is_spelled_as_written() {
                struct Box2 { items: List<Str> }\n\n\
                fn main() [] -> Int {\n    \
                let n = 0\n    \
-               when g = get(names(), 0) {\n        is Str {\n            type?(g)\n            n = n + size(g)\n        }\n        is None {}\n    }\n    \
+               when g = get(names(), 0) {\n        is Str s {\n            type?(s)\n            n = n + size(s)\n        }\n        is None {}\n    }\n    \
                if get(List(\"a long string\", \"more of it\"), 0) is Str w {\n        type?(w)\n        n = n + size(w)\n    }\n    \
                if get(Box2 { items: names() }.items, 0) is Str u {\n        type?(u)\n        n = n + size(u)\n    }\n    \
                return n\n}\n";
@@ -248,7 +248,7 @@ fn a_temporary_s_root_is_spelled_as_written() {
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(
         shown,
-        ["type of `g`: Str in names()", "type of `w`: Str in List(…)", "type of `u`: Str in Box2 { items: names() }.items"],
+        ["type of `s`: Str in names()", "type of `w`: Str in List(…)", "type of `u`: Str in Box2 { items: names() }.items"],
         "{shown:#?}"
     );
 }
@@ -261,7 +261,7 @@ fn the_ir_holds_no_temporary_s_root() {
     let src = "fn names() -> List<Str> {\n    return List(\"a\", \"b\")\n}\n\n\
                fn main() [use] -> None {\n    use StdConsole()\n    \
                println(get(names(), 0) ?: \"-\")\n    \
-               when g = get(names(), 1) {\n        is Str { println(g) }\n        is None {}\n    }\n}\n";
+               when g = get(names(), 1) {\n        is Str s { println(s) }\n        is None {}\n    }\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (ir, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");

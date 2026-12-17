@@ -120,7 +120,8 @@ export handler MemFs for Fs, Streams {
             return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         let handle = fresh_handle()
-        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content), at: 0, failed: false })
+        let Some content_some = content
+        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content_some), at: 0, failed: false })
         return Ok(InStream { handle: copy(handle) })
     }
 
@@ -137,12 +138,13 @@ export handler MemFs for Fs, Streams {
         if at < 0 {
             at = 0
         }
-        let end = size(content)
+        let Some content_some2 = content
+        let end = size(content_some2)
         if at > end {
             at = end
         }
         let handle = fresh_handle()
-        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content), at: at, failed: false })
+        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content_some2), at: at, failed: false })
         return Ok(InStream { handle: copy(handle) })
     }
 
@@ -160,8 +162,8 @@ export handler MemFs for Fs, Streams {
         let start = mut_bytes()
         if existing is None {
             // Nothing there yet: appending starts from empty.
-        } else {
-            start.append(existing)
+        } elif existing is Some existing_some {
+            start.append(existing_some)
         }
         let handle = fresh_handle()
         put(writes, copy(handle), MemWrite { path: copy(path_text), buffer: start })
@@ -185,7 +187,8 @@ export handler MemFs for Fs, Streams {
             }
             return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
-        return Ok(FileInfo { size: to_long(size(content)), is_dir: false })
+        let Some content_some3 = content
+        return Ok(FileInfo { size: to_long(size(content_some3)), is_dir: false })
     }
 
     fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path {
@@ -205,10 +208,10 @@ export handler MemFs for Fs, Streams {
                 let rest = trim_prefix(key, prefix)
                 let cut = index_of(rest, "/")
                 let name = rest
-                if cut is Int {
-                    let head = substr(rest, 0, cut)
-                    if head is Str {
-                        name = copy(head)
+                if cut is Int cut_int {
+                    let head = substr(rest, 0, cut_int)
+                    if head is Str head_str {
+                        name = copy(head_str)
                     }
                 }
                 names.add(copy(name))
@@ -244,7 +247,8 @@ export handler MemFs for Fs, Streams {
         if content is None {
             return Err(checked<FsError>(NotFound { path: copy(from_text) }))
         }
-        let bytes: Bytes = copy(content)
+        let Some content_some4 = content
+        let bytes: Bytes = copy(content_some4)
         remove(files, from_text)
         put(files, copy(to_text), bytes)
         return Ok(None)
@@ -300,8 +304,8 @@ export handler MemFs for Fs, Streams {
     fn read_line_to(s: InStream, buf: Mut Str) -> Bool => s, buf: Mut {
         let line = mem_read_line(reads, s.handle)
         when line {
-            is Str {
-                buf.append(line)
+            is Str line_str {
+                buf.append(line_str)
                 return true
             }
             is None {
@@ -440,7 +444,8 @@ fn mem_read_state(reads: Map<Long, MemRead>, handle: Long) [] -> MemRead => read
     if open is None {
         unreachable!("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]")
     }
-    return MemRead { source: copy(open.source), data: copy(open.data), at: open.at, failed: open.failed }
+    let Some open_some = open
+    return MemRead { source: copy(open_some.source), data: copy(open_some.data), at: open_some.at, failed: open_some.failed }
 }
 
 fn mem_write_state(writes: Map<Long, MemWrite>, handle: Long) [] -> MemWrite => writes, handle {
@@ -448,7 +453,8 @@ fn mem_write_state(writes: Map<Long, MemWrite>, handle: Long) [] -> MemWrite => 
     if open is None {
         unreachable!("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]")
     }
-    return MemWrite { path: copy(open.path), buffer: copy(open.buffer) }
+    let Some open_some2 = open
+    return MemWrite { path: copy(open_some2.path), buffer: copy(open_some2.buffer) }
 }
 
 // The reads, as functions over the handler's own state — see the note on the
@@ -482,7 +488,8 @@ fn mem_read_line(reads: Mut Map<Long, MemRead>, handle: Long) [] -> Str | None =
     }
     put(reads, copy(handle), MemRead { source: copy(open.source), data: bytes, at: next_at, failed: false })
     // `\r\n` and `\n` both end a line, and neither is part of it.
-    return trim_suffix(text, "\r")
+    let Some text_some = text
+    return trim_suffix(text_some, "\r")
 }
 
 // Everything left in the stream, decoded strictly.
@@ -504,7 +511,8 @@ fn mem_read_all(
         return Err(checked<StreamError>(InvalidUtf8 { source: copy(source) }))
     }
     put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: end, failed: false })
-    return Ok(text)
+    let Some t = text
+    return Ok(t)
 }
 
 // Up to [max] bytes from the stream's position, undecoded.

@@ -44,7 +44,8 @@ fn first_or<T>(xs: List<T>, d: T) -> Either<T>(xs) => !d {
     if v is None {
         return Out d
     }
-    return In v
+    let Some v_some = v
+    return In v_some
 }
 
 fn value(e: Either<P>(?l)) -> Int {

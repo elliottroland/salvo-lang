@@ -119,12 +119,13 @@ class Deadlines : DeadlineTable {
     override fun nextDeadline(): Long? {
         var earliest: Long? = null
         for (at in salvo.platform.std.core.list.each(ats)) {
-            if ((if ((earliest == null)) {
-                true
+            val earlier: Boolean = (if ((earliest != null)) {
+                val e: Long = earliest!!
+                (at < e)
             } else {
-                val earliest__1_: Long = earliest!!
-                (at < earliest__1_)
-            })) {
+                true
+            })
+            if (earlier) {
                 earliest = at
             }
         }
@@ -194,13 +195,13 @@ class Wheeling : Wheel {
             if ((until == null)) {
                 return
             }
-            val until__1_: Long = until!!
-            val wait: Long = (until__1_ - salvo.std.runtime.nowNanos())
+            val untilSome: Long = until!!
+            val wait: Long = (untilSome - salvo.std.runtime.nowNanos())
             if ((wait > 0L)) {
                 salvo.std.runtime.parkNanosPlatform_(salvo.std.runtime.thisParkerPlatform_(), wait)
             }
         }
-        throw AssertionError("salvo: unreachable at std.runtime.timers:171:9")
+        throw AssertionError("salvo: unreachable at std.runtime.timers:172:9")
     }
 }
 
@@ -253,8 +254,8 @@ fun afterNanos(delay: Long, done: salvo.SalvoReply) {
     }
     val p: salvo.platform.std.runtime.Parker? = __module_use0_0_.waker()
     if ((p != null)) {
-        val p__1_: salvo.platform.std.runtime.Parker = p!!
-        salvo.std.runtime.unparkPlatform_(p__1_)
+        val pParker: salvo.platform.std.runtime.Parker = p!!
+        salvo.std.runtime.unparkPlatform_(pParker)
     }
 }
 

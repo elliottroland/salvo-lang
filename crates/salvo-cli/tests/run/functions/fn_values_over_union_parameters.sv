@@ -20,7 +20,7 @@ fn show(j: Json) -> Str {
 }
 
 fn opt<T>(x: T?, ?show: (v: T) -> Str) -> Str {
-    return if x is None { "none" } else { show(x) }
+    return if x is Some x_some { show(x_some) } else { "none" }
 }
 
 fn narrowed(u: (Json | Int)?) -> Str {

@@ -93,7 +93,7 @@ fn main() [use] -> None {
     bump(squad, p)
     println(p.hp)
     let q = get(squad, 1)
-    if q !is None { bump(squad, q) }
+    if q is Some q_some { bump(squad, q_some) }
     via_param(squad)
     let t = Mut Team { squad: Mut List(Mut Player { hp: 5 }) }
     let s = get(t.squad, 0) ?: unreachable!()

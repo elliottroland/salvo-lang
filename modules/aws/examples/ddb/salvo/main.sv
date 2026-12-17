@@ -65,7 +65,8 @@ fn show_item(item: Map<Str, AttributeValue>) [] -> Str => item {
         if v is None {
             continue
         }
-        parts.add("${k}=${show(copy(v))}")
+        let Some v_some = v
+        parts.add("${k}=${show(copy(v_some))}")
     }
     let joined: List<Str> = parts
     return "{${join(joined, ", ")}}"
@@ -156,7 +157,8 @@ fn round_trip(table: Str) [Ddb, Console] => table {
             if found is None {
                 println("got nothing")
             } else {
-                println("got ${show_item(found)}")
+                let Some found_some = found
+                println("got ${show_item(found_some)}")
             }
         }
         is Err got_err {
@@ -241,7 +243,8 @@ handler MemDdb for Ddb {
             reply.send(Ok(GetItemOutput {}))
             return None
         }
-        reply.send(Ok(GetItemOutput { item: rebuild(row) }))
+        let Some row_some = row
+        reply.send(Ok(GetItemOutput { item: rebuild(row_some) }))
     }
 
     fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
@@ -272,7 +275,8 @@ fn key_text(item: Map<Str, AttributeValue>, name: Str) [] -> Str => item, !name 
     if found is None {
         return ""
     }
-    let v: AttributeValue = copy(found)
+    let Some found_some = found
+    let v: AttributeValue = copy(found_some)
     when v {
         is S v_s2 {
             return copy(v_s2)

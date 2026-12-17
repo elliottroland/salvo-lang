@@ -69,7 +69,8 @@ fn reads() [] -> Int {
     if w is None {
         return 0
     }
-    return w ?: 1
+    let Some r = w
+    return r ?: 1
 }
 
 //--- tag_applications_in_branches_take_the_expected_type
@@ -77,7 +78,7 @@ fn reads() [] -> Int {
 // which says what `Result`'s other argument is.
 fn branches(n: Int?) [] -> Result<Int, Str> {
     let out: Result<Int, Str> = when n {
-        is Int { Ok n }
+        is Int i { Ok i }
         is None { Err "none" }
     }
     return out

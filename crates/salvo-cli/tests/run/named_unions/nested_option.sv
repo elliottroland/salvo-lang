@@ -12,8 +12,8 @@ fn depth(x: Int??) [] -> Str => x {
     if x is None {
         return "None"
     }
-    if x is Int {
-        return "Some (Some ${x})"
+    if x is Int x_int {
+        return "Some (Some ${x_int})"
     }
     return "unreachable"
 }

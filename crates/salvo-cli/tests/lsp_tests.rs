@@ -4798,7 +4798,8 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
-    return c
+    let Some c_some = c
+    return c_some
 }
 ";
 
@@ -4890,7 +4891,7 @@ fn count(cursor: Mut Cursor(?r)) [] -> Int => cursor {{
     assert!(diags.is_empty(), "[sibling claim] the source checks clean: {diags:?}");
     // The destructured `pos`: an index of the `str` beside it; in the loop,
     // read through the field's string, and at the step.
-    for (id, line, character, at) in [(6, 16, 16, "the binding"), (7, 19, 44, "the read"), (8, 23, 9, "the step")] {
+    for (id, line, character, at) in [(6, 17, 16, "the binding"), (7, 20, 44, "the read"), (8, 24, 9, "the step")] {
         let h = hover(&mut lsp, id, &uri, line, character);
         assert!(h.starts_with("```salvo\nIdx(str) Int\n```"), "[sibling claim] at {at}: {h}");
     }
@@ -4907,7 +4908,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // `while pos < size(str) - 1 && cursor.str.re|` with no `{`: Str's
     // functions, both `read_char` overloads (the total one's first parameter
     // takes the receiver too) and std's `char_at`.
-    let items = completion_labels(&mut lsp, 9, &uri, 17, 46);
+    let items = completion_labels(&mut lsp, 9, &uri, 18, 46);
     assert_eq!(items.iter().filter(|l| *l == "read_char").count(), 2, "[open header] both overloads: {items:?}");
     assert!(items.iter().any(|l| l == "char_at"), "[open header] expected `char_at`: {items:?}");
     assert!(items.iter().any(|l| l == "trim"), "[open header] expected Str's fns: {items:?}");
@@ -4943,7 +4944,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
 
     // Lines (0-based):
     // 0 fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {
-    // 1     return b is Str && eq(a, b)
+    // 1     return if b is Str bs { eq(a, bs) } else { false }
     // 2 }
     // 3
     // 4 fn main() {
@@ -4955,7 +4956,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 10    let _w = s.substr(0, 4)?.substr(1, 2)
     // 11    let _v = substr@string(s, 0, 4)
     // 12 }
-    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return b is Str && eq(a, b)\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
+    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
     let diags = set_text(&mut lsp, &uri, 6, text);
     // Only the selector's `fn-overload-at:not-needed` warning.
     assert!(diags.iter().all(|d| d["severity"] == json!(2)), "[dot call] {diags:?}");

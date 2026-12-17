@@ -363,8 +363,8 @@ fn main() [use] {
     let named = Person {name: "Ada", nickname: "Addy"}
     let plain = Person {name: "Bob"}
     let s = shout(named)
-    if s is Str {
-        println("shout ${s}")
+    if s is Str s_str {
+        println("shout ${s_str}")
     }
     if shout(plain) is None {
         println("shout none")
@@ -460,9 +460,9 @@ struct Doubling : Next<self, Int> canbe Mut {
 fn next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
-        is Some {
+        is Some step_some {
             let g = d.f
-            return g(step)
+            return g(step_some)
         }
         is None {
             return None
@@ -527,11 +527,11 @@ fn main() [use] {
     let a = encode(Arg<Int> { default: 3 })
     println(to_hex(a))
     let b = decode<Arg<Int>>(a)
-    if b is None { println("none") } else { println("${b.default ?: 0}") }
+    if b is Some b_some { println("${b_some.default ?: 0}") } else { println("none") }
     let c = encode(Arg<Str> { n: 4 })
     println(to_hex(c))
     let d = decode<Arg<Str>>(c)
-    if d is None { println("none") } else { println("${d.n ?: 0} ${d.default ?: "-"}") }
+    if d is Some d_some { println("${d_some.n ?: 0} ${d_some.default ?: "-"}") } else { println("none") }
 }
 //= stdout
 //= 010000000300
@@ -580,9 +580,9 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
 fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is Str && r is Int {
+    if l is Str l_str && r is Int {
         z.at = z.at + 1
-        return (copy(l), r)
+        return (copy(l_str), r)
     }
     return None
 }
@@ -846,8 +846,8 @@ struct Flat {
 
 fn show(step: Int?) [Console] {
     when step {
-        is Some {
-            println("got ${step}")
+        is Some step_some {
+            println("got ${step_some}")
         }
         is None { println("end") }
     }
@@ -856,8 +856,8 @@ fn show(step: Int?) [Console] {
 iter fn iter(f: Flat) -> Int {
     state FlatIter { at: Int = 0, inner: Mut ListIter<Int>? = None }
     while true {
-        if inner is Mut ListIter<Int> {
-            let step = next(inner)
+        if inner is Mut ListIter<Int> inner_mut {
+            let step = next(inner_mut)
             when step {
                 is Some {
                     return step
@@ -870,7 +870,8 @@ iter fn iter(f: Flat) -> Int {
             return None
         }
         at = at + 1
-        inner = iter(row)
+        let Some row_some = row
+        inner = iter(row_some)
     }
     return None
 }
@@ -879,10 +880,10 @@ fn main() [use] {
     use StdConsole()
     let base = List(1, 2)
     let p: Mut ListIter<Int>(base)? = iter(base)
-    if p is Mut ListIter<Int> {
-        show(next(p))
-        show(next(p))
-        show(next(p))
+    if p is Mut ListIter<Int> p_mut {
+        show(next(p_mut))
+        show(next(p_mut))
+        show(next(p_mut))
     }
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
@@ -892,9 +893,9 @@ fn main() [use] {
     }
     let rs = List(1, 2, 3)
     let r: Mut ListIter<Int>(rs)? = iter(rs)
-    if r is Mut ListIter<Int> {
-        r.at = 2
-        show(next(r))
+    if r is Mut ListIter<Int> r_mut {
+        r_mut.at = 2
+        show(next(r_mut))
     }
     // Literals, not constructor calls: the element constructors claim
     // `NonEmpty` [col-of-nonempty], which a plain `List<List<Int>>` field
@@ -972,12 +973,12 @@ fn main() [use] {
     use Holder()
 
     let a: Mut List<Int>? = Mut List(1)
-    if a is Mut { add(a, 9) }
-    if a is Mut { println("var ${to_str(a)}") }
+    if a is Mut a_mut { add(a_mut, 9) }
+    if a is Mut a_mut2 { println("var ${to_str(a_mut2)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
-    if b.items is Mut { add(b.items, 9) }
-    if b.items is Mut { println("field ${to_str(b.items)}") }
+    if b.items is Mut b_items { add(b_items, 9) }
+    if b.items is Mut b_items2 { println("field ${to_str(b_items2)}") }
 
     let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     if c is Good {
@@ -1045,8 +1046,8 @@ fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U>
     while going {
         let step = next(it)
         when step {
-            is Some {
-                add(out, mapper(step))
+            is Some step_some {
+                add(out, mapper(step_some))
             }
             is None {
                 going = false
@@ -1414,7 +1415,7 @@ fn half_if_even(x: Int) -> Int? {
 
 fn show(label: Str, v: Int?) [Console] -> None {
     when v {
-        is Int { println("${label} present ${v}") }
+        is Int v_int { println("${label} present ${v_int}") }
         is None { println("${label} absent") }
     }
 }

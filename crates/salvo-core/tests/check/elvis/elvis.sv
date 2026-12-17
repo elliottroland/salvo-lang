@@ -110,7 +110,8 @@ fn json_or_null(j: Json?) [] -> Json {
 // possibly-`None` value, so it passes only if the narrowing landed.
 fn guarding(t: Str?) [] -> None {
     let _v: Str = t ?: return
-    takes_str(t)
+    let Some t_some = t
+    takes_str(t_some)
 }
 
 // [op-elvis-guard] A right side that **yields a value** proves nothing: that

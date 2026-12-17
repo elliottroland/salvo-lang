@@ -113,8 +113,8 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     val line: String? = streams_.readLine(s)
                     when {
                         (line != null) -> {
-                            val line__4_: String = line!!
-                            salvo.std.core.console.println__Str_(console_, "at ${at}: ${line__4_}")
+                            val lineStr: String = line!!
+                            salvo.std.core.console.println__Str_(console_, "at ${at}: ${lineStr}")
                         }
                         (line == null) -> {
                             salvo.std.core.console.println__Str_(console_, "at ${at}: end of file")
@@ -238,7 +238,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
             when {
                 (done is salvo.std.core.result.Result.Ok<*, *>) -> {
-                    val done__5_: Unit = ((done as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
+                    val done__4_: Unit = ((done as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
                     salvo.std.core.console.println__Str_(console_, "unexpected: the failure was not recorded")
                 }
                 (done is salvo.std.core.result.Result.Err<*, *>) -> {
@@ -352,11 +352,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val p: salvo.std.stream.Chunks = chOk
             var seen: Int = 0
             while (true) {
-                val __step__7_: salvo.platform.std.core.bytes.Bytes? = salvo.std.stream.next__Chunks_(streams_, p)
+                val __step__6_: salvo.platform.std.core.bytes.Bytes? = salvo.std.stream.next__Chunks_(streams_, p)
                 when {
-                    (__step__7_ != null) -> {
-                        val __emitted__8_: salvo.platform.std.core.bytes.Bytes = __step__7_!!
-                        val chunk: salvo.platform.std.core.bytes.Bytes = __emitted__8_
+                    (__step__6_ != null) -> {
+                        val __emitted__7_: salvo.platform.std.core.bytes.Bytes = __step__6_!!
+                        val chunk: salvo.platform.std.core.bytes.Bytes = __emitted__7_
                         seen = (seen + salvo.std.core.bytes.sizePlatform_(chunk))
                     }
                     else -> {

@@ -1115,14 +1115,14 @@ handler Scheduler for SchedTable {
             return
         }
         drop_body(body)
-        let reason = copy(fault)
+        let Some fault_some = fault
+        let reason = copy(fault_some)
         a.dead = true
         a.exit_reason = copy(reason)
         a.gate = None
         a.user_len = 0
         while size(a.queue) > 0 {
-            let entry = remove_first(a.queue)
-            assert!(entry !is None)
+            let entry = remove_first(a.queue) ?: unreachable!()
             drop_entry(entry)
         }
         while size(a.slots) > 0 {
@@ -1296,8 +1296,7 @@ fn reset_all(
         a.user_len = 0
         a.owed = 0
         while size(a.queue) > 0 {
-            let entry = remove_first(a.queue)
-            assert!(entry !is None)
+            let entry = remove_first(a.queue) ?: unreachable!()
             drop_entry(entry)
         }
         while remove_first(a.slots) is Long {}
@@ -1635,8 +1634,7 @@ fn take_work(actors: Mut List<Mut ActorRec>, pools: Mut List<Mut PoolRec>, pool:
             let at = deliverable(a.slots, a.gate)
             if at is Int k {
                 let _slot = remove_at(a.slots, copy(k))
-                let e = remove_at(a.queue, k)
-                assert!(e !is None)
+                let e = remove_at(a.queue, k) ?: unreachable!()
                 a.running = true
                 let body = slot_take(a.body) ?: unreachable!()
                 return work_of(a, copy(i), e, body)
@@ -1716,7 +1714,8 @@ fn deliverable(slots: Deque<Long>, gate: Long?) [] -> Int? => slots, gate {
     }
     let i = 0
     while i < size(slots) {
-        if (get(slots, i) ?: unreachable!()) == gate {
+        let Some gate_some = gate
+        if (get(slots, i) ?: unreachable!()) == gate_some {
             return copy(i)
         }
         i = i + 1

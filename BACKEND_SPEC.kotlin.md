@@ -503,10 +503,10 @@ Conventions:
   struct fields emit `var`.
   * A `Narrow` is a `val` too, and a `var` by the same scan: an `is T name`
     binding the fn steps or assigns (`var k: Int = o!!`), and a narrowing a
-    step writes along with the variable [ir-narrow] (`var o_3: Int = o!!`,
-    then `o_3 = __new__4_` and `o = __new__4_`). An assignment writes only the
-    variable's own `var`. Until 2026-11-11 `if o is Int { o++ }` assigned a
-    `val o_3`, which kotlinc refused.
+    step writes along with the variable [ir-narrow] (`++i is Idx(s)`: `var i_3`,
+    then `i_3 = __new__4_` and `i = __new__4_`). An assignment writes only the
+    variable's own `var`. A narrowed optional is no such narrowing: its step is
+    a payload read, refused, and a binder's step writes the binder alone.
 * [var-let-destructure] Tuple `let` uses native Kotlin destructuring; struct
   `let` lowers through a per-fn-unique `__destructuredN_` temp.
   * **A loop pattern** lowers through an `__elemN_` temporary instead — the

@@ -168,7 +168,8 @@
 //             return
 //         }
 //         add_last(pending, out)
-//         c.double(n, replyto doubled())
+//         let Some worker = c
+//         worker.double(n, replyto doubled())
 //     }
 //
 //     // Private members: no face declares them, so only this actor's own

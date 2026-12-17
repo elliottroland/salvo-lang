@@ -125,11 +125,11 @@ impl Gathering() for Gather@main stateful {
       obligation gain [out.arms{0}]
       switch#3 read out {
         arm#0 (arm 0) {
-          narrow#4[switch#3.arm#0] out~1: Reply<Int> = out
+          narrow#4[switch#3.arm#0] out_reply: Reply<Int> = out
           obligation discharge [out.arms{0}]
-          obligation gain [out~1]
-          obligation release [out~1]
-          call send(Reply<T>, T)@std.core.actor<Int>(!read out~1, call copy@std.core.basic<Int>(read total))
+          obligation gain [out_reply]
+          obligation release [out_reply]
+          call send(Reply<T>, T)@std.core.actor<Int>(!read out_reply, call copy@std.core.basic<Int>(read total))
         }
         arm#1 (none) {
         }
@@ -175,11 +175,11 @@ impl Racing() for Race@main stateful {
     obligation gain [out.arms{0}]
     switch#2 read out {
       arm#0 (arm 0) {
-        narrow#3[switch#2.arm#0] out~1: Reply<Str> = out
+        narrow#3[switch#2.arm#0] out_reply2: Reply<Str> = out
         obligation discharge [out.arms{0}]
-        obligation gain [out~1]
-        obligation release [out~1]
-        call send(Reply<T>, T)@std.core.actor<Str>(!read out~1, !read answer)
+        obligation gain [out_reply2]
+        obligation release [out_reply2]
+        call send(Reply<T>, T)@std.core.actor<Str>(!read out_reply2, !read answer)
       }
       arm#1 (none) {
       }
@@ -379,8 +379,8 @@ impl Booting(lent at: NodeEndpoint, lent all: List<NodeEndpoint>, lent net: eff[
     obligation gain-params [done]
     bind#1 let group: eff[NodeGroup]? = read nodes
     branch#2 cond#0 !(check#3 (read group is none)) {
-      narrow#4[branch#2.cond#0] group~1: eff[NodeGroup] = group
-      send leave@NodeGroup(read group~1)
+      narrow#4[held arm 0] group_some: eff[in group NodeGroup] = group
+      send leave@NodeGroup(read group_some)
     }
     obligation release [done]
     call send(Reply<T>, T)@std.core.actor<Bool>(!read done, true)

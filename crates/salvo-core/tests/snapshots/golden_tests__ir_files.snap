@@ -152,8 +152,8 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
           bind#37 let line: Str? = member read_line@Streams(read streams_, read s)
           switch#38 read line {
             arm#0 (arm 0) {
-              narrow#39[switch#38.arm#0] line~4: Str = line
-              call println(Str)@std.core.console(read console_, concat("at ", call to_str(Long)@std.core.basic(read at), ": ", read line~4))
+              narrow#39[switch#38.arm#0] line_str: Str = line
+              call println(Str)@std.core.console(read console_, concat("at ", call to_str(Long)@std.core.basic(read at), ": ", read line_str))
             }
             arm#1 (none) {
               call println(Str)@std.core.console(read console_, concat("at ", call to_str(Long)@std.core.basic(read at), ": end of file"))
@@ -336,7 +336,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation gain [done.arms{1}]
       switch#84 read done {
         arm#0 (arm 0) {
-          narrow#85[switch#84.arm#0] done~5: Ok None = done
+          narrow#85[switch#84.arm#0] done~4: Ok None = done
           obligation discharge [done.arms{1}]
           call println(Str)@std.core.console(read console_, "unexpected: the failure was not recorded")
         }
@@ -493,11 +493,11 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation gain [p.fields{s}]
       bind#129 let seen: Int = 0
       loop#130 {
-        bind#131 let __step~7: Bytes? = call next(Mut Chunks)@std.stream(read streams_, read p)
-        switch#132 read __step~7 {
+        bind#131 let __step~6: Bytes? = call next(Mut Chunks)@std.stream(read streams_, read p)
+        switch#132 read __step~6 {
           arm#0 (arm 0) {
-            narrow#133[switch#132.arm#0] __emitted~8: Bytes = __step~7
-            bind#134 let chunk: Bytes = !read __emitted~8
+            narrow#133[switch#132.arm#0] __emitted~7: Bytes = __step~6
+            bind#134 let chunk: Bytes = !read __emitted~7
             assign seen = (read seen + call size@std.core.bytes(read chunk))
           }
           arm#1 (else) {

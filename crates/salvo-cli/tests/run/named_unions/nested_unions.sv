@@ -86,7 +86,8 @@ fn opt(k: Key?) -> Str {
     if k is None {
         return f
     }
-    return "${f} ${key(k)}"
+    let Some k_some = k
+    return "${f} ${key(k_some)}"
 }
 
 fn main() [use] -> None {

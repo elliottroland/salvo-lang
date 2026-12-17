@@ -41,7 +41,8 @@ fn early(x: Int?) -> Int {
         if x is None {
             return -1
         }
-        x * 10
+        let Some x_some = x
+        x_some * 10
     }
     return v
 }

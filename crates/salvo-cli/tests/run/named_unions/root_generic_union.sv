@@ -18,7 +18,8 @@ fn pick(xs: List<Str>, i: Int) -> Text(xs) {
     if v is None {
         return Owned label(i)
     }
-    return View v
+    let Some v_some = v
+    return View v_some
 }
 
 fn show(t: Text(?l)) -> Str {
@@ -72,7 +73,8 @@ fn first_or<T>(xs: List<T>, d: T) -> Either<T>(xs) => !d {
     if v is None {
         return Out d
     }
-    return In v
+    let Some v_some = v
+    return In v_some
 }
 
 fn value(e: Either<P>(?l)) -> Int {

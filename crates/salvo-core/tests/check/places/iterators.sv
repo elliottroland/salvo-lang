@@ -11,7 +11,7 @@ fn main() -> None {
     let it = iter(xs)
     let a = next(it)
     let _b = next(it)
-    if a is Some { let _h = a.hp }
+    if a is Some a_some { let _h = a_some.hp }
 }
 
 //--- a_change_to_the_source_poisons_what_was_handed_out
@@ -23,7 +23,7 @@ fn main() -> None {
     let a = next(it)
     add(xs, Mut P { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if a is Some { let _h = a.hp }
+    if a is Some a_some { let _h = a_some.hp }
 }
 
 //--- a_write_through_a_walked_element_drops_sorted
@@ -190,7 +190,7 @@ fn a_result_reached_through_the_views_elements_holds_its_source() -> None {
     let l = last(iter(xs))
     add(xs, Mut P { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if l is P { let _h = l.hp }
+    if l is P l_p { let _h = l_p.hp }
 }
 
 fn an_adaptor_over_a_temporary_is_not_bound() -> None {
@@ -236,9 +236,9 @@ fn main() -> None {
     let held = get(xs, 1) ?: unreachable!("two elements")
     let it = iter(xs)
     let a = next(it)
-    if a is Some {
-        a.hp = 5
-        heal(a)
+    if a is Some a_some {
+        a_some.hp = 5
+        heal(a_some)
     }
     //~ type[List<Mut P>]
     type?(xs)
@@ -251,9 +251,9 @@ fn not_over_a_list_of_borrows() -> None {
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let it = iter(picked)
     let a = next(it)
-    if a is Some {
+    if a is Some a_some2 {
         //~ error[proj-handle:no-place-write]
-        a.hp = 100
+        a_some2.hp = 100
     }
 }
 
@@ -261,9 +261,9 @@ fn not_over_read_only_elements() -> None {
     let xs = List(P { hp: 1 })
     let it = iter(xs)
     let a = next(it)
-    if a is Some {
+    if a is Some a_some3 {
         //~ error[proj-readonly:field-write]
-        a.hp = 100
+        a_some3.hp = 100
     }
 }
 
@@ -271,9 +271,9 @@ fn not_through_an_adaptors_next() -> None {
     let xs = Mut List(Mut P { hp: 1 })
     let f = filtering(iter(xs), (q) -> q.hp > 0)
     let a = next(f)
-    if a is Some {
+    if a is Some a_some4 {
         //~ error[proj-handle:no-place-write]
-        a.hp = 100
+        a_some4.hp = 100
     }
 }
 
@@ -282,9 +282,9 @@ fn not_when_chosen_by_an_if() -> None {
     let it = iter(xs)
     let it2 = iter(xs)
     let a = if size(xs) > 0 { next(it) } else { next(it2) }
-    if a is Some {
+    if a is Some a_some5 {
         //~ error[proj-handle:no-place-write]
-        a.hp = 3
+        a_some5.hp = 3
     }
 }
 
@@ -322,12 +322,12 @@ fn a_lambda_beside_no_walk_has_no_places() -> None {
     let xs = Mut List(Mut P { hp: 1 })
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let a = next(iter(picked))
-    if a is Some {
+    if a is Some a_some6 {
         // [fate-held] `with_mut` hands `xs` to both its arguments, and its
         // callback writes it.
         //~ error[proj-handle:no-place-write]
         //~ error[proj-independent:shared]
-        with_mut(a, (p) -> { p.hp = 100 })
+        with_mut(a_some6, (p) -> { p.hp = 100 })
     }
 }
 
@@ -421,10 +421,10 @@ fn over_a_walk_of_ones_own() -> None {
     let w = walk(xs)
     let a = step(w)
     let _b = step(w)
-    if a is Some {
-        //~ type[Mut P in xs]
+    if a is Some a_some {
+        //~ type[Option.Some (Mut P in xs)]
         type?(a)
-        a.hp = 5
+        a_some.hp = 5
     }
     //~ type[List<Mut P>]
     type?(xs)
@@ -432,14 +432,14 @@ fn over_a_walk_of_ones_own() -> None {
     let c = step(walk(ys))
     add(ys, Mut P { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if c is Some { let _h = c.hp }
+    if c is Some c_some { let _h = c_some.hp }
 }
 
 fn over_a_lists_walk() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = iter(xs)
     let a = skip_one(it)
-    if a is Some { a.hp = 7 }
+    if a is Some a_some2 { a_some2.hp = 7 }
     let _t = total(iter(xs), next = skip_one)
 }
 
@@ -473,8 +473,8 @@ fn next<T>(h: Mut Holder<T>) [] -> (T in h)? => h: Mut {
 fn main() -> None {
     let h = Mut Holder<Mut P> { items: Mut List(Mut P { hp: 1 }), at: 0 }
     let a = next(h)
-    if a is Some {
-        a.hp = 7
+    if a is Some a_some {
+        a_some.hp = 7
     }
 }
 
@@ -501,7 +501,7 @@ fn main() -> None {
     let squad = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
     let it = walk(squad)
     let a = next(it)
-    if a is Some { a.hp = 50 }
+    if a is Some a_some { a_some.hp = 50 }
     for p in walk(squad) { p.hp = p.hp + 1 }
 }
 
@@ -677,16 +677,16 @@ fn main() -> None {
 
 //--- a_step_result_prints_its_projection_bracketed
 // [proj-type] A qualified value's projection prints bracketed, as it parses
-// back: `(Str in names)?`, and the element a test narrows to unbracketed.
+// back: `(Str in names)?`, and the `Some` a test narrows the element to as well.
 struct Player canbe Mut { hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 })
     let e = next(iter(squad))
     if e is Some {
-        //~ type[Mut Player in squad]
+        //~ type[Option.Some (Mut Player in squad)]
         type?(e)
-        type!(e: Mut Player in squad)
+        type!(e: Option.Some (Mut Player in squad))
     }
     let names = List("a")
     let _n = next(iter(names))
@@ -718,16 +718,16 @@ handler NextStepper for Stepper {
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
     let it = iter(squad)
     let a = step(it)
-    if a is Some {
-        //~ type[Mut Player in squad]
+    if a is Some a_some {
+        //~ type[Option.Some (Mut Player in squad)]
         type?(a)
-        a.hp = 10
+        a_some.hp = 10
     }
     let b = step@Stepper(it)
-    if b is Some { b.hp = 20 }
+    if b is Some b_some { b_some.hp = 20 }
     add(squad, Mut Player { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if a is Some { a.hp = 30 }
+    if a is Some a_some2 { a_some2.hp = 30 }
 }
 
 //--- an_effect_members_step_over_read_only_elements_answers_no_place
@@ -743,10 +743,10 @@ effect Peeker {
 fn look(team: List<Player>) [Peeker] -> Int => team {
     let it = iter(team)
     let c = peek(it)
-    if c is Some {
-        //~ type[Player in team]
+    if c is Some c_some {
+        //~ type[Option.Some (Player in team)]
         type?(c)
-        return c.hp
+        return c_some.hp
     }
     return 0
 }
@@ -784,14 +784,14 @@ effect Finder {
 
 fn heal(squad: Mut List<Mut Player>) [Finder] -> None => squad: Mut {
     let f = find(squad)
-    if f is Mut Player {
-        //~ type[Mut Player in squad]
+    if f is Mut Player f_mut {
+        //~ type[Option.Some (Mut Player in squad)]
         type?(f)
-        f.hp = 30
+        f_mut.hp = 30
     }
     add(squad, Mut Player { hp: 3 })
     //~ error[fate-poison:shared-root]
-    if f is Mut Player { f.hp = 40 }
+    if f is Mut Player f_mut2 { f_mut2.hp = 40 }
 }
 
 //--- a_platform_handled_members_step_hands_out_no_places
@@ -810,8 +810,8 @@ platform handler HostStepper() for Stepper
 fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
     let it = iter(squad)
     let b = step(it)
-    if b is Some {
+    if b is Some b_some {
         //~ error[proj-handle:no-place-write]
-        b.hp = 20
+        b_some.hp = 20
     }
 }

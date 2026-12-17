@@ -657,11 +657,10 @@ fn describe(c: Code) -> Int => c {
     return t.after
 }
 
-//--- let_arm_refuses_a_narrowed_option
-// [let-arm] A name a test narrowed to `Some` is not a value written as the arm.
+//--- let_arm_binds_a_narrowed_option
+// [let-arm] [option-arms] A name a test narrowed to `Some` is that arm: `let Some v` binds its payload.
 fn f(x: Int?) -> Int {
     if x is Some {
-        //~ error[let-arm:not-the-arm]
         let Some v = x
         return v
     }

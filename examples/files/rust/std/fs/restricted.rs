@@ -107,8 +107,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.open_read(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some = real.unwrap();
+        return self.__dep0_.open_read(&crate::std_fs_path::Path { value: real_some });
     }
     fn open_read_at(&self, path: &crate::std_fs_path::Path, offset: i64) -> crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -116,8 +116,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.open_read_at(&crate::std_fs_path::Path { value: real__1_ }, offset);
+        let mut real_some2 = real.unwrap();
+        return self.__dep0_.open_read_at(&crate::std_fs_path::Path { value: real_some2 }, offset);
     }
     fn open_write(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -125,8 +125,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.open_write(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some3 = real.unwrap();
+        return self.__dep0_.open_write(&crate::std_fs_path::Path { value: real_some3 });
     }
     fn open_append(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -134,8 +134,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.open_append(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some4 = real.unwrap();
+        return self.__dep0_.open_append(&crate::std_fs_path::Path { value: real_some4 });
     }
     fn exists(&self, path: &crate::std_fs_path::Path) -> bool {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -143,8 +143,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return false;
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.exists(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some5 = real.unwrap();
+        return self.__dep0_.exists(&crate::std_fs_path::Path { value: real_some5 });
     }
     fn metadata(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_fs::FileInfo, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -152,8 +152,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.metadata(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some6 = real.unwrap();
+        return self.__dep0_.metadata(&crate::std_fs_path::Path { value: real_some6 });
     }
     fn list_dir(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<Vec<String>, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -161,8 +161,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.list_dir(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some7 = real.unwrap();
+        return self.__dep0_.list_dir(&crate::std_fs_path::Path { value: real_some7 });
     }
     fn create_dirs(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -170,8 +170,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.create_dirs(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some8 = real.unwrap();
+        return self.__dep0_.create_dirs(&crate::std_fs_path::Path { value: real_some8 });
     }
     fn delete(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -179,8 +179,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&path_text));
         };
-        let mut real__1_ = real.unwrap();
-        return self.__dep0_.delete(&crate::std_fs_path::Path { value: real__1_ });
+        let mut real_some9 = real.unwrap();
+        return self.__dep0_.delete(&crate::std_fs_path::Path { value: real_some9 });
     }
     fn rename_path(&self, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut from_text: String = crate::std_fs_path::to_str(from);
@@ -193,8 +193,8 @@ impl crate::std_fs::__Stateless_Fs_ for RestrictedFs {
         if real_to.is_none() {
             return crate::std_core_result::Result::Err(crate::std_fs_restricted::fs_escaped(&to_text));
         };
-        let mut real_from__1_ = real_from.unwrap();
-        let mut real_to__2_ = real_to.unwrap();
-        return self.__dep0_.rename_path(&crate::std_fs_path::Path { value: real_from__1_ }, &crate::std_fs_path::Path { value: real_to__2_ });
+        let mut real_from_some = real_from.unwrap();
+        let mut real_to_some = real_to.unwrap();
+        return self.__dep0_.rename_path(&crate::std_fs_path::Path { value: real_from_some }, &crate::std_fs_path::Path { value: real_to_some });
     }
 }

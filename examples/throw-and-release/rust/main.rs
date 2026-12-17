@@ -90,12 +90,11 @@ pub fn parse_port(text: &str) -> std::ops::ControlFlow<String, i32> {
     if n.is_none() {
         return std::ops::ControlFlow::Break(format!("not a number: {}", text));
     };
-    let mut n__1_ = n.unwrap();
-    if (n__1_ < 1i32) {
+    let mut n_some = n.unwrap();
+    if (n_some < 1i32) {
         return std::ops::ControlFlow::Break(String::from("port must be positive"));
     };
-    let mut n__2_ = n.unwrap();
-    return std::ops::ControlFlow::Continue(n__2_);
+    return std::ops::ControlFlow::Continue(n_some);
 }
 
 pub fn port_of(config: &str) -> std::ops::ControlFlow<String, i32> {
@@ -119,8 +118,8 @@ pub fn strict_port(text: &str) -> std::ops::ControlFlow<crate::StrOrInt, i32> {
     if n.is_none() {
         return std::ops::ControlFlow::Break(crate::StrOrInt::Int(crate::std_core_string::size_platform_(text)));
     };
-    let mut n__1_ = n.unwrap();
-    return std::ops::ControlFlow::Continue(n__1_);
+    let mut n_some2 = n.unwrap();
+    return std::ops::ControlFlow::Continue(n_some2);
 }
 
 pub fn report(console_: &crate::std_core_console::Console, label: &str, config: &str) {
@@ -134,7 +133,7 @@ pub fn report(console_: &crate::std_core_console::Console, label: &str, config: 
         let mut outcome_err = match &outcome { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("3. {}: rejected — {}", label, outcome_err));
     } else {
-        panic!("salvo: unhandled union arm at main:115:5");
+        panic!("salvo: unhandled union arm at main:117:5");
     };
 }
 
@@ -157,7 +156,7 @@ pub fn main() {
         let mut guarded_err = match &guarded { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. guarded: rejected — {}", guarded_err));
     } else {
-        panic!("salvo: unhandled union arm at main:142:5");
+        panic!("salvo: unhandled union arm at main:144:5");
     };
     let mut mixed: crate::std_core_result::Result<i32, crate::StrOrInt> = ('try2_: {
         crate::std_core_result::Result::Ok((match crate::strict_port(&String::from("")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try2_ crate::std_core_result::Result::Err(__m_) }))
@@ -175,10 +174,10 @@ pub fn main() {
             let mut why_int = match &why { crate::StrOrInt::Int(__v_) => *__v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. mixed: length {}", why_int));
         } else {
-            panic!("salvo: unhandled union arm at main:162:13");
+            panic!("salvo: unhandled union arm at main:164:13");
         };
     } else {
-        panic!("salvo: unhandled union arm at main:156:5");
+        panic!("salvo: unhandled union arm at main:158:5");
     };
     let mut outer: crate::std_core_result::Result<i32, String> = ('try3_: {
         let mut inner: crate::std_core_result::Result<i32, String> = ('try4_: {
@@ -193,7 +192,7 @@ pub fn main() {
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. inner caught: {}", inner_err));
             (match crate::parse_port(&String::from("also nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try3_ crate::std_core_result::Result::Err(__m_) })
         } else {
-            panic!("salvo: unhandled union arm at main:179:9");
+            panic!("salvo: unhandled union arm at main:181:9");
         })
     });
     if matches!(outer, crate::std_core_result::Result::Ok(_)) {
@@ -203,7 +202,7 @@ pub fn main() {
         let mut outer_err = match &outer { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. outer caught: {}", outer_err));
     } else {
-        panic!("salvo: unhandled union arm at main:190:5");
+        panic!("salvo: unhandled union arm at main:192:5");
     };
 }
 

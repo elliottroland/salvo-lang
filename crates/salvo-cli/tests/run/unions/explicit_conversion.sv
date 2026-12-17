@@ -19,7 +19,8 @@ fn wide(v: A | B | C) -> Str {
 
 fn maybe(v: (A | B)?) -> Str {
     if v is None { return "none" }
-    return wide(v ::)
+    let Some v_some = v
+    return wide(copy(v_some) ::)
 }
 
 fn read(b: Bool) -> A | B {

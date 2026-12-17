@@ -5,10 +5,10 @@ fn shapes(args: List<Str>) [] -> Str => args {
     for t in lex(args) {
         when t {
             is LongToken t_longtoken {
-                if t_longtoken.value is None {
-                    append(out, "L(${t_longtoken.name})")
+                if t_longtoken.value is Some v {
+                    append(out, "L(${t_longtoken.name}=${v})")
                 } else {
-                    append(out, "L(${t_longtoken.name}=${t_longtoken.value})")
+                    append(out, "L(${t_longtoken.name})")
                 }
             }
             is ShortToken t_shorttoken {

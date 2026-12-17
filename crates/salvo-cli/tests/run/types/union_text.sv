@@ -42,8 +42,8 @@ fn main() [use] {
     println(show(u) over *)
     println(show(w) over *)
     let o = maybe(false)
-    if o !is None {
-        println("${o}")
+    if o is Some o_some {
+        println("${o_some}")
     }
 }
 

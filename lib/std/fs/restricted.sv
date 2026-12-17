@@ -144,7 +144,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return open_read(Path { value: real })
+        let Some real_some = real
+        return open_read(Path { value: real_some })
     }
 
     fn open_read_at(path: Path, offset: Long) -> Result<InStream, Checked<FsError>> => path {
@@ -153,7 +154,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return open_read_at(Path { value: real }, offset)
+        let Some real_some2 = real
+        return open_read_at(Path { value: real_some2 }, offset)
     }
 
     fn open_write(path: Path) -> Result<OutStream, Checked<FsError>> => path {
@@ -162,7 +164,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return open_write(Path { value: real })
+        let Some real_some3 = real
+        return open_write(Path { value: real_some3 })
     }
 
     fn open_append(path: Path) -> Result<OutStream, Checked<FsError>> => path {
@@ -171,7 +174,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return open_append(Path { value: real })
+        let Some real_some4 = real
+        return open_append(Path { value: real_some4 })
     }
 
     // A refused path simply does not exist, since the answer is a `Bool` with
@@ -182,7 +186,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return false
         }
-        return exists(Path { value: real })
+        let Some real_some5 = real
+        return exists(Path { value: real_some5 })
     }
 
     fn metadata(path: Path) -> Result<FileInfo, Checked<FsError>> => path {
@@ -191,7 +196,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return metadata(Path { value: real })
+        let Some real_some6 = real
+        return metadata(Path { value: real_some6 })
     }
 
     fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path {
@@ -200,7 +206,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return list_dir(Path { value: real })
+        let Some real_some7 = real
+        return list_dir(Path { value: real_some7 })
     }
 
     fn create_dirs(path: Path) -> Result<None, Checked<FsError>> => path {
@@ -209,7 +216,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return create_dirs(Path { value: real })
+        let Some real_some8 = real
+        return create_dirs(Path { value: real_some8 })
     }
 
     fn delete(path: Path) -> Result<None, Checked<FsError>> => path {
@@ -218,7 +226,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real is None {
             return Err(fs_escaped(path_text))
         }
-        return delete(Path { value: real })
+        let Some real_some9 = real
+        return delete(Path { value: real_some9 })
     }
 
     // Both ends are checked: a rename is two paths, and either may escape.
@@ -233,6 +242,8 @@ export handler RestrictedFs(root: Path) [Fs] for Fs {
         if real_to is None {
             return Err(fs_escaped(to_text))
         }
-        return rename_path(Path { value: real_from }, Path { value: real_to })
+        let Some real_from_some = real_from
+        let Some real_to_some = real_to
+        return rename_path(Path { value: real_from_some }, Path { value: real_to_some })
     }
 }

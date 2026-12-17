@@ -109,7 +109,7 @@ fn poison_after_mutation() -> Int {
 // parameter that consumes its argument still refuses it.
 fn show(step: Str?) [Console] -> None {
     when step {
-        is Some { println(step) }
+        is Some step_some { println(step_some) }
         is None { println("done") }
     }
 }

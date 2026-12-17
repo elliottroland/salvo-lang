@@ -190,7 +190,7 @@ fn show(c: Cmd) -> Str {
 
 fn back(c: Cmd) -> Str => !c {
     let again = decode<Cmd>(encode(c))
-    return if again is None { "refused" } else { show(again) }
+    return if again is Some again_some { show(again_some) } else { "refused" }
 }
 
 fn main() [use] {

@@ -97,7 +97,8 @@ fn main() [use] -> None {
         println("decode failed")
         return
     }
-    println(describe(back))
+    let Some back_some = back
+    println(describe(back_some))
     let arr: Array<Int> = array_of(10, 20, 30)
     println("${arr[2]} ${salvo_ix(2, 3, "here")}")
     use Counting()

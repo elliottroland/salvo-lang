@@ -1025,11 +1025,19 @@ impl<'f> Walker<'f> {
     /// itself, as any write does [deduce-field].
     fn poison(&self, root: &str, path: Option<&[crate::place::Step]>, event: &'static str, span: Span, m: Option<&FlowMutation>, moved: &mut Moved) {
         // Each victim with the links the event reaches.
+        // [binder-projection] A binder narrows its subject's storage: a write through it is a write
+        // through the subject, which is the acting handle too.
+        // Every local the acting name was written for is the actor, as the filter below spares them all.
+        let exempt_storage: Vec<String> = m
+            .and_then(|m| m.exempt.as_deref())
+            .map(|e| self.alias_of.keys().chain(moved.links.keys()).filter(|k| k.as_str() == e || written_name(k) == e).map(|k| self.storage(k).to_string()).collect())
+            .unwrap_or_default();
         let victims: Vec<(String, Vec<FlowLink>)> = moved
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
             .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref().is_some_and(|e| e == v.as_str() || e == written_name(v))))
+            .filter(|(v, _)| !exempt_storage.iter().any(|s| self.storage(v) == s))
             .map(|(v, ls)| {
                 // [fate-held] A spared value is still poisoned through a fn
                 // value it holds the root by.

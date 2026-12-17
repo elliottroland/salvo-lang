@@ -146,7 +146,7 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     }
     let w = if n > 2 { label() } else { None }
     if w is Str in None {
-        //~ type[Str]
+        //~ type[Option.Some Str]
         type?(w)
         n++
     }

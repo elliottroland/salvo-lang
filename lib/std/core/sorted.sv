@@ -399,7 +399,8 @@ export fn eq<K !canbe Mut, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp)
         if theirs is None {
             return false
         }
-        if !eq(value, theirs) {
+        let Some t = theirs
+        if !eq(value, t) {
             return false
         }
     }

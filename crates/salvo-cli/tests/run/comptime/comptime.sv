@@ -159,8 +159,8 @@ fn main() [use] -> None {
     use StdConsole()
     print(choices())
     let picked = parse_output("json")
-    if picked !is None {
-        let o = Opts { output: picked }
+    if picked is Some picked_some {
+        let o = Opts { output: picked_some }
         println("${o.output} ${parse_output("xml") is None}")
     }
 }
@@ -340,10 +340,10 @@ export struct Conf {
 import lib.conf
 
 fn show<T>(x: T?, ?to_str: (x: T) -> Str) [] -> Str => x {
-    if x is None {
-        return "(none)"
+    if x is Some x_some {
+        return to_str(x_some)
     }
-    return to_str(x)
+    return "(none)"
 }
 
 comptime fn defaults() [] -> Str {

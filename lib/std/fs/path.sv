@@ -114,7 +114,8 @@ export fn parent(p: Path) [] -> Path? => p {
     if cut is None {
         return None
     }
-    let (dir, _name) = cut
+    let Some cut_some = cut
+    let (dir, _name) = cut_some
     if is_empty(dir) {
         if starts_with(text, "/") && size(text) > 1 {
             return path("/")
@@ -141,7 +142,8 @@ export fn file_name(p: Path) [] -> Str? => p {
         }
         return text
     }
-    let (_dir, name) = cut
+    let Some cut_some2 = cut
+    let (_dir, name) = cut_some2
     if is_empty(name) {
         return None
     }
@@ -167,7 +169,8 @@ export fn extension(p: Path) [] -> Str? => p {
         if cut is None {
             return None
         }
-        let (stem, ext) = cut
+        let Some cut_some3 = cut
+        let (stem, ext) = cut_some3
         if is_empty(stem) {
             return None
         }
@@ -187,7 +190,8 @@ export fn stem(p: Path) [] -> Str? => p {
         if cut is None {
             return n
         }
-        let (stem, _ext) = cut
+        let Some cut_some4 = cut
+        let (stem, _ext) = cut_some4
         if is_empty(stem) {
             return n
         }

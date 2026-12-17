@@ -230,8 +230,8 @@ fn bad(c: List<Mut Entity>, a: Mut Entity in nosuch) [] -> None {
 // a fn and of an effect member — whether it is a read-only `get` or an
 // optional handle (user decision 2026-10-10).
 fn hp_of(e: Entity?) [] -> Int => e {
-    if e is Entity {
-        return e.hp
+    if e is Entity x {
+        return x.hp
     }
     return 0
 }
@@ -248,8 +248,8 @@ fn a_borrowed_optional_fits_a_kept_owned_optional(es: List<Mut Entity>) [Reader]
 // [proj-opt-slot] A `Mut` optional position needs a writable projection (a
 // locator's) or the owned value: a borrow with no place is for reading only.
 fn heal(e: Mut Entity?) [] -> None => e: Mut {
-    if e is Entity {
-        e.hp = e.hp + 1
+    if e is Entity x {
+        x.hp = x.hp + 1
     }
     return None
 }

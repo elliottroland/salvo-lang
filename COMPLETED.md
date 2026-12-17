@@ -168,6 +168,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03 — `Option` follows the known-arm model: a narrowed optional is its `Some` arm (N24) ([option-arms])
+
+The seventy-ninth batch's Q4 and the eighty-second batch, built: `x !is None` (or an `is None` exit, or `is Int` on an `Int?`) leaves
+`x` the one-arm subset `Option.Some P` (`Ty::option_some`, printed `Option.Some Int`), never `P`; its payload is reached by a binder
+(`is Some v`, `is Int v`, `let Some v = x`) or a pick, and a read of the name as its payload is `union-arm-reading:payload-read`, as for
+every other one-arm subset. `Some x` with no expected type keeps the payload's type (eighty-first batch Q1 (1d)), unchanged.
+- **Checker.** `option_side` gives the arm for the value-only side; `arm_value` includes `Some`; `allowed_payload_read` refuses it;
+  `map_union_arms` keeps the arm (it used to add `None`); `is_subtype` and `same_type` compare the arm by its payload without reading
+  it as the payload; a `Some` coerced into its payload's slot converts once (one diagnostic). A `when` over `Option.Some U`, `U` a
+  union, tests `U`'s arms through a recorded unwrap, as an `is` test of it does (`check_when_body`).
+- **IR.** `let Some v = x` on a narrowed name narrows the optional's storage (`bind_decided_arm`), justified as a read of the narrowed
+  name where the payload is itself a union (a `Held` arm index would name the payload's first arm: wrong code, caught by rustc and a
+  Kotlin `ClassCastException` in the run data); a name narrowed to `Option.Some (U.Str?)` of a `U??` storage narrows one optional
+  level at a time (`narrowed_local`). Flow: a binder narrows its subject's storage, so a write through it spares that storage.
+- **Rust.** A borrowed binder of the `Some` of an optional whose payload is a declared union (`is Some u` on a lent `AB?`) borrows the
+  enum where it stands (`match &o { Some(__v_) => __v_, … }`); it was `rs-union-positional:no-enum`.
+- **Sweep.** std (`lib/std/**`), run data, check data, emit data, examples (`examples/cli`'s `tls_some`), `modules/aws/examples`, LSP and
+  codegen inline programs, docs/language examples (Data-and-Types, Dumps, Projections, Throwing, Unions, Test-Kinds,
+  Compile-Time-Functions), with the retired codemod's `bind --data` (restored untracked and deleted again) and by hand for field and
+  tuple places, `when` subjects, tag payloads (`In v`) and scalar binders that were written (a scalar binder is a copy, eighty-second
+  batch: `++o` became `++o_int` then `o = o_int`). A `TEMPORARY` listing (`SALVO_N24_PICKS`) re-selected every overload with each `Some`
+  argument read as its payload, to find sites whose pick the change moved; removed with the sweep.
+- **Review fixes.** A call through a fn value or an implicit whose arguments the checker typed first (an implicit sharing a name with
+  declared overloads: `from_str`, `eq`, `hash`) did not read a narrowed `Some` as its payload; `check_fn_value_args` now notes the arm
+  slot for it too (std's `eq`, `hash`, args' `read_value`, `read_optional` rewritten with binders). `poison`'s binder-storage exemption
+  now spares the storage of every local the acting name was written for (a `HashMap` pick made it nondeterministic).
+  The fresh run then found seven test programs reading a narrowed `Some` through an implicit (`a == b` over `?eq`, `to_str(x)`,
+  `show(x)`), an interpolation or a field: rewritten with binders.
+- **End gates.** Fresh nextest: 1068 tests in 541.8s at 4 threads (`run_data` 306s), seven failures fixed as above and re-run
+  green; `modules/aws/check.sh`, `salvo analyze` in `lib/`, std's 175 tests and `salvo docs --check` green.
+- **An `over` leaf of an optional's `T` part** (orchestrator reading, open to the user's revision): `show(x) over T | None` with `x: T?`
+  binds a bare type variable to the arm `Option.Some T`, as a named union's leaf does (the eighty-first batch Q4 (b): the arm and
+  payload candidates, ranked as a call, the arm first). It was the one overload pick the pick listing found moved
+  (`check/over/positions.sv`, `optional`); that program means the same. Recorded in LANGUAGE_SPEC.md `[call-over-leaf]`.
+- **Fell out.** On `Option.Some None` (an `Int??` past `is Some` then past `is Some` again), `o is None` is refused (the name is the arm;
+  `check/flow/impossible_tests.sv`). Found, older than N24, in ROADMAP: a derived local's `Mut` binder writes through a kept parameter;
+  a consumed linear optional reports a leak after an `is None` exit; a named union's known arm refuses `when` over its payload union
+  where an `is` test of it reaches through.
+
 ### 2027-03 — The named-unions documents retired into the record (N20)
 
 N20, the last package of the named-unions build. The five working documents (NAMED_UNIONS.md, NAMED_UNIONS_BUILD.md, UNION_TAGS.md,
@@ -186,8 +225,8 @@ UNION_REPR.md, UNION_MODELS.md) are folded into "Design record: named unions" be
 - **Transitional list emptied.** Removed: the `SALVO_NU_LIST` hook (`nu_list.rs`, its 10 call sites in `check.rs`, the test
   contexts, two tools) and the codemod example; `nullable_vars` moved to `ir/build/nested.rs`; `pins_today.sv` (run data and check
   data) renamed `regressions.sv`.
-- **Built versus decided.** `Option`'s `Some` still reads as its payload (`o is Int` then `o + 1`, `c++` after `c is Int` on an `Int?`
-  analyze clean), against the seventy-ninth batch's Q4 and the eighty-second batch; in ROADMAP, not documented as built.
+- **Built versus decided.** `Option`'s `Some` still read as its payload (`o is Int` then `o + 1`, `c++` after `c is Int` on an `Int?`
+  analyzed clean), against the seventy-ninth batch's Q4 and the eighty-second batch; built by N24 (above).
 
 ### 2027-03-07 — Struct-like arms: `Tag { f: T, … }` declares an arm's payload in place (N23e) ([union-struct-arm])
 

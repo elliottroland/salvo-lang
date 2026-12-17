@@ -132,8 +132,8 @@ pub fn next__Mapping_<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent
         return None;
     };
     let mut f = m.f.clone();
-    let mut x__1_ = x.as_ref().unwrap();
-    let mut y: U = f(e_, x__1_, &*__r0_);
+    let mut x_some = x.as_ref().unwrap();
+    let mut y: U = f(e_, x_some, &*__r0_);
     return Some(y.clone());
 }
 
@@ -171,12 +171,13 @@ pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::le
         if x.is_none() {
             return None;
         };
-        let mut x__1_ = x.as_ref().unwrap();
-        if keep(e_, x__1_, &*__r0_) {
+        let mut x_some2 = x.as_ref().unwrap();
+        if keep(e_, x_some2, &*__r0_) {
+            let mut x__1_ = x.as_ref().unwrap();
             return Some(x__1_.clone());
         };
     }
-    panic!("salvo: unreachable at std.core.seq:377:5");
+    panic!("salvo: unreachable at std.core.seq:378:5");
     return None;
 }
 
@@ -254,8 +255,9 @@ pub fn next__TakingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::
         return None;
     };
     let mut keep = t.keep.clone();
-    let mut x__1_ = x.as_ref().unwrap();
-    if keep(e_, x__1_, &*__r0_) {
+    let mut x_some3 = x.as_ref().unwrap();
+    if keep(e_, x_some3, &*__r0_) {
+        let mut x__1_ = x.as_ref().unwrap();
         return Some(x__1_.clone());
     };
     t.done = true;
@@ -342,14 +344,14 @@ pub fn next__SkippingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate
         if x.is_none() {
             return None;
         };
-        let mut x__1_ = x.as_ref().unwrap();
-        if !(skip(e_, x__1_, &*__r0_)) {
+        let mut x_some4 = x.as_ref().unwrap();
+        if !(skip(e_, x_some4, &*__r0_)) {
             t.started = true;
-            let mut x__2_ = x.as_ref().unwrap();
-            return Some(x__2_.clone());
+            let mut x__1_ = x.as_ref().unwrap();
+            return Some(x__1_.clone());
         };
     }
-    panic!("salvo: unreachable at std.core.seq:604:5");
+    panic!("salvo: unreachable at std.core.seq:607:5");
     return None;
 }
 

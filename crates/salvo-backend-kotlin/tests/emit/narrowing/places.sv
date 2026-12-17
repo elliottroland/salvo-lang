@@ -49,11 +49,11 @@ struct Holder {
 }
 
 fn describe(p: Person) -> Str => p {
-    if p.surname is Str {
-        // [ir-narrow] A narrowed projection is read through a narrowing
+    if p.surname is Str surname {
+        // [ir-narrow] A narrowed projection's binder is a narrowing
         // binding made where the test held.
         //~ emits: : String = p.surname!!
-        return "${p.name} ${p.surname}"
+        return "${p.name} ${surname}"
     }
     return p.name
 }
@@ -63,9 +63,9 @@ fn main() [use] -> None {
     println(describe(Person {name: "Ann", surname: "Lee", address: Mut Address {city: "Rome"}}))
     println(describe(Person {name: "Bo", address: Mut Address {city: None}}))
     let p = Person {name: "Cy", surname: "Ray", address: Mut Address {city: "Oslo"}}
-    if p.address.city is Str {
+    if p.address.city is Str city {
         //~ emits: : String = p.address.city!!
-        println("city ${p.address.city}")
+        println("city ${city}")
     }
     let h = Holder {result: Ok(3)}
     if h.result is Ok ok {
@@ -90,12 +90,12 @@ struct Reading {
 fn main() [use] -> None {
     use StdConsole
     let r = Reading {label: "temp", value: 21}
-    if r.value is Int {
+    if r.value is Int value {
         // [ir-narrow] One rule for `val` and `var` properties: the narrowing
         // binding, which a `val` needs no more than a `var` does but costs
         // nothing either.
         //~ emits: : Int = r.value!!
-        println("${r.label}: ${r.value + 1}")
+        println("${r.label}: ${value + 1}")
     }
     let empty = Reading {label: "none"}
     if empty.value is Int {
@@ -157,12 +157,11 @@ fn main() [use] {
 }
 
 //--- a_write_to_a_narrowed_local_goes_to_its_storage
-// [ir-narrow] [kt-mutability] A step or an assignment of a local narrowed
-// from an optional writes the local's own `var`, not only the narrowing it
-// reads (which was a `val` kotlinc refused to reassign): a step writes both,
-// so a read later in the statement sees it, and the read after the branch
-// narrows the local again. An `is` binding is a local of its own: written,
-// it is a `var`.
+// [ir-narrow] [kt-mutability] [option-arms] A local narrowed past `None` is
+// the arm `Some`, written through its binder: an `is` binding is a local of
+// its own, so written, it is a `var`, and assigned back to the local it
+// writes the local's own `var`; the read after the branch narrows the local
+// again.
 fn start() [] -> Int? {
     return 12
 }
@@ -171,12 +170,12 @@ fn main() [use] -> None {
     use StdConsole()
     //~ emits: var o: Int? = salvo.main.start()
     let o = start()
-    if o is Int {
-        //~ emits: var o__3_: Int = o!!
-        //~ emits: val __new__4_: Int = (o__3_ + 1)
-        //~|             o__3_ = __new__4_
-        //~|             o = __new__4_
-        ++o
+    if o is Int o_int {
+        //~ emits: var oInt: Int = o!!
+        //~ emits: oInt = (oInt + 1)
+        ++o_int
+        //~ emits: o = oInt
+        o = o_int
         //~ emits: o = 5
         o = 5
     }

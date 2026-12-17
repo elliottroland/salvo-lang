@@ -195,12 +195,13 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
     fn next_deadline(&mut self) -> Option<i64> {
         let mut earliest: Option<i64> = None;
         for mut at in self.ats.iter().copied() {
-            if if earliest.is_none() {
-                true
+            let mut earlier: bool = if earliest.is_some() {
+                let mut e = earliest.unwrap();
+                (at < e)
             } else {
-                let mut earliest__1_ = earliest.unwrap();
-                (at < earliest__1_)
-            } {
+                true
+            };
+            if earlier {
                 earliest = Some(at);
             };
         }
@@ -307,13 +308,13 @@ impl crate::std_runtime_timers::__Stateless_Wheel_ for Wheeling {
             if until.is_none() {
                 return;
             };
-            let mut until__1_ = until.unwrap();
-            let mut wait: i64 = i64::wrapping_sub(until__1_, crate::std_runtime::now_nanos());
+            let mut until_some = until.unwrap();
+            let mut wait: i64 = i64::wrapping_sub(until_some, crate::std_runtime::now_nanos());
             if (wait > 0i64) {
                 crate::std_runtime::park_nanos_platform_(&crate::std_runtime::this_parker_platform_(), wait);
             };
         }
-        panic!("salvo: unreachable at std.runtime.timers:171:9");
+        panic!("salvo: unreachable at std.runtime.timers:172:9");
     }
 }
 
@@ -364,8 +365,8 @@ pub fn after_nanos(mut delay: i64, mut done: crate::scheduler::SalvoReply) {
     };
     let mut p: Option<crate::std_runtime::Parker> = crate::std_runtime_timers::__module_use0_0_().waker();
     if p.is_some() {
-        let mut p__1_ = p.as_ref().unwrap();
-        crate::std_runtime::unpark_platform_(p__1_);
+        let mut p_parker = p.as_ref().unwrap();
+        crate::std_runtime::unpark_platform_(p_parker);
     };
 }
 

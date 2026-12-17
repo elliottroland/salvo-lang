@@ -39,8 +39,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T i
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Some {
-        if keep(x) {
+    while x is Some x_some {
+        if keep(x_some) {
             return x
         }
         x = step(t.src)
@@ -85,8 +85,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> T? => t: Mut
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Some {
-        if keep(x) {
+    while x is Some x_some {
+        if keep(x_some) {
             return x
         }
         x = step(t.src)

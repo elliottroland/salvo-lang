@@ -12,7 +12,8 @@ fn main() [use] {
     println("upper ${to_upper(other ?: unreachable!())}")
     let xs: Mut List<Int>? = Mut List(1)
     add(xs ?: unreachable!(), 3)
-    println("xs ${size(xs)}")
+    let Some xs_some = xs
+    println("xs ${size(xs_some)}")
 }
 //= stdout
 //= found
@@ -29,20 +30,20 @@ struct Box { label: Str? }
 fn main() [use] {
     use StdConsole()
     let name: Str? = "hello"
-    if name is Str {
-        println("size ${size(name)}")
-        println("kept ${len_of(name)}")
-        let held: Str = name
+    if name is Str name_str {
+        println("size ${size(name_str)}")
+        println("kept ${len_of(name_str)}")
+        let held: Str = name_str
         println("held ${held}")
-        println("owned ${shout(name)}")
+        println("owned ${shout(name_str)}")
     }
     let b = Box { label: "boxed" }
-    if b.label is Str {
-        println("field ${len_of(b.label)}")
+    if b.label is Str b_label {
+        println("field ${len_of(b_label)}")
     }
     let n: Int? = 4
-    if n is Int {
-        println("copy ${n + n}")
+    if n is Int n_int {
+        println("copy ${n_int + n_int}")
     }
 }
 //= stdout

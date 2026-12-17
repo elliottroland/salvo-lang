@@ -78,8 +78,8 @@ export type Number = Int
         let eq_diag = eq(a, b) over * else {
             None
         }
-        if eq_diag !is None {
-            return eq_diag
+        if eq_diag is Some eq_diag_some {
+            return eq_diag_some
         }
         when {
             a is Int a_int2 && b is Double b_double {

@@ -280,7 +280,7 @@ fn withint<T>(x: Either<T, Int>, ?w: (v: Either<T, Int>) -> Int) -> () -> Int =>
 
 fn wa(v: A?) -> Int {
     return when v {
-        is A { v.n }
+        is A v_a { v_a.n }
         is None { 0 }
     }
 }

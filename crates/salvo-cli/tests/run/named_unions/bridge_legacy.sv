@@ -39,8 +39,8 @@ fn main() [use] -> None {
     show(widen_reordered(d))
     let e: (Long | Int)? = 11
     let f = widen_optional(e)
-    if f !is None {
-        show(f)
+    if f is Some f_some {
+        show(f_some)
     }
     let g: (Long | Int)? = None
     println("${widen_optional(g) is None}")

@@ -94,11 +94,11 @@ fn main() [use] -> None {
     use StdConsole()
     let o: Int? = 10
     let k = 0
-    if o is Int {
-        (o, k) = (o + 1, 2)
+    if o is Int o_int {
+        (o, k) = (o_int + 1, 2)
     }
-    if o is Int {
-        println("${o} ${k}")
+    if o is Int o_int2 {
+        println("${o_int2} ${k}")
     }
     let n = Mut Names { first: "ada", last: "lovelace" }
     (n.first, n.last) = (n.last, n.first)

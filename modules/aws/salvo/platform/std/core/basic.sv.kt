@@ -161,9 +161,9 @@ fun eq__Number_Number_(a: Number, b: Number): Boolean {
     } else {
         null
     })
-    if (!((eqDiag == null))) {
-        val eqDiag__9_: Boolean = eqDiag!!
-        return eqDiag__9_
+    if ((eqDiag != null)) {
+        val eqDiagSome: Boolean = eqDiag!!
+        return eqDiagSome
     }
     return if (((a is Number.Int) && (b is Number.Double))) {
         val aInt2: Int = ((a as Number.Int).value as Int)

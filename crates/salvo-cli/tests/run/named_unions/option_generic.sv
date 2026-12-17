@@ -13,8 +13,8 @@ fn show(x: Int??) [] -> Str => x {
     if x is None {
         return "empty"
     }
-    if x is Int {
-        return "first is ${x}"
+    if x is Int x_int {
+        return "first is ${x_int}"
     }
     return "?"
 }

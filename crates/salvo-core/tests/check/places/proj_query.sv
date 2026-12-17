@@ -148,7 +148,8 @@ fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(A in xs, B in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (A in xs, B in ys) = (x, y)
+        let Some y_some = y
+        let pair: (A in xs, B in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }
@@ -163,7 +164,7 @@ fn main() -> None {
         proj?(p)
         proj!(p: tags names)
         add(tags, "z")
-        //~ proj[names in .0 live, tags in .1 poisoned by `add(tags, …)` at line 23]
+        //~ proj[names in .0 live, tags in .1 poisoned by `add(tags, …)` at line 24]
         proj?(p)
         proj!(p: names)
         // At a position, the root covers the probed value.
