@@ -37793,6 +37793,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // `local` is refused, not typed into both).
                 let inferred_target = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name));
                 let expect = if inferred_target { unsay_links(&target_ty) } else { target_ty.clone() };
+                // [var-drop-assign] A union variable takes values of its declaration without the
+                // droppable claims of its arms' payloads, so the value is typed against that.
+                let expect = match target {
+                    Expr::Ident(id) if target_ty.is_union_like() && !self.lookup(&id.name).is_some_and(|v| v.is_handler_state) => self.union_dropped(&expect).unwrap_or(expect),
+                    _ => expect,
+                };
                 let site = if inferred_target { CoerceSite::InferredLocal } else { CoerceSite::of_place(target) };
                 let site = self.note_site(value.span(), site);
                 let value_ty = self.check_expr(value, Some(&expect));
@@ -37937,8 +37943,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(var_id) = root_var_id {
                         self.erase_elem_identities(var_id);
                     }
+                    // [var-drop-assign] A union that took a value without the claims of its arms'
+                    // payloads reads as the declaration without them, whichever arm the value is.
+                    let union_dropped = if drops_fit && target_ty.is_union_like() { self.union_dropped(&target_ty) } else { None };
                     if let Some(var) = self.lookup_mut(&id.name) {
-                        var.narrowed = if widened_fit { target_ty.clone() } else { value_ty };
+                        var.narrowed = match union_dropped {
+                            Some(dropped) => dropped,
+                            None if widened_fit => target_ty.clone(),
+                            None => value_ty,
+                        };
                         // [proj-mixed] A named owned value a read-only
                         // projection local took is a root of it: the local
                         // projects the name, so a join with a projection on
@@ -46859,8 +46872,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// once the declaration's droppable qualifiers are set aside. Not for a
     /// union, whose arms are its runtime shape: a value has to be one of them.
     fn assign_drop_fits(&self, value: &Ty, declared: &Ty) -> bool {
-        if declared.is_union_like() || value.is_unknown() {
+        if value.is_unknown() {
             return false;
+        }
+        // [var-drop-assign] A union takes any value of the declaration once the droppable claims
+        // on its arms' payloads are set aside.
+        if declared.is_union_like() {
+            return self.union_dropped(declared).is_some_and(|dropped| crate::types::converts_into(value, &dropped));
         }
         let droppable: HashSet<String> = declared
             .claims()
@@ -46869,6 +46887,47 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|q| self.removal_block(q).is_none())
             .collect();
         !droppable.is_empty() && crate::types::converts_into(value, &declared.clone().remove_quals(&droppable))
+    }
+
+    /// [var-drop-assign] A named union without the droppable claims on its arms' payloads, the type
+    /// a variable declared as it reads as once such a claim was dropped: the claims of a tagged arm's
+    /// payload (and of `Option`'s `Some`), the droppable ones as at the top level. An untagged arm's own
+    /// claim is its identity (`NonEmpty Str` beside `Int`), so it stays. `None` where nothing is
+    /// droppable.
+    fn union_dropped(&self, declared: &Ty) -> Option<Ty> {
+        let bare = declared.strip_quals();
+        let Ty::Subset { ceiling, arms, .. } = bare else { return None };
+        let blocked = |q: &String| self.removal_block(q).is_some();
+        // `Option` is read as the flat optional it erases to: its `Some` payload is rebuilt as the
+        // optional of the rest.
+        if bare.is_option() {
+            let mut names: HashSet<String> = HashSet::new();
+            bare.rebuild_set(|a| {
+                names.extend(a.claims().iter().map(|q| q.name.clone()).filter(|q| !blocked(q)));
+                a.clone()
+            })?;
+            if names.is_empty() {
+                return None;
+            }
+            let dropped = bare.rebuild_set(|a| a.clone().remove_quals(&names))?;
+            return Some(dropped.qualify(declared.quals().to_vec()));
+        }
+        // A declared union keeps its declaration: the payloads of its tagged arms read without the
+        // claims, as a narrowed payload does.
+        let tagged: Vec<usize> = (0..ceiling.info.arms.len()).filter(|i| !ceiling.info.arms[*i].auto_tagged).collect();
+        let names: HashSet<String> = tagged.iter().flat_map(|i| ceiling.arm_payload(*i).claims().iter().map(|q| q.name.clone()).collect::<Vec<_>>()).filter(|q| !blocked(q)).collect();
+        if names.is_empty() {
+            return None;
+        }
+        let mut out = ceiling.clone();
+        for i in tagged {
+            let payload = ceiling.arm_payload(i);
+            let dropped = payload.clone().remove_quals(&names);
+            if dropped != payload {
+                out = out.with_narrowed(i, dropped);
+            }
+        }
+        Some(Ty::subset(out, arms.clone()).qualify(declared.quals().to_vec()))
     }
 
     /// [var-drop-assign] A plain value stored where the variable's storage is

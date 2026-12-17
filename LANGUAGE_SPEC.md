@@ -4741,9 +4741,20 @@ Conventions:
   ceiling, the variable's qualifiers are always its value's. **`Mut` is one
   of them**: a `Mut Str` variable takes a `Str`, and reads without `Mut`.
   * The droppable qualifiers are the declaration's top-level ones outside
-    `qual_drop_block` (`once`, `Linear`, a borrow stay). Not for a union,
-    whose arms are its runtime shape, nor for a handler's state, which every
-    member reads at its declared type.
+    `qual_drop_block` (`once`, `Linear`, a borrow stay). Not for a handler's
+    state, which every member reads at its declared type.
+  * **A union variable** (user decision 2027-03, eighty-sixth batch, question
+    106) takes a value of its declaration once the droppable claims on its
+    arms' payloads are dropped (`union_dropped`, `assign_drop_fits`): those of a
+    tagged arm's payload and of `Option`'s `Some`. The value may be in any arm
+    (`if i is Some n { i = None }`; `i = n + 1` on an inferred `(Idx(s) Int)?`
+    reads `Int?` after it), and it may not stop being a value of the union: an
+    untagged arm's own claim is its identity (`type Text = NonEmpty Str | Int;
+    t = ""` is refused). The variable reads as the declaration without the
+    dropped claims (a declared union keeps its declaration, its arms'
+    payloads narrowed [union-narrow-payload]); a variable declared as a subset
+    of a union's arms takes only values of those arms. Storage stays the
+    declaration's.
   * At a join the variable keeps what every path has (as a call's drop
     does); a path that narrowed it to an arm is not trusted past an
     assignment that may have replaced it, so the variable reads as declared

@@ -168,6 +168,18 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-06 — A union variable drops the claims on its arms' payloads on assignment (question 106) ([var-drop-assign])
+
+- **`assign_drop_fits` takes unions.** A union variable accepts a value of its declaration once the droppable claims on its arms'
+  payloads are dropped (`union_dropped`): the payload claims of a tagged arm and of `Option`'s `Some`; an untagged arm's own claim
+  is its identity, so `type Text = NonEmpty Str | Int; t = ""` stays refused. The value is typed against the dropped declaration
+  (`expect` in the assignment), and the variable then reads as that (`Int?` after `i = n + 1` on an `(Idx(s) Int)?`), a declared union
+  by narrowed payloads (`Ceiling::with_narrowed`, so the backends see the declaration) and an optional by `rebuild_set`. Same
+  droppable set as the top level; a subset declaration takes only its arms' values; a join keeps what every path has (the path
+  that assigned `None` has no claim, so the join reads `Int?`). Check data `named_unions/var_drop_assign.sv`, run data the same name.
+- **Found, not fixed:** `show(v ::)` from a `Verdict` into a second union `Plain` with the same arms but another payload type emits no
+  conversion on Kotlin (kotlinc "actual type is 'Verdict'"), with or without this change; Rust converts.
+
 ### 2027-03-06 — Literal binders (question 105 (b)) ([union-literal-binder])
 
 - **A literal test takes a binder.** `m is "fast" s`, `m is "fast" | "slow" s` and `is "a" | "b" t` in a `when` head parse and bind

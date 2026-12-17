@@ -888,6 +888,15 @@ The rules:
   `NonEmpty List<Int>` takes an empty list, and reads without `NonEmpty`
   afterwards. `Mut` is no exception: a `Mut Str` variable takes a plain `Str`,
   and reads as a `Str` until a `Mut Str` is assigned.
+- **A union variable drops the claims on its arms' payloads**: with `let i =
+  index_of(xs, 20)` an `(Idx(xs) Int)?`, `i = n + 1` is accepted, whichever arm
+  the value is in, and `i` reads as an `Int?` afterwards (the same holds for
+  `i = None`, which is a value of the declaration as it is). The value must stay
+  a value of the union: an arm that is untagged is told apart by its type, so its
+  claim stays (`type Text = NonEmpty Str | Int` takes no plain `Str`), and a
+  variable declared as some of a union's arms (`Json.(Str | Number)`) takes
+  only values of those arms. The claims of a tagged arm's payload (`Good
+  (NonEmpty Str)`) drop as a top-level claim does.
 
 ## Converting: `x :: T` and `x ::`
 

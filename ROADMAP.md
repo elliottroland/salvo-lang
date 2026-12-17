@@ -125,6 +125,10 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 ### 0ej — Left by N23c (2027-02)
 
+- **Kotlin: `x ::` between two declared unions with the same arms but other payload types** (`type Verdict = Good (NonEmpty Str) | Bad Int`,
+  `type Plain = Good Str | Bad Int`, `show(v ::)` with `show(p: Plain)`) emits no conversion: kotlinc reports `actual type is 'Verdict', but
+  'Plain' was expected`; Rust converts. Found by the question 106 work.
+
 - **Transitional: a payload-less arm (and a row arm, a union of one arm) may still be read as the payload** (`allowed_payload_read` in
   `check.rs`). The literal arms' part of the allowance went with question 105 (b); nothing decides the rest yet.
 - **A one-arm part of a mixed literal union (`Mixed."x"`) is refused where a literal set or `Str` is wanted** (`take(m)` after `m is
