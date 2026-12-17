@@ -660,3 +660,47 @@ fn main() [use, spawn] {
 //= add 1; clear; add 3; 
 //= add 1; clear; add 3; 
 //= add 1; clear; add 3; 
+
+//--- a_reply_arm_never_reached_is_not_cloned_when_forwarding
+// [actor-message] A message narrowed to its non-`Reply` arms in one `when` arm and forwarded whole
+// compiles on Rust, though the whole union holds a `Reply`: only the kept arms are cloned.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+handler Cart() for Ordered Shop {
+    mailbox { capacity: 16 }
+    state { log: Str = "" }
+    send fn add(n: Int) { log = "${log}add ${n}; " }
+    send fn clear() { log = "${log}clear; " }
+    send fn report(out: Reply<Str>) => !out { out.send(copy(log)) }
+}
+
+fn one(shop: eff[Shop], m: message[Shop]) [] -> None => !m {
+    when m {
+        is .Add | .Clear { send(shop, m) }
+        is .Report r { send(shop, r) }
+    }
+}
+
+fn two(shop: eff[Shop], m: message[Shop]) [] -> None => !m {
+    when m {
+        is .Add a { send(shop, a) }
+        is .Clear | .Report { send(shop, m) }
+    }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(1)
+    let shop = spawn Cart() on p
+    one(copy(shop), Shop.Add { n: 1 })
+    two(copy(shop), Shop.Clear {})
+    println(waitfor out: Reply<Str> { one(copy(shop), Shop.Report { out }) })
+    println(waitfor out: Reply<Str> { two(copy(shop), Shop.Report { out }) })
+}
+//= stdout
+//= add 1; clear; 
+//= add 1; clear; 

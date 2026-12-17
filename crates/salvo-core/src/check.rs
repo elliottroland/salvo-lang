@@ -44426,7 +44426,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let binding = binding.as_ref().map(|b| {
             // [union-narrow-arm] One arm whose payload is a named union (`is Number n` on `Text Str
             // | Number`) binds that payload: one type, though the arm reads as the union's arms.
-            let bty = if matched.is_union_like() && binding_payload(&matched).is_none() {
+            let bty = if let Some(base) = literal_binder_base(&matched) {
+                base
+            } else if matched.is_union_like() && binding_payload(&matched).is_none() {
                 self.error(b.span, messages::is_binding_several_types());
                 matched.clone()
             } else {
@@ -45965,13 +45967,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(b) = &branch.binding {
                 // [union-narrow-arm] One arm whose payload is a named union binds that payload.
                 // [pick-kept-binder] A pick's generated binder of several kept arms is their subset.
-                if branch.hole.is_none() && strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
+                let literal_base = literal_binder_base(&narrow_ty);
+                if literal_base.is_none() && branch.hole.is_none() && strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
                     self.error(b.span, messages::when_bind_several_types());
                 }
                 // [union-narrow-arm] A binding names the payload of the one arm it matched.
                 // [pick-kept-binder] A pick over an optional keeps its payload part whole (the `Some`
                 // arm's payload), even when that is itself one arm of a named union.
                 let bty = match binding_payload(&narrow_ty) {
+                    _ if literal_base.is_some() => literal_base.clone().unwrap_or(Ty::Unknown),
                     Some(_) if branch.hole.is_some() && strip_proj_union(subj_ty).is_option() => narrow_ty.clone(),
                     Some(p) => p,
                     // A read-only borrow of a union matches its arms as written: a tagged arm's binder
@@ -49885,6 +49889,23 @@ fn takes_by_conversion(arg: &Ty, param: &Ty) -> bool {
 /// arm's payload, its claims kept (`Mut`), where the arm has one (`is Neg child` is an `Expr`).
 /// `Option`'s `Some` already is its payload, a payload-less arm has nothing to name, and a union
 /// of one arm, whole, is that union: each stays as it is.
+/// [union-literal-binder] The type a binder of a literal test (`is "fast" s`, `is "a" | "b" s`) has:
+/// the base type of the literals, the payload of the one run-time arm they are. `None` where `matched`
+/// is not made only of literals.
+fn literal_binder_base(matched: &Ty) -> Option<Ty> {
+    let bare = matched.strip_quals();
+    let lit = match bare {
+        Ty::Lit(l) => Some(l.base()),
+        Ty::Subset { ceiling, arms, .. } if !bare.is_option() && arms.len() > 0 => {
+            let mut bases = arms.iter().map(|i| crate::literal::arm_lit(&ceiling.arm_ty(i)).map(|l| l.base()));
+            let first = bases.next().flatten()?;
+            bases.all(|b| b == Some(first)).then_some(first)
+        }
+        _ => None,
+    }?;
+    Some(Ty::named(lit).qualify(matched.quals().to_vec()))
+}
+
 fn binding_payload(matched: &Ty) -> Option<Ty> {
     let bare = matched.strip_quals();
     if !bare.is_one_arm_subset() || bare.is_option() || matched.is_option() {
@@ -58219,13 +58240,13 @@ pub(crate) fn arm_value(ty: &Ty) -> bool {
 
 /// [union-arm-reading] A payload read the model allows for now: a one-arm subset that is its
 /// payload at run time (`Ty::tagged_arm` is `None`: a payload-less arm, a row arm handed on whole,
-/// a union of one arm, one whose other arms are empty rows), and a literal arm or set (`is "x" m`
-/// has no binder form yet; transitional until question 105 is answered). A non-literal arm of a
-/// union that also has literal arms is its arm, as every other one-arm subset is.
+/// a union of one arm, one whose other arms are empty rows). A literal arm or set is not one: its
+/// payload is reached by a binder (`is "x" s`), and a non-literal arm of a union that also has
+/// literal arms is its arm, as every other one-arm subset is.
 fn allowed_payload_read(ty: &Ty) -> bool {
     let bare = ty.strip_quals();
     if bare.is_lit_set() {
-        return true;
+        return false;
     }
     if bare.tagged_arm().is_some() {
         return false;
@@ -58234,7 +58255,7 @@ fn allowed_payload_read(ty: &Ty) -> bool {
     let Some(i) = arms.iter().next() else { return true };
     let arm = ceiling.arm_ty(i);
     let has_literals = (0..ceiling.info.arms.len()).any(|k| crate::literal::arm_lit(&ceiling.arm_ty(k)).is_some());
-    !has_literals || arms.len() == ceiling.info.arms.len() || arm.is_unit_tag() || crate::literal::arm_lit(&arm).is_some()
+    !has_literals || arms.len() == ceiling.info.arms.len() || arm.is_unit_tag()
 }
 
 /// [union-arm-reading] Whether a slot of type `slot` takes `value`, a value of one arm of a named

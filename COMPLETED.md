@@ -168,6 +168,19 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-06 — Literal binders (question 105 (b)) ([union-literal-binder])
+
+- **A literal test takes a binder.** `m is "fast" s`, `m is "fast" | "slow" s` and `is "a" | "b" t` in a `when` head parse and bind
+  the base type (`Str`), the payload of the run-time arm the literals are (`literal_binder_base`, `check.rs`). Several literals are
+  written out as `(m is "a" || m is "b") && m is Str s` by `lower_is`; the printer writes the binder after the last test.
+- **The literal part of `allowed_payload_read` is gone.** A one-arm part of a union with other arms (`Mixed."x"`) is the arm: passing
+  it where a literal set or `Str` is wanted is `union-arm-reading:payload-read` (the two-arm part `Mixed.("x" | "y")` still fits;
+  recorded in ROADMAP 0ej as a question). What the allowance still lets through: a payload-less arm, a row arm, a union of one arm.
+  Rewrote the two check-data cases that pinned the allowance (`literal_arm_ceiling.sv`, `narrow_payload.sv`); run data
+  `named_unions/literal_binders.sv`.
+- **Defect check (Part A of the run):** the Rust `.clone()` of an unreachable `Reply` arm in message forwarding does not reproduce;
+  run data `actors/messages.sv` `a_reply_arm_never_reached_is_not_cloned_when_forwarding` pins it.
+
 ### 2027-03-05 — Defect fixes after N23f: members named like std trait methods, and a free union's Reply arm handled apart ([rs-member-name] [linear-obligation] [rs-narrow-chain])
 
 - **An actor member named `drop` (or `clone`, `into`, `to_owned`, ...) compiles on Rust.** The handle forwarders called

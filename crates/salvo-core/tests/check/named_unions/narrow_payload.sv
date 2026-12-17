@@ -281,13 +281,17 @@ fn g(c: Cmd) [] -> Int {
     return 0
 }
 
-//--- a_literal_arm_still_reads_as_its_payload
-// Transitional (question 105): a literal arm has no binder form yet, so it reads as its payload.
+//--- a_literal_arm_is_not_read_as_its_payload
+// [union-literal-binder] A literal arm is an arm like another: its payload, the base type, is reached by a binder.
 type Mode = "fast" | "slow" | Custom Int
 
 fn f(m: Mode) [] -> Int {
     if m is "fast" {
+        //~ error[union-arm-reading:payload-read]
         let s: Str = m
+        return size(s)
+    }
+    if m is "slow" s {
         return size(s)
     }
     return 0

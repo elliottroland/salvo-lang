@@ -2021,6 +2021,7 @@ fn lower_one(sugar: Sugar) -> Expr {
 /// union's tests getting its own.
 fn lower_is(subject: Expr, mut checks: Vec<Vec<TypeRef>>, binding: Option<Ident>, not: Option<Span>, head: Span, span: Span) -> Expr {
     let union = checks.len() > 1;
+    let base = checks.first().and_then(|c| c.first()).and_then(|r| TypeLit::from_ref_name(&r.name.name)).map(|l| l.base());
     let mut end = checks[0].last().map(|r| r.span).unwrap_or_else(|| subject.span());
     for c in &checks[1..] {
         end = c.last().map(|r| r.span).unwrap_or(end);
@@ -2033,7 +2034,18 @@ fn lower_is(subject: Expr, mut checks: Vec<Vec<TypeRef>>, binding: Option<Ident>
             Expr::Is { subject: Box::new(subject.clone()), check: c, binding: None, hole: None, head, span: s }
         });
         let first = tests.next().expect("a union has tests");
-        tests.fold(first, |out, t| Expr::Binary { op: BinaryOp::Or, lhs: Box::new(out), rhs: Box::new(t), span })
+        let any = tests.fold(first, |out, t| Expr::Binary { op: BinaryOp::Or, lhs: Box::new(out), rhs: Box::new(t), span });
+        // [union-literal-binder] `s is "a" | "b" n`: the literals are one arm at run time, so the
+        // binder is the base type's test of the subject the first tests narrowed.
+        match (binding, base) {
+            (Some(b), Some(base)) => {
+                end = b.span;
+                let check = vec![TypeRef { name: Ident { name: base.to_string(), span: b.span }, args: Vec::new(), value_args: Vec::new(), from: Vec::new(), at: None, binder: false, established: false, union_head: false, alias: None, span: b.span }];
+                let bind = Expr::Is { subject: Box::new(subject.clone()), check, binding: Some(b.clone()), hole: None, head: b.span, span: b.span };
+                Expr::Binary { op: BinaryOp::And, lhs: Box::new(any), rhs: Box::new(bind), span }
+            }
+            _ => any,
+        }
     } else {
         end = binding.as_ref().map(|b| b.span).unwrap_or(end);
         Expr::Is { subject: Box::new(subject), check: checks.pop().unwrap_or_default(), binding, hole: None, head, span }

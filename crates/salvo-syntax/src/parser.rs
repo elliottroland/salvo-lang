@@ -328,6 +328,18 @@ pub const OVER_WORD: &str = "over";
 /// recovery from a broken declaration stops, at the start of a line.
 const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns", OVER_WORD];
 
+/// [union-literal-binder] Whether a test is one literal (`"fast"`, `3`, `true`).
+fn is_literal_test(check: &[TypeRef]) -> bool {
+    matches!(check, [r] if TypeLit::from_ref_name(&r.name.name).is_some())
+}
+
+/// [union-literal-binder] Whether every test is a literal and they share a base type, the one a
+/// binder after them has.
+fn are_literals_of_one_base(checks: &[&[TypeRef]]) -> bool {
+    let bases: Vec<Option<&'static str>> = checks.iter().map(|c| c.first().and_then(|r| TypeLit::from_ref_name(&r.name.name)).map(|l| l.base())).collect();
+    checks.iter().all(|c| is_literal_test(c)) && bases.windows(2).all(|w| w[0] == w[1])
+}
+
 impl<'s> Parser<'s> {
     pub fn new(source: &'s str, tokens: Vec<Token>, comments: Vec<Comment>) -> Self {
         let mut line_starts = vec![0u32];
@@ -7792,7 +7804,9 @@ impl<'s> Parser<'s> {
         // a lift has nothing single to name.
         if checks.len() > 1 {
             if let Some(b) = &binding {
-                self.error(messages::is_union_binding(), b.span);
+                if !are_literals_of_one_base(&checks.iter().map(Vec::as_slice).collect::<Vec<_>>()) {
+                    self.error(messages::is_union_binding(), b.span);
+                }
             }
             if !is_place_expr(&lhs) {
                 self.error(messages::is_union_subject_not_place(), lhs.span());
@@ -7875,7 +7889,7 @@ impl<'s> Parser<'s> {
             let close = self.expect(&TokenKind::RParen)?.span;
             return Some((checks, None, union.span.to(close)));
         }
-        let (check, binding) = self.parse_is_check_from(across)?;
+        let (check, mut binding) = self.parse_is_check_from(across)?;
         let start = check.first().map(|r| r.span).unwrap_or(at);
         let mut end = binding.as_ref().map(|b| b.span).or(check.last().map(|r| r.span)).unwrap_or(at);
         let mut checks = vec![check];
@@ -7889,9 +7903,20 @@ impl<'s> Parser<'s> {
             }
             let bar = self.bump().span;
             self.refuse_trailing("|", bar);
+            // [union-literal-binder] The binder of `is "a" | "b" s` follows the last literal test.
+            if checks.len() == 1 {
+                if let Some(first) = binding.take() {
+                    self.error(messages::is_union_binding(), first.span);
+                }
+            }
             let (more, b) = self.parse_is_check_after_bar()?;
             if let Some(b) = b {
-                self.error(messages::is_union_binding(), b.span);
+                let all: Vec<&[TypeRef]> = checks.iter().map(Vec::as_slice).chain(std::iter::once(more.as_slice())).collect();
+                if binding.is_none() && are_literals_of_one_base(&all) {
+                    binding = Some(b.clone());
+                } else {
+                    self.error(messages::is_union_binding(), b.span);
+                }
                 end = b.span;
             }
             end = more.last().map(|r| r.span).filter(|r| r.end > end.end).unwrap_or(end);
@@ -7978,6 +8003,11 @@ impl<'s> Parser<'s> {
             if refs.is_empty() {
                 if let Some(Type::Literal { value, span }) = self.parse_type_literal() {
                     refs.push(value.as_type_ref(span));
+                    // [union-literal-binder] `is "fast" s`: the binder names the payload of the arm the literal
+                    // is at run time, as a binder of any arm does.
+                    if self.same_line() && matches!(self.kind(), TokenKind::Ident(n) if n == crate::DISCARD || n.starts_with(|c: char| c.is_lowercase())) {
+                        binding = self.ident();
+                    }
                     break;
                 }
             }
@@ -10270,7 +10300,10 @@ impl<'s> Parser<'s> {
             let check = or.remove(0);
             if !or.is_empty() {
                 if let Some(b) = &binding {
-                    self.error(messages::is_union_binding(), b.span);
+                    let all: Vec<&[TypeRef]> = std::iter::once(check.as_slice()).chain(or.iter().map(Vec::as_slice)).collect();
+                    if !are_literals_of_one_base(&all) {
+                        self.error(messages::is_union_binding(), b.span);
+                    }
                 }
             }
             let body = self.parse_block()?;

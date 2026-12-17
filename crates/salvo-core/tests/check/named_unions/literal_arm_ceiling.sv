@@ -11,11 +11,42 @@ fn text(s: Str) [] -> Int { return 2 }
 fn use_it(m: Mixed) [] -> Int {
     //~ type[Mixed]
     type?(m)
-    // Narrowed to its literal, the part fits a set of literals and their base.
-    if m is "x" {
-        return take(m) + text(m)
+    // [union-literal-binder] Narrowed to its literal, the arm is the arm: its payload, the base
+    // type, is reached by a binder.
+    if m is "x" s {
+        //~ type[Str in m]
+        type?(s)
+        return text(s)
     }
     return 0
+}
+
+fn the_arm_is_not_its_payload(m: Mixed) [] -> Int {
+    if m is "x" {
+        //~ error[union-arm-reading:payload-read]
+        return take(m)
+    }
+    if m is "y" {
+        //~ error[union-arm-reading:payload-read]
+        return text(m)
+    }
+    return 0
+}
+
+fn several_literals_bind_the_base(m: Mixed) [] -> Int {
+    if m is "x" | "y" s {
+        //~ type[Str]
+        type?(s)
+        return text(s)
+    }
+    return 0
+}
+
+fn a_when_arm_binds_the_base(m: Mixed) [] -> Int {
+    return when m {
+        is "x" | "y" t { text(t) }
+        is Fst n { n }
+    }
 }
 
 fn build() [] -> Mixed {

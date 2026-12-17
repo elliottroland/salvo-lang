@@ -2053,6 +2053,24 @@ lists it, with no `::`, including a union that mixes literals with other arms (`
 its literals do (`"x" | "y"`, `Str`). Nothing is wrapped: unlike `"y"` passed to an `Int | Str`, where the `Str` enters an
 arm, a literal is its base at run time.
 
+A test of a literal takes a binder like a test of any arm. The binder is the payload of the run-time arm the
+literals are, the base type (`Str` for the literals of a string), and one binder follows several literals:
+
+```salvo
+type Speed = "fast" | "slow" | Num Int
+
+fn describe(m: Speed) -> Str {
+    if m is "fast" | "slow" s {
+        return "a speed: ${s}"      // s: Str
+    }
+    return "a number"
+}
+```
+
+A name narrowed to a single literal of a union that holds other arms (`Speed."fast"`) is that arm, not its payload:
+`let s: Str = m` after `m is "fast"` is `union-arm-reading:payload-read`, and `if m is "fast" s` is how its `Str` is
+reached.
+
 When two unions list the same literal, a bare `"GET"` fits both and an overload on each is ambiguous.
 Write the literal through the union that names it, `Method."GET"`, to pick one: the expression is a
 `Method`, and it is a plain `"GET"` at run time.

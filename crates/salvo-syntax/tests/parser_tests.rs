@@ -3682,6 +3682,23 @@ fn a_union_is_is_a_disjunction_of_tests() {
     assert!(matches!(&**operand, Expr::Binary { op: BinaryOp::Or, .. }));
 }
 
+/// [union-literal-binder] `s is "a" | "b" t` is the disjunction of the tests and the base type's test
+/// that binds, and the printer writes the binder after the last test.
+#[test]
+fn a_literal_binder_follows_the_last_of_several_tests() {
+    use salvo_syntax::ast::{BinaryOp, Expr, Item, Stmt};
+    let source = "fn f(s: Str) {\n    let a = s is \"a\" | \"b\" t\n}\n";
+    let (module, diagnostics) = common::lowered(source);
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
+    let Item::Fn(f) = &module.items[0] else { panic!() };
+    let Stmt::Let { value: Expr::Binary { op: BinaryOp::And, lhs, rhs, .. }, .. } = &f.body.as_ref().unwrap().stmts[0] else { panic!() };
+    assert!(matches!(&**lhs, Expr::Binary { op: BinaryOp::Or, .. }));
+    assert!(matches!(&**rhs, Expr::Is { binding: Some(b), check, .. } if b.name == "t" && check[0].name.name == "Str"));
+    let (written, diags) = salvo_syntax::parse_module(source);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(salvo_syntax::print::print_module(&written).text, source);
+}
+
 // [expr-as-qual] [syntax-lowered] `as!` and `as?` are kept as written, and
 // lowered before resolution to the constructs they stand for: an `if` around a
 // `let` and an `assert!`, or around an `is` test.

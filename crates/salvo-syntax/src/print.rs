@@ -950,7 +950,8 @@ impl<'n> Printer<'n> {
                 p.push(if k == 0 { " in " } else { " & " });
                 p.in_link(l);
             }
-            if let (0, Some(b)) = (i, binding) {
+            // [union-literal-binder] The binder of several literal tests follows the last.
+            if let (true, Some(b)) = (i + 1 == checks.len().max(1), binding) {
                 p.push(" ");
                 p.ident(b);
             }

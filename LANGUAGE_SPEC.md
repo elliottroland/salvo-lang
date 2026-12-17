@@ -820,8 +820,8 @@ Conventions:
   runtime arm) stay their payload
   (`Ty::tagged_arm` is `None` for them; **transitional** (user, 42nd batch (49)): the exclusions
   keep today's representation for the cases the flip does not yet carry, and ROADMAP 0do lists each
-  with what lifting it needs; a literal-set arm and a payload-less arm may still be read as the
-  payload until question 105 is answered, `allowed_payload_read`). A one-arm subset in a message or host signature is refused
+  with what lifting it needs; a payload-less arm may still be read as the
+  payload, `allowed_payload_read`). A one-arm subset in a message or host signature is refused
   [union-wire], and an optional of one arm is its union's optional (`Ty::held_in_its_ceiling`;
   user, 42nd batch (47)). Where the value could be taken both as its union
   and as its payload, it is taken as its union: a written arm and a narrowed name rank alike
@@ -2442,6 +2442,15 @@ Conventions:
   its bases, collapsed by [type-literal] (`literal::collapse_ty`); the IR
   erases it there (`erase`), never as an instance. Checker: `Ty::is_lit_set`,
   `Ty::is_literal_list`, `union_model::literal_info`.
+* [union-literal-binder] **A literal test takes a binder** (user decision 2027-03, eighty-sixth
+  batch, question 105 (b)): `x is "fast" s`, `x is "fast" | "slow" s` and a `when` head
+  `is "a" | "b" t` bind the payload of the run-time arm the literals are, their base type (`Str`,
+  `Int`, `Long`, `Bool`; `literal_binder_base`). One binder follows the last of several literal tests
+  and only literal tests take one (`is-union:binding` otherwise); `x is "a" | "b" s` is written out as
+  `(x is "a" || x is "b") && x is Str s` (`desugar::lower_is`). A one-arm part of a union holding
+  other arms (`Mixed."x"`) is that arm: reading it as its payload is `union-arm-reading:payload-read`
+  like any arm's (the allowance `allowed_payload_read` kept for literal arms is gone; what it still
+  allows is a payload-less arm, a row arm, a union of one arm).
 * [type-literal-qualified] **A qualified literal is its literal** (user
   decision 2026-10-20, the CLI design record round 2 Q1): `Short "port" | Short
   "verbose" | "host"` collapses into one `Str` at run time like any literal

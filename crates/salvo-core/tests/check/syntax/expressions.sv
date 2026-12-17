@@ -150,6 +150,32 @@ fn f(x: Int | Str | Bool) {
     let _a = x is Int | Str v
 }
 
+//--- literal_tests_take_one_binder_after_the_last
+// [union-literal-binder] Literals of one base take a binder after the last test; a binder anywhere
+// else, or over other tests, is refused.
+type Speed = "fast" | "slow" | Num Int
+type StrOrInt = Str | Int
+
+fn f(m: Speed, s: Str, mixed: StrOrInt) [] -> Int {
+    if s is "a" | "b" t {
+        return size(t)
+    }
+    if !(s is "a" | "b") {
+        return 0
+    }
+    //~ error[is-union:binding]
+    let _a = m is "fast" v | "slow"
+    //~ error[is-union:binding]
+    let _d = mixed is Int v | Str
+    //~ error[is-union:binding]
+    let _e = mixed is "a" v | "b" | 3
+    //~ error[is-union:binding]
+    let _b = m is Num | "slow" w
+    //~ error[is-union:binding]
+    let _c = mixed is "a" | 3 w
+    return 0
+}
+
 //--- a_union_is_tests_a_place
 // …and so is a subject that is not a place, since the subject is read once
 // per test.

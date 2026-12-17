@@ -125,8 +125,11 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 ### 0ej — Left by N23c (2027-02)
 
-- **Transitional: a literal-set arm and a payload-less arm may still be read as the payload** (`allowed_payload_read` in
-  `check.rs`). Question 105 (literal arms) decides it; the allowance goes with the answer.
+- **Transitional: a payload-less arm (and a row arm, a union of one arm) may still be read as the payload** (`allowed_payload_read` in
+  `check.rs`). The literal arms' part of the allowance went with question 105 (b); nothing decides the rest yet.
+- **A one-arm part of a mixed literal union (`Mixed."x"`) is refused where a literal set or `Str` is wanted** (`take(m)` after `m is
+  "x"`), though the two-arm part `Mixed.("x" | "y")` fits. Question for the user: should a part holding only literals fit its
+  literals and base whatever its size?
 - **Defect F1: a written `U.Arm` of an auto-tagged arm inside a tag payload type becomes its payload.** With
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
