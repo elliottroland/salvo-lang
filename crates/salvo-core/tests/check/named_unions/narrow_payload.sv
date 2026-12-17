@@ -296,3 +296,66 @@ fn f(m: Mode) [] -> Int {
     }
     return 0
 }
+
+//--- a_conversion_to_the_payload_type_is_a_payload_read
+// [union-arm-reading] `x :: Str` on a one-arm value reads its payload: only a binder reaches it
+// (`::` converts between unions and drops claims).
+type Json = Str | Num Int | Nul
+
+fn f(j: Json) [] -> Int {
+    if j is Str {
+        //~ error[union-arm-reading:payload-read]
+        let k = j :: Str
+        return size(k)
+    }
+    if j is Num {
+        //~ error[union-arm-reading:payload-read]
+        let n: Int = j :: Int
+        return n
+    }
+    return 0
+}
+
+fn by_binder(j: Json) [] -> Int {
+    if j is Str s {
+        return size(s)
+    }
+    return 0
+}
+
+//--- a_conversion_that_is_no_payload_read_stays
+// [union-arm-reading] `::` converts between unions and drops claims; none of them reads a payload.
+type Json = Str | Num Int | Nul
+type Json2 = Str | Num Int | Nul | Extra Int
+
+provenance qualifier Good<T> for T
+type Verdict = Good Int | Str
+
+fn widen(j: Json) [] -> Json2 => !j {
+    return j :: Json2
+}
+
+fn a_claim_drop(v: Verdict) [] -> Int {
+    if v is Good {
+        let n = v :: -Good
+        return n
+    }
+    return 0
+}
+
+fn a_claim_keep(v: Verdict) [] -> Int {
+    if v is Good {
+        let _n = v :: Good
+        return 0
+    }
+    return 0
+}
+
+fn the_payload_type_by_expectation(j: Json) [] -> Int {
+    if j is Str {
+        //~ error[union-arm-reading:payload-read]
+        let s: Str = j ::
+        return size(s)
+    }
+    return 0
+}

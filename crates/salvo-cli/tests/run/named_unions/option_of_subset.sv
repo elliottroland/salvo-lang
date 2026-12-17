@@ -21,7 +21,7 @@ fn pick(text: Str) [Throw<Bad>] -> Json.(Bool | Null) {
 
 fn show(j: Json.(Bool | Null)) -> Str {
     return when j {
-        is Bool { "bool ${j :: Bool}" }
+        is Bool b { "bool ${b}" }
         is Null { "null" }
     }
 }

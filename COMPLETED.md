@@ -168,6 +168,13 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-06 — `x :: Str` on a one-arm value is a payload read (question 108 (a)) ([union-arm-reading])
+
+- `j :: Str` on a `Json.Str` (and `j :: Int` on `Json.Num`) is `union-arm-reading:payload-read`: `check_retype_expr` records the unwrap
+  for a written-type or keep-list `::` whose result is not a union; a claim drop (`:: -Q`) is untouched. Two run programs
+  (`named_unions/option_of_subset.sv`, `tag_param.sv`) that read the payload this way now bind it (`is Bool b`, `is Str s`); check data
+  `named_unions/narrow_payload.sv`. The ROADMAP question is gone.
+
 ### 2027-03-06 — A union variable drops the claims on its arms' payloads on assignment (question 106) ([var-drop-assign])
 
 - **`assign_drop_fits` takes unions.** A union variable accepts a value of its declaration once the droppable claims on its arms'

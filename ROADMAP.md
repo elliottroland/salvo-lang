@@ -138,9 +138,6 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
   (`Ok Str`) for now.
-- **Question: `x :: Str` on a `Json.Str` is accepted** (an arm and its payload type fit each other, `[union-narrow-arm]`), so a `::`
-  to the payload type is one explicit payload read the model does not name. Decide whether it stays (language question; the
-  `qual-retype:tag-not-claim` message and the stale `[tag-transparent]` / `[is-check]` citations were corrected by N23f).
 - **Finding: the unwrap spellings are gone, not refused by a message of their own.** `U.*` and `x :: -Expr.*` are parse errors;
   `x :: -Tag` parses as a claim drop and is `qual-retype:tag-not-claim`; `x ::= U.Tag` is the plain conversion
   (`qual-retype:missing-arms` from a wider union).

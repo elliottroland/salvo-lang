@@ -8,7 +8,7 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
         return when json {
             is Object { json.object_show() }
             is Array { json.array_show() }
-            is Str { "\"${json :: Str}\"" }
+            is Str s { "\"${s}\"" }
             is Null { "null" }
         }
     }

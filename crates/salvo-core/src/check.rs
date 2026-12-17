@@ -36955,6 +36955,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some((logical, _)) = self.retype_of(&ty, retype) else {
             return if ty.is_unknown() { Ty::Unknown } else { ty };
         };
+        // [union-arm-reading] `x :: Str` on a one-arm value reads its payload: a payload is reached
+        // only by a binder (`let Str s = x`); `::` converts between unions and drops claims.
+        if arm_value(&ty) && !logical.is_union_like() && matches!(retype.kind, RetypeKind::Keep(_)) && self.retype_names_base(&ty, retype) {
+            self.record_unwrap_arm(span, &ty);
+        }
         if !Self::carries_mut(&logical) {
             if Self::carries_mut(&ty) {
                 self.record_mut_drop(span, ty);
@@ -36963,6 +36968,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         logical
+    }
+
+    /// [union-arm-reading] Whether a keep list names a base type (`x :: Str`), as against only claims
+    /// (`x :: NonEmpty`): the re-typing then reads the one arm's payload.
+    fn retype_names_base(&mut self, ty: &Ty, retype: &'p Retype) -> bool {
+        let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+        let pat = self.parse_check(retype.refs(), Some(ty));
+        self.out.errors.truncate(mark);
+        self.refusals.truncate(refused);
+        pat.base.is_some() && !pat.unresolved
     }
 
     /// [qual-retype] The type a keep list writes when it is not a keep list:

@@ -2451,6 +2451,11 @@ Conventions:
   other arms (`Mixed."x"`) is that arm: reading it as its payload is `union-arm-reading:payload-read`
   like any arm's (the allowance `allowed_payload_read` kept for literal arms is gone; what it still
   allows is a payload-less arm, a row arm, a union of one arm).
+* [union-arm-reading] **`x :: Str` on a one-arm value is a payload read** (user decision 2027-03,
+  eighty-sixth batch, question 108 (a)): `j :: Str` with `j` known to be `Json.Str`, or `j :: Int`
+  on `Json.Num`, is `union-arm-reading:payload-read` like any read of the payload; `let Str s = j` and
+  `is Str s` reach it. `::` stays for conversions between unions and for claim drops (`x :: -Q`), which
+  are not payload reads (`check_retype_expr`).
 * [type-literal-qualified] **A qualified literal is its literal** (user
   decision 2026-10-20, the CLI design record round 2 Q1): `Short "port" | Short
   "verbose" | "host"` collapses into one `Str` at run time like any literal

@@ -1290,6 +1290,10 @@ fn demo() {
 
 Unions of literals are their base everywhere, since their arms are one arm at run time.
 
+**`::` does not reach a payload.** A value that is one arm (`Json.Str`, `Json.Num`) is not its payload, and `j :: Str` or `j ::
+Int` on it is no way to say so: it is the same payload-read error. A binder reaches the payload (`is Str s`, or `let Str s = j`
+where `j` is exactly that arm). `::` converts between unions and drops claims (`x :: -NonEmpty`).
+
 **A call over the arms is written `over`.** With only `takes(Int)`, `takes(read())` is an error, and
 `takes(read()) over *` runs `takes` once per arm, which matters when there is more than one overload
 (with `takes(Int)` and `takes(Result<Int, Int>.Ok)`, the `Ok` arm reaches `takes(Result<Int, Int>.Ok)`). The same holds wherever a
