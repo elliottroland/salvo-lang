@@ -210,15 +210,15 @@ struct HttpError { code: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) -> Outcome<U, ...E> => !r, f {
-    if r is Done {
-        return Done f(r)
+    if r is Done r_done {
+        return Done f(r_done)
     }
     return r
 }
 
 fn show(r: Outcome<Str, ParseError | HttpError>) -> Str => r {
     return when r {
-        is Done { r }
+        is Done r_done2 { copy(r_done2) }
         is ParseError { "parse ${r.at}" }
         is HttpError { "http ${r.code}" }
     }

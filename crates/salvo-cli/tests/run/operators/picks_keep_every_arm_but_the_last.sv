@@ -45,7 +45,7 @@ fn parse(n: Int) [] -> Result<Int, Str> {
 }
 
 fn routed(n: Int) [] -> Str {
-    let kept = parse(n) ?: return "failed: ${_ :: -Err}"
+    let kept = parse(n) ?: return "failed: ${_}"
     return "ok ${kept}"
 }
 

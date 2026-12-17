@@ -27,6 +27,7 @@ type Number = Int | Long | Double
 fn one(n: Number.(Int)) -> Int {
     //~ type[Number.Int]
     type?(n)
+    //~ error[union-arm-reading:payload-read]
     return n + 1
 }
 

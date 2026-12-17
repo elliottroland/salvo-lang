@@ -47,11 +47,14 @@ fn main() [use] {
 type Verdict<T> = Good T | Bad T
 
 fn inner(v: Good Int) -> Int {
-    return v + 1
+    let Good v_good = v
+    return v_good + 1
 }
 
 fn outer(v: Good (Good Int)) -> Int {
-    return v + 2
+    let Good v_good2 = v
+    let Good n = v_good2
+    return n + 2
 }
 
 fn main() [use] {
@@ -74,16 +77,21 @@ fn main() [use] {
 type Pair<T> = Left T | Right T
 
 fn deep(x: Left (Left Int)) -> Int {
-    let y: Int = x
+    let Left x_left = x
+    let Left y = x_left
     return y + 10
 }
 
 fn deep2(x: Left (Left Int)) -> Int {
-    return x + 10
+    let Left x_left2 = x
+    let Left n = x_left2
+    return n + 10
 }
 
 fn deep3(x: Left Left Int) -> Int {
-    return x + 1
+    let Left x_left3 = x
+    let Left n = x_left3
+    return n + 1
 }
 
 fn main() [use] {

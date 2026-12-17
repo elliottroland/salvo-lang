@@ -95,7 +95,7 @@ fn first(n: Int) -> Outcome<Int, Slow> {
 }
 
 fn second(n: Int) -> Outcome<Long, Slow | Gone> {
-    let v = first(n) ?: return _
+    let v = first(n) ?: return Fail _
     if v == 2 { return Fail(Gone "two") }
     return Done 10L
 }

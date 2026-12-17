@@ -142,14 +142,14 @@ subject inside it is a `Str?`.
 A test on a value of a named union narrows it to a **subset of the union** (its *ceiling*): `x is Int` on a
 `Number` narrows `x` to its `Int` arm, and the `else` side holds the rest, `Number.(Long | Double)`. Nothing is
 converted: the value is the same one, and the type says which arms it can still hold. Narrowed to one arm, the name
-is a view of that arm's payload (below).
+**is that arm**, the type a parameter written `Number.Int` has; its payload is reached through a binder (below).
 
 ```salvo
 type Number = Int | Long | Double
 
 fn f(n: Number) -> Int {
-    if n is Int {
-        return n + 1             // `n` is `Int in n`: the `Int` the variable holds
+    if n is Int i {
+        return i + 1             // a binder is the payload
     }
     if n is Long | Double {
         return 0                 // `n` is a `Number.(Long | Double)`
@@ -160,16 +160,18 @@ fn f(n: Number) -> Int {
 
 A tag works the same way: `v is Good` on a `Verdict` narrows `v` to its `Good` arm, and `is Verdict.Good` names the union
 when the tag alone would be ambiguous. What follows the tag tests the payload: on a `Verdict<Verdict<Int>>`, `v is Good Bad`
-is true when `v` is a `Good` whose payload is a `Bad`, and narrows `v` to that payload, as `x is Some None` does on an `Int??`;
-`v is Good Str` on a `Verdict<IntOrStr>` tests the payload's arm in the same way. A `when` arm does not reach into a tag's
-payload: write the arm `is Good` and a `when` over its payload inside it.
+is true when `v` is a `Good` whose payload is a `Bad`, and leaves `v` its `Good` arm, as `x is Some None` leaves `x` its `Some`;
+a binder after the chain, `v is Good Bad b`, binds the inner payload. `v is Good Str` on a `Verdict<IntOrStr>` tests the
+payload's arm in the same way. A `when` arm does not reach into a tag's payload: write the arm `is Good g` and a `when` over
+`g` inside it.
 
-**A name narrowed to one arm is a view of that arm's payload.** After `n is Int`, `n` is `Int in n`: the `Int` stored in the
-variable `n`, a projection of the payload rooted in the variable ([Projections](Projections.md)). It reads, ranks and is called
-as the payload: `n + 1`, `"${n}"` and `f(n)` with both `f(Int)` and `f(Number)` in scope all take the `Int`. Every form of
-narrowing to one arm gives the view: an `is` test, a `when` arm, the far side of an early exit (`if r !is Ok { return 0 }`), and
-the value a `?:` keeps (`let v = r ?: return 0` is `Int in r`). A narrowing to several arms stays a subset, as above, and an arm
-with no payload stays the arm (`U.Empty`). Hovering the name shows both: `Str in json (Json.Str narrowed)`.
+**A name narrowed to one arm is that arm.** After `n is Int`, `n` is a `Number.Int`: a value of `Number` known to hold its
+`Int` arm, the same type a parameter written `n: Number.Int` has. It is passed whole wherever its union is wanted, ranks as its
+union (with both `f(Int)` and `f(Number)` in scope, `f(n)` takes the `Number`), and is never read as the payload: `n + 1`,
+`n.field`, `for x in n` and `"${n}"` through the payload's functions are `union-arm-reading:payload-read`, an error that
+asks for a binder. Every form of narrowing to one arm gives the arm: an `is` test, a `when` arm, the far side of an early
+exit (`if r !is Ok { return 0 }`) and the value a `?:` keeps. A narrowing to several arms stays a subset, as above, and an arm
+with no payload stays the arm (`U.Empty`). Hovering the name shows its type.
 
 **A test no remaining arm can pass is an error.** Once a name has been narrowed, an `is` test (in an `if` or `while`
 condition, beside `&&` and `||`, `!is`, or a `when` head) that none of the arms left can match is
@@ -193,28 +195,23 @@ type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
     fn to_str(json: Json) -> Str {
         return when json {
             is Object { "object" }
-            is Str { "\"${json}\"" }      // `json` is `Str in json`: this is `to_str(Str)`, not a recursion
+            is Str s { "\"${s}\"" }      // the binder is the `Str`: `"${json}"` would be this function again
             is Null { "null" }
         }
     }
 }
 ```
 
-The view behaves like any projection of its variable:
+A name narrowed to one arm behaves as a parameter written as that arm:
 
-- **Writes land in the variable's payload.** `if o is Int { o++ }` writes the `Int` stored in `o`; `s.x = 1` under `is Held`
-  writes the struct the arm holds.
-- **`let y = x` keeps the view** for a payload that is not a scalar (`let b = v` is `Box in v`), and a change to `x` ends it,
-  as for any projection: reading `b` after `v = One 1` is refused. A scalar payload is copied: `let n = o` after `o is Int` is
-  a plain `Int`.
-- **Moving it moves the payload out of an owned root.** In `if r is Ok { consume(r) }`, where `r` is a local or a parameter the
-  function consumes, the payload moves out and `r` is moved from then on. A view of a borrowed root (a parameter the function
-  hands back) cannot be moved.
-- **A call that takes no payload takes the variable.** With only `f(Number)` in scope, `f(o)` passes `o` itself, the `Number`
-  it is, with no copy; a union of `Mut` arms passed so is written through, and the caller sees the write.
-- **Where the union is wanted, the arm is passed, unless its payload is the union itself.** With `type U = Int | Count Int` and
-  `fn label(u: U)`, under `u is Count` the call `label(u)` gets the `Count`, and `return u` into a `U` returns it: the value keeps the tag it was
-  tested for. Only where the payload is the union (`eval(e)` under `is Neg` of `Expr`, above) is the payload passed.
+- **It passes whole.** With `type U = Int | Count Int` and `fn label(u: U)`, under `u is Count` the call `label(u)` gets the
+  `Count`, and `return u` into a `U` returns it: the value keeps the tag it was tested for. For an arm that holds its own union,
+  `eval(e)` under `is Neg` of `Expr` passes the `Neg`, not its child (below).
+- **It writes through the arm's own binder.** `if o is Int n { … }` binds a copy of a scalar, and `o = n + 1` assigns the
+  variable; a struct payload is written through its binder (`s.x = 1` under `is Held h` is `h.x = 1`).
+- **A `when` over it** takes that arm alone and is exhaustive with it: `fn f(v: Verdict.Good)` may `when v { is Good g { … } }`,
+  and so may `v` after `v is Good`. A head that names a type of the arm's payload union (`is Int i` over a `Wide.Good` holding
+  an `Int | Str`) reads the payload through the name, which is the same error: bind it first, `is Good g { when g { … } }`.
 
 **A written arm type is the union's.** `Number.Int`, `Verdict.Good Int` and `Result.Ok Int` written as types (a parameter, a
 return type, a `let` annotation, a list's element) are values of their union known to hold that arm. They are values of their
@@ -236,14 +233,14 @@ arm. Such a value **passes where only the payload is
 wanted**, read out of the arm on the way: as an operand, a field read, an argument no union function takes, the subject of a
 `for`, a condition, a called fn value. It passes where its union or any subset holding its arm is wanted as it is, with no copy;
 a payload passes where the one-arm subset is wanted, put into the arm. `Either.Left Int` names the one arm of a generic union,
-and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). A
-`List<Number.Int>` holds `Number` values, each read as its `Int` where an `Int` is wanted. An optional of one arm
-(`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted.
+and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to `Left`). An
+optional of one arm (`JsonOrStr.Str?`) is its union's optional, and becomes a plain `Str?` where one is wanted.
 
-A **binding** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
-are the payloads, without the tag. A binding is a **projection of the subject's payload**, as a `for` element and a `let` of a
+A **binder** names the payload itself: in `if v is Good n { … }` and `is Neg child { … }` in a `when` arm, `n` and `child`
+are the payloads, without the tag. A binder is a **projection of the subject's payload**, as a `for` element and a `let` of a
 field are ([Projections](Projections.md)): its claims come from the arm, a write through it lands in the subject, the subject
-stays usable beside it, and a change to the subject (assigning it, another arm, a call that takes it `Mut`) ends it.
+stays usable beside it, and a change to the subject (assigning it, another arm, a call that takes it `Mut`) ends it. A binder
+may not take its subject's name (`is already declared`).
 
 ```salvo
 struct Circle canbe Mut { r: Int }
@@ -266,16 +263,16 @@ fn grow(s: Shapes) -> Int {
 }
 ```
 
-The binding of a `Mut` arm is writable (`c: Mut Circle in s`), the binding of a plain arm read-only (`Circle in s`), and a
-binding is never assigned as a whole (`c = Mut Circle { r: 1 }` is refused: assign `s`). A binding of a Copy scalar (`is Int
-n`) is a copy, as every scalar read is. Over a value the function owns (a local, a parameter it consumes) a binding that is moved
-takes the payload out of it, and the subject cannot be used as a whole afterwards. In Rust terms a binding is the `c` of an `if
+The binder of a `Mut` arm is writable (`c: Mut Circle in s`), the binder of a plain arm read-only (`Circle in s`), and a
+binder is never assigned as a whole (`c = Mut Circle { r: 1 }` is refused: assign `s`). A binder of a Copy scalar (`is Int
+n`) is a copy, as every scalar read is. Over a value the function owns (a local, a parameter it consumes) a binder that is moved
+takes the payload out of it, and the subject cannot be used as a whole afterwards. In Rust terms a binder is the `c` of an `if
 let Shapes::Circle(c) = &mut s`, except that it does not hold `s` borrowed between its uses.
 
 A value whose type **is one arm** (a parameter written `s: Shapes.Circle`) needs no test to be taken apart: `let Circle c = s`
 binds what `if s is Circle c` would, with no test. The value must be exactly that arm, or a name a test, an early exit or an
 `assert!` has narrowed to exactly that arm (`if s is Circle { let Circle c = s … }`); on a `Shapes`, on another arm, or on a
-name narrowed through an arm into the union that arm holds, `let Circle c = s` is refused, and the binding belongs in the
+name narrowed through an arm into the union that arm holds, `let Circle c = s` is refused, and the binder belongs in the
 test. The pattern is a `let`'s whole pattern
 only (no `let Neg (Pos c) = x`, and none in a `for` or a tuple).
 
@@ -290,45 +287,37 @@ fn widen(s: Shapes.Circle) -> None {
 }
 ```
 
-#### Choosing a reading
+#### An arm that holds its own union
 
-The narrowed name reads as its payload and a written arm type as its union; a written type says otherwise. `x :: U.Tag`
-re-types a narrowed name back to the arm, so it ranks as the union again: as an expression, or as a statement (`o ::= Number.Int`)
-from that point on. This matters most for an arm whose payload is the union itself:
+The narrowed name is the arm, so it passes whole; the child is the binder. This matters most for an arm whose payload is the
+union itself:
 
 ```salvo
 type Expr = Lit Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) -> Int => e {
-    if e is Neg {
-        return 0 - eval(e)              // `e` is `Expr in e`: the child
+    if e is Neg child {
+        return 0 - eval(child)          // the binder is the child
     }
     return when e {
-        is Lit n { n }                  // a binding is the payload
+        is Lit n { n }
         is Pos child { 1000 + eval(child) }
     }
 }
 
 fn kept(e: Expr) -> Int => e {
     if e is Neg {
-        return eval(e :: Expr.Neg)      // the `Neg` value itself
+        return eval(e)                  // the `Neg` value itself, in the union's slot
     }
     return 0
 }
 ```
 
-`x :: -Tag` (or `-Expr.Neg`, naming the union when the tag alone is ambiguous) unwraps a value known to be exactly that arm;
-`x :: -Expr.*` unwraps a value of any one arm. `x :: Expr.*` is the whole union, `x :: Expr.Neg` and `x :: Expr.(Neg | Pos)`
-values of those arms, none of them unwrapped. A written type picks a reading too where it can: `f(o :: Int)` is the payload and
-`f(o :: Number)` the union, but `e :: Expr` for an `e` narrowed to `Neg` is refused, since both the value and its payload are an
-`Expr`. In Rust terms, the narrowed `e` is the `child` of an `if let Expr::Neg(child) = &e` you would write by hand, and `x ::
-Expr.Neg` keeps the enum value; Kotlin's smart cast reads a narrowed name as its narrower type in the same way. An `over` is no
-such call: each part goes to the function for its arm. Unwrapping a value that may be any of several arms, `x :: -Expr.(Neg |
-Pos)` on one known to be `Neg` or `Pos` with one payload type, is refused (`union-narrow:unwrap-several`): take the
-payload with a binding in a `when` arm.
-
-A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
-matches the payload's arms, the subset being that union by value.
+No `::` form unwraps an arm: `x :: -Tag` is `qual-retype:tag-not-claim` (a tag is not a claim), and `x :: Expr.*` is not a
+spelling. A written type `x :: Expr.Neg` is the plain conversion to that arm, refused where `x` may hold others. In Rust terms,
+the binder is the `child` of an `if let Expr::Neg(child) = &e`, and the narrowed `e` is the enum value; Kotlin's smart cast
+reads a narrowed name as its narrower type in the same way. An `over` is no such call: each part goes to the function for its
+arm.
 
 A `when` over a subset lists **only the subset's arms**, and is exhaustive over them; the arms of the union it leaves out
 are never reached, because a value of a subset holds one of its arms:
@@ -342,8 +331,8 @@ fn read(x: Int | Long) -> Str {
 }
 ```
 
-On a subject that is one tagged arm holding a union, `r is Str` on a `Bad (Str | Bool)` tests that inner union, and both sides
-of the test stay inside the tag: `r` is a `Bad Str` where it holds.
+On a subject that is one tagged arm holding a union, `r is Str` on a `Bad (Str | Bool)` tests that inner union, and `r` stays
+its `Bad` arm where the test holds; a binder after it (`r is Str s`) is the `Str`.
 
 ## Which arm a value goes into
 

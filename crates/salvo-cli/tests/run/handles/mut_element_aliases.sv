@@ -104,7 +104,7 @@ fn main() [use] -> None {
     use StdConsole()
     let h = H { v: Good(Mut List(Mut P { n: 1 })) }
     bump(h)
-    if h.v is Good { for p in h.v { println(p.n) } }
+    if h.v is Good ps { for p in ps { println(p.n) } }
 }
 //= stdout
 //= 11

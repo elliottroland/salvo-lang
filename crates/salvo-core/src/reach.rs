@@ -506,7 +506,7 @@ fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'
     if let Some(ty) = retype.written_type() {
         type_names(ty, used);
     }
-    for q in retype.refs().iter().chain(retype.union_ref()) {
+    for q in retype.refs().iter() {
         type_ref_names(q, used);
     }
 }

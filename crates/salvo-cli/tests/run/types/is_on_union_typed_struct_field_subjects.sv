@@ -14,8 +14,8 @@ fn main() [use] -> None {
     if h.result is Ok Int r {
         println("ok ${r}")
     }
-    if h.result is Ok {
-        println("plain ${h.result :: -Ok}")
+    if h.result is Ok plain {
+        println("plain ${plain}")
     }
     let h2 = Holder {result: Err("bad")}
     if h2.result is Err Str e {

@@ -36,7 +36,6 @@ export type Shape = Circle | Square : ToStr<self> {
 fn result_ok(r: Result<Int, Str>.Ok) [] -> Int { return 1 }
 fn result_ok_int(r: Result<Int, Str>.Ok Int) [] -> Int { return 1 }
 fn result_both(r: Result<Int, Str>.(Ok | Err)) [] -> Int { return 1 }
-fn result_whole(r: Result<Int, Str>.*) [] -> Int { return 1 }
 fn declared_generic<C>(r: Tri<Int, Str, C>.(X | Y)) [] -> Int { return 1 }
 fn rooted(xs: List<Str>, t: Text(xs).Plain) [] -> Int { return 1 }
 

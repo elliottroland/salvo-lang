@@ -1,8 +1,7 @@
-// [union-unwrap] A `when` over a name narrowed to one arm of a wider subset, that arm holding a
-// union, matches the payload's arms: the value is the payload at run time. An auto-tagged arm
-// of a member of a free row is a head too.
+// [union-unwrap] A `when` over the bound payload of an arm holding a union matches the payload's
+// arms. An auto-tagged arm of a member of a free row is a head too.
 
-//--- a_when_over_a_narrowed_arm_matches_its_payloads_arms
+//--- a_when_over_a_bound_payload_matches_its_arms
 fn nest(n: Int) [] -> Result<Result<Int, Str>, Str> {
     if n == 0 {
         let e: Result<Int, Str> = Err("inner")
@@ -15,15 +14,15 @@ fn nest(n: Int) [] -> Result<Result<Int, Str>, Str> {
     return Ok(i)
 }
 
-fn show(r: Result<Result<Int, Str>, Str>) -> Str {
+fn show(r: Result<Result<Int, Str>, Str>) -> Str => !r {
     when r {
-        is Ok {
-            return when r {
-                is Ok { "value ${r :: -Ok}" }
-                is Err { "inner error ${r :: -Err}" }
+        is Ok inner {
+            return when inner {
+                is Ok v { "value ${v}" }
+                is Err e { "inner error ${e}" }
             }
         }
-        is Err { return "outer error ${r :: -Err}" }
+        is Err e { return "outer error ${e}" }
     }
 }
 

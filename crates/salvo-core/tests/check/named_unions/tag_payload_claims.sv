@@ -26,12 +26,14 @@ fn read_before(xs: Mut List<Str>) [] -> Int => xs: Mut {
 type Verdict<T> = Good T | Bad T
 
 fn twice(f: Good (once () -> Int)) [] -> Int => !f {
+    let Good g = f
     //~ error[flow-use-after-move:consumed]
-    return f() + f()
+    return g() + g()
 }
 
 fn called_once(f: Good (once () -> Int)) [] -> Int => !f {
-    return f()
+    let Good g = f
+    return g()
 }
 
 //--- a_claim_about_a_place_under_a_tag
@@ -47,7 +49,7 @@ fn kept(xs: List<Int>, i: Good (Idx(xs) Int)) [] -> Int {
 
 fn dropped_from_a_parameter(xs: Mut List<Int>, i: Good (Idx(xs) Int)) [] -> Int => xs: Mut {
     let _gone = remove_last(xs)
-    //~ type[Int]
+    //~ type[Verdict.Good Int]
     type?(i)
     //~ error[call-resolve:no-overload]
     return need(xs, i)

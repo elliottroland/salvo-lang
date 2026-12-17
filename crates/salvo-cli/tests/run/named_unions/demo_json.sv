@@ -53,11 +53,11 @@ fn literal(text: Str) -> Ok Json.(Bool | Null) | Err JsonError {
     return Err Invalid Diagnostic { pos: 0, message: "unknown ${text}" }
 }
 
-fn key(text: Str) -> Ok Json.Str | Err JsonError {
+fn key(text: Str) -> Ok Str | Err JsonError {
     if text.size() == 0 {
         return Err(Invalid Diagnostic { pos: 1, message: "empty key" })
     }
-    return Ok Json.Str text.copy()
+    return Ok text.copy()
 }
 
 fn object(k: Str, v: Str) -> Ok Json | Err JsonError {

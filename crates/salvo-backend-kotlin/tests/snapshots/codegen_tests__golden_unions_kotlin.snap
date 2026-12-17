@@ -1413,20 +1413,20 @@ fun main() {
         val preciseNobool: Boolean = ((precise as Precise.NoBool).value as Boolean)
         salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${preciseNobool}")
     }
-    val value: salvo.std.core.result.Result<Int, String> = when {
+    val value: Int = when {
         (good is salvo.std.core.result.Result.Ok<*, *>) -> {
-            val good__3_: Int = ((good as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-            good
+            val g: Int = ((good as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            g
         }
         (good is salvo.std.core.result.Result.Err<*, *>) -> {
-            val good__4_: String = ((good as salvo.std.core.result.Result.Err<*, *>).value as String)
+            val good__3_: String = ((good as salvo.std.core.result.Result.Err<*, *>).value as String)
             return
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:39:17"))
         }
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(((value as salvo.std.core.result.Result.Ok<*, *>).value as Int) + 1)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(value + 1)}")
 }
 
 

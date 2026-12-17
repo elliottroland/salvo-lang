@@ -8,6 +8,7 @@ type Number = Int | Long | Double
 fn bump(n: Number.Int) -> Int {
     //~ type[Number.Int]
     type?(n)
+    //~ error[union-arm-reading:payload-read]
     return n + 1
 }
 
@@ -35,6 +36,8 @@ fn make() -> Number.Long {
 
 fn read(h: Holder) -> Long {
     let local: Number.Long = make()
+    //~ error[union-arm-reading:payload-read]
+    //~ error[union-arm-reading:payload-read]
     return h.n + local
 }
 
@@ -64,6 +67,7 @@ type Either<A, B> = Left A | Right B
 fn to_number(e: Either<Int, Str>) -> Int {
     if e is Left {
         let x: Either.Left Int = e
+        //~ error[union-arm-reading:payload-read]
         return x + 1
     }
     return 0

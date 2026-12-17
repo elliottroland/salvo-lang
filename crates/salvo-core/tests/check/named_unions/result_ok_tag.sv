@@ -20,17 +20,3 @@ fn lifts(n: Int) [] -> Int {
     let _d: Result<Result<Int, Str>, Str> = Ok(a)
     return take(Ok(n)) + take(Err("y")) + (half(n) ?: 0)
 }
-
-//--- a_result_is_no_ok_claim
-fn half(n: Int) [] -> Result<Int, Str> {
-    return Ok(n)
-}
-
-fn ops(n: Int) [] -> Int {
-    let r = half(n)
-    if r is Ok {
-        let _a: Int = r :: -Ok
-        return r
-    }
-    return 0
-}

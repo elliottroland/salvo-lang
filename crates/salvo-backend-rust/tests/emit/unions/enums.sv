@@ -60,8 +60,8 @@ fn main() [use] -> None {
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok g {
+            g
         }
         is Err {
             return
@@ -142,8 +142,8 @@ fn main() [use] -> None {
     if h.result is Ok r {
         println("ok ${r}")
     }
-    if h.result is Ok {
-        println("plain ${h.result :: -Ok}")
+    if h.result is Ok plain {
+        println("plain ${plain}")
     }
     let h2 = Holder {result: Err("bad")}
     if h2.result is Err e {

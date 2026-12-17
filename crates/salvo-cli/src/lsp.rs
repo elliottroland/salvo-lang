@@ -1330,9 +1330,7 @@ impl Server<'_> {
                     "Declared as `{d}` — narrowed here by an `is` test or a `when` arm.",
                 )
             });
-        // [union-narrow-view] A name narrowed to one arm shows the view it is and the arm:
-        // `Str in json (Json.Str narrowed)`.
-        let line = salvo_core::check::view_text(ty).unwrap_or_else(|| ty.to_string());
+        let line = ty.to_string();
         Some(markdown_hover(
             docs::hover_markdown(&shown_as(line), &[declared]),
             view.range(span),

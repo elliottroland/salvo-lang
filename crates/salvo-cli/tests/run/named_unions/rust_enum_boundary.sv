@@ -16,8 +16,8 @@ struct Drawing {
 
 fn area(s: Shape) -> Int => s {
     return when s {
-        is Circle { 3 * s.r * s.r }
-        is Square { s.side * s.side }
+        is Circle s_circle { 3 * s_circle.r * s_circle.r }
+        is Square s_square { s_square.side * s_square.side }
     }
 }
 
@@ -34,15 +34,15 @@ fn check(n: Int) -> Verdict<Int> {
 
 fn say(v: Verdict<Int>) -> Str => v {
     return when v {
-        is Good { "good ${v}" }
-        is Bad { "bad ${v}" }
+        is Good v_good { "good ${v_good}" }
+        is Bad v_bad { "bad ${v_bad}" }
     }
 }
 
 fn label(v: Verdict<Str>) -> Str => v {
     return when v {
-        is Good { "label ${v}" }
-        is Bad { "unlabelled ${v}" }
+        is Good v_good2 { "label ${v_good2}" }
+        is Bad v_bad2 { "unlabelled ${v_bad2}" }
     }
 }
 
@@ -102,7 +102,7 @@ fn show(f: Fixed) -> Str => f {
     return when f {
         is Up { "up" }
         is Down { "down" }
-        is Int { "int ${f}" }
+        is Int f_int { "int ${f_int}" }
     }
 }
 
@@ -138,8 +138,8 @@ type Count = Int | Str
 
 fn grow(c: Count) -> Count => !c {
     let n = c
-    if n is Int {
-        n++
+    if n is Int n_int {
+        n = n_int + 1
         return n
     }
     return n
@@ -147,8 +147,8 @@ fn grow(c: Count) -> Count => !c {
 
 fn show(c: Count) -> Str => c {
     return when c {
-        is Int { "int ${c}" }
-        is Str { "str ${c}" }
+        is Int c_int { "int ${c_int}" }
+        is Str c_str { "str ${c_str}" }
     }
 }
 
@@ -172,7 +172,7 @@ fn fill(xs: Mut List<Box2<Int>>) -> None => xs: Mut {
 
 fn text(b: Box2<Str>) -> Str => b {
     return when b {
-        is Full { "full ${b}" }
+        is Full b_full { "full ${b_full}" }
         is Empty { "empty" }
     }
 }
@@ -197,10 +197,10 @@ fn main() [use] -> None {
     let s: Word | Int = Proved "x"
     when s {
         is Int { println("int") }
-        is Word {
-            when s {
-                is Proved { println("proved ${s}") }
-                is Unproved { println("unproved ${s}") }
+        is Word w {
+            when w {
+                is Proved p { println("proved ${p}") }
+                is Unproved u { println("unproved ${u}") }
             }
         }
     }
@@ -275,8 +275,8 @@ struct Tally canbe Mut { c: Count, label: Str }
 
 fn bump(t: Mut Tally) -> None => t: Mut {
     let n = copy(t.c)
-    if n is Int {
-        t.c = n + 1
+    if n is Int n_int {
+        t.c = n_int + 1
     } else {
         t.c = 0
     }
@@ -284,8 +284,8 @@ fn bump(t: Mut Tally) -> None => t: Mut {
 
 fn show(c: Count) -> Str => c {
     return when c {
-        is Int { "int ${c}" }
-        is Str { "str ${c}" }
+        is Int c_int { "int ${c_int}" }
+        is Str c_str { "str ${c_str}" }
     }
 }
 

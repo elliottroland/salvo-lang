@@ -481,7 +481,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // [union-arm-reading] A re-typing that leaves no arm of the union (`m :: -Mut` of a
                 // `Mut Str` arm is a `Str`) reads the payload.
                 let subject_arm = self.ctx.checked.expr_ty.get(&self.key(subject.span())).filter(|t| t.strip_quals().tagged_arm().is_some()).cloned();
-                // A re-typing into the arm's own union (`e :: Expr.*`) keeps the arm.
+                // A slot of the arm's own union keeps the arm.
                 let leaves_arm = self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| {
                     t.strip_quals().tagged_arm().is_none() && !subject_arm.as_ref().is_some_and(|from| crate::check::slot_takes_arm(from, t))
                 });
@@ -2995,7 +2995,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let local = self.fresh("__reach");
                     let id = self.id();
                     let level_ty = self.ctx.ir_ty(&level);
-                    out.push(Stmt::Narrow { id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k } });
+                    out.push(Stmt::Narrow { id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k, bound: true } });
                     place = Place { root: local, steps: Vec::new() };
                     from_ty = level_ty;
                 }
@@ -3003,7 +3003,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let local = self.binding_local(&b.name, ty.clone());
             let id = self.id();
             self.note_narrow_bind(id, b);
-            out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm } });
+            out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm, bound: true } });
             return out;
         }
         let local = self.bind(&b.name, ty.clone());
@@ -3090,7 +3090,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let Some(name) = name {
             let (mut from, mut from_ty) = (place, tys[0].clone());
             let mut last_narrow = None;
-            for k in 0..tests.len() {
+            // [pick-chain-arm] With no binder, a chain of tags (`r is Good Bad`) leaves the name its
+            // outer arm, as the checker types it: only the first level narrows it.
+            let levels = if binding.is_none() && tests.get(1).is_some_and(|t| t.inner) { 1 } else { tests.len() };
+            for k in 0..levels {
                 let to = if k + 1 < tys.len() { Some(tys[k + 1].clone()) } else { self.narrowed_ty_of_test(&from_ty, &tests[k]).filter(|t| !t.is_none_ty()) };
                 let Some(mut to) = to else { break };
                 if k == last {
@@ -3948,7 +3951,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                                 stmts.push(Stmt::Narrow { id: nid, local: step.clone(), ty: arm_ty.clone(), from: place, from_ty: subj_ty.clone(), because });
                                 let bid = self.id();
                                 self.note_narrow_bind(bid, b);
-                                stmts.push(Stmt::Narrow { id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held } });
+                                stmts.push(Stmt::Narrow { id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held, bound: true } });
                                 self.held_union.insert(local, (step, arm_ty.clone()));
                             } else {
                                 stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), because, b));

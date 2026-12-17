@@ -8,9 +8,9 @@ fn narrowing_by_is(v: Int | Str) [] -> None => v {
     //~ type[Int | Str]
     type?(v)
     if v is Str {
-        //~ type[Str in v]
+        //~ type[IntOrStr.Str]
         type?(v)
-        type!(v: Str in v)
+        type!(v: IntOrStr.Str)
     }
     //~ type[Str | Int]
     type?(v)

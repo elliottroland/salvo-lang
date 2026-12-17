@@ -20,31 +20,37 @@ struct P canbe Mut {
 
 fn field(g: Good P) [] -> None {
     //~ error[struct-mut:immutable-field-assign]
+    //~ error[union-arm-reading:payload-read]
     g.n = 1
 }
 
 fn nested(g: Good (Bad P)) [] -> None {
     //~ error[struct-mut:immutable-field-assign]
+    //~ error[union-arm-reading:payload-read]
     g.n = 1
 }
 
 fn deeper(g: Good P) [] -> None {
     //~ error[struct-mut:immutable-field-assign]
+    //~ error[union-arm-reading:payload-read]
     g.a.b = 1
 }
 
 fn compound(g: Good P) [] -> None {
     //~ error[struct-mut:immutable-field-assign]
+    //~ error[union-arm-reading:payload-read]
     g.n += 1
 }
 
 fn element(g: Good Array<Int>) [] -> None {
     //~ error[type-array:immutable-write]
+    //~ error[union-arm-reading:payload-read]
     g[0] = 1
 }
 
 fn through_a_call(g: Good P) [] -> None {
     //~ error[call-resolve:no-overload]
+    //~ error[union-arm-reading:payload-read]
     g.items.add(1)
 }
 
@@ -273,40 +279,52 @@ fn need_p(x: Mut P) [] -> None => x: Mut { }
 fn read_p(x: P) [] -> Int { return x.n }
 
 //~ error[struct-mut:immutable-field-assign]
+//~ error[union-arm-reading:payload-read]
 fn w_field_i(g: Good P) [] -> Int { g.n = 1
  return 1 }
 //~ error[struct-mut:immutable-field-assign]
+//~ error[union-arm-reading:payload-read]
 fn w_nested_i(g: Good P) [] -> Int { g.a.b = 1
  return 1 }
 //~ error[struct-mut:immutable-field-assign]
+//~ error[union-arm-reading:payload-read]
 fn w_compound_i(g: Good P) [] -> Int { g.n += 1
  return 1 }
 //~ error[call-resolve:no-overload]
+//~ error[union-arm-reading:payload-read]
 fn w_call_i(g: Good P) [] -> Int { g.items.add(1)
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn w_field_m(g: Good Mut P) [] -> Int { g.n = 1
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn w_nested_m(g: Good Mut P) [] -> Int { g.a.b = 1
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn w_compound_m(g: Good Mut P) [] -> Int { g.n += 1
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn w_call_m(g: Good Mut P) [] -> Int { g.items.add(1)
  return 1 }
 //~ error[call-resolve:no-overload]
 fn w_add_i(g: Good List<Int>) [] -> Int { add(g, 1)
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn w_add_m(g: Good Mut List<Int>) [] -> Int { add(g, 1)
  return 1 }
 //~ error[call-resolve:no-overload]
 fn p_plain(g: Good List<Int>) [] -> Int { need(g)
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn p_mut(g: Good Mut List<Int>) [] -> Int { need(g)
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn p_mut_p(g: Good Mut P) [] -> Int { need_p(g)
  return 1 }
 //~ error[call-resolve:no-overload]
 fn p_plain_p(g: Good P) [] -> Int { need_p(g)
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn p_read(g: Good Mut P) [] -> Int { return read_p(g) }
 
 //--- a_tagged_alias_of_a_list_element
@@ -320,7 +338,11 @@ fn add_to(a: Mut List<Str>, b: List<Str>) -> None => a: Mut, b { add(a, "x") }
 fn eat_after(t: Str, list: List<Str>) [Console] -> None => !list, t { println(t) }
 
 //~ error[proj-independent:shared]
+//~ error[union-arm-reading:payload-read]
+//~ error[union-arm-reading:payload-read]
 fn al1(g: Good Mut List<Str>) -> None { add_to(g, g) }
+//~ error[union-arm-reading:payload-read]
+//~ error[union-arm-reading:payload-read]
 fn al1b(g: Good Mut List<Str>, h: Good Mut List<Str>) -> None { add_to(g, h) }
 fn al2() [Console] -> None {
     let ws = Mut List("a", "b")
@@ -399,13 +421,17 @@ fn mv5() [Console] -> None {
 }
 //~ error[deduce-default:kept-by-default-moved]
 fn mv6(s: Good Str) [Console] -> None {
+    //~ error[union-arm-reading:payload-read]
     consume(s)
+    //~ error[union-arm-reading:payload-read]
     println("${s}")
 }
 //~ error[deduce-default:kept-by-default-moved]
 fn mv7(s: Good Str) [Console] -> None {
     let t = s
+    //~ error[union-arm-reading:payload-read]
     consume(s)
+    //~ error[union-arm-reading:payload-read]
     println("${t}")
 }
 
@@ -432,6 +458,7 @@ fn lin3(h: Handle) [] -> None => !h {
 }
 fn lin4(g: Good Handle) [] -> None => !g { }
 fn lin5(g: Good Handle) [] -> None { }
+//~ error[union-arm-reading:payload-read]
 fn lin6(g: Good Handle) [] -> None => !g { close(g) }
 fn lin7(h: Handle) [] -> None => !h {
     //~ warning[var-unused:never-used]
@@ -440,6 +467,7 @@ fn lin7(h: Handle) [] -> None => !h {
 }
 fn lin8(g: Good Handle) [] -> Int => !g { return 1 }
 fn lin9(g: Good Handle, c: Bool) [] -> None => !g {
+    //~ error[union-arm-reading:payload-read]
     if c { close(g) }
 }
 fn lin10(h: Handle) [] -> Good Handle => !h {
@@ -460,12 +488,16 @@ fn lin12(h: Handle) [] -> None => !h {
 //--- a_group_over_a_tagged_mut
 type Verdict<T> = Good T | Bad T
 
+//~ error[union-arm-reading:payload-read]
 fn grp1(g: Good (Mut List<Int>)) [] -> None => g: Mut { add(g, 1) }
+//~ error[union-arm-reading:payload-read]
 fn grp2(g: Good (Mut List<Int>)) [] -> None { add(g, 1) }
+//~ error[union-arm-reading:payload-read]
 fn grp3(g: Good Mut List<Int>) [] -> None { add(g, 1) }
 //~ error[call-resolve:no-overload]
 //~ error[deduce-gained:qualifier-not-established]
 fn grp4(g: Good List<Int>) [] -> None => g: Mut { add(g, 1) }
+//~ error[union-arm-reading:payload-read]
 fn inferred(g: Good Mut List<Int>) [] -> None { add(g, 1) }
 fn caller(g: Good Mut List<Int>) [] -> None => g: Mut {
     grp1(g)
@@ -486,8 +518,10 @@ struct P canbe Mut {
     items: List<Int> canbe Mut
 }
 //~ error[type-array:immutable-write]
+//~ error[union-arm-reading:payload-read]
 fn arr_i(g: Good Array<Int>) [] -> Int { g[0] = 1
  return 1 }
+//~ error[union-arm-reading:payload-read]
 fn arr_m(g: Good Mut Array<Int>) [] -> Int { g[0] = 1
  return 1 }
 //~ error[call-resolve:no-overload]
@@ -497,16 +531,19 @@ fn set_i(g: Good List<Int>) [] -> Int { set(g, 0, 1)
 fn set_m(g: Good Mut List<Int>) [] -> Int { set(g, 0, 1)
  return 1 }
 fn pat_m(g: Good Mut P) [] -> Int {
+    //~ error[union-arm-reading:payload-read]
     let { n } = g
     return n
 }
 fn cp_i(g: Good P) [] -> Int {
     //~ warning[var-unused:never-used]
+    //~ error[union-arm-reading:payload-read]
     let c = copy(g)
     return 1
 }
 fn cp_m(g: Good Mut P) [] -> Int {
     //~ warning[var-unused:never-used]
+    //~ error[union-arm-reading:payload-read]
     let c = copy(g)
     return 1
 }
@@ -598,14 +635,17 @@ fn bump(p: Mut P) -> None => p: Mut {
 }
 fn direct1(s: Mut S) -> None => s: Mut {
     //~ error[proj-write-own-state:declared-field]
+    //~ error[union-arm-reading:payload-read]
     s.inner.hp = -1
 }
 fn direct2(s: Mut S) -> None => s: Mut {
     //~ error[proj-write-own-state:declared-field]
+    //~ error[union-arm-reading:payload-read]
     s.inner.hp++
 }
 fn direct3(s: Mut S) -> None => s: Mut {
     //~ error[proj-write-own-state:declared-field]
+    //~ error[union-arm-reading:payload-read]
     bump(s.inner)
 }
 fn assigned(s: Mut S) -> None => s: Mut {
@@ -682,6 +722,8 @@ fn n6(g: Good List<Int>) [] -> Int {
 }
 fn n7(n: Good Int) [] -> Int {
     let i = n
+    //~ error[union-arm-reading:payload-read]
     i++
+    //~ error[union-arm-reading:payload-read]
     return i
 }

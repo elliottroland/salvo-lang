@@ -72,34 +72,6 @@ fn reads() [] -> Int {
     return w ?: 1
 }
 
-//--- err_is_no_qualifier
-// `Err` is only a tag: a set with a third arm beside it is held by no union, `:: -Err` unwraps
-// a value known to be that arm to its payload (no claim is dropped), and written alone it is a
-// arm of the union with its other argument open, which is refused.
-struct Eof {}
-
-//~ error[union-set:none]
-fn legacy(n: Int) [] -> Ok Int | Eof | Err Str {
-    return Eof {}
-}
-
-fn claims(r: Result<Int, Str>) [] -> Int => !r {
-    if r is Err {
-        let _a: Str = r :: -Err
-        return 0
-    }
-    return r
-}
-
-//~ error[union-subset:open-argument]
-fn lone(e: Err Str) [] -> Int {
-    return 1
-}
-
-fn lone_full(e: Result<Int, Str>.Err Str) [] -> Int {
-    return 1
-}
-
 //--- tag_applications_in_branches_take_the_expected_type
 // A branch whose value applies a tag takes the type the `if` or `when` is expected to be,
 // which says what `Result`'s other argument is.
@@ -274,11 +246,11 @@ fn half(n: Int) [] -> Result<Int, Str> {
 fn tests() [] -> Int {
     let r = half(4)
     if r is Ok r_ok {
-        //~ type[Int in r]
+        //~ type[Result.Ok Int]
         type?(r)
         return r_ok
     }
-    //~ type[Str in r]
+    //~ type[Result.Err Str]
     type?(r)
     let t = half(3)
     return when t {

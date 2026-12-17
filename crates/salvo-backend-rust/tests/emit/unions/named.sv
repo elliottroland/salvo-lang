@@ -42,14 +42,14 @@ fn main() -> None {
     let _a = go(3)
 }
 
-//--- a_narrowing_to_one_arm_is_its_payload
+//--- a_binder_of_one_arm_is_its_payload
 type Number = Int | Long | Double
 
 fn one(n: Number) -> Int {
-    //~ emits: let mut n__1_ = match &n { crate::Number::Int(__v_) => *__v_, _ => unreachable!() };
-    //~ emits: return i32::wrapping_add(n__1_, 1i32);
-    if n is Int {
-        return n + 1
+    //~ emits: let mut i = match &n { crate::Number::Int(__v_) => *__v_, _ => unreachable!() };
+    //~ emits: return i32::wrapping_add(i, 1i32);
+    if n is Int i {
+        return i + 1
     }
     return 0
 }

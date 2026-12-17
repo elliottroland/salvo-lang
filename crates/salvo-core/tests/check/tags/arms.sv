@@ -77,6 +77,7 @@ type Verdict<T> = Good T | Bad T
 
 fn nested(x: Good (Good Int)) [] -> Good Int => !x {
     //~ error[fn-syntax:return-mismatch]
+    //~ error[union-arm-reading:payload-read]
     return x
 }
 

@@ -1,32 +1,5 @@
 // The result tags std supplies, and a qualifier nobody declared.
 
-//--- std_supplies_the_result_tags
-// [qual-result-tags] [qual-ctor-fn] `std.core.result` supplies the result tags: a program can
-// write `Result<Int, Str>` and apply `Ok`/`Err` without declaring anything,
-// and `is`/`when` narrow the arms.
-fn parse_age(input: Int) -> Result<Int, Str>? {
-    if input >= 0 {
-        return Ok(input)
-    }
-    return Err("negative age")
-}
-
-fn main() [use] {
-    use StdConsole
-    let result = parse_age(36)
-    when result {
-        is Ok {
-            println("age ${result :: -Ok}")
-        }
-        is Err {
-            println("error: ${result :: -Err}")
-        }
-        is None {
-            println("none")
-        }
-    }
-}
-
 //--- union_arm_arguments_resolve_against_union_params
 // [type-union] A union-arm value passes where the union is expected, in
 // argument position too: `describe(Ok("x"))` against

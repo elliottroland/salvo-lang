@@ -55,7 +55,7 @@ fn f(n: Number) [] -> Int { return 4 }
 
 //--- a_payload_is_not_its_arm
 // The kept pairs resolve as ranking says: a plain `Int` takes the payload's overload, a written arm
-// or the whole union takes the union's, and a name narrowed to the arm is a view of its payload.
+// or the whole union takes the union's, and a name narrowed to the arm is that arm, so it takes the union's overload too.
 type Number = Int | Long | Double
 
 fn f(n: Number.Int) [] -> Int { return 1 }
@@ -71,10 +71,10 @@ fn calls(n: Number, i: Int) [] -> Int {
     let c = g(n)
     type!(c: Int)
     if n is Int {
-        let _d = f(n :: Number.Int)
+        let _d = f(n)
         type!(_d: Int)
         let _e = g(n)
-        type!(_e: Str)
+        type!(_e: Int)
     }
     return c
 }

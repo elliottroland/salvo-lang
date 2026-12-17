@@ -1,46 +1,39 @@
-// [union-narrow-view] A name narrowed to one arm is a view of the arm's payload in the variable.
-// A step or an assignment of the payload's type writes the payload of the arm in place; one of
-// another arm's type writes the variable whole and ends the narrowing. [union-narrow-reading] A
-// written type says otherwise: `x :: -Tag` for the payload, `x :: U.*` for the union, or a binding.
+// [union-arm-reading] [binder-projection] A name narrowed to one arm is that arm: it is written by
+// assigning it, its payload through a binder (a `Mut` payload's fields land in the variable), and it
+// is passed whole where its union is wanted.
 
-//--- a_write_through_a_narrowed_name
+//--- a_narrowed_name_is_written_by_assigning_it
 type Count = One Int | Many Long
 
 fn label(c: Count) [] -> Str => c {
     return when c {
-        is One { "one ${c :: -One}" }
-        is Many { "many ${c :: -Many}" }
+        is One n { "one ${n}" }
+        is Many n { "many ${n}" }
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
     let o: Number = 3
-    if o is Int {
-        o++
-        println("${o :: -Int}")
-        o = 5
-        println("${o + 1}")
-        o = 5L
-        println("${o}")
+    if o is Int n {
+        o = n + 1
     }
     println("${o}")
-    // A value of the payload's type assigned to the name is the variable's value again.
+    o = 5L
+    println("${o}")
     let c: Count = One 3
-    if c is One {
-        c += 10
+    if c is One k {
+        c = One(k + 10)
         println(label(c))
     }
     let r: Result<Int, Str> = Ok(4)
-    if r is Ok {
-        r++
+    if r is Ok v {
+        r = Ok(v + 1)
     }
     println("${r}")
 }
 //= stdout
 //= 4
-//= 6
-//= 5
 //= 5
 //= one 13
 //= 5
@@ -50,8 +43,8 @@ struct P canbe Mut { x: Int }
 type Slot = Held Mut P | Empty
 
 fn bump(s: Slot) [] -> None => s {
-    if s is Held {
-        s.x = s.x + 1
+    if s is Held p {
+        p.x = p.x + 1
     }
 }
 
@@ -83,8 +76,7 @@ fn main() [use] -> None {
     let t: Text = Plain "a"
     if t is Plain t_plain {
         println(f(t_plain))
-        println(f(t :: Text.*))
-        println(f(t :: Str))
+        println(f(t))
         println(f(t :: Text))
     }
     println(f(t))
@@ -92,13 +84,11 @@ fn main() [use] -> None {
 //= stdout
 //= str a
 //= text a
-//= str a
 //= text a
 //= text a
 
 //--- a_recursive_arm_is_the_arm_or_its_child_as_written
-// `Neg Expr` holds the union itself: `e :: -Neg` is the child, `e :: Expr.*` the `Neg` value,
-// and a binding names the child.
+// `Neg Expr` holds the union itself: `e` is the `Neg` value, and a binding names the child.
 type Expr = Num Int | Neg Expr | Pos Expr
 
 fn eval(e: Expr) -> Int => e {
@@ -113,7 +103,7 @@ fn eval(e: Expr) -> Int => e {
 
 fn wrapped(e: Expr) -> Int => e {
     if e is Neg {
-        return 7 + eval(e :: Expr.*)
+        return 7 + eval(e)
     }
     return 0
 }
@@ -145,7 +135,7 @@ fn main() [use] -> None {
     let w: U = 0
     if u is Count {
         w = u
-        println(label(w :: U.*))
+        println(label(w))
     }
     println(label(w))
     let z: U = Count 7
@@ -159,9 +149,9 @@ fn main() [use] -> None {
 //= count 5
 //= count 7
 
-//--- a_decided_type_test_on_a_tagged_arm_reads_its_payload
-// [kt-union-set] `w` narrowed to `Count` and tested `is Int` (a tag is transparent to a type test) reads its
-// payload; on Kotlin the IR's whole `Int | Count Int` is the declaration's interface, not a positional union.
+//--- a_decided_type_test_on_a_tagged_arm_binds_its_payload
+// `w` narrowed to `Count` and tested `is Int` (a tag is transparent to a type test) binds its payload;
+// on Kotlin the IR's whole `Int | Count Int` is the declaration's interface, not a positional union.
 type U = Int | Count Int
 
 fn main() [use] {
@@ -170,7 +160,7 @@ fn main() [use] {
     let w: U = 0
     if u is Count {
         w = u
-        if w is Int { println("${w + 1}") }
+        if w is Int n { println("${n + 1}") }
     }
 }
 //= stdout

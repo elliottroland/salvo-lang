@@ -84,6 +84,8 @@ fn it_prints_as_written() {
 }
 
 #[test]
-fn the_whole_union_is_the_union() {
-    assert_eq!(printed("Result<Int, Str>.*"), "Result<Int, Str>");
+fn the_whole_union_has_no_star_spelling() {
+    // [union-arm-reading] `U.*` is gone with the unwrap forms: the union is written by its name.
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f(x: Result<Int, Str>.*) {}\n");
+    assert!(diagnostics.iter().any(|d| d.is_error()));
 }

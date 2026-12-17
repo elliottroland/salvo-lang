@@ -636,7 +636,7 @@ fn the_dumps_show_what_was_written() {
 fn a_do_loop_dumps_as_a_flag_loop() {
     let src = "\
 fn step(n: Int) -> Int | Str {\n    if n > 2 {\n        return \"done\"\n    }\n    return n\n}\n\n\
-fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        total = total + v\n        if total > 10 {\n            continue\n        }\n        v = step(v + 1)\n    } while v is Int\n    return total\n}\n
+fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        let Int n = v\n        total = total + n\n        if total > 10 {\n            continue\n        }\n        v = step(n + 1)\n    } while v is Int\n    return total\n}\n
 type IntOrStr = Int | Str
 ";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);

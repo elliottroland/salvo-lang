@@ -1,10 +1,12 @@
-// [union-unwrap] [union-convert] A union gives a non-union type its payload only from one arm: a
-// one-arm subset (a value narrowed to one arm, or a declared one-arm type) is its arm's payload
-// wherever that payload is written, and a union of several arms is narrowed to one first.
+// [union-arm-reading] [qual-erasure] A claimed value enters its base type wherever that type is
+// written (the claim is dropped), and a union of several arms is narrowed to one and its payload
+// bound first. A one-arm subset of a named union is the arm, never its payload: check data
+// `named_unions/narrow_payload.sv` pins the refusal at the same targets.
 
-//--- a_one_arm_subset_is_its_payload_at_every_written_target
-// `Read.Good Int` into `Int` at an annotated `let`, a typed local, a declared return type, a
-// struct field, a field assignment and a default; `is` narrows a union of two arms to one.
+//--- a_claimed_value_enters_its_base_at_every_written_target
+// `Fresh Int` into `Int` at an annotated `let`, a typed local, a declared return type, a struct
+// field, a field assignment and a default; `is` narrows a union of two arms to one.
+provenance qualifier Fresh<T> for T
 type Read = Good Int | Bad Int
 
 fn read(n: Int) -> Read {
@@ -12,8 +14,8 @@ fn read(n: Int) -> Read {
     return Read.Bad n
 }
 
-fn good(n: Int) -> Read.Good Int {
-    return Read.Good n
+fn good(n: Int) [] -> +Fresh Int {
+    return n
 }
 
 struct Pair canbe Mut {

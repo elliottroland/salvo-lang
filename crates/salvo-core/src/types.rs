@@ -2431,66 +2431,7 @@ impl Ty {
         matches!(self, Ty::Subset { arms, .. } if arms.len() == 1)
     }
 
-    /// [union-narrow-view] The variable or place a flow narrowed this one-arm value in: the type
-    /// is then a view of the arm's payload there (`Int in o`), ranking as the payload. `None` for
-    /// an arm written as a type (`Json.Str`), which is the union's.
-    pub fn view_root(&self) -> Option<&str> {
-        match self.strip_quals() {
-            Ty::Subset { arms, view, .. } if arms.len() == 1 => view.root(),
-            _ => None,
-        }
-    }
-
-    /// [union-narrow-view] This type with a narrowed view taken back to the arm it views (`x ::
-    /// U.Tag`): the union's again.
-    pub fn unviewed(&self) -> Ty {
-        match self {
-            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.unviewed()) },
-            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::written() },
-            other => other.clone(),
-        }
-    }
-
-    /// [union-narrow-view] This type with every narrowed view in it, at any depth, taken as the
-    /// arm it views: a view is only the direct read of the narrowed name, so a type a call, a
-    /// tuple or a lambda built from one (`id(o)`, `List(o)`, `(o, 1)`) holds the written arm,
-    /// which no change to the variable can reach.
-    pub fn detach_views(&self) -> Ty {
-        match self {
-            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.detach_views()) },
-            Ty::Subset { .. } if self.view_root().is_some() => self.unviewed(),
-            Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(Ty::detach_views).collect() },
-            Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(Ty::detach_views).collect()),
-            Ty::Inst { .. } if self.is_anon_set() => self.map_union_arms(Ty::detach_views),
-            Ty::Array(x) => Ty::Array(Box::new(x.detach_views())),
-            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), payload.detach_views()),
-            Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(Ty::detach_views).collect(), ret: Box::new(ret.detach_views()), contract: contract.clone(), effects: effects.clone() },
-            other => other.clone(),
-        }
-    }
-
-    /// [union-narrow-view] This one-arm value with no view mark, written or rooted: what a test
-    /// of the arm it already holds narrows it to, so a read of the name is a view again from there
-    /// (`check_ident` roots it).
-    pub fn freshly_narrowed(&self) -> Ty {
-        match self {
-            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.freshly_narrowed()) },
-            Ty::Subset { ceiling, arms, view } if arms.len() == 1 && (view.is_written() || view.root().is_some()) => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::default() },
-            other => other.clone(),
-        }
-    }
-
-    /// [union-narrow-view] This one-arm value as a view of its payload in `root`; any other type
-    /// is returned as it is. The claims stay outside.
-    pub fn viewing(&self, root: &str) -> Ty {
-        match self {
-            Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(base.viewing(root)) },
-            Ty::Subset { ceiling, arms, view } if arms.len() == 1 && !view.is_written() => Ty::Subset { ceiling: ceiling.clone(), arms: arms.clone(), view: ViewCell::viewing(root) },
-            other => other.clone(),
-        }
-    }
-
-    /// [union-narrow-view] The set one arm of a named union holds as its payload (`Number` for
+    /// [union-narrow-arm] The set one arm of a named union holds as its payload (`Number` for
     /// `Json.Number`), as the set it is rather than as the arms it reads as. `None` for anything else.
     pub fn one_arm_payload_set(&self) -> Option<Ty> {
         let t = self.strip_quals();

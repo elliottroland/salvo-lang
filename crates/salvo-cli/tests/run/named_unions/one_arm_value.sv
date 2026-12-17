@@ -1,6 +1,6 @@
 // [union-arm-reading] [union-subset] A value written as one arm of a named union is that union at
-// run time: built by wrapping the payload, read as its payload by every reader that wants the
-// payload, and passed whole where the union (or the arm) is wanted.
+// run time: built by wrapping the payload, passed whole where the union (or the arm) is wanted, and
+// its payload reached by a binder (`let Ok n = r`).
 //
 // Compile-and-run data ([test-run-data]).
 
@@ -12,7 +12,8 @@ fn ok_of(n: Int) [] -> Result<Int, Str>.Ok {
 }
 
 fn twice(r: Result<Int, Str>.Ok) [] -> Int {
-    return r * 2
+    let Ok n = r
+    return n * 2
 }
 
 fn whole(r: Result<Int, Str>) [] -> Str {
@@ -28,7 +29,7 @@ fn main() [use] -> None {
     let h = Held { r: ok_of(5) }
     println("${twice(r)} ${twice(h.r)} ${twice(6)}")
     println("${whole(r)} ${whole(h.r)}")
-    let back: Int = h.r
+    let Ok back = h.r
     println("${back + 1}")
 }
 //= stdout
@@ -37,14 +38,14 @@ fn main() [use] -> None {
 //= 6
 
 //--- lists_of_one_arm_values
-// A list of one arm holds its union's values; each element read where the payload is wanted is
-// its payload.
+// A list of one arm holds its union's values; each element's payload is its binder's.
 type Text = Plain Str | Rich List<Str>
 
 fn plains(xs: List<Text.Plain>) [] -> Str {
     let out = ""
     for x in xs {
-        out = "${out}[${x :: -Plain}]"
+        let Plain p = x
+        out = "${out}[${p}]"
     }
     return out
 }
@@ -52,7 +53,8 @@ fn plains(xs: List<Text.Plain>) [] -> Str {
 fn oks(rs: List<Result<Int, Str>.Ok>) [] -> Int {
     let total = 0
     for r in rs {
-        total = total + r
+        let Ok n = r
+        total = total + n
     }
     return total
 }
@@ -71,25 +73,28 @@ fn main() [use] -> None {
 //= stdout
 //= [a][b] 6 2 3
 
-//--- every_reader_of_a_held_arm_reads_its_payload
+//--- every_reader_of_a_held_arm_reads_its_binder
 struct P { x: Int }
 type Shape = Dot P | Line (Int, Int) | Many List<Int>
 
 fn dot(s: Shape.Dot) [] -> Int {
-    return s.x * 10
+    let Dot p = s
+    return p.x * 10
 }
 
 fn line(l: Shape.Line) [] -> Int {
-    let (a, b) = l
-    return l.0 + a + b
+    let Line t = l
+    let (a, b) = t
+    return t.0 + a + b
 }
 
 fn many(m: Shape.Many) [] -> Int {
+    let Many xs = m
     let total = 0
-    for i in m {
+    for i in xs {
         total = total + i
     }
-    return total + size(m)
+    return total + size(xs)
 }
 
 fn main() [use] -> None {
@@ -99,7 +104,7 @@ fn main() [use] -> None {
 //= stdout
 //= 20 4 11
 
-//--- a_held_fn_value_is_called_through_its_unwrap
+//--- a_held_fn_value_is_called_through_its_binder
 // BACKENDS: kotlin
 // Rust builds a union's fn arm from a bare closure where the enum holds an `Arc<dyn Fn>` (ROADMAP).
 type Shape = Fns ((Int) -> Int) | Other Str
@@ -109,7 +114,8 @@ fn inc(n: Int) [] -> Int {
 }
 
 fn call(f: Shape.Fns) [] -> Int {
-    return f(3)
+    let Fns g = f
+    return g(3)
 }
 
 fn main() [use] -> None {
@@ -129,8 +135,9 @@ fn bump(c: Mut Counter) [] -> None => c: Mut {
 }
 
 fn bump_arm(s: Slot.Busy) [] -> None {
-    bump(s)
-    s.n = s.n + 10
+    let Busy c = s
+    bump(c)
+    c.n = c.n + 10
 }
 
 fn make(busy: Bool) [] -> Slot {
@@ -146,9 +153,10 @@ fn main() [use] -> None {
     when s {
         is Busy {
             bump_arm(s)
-            bump(s)
-            s.n = s.n + 100
-            println("${s.n}")
+            let Busy c = s
+            bump(c)
+            c.n = c.n + 100
+            println("${c.n}")
         }
         is Spare { println("spare") }
     }
@@ -165,7 +173,8 @@ type Num = I Int | L Long
 type Wide = Good Num | Bad Str
 
 fn show(n: Num.I) [] -> Str {
-    return "int ${n :: -I}"
+    let I i = n
+    return "int ${i}"
 }
 
 fn show(n: Long) [] -> Str {
@@ -177,7 +186,8 @@ fn either(n: Num) [] -> Str {
 }
 
 fn good(w: Wide.Good) [] -> Str {
-    return when w {
+    let Good n = w
+    return when n {
         is I { "i" }
         is L { "l" }
     }
@@ -203,7 +213,8 @@ fn eval(e: Expr) [] -> Int {
 }
 
 fn negated(n: Expr.Neg) [] -> Int {
-    return 100 * eval(n :: Expr.*) + eval(n :: -Neg)
+    let Neg child = n
+    return 100 * eval(n) + eval(child)
 }
 
 fn main() [use] -> None {
@@ -234,7 +245,8 @@ fn declared<C>(x: R<Int, Str, C>.(Ok | Err)) [] -> Str {
 }
 
 fn other(x: R<Int, Str, Bool>.Other) [] -> Bool => !x {
-    return x
+    let Other b = x
+    return b
 }
 
 fn main() [use] -> None {

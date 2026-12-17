@@ -10,7 +10,7 @@ type MAbc = Mut A | Mut B | Mut C
 
 fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A va { add(va.xs, 7) }
         is B { }
         is C { }
     }

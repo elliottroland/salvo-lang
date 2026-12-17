@@ -3365,19 +3365,6 @@ impl<'n> Printer<'n> {
             RetypeKind::Keep(refs) => self.list(refs, " ", |p, q| p.type_ref(q)),
             RetypeKind::To(ty) => self.ty(ty),
             RetypeKind::Expected => {}
-            RetypeKind::Unwrap(UnwrapArms::Group(ty)) => {
-                self.push("-");
-                self.ty(ty);
-            }
-            RetypeKind::Unwrap(UnwrapArms::All(r)) => {
-                self.push("-");
-                self.type_ref(r);
-                self.push(".*");
-            }
-            RetypeKind::Whole(r) => {
-                self.type_ref(r);
-                self.push(".*");
-            }
         }
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -4621,7 +4608,7 @@ impl<'n> Printer<'n> {
                     WhenOrigin::Pick => {
                         self.expr(subject, ELVIS);
                         self.push(" ?: ");
-                        let hole = binding.as_ref().map(|b| b.name.clone());
+                        let hole = rest.binding.as_ref().map(|b| b.name.clone());
                         if let Some(h) = &hole {
                             self.holes.push(h.clone());
                         }

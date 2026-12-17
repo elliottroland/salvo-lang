@@ -9,7 +9,9 @@ struct P {
     n: Int
 }
 
+//~ error[union-arm-reading:payload-read]
 fn field(g: Good P) [] -> Str { return g.name }
+//~ error[union-arm-reading:payload-read]
 fn nested(g: Good (Bad P)) [] -> Int { return g.n }
 
 fn applied() [] -> Str {
@@ -91,29 +93,37 @@ struct P {
     n: Int
 }
 
+//~ error[union-arm-reading:payload-read]
 fn index(g: Good (Int, Str)) [] -> Int { return g.0 }
 
+//~ error[union-arm-reading:payload-read]
 fn through_two_tags(g: Good (Bad (Int, Str))) [] -> Str { return g.1 }
 
+//~ error[union-arm-reading:payload-read]
+//~ error[union-arm-reading:payload-read]
 fn nested(g: Good (Good (Int, Str), Int)) [] -> Str { return g.0.1 }
 
 fn destructure(g: Good (Int, Str)) [] -> Int {
+    //~ error[union-arm-reading:payload-read]
     let (a, _) = g
     return a
 }
 
 fn destructure_a_struct(g: Good (P, Int)) [] -> Int {
+    //~ error[union-arm-reading:payload-read]
     let ({ name: _, n }, k) = g
     return n + k
 }
 
 fn too_far(g: Good (Int, Str)) [] -> Int {
     //~ error[expr-tuple-index:out-of-range]
+    //~ error[union-arm-reading:payload-read]
     return g.2
 }
 
 fn arity(g: Good (Int, Str)) [] -> Int {
     //~ error[var-let-destructure:arity]
+    //~ error[union-arm-reading:payload-read]
     let (a, _, _) = g
     return a
 }

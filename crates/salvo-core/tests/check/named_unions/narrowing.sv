@@ -9,6 +9,7 @@ fn one(n: Number) -> Int {
     if n is Int {
         //~ type[Number.Int]
         type?(n)
+        //~ error[union-arm-reading:payload-read]
         return n + 1
     }
     //~ type[Number.(Long | Double)]
@@ -183,18 +184,25 @@ type Shape = Pt | Str | List<Int>
 fn as_payload(s: Shape) -> Int {
     if s is Pt {
         let moved = s
-        //~ type[Pt in s]
+        //~ type[Shape.Pt]
         type?(moved)
+        //~ error[union-arm-reading:payload-read]
+        //~ error[union-arm-reading:payload-read]
+        //~ error[union-arm-reading:payload-read]
         return s.x + s.y + moved.x
     }
     if s is Str {
+        //~ error[union-arm-reading:payload-read]
+        //~ error[union-arm-reading:payload-read]
         return size(s) + (if s == "ab" { 1 } else { 0 })
     }
     if s is List<Int> {
         let total = 0
+        //~ error[union-arm-reading:payload-read]
         for e in s {
             total += e
         }
+        //~ error[union-arm-reading:payload-read]
         return total + size(s)
     }
     return 0
@@ -206,6 +214,8 @@ fn by_value(n: Int) -> Int {
 
 fn as_argument(n: Number) -> Int {
     if n is Int {
+        //~ error[union-arm-reading:payload-read]
+        //~ error[union-arm-reading:payload-read]
         return by_value(n) + n
     }
     return 0
@@ -219,6 +229,7 @@ type Number = Int | Long | Double
 fn writes(n: Number) -> None {
     let x: Number = n
     if x is Int {
+        //~ error[union-arm-reading:payload-read]
         x += 1
         x++
         --x
@@ -258,16 +269,18 @@ type Verdict = Good Int | Bad Str | Unsure Bool
 
 fn tags(v: Verdict) -> Int {
     if v is Good {
-        //~ type[Int in v]
+        //~ type[Verdict.Good Int]
         type?(v)
+        //~ error[union-arm-reading:payload-read]
         return v + 1
     }
     if v is Verdict.Bad {
-        //~ type[Str in v]
+        //~ type[Verdict.Bad Str]
         type?(v)
+        //~ error[union-arm-reading:payload-read]
         return size(v)
     }
-    //~ type[Bool in v]
+    //~ type[Verdict.Unsure Bool]
     type?(v)
     return 0
 }
@@ -287,8 +300,10 @@ fn pick(e: Either<Int, Str>) -> Int {
         let x: Either.Left Int = e
         //~ type[Either.Left Int]
         type?(x)
+        //~ error[union-arm-reading:payload-read]
         return x + 1
     }
     let r: Either.Right Str = e
+    //~ error[union-arm-reading:payload-read]
     return size(r)
 }

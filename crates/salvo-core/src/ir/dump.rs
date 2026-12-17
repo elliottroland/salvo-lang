@@ -865,6 +865,6 @@ fn justification(because: &Justification) -> String {
         Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
         Justification::Claim => "claim".to_string(),
         Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
-        Justification::Held { arm } => format!("held arm {arm}"),
+        Justification::Held { arm, .. } => format!("held arm {arm}"),
     }
 }

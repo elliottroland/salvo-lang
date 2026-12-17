@@ -7,6 +7,7 @@ type Text = Plain Str | Full NonEmpty Str
 
 fn f() [] -> Int {
     let s: Text.Plain = "something"
+    //~ error[union-arm-reading:payload-read]
     return size(s)
 }
 
@@ -37,6 +38,7 @@ fn f() [] -> Int {
 //--- a_call_argument_needs_no_witness
 type Text = Plain Str | Full NonEmpty Str
 
+//~ error[union-arm-reading:payload-read]
 fn show(t: Text.Plain) [] -> Int { return size(t) }
 fn f() [] -> Int { return show("x") }
 
@@ -63,16 +65,19 @@ type Verdict<T> = Good T | Bad Str
 
 fn f() [] -> Int {
     let g: Verdict.Good Int = 3
+    //~ error[union-arm-reading:payload-read]
     return g
 }
 
 //--- a_value_with_the_claim_lifts_into_the_arm_that_asks_for_it
 type Text = Plain Str | Full NonEmpty Str
 
+//~ error[union-arm-reading:payload-read]
 fn full(t: Text.Full) [] -> Int { return size(t) }
 
 fn f(s: NonEmpty Str) [] -> Int {
     let t: Text.Full = s
+    //~ error[union-arm-reading:payload-read]
     return full(s) + size(t)
 }
 
@@ -91,6 +96,7 @@ fn f() [] -> Int {
 type Text = Plain Str | Full NonEmpty Str
 
 fn f() [] -> Int {
+    //~ error[union-arm-reading:payload-read]
     let g = (x: Text.Plain) -> Int { return size(x) }
     return g("a")
 }
@@ -118,4 +124,20 @@ type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn f() [] -> Outcome<Int, Count> {
     return Fail(5)
+}
+
+//--- a_fn_value_answering_one_arm_is_no_fn_answering_its_payload
+// [union-arm-reading] A fn whose answer is one arm, given where a fn type answers the payload, reads
+// the arm as its payload: refused.
+type IS = Int | Str
+type Wide = Wrapped IS | Empty
+fn g() -> Wide.Wrapped {
+    let v: IS = 3
+    return Wrapped(v)
+}
+fn main() [] -> Int {
+    //~ error[union-arm-reading:payload-read]
+    let k: () -> IS = g
+    let _r = k()
+    return 0
 }

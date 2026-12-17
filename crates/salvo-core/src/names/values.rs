@@ -679,7 +679,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 if let Some(ty) = retype.written_type() {
                     self.type_values(ty);
                 }
-                for r in retype.refs().iter().chain(retype.union_ref()) {
+                for r in retype.refs().iter() {
                     self.ref_values(r);
                 }
             }
@@ -886,7 +886,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 if let Some(ty) = retype.written_type() {
                     self.type_values(ty);
                 }
-                for r in retype.refs().iter().chain(retype.union_ref()) {
+                for r in retype.refs().iter() {
                     self.ref_values(r);
                 }
             }

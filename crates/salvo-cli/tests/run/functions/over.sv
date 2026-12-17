@@ -296,11 +296,13 @@ linear struct Lines { name: Str }
 
 fn close_or<E>(l: Result<Lines, E>.Ok Lines) [use] -> None => !l {
     use StdConsole()
-    println("closed ${l.name}")
+    let Ok l_ok = l
+    println("closed ${l_ok.name}")
 }
 fn close_or<T canbe linear>(e: Result<T, Str>.Err Str) [use] -> None {
     use StdConsole()
-    println("kept ${e :: -Err}")
+    let Err m = e
+    println("kept ${m}")
 }
 
 fn settle(r: Result<Lines, Str>) [] -> None => !r {

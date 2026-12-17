@@ -763,8 +763,10 @@ pub enum Justification {
     /// entry and its condition's test (the back edge) both proved it.
     DoBody { loop_: NodeId },
     /// [union-arm-reading] The value's type holds this one arm (its runtime position) of the
-    /// union it is held as: no test is needed.
-    Held { arm: usize },
+    /// union it is held as: no test is needed. `bound` where the narrowing binds a name the program
+    /// wrote (`let Neg child = x`, a decided `is Neg child`): the binder takes the value's
+    /// obligations, as a tested one does; otherwise it is a read of the payload for one use.
+    Held { arm: usize, bound: bool },
 }
 
 /// A storage location: a local and the steps into it.

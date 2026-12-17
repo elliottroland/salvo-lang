@@ -75,7 +75,7 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     //~|         val v__3_: Int = ((v as IntOrStr.Int).value as Int)
     //~ !emits: __first
     do {
-        println(v + 1)
+        println(v)
     } while --v_3 > 0
 }
 

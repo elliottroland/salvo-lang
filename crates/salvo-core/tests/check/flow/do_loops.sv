@@ -71,7 +71,7 @@ fn a_union_narrowed_on_entry_and_on_the_back_edge(x: Int | Str) [] -> None {
         let Int v_int = v
         v = step(v_int + 1)
     } while v is Int
-    //~ type[Str in v]
+    //~ type[IntOrStr.Str]
     type?(v)
 }
 

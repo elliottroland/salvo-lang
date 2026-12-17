@@ -92,8 +92,8 @@ fn main() [use] {
     //~ emits: crate::Holder { elem: crate::Text::Owned(crate::label(2i32)) }
     let h = Holder { elem: Owned label(2) }
     let g = Holder { elem: View(get(xs, 0) ?: unreachable!()) }
-    if h.elem is Owned { println(h.elem) }
-    if g.elem is View { println(g.elem) }
+    if h.elem is Owned o { println(o) }
+    if g.elem is View v { println(v) }
 }
 
 //--- a_computed_owned_result_is_a_mixed_union

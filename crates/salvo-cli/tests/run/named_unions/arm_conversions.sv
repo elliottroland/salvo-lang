@@ -1,7 +1,7 @@
 // [union-arm-reading] A value written as one arm of a declared union (`Verdict<…>.Good`) is
 // converted as its arm at every boundary: into another instance's arm, into an optional of
-// the arm, out of an arm nested in an arm, tested by its payload's arms (borrowed too), and
-// called or passed with its payload's claims.
+// the arm, tested by its payload's arms (borrowed too); its payload, reached by a binder level by
+// level, is called or passed with its claims.
 
 //--- an_arm_widens_into_the_same_arm_of_a_wider_instance
 type AnyIntStrBool = Int | Str | Bool
@@ -26,7 +26,7 @@ fn main() [use] {
     use StdConsole()
     show(widen(mk(3)))
     let w = widen(mk(4))
-    if w is Int { println("int ${w + 1}") }
+    if w is Int i { println("int ${i + 1}") }
 }
 //= stdout
 //= good int 3
@@ -49,10 +49,10 @@ fn plain(n: Int) -> Verdict<Int>.Good? {
 fn main() [use] {
     use StdConsole()
     let o = opt(3)
-    if o is None { println("none") } else { if o is Int { println("some ${o + 1}") } }
+    if o is None { println("none") } else { if o is Int i { println("some ${i + 1}") } }
     if opt(0) is None { println("none") }
     let p = plain(5)
-    if p is None { println("none") } else { println("plain ${p + 1}") }
+    if p is Good q { println("plain ${q + 1}") } else { println("none") }
 }
 //= stdout
 //= some 4
@@ -71,7 +71,9 @@ fn shown(u: AnyIntStrBool) [Console] {
 
 fn main() [use] {
     use StdConsole()
-    shown(nested(3))
+    let Good outer = nested(3)
+    let Bad u = outer
+    shown(u)
 }
 //= stdout
 //= int 3
@@ -81,9 +83,9 @@ type StrOrBool = Str | Bool
 type Verdict<T> = Good T | Bad T
 
 fn g(v: Verdict<StrOrBool>.Bad) [Console] -> Int {
-    if v is Str {
-        println("str ${v}")
-        return size(v)
+    if v is Str s {
+        println("str ${s}")
+        return size(s)
     }
     println("other")
     return 0
@@ -92,11 +94,11 @@ fn g(v: Verdict<StrOrBool>.Bad) [Console] -> Int {
 fn count(vs: List<Verdict<StrOrBool>.Bad>) [Console] -> Int {
     let n = 0
     for v in vs {
-        if v is Str {
-            println("elem ${v}")
+        if v is Str s {
+            println("elem ${s}")
             n = n + 1
         }
-        if v is Bool { println("bool ${v}") }
+        if v is Bool b { println("bool ${b}") }
     }
     return n
 }
@@ -126,8 +128,14 @@ type Verdict<T> = Good T | Bad T
 fn pick(xs: List<Int>, i: Idx(xs) Int) -> Int { return get(xs, i) }
 fn pick(xs: List<Int>, i: Int) -> Int { return 0 - 1 }
 
-fn at(xs: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int { return pick(xs, g) }
-fn elsewhere(xs: List<Int>, ys: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int { return pick(ys, g) }
+fn at(xs: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int {
+    let Good i = g
+    return pick(xs, i)
+}
+fn elsewhere(xs: List<Int>, ys: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int {
+    let Good i = g
+    return pick(ys, i)
+}
 
 fn main() [use] {
     use StdConsole()
@@ -158,7 +166,10 @@ fn shown(u: AnyIntStrBool) [Console] {
 
 fn main() [use] {
     use StdConsole()
-    shown(deep(7))
+    let Good a = deep(7)
+    let Bad b = a
+    let Good u = b
+    shown(u)
 }
 //= stdout
 //= int 7
@@ -171,7 +182,8 @@ type Verdict<T> = Good T | Bad T
 
 fn call_once(f: Verdict<once () -> Int>.Good) -> Int
 => !f {
-    return f() + 1
+    let Good h = f
+    return h() + 1
 }
 
 fn main() [use] {

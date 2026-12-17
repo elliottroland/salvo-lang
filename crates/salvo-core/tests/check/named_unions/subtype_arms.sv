@@ -70,6 +70,7 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Nul
 type Text = Plain Str | Full NonEmpty Str
 
 fn f(plain: Text.Plain) [] -> Int => !plain {
+    //~ error[union-arm-reading:payload-read]
     let _t: (Json, Int) = (plain, 1)
     return 0
 }

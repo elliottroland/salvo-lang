@@ -10,7 +10,7 @@ fn f(s: Slot) [] -> Int => s {
     type?(s)
     return when s {
         is Held s_held {
-            //~ type[Int? in s]
+            //~ type[Slot.Held (Int?)]
             type?(s)
             let v: Int? = s_held
             v ?: 0
@@ -46,7 +46,7 @@ fn d(x: Deep) [] -> Int => x {
     type?(x)
     return when x {
         is Wrap {
-            //~ type[Int?? in x]
+            //~ type[Deep.Wrap (Int??)]
             type?(x)
             0
         }

@@ -11,12 +11,12 @@ fn first(p: Point) [] -> Int => p {
 }
 
 fn narrows(v: Int | Str) [] -> Int {
-    if (v is Int) {
-        type!(v: Int)
-        return (v) + 1
+    if (v is Int n) {
+        type!(v: IntOrStr.Int)
+        return (n) + 1
     }
     if ((v is Str)) && (true) {
-        type!(v: Str in v)
+        type!(v: IntOrStr.Str)
     }
     return 0
 }

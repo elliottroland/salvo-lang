@@ -1197,9 +1197,9 @@ fn main() [use] {
     let o = open(\"x\")
     when o {
         is Ok { println(\"ok\") }
-        is Err {
-            when o {
-                is NotFound { println(\"not found ${o.path}\") }
+        is Err problem {
+            when problem {
+                is NotFound nf { println(\"not found ${nf.path}\") }
                 is Denied { println(\"denied\") }
             }
         }

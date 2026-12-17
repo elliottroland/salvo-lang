@@ -12,8 +12,8 @@ type Ab = Mut A | Mut B
 //~ emits: pub enum Ab__Lent<T1, T2> {
 //~ emits: pub fn poke(mut u: crate::Ab__Lent<&mut crate::A, &mut crate::B>) {
 fn poke(u: Ab) -> None {
-    //~ emits: let mut u__1_ = match &mut u { crate::Ab__Lent::A(__v_) => &mut **__v_, _ => unreachable!() };
-    if u is A { add(u.xs, 9) }
+    //~ emits: let mut a = match &mut u { crate::Ab__Lent::A(__v_) => &mut **__v_, _ => unreachable!() };
+    if u is A a { add(a.xs, 9) }
 }
 
 fn main() -> None {

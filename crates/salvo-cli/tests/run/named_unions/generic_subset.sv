@@ -54,11 +54,13 @@ fn main() [use] -> None {
 type Either<A, B> = Left A | Right B
 
 fn spend<B>(l: Either<Int, B>.Left) -> Str => l {
-    return "left ${l}"
+    let Left l_left = l
+    return "left ${l_left}"
 }
 
 fn spend<A>(r: Either<A, Int>.Right) -> Str => r {
-    return "right ${r}"
+    let Right r_right = r
+    return "right ${r_right}"
 }
 
 fn left(e: Either<Int, Str>) -> Str => !e {
@@ -90,7 +92,8 @@ fn main() [use] -> None {
 type Verdict = Good Int | Bad Str
 
 fn rank(g: Verdict.Good) -> Str => g {
-    return "arm ${g}"
+    let Good g_good = g
+    return "arm ${g_good}"
 }
 
 fn rank(n: Int) -> Str {

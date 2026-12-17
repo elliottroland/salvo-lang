@@ -291,3 +291,13 @@ fn a_keep_list_ends_before_a_safe_operator() {
     let e = value("    let a = (x :: NonEmpty List) ?> f(_)");
     assert!(matches!(e, Expr::SafePipe { .. }), "{e:?}");
 }
+
+#[test]
+fn an_unwrap_form_is_a_parse_error() {
+    // [union-arm-reading] A narrowed name is its written arm: `U.*` is no expression, so no `::`
+    // list reads the arms of a union out of it. (`x :: -Tag` parses as a claim drop; the checker
+    // refuses a tag there, `qual-retype:tag-not-claim`.)
+    assert_eq!(errors("    let a = x :: -Expr.*"), ["syntax-expected:expression"]);
+    assert_eq!(errors("    let a = x :: Expr.*"), ["syntax-expected:expression"]);
+    assert_eq!(errors("    let a = Expr.*"), ["syntax-expected:identifier"]);
+}

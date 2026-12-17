@@ -17,8 +17,8 @@ fn bump(a: Mut A) -> None => a: Mut {
 }
 
 fn either(x: A | B) -> Int => x {
-    if x is A {
-        return x.n
+    if x is A a {
+        return a.n
     }
     return 0
 }
@@ -38,7 +38,7 @@ type Lend(l) = Lent (Mut A in l) | Own B
 
 fn pick(x: Lend(?l)) -> Int => x {
     return when x {
-        is Lent { x.n }
+        is Lent l { l.n }
         is Own { 0 }
     }
 }

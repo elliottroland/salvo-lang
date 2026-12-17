@@ -58,8 +58,8 @@ fn g(j: Json?) -> Str {
 }
 
 fn parts(u: (Json | Str)?) -> Str {
-    if u is Json {
-        return g(u ::)
+    if u is Json j {
+        return g(j)
     }
     return f(u)
 }

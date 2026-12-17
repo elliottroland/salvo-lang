@@ -57,7 +57,7 @@ fn main() [use] -> None {
         let r = pick(c)
         println(when r {
             is Ok r_ok { "ok ${r_ok}" }
-            is Err { "err ${to_str(r :: -Err) over *}" }
+            is Err r_err { "err ${to_str(r_err) over *}" }
         })
     }
 }
@@ -88,9 +88,9 @@ fn main() [use] -> None {
 //--- a_tuple_of_narrowed_arms_reads_their_payloads
 fn both(a: Result<Int, Str>, b: Result<Int, Str>) -> Result<(Int, Int), Str>
 => !a, !b {
-    if a is Ok {
-        if b is Ok {
-            return Ok((a, b))
+    if a is Ok a_ok {
+        if b is Ok b_ok {
+            return Ok((a_ok, b_ok))
         }
     }
     return Err "no"
@@ -106,7 +106,7 @@ fn mk(n: Int) -> Result<Int, Str> {
 fn main() [use] -> None {
     use StdConsole()
     let r = both(mk(1), mk(2))
-    println(if r is Ok { "ok ${r.0} ${r.1}" } else { "err" })
+    println(if r is Ok r_ok { "ok ${r_ok.0} ${r_ok.1}" } else { "err" })
     let e = both(mk(1), mk(0))
     println(if e is Ok { "ok" } else { "err" })
 }
@@ -119,7 +119,7 @@ type Slot<T> = Full T | Vacant
 
 fn show(s: Slot<Number>) -> Str {
     return when s {
-        is Full { "full ${to_str(s :: -Full) over *}" }
+        is Full s_full { "full ${to_str(s_full) over *}" }
         is Vacant { "vacant" }
     }
 }

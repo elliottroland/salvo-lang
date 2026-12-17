@@ -117,8 +117,7 @@ pub fn walk_retype<V: MutVisitor>(v: &mut V, r: &mut Retype) {
                 walk_type_ref(v, q);
             }
         }
-        RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Group(ty)) => walk_type(v, ty),
-        RetypeKind::Unwrap(UnwrapArms::All(q)) | RetypeKind::Whole(q) => walk_type_ref(v, q),
+        RetypeKind::To(ty) => walk_type(v, ty),
         RetypeKind::Expected => {}
     }
 }

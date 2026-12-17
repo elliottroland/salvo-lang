@@ -7,15 +7,16 @@
 type Verdict = Good Bool | Bad Str
 
 fn cond(g: Verdict.Good) -> Int {
-    if g {
+    let Good g_good = g
+    if g_good {
         return 1
     }
     return 0
 }
 
 fn narrowed(v: Verdict) -> Str {
-    if v is Good {
-        if v && true {
+    if v is Good v_good {
+        if v_good && true {
             return "good and true"
         }
         return "good but false"
@@ -44,8 +45,12 @@ type Score = Good Int | Bad Int
 
 fn eq(a: Score, b: Score) -> Bool {
     return when a {
-        is Good { b is Good && (b :: -Good) == (a :: -Good) }
-        is Bad { b is Bad && (b :: -Bad) == (a :: -Bad) }
+        is Good ag {
+            if b is Good bg { bg == ag } else { false }
+        }
+        is Bad ab {
+            if b is Bad bb { bb == ab } else { false }
+        }
     }
 }
 
@@ -64,8 +69,9 @@ fn main() [use] -> None {
 //= stdout
 //= true false false
 
-//--- a_fn_value_answering_one_arm_is_adapted_to_its_payload
-// [union-arm-reading] `g` answers one arm of `Wide`; the fn type answers its payload.
+//--- a_fn_value_answering_one_arm_is_called_and_its_result_bound
+// [union-arm-reading] `g` answers one arm of `Wide`, and so does the fn type holding it: its
+// result is bound to reach the payload.
 type IS = Int | Str
 type Wide = Wrapped IS | Empty
 
@@ -76,8 +82,8 @@ fn g() -> Wide.Wrapped {
 
 fn main() [use] -> None {
     use StdConsole()
-    let k: () -> IS = g
-    let r = k()
+    let k: () -> Wide.Wrapped = g
+    let Wrapped r = k()
     when r {
         is Int n { println("int ${n}") }
         is Str s { println("str ${s}") }

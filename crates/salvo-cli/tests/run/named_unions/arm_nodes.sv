@@ -21,7 +21,9 @@ fn pick() -> Number.Int {
 fn main() [use] -> None {
     use StdConsole()
     let p: Number.Int = 4
-    println("${twice(keep(p))} ${twice(pick())}")
+    let Int kept = keep(p)
+    let Int picked = pick()
+    println("${twice(kept)} ${twice(picked)}")
 }
 //= stdout
 //= 8 42
@@ -71,7 +73,8 @@ fn main() [use] -> None {
 type Number = Int | Long
 
 fn shown(n: Number.Int) -> Str {
-    return "${n :: -Int}"
+    let Int n_int = n
+    return "${n_int}"
 }
 
 fn main() [use] -> None {

@@ -89,11 +89,10 @@ fn zero(r: Outcome<Int>) [] -> Int => r {
     }
 }
 
-//--- a_one_arm_subset_whose_other_arm_is_no_row_is_its_payload
+//--- a_when_over_a_one_arm_subset_takes_that_arm
 type Pair2<A, B> = Left2 A | Right2 B
 
 fn one<B>(r: Pair2<Int, B>.Left2) [] -> Int => r {
-    //~ error[when-union-subject:not-a-union]
     return when r {
         is Left2 { 1 }
     }

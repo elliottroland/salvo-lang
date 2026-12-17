@@ -124,7 +124,7 @@ fn why(e: Either<Int, Str>) -> Str {
     return "ok ${n}"
 }
 
-fn describe<T>(b: Either<T, Str>.Bad) -> Str {
+fn describe(b: Str) -> Str {
     return "bad ${b}"
 }
 

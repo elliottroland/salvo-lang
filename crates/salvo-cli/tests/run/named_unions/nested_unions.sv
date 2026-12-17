@@ -158,8 +158,8 @@ fn key(k: Key) -> Str {
 }
 
 fn via(k: Key) -> Str {
-    if k is Json {
-        return "${k3(k)} ${key(k)}"
+    if k is Json k_json {
+        return "${k3(k_json)} ${key(k)}"
     }
     return key(k)
 }

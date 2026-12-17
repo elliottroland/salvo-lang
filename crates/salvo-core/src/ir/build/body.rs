@@ -815,7 +815,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
             // [let-arm] Only a `let`'s whole pattern (`let_stmt`), never destructured.
-            Pattern::Arm { span, .. } => self.error(*span, messages::let_arm_not_the_arm(&"an arm", &"a part of a pattern", false)),
+            Pattern::Arm { span, .. } => self.error(*span, messages::let_arm_not_the_arm(&"an arm", &"a part of a pattern")),
         }
         out
     }
@@ -916,7 +916,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 })
         };
         if let Some(local) = self.pending.iter().find_map(|s| match s {
-            Stmt::Narrow { local, from, because: Justification::Held { arm: a }, .. } if *a == arm && same(from, &p) => Some(local.clone()),
+            Stmt::Narrow { local, from, because: Justification::Held { arm: a, bound: false }, .. } if *a == arm && same(from, &p) => Some(local.clone()),
             _ => None,
         }) {
             return Place { root: local, steps: Vec::new() };
@@ -924,7 +924,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let local = self.fresh("__held");
         let id = self.id();
         let from_ty = super::erased::erase(&raw);
-        self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm } });
+        self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm, bound: false } });
         Place { root: local, steps: Vec::new() }
     }
 
@@ -1123,7 +1123,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let id = self.id();
                 self.pending.push(Stmt::Narrow { id, local: step.clone(), ty: held[0].clone(), from, from_ty, because });
                 let id = self.id();
-                self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm } });
+                self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm, bound: false } });
                 self.held_union.insert(local.clone(), (step, held[0].clone()));
                 self.rebind(name, local.clone(), logical);
                 return local;

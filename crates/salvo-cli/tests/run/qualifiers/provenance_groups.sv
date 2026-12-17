@@ -19,16 +19,16 @@ fn step(n: Int) [] -> Good (Result<Int, Str>) | Bad Str {
     return bad("outer")
 }
 
-fn show(s: Good (Result<Int, Str>) | Bad Str) -> Str {
+fn show(s: Good (Result<Int, Str>) | Bad Str) -> Str => !s {
     when s {
-        is Good {
-            let inner: Result<Int, Str> = s
+        is Good inner {
+            inner ::= -Good
             when inner {
-                is Ok { return "ok ok ${inner :: -Ok}" }
-                is Err { return "ok err ${inner :: -Err}" }
+                is Ok v { return "ok ok ${v}" }
+                is Err e { return "ok err ${e}" }
             }
         }
-        is Bad { return "err ${s}" }
+        is Bad b { return "err ${b}" }
     }
 }
 

@@ -226,12 +226,12 @@ fn main() [use] -> None {
     }
     println("when after: ${w ?: -1}")
     let u = either(true)
-    if u is Int {
-        ++u
+    if u is Int u_int {
+        u = u_int + 1
     }
     when u {
-        is Int {
-            println("union after: ${u}")
+        is Int u_int2 {
+            println("union after: ${u_int2}")
         }
         is Str {
             println("union after: str")

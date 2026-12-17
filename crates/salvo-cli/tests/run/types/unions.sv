@@ -47,8 +47,8 @@ fn main() [use] -> None {
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok n {
+            n
         }
         is Err {
             return

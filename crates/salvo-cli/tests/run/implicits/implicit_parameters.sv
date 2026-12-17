@@ -1361,7 +1361,7 @@ fn show(n: Int) [Console] -> None {
 
 fn run(text: Str) -> Failure {
     let got: Int = when r = attempt(text) {
-        is Good { r }
+        is Good n { n }
         is Bad | Overlong { return r }
     }
     return Failure.Bad "len ${got}"

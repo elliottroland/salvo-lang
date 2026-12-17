@@ -4,14 +4,17 @@
 type Node = Leaf Int | Branch List<Node> | Table Map<Str, Node> | Text Str
 
 fn branch_size(b: Branch List<Node>) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return b.size()
 }
 
 fn table_size(t: Table Map<Str, Node>) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return t.size()
 }
 
 fn leaf_value(l: Leaf Int) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return l + 1
 }
 
@@ -95,6 +98,7 @@ fn narrowed_to_a_claimed_tag(n: Node) -> Int {
 }
 
 fn claimed_branch(b: NonEmpty Branch List<Node>) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return b.size()
 }
 

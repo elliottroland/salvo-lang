@@ -16,6 +16,7 @@ fn unwrapped(n: Int) [] -> Int {
     let v: Result.Ok Int = r
     //~ type[Result.Ok Int]
     type?(v)
+    //~ error[union-arm-reading:payload-read]
     return v
 }
 

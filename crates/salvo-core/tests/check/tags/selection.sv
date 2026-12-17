@@ -39,7 +39,7 @@ fn g(r: Verdict<Verdict<Int>>) -> Str {
 // at run time, as `is Some None` does; the check narrows to that arm's payload.
 fn nested(r: Verdict<Verdict<Int>>) -> Int {
     if r is Good Bad r_good {
-        //~ type[Int in r]
+        //~ type[Verdict.Good Verdict<Int>]
         type?(r)
         return r_good + 1
     }
@@ -108,11 +108,11 @@ fn g(x: Bad (Str | Bool) | Int) -> Str {
 
 fn h(r: Bad (Str | Bool)) -> Str {
     if r is Str {
-        //~ type[Str in r]
+        //~ type[Verdict.Bad StrOrBool.Str]
         type?(r)
         return "str"
     }
-    //~ type[Bool in r]
+    //~ type[Verdict.Bad StrOrBool.Bool]
     type?(r)
     return "bool"
 }

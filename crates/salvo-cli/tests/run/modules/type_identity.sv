@@ -39,10 +39,14 @@ import beta.make
 import beta.read
 
 fn show(t: Token) [] -> Str => t {
-    if t is Word {
-        return t.w
+    when t {
+        is Word t_word {
+        return t_word.w
     }
-    return "${t}"
+        is Int t_int {
+    return "${t_int}"
+        }
+    }
 }
 
 fn main() [use] -> None {

@@ -4185,7 +4185,7 @@ fn run_verify_unlift(before: &Path, after: &Path, areas: &[Area]) -> Res<(String
 }
 
 // ===================================================================================
-// bind: the reads of a narrowed name the SALVO_NU_VIEW listing marks `P` become reads of a
+// bind: the reads of a narrowed name the narrowing-view listing marks `P` become reads of a
 // binder (N23b, rules R1 and R2). Driven by the listing, never by pattern: a site is edited
 // only when an enclosing `if`/`while`/`&&` test or `when` arm of the same name narrows it, and
 // the text under the site is that name. Everything else is reported as unmatched (the early
@@ -4364,7 +4364,7 @@ impl MutVisitor for ScopeFinder {
                 }
             }
             Expr::While { cond, body, .. } => self.test_scopes(cond, body),
-            Expr::Retype { subject, retype, span } if matches!(&**subject, Expr::Ident(_)) && matches!(retype.kind, RetypeKind::Unwrap(_) | RetypeKind::Drop(_)) => {
+            Expr::Retype { subject, retype, span } if matches!(&**subject, Expr::Ident(_)) && matches!(retype.kind, RetypeKind::Drop(_)) => {
                 self.retypes.insert(span.start as usize, span.end as usize);
             }
             Expr::When { binding, subject, branches, .. } => {

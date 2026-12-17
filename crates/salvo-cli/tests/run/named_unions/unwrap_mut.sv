@@ -68,18 +68,22 @@ fn make() -> Text.Plain {
 }
 
 fn show(t: Text.Plain) -> Str {
-    return shout(t)
+    let Plain t_plain = t
+    return shout(t_plain)
 }
 
 fn main() [use] -> None {
     use StdConsole()
     let s: Text.Plain = "something"
-    println(shout(s))
-    println(size(s))
+    let Plain s_plain = s
+    println(shout(s_plain))
+    println(size(s_plain))
     let d = Doc { body: "field" }
-    println(shout(d.body))
+    let Plain d_plain = d.body
+    println(shout(d_plain))
     println(show("argument"))
-    println(shout(make()))
+    let Plain made = make()
+    println(shout(made))
     s = "again"
     println(s)
 }

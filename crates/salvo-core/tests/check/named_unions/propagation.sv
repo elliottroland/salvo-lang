@@ -114,7 +114,7 @@ fn not_a_member(n: Int) [] -> Outcome<Str, ParseError | Timeout> {
     return Done "got ${a}"
 }
 
-//--- only_the_removed_arm_of_the_union_expected_is_passed_on
+//--- the_removed_arms_payload_enters_the_arm_of_the_union_expected
 struct ParseError { at: Int }
 struct HttpError { code: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
@@ -122,8 +122,6 @@ type Alt = Gone ?| Fail ParseError
 
 fn alt(a: Alt) [] -> Outcome<Int, ParseError | HttpError> => !a {
     let _v = a ?: {
-        //~ error[fn-syntax:return-mismatch]
-        //~ error[type-union:no-arm]
         return Outcome.Fail _
     }
     return Done 1

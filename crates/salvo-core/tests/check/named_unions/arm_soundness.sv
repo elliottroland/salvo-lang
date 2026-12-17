@@ -7,13 +7,15 @@ type Verdict<T> = Good T | Bad T
 
 fn twice(f: Verdict<once () -> Int>.Good) -> Int
 => !f {
+    let Good g = f
     //~ error[flow-use-after-move:consumed]
-    return f() + f()
+    return g() + g()
 }
 
 fn once_only(f: Verdict<once () -> Int>.Good) -> Int
 => !f {
-    return f()
+    let Good g = f
+    return g()
 }
 
 //--- a_payload_claim_is_about_its_own_value
@@ -21,6 +23,7 @@ type Verdict<T> = Good T | Bad T
 
 fn pick(xs: List<Int>, i: Idx(xs) Int) -> Int { return get(xs, i) }
 
+//~ error[union-arm-reading:payload-read]
 fn at(xs: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int { return pick(xs, g) }
 
 fn elsewhere(xs: List<Int>, ys: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int {

@@ -2331,21 +2331,6 @@ pub enum RetypeKind {
     To(Type),
     /// `x ::`: the bare form, a conversion to the type the position expects.
     Expected,
-    /// [union-narrow-reading] `x :: -Expr.(Neg | Pos)`, `x :: -Expr.*`: a value of those arms
-    /// (any arm of the union) read as their payload. `x :: -Neg` is a [`RetypeKind::Drop`] the
-    /// checker reads the same way when it names a tag.
-    Unwrap(UnwrapArms),
-    /// [union-narrow-reading] `x :: Expr.*`: a value of some arms taken as the whole union.
-    Whole(TypeRef),
-}
-
-/// [union-narrow-reading] The arms a `x :: -…` unwrap names.
-#[derive(Clone, Debug, PartialEq)]
-pub enum UnwrapArms {
-    /// `Expr.(Neg | Pos)` (or one arm, `Expr.Neg`), as the type parser reads a group.
-    Group(Type),
-    /// `Expr.*`: every arm of the union.
-    All(TypeRef),
 }
 
 impl Retype {
@@ -2354,22 +2339,14 @@ impl Retype {
     pub fn refs(&self) -> &[TypeRef] {
         match &self.kind {
             RetypeKind::Drop(r) | RetypeKind::Keep(r) => r,
-            RetypeKind::To(_) | RetypeKind::Expected | RetypeKind::Unwrap(_) | RetypeKind::Whole(_) => &[],
+            RetypeKind::To(_) | RetypeKind::Expected => &[],
         }
     }
 
-    /// The written type a conversion, a group unwrap or a stamp's unwrap names.
+    /// The written type a conversion names.
     pub fn written_type(&self) -> Option<&Type> {
         match &self.kind {
-            RetypeKind::To(ty) | RetypeKind::Unwrap(UnwrapArms::Group(ty)) => Some(ty),
-            _ => None,
-        }
-    }
-
-    /// The union `x :: U.*` or `x :: -U.*` names.
-    pub fn union_ref(&self) -> Option<&TypeRef> {
-        match &self.kind {
-            RetypeKind::Unwrap(UnwrapArms::All(r)) | RetypeKind::Whole(r) => Some(r),
+            RetypeKind::To(ty) => Some(ty),
             _ => None,
         }
     }

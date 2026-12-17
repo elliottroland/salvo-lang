@@ -35,7 +35,7 @@ fn by_type(v: Verdict) [] -> Str {
     if v is Int {
         return "int"
     }
-    //~ type[Bad Str in v]
+    //~ type[Verdict.Str]
     type?(v)
     return v :: -Bad
 }

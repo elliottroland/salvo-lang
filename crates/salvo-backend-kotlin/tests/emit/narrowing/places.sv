@@ -16,8 +16,8 @@ fn main() [use] -> None {
     if h.result is Ok r {
         println("ok ${r}")
     }
-    if h.result is Ok {
-        println("plain ${h.result :: -Ok}")
+    if h.result is Ok plain {
+        println("plain ${plain}")
     }
     let h2 = Holder {result: Err("bad")}
     if h2.result is Err e {
@@ -68,9 +68,9 @@ fn main() [use] -> None {
         println("city ${p.address.city}")
     }
     let h = Holder {result: Ok(3)}
-    if h.result is Ok {
-        //~ emits: ${((h.result as salvo.std.core.result.Result.Ok<*, *>).value as Int)}
-        println("ok ${h.result :: -Ok}")
+    if h.result is Ok ok {
+        //~ emits: ${ok}
+        println("ok ${ok}")
     }
 }
 

@@ -8,7 +8,6 @@ fn one_arm(x: Result<Int, Str>.Ok) [] -> None {}
 fn one_arm_with_payload(x: Result<Int, Str>.Ok Int) [] -> None {}
 fn several_arms(x: Result<Int, Str>.(Ok | Err)) [] -> None {}
 fn several_arms_with_payloads(x: Result<Int, Str>.(Ok Int | Err Str)) [] -> None {}
-fn the_whole_union(x: Result<Int, Str>.*) [] -> None {}
 fn in_a_container(xs: List<Result<Int, Str>.Ok>) [] -> None {}
 fn optional(x: Result<Int, Str>.Ok?) [] -> None {}
 
@@ -23,7 +22,6 @@ type R<T, E, C> = Ok T | Err E | Other C
 
 fn two_arms(x: R<Int, Str, Bool>.(Ok | Err)) [] -> None {}
 fn one_arm(x: R<Int, Str, Bool>.Other) [] -> None {}
-fn whole(x: R<Int, Str, Bool>.*) [] -> None {}
 
 //--- a_generic_the_function_declares
 type R<T, E, C> = Ok T | Err E | Other C
@@ -73,6 +71,7 @@ fn read(n: Int) [] -> Result<Int, Str> {
 fn inferred_from_a_narrowing(n: Int) [] -> Int {
     let r = read(n)
     let v: Result<Int, Str>.Ok Int = r ?: return 0
+    //~ error[union-arm-reading:payload-read]
     return v
 }
 
@@ -106,7 +105,6 @@ fn nothing() [] -> None {
 type Text(l) = Plain (Str in l) | Full Str
 
 fn one_arm(xs: List<Str>, t: Text(xs).Plain) [] -> None {}
-fn the_whole_union(xs: List<Str>, t: Text(xs).*) [] -> None {}
 
 //--- an_arm_the_union_does_not_declare
 //~ error[union-subset:no-tag]

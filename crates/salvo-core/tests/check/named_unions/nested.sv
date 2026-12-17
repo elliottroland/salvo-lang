@@ -13,7 +13,7 @@ fn whole(c: Code) [] -> Int => c {
     type?(c)
     when c {
         is ParseError c_parseerror {
-            //~ type[ParseError in c]
+            //~ type[Code.ParseError]
             type?(c)
             return parse(c_parseerror)
         }
@@ -62,7 +62,7 @@ fn reach(c: Code) [] -> Str => c {
         return "end"
     }
     if c is InvalidValue {
-        //~ type[Str in c]
+        //~ type[ParseError.InvalidValue Str]
         type?(c)
         return "invalid"
     }
@@ -192,11 +192,11 @@ type Both = Plain | Json
 
 fn both(b: Both) [] -> Str => b {
     if b is Plain {
-        //~ type[Plain in b]
+        //~ type[Both.Plain]
         type?(b)
         return "plain"
     }
-    //~ type[Json in b]
+    //~ type[Both.Json]
     type?(b)
     return when b {
         is Json { "json" }
@@ -230,7 +230,7 @@ type Verdict = Good Int | Bad SB
 
 fn f(v: Verdict) [] -> Int => v {
     if v is Bad Str {
-        //~ type[Str in v]
+        //~ type[Verdict.Bad SB]
         type?(v)
         return 1
     }

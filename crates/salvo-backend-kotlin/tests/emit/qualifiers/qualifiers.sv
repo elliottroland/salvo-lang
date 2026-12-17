@@ -88,8 +88,8 @@ fn main() [use] {
         // A qualified union group is physically the inner union.
         //~ emits: val back: salvo.std.core.result.Result<String, Int> = nested_
         let back: Result<Str, Int> = nested
-        if back is Ok {
-            println("inner ok: ${back :: -Ok}")
+        if back is Ok inner_ok {
+            println("inner ok: ${inner_ok}")
         }
     }
 }

@@ -3597,7 +3597,11 @@ the blanket rule:
   arm's box exactly as a narrowing is (the value bound to a temporary first unless it is a
   place), and the other arm traps; a `WrapArm` becomes the `MakeUnion` that builds the variant.
   The emitter therefore never meets an arm node. A place narrowed to the arm it is held at
-  (`Justification::Held`) is a `match` on the place.
+  (`Justification::Held`) is a `match` on the place. A binder written by the program (`is Neg child`, `let Neg child = x`) bound a
+  payload the program asked for (`Justification::Held { bound: true }`): it owes what the payload
+  owes, and the subject stays whole. A read-only projection read built into an owned arm
+  (`k3(k_json)` where `k_json` is a borrowed element) is cloned in the `MakeUnion`, since the
+  variant owns its payload.
 * [type-union-arm-identity] Arm indices from the IR map 1:1 onto the enum's
   variants (positional over the runtime union's non-`None` arms,
   qualifiers erased; literals collapse [type-literal]).

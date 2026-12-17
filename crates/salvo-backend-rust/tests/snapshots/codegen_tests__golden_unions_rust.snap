@@ -1623,21 +1623,16 @@ pub fn main() {
         let mut precise_nobool = match &precise { crate::Precise::NoBool(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("err bool: {}", precise_nobool));
     };
-    let mut value: crate::std_core_result::Result<i32, String> = if matches!(good, crate::std_core_result::Result::Ok(_)) {
-        let mut good__3_ = match &good { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        good.clone()
+    let mut value: i32 = if matches!(good, crate::std_core_result::Result::Ok(_)) {
+        let mut g = match &good { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+        g
     } else if matches!(good, crate::std_core_result::Result::Err(_)) {
-        let mut good__4_ = match &good { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        let mut good__3_ = match &good { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         return;
     } else {
         panic!("salvo: unhandled union arm at main:39:17");
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("value plus one is {}", i32::wrapping_add(if matches!(value, crate::std_core_result::Result::Ok(_)) {
-        let mut __arm1 = match &value { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        __arm1
-    } else {
-        panic!("salvo: unhandled union arm at ");
-    }, 1i32)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("value plus one is {}", i32::wrapping_add(value, 1i32)));
 }
 
 // ===== wire.rs =====

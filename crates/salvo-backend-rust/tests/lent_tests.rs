@@ -24,15 +24,15 @@ fn keep(xs: Mut List<AOrB>, v: AOrB) -> None => xs: Mut, !v {
 
 fn show_bc(v: B | C) -> Int {
     when v {
-        is B { return 100 + size(v.name) }
-        is C { return v.n }
+        is B b { return 100 + size(b.name) }
+        is C c { return c.n }
     }
 }
 
 fn show(v: A | B) -> Int {
     when v {
-        is A { return size(v.xs) }
-        is B { return 100 + size(v.name) }
+        is A a { return size(a.xs) }
+        is B b { return 100 + size(b.name) }
     }
 }
 

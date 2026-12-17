@@ -302,6 +302,7 @@ fn without_the_assignment_the_narrowing_stands(value: Str | Int) [] -> None => !
         let _outcome = try {
             parse("x")
         }
+        //~ error[union-arm-reading:payload-read]
         note(v)
     }
 }

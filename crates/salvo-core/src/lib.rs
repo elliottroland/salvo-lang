@@ -30,7 +30,6 @@ pub mod lock;
 pub mod naming;
 pub mod names;
 pub mod nu_list;
-pub mod nu_view;
 pub mod origin;
 pub mod manifest;
 pub mod message;

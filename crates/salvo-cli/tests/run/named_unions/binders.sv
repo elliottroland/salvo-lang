@@ -250,7 +250,7 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 4 7
-//= 3
+//= 4
 //= 4 0 0
 //= 4 0 3 -1
 
@@ -501,8 +501,8 @@ fn main() [use] -> None {
 //= 3
 
 //--- a_narrowed_name_passes_as_the_arm_to_a_parameter_of_the_arm
-// [union-narrow-view] A name narrowed to an arm whose payload is its own union (`Neg Expr`) passes the payload to a
-// parameter of the whole union (Q84), and the arm to a parameter of the arm or of some of the arms.
+// [union-arm-reading] A name narrowed to an arm whose payload is its own union (`Neg Expr`) is the arm: it passes
+// whole to a parameter of the whole union, of the arm, or of some of the arms.
 type Expr = Lit Int | Neg Expr | Name Str
 
 fn kid(x: Expr.Neg) -> Str {
@@ -533,7 +533,7 @@ fn main() [use] -> None {
 //= stdout
 //= x
 //= neg
-//= x
+//= other
 
 //--- a_binder_of_a_plain_arm_writes_through_its_mut_field_and_a_union_payload_binder_is_lent
 // [binder-projection] A binder of a plain arm is read-only, but a `Mut` field inside it is written through, into the

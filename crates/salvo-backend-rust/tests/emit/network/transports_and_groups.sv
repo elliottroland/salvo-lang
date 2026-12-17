@@ -44,8 +44,7 @@ handler Echoing() for Inbound, Seen {
 fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err e {
             println("${label}: ${to_str(e)}")
         }
     }

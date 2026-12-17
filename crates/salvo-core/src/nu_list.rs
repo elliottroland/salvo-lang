@@ -62,7 +62,7 @@ fn is_body(cx: &Cx, span: Span) -> bool {
 /// Names the program the checks on this thread belong to (a data file and
 /// case), for the lines the hook writes.
 pub fn set_context(context: &str) {
-    if enabled() || crate::nu_view::enabled() {
+    if enabled() {
         CONTEXT.with(|c| *c.borrow_mut() = Some(context.to_string()));
     }
 }

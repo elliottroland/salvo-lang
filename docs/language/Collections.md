@@ -533,14 +533,13 @@ branching code work out.
 
 In the following example, the `return` "evaluates" to `Never` while the `Ok`
 branch evaluates to type `Str`. Thus the type of `value` is compatible with
-`Str` (technically, the `result` the `Ok` branch reads is `Str in result`, a
-view of the `Str` the `Result` holds, which reads as a `Str`).
+`Str` (the binder `ok` of the `Ok` branch is the `Str` the `Result` holds).
 
 ```salvo
 let result: Result<Str, Int> = some_func()
 let value: Str = when result {
-    is Ok {
-        result
+    is Ok ok {
+        ok
     }
     is Err {
         return

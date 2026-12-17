@@ -10,10 +10,12 @@ fn pick(xs: List<Int>, i: Idx(xs) Int) -> Int {
 }
 
 fn through_a_tag(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return get(xs, i)
 }
 
 fn through_a_call(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
+    //~ error[union-arm-reading:payload-read]
     return pick(xs, i)
 }
 

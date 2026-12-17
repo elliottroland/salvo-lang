@@ -20,8 +20,12 @@ fn read(n: Int) -> Good Int | Bad Str {
 
 fn show(x: Good Int | Bad Str | Timeout) -> Str {
     if x is Timeout { return "timeout" }
-    if x is Good { return "ok ${x}" }
-    return "err ${x}"
+    when x {
+        is Good x_good { return "ok ${x_good}" }
+        is Bad x_bad {
+    return "err ${x_bad}"
+        }
+    }
 }
 
 fn wider(n: Int) -> Good Int | Bad Str | Timeout {

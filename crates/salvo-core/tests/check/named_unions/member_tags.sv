@@ -21,7 +21,7 @@ fn which(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
         return size(v)
     }
     if r is Slow {
-        //~ type[Int in r]
+        //~ type[HttpError.Slow Int]
         type?(r)
         return 3
     }

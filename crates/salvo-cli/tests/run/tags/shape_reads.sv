@@ -1,8 +1,8 @@
-// [union-unwrap] A reader of a value's shape sees through its tags: a
-// subscript, a tuple index or pattern, a struct pattern, a call through a
-// tagged fn value, and an operand's numeric class are the payload's.
+// [union-arm-reading] A reader of a value's shape reads a bound payload: a subscript, a tuple
+// index or pattern, a struct pattern and an operand's numeric class are the payload's once
+// `let Good p = g` binds it.
 
-//--- shape_readers_see_through_tags
+//--- shape_readers_read_a_bound_payload
 type Verdict<T> = Good T | Bad T
 
 struct P {
@@ -11,7 +11,8 @@ struct P {
 }
 
 fn third(g: Good Array<Int>) -> Int {
-    return g[2]
+    let Good xs = g
+    return xs[2]
 }
 
 fn of_array(...xs: Array<Int>) -> Int => !xs {
@@ -19,21 +20,26 @@ fn of_array(...xs: Array<Int>) -> Int => !xs {
 }
 
 fn pair_sum(g: Good (Int, Int)) -> Int {
-    let (a, b) = g
-    return g.0 + a + b
+    let Good p = g
+    let (a, b) = p
+    return p.0 + a + b
 }
 
 fn deep(g: Good (Bad (Int, Str))) -> Str {
-    return g.1
+    let Good b = g
+    let Bad t = b
+    return copy(t.1)
 }
 
 fn count(g: Good P) -> Int {
-    let { name: _, n } = g
+    let Good p = g
+    let { name: _, n } = p
     return n
 }
 
 fn widened(g: Good Int, l: Long) -> Long {
-    return g + l
+    let Good n = g
+    return n + l
 }
 
 fn main() [use] -> None {

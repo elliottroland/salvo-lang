@@ -270,8 +270,8 @@ fn main() [use] -> None {
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok g {
+            g
         }
         is Err {
             return

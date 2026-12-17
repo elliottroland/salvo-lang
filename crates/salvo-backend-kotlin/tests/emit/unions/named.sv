@@ -43,14 +43,14 @@ fn main() -> None {
     let _a = go(3)
 }
 
-//--- a_narrowing_to_one_arm_is_its_payload
+//--- a_binder_of_one_arm_is_its_payload
 type Number = Int | Long | Double
 
 fn one(n: Number) -> Int {
-    //~ emits: val n__1_: Int = ((n as Number.Int).value as Int)
-    //~ emits: return (n__1_ + 1)
-    if n is Int {
-        return n + 1
+    //~ emits: val i: Int = ((n as Number.Int).value as Int)
+    //~ emits: return (i + 1)
+    if n is Int i {
+        return i + 1
     }
     return 0
 }

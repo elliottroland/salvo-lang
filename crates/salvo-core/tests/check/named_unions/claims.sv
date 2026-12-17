@@ -141,7 +141,7 @@ type Text = Full NonEmpty Str | Plain Str
 
 fn first_char(t: Text) [] -> Int {
     if t is Full {
-        //~ type[NonEmpty Str in t]
+        //~ type[Text.Full NonEmpty Str]
         type?(t)
         return 1
     }
@@ -253,6 +253,7 @@ struct B canbe Mut { m: Int }
 type MAB = Mut A | Mut B
 
 fn one(x: MAB.A) [] -> None {
+    //~ error[union-arm-reading:payload-read]
     x.n = 1
 }
 
@@ -373,6 +374,7 @@ struct Box<X> { v: Mut X }
 fn holds(b: Box<Shape>) [] -> None {
     if b.v is Circle {
         //~ error[struct-mut:immutable-field-assign]
+        //~ error[union-arm-reading:payload-read]
         b.v.r = 9
     }
 }

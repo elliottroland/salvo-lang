@@ -35,7 +35,7 @@ type Either<T, E> = Good T ?| Bad E
 
 fn f(e: Either<Int, Str>) [] -> Int {
     let a = e ?: {
-        //~ type[Str in e]
+        //~ type[Str]
         type?(_)
         0
     }
@@ -47,7 +47,7 @@ type Either<T, E> = Good T ?| Bad E
 
 fn f(e: Either<Int, Str>) [] -> Int {
     let n = e ?: return 0
-    //~ type[Int in e]
+    //~ type[Either.Good Int]
     type?(e)
     return n
 }
@@ -72,7 +72,7 @@ fn middle(x: Middle) [] -> Int {
 
 fn placeholder(x: Middle) [] -> Int {
     let _r = x ?: {
-        //~ type[Str in x]
+        //~ type[Str]
         type?(_)
         return 2
     }
@@ -84,7 +84,7 @@ type Two = A Int ?| B Str ?| C Bool
 
 fn f(x: Two) [] -> Int {
     let _kept = x ?: return 0
-    //~ type[Int in x]
+    //~ type[Two.A Int]
     type?(x)
     return 1
 }
@@ -206,7 +206,7 @@ type Slot = Held List<Int> ?| Empty
 
 fn f(s: Slot) [] -> Int {
     let _n = s ?: return 0
-    //~ type[List<Int> in s]
+    //~ type[Slot.Held List<Int>]
     type?(s)
     return 0
 }

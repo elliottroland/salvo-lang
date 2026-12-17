@@ -102,20 +102,3 @@ fn calls() [] -> Int {
     let d = other(Err "z", 1)
     return a + b + c + d
 }
-
-//--- a_narrowed_ok_between_the_union_and_its_payload
-// [union-narrow-view] A name narrowed to `Result`'s `Ok` fits `Result`'s `eq` and `Str`'s: it is
-// a view of the `Str` and ranks as one; a written type says the union.
-fn read() [] -> Result<Str, Int> {
-    return Ok "x"
-}
-
-fn compare() [] -> Bool {
-    let back = read()
-    if back is Ok {
-        let text: Str = back
-        let _payload = eq(back, back)
-        return eq(back :: -Ok, back :: -Ok) && eq(back :: Result<Str, Int>.*, back :: Result<Str, Int>.*) && eq(text, "x")
-    }
-    return false
-}

@@ -9,6 +9,9 @@ type Verdict<T> = Good T | Bad T
 fn plain(n: Int) [] -> Int { return n }
 
 fn passes(g: Good Int, gg: Good (Good Int), gb: Good (Bad Int)) [] -> Int {
+    //~ error[union-arm-reading:payload-read]
+    //~ error[union-arm-reading:payload-read]
+    //~ error[union-arm-reading:payload-read]
     return plain(g) + plain(gg) + plain(gb) + plain(Good 3) + plain(Good(Bad 4))
 }
 

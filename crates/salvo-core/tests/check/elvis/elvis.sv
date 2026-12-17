@@ -60,12 +60,13 @@ fn routed(t: Str) [] -> Result<Int, Str>
 // [op-elvis-last] [type-rewrap] A pick on a multi-arm subject keeps every arm
 // but the last, a sub-union of the storage, and leaves the last to `_`. On
 // `Num Int | Word Str | Fail Str` it keeps `Num Int | Word Str` and `_` is
-// `Fail Str`. Either way the value returned is `r`'s, so the fn declares the move.
+// the `Fail` arm's payload, a `Str`. Either way the value returned is `r`'s, so
+// the fn declares the move.
 type Multi = Num Int | Word Str ?| Fail Str
 
 fn multi_arm(r: Multi) [] -> Multi
 => !r {
-    let kept: Num Int | Word Str = r ?: return _
+    let kept: Num Int | Word Str = r ?: return Fail _
     return kept
 }
 

@@ -68,7 +68,9 @@ fn dispatched_field(p: PA | PB) [] -> Str {
     //~ error[struct-field-resolve:not-a-struct]
     let _bad = show(p.x) over Json | Str
     return when p {
+        //~ error[union-arm-reading:payload-read]
         is PA { show(p.x) over Json | Str }
+        //~ error[union-arm-reading:payload-read]
         is PB { show(p.x) over Json | Str }
     }
 }
@@ -93,7 +95,7 @@ fn after(u: Json | Str) [] -> Str {
         type?(u)
         return "early"
     }
-    //~ type[Json in u]
+    //~ type[JsonOrStr.Json]
     type?(u)
     return "late"
 }
@@ -223,7 +225,7 @@ fn exits_narrow(p: Int | Str, u: Int | Str) [] -> Int {
     if p is Int {
         stop(u) over Int | Str
     }
-    //~ type[Str in p]
+    //~ type[IntOrStr.Str]
     type?(p)
     return 0
 }

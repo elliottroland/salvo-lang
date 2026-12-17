@@ -2091,15 +2091,16 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
 /// `when` it is (user decisions 2026-10-30, the pipeline record D2):
 ///
 /// ```text
-/// when subject      { is #{kept} { subject } is #{last} { rhs[_ := subject] } }   // a place
-/// when __pickN = s  { is #{kept} { __pickN } is #{last} { rhs[_ := __pickN] } }   // anything else
+/// when subject      { is #{kept} __keptN { __keptN } is #{last} __restN { rhs[_ := __restN] } }   // a place
+/// when __pickN = s  { is #{kept} __keptN { __keptN } is #{last} __restN { rhs[_ := __restN] } }   // anything else
 /// ```
 ///
 /// The two heads are holes the type checker fills (`ArmHole`): every arm
 /// of the subject but its last, and the last. A place subject (a
 /// variable, a field chain out of one) is matched where it is, so a leaving
 /// right side narrows it below as any `when` does [is-narrow-guard]; any
-/// other subject is bound once. `_` in the right side reads the subject; one
+/// other subject is bound once. `_` in the right side reads the last branch's binder, the
+/// removed arm's payload [pick-last-binder]; one
 /// a pipe's right side holds is the pipe's. Runs before numbering, over
 /// every node of the file, so nothing after it sees an `Elvis`.
 pub fn lower_picks(module: &mut Module) {
@@ -2135,14 +2136,13 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
             self.next += 1;
             Ident { name: crate::generated_name(&format!("__pick{}", self.next)), span: subject.span() }
         });
-        let read = match &binding {
-            Some(b) => Expr::Ident(b.clone()),
-            None => subject.clone(),
-        };
-        substitute_placeholder(&mut rhs, &read);
+        // [pick-last-binder] `_` reads the last branch's generated binder, the removed arm's payload
+        // (their subset where several were removed), bound as the kept side's is.
         let kept_span = subject.span();
-        let last_span = rhs.span();
         let kept = self.kept_binder(kept_span);
+        let last = Ident { name: crate::generated_name(&format!("__rest{}", self.kept)), span: rhs.span() };
+        let last_binding = substitute_placeholder(&mut rhs, &Expr::Ident(last.clone())).then_some(last);
+        let last_span = rhs.span();
         let branch = |hole: ArmHole, binding: Option<Ident>, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
@@ -2155,7 +2155,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         *expr = Expr::When {
             binding,
             subject: Box::new(subject),
-            branches: vec![branch(ArmHole::Kept, Some(kept.clone()), Expr::Ident(kept), kept_span), branch(ArmHole::Last, None, rhs, last_span)],
+            branches: vec![branch(ArmHole::Kept, Some(kept.clone()), Expr::Ident(kept), kept_span), branch(ArmHole::Last, last_binding, rhs, last_span)],
             origin: Some(WhenOrigin::Pick),
             span,
         };

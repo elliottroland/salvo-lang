@@ -50,23 +50,23 @@ fn describe(n: Int) [Console] -> None {
     // The widened value peeled into a local, by reference; the nested `when`
     // then tests the peeled (inner) value.
     //~ emits(main.rs):     if matches!(nested, crate::std_core_result::Result::Ok(_)) {
-    //~|         let mut nested__1_ = match &nested { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-    //~|         let mut inner = nested__1_;
+    //~|         let mut peeled = match &nested { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
+    //~|         let mut inner = peeled;
     //~|         if matches!(inner, crate::std_core_result::Result::Ok(_)) {
     when nested {
-        is Ok {
-            let inner: Result<Int, Str> = nested
+        is Ok peeled {
+            let inner: Result<Int, Str> = peeled
             when inner {
-                is Ok {
-                    println("value ${inner :: -Ok}")
+                is Ok value {
+                    println("value ${value}")
                 }
-                is Err {
-                    println("error ${inner :: -Err}")
+                is Err error {
+                    println("error ${error}")
                 }
             }
         }
-        is Err {
-            println("thrown ${nested :: -Err}")
+        is Err thrown {
+            println("thrown ${thrown}")
         }
     }
 }
@@ -81,14 +81,14 @@ fn main() [use] -> None {
         limit(9)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed :: -Ok}")
+        is Ok ok {
+            println("mixed ok ${ok}")
         }
-        is Bad {
-            println("message text ${mixed.why}")
+        is Bad bad {
+            println("message text ${bad.why}")
         }
-        is Over {
-            println("message number ${mixed.n}")
+        is Over over {
+            println("message number ${over.n}")
         }
     }
 }

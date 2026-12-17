@@ -15,12 +15,14 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
 }
 
 fn object_show(json: Object Map<Str, Json>) -> Str {
-    return "{${json.size()}}"
+    let Object json_object = json
+    return "{${json_object.size()}}"
 }
 
 fn array_show(json: Array List<Json>) -> Str {
     let parts = Mut List<Str>()
-    for elem in json {
+    let Array json_array = json
+    for elem in json_array {
         parts.add(elem.show())
     }
     return "[${parts.size()}:${parts.get(0) ?: "-"}]"

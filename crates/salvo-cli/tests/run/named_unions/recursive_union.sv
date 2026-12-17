@@ -8,26 +8,26 @@ type Expr = Num Int | Add (Expr, Expr) | Neg Expr | Wrap Expr?
 
 fn eval(e: Expr) -> Int => e {
     return when e {
-        is Num { e }
-        is Add { eval(e.0) + eval(e.1) }
-        is Neg { 0 - eval(e :: -Neg) }
-        is Wrap {
-            if e is None {
+        is Num e_num { e_num }
+        is Add e_add { eval(e_add.0) + eval(e_add.1) }
+        is Neg e_neg { 0 - eval(e_neg) }
+        is Wrap e_wrap {
+            if e_wrap is None {
                 0
             } else {
-                eval(e)
+                eval(e_wrap)
             }
         }
     }
 }
 
 fn depth(e: Expr) -> Int => e {
-    if e is Neg {
-        return 1 + depth(e :: -Neg)
+    if e is Neg e_neg2 {
+        return 1 + depth(e_neg2)
     }
-    if e is Add {
-        let l = depth(e.0)
-        let r = depth(e.1)
+    if e is Add e_add2 {
+        let l = depth(e_add2.0)
+        let r = depth(e_add2.1)
         return 1 + (if l > r { l } else { r })
     }
     return 0
@@ -57,15 +57,15 @@ type Tree<T> = Leaf T | Node (Tree<T>, Tree<T>)
 
 fn sum(t: Tree<Int>) -> Int => t {
     return when t {
-        is Leaf { t }
-        is Node { sum(t.0) + sum(t.1) }
+        is Leaf t_leaf { t_leaf }
+        is Node t_node { sum(t_node.0) + sum(t_node.1) }
     }
 }
 
 fn leaves(t: Tree<Str>) -> Str => t {
     return when t {
-        is Leaf { t }
-        is Node { "${leaves(t.0)},${leaves(t.1)}" }
+        is Leaf t_leaf2 { copy(t_leaf2) }
+        is Node t_node2 { "${leaves(t_node2.0)},${leaves(t_node2.1)}" }
     }
 }
 
@@ -89,10 +89,10 @@ type Doc = Text Str | Block List<Doc>
 
 fn render(d: Doc) -> Str => d {
     return when d {
-        is Text { d }
-        is Block {
+        is Text d_text { copy(d_text) }
+        is Block d_block {
             let out = "["
-            for c in d {
+            for c in d_block {
                 out = "${out}${render(c)}"
             }
             "${out}]"

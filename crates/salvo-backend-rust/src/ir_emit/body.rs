@@ -3961,6 +3961,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let v = match &value.kind {
                     ExprKind::Held { value: inner, .. } if is_proj(&at) && !is_mut_borrow(&at) && !is_proj(&value.ty) => self.held(inner, &at, indent),
+                    // [rs-proj-named] A read-only projection (an `is` binder of a kept parameter) built
+                    // into an owned arm: the arm holds its own copy, as a lent parameter's does.
+                    ExprKind::Read { .. }
+                        if is_proj(&value.ty) && !is_mut_borrow(&value.ty) && !is_proj(&at) && !is_copy_ty(&at) && !super::decls::ty_carries_mut(&at) && value.ty.strip_quals() == at.strip_quals() && !self.uncloneable(&at) =>
+                    {
+                        let v = self.value(value, indent);
+                        format!("({v}).clone()")
+                    }
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {
@@ -5330,7 +5338,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let test = match because {
                     Justification::Test { test } => self.f.test_arms.get(&(test.0, usize::MAX)).cloned(),
                     Justification::Arm { switch, arm } => self.f.test_arms.get(&(switch.0, *arm)).cloned(),
-                    Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
+                    Justification::Held { arm, .. } => Some(ArmTest::Arm(*arm)),
                     _ => None,
                 };
                 let i = match test {
@@ -5415,7 +5423,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let test = match because {
             Justification::Test { test } => self.f.test_arms.get(&(test.0, usize::MAX)).cloned(),
             Justification::Arm { switch, arm } => self.f.test_arms.get(&(switch.0, *arm)).cloned(),
-                    Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
+                    Justification::Held { arm, .. } => Some(ArmTest::Arm(*arm)),
             _ => None,
         };
         let from_arms: Vec<Ty> = from_ty.strip_quals().value_arms().into_iter().cloned().collect();

@@ -8,15 +8,15 @@ type Shape = Pt | Str | List<Int>
 type Number = Int | Long | Double
 
 fn plus_one(n: Number) -> Int {
-    if n is Int {
-        return n + 1
+    if n is Int n_int {
+        return n_int + 1
     }
     return 0
 }
 
 fn as_argument(n: Number) -> Int {
-    if n is Int {
-        return by_value(n) + n
+    if n is Int n_int2 {
+        return by_value(n_int2) + n_int2
     }
     return 0
 }
@@ -26,20 +26,21 @@ fn by_value(n: Int) -> Int {
 }
 
 fn use_all(s: Shape) -> Int {
-    if s is Pt {
+    if s is Pt s_pt {
         let m = s
-        return s.x + s.y + m.x
+        let Pt m_pt = m
+        return s_pt.x + s_pt.y + m_pt.x
     }
-    if s is Str {
-        let t: Str = s
-        return size(s) + size(t) + (if s == "ab" { 100 } else { 0 })
+    if s is Str s_str {
+        let t: Str = copy(s_str)
+        return size(s_str) + size(t) + (if s_str == "ab" { 100 } else { 0 })
     }
-    if s is List<Int> {
+    if s is List<Int> s_list {
         let total = 0
-        for e in s {
+        for e in s_list {
             total += e
         }
-        return total + size(s)
+        return total + size(s_list)
     }
     return 0
 }
@@ -53,8 +54,8 @@ fn main() [use] -> None {
     println(use_all("ab"))
     println(use_all(List(5, 6, 7)))
     let s: Shape = "q"
-    if s is Str {
-        println("s=${s} ${s}!")
+    if s is Str s_str2 {
+        println("s=${s_str2} ${s_str2}!")
     }
 }
 //= stdout
@@ -71,26 +72,26 @@ type Number = Int | Long | Double
 
 fn show(n: Number) -> Str {
     return when n {
-        is Int { "int ${n}" }
-        is Long { "long ${n}" }
-        is Double { "double ${n}" }
+        is Int n_int { "int ${n_int}" }
+        is Long n_long { "long ${n_long}" }
+        is Double n_double { "double ${n_double}" }
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
     let x: Number = 3
-    if x is Int {
-        x += 1
-        x++
-        println(x + 1)
+    if x is Int x_int {
+        x = x_int + 2
+        println(x_int + 3)
     }
     println(show(x))
     let w: Number = 10
-    if w is Int {
-        let old = w++
-        let fresh = ++w
-        println("${old} ${fresh} ${w}")
+    if w is Int w_int {
+        let old = w_int++
+        let fresh = ++w_int
+        println("${old} ${fresh} ${w_int}")
+        w = w_int
     }
     println(show(w))
     let y: Number = 4L
@@ -107,8 +108,8 @@ fn main() [use] -> None {
     let n: Number = 0
     let i = 0
     while i < 3 {
-        if n is Int {
-            n += 2
+        if n is Int n_int2 {
+            n = n_int2 + 2
         }
         i++
     }
@@ -181,11 +182,11 @@ type Verdict = Good Int | Bad Str | Unsure Bool
 type Either<A, B> = Left A | Right B
 
 fn score(v: Verdict) -> Int {
-    if v is Good {
-        return v + 1
+    if v is Good v_good {
+        return v_good + 1
     }
-    if v is Verdict.Bad {
-        return size(v)
+    if v is Verdict.Bad v_bad {
+        return size(v_bad)
     }
     return 0
 }
@@ -193,10 +194,12 @@ fn score(v: Verdict) -> Int {
 fn pair(e: Either<Int, Str>) -> Str {
     if e is Left {
         let x: Either.Left Int = e
-        return "left ${x + 1}"
+        let Left x_left = x
+        return "left ${x_left + 1}"
     }
     let n: Either.Right Str = e
-    return "right ${n}"
+    let Right n_right = n
+    return "right ${n_right}"
 }
 
 fn main() [use] -> None {
@@ -252,8 +255,8 @@ type Number = Int | Long | Double
 
 fn show(x: Int | Long) -> Str {
     return when x {
-        is Int { "int ${x}" }
-        is Long { "long ${x}" }
+        is Int x_int { "int ${x_int}" }
+        is Long x_long { "long ${x_long}" }
     }
 }
 
@@ -266,8 +269,8 @@ fn through(n: Number) -> Str {
 }
 
 fn payload(n: Number) -> Int {
-    if n is Int {
-        let f = () -> n + 1
+    if n is Int n_int {
+        let f = () -> n_int + 1
         return f()
     }
     return 0

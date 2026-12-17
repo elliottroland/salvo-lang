@@ -1,7 +1,7 @@
 // [union-generic] In an `over` branch the value is the arm (`Verdict.Good`), and `f(x:
 // Verdict.Good)` is the more specific candidate beside `f(x: Int)`. Anywhere else a name narrowed
-// to one arm is a view of its payload and ranks as the payload, and an arm written as a type is
-// the union's [union-narrow-view]; a binding names the payload.
+// to one arm and an arm written as a type are the union's [union-narrow-arm]; a binding names
+// the payload.
 
 //--- an_over_branch_takes_the_arm_overload
 type Verdict = Good Int | Bad Str
@@ -32,32 +32,18 @@ fn calls(v: Verdict) [] -> Str => !v {
 
 fn arm(v: Verdict) [] -> Int => !v {
     if v is Good {
-        let _payload: Str = f(v)
-        return f(v :: Verdict.Good)
+        let _arm: Int = f(v)
+        return f(v)
     }
     return 0
 }
 
 fn dots(v: Verdict) [] -> Int => !v {
     if v is Good {
-        let _payload: Str = v.f()
-        let _pinned = (v :: Verdict.Good).f()
+        let _arm: Int = v.f()
         return 0
     }
     return 0
-}
-
-//--- a_one_arm_subset_beside_its_payload
-type Text = Plain Str | Full NonEmpty Str
-
-fn show(s: Str) [] -> Str { return "str" }
-fn show(t: Text.Plain) [] -> Int { return 2 }
-
-fn calls(p: Text.Plain) [] -> Int => !p {
-    // `p` is written `Text.Plain`: the union's function ranks first.
-    let _arm: Int = show(p)
-    let _payload: Str = show(p :: -Plain)
-    return show(p :: Text.Plain)
 }
 
 //--- a_plain_value_takes_the_overload_that_needs_no_lift

@@ -34,8 +34,8 @@ fn main() [use] -> None {
         println("city ${p.address.city}")
     }
     let h = Holder {result: Ok(3)}
-    if h.result is Ok {
-        println("ok ${h.result :: -Ok}")
+    if h.result is Ok n {
+        println("ok ${n}")
     }
 }
 //= stdout

@@ -42,10 +42,10 @@ fn main() [use] -> None {
         println("city ${p.address.city}")
     }
     let h = Holder {result: Ok(3)}
-    if h.result is Ok {
-        // The narrowed wrapper-union field read uses the arm accessor.
-        //~ emits: let mut __arm1 = match &h.result { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
-        println("ok ${h.result :: -Ok}")
+    if h.result is Ok ok {
+        // The binder of a wrapper-union field reads the arm accessor.
+        //~ emits: let mut ok = match &h.result { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
+        println("ok ${ok}")
     }
 }
 

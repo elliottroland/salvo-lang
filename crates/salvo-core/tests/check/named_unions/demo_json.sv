@@ -128,6 +128,7 @@ type Json = Str | Bool | Null
 type JsonError = Empty | UnexpectedEnd
 
 fn key() -> Ok Json.Str | Err JsonError {
+    //~ error[union-arm-reading:payload-read]
     return Ok Json.Str "k"
 }
 

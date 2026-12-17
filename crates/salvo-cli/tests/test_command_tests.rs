@@ -933,8 +933,7 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                 is Ok {
                     None
                 }
-                is Err {
-                    let why: Failure = outcome
+                is Err why {
                     copy@basic(why.message)
                 }
             }

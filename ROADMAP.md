@@ -123,14 +123,21 @@ name, as for self-recursion. Not needed by S4f.
   Rust it changes only the copy and leaves `xs` as it was. A scalar element is a copy (QS, `[copy-scalar-free]`), so the
   program should mean the same on both.
 
-### 0ej — Left by N23b (2027-02)
+### 0ej — Left by N23c (2027-02)
 
-- **N23c's input: the reads the `SALVO_NU_VIEW` switch still lists after N23b**, left because they pin or test the view: the files that pin the view (named_unions/narrow_view, narrow_reading,
-  narrowed_payload, narrowing, union_and_option_unranked, over_arm_rank, one_arm_param, one_arm_lift, pins_today, overloads/rank in
-  check data; narrow_view, one_arm_reads, narrowed_place_assignment, rust_enum_boundary, unions/retype_expected in run data); the
-  `:: -Tag` tests; `B!` sites; reads narrowed on a loop's first turn only (loop_fixpoint); scalar writes through a narrowed name;
-  `PU` tests through a payload union; the `_` of a `?:` right side; `emits:` lines that pin the view's lowering. Counts and the
-  full list: notes/NU-N23b.md, "Final switch counts".
+- **Transitional: a literal-set arm and a payload-less arm may still be read as the payload** (`allowed_payload_read` in
+  `check.rs`). Question 105 (literal arms) decides it; the allowance goes with the answer.
+- **Defect: `List(x)` of a union with literal arms infers the structural union.** With `type Cmd = "go" | "stop" | Move Int`,
+  `let xs: List<Cmd> = List(x)` for an `x: Cmd` is `expected List<Cmd>, found NonEmpty List<Str | Move Int>` (loud; the same
+  with a `Verdict` works), and over a name narrowed to `Move` the variadic slot reads it as its payload
+  (`union-arm-reading:payload-read`): the literal collapse keeps such an arm its payload at run time (`tagged_arm` is `None`).
+- **Defect F1: a written `U.Arm` of an auto-tagged arm inside a tag payload type becomes its payload.** With
+  `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
+  while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
+  (`Ok Str`) for now.
+- **Finding: the unwrap spellings are gone, not refused by a message of their own.** `U.*` and `x :: -Expr.*` are parse errors;
+  `x :: -Tag` parses as a claim drop and is `qual-retype:tag-not-claim`; `x ::= U.Tag` is the plain conversion
+  (`qual-retype:missing-arms` from a wider union).
 
 ### 0eg — Defects found while writing UNION_MODELS.md (2027-02-25)
 

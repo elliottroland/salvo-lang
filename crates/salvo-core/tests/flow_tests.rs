@@ -174,7 +174,7 @@ type IntOrBool = Int | Bool
     ("narrowed_scalar", "fn f(v: Int | Bool) [] -> None => !v {\n    if v is Int {\n        take(v)\n    }\n    take(v)\n}\n
 type IntOrBool = Int | Bool
 "),
-    ("narrowed_scalar_twice", "fn f(v: Int | Bool) [] -> Int => !v {\n    if v is Int {\n        take(v)\n        take(v)\n        return v\n    }\n    return 0\n}\n
+    ("narrowed_scalar_twice", "fn f(v: Int | Bool) [] -> Int => !v {\n    if v is Int n {\n        take(n)\n        take(n)\n        return n\n    }\n    return 0\n}\n
 type IntOrBool = Int | Bool
 "),
     ("narrowed_consume", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str {\n        eat(v)\n    }\n    if v is Str {\n        return look(v)\n    }\n    return 0\n}\n"),

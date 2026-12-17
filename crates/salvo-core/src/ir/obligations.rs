@@ -55,7 +55,7 @@ fn annotate_fn(f: &mut FnDecl, env: &crate::wire::DeclEnv<'_, '_>) {
         .map(|p| p.local.0.clone())
         .collect();
     let tys = std::cell::RefCell::new(f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect());
-    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms };
+    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms, ended: Default::default() };
 
     // [ir-obligation] GainParams: declared params (not effects/implicits)
     // that are linear and moved into the fn. A lent/kept parameter's
@@ -68,7 +68,13 @@ fn annotate_fn(f: &mut FnDecl, env: &crate::wire::DeclEnv<'_, '_>) {
         // [linear-group] A discharger ends the value it consumes: the
         // parameter owes only its linear fields, which must still be moved
         // out (user decision 2026-10-30, replacing `discard`).
-        .filter(|p| !discharges_whole(&discharges, &held_arm_ty(&p.ty, f.fate.held_params.get(&p.local.0).copied()), &a))
+        .filter(|p| {
+            let whole = discharges_whole(&discharges, &held_arm_ty(&p.ty, f.fate.held_params.get(&p.local.0).copied()), &a);
+            if whole {
+                a.ended.borrow_mut().insert(p.local.0.clone());
+            }
+            !whole
+        })
         .filter_map(|p| held_only(a.ref_of(Place { root: p.local.clone(), steps: Vec::new() }, &p.ty), f.fate.held_params.get(&p.local.0).copied()))
         .collect();
     if !gained.is_empty() {
@@ -96,6 +102,9 @@ struct Annotator<'a, 'p> {
     spans: std::cell::RefCell<std::collections::HashMap<String, Span>>,
     /// [union-arm-reading] The one arm a binding holds, by statement id.
     held_arms: &'a std::collections::HashMap<u32, usize>,
+    /// [linear-group] The parameters a discharger's body ends, and the bindings of their arms:
+    /// they owe nothing.
+    ended: std::cell::RefCell<HashSet<String>>,
 }
 
 impl Annotator<'_, '_> {
@@ -162,8 +171,12 @@ impl Annotator<'_, '_> {
                 // view) transfers no obligation: it is a borrow of a borrow.
                 // [union-arm-reading] Nor does a read of one arm's payload its type proves (a view
                 // for this read): the value still owes what it owed.
-                let view = matches!(&s, Stmt::Narrow { because: Justification::Held { .. }, .. });
-                let from_linear = self.is_linear(from_ty) && !self.borrowed.contains(&from.root.0) && !view;
+                let view = matches!(&s, Stmt::Narrow { because: Justification::Held { bound: false, .. }, .. });
+                let ended = self.ended.borrow().contains(&from.root.0);
+                if ended {
+                    self.ended.borrow_mut().insert(local.0.clone());
+                }
+                let from_linear = self.is_linear(from_ty) && !self.borrowed.contains(&from.root.0) && !view && !ended;
                 out.push(s.clone());
                 if from_linear {
                     let dref = self.ref_of(from.clone(), from_ty);
@@ -470,6 +483,12 @@ fn held_arm_ty(ty: &Ty, held: Option<usize>) -> Ty {
 /// linear field left to move out (a linear field still owes, and is settled
 /// by decomposition as anywhere else).
 fn discharges_whole(discharges: &[String], ty: &Ty, a: &Annotator<'_, '_>) -> bool {
+    // [union-arm-reading] One arm of a union (`Result<Lines, E>.Ok Lines`) holds its payload: a
+    // discharger of the payload's type ends it, as it ends the payload.
+    let ty = match ty.strip_quals() {
+        t @ Ty::Subset { .. } if t.is_one_arm_subset() && !t.is_option() => t.one_arm_step().map(Ty::untag).unwrap_or(t),
+        t => t,
+    };
     let Ty::Named { name, .. } = ty.strip_quals() else { return false };
     discharges.iter().any(|d| d == name) && crate::linear::linear_fields(a.env, a.own, ty).is_empty()
 }

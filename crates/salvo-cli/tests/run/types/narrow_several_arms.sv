@@ -115,14 +115,14 @@ struct Probe { f: () -> Int }
 
 fn show(v: AB) -> Int {
     return when v {
-        is A { size(v.xs) }
+        is A v_a { size(v_a.xs) }
         is B { 1 }
     }
 }
 
 fn show_sub(v: AnyABC.(A | B)) -> Int {
     return when v {
-        is A { size(v.xs) }
+        is A v_a2 { size(v_a2.xs) }
         is B { 1 }
     }
 }
@@ -161,7 +161,7 @@ fn field(h: Holder) -> Int {
 
 fn sa(v: Str | A) -> Str {
     return when v {
-        is Str { v }
+        is Str v_str { copy(v_str) }
         is A { "an A" }
     }
 }
@@ -175,7 +175,7 @@ fn strs(u: Str | A | Int) -> Str {
 
 fn ia(v: AnyIntAB.(Int | A)) -> Int {
     return when v {
-        is Int { v }
+        is Int v_int { v_int }
         is A { 20 }
     }
 }

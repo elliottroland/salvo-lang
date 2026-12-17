@@ -63,7 +63,9 @@ type Json = Num | Txt | Nul
 
 fn eq(a: Json, b: Json) -> Bool {
     return when a {
-        is Num a_num { b is Num && a_num.value == b.value }
+        is Num a_num {
+            if b is Num b_num { a_num.value == b_num.value } else { false }
+        }
         is Txt | Nul { b is Txt || b is Nul }
     }
 }

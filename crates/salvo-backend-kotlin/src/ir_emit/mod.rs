@@ -1628,7 +1628,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let test = match because {
                     salvo_core::ir::Justification::Test { test } => self.test_arms.get(&(test.0, usize::MAX)).cloned(),
                     salvo_core::ir::Justification::Arm { switch, arm } => self.test_arms.get(&(switch.0, *arm)).cloned(),
-                    salvo_core::ir::Justification::Held { arm } => Some(ArmTest::Arm(*arm)),
+                    salvo_core::ir::Justification::Held { arm, .. } => Some(ArmTest::Arm(*arm)),
                     _ => None,
                 };
                 // [tag-ir] A local typed as one tagged arm holds its payload: narrowed to the

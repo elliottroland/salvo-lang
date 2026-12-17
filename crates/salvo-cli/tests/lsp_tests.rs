@@ -1061,7 +1061,7 @@ fn describe(person: Person) -> Str {
 
 fn narrow(value: Int | Str) -> Str => !value {
     if value is Str {
-        return value
+        let _arm = value
     }
     return \"other\"
 }
@@ -1145,10 +1145,10 @@ type IntOrStr = Int | Str
 
     // [doc-hover-narrowed] A variable hovers as the type known at that
     // position, with the declared type when narrowing changed it.
-    // [union-narrow-view] Narrowed to one arm, it is a view of the arm's payload.
-    let value = hover(&mut lsp, 23, &uri, 21, 16);
+    // [union-arm-reading] Narrowed to one arm, it is that arm.
+    let value = hover(&mut lsp, 23, &uri, 21, 22);
     assert!(
-        value.starts_with("```salvo\nStr in value (IntOrStr.Str narrowed)\n```"),
+        value.starts_with("```salvo\nIntOrStr.Str\n```"),
         "unexpected narrowed hover: {value}"
     );
     assert!(
@@ -4453,15 +4453,15 @@ fn renaming_a_send_member_renames_its_message_arm() {
     std::fs::create_dir_all(&root).unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "actor effect Inventory {\n    send fn reserve(sku: Str, qty: Int) => !sku\n    send fn restock(qty: Int)\n}\n\nfn describe(m: message[Inventory]) [] -> Str => m {\n    return when m {\n        is .Reserve { \"reserve ${m.qty}\" }\n        is Inventory.Restock { \"restock ${m.qty}\" }\n    }\n}\n\nfn build() -> message[Inventory] {\n    return Inventory.Reserve { sku: \"a\", qty: 1 }\n}\n";
+    let text = "actor effect Inventory {\n    send fn reserve(sku: Str, qty: Int) => !sku\n    send fn restock(qty: Int)\n}\n\nfn describe(m: message[Inventory]) [] -> Str => m {\n    return when m {\n        is .Reserve r { \"reserve ${r.qty}\" }\n        is Inventory.Restock s { \"restock ${s.qty}\" }\n    }\n}\n\nfn build() -> message[Inventory] {\n    return Inventory.Reserve { sku: \"a\", qty: 1 }\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let result = rename_at(&mut lsp, 2, &uri, 1, 13, "hold_item");
     let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
     let renamed = apply_edits(text, edits);
     assert!(renamed.contains("send fn hold_item(sku"), "{renamed}");
-    assert!(renamed.contains("is .HoldItem {"), "the arm keeps its dot: {renamed}");
+    assert!(renamed.contains("is .HoldItem r {"), "the arm keeps its dot: {renamed}");
     assert!(renamed.contains("return Inventory.HoldItem {"), "{renamed}");
-    assert!(renamed.contains("is Inventory.Restock {"), "{renamed}");
+    assert!(renamed.contains("is Inventory.Restock s {"), "{renamed}");
     let diags = set_text(&mut lsp, &uri, 2, &renamed);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "the renamed program checks: {diags:?}\n{renamed}");
 }
