@@ -95,6 +95,7 @@ Module {
                 noremote: false,
                 comptime: false,
                 message_arm: None,
+                union_arm: None,
                 span: 147..188,
             },
         ),

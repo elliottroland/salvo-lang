@@ -91,3 +91,36 @@ fn describe(c: Code) -> Int {
 fn calls() -> Int {
     return describe("X") + describe("KmsThrottled")
 }
+
+//--- a_part_of_only_literals_fits_its_base_and_its_literals_whatever_its_size
+type Mixed = "x" | "y" | Fst Int | Snd Int
+
+fn want_str(s: Str) -> Int {
+    return 1
+}
+
+fn want_set(s: "x" | "y") -> Int {
+    return 2
+}
+
+fn want_one(s: "x") -> Int {
+    return 3
+}
+
+fn one_literal(m: Mixed) -> Int {
+    if m is "x" {
+        return want_str(m) + want_set(m) + want_one(m)
+    }
+    return 0
+}
+
+fn two_literals(m: Mixed) -> Int {
+    if m is "x" | "y" {
+        return want_str(m) + want_set(m)
+    }
+    return 0
+}
+
+fn parts(a: Mixed.("x" | "y"), b: Mixed."x") -> Int {
+    return want_str(a) + want_set(a) + want_str(b) + want_set(b) + want_one(b)
+}

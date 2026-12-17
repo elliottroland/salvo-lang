@@ -384,7 +384,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
             }
             mark_held(ret, false, mark);
         }
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -415,7 +415,7 @@ fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, Str
                 mark_generic_held(a, inside_arg, elem_roots);
             }
         }
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
     }
 }
 

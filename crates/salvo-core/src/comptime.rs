@@ -2336,6 +2336,18 @@ impl<'a> World<'a> {
         }
     }
 
+    /// [union-struct-arm] The name a struct reads as in `T.name`: the declared one, but for the
+    /// struct of a struct-like arm, which is the arm's tag (`Word`, not `Token_Word`).
+    fn shown_name(&self, name: &str, at: Span) -> String {
+        match self.struct_named(name, at) {
+            Some(s) => match &s.union_arm {
+                Some(union) => name.strip_prefix(&format!("{}_", union.name)).unwrap_or(name).to_string(),
+                None => name.to_string(),
+            },
+            None => name.to_string(),
+        }
+    }
+
     /// [obligation-by] The target a clause is written on: the declaration in
     /// hand (its own module's, so never opaque to it).
     fn target_of_item(item: &Item) -> Option<Target> {
@@ -2949,7 +2961,7 @@ impl<'a> World<'a> {
 
     fn classify(&self, ty: &Type, generics: &[String], depth: u32) -> TypeKindWord {
         match ty {
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => TypeKindWord::Basic,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => TypeKindWord::Basic,
             Type::Union { .. } | Type::Nullable { .. } => TypeKindWord::Union,
             Type::Spread { .. } => TypeKindWord::Union,
             Type::Marked { inner, .. } => self.classify(inner, generics, depth),
@@ -3019,6 +3031,7 @@ impl<'a> World<'a> {
     fn normalized_in(&self, ty: &Type, seen: &mut Vec<String>) -> String {
         match ty {
             Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
+            Type::StructArm { tag, .. } => tag.name.clone(),
             Type::Named { base, .. } => {
                 if let Some(t) = self.type_named(base.name.name.as_str(), base.name.span) {
                     if let Some(alias) = &t.alias {
@@ -4486,7 +4499,7 @@ impl<'w> Expander<'w> {
                 params.iter().fold(true, |ok, p| self.check_type_names(p, span, allowed) && ok)
                     && self.check_type_names(ret, span, allowed)
             }
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => true,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => true,
         }
     }
 
@@ -4998,7 +5011,7 @@ impl<'w> Expander<'w> {
                     "mutable" => CVal::Bool(self.world.canbe(&ty, "Mut")),
                     // [comptime-union-anonymous] A union written out has no name.
                     "name" if bound_root && self.bound.as_ref().is_some_and(|(_, t)| t.anonymous()) => CVal::None,
-                    "name" if bound_root => CVal::Str(self.bound.as_ref().map(|(_, t)| t.name.clone()).unwrap_or_default()),
+                    "name" if bound_root => CVal::Str(self.bound.as_ref().map(|(_, t)| self.world.shown_name(&t.name, t.at())).unwrap_or_default()),
                     "name" if root.is_some() => CVal::Str(label),
                     "docs" if root.is_some() => {
                         let docs = if bound_root {
@@ -6332,7 +6345,7 @@ impl MutVisitor for Expander<'_> {
                         // [comptime-union-anonymous] `None` for a union written out.
                         *expr = Expr::Ident(Ident { name: "None".to_string(), span });
                     } else if root.name == *param && field.name == "name" {
-                        let name = target.name.clone();
+                        let name = self.world.shown_name(&target.name, target.at());
                         *expr = self.str_lit(&name, span);
                     } else if root.name == *param && field.name == "docs" {
                         // [comptime-docs] The stamped type's doc comment.
@@ -6760,7 +6773,7 @@ fn collect_type_names(ty: &Type, out: &mut Vec<Ident>) {
             params.iter().for_each(|p| collect_type_names(p, out));
             collect_type_names(ret, out);
         }
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -6847,7 +6860,7 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             ret: Box::new(subst_generics(ret, map)),
             span: *span,
         },
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => ty.clone(),
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => ty.clone(),
     }
 }
 

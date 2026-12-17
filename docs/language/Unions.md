@@ -440,6 +440,10 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   different places (`Str in xs`, `Str in ys`) are one `Got(xs | ys)`. Each branch takes the arm
   of the declaration that has its type (its tag, if it carries one). With a type written for the
   value the join is held by that type. (Two branches of one type join to it, places or not.)
+- **Joining claims.** A join drops the claims not every branch has, as a variable's join does:
+  with `a: NonEmpty Str` and `b: Str`, `if c { a } else { b }` is a `Str`, and `if c { Good a } else { Good b }`
+  is a `Good Str` (a `Verdict` where `type Verdict = Good Str | Bad Int` is written for it). A claim every
+  branch has stays.
 - **Joining rows.** Two instances of one union that differ only in their row join to the instance whose
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
@@ -978,6 +982,53 @@ so `Good Int | Bad Int` holds two `Int`s that no test can confuse. The `?` after
 holds when the union has a `None` arm of its own: in `type Weird = Good2 (Int?) | None`, `Good2 None` is the arm `Good2` holding
 `None`, and `x is None` is true only of the union's own `None`, on both backends. An
 optional of a tag application is bracketed, `(Held Int)?`.
+
+### An arm that declares its fields
+
+An arm can declare its payload in place: its tag, then the braces of its fields. `InvalidValue { pos: Int,
+message: Str }` is an arm tagged `InvalidValue` over a struct of those two fields, which has no other name:
+
+```salvo
+type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto, Eq<self> by auto
+
+fn fail(at: Int) -> JsonParseError {
+    return InvalidValue { pos: at, message: "bad" }   // the tag, then the fields: the arm of the expected union
+}
+
+fn at(e: JsonParseError) -> Int {
+    if e is InvalidValue {
+        return e.pos                                   // a name narrowed to the arm reads its fields
+    }
+    return -1
+}
+
+fn text(e: JsonParseError) -> Str {
+    return when e {
+        is InvalidValue v { "${v.pos}: ${v.message}" } // a binder is the struct of the fields
+        is UnexpectedEnd { "end" }
+    }
+}
+```
+
+- **Where the fields are read.** On a name narrowed to the arm, on a parameter or an `Err` binder of the arm's
+  type (`JsonParseError.InvalidValue`), and on a binder. Never on the whole union: `e.pos` before the test is
+  `struct-field-resolve:not-a-struct`. Every other use of the narrowed name stays the arm's: passing it, `==`,
+  `"${e}"` and `to_str(e)` are the union's, and the payload is reached by a binder.
+- **Writing.** A field is written through a binder (`is Rect r { r.w = r.w + 1 }`), and only where the arm is
+  `Mut` (`| Mut Rect { w: Int, h: Int }`). Through the narrowed name it is `union-struct-arm:write-through-name`.
+- **The literal.** `InvalidValue { pos: 3, message: "bad" }` names the arm by its tag, as a tag applied to its
+  payload does: the union is the expected one, or the one in scope that declares the tag (two are
+  `union-tag-scope:ambiguous`). Every field is named unless it has a default (`next: Int = 0`); an arm with no
+  fields is a tag with no payload, and `Done { }` stays `tag-unit:not-a-struct`.
+- **Parameters, defaults and docs.** The fields take the union's type parameters (`type Page<T> = Empty | Full {
+  items: List<T> }`), their defaults, and a `//` doc comment above each. The union's `: ToStr<self> by auto` and
+  the other obligations of its clause cover the arm's fields too, and the text of an arm is its tag over its
+  fields (`InvalidValue { pos: 3, message: bad }`).
+- **Functions.** A union's functions are in its own body, after the arms (`type U = A | B { x: Int } { fn … }`),
+  not among an arm's fields (`union-struct-arm:fn-in-fields`). A field and a function of the union with one
+  name is `union-struct-arm:field-fn-collision`; a field written twice is `union-struct-arm:duplicate-field`.
+- **Recursion.** A field may name the union (`type Tree = Leaf | Node { left: Tree, right: Tree, value: Int }`).
+- **On the wire** an arm is its tag and its fields.
 
 ### Recursive unions
 
@@ -2053,8 +2104,9 @@ fn from_kms(code: Code) -> Bool {
 A union of literals is a subset of its base type: `Direction` is a `Str` that is known to be one of four
 values, and each literal is its own one-value subset. A bare literal therefore fits every union that
 lists it, with no `::`, including a union that mixes literals with other arms (`type Mixed = "x" | "y"
-| Fst Int`: `name("y")` is fine). A part of such a union that holds only literals (`Mixed.("x" | "y")`) fits where
-its literals do (`"x" | "y"`, `Str`). Nothing is wrapped: unlike `"y"` passed to an `Int | Str`, where the `Str` enters an
+| Fst Int`: `name("y")` is fine). A part of such a union that holds only literals fits where
+its literals do (`"x" | "y"`, `Str`), whatever its size: `Mixed.("x" | "y")`, and the one-literal `Mixed."x"` that
+`m` is after `if m is "x"`. Nothing is wrapped: unlike `"y"` passed to an `Int | Str`, where the `Str` enters an
 arm, a literal is its base at run time.
 
 A test of a literal takes a binder like a test of any arm. The binder is the payload of the run-time arm the

@@ -174,3 +174,34 @@ fn main() [use] -> None {
 //= stdout
 //= full ada
 //= blank ?
+
+//--- a_join_drops_the_claims_not_every_branch_has
+type Verdict = Good Str | Bad Int
+
+fn show(v: Verdict) [] -> Str {
+    return when v {
+        is Good s { "good ${s}" }
+        is Bad n { "bad ${n}" }
+    }
+}
+
+fn pick(c: Bool, a: NonEmpty Str, b: Str) [] -> Verdict => !a, !b {
+    return if c { Good a } else { Good b }
+}
+
+fn plain(c: Bool, a: NonEmpty Str, b: Str) [] -> Str => !a, !b {
+    return if c { a } else { b }
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(show(pick(true, "yes" as! NonEmpty, "no")))
+    println(show(pick(false, "yes" as! NonEmpty, "no")))
+    println(plain(true, "left" as! NonEmpty, "right"))
+    println(plain(false, "left" as! NonEmpty, "right"))
+}
+//= stdout
+//= good yes
+//= good no
+//= left
+//= right

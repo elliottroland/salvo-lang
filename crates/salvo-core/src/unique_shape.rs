@@ -210,7 +210,7 @@ impl Env {
             Type::Union { arms, .. } => arms.iter().any(|a| self.mentions_var(a)),
             Type::Spread { .. } => true,
             Type::Marked { inner, .. } => self.mentions_var(inner),
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => false,
             Type::Tuple { elems, .. } => elems.iter().any(|a| self.mentions_var(a)),
             Type::Array { elem, .. } => self.mentions_var(elem),
             Type::Nullable { inner, .. } => self.mentions_var(inner),
@@ -292,6 +292,7 @@ impl Ctx<'_, '_> {
                 self.union_home(ty, &Env::new(file, generics), depth)
             }
             Type::QualifiedGroup { base, .. } => self.home(base, file, generics, depth),
+            Type::StructArm { .. } => Home::Unknown,
             Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => {
                 let base = value.base();
                 let scope = &self.scopes[file];
@@ -441,7 +442,7 @@ impl Ctx<'_, '_> {
             Type::Fn { params, ret, .. } => params.iter().all(|p| self.plain_arm(p, file, generics, false, depth)) && self.plain_arm(ret, file, generics, false, depth),
             Type::Union { arms, .. } => !top && arms.iter().all(|a| self.plain_arm(a, file, generics, false, depth)),
             Type::Nullable { inner, .. } => !top && self.plain_arm(inner, file, generics, false, depth),
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Spread { .. } | Type::Marked { .. } => false,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } | Type::Spread { .. } | Type::Marked { .. } => false,
         }
     }
 
@@ -513,6 +514,7 @@ impl Ctx<'_, '_> {
                 true
             }
             Type::Marked { inner, .. } => self.union_arms(inner, env, depth + 1, out),
+            Type::StructArm { .. } => false,
             Type::Named { qualifiers, base } => {
                 let name = base.name.name.as_str();
                 if env.tags && qualifiers.first().is_some_and(|q| self.leads_a_tag(q, env)) {

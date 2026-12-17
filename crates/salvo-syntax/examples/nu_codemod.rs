@@ -928,7 +928,7 @@ fn mentions_generic(ty: &Type, names: &HashSet<String>) -> bool {
         Type::Array { elem, .. } => mentions_generic(elem, names),
         Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => mentions_generic(inner, names),
         Type::Fn { params, ret, .. } => params.iter().any(|a| mentions_generic(a, names)) || mentions_generic(ret, names),
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => false,
     }
 }
 

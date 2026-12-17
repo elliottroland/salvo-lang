@@ -143,3 +143,28 @@ fn main() [use] -> None {
 //= stdout
 //= GET x
 //= POST fst
+
+//--- a_part_of_one_literal_fits_its_base
+type Level = "low" | "high" | Num Int
+
+fn shout(s: Str) [] -> Str {
+    return "${s}!"
+}
+
+fn describe(l: Level) [] -> Str {
+    if l is "low" {
+        return shout(l)
+    }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(describe("low"))
+    println(describe("high"))
+    println(describe(Num 1))
+}
+//= stdout
+//= low!
+//= other
+//= other

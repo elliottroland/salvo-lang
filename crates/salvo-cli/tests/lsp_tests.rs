@@ -5936,3 +5936,56 @@ fn the_tag_of_a_let_arm_pattern_is_renamed_and_completed() {
     let labels = completion_labels(&mut lsp, 4, &uri, 3, 9);
     assert!(labels.iter().any(|l| l == "Neg"), "[let-arm] `Neg` is offered: {:?}", labels.iter().filter(|l| l.chars().next().is_some_and(char::is_uppercase)).collect::<Vec<_>>());
 }
+
+/// [union-struct-arm] Hover names a struct-like arm as the arm, and its fields as the arm's fields.
+#[test]
+fn hover_on_a_struct_like_arm_and_its_fields() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_struct_arms");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+type JsonParseError = UnexpectedEnd | InvalidValue {
+    // Where the text went wrong.
+    pos: Int,
+    message: Str
+}
+
+fn at(e: JsonParseError) -> Int {
+    if e is InvalidValue {
+        return e.pos
+    }
+    let err = InvalidValue { pos: 1, message: \"bad\" }
+    return err.pos
+}
+";
+    std::fs::write(root.join("main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert!(params["diagnostics"].as_array().unwrap().is_empty(), "{params}");
+    // The arm's tag in its declaration.
+    let h = hover(&mut lsp, 2, &uri, 0, 42);
+    assert!(h.contains("InvalidValue"), "{h}");
+    assert!(!h.contains("JsonParseError_InvalidValue"), "{h}");
+    // A field in the declaration, with its doc.
+    let h = hover(&mut lsp, 3, &uri, 2, 5);
+    assert!(h.contains("pos: Int"), "{h}");
+    assert!(h.contains("Where the text went wrong."), "{h}");
+    // A field read through the narrowed name.
+    let h = hover(&mut lsp, 4, &uri, 8, 17);
+    assert!(h.contains("pos: Int"), "{h}");
+    // A local holding an arm literal.
+    let h = hover(&mut lsp, 5, &uri, 10, 9);
+    assert!(h.contains("JsonParseError.InvalidValue"), "{h}");
+    assert!(!h.contains("JsonParseError_InvalidValue"), "{h}");
+    let h = hover(&mut lsp, 6, &uri, 11, 15);
+    assert!(h.contains("pos: Int"), "{h}");
+}

@@ -51,3 +51,26 @@ fn main() [use] {
 //= good salvo
 //= good plain
 //= bad 3
+
+//--- a_conversion_between_unions_of_the_same_arms_converts
+type Verdict = Good (NonEmpty Str) | Bad Int
+type Plain = Good Str | Bad Int
+
+fn show(p: Plain) [] -> Str {
+    return when p {
+        is Good s { "good ${s}" }
+        is Bad n { "bad ${n}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let word = "salvo" as! NonEmpty
+    let v: Verdict = Good word
+    println(show(v ::))
+    let w: Verdict = Bad 4
+    println(show(w ::))
+}
+//= stdout
+//= good salvo
+//= bad 4

@@ -1633,7 +1633,7 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
     }
     fn walk(ty: &Type, out: &mut Vec<salvo_syntax::ast::Ident>) {
         match ty {
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
             Type::Named { qualifiers, base } => {
                 for q in qualifiers {
                     in_ref(q, out);

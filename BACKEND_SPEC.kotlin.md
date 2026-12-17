@@ -523,6 +523,9 @@ Conventions:
 
 ## Unions
 
+* [union-struct-arm] **A struct-like arm is the arm class over its struct**: `data class Node(val value: Tree_Node)`
+  with `Tree_Node` an ordinary top-level class (a flat name, since a dotted one would be the union's namespace
+  `object`, which Kotlin cannot also make the sealed interface). A nested class is a later representation change.
 * [kt-union-class] **A named union is its own `sealed interface`**, declared
   in its module beside the declaration, with a nested class per arm named by
   the arm's tag (`Number.Int`), never a payload's class made to implement it:
@@ -683,7 +686,9 @@ Conventions:
   reshape is a no-op only when the map is the identity (`Ok Int | Err Int`
   into `Err Int | Ok Int` holds one payload type in both arms and still swaps).
   A `BorrowAs` reads each arm from the position the core paired it with
-  (`BorrowArm.from_arm`). A re-wrap this backend builds itself (a fn value's
+  (`BorrowArm.from_arm`). Two declared unions of the same arms (`Verdict` and `Plain`, other
+  payload claims) are two classes: a conversion between them is rebuilt arm by arm, never passed on
+  (`other_class` in `rewrap_inner`). A re-wrap this backend builds itself (a fn value's
   adapter, a nested span) has no map and pairs by the same **arm identity**
   [type-union-arm-identity] — exact type, then `erase_eq`. Besides the plain one-to-one map it
   handles the flat↔nested spread of a union-spanning generic

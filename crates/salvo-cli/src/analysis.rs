@@ -643,9 +643,19 @@ fn tag_index(
             let union = &d.decl.name.name;
             for a in &d.arms {
                 let Some(span) = a.tag_span() else { continue };
-                let arm = match &a.payload {
-                    Some(p) => format!("{} {}", a.tag, text(p)),
-                    None => a.tag.clone(),
+                // [union-struct-arm] A struct-like arm reads as written, over its fields.
+                let struct_arm = a.payload.as_ref().and_then(|p| match p {
+                    salvo_syntax::ast::Type::Named { base, .. } => symbols.structs.values().find(|s| s.union_arm.is_some() && s.name.name == base.name.name),
+                    _ => None,
+                });
+                let arm = match (&a.payload, struct_arm) {
+                    (_, Some(s)) => {
+                        let fields: Vec<String> = s.fields.iter().map(|f| format!("{}: {}", f.name.name, f.ty.as_ref().map(&text).unwrap_or_default())).collect();
+                        let mutable = if s.auto_qualifiers.iter().any(|q| q.name.name == "Mut") { "Mut " } else { "" };
+                        format!("{mutable}{} {{ {} }}", a.tag, fields.join(", "))
+                    }
+                    (Some(p), None) => format!("{} {}", a.tag, text(p)),
+                    (None, None) => a.tag.clone(),
                 };
                 let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
                 let markdown = format!("```salvo\n{union}.{arm}\n```\n\nThe tag `{}`, an arm of `{union}`.{mark}", a.tag);

@@ -436,7 +436,7 @@ fn derive(ty: &Type, scope: &ModuleScope<'_>, generics: &[String], depth: u32) -
             Derived::No => Derived::No,
         },
         Type::Marked { inner, .. } => derive(inner, scope, generics, depth),
-        Type::Tuple { .. } | Type::Fn { .. } | Type::Union { .. } => Derived::No,
+        Type::Tuple { .. } | Type::Fn { .. } | Type::Union { .. } | Type::StructArm { .. } => Derived::No,
     }
 }
 
@@ -687,7 +687,7 @@ fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, proble
 /// Whether an arm's type is a literal, through aliases of one (`Short Port`, `type Port = "port"`).
 fn literal_arm(ty: &Type, scope: &ModuleScope<'_>, depth: u32) -> bool {
     match ty {
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => true,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => true,
         Type::QualifiedGroup { base, .. } => literal_arm(base, scope, depth),
         Type::Named { base, .. } if base.args.is_empty() && depth < 8 => scope
             .type_aliases
@@ -1318,6 +1318,8 @@ impl Declared<'_> {
 fn payload_approx(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -> Option<Ty> {
     match t {
         Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
+        // [union-struct-arm] Declared away before any type is read.
+        Type::StructArm { .. } => None,
         Type::Named { qualifiers, base } => {
             // A parameter under projections only (`T in s`, `Option`'s arm) is the parameter,
             // projected; under another qualifier (`Good T`) it stays approximated by its name.

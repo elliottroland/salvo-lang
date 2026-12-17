@@ -214,6 +214,16 @@ pub fn walk_type<V: MutVisitor>(v: &mut V, t: &mut Type) {
             }
         }
         Type::Literal { span, .. } => v.visit_span(span),
+        Type::StructArm { qualifiers, tag, fields, span } => {
+            v.visit_span(span);
+            for q in qualifiers {
+                walk_type_ref(v, q);
+            }
+            v.visit_ident(tag);
+            for f in fields {
+                walk_field_decl(v, f);
+            }
+        }
         Type::Tuple { elems, span } => {
             v.visit_span(span);
             for e in elems {

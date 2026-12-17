@@ -130,7 +130,7 @@ fn mentions(g: &str, ty: &Type) -> bool {
         Type::Fn { params, ret, effects, .. } => {
             params.iter().any(|a| mentions(g, a)) || mentions(g, ret) || effects.iter().flatten().any(|e| matches!(e, salvo_syntax::ast::EffectRef::Effect(t) if type_ref_mentions(g, t)))
         }
-        Type::QualifiedLiteral { .. } | Type::Literal { .. } => false,
+        Type::QualifiedLiteral { .. } | Type::Literal { .. } | Type::StructArm { .. } => false,
     }
 }
 
@@ -163,7 +163,7 @@ fn occurs(g: &str, ty: &Type, cx: &mut Cx) -> Use {
             let from_params = params.iter().fold(None, |acc, p| join(acc, flip(occurs(g, p, cx))));
             join(from_params, occurs(g, ret, cx))
         }
-        Type::QualifiedLiteral { .. } | Type::Literal { .. } => None,
+        Type::QualifiedLiteral { .. } | Type::Literal { .. } | Type::StructArm { .. } => None,
     }
 }
 

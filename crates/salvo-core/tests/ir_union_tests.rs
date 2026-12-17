@@ -289,11 +289,6 @@ fn an_expanded_program_holds_no_instance() {
     assert!(seen.iter().all(|t| !names_instance(t)), "{seen:?}");
 }
 
-/// The `main` module's IR lines holding `needle`.
-fn lines_with<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
-    text.lines().filter(|l| l.contains(needle)).map(str::trim).collect()
-}
-
 /// [union-arm-reading] A payload entering a parameter of one arm is wrapped.
 #[test]
 fn a_wrap_shows_in_the_dump() {

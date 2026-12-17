@@ -125,27 +125,8 @@ with the references inside a cycle kept as names; a struct in the cycle (`struct
 
 ### 0ej — Left by N23c (2027-02)
 
-- **N23e: struct-like arms (`type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str }`) are not built.** The plan is
-  NAMED_UNIONS_BUILD.md "### N23e." with the eightieth and eighty-fifth batches; the resume plan (parser lookahead, AST node, synthesized
-  arm struct kept out of `Symbols.structs`, checker rules Q7/Q8, IR, both backends, wire) is in notes/NU-N23e.md.
-
-- **Question (eighty-sixth batch item 4, found not to hold): a join of values whose claims differ is refused, tagged or not.** The batch says
-  "a join of arms joins their payloads": `if c { Good a } else { Good b }` with `a: NonEmpty Str`, `b: Str` is a `Good Str`, and asks
-  for docs only. Today it is `union-join:none` (the types `NonEmpty Str`, `Str` "fit only arm by arm"), as is the plain
-  `if c { a } else { b }` (`NonEmpty Str | Str`, no union holds them) and, with an expected `Verdict`, "`NonEmpty Str | Str` fits `Str`
-  only arm by arm". Options: (a) a join drops the claims not every branch has (as a variable's join and the dependent claims do), which
-  makes the example true: recommended, one rule; (b) keep the refusal and write the claim in the annotation. Unions.md says nothing
-  about it until the user picks; no code was written.
-
-- **Kotlin: `x ::` between two declared unions with the same arms but other payload types** (`type Verdict = Good (NonEmpty Str) | Bad Int`,
-  `type Plain = Good Str | Bad Int`, `show(v ::)` with `show(p: Plain)`) emits no conversion: kotlinc reports `actual type is 'Verdict', but
-  'Plain' was expected`; Rust converts. Found by the question 106 work.
-
 - **Transitional: a payload-less arm (and a row arm, a union of one arm) may still be read as the payload** (`allowed_payload_read` in
   `check.rs`). The literal arms' part of the allowance went with question 105 (b); nothing decides the rest yet.
-- **A one-arm part of a mixed literal union (`Mixed."x"`) is refused where a literal set or `Str` is wanted** (`take(m)` after `m is
-  "x"`), though the two-arm part `Mixed.("x" | "y")` fits. Question for the user: should a part holding only literals fit its
-  literals and base whatever its size?
 - **Defect F1: a written `U.Arm` of an auto-tagged arm inside a tag payload type becomes its payload.** With
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type

@@ -256,3 +256,30 @@ fn joins(c: Bool) -> None {
     type?(k)
     let _k2 = k
 }
+
+//--- a_join_drops_the_claims_not_every_branch_has
+type Verdict = Good Str | Bad Int
+
+fn pick(c: Bool, a: NonEmpty Str, b: Str) -> Int => !a, !b {
+    let _tagged = if c { Good a } else { Good b }
+    //~ type[Good Str]
+    type?(_tagged)
+    let _v: Verdict = if c { Good a } else { Good b }
+    //~ type[Verdict]
+    type?(_v)
+    return 0
+}
+
+fn plain(c: Bool, a: NonEmpty Str, b: Str) -> Int => !a, !b {
+    let _p = if c { a } else { b }
+    //~ type[Str]
+    type?(_p)
+    return 0
+}
+
+fn kept_when_every_branch_has_it(c: Bool, a: NonEmpty Str, b: NonEmpty Str) -> Int => !a, !b {
+    let _p = if c { a } else { b }
+    //~ type[NonEmpty Str]
+    type?(_p)
+    return 0
+}

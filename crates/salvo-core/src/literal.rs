@@ -444,7 +444,7 @@ pub fn collapse_ast_with<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a 
 pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
     fn mentions(ty: &ast::Type) -> bool {
         match ty {
-            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => true,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::StructArm { .. } => true,
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(mentions),
             ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => mentions(inner),
             ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => mentions(inner),

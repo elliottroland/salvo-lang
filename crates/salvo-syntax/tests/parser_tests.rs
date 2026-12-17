@@ -124,7 +124,8 @@ fn snapshot_std_seq() {
 /// `type?(place)` and `type!(place: T)` (`type_queries.sv`), [proj-query]
 /// [proj-assert] `proj?(place)` and `proj!(place: roots)`
 /// (`proj_queries.sv`), and
-/// [type-union-body] a named union's body (`named_unions.sv`).
+/// [type-union-body] a named union's body (`named_unions.sv`), and [union-struct-arm] an arm that declares
+/// its own fields (`struct_arms.sv`).
 #[test]
 fn every_corpus_file_parses_to_its_snapshot() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");

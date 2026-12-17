@@ -417,10 +417,14 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
         noremote: _,
         comptime: _,
         message_arm,
+        union_arm,
         span,
     } = s;
     n.visit_span(span);
     if let Some(e) = message_arm {
+        n.visit_ident(e);
+    }
+    if let Some(e) = union_arm {
         n.visit_ident(e);
     }
     for a in annotations {

@@ -718,7 +718,7 @@ fn walk_unions<'t>(ty: &'t Type, f: &mut dyn FnMut(&'t Type)) {
             params.iter().for_each(|p| walk_unions(p, f));
             walk_unions(ret, f);
         }
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -787,7 +787,7 @@ pub fn nullable_vars(ty: &Type, out: &mut HashSet<String>) {
             params.iter().for_each(|p| nullable_vars(p, out));
             nullable_vars(ret, out);
         }
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 

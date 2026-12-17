@@ -510,7 +510,8 @@ fn demo() {
 several arms at once), named unions and the functions declared on them,
 calling a function with a union and carving it with `over`, comparing
 and hashing unions, and unions of literals (`"north" | "south"`) with the
-open arm `Other`.
+open arm `Other`. An arm can declare its own fields in place
+(`type E = Eof | Bad { pos: Int, message: Str }`).
 
 ## Structs
 

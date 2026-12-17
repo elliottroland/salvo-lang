@@ -5530,9 +5530,18 @@ impl fmt::Display for Ty {
                 return write!(f, "{name}");
             }
             // [union-subset-spelling] `Number.(Int | Long)`, one arm as `Number.Int`.
+            // [union-struct-arm] A struct-like arm is its tag: its struct is the arm's own.
+            let spelled = |i: usize| -> String {
+                let decl = &ceiling.info.arms[i];
+                let own = format!("{}_{}", crate::typekey::plain(&ceiling.key), decl.tag);
+                match decl.payload.untag().strip_quals() {
+                    Ty::Named { name, .. } if !decl.auto_tagged && crate::typekey::plain(name) == own => decl.tag.clone(),
+                    _ => ceiling.arm_ty(i).to_string(),
+                }
+            };
             if arms.len() == 1 {
                 let i = arms.iter().next().unwrap();
-                return write!(f, "{}.{}", crate::typekey::plain(&ceiling.key), ceiling.arm_ty(i));
+                return write!(f, "{}.{}", crate::typekey::plain(&ceiling.key), spelled(i));
             }
             if arms.len() >= 2 {
                 write!(f, "{}.(", crate::typekey::plain(&ceiling.key))?;
@@ -5540,7 +5549,7 @@ impl fmt::Display for Ty {
                     if n > 0 {
                         write!(f, " | ")?;
                     }
-                    write!(f, "{}", ceiling.arm_ty(i))?;
+                    write!(f, "{}", spelled(i))?;
                 }
                 return write!(f, ")");
             }
@@ -5577,9 +5586,11 @@ impl fmt::Display for Ty {
             UnionForm::One(Ty::Named { name, roots, args }) => {
                 // [type-identity] A key is shown as the name it was written as;
                 // [dump-spelling] in a dump, with its module.
+                // [union-struct-arm] A struct-like arm's struct reads as the arm.
+                let shown = salvo_syntax::desugar::struct_arm_spelling(crate::typekey::plain(name)).unwrap_or_else(|| crate::typekey::plain(name).to_string());
                 match crate::typekey::module_of(name) {
-                    Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{}@{module}", crate::typekey::plain(name))?,
-                    _ => write!(f, "{}", crate::typekey::plain(name))?,
+                    Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{shown}@{module}")?,
+                    _ => write!(f, "{shown}")?,
                 }
                 // [proj-type] A struct's roots lead its value block, as
                 // written: `ListIter<Mut Player in squad>(hurt)`.
@@ -5680,6 +5691,12 @@ impl fmt::Display for Ty {
             UnionForm::One(Ty::Tagged { tag, payload }) => {
                 if self.is_unit_tag() {
                     return write!(f, "{tag}");
+                }
+                // [union-struct-arm] A struct-like arm reads as its own name: `JsonParseError.InvalidValue`.
+                if let Ty::Named { name, .. } = payload.strip_quals() {
+                    if salvo_syntax::desugar::struct_arm_spelling(crate::typekey::plain(name)).is_some() {
+                        return write!(f, "{payload}");
+                    }
                 }
                 // A named union reads as its name, which needs no brackets.
                 let named = !payload.is_option() && prints_as_atom(payload);

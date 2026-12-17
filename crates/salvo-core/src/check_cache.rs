@@ -1411,6 +1411,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             noremote: _,
             comptime: _,
             message_arm: _,
+            union_arm: _,
             span: _,
         }) => {
             for r in refns {

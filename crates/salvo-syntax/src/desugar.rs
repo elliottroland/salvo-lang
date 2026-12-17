@@ -437,6 +437,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         // [linear-composite] refusal at the struct.
         linear: false,
         message_arm: None,
+        union_arm: None,
         span: struct_span,
     };
 
@@ -1514,7 +1515,7 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
             rename_proj_source(elem, old, new)
         }
         Type::Spread { inner, .. } | Type::Marked { inner, .. } => rename_proj_source(inner, old, new),
-        Type::QualifiedLiteral { .. } => {}
+        Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Fn { .. } => {}
     }
 }
@@ -1579,7 +1580,7 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
             rename_value_arg_root(elem, old, new)
         }
         Type::Spread { inner, .. } | Type::Marked { inner, .. } => rename_value_arg_root(inner, old, new),
-        Type::QualifiedLiteral { .. } => {}
+        Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Fn { .. } => {}
     }
 }
@@ -1599,6 +1600,8 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
+    // [union-struct-arm] Before any pass that reads a type: the arm is the struct it declares.
+    declare_struct_arms(module);
     // [proj-root-slot] Before the `iter fn` expansion, which copies
     // signatures' types.
     diags.extend(crate::roots::lower(module));
@@ -1611,6 +1614,119 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     lower_picks(module);
     module.trivia.lowered = true;
     diags
+}
+
+/// [union-struct-arm] The name of the struct a struct-like arm declares: its union's name and its
+/// tag, one flat name (not the arm's own spelling `JsonParseError.InvalidValue`, which is the arm).
+pub fn struct_arm_name(union: &str, tag: &str) -> String {
+    format!("{union}_{tag}")
+}
+
+static STRUCT_ARM_SPELLINGS: std::sync::Mutex<BTreeMap<String, String>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// [union-struct-arm] How a user reads the arm struct `flat` names (`JsonParseError.InvalidValue`),
+/// for diagnostics, `type?` and hover; `None` for any other name. The flat name is the arm struct's
+/// identity in the checker and the backends, and is never shown.
+pub fn struct_arm_spelling(flat: &str) -> Option<String> {
+    STRUCT_ARM_SPELLINGS.lock().ok()?.get(flat).cloned()
+}
+
+/// [union-struct-arm] A message's text with every arm struct's flat name (`JsonParseError_InvalidValue`)
+/// spelled as the arm (`JsonParseError.InvalidValue`).
+pub fn respell_struct_arms(text: String) -> String {
+    let Ok(spellings) = STRUCT_ARM_SPELLINGS.lock() else { return text };
+    let mut text = text;
+    for (flat, arm) in spellings.iter() {
+        if !text.contains(flat.as_str()) {
+            continue;
+        }
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text.as_str();
+        let mut before: Option<char> = None;
+        while let Some(at) = rest.find(flat.as_str()) {
+            let head = &rest[..at];
+            let prev = head.chars().next_back().or(before);
+            let tail = &rest[at + flat.len()..];
+            out.push_str(head);
+            if prev.is_some_and(ident) || tail.chars().next().is_some_and(ident) {
+                out.push_str(flat);
+            } else {
+                out.push_str(arm);
+            }
+            before = flat.chars().next_back();
+            rest = tail;
+        }
+        out.push_str(rest);
+        text = out;
+    }
+    text
+}
+
+/// [union-struct-arm] Declares the struct of every struct-like arm
+/// (`type JsonParseError = Empty | InvalidValue { pos: Int, message: Str }`), beside its union,
+/// as the declaration `struct JsonParseError_InvalidValue<…> { pos: Int, message: Str }` the arm
+/// then names: a tagged arm over that struct (`InvalidValue JsonParseError_InvalidValue`). The struct takes
+/// the union's type parameters and obligations (`: ToStr<self> by auto` stamps the arm's fields
+/// too), and is `canbe Mut` for a `Mut` arm. Every later phase reads ordinary declarations; the
+/// tree as written keeps the arm, for the printer.
+pub fn declare_struct_arms(module: &mut Module) {
+    let mut declared: Vec<Item> = Vec::new();
+    for item in &mut module.items {
+        let Item::Type(decl) = item else { continue };
+        let Some(alias) = decl.alias.as_mut() else { continue };
+        let args: Vec<Type> = decl.generics.iter().map(|g| Type::Named { qualifiers: vec![], base: type_ref(&g.name, g.span) }).collect();
+        let mut one = |arm: &mut Type| {
+            let Type::StructArm { qualifiers, tag, fields, span } = arm else { return };
+            let name = struct_arm_name(&decl.name.name, &tag.name);
+            if let Ok(mut spellings) = STRUCT_ARM_SPELLINGS.lock() {
+                spellings.insert(name.clone(), format!("{}.{}", decl.name.name, tag.name));
+            }
+            let mut r = type_ref(&name, tag.span);
+            r.args = args.clone();
+            let mutable = qualifiers.iter().any(|q| q.name.name == "Mut");
+            declared.push(Item::Struct(StructDecl {
+                docs: Vec::new(),
+                annotations: Vec::new(),
+                exported: decl.exported,
+                name: Ident { name: name.clone(), span: tag.span },
+                generics: decl.generics.clone(),
+                generic_canbe: decl.generic_canbe.clone(),
+                generic_not_canbe: decl.generic_not_canbe.clone(),
+                fn_slots: Vec::new(),
+                effect_generics: Vec::new(),
+                obligations: decl.obligations.clone(),
+                auto_qualifiers: if mutable { vec![type_ref("Mut", tag.span)] } else { Vec::new() },
+                fields: std::mem::take(fields),
+                fns: Vec::new(),
+                refns: Vec::new(),
+                linear: false,
+                opaque: false,
+                noremote: false,
+                comptime: false,
+                message_arm: None,
+                union_arm: Some(decl.name.clone()),
+                span: *span,
+            }));
+            // The tag is the arm's own, over the struct: `InvalidValue JsonParseError_InvalidValue`.
+            let mut quals = vec![type_ref(&tag.name, tag.span)];
+            quals.extend(std::mem::take(qualifiers));
+            *arm = Type::Named { qualifiers: quals, base: r };
+        };
+        match alias {
+            Type::Union { arms, .. } => {
+                for a in arms {
+                    match a {
+                        Type::Marked { inner, .. } => one(inner),
+                        other => one(other),
+                    }
+                }
+            }
+            Type::Marked { inner, .. } => one(inner),
+            other => one(other),
+        }
+    }
+    module.items.extend(declared);
 }
 
 /// [mod-namespace] Flattens every `namespace X { … }` into dotted top-level

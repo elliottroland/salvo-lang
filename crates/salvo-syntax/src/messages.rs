@@ -35,7 +35,7 @@ macro_rules! messages {
             $(#[$meta])*
             #[allow(clippy::too_many_arguments)]
             pub fn $name($($arg: $ty),*) -> $crate::messages::Message {
-                $crate::messages::Message { id: $id, text: ($text).into() }
+                $crate::messages::Message { id: $id, text: $crate::desugar::respell_struct_arms(($text).into()) }
             }
         )*
         /// Every message this file defines, as `(function name, id)`.
@@ -5709,6 +5709,26 @@ messages! {
     /// [union-decl-namespace-name] A union whose name is also a namespace's in its module.
     union_decl_namespace_name = "union-decl:namespace-name" (name: &str, member: &str) => format!(
         "the union `{name}` is named like the namespace beside it (`{member}`): a union's arms are its tags, so write them as tags (`type {name} = Num Float | Text Str`) and drop the namespace, or rename one"
+    );
+    /// [union-struct-arm] A struct-like arm the per-file expansion did not declare (a compiler fault).
+    union_struct_arm_undeclared = "union-struct-arm:undeclared" () => format!(
+        "this arm's fields were not declared: a struct-like arm is declared by the per-file expansion of its type declaration (an internal error)"
+    );
+    /// [union-struct-arm] A function written among a struct-like arm's fields.
+    union_struct_arm_fn_in_fields = "union-struct-arm:fn-in-fields" () => format!(
+        "an arm's braces hold its fields; a function of the union goes in the union's own body, after the arms (`type U = A | B {{ x: Int }} {{ fn f(u: U) … }}`)"
+    );
+    /// [union-struct-arm] A struct-like arm that declares a field twice.
+    union_struct_arm_duplicate_field = "union-struct-arm:duplicate-field" (arm: &str, field: &str) => format!(
+        "the arm `{arm}` declares the field `{field}` twice: write each field once"
+    );
+    /// [union-struct-arm] A field of a struct-like arm and a function of its union with one name.
+    union_struct_arm_field_fn_collision = "union-struct-arm:field-fn-collision" (arm: &str, field: &str, union: &str) => format!(
+        "the field `{field}` of the arm `{arm}` is also a function of `{union}`: `x.{field}` would be a field read and a call at once; rename the field or the function"
+    );
+    /// [union-struct-arm] A field of a struct-like arm written through a name narrowed to the arm.
+    union_struct_arm_write_through_name = "union-struct-arm:write-through-name" (field: &str) => format!(
+        "the field `{field}` is written through a name narrowed to its arm: the name reads the arm's fields, and a write goes through a binder (`is Arm r {{ r.{field} = … }}`)"
     );
     /// [union-decl] Two arms of one union with one tag.
     union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(

@@ -503,6 +503,7 @@ fn unit_struct(name: &salvo_syntax::ast::Ident, exported: bool, span: salvo_synt
         noremote: false,
         comptime: false,
         message_arm: None,
+        union_arm: None,
         span,
     };
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());

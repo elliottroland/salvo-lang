@@ -2325,6 +2325,7 @@ impl<'s> Parser<'s> {
             // [struct-opaque] Set by `parse_declaration`, which peels the word.
             opaque: false,
             message_arm: None,
+            union_arm: None,
             span: start.to(end),
         })
     }
@@ -4275,7 +4276,65 @@ impl<'s> Parser<'s> {
             return Some(Type::Spread { inner: Box::new(inner), span });
         }
         let ty = self.parse_type_postfix()?;
+        if let Some(arm) = self.parse_struct_arm(&ty) {
+            return arm;
+        }
         self.parse_in_tail(ty)
+    }
+
+    /// [union-struct-arm] At a `{` after an arm's type, whether the braces hold the arm's own
+    /// fields (`InvalidValue { pos: Int, message: Str }`) and not the union's body (`fn`,
+    /// `refn`, `}`): a field name, then its `:`. `None` leaves the arm as it was read.
+    fn at_struct_arm_fields(&self) -> bool {
+        // Only a declaration's own arm list: elsewhere a `{` after a type is the body of what it
+        // names (`qualifier Q for Person { … }`).
+        self.glue_marked
+            && self.at(&TokenKind::LBrace)
+            && matches!(self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::KwType)
+            && matches!(self.peek_at(2).kind, TokenKind::Colon)
+    }
+
+    /// [union-struct-arm] An arm that declares its payload in place: its tag (a bare name, with
+    /// the `Mut` it may carry as a qualifier) and the braces of its fields. `Some(None)` after a
+    /// parse error in the fields.
+    fn parse_struct_arm(&mut self, ty: &Type) -> Option<Option<Type>> {
+        if !self.at_struct_arm_fields() {
+            return None;
+        }
+        let Type::Named { qualifiers, base } = ty else { return None };
+        if base.binder || !base.args.is_empty() || !base.value_args.is_empty() || base.at.is_some() || !base.from.is_empty() {
+            return None;
+        }
+        let tag = base.name.clone();
+        let qualifiers = qualifiers.clone();
+        self.bump();
+        // The braces open a body of their own: its lines end its fields, as a struct's do, inside
+        // a parenthesized arm list too.
+        let outer_depth = std::mem::replace(&mut self.group_depth, 0);
+        let mut fields = Vec::new();
+        while !self.at(&TokenKind::RBrace) && !self.at_eof() {
+            // The union's functions are its body's, after the arms, not the arm's.
+            if self.at(&TokenKind::KwRefn) || self.at(&TokenKind::KwFn) {
+                let at = self.peek().span;
+                self.error(messages::union_struct_arm_fn_in_fields(), at);
+                if self.at(&TokenKind::KwRefn) {
+                    self.parse_refn()?;
+                } else {
+                    self.parse_body_fn()?;
+                }
+                continue;
+            }
+            let Some(f) = self.parse_field_decl(false) else {
+                self.group_depth = outer_depth;
+                return Some(None);
+            };
+            fields.push(f);
+            self.eat(&TokenKind::Comma);
+        }
+        self.group_depth = outer_depth;
+        let Some(end) = self.expect(&TokenKind::RBrace) else { return Some(None) };
+        let span = ty.span().to(end.span);
+        Some(Some(Type::StructArm { qualifiers, tag, fields, span }))
     }
 
     /// [proj-type] A projection's postfix `in`: `T in root`, `Mut Player in
@@ -10729,7 +10788,7 @@ pub fn struct_root_names(ty: &Type) -> Vec<Ident> {
                 }
             }
             Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => walk(inner, out),
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
         }
     }
     let mut out = Vec::new();
@@ -10778,7 +10837,7 @@ pub fn nested_proj_roots(ty: &Type) -> Option<(Vec<Ident>, Span)> {
             Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => {
                 walk(inner, inside_arg, out, span)
             }
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
         }
     }
     let mut out = Vec::new();

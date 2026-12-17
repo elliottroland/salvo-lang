@@ -168,6 +168,67 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-07 — Struct-like arms: `Tag { f: T, … }` declares an arm's payload in place (N23e) ([union-struct-arm])
+
+The eightieth and eighty-fifth batches' decisions, built as the plan's e0 recommended: a synthesized struct owned by the union.
+- **Syntax.** `Type::StructArm` (`parse_struct_arm`: a `{` after an arm's name, then a field and its `:`; only in a declaration's own
+  arm list, so `qualifier Q for Person { … }` is untouched; its braces reset the group depth so a parenthesized arm list takes
+  line-separated fields). Printer, visitors, `salvo fmt` (one arm per line when the declaration is long), the corpus file
+  `struct_arms.sv`.
+- **Declaration.** `desugar::declare_struct_arms`, first in `lower_module`: the arm becomes `Tag Union_Tag<params>` (with `Mut`), and a
+  `StructDecl` named `Union_Tag` (`union_arm = Some(union)`, the union's generics and obligations) is declared beside the union. A flat
+  name, since a dotted one is the union's namespace and the Kotlin `object` for it clashes with the sealed interface (found).
+- **Checker.** `check_struct_arm_lit` (the tag over a literal of the struct; `check_struct_lit` split into `check_struct_lit_typed`),
+  the one field-read exemption (`note_field_read`, `is_struct_arm`), a write through the narrowed name refused, the declaration's
+  duplicate-field and field/function checks, no `type-no-cycle` edge through the arm's own union, `T.name` of the struct is the
+  tag, the arm prints as `U.Arm`.
+- **Backends.** Both unchanged but for Rust boxing an arm whose struct holds the union (`struct_holds`; the IR's erased field types
+  name the struct again, by its key with the module). The wire form is the struct's.
+- **Found and fixed on the way.** The printer's expanded-source reading printed the declared structs as plain structs (the round-trip
+  test): the arm is printed as written and the struct as a comment. A recursion test showed the union's `recursive` flag does not see
+  through a struct.
+- **A literal with no expected type is the arm type** (decision (iv), eighty-fifth batch): `let err = InvalidValue { pos: 3, message:
+  "bad" }` is `JsonParseError.InvalidValue` (the tag over the struct, which is what the arm type is), so `throw(err)`, `is InvalidValue v`
+  and `err.pos` work; the IR obstacle the first run feared (a `construct` node of a non-named type) did not occur once the literal was
+  the tagged value the checker already wraps.
+- **The user reads the arm, not the struct.** The struct's flat name (`JsonParseError_InvalidValue`) is its identity in the checker and
+  the backends only: `Ty`'s display prints the arm (`desugar::struct_arm_spelling`, a registry the expansion fills), and every message
+  built by `messages!` has the flat name respelled (`respell_struct_arms`), so diagnostics, `type?` and hover say
+  `JsonParseError.InvalidValue`. The registry is process-wide and keyed by the flat name: a plain struct that another program in
+  one process names `U_Tag` for a union `U` with an arm `Tag` would print as the arm (the declaration is a duplicate in its own program).
+  A dotted struct name was tried first and abandoned: it is the union's namespace and clashes (`a union named like the namespace
+  beside it`, derived `to_str` overloads).
+- **Representation** (decided as backend representation, later work): the variant over an ordinary struct on Rust, a top-level class on
+  Kotlin; BACKEND_SPEC.rust.md and BACKEND_SPEC.kotlin.md say so.
+- **LSP.** Hover on the arm's tag in its declaration reads `Union.Tag { f: T, … }`; hover on a field shows its doc; no grammar change
+  (the TextMate grammar has no field or arm-list pattern a `Tag { … }` would need).
+- **Reviewer items.** The printer reads an arm only where the struct's name ends in the arm's tag; a field named like a function whose
+  first parameter is the arm type is `union-struct-arm:field-fn-collision` too; a marked struct arm has check and run cases.
+- Tests: check data `named_unions/struct_arms.sv` (19 cases), run data `named_unions/struct_arms.sv` (12 cases, both backends), corpus
+  `struct_arms.sv`, `refinements/type_body.sv` (the union-body case now names a function among an arm's fields),
+  `struct_arm_names_tests.rs`, `lsp_tests::hover_on_a_struct_like_arm_and_its_fields`.
+
+### 2027-03-07 — A join drops the claims not every branch has; a part of only literals fits its base; a Kotlin `::` between declared unions converts ([union-join-claims] [union-literal-binder] [kt-union-convert])
+
+Three defects the eighty-sixth batch's work left, settled by decisions already made.
+- **A join of values whose claims differ** (`if c { Good a } else { Good b }`, `a: NonEmpty Str`, `b: Str`; and
+  `if c { a } else { b }`) was `union-join:none`. The join now drops the claims not every branch has, as a variable's
+  join does: `Checker::fold_plain_claims` (from `join_union_arms`) folds the arms of one shape (the claims a retype may
+  drop set aside; a claim about a value stays the dependent join's, a borrow, an effect and `Mut` are not claims) into one
+  arm keeping the common claims. `Unions.md` says it with that example.
+- **Found while building it: a double wrap.** `return if c { Good a } else { Good b }` into a `Verdict` made each branch a
+  `Verdict` and then wrapped the join (typed as the tag `Good Str`) again: wrong code on both backends, loud only in rustc and
+  kotlinc. `lift_tails_into_expected` now answers the expected union when every tail is a tag application that already enters it.
+- **A part of only literals** (`Mixed."x"`, or `m` after `m is "x"`) fits its literals and base whatever its size, as the
+  two-literal part did (`allowed_payload_read`).
+- **Kotlin `show(v ::)` between `Verdict = Good (NonEmpty Str) | Bad Int` and `Plain = Good Str | Bad Int`** passed the
+  `Verdict` object on (`rewrap_inner` took the arms for the same wrapper). Two declared unions are two classes: the
+  conversion is rebuilt arm by arm (`other_class`, by the instance keys of declared unions, which hold `§`; a free union's
+  synthetic key (`Free_…`) is not one and keeps its shortcut).
+- Tests: check data `joins.sv` (`a_join_drops_the_claims_not_every_branch_has`), `join_no_ceiling.sv` (rewritten),
+  `literal_subset.sv`, `literal_arm_ceiling.sv`, `narrow_payload.sv` (the refusal became an acceptance); run data
+  `widen_and_join.sv`, `literal_subset.sv`, `var_drop_assign.sv` (`a_conversion_between_unions_of_the_same_arms_converts`).
+
 ### 2027-03-06 — Full gates for the defect run and the eighty-sixth batch (3 of 4 items)
 
 - **Gates (one warm `cargo nextest run --build-jobs 4 --test-threads 4`, 8m04s):** 1066 tests, 1064 passed, 2 failed, both fixed here:

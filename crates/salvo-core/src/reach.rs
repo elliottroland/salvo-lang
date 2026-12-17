@@ -513,7 +513,7 @@ fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'
 
 pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
     match ty {
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Named { qualifiers, base } => {
             for q in qualifiers {
                 type_ref_names(q, used);

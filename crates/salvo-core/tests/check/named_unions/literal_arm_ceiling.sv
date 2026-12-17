@@ -21,13 +21,12 @@ fn use_it(m: Mixed) [] -> Int {
     return 0
 }
 
-fn the_arm_is_not_its_payload(m: Mixed) [] -> Int {
+// A part of only literals is a literal union, a subset of its base, whatever its size.
+fn a_literal_part_fits_its_literals_and_its_base(m: Mixed) [] -> Int {
     if m is "x" {
-        //~ error[union-arm-reading:payload-read]
         return take(m)
     }
     if m is "y" {
-        //~ error[union-arm-reading:payload-read]
         return text(m)
     }
     return 0

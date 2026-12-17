@@ -65,6 +65,17 @@ impl Enums {
     pub fn of(ir: &IrProgram, declared: &HashSet<String>) -> Enums {
         let mut out = Enums::default();
         let tables: &UnionTables = &ir.unions;
+        // [union-struct-arm] The fields' types of every struct, by name: an arm whose payload is a
+        // struct that holds the union again (`Node { left: Tree }`) is boxed too.
+        let struct_fields: HashMap<&str, Vec<&Ty>> = ir
+            .modules
+            .iter()
+            .flat_map(|m| m.decls.iter())
+            .filter_map(|d| match d {
+                salvo_core::ir::Decl::Struct(s) => Some((s.name.as_str(), s.fields.iter().map(|f| &f.ty).collect())),
+                _ => None,
+            })
+            .collect();
         let mut refused: HashSet<&str> = HashSet::new();
         for u in &tables.unions {
             if !representable(u) {
@@ -85,7 +96,7 @@ impl Enums {
                     out.tags.insert(u.key.clone(), tags);
                     let decl: Vec<Ty> = rt.iter().map(|a| a.decl_payload.clone()).collect();
                     for (i, p) in decl.iter().enumerate() {
-                        if u.recursive && mentions_key(p, &u.key) {
+                        if (u.recursive && mentions_key(p, &u.key)) || struct_holds(p, &u.key, p.untag(), &struct_fields, &mut Vec::new()) {
                             out.boxed.insert((u.key.clone(), i));
                         }
                     }
@@ -561,6 +572,41 @@ fn runtime_arms(u: &IrUnion) -> Vec<RuntimeArm> {
 /// [rs-union-recursive] Whether `t` holds a value of the union `key` inline: directly, in a
 /// tuple, an optional or a struct's arguments; not behind a container's or a function's
 /// indirection, which already has a size.
+/// [union-struct-arm] Whether `t` is a struct (or holds one inline) whose fields mention the union
+/// `key`: the struct of a struct-like arm that holds its own union.
+fn struct_holds<'a>(t: &Ty, key: &str, root: &Ty, structs: &HashMap<&'a str, Vec<&Ty>>, seen: &mut Vec<String>) -> bool {
+    match t.untag().strip_quals() {
+        Ty::Named { name, .. } => {
+            let Some(fields) = structs.get(salvo_core::typekey::plain(name)) else { return false };
+            if seen.iter().any(|n| n == name) {
+                return false;
+            }
+            seen.push(name.clone());
+            // A field's union is erased to its arms, which name the struct again.
+            let holds = fields.iter().any(|f| mentions_key(f, key) || mentions_struct(f, root) || struct_holds(f, key, root, structs, seen));
+            seen.pop();
+            holds
+        }
+        _ => false,
+    }
+}
+
+/// [union-struct-arm] Whether `t` names the struct `root` inline: as itself, an arm, or an argument that is no container.
+fn mentions_struct(t: &Ty, root: &Ty) -> bool {
+    let Ty::Named { name: root_name, .. } = root.strip_quals() else { return false };
+    match t.union_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
+            let container = matches!(salvo_core::typekey::plain(name), "List" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap" | "Pool");
+            salvo_core::typekey::plain(name) == salvo_core::typekey::plain(root_name) || (!container && args.iter().any(|a| mentions_struct(a, root)))
+        }
+        UnionForm::One(Ty::Inst { args, view, .. }) => args.iter().any(|a| mentions_struct(a, root)) || (view.union_arms().is_some() && view.parts().iter().any(|a| mentions_struct(a, root))),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|a| mentions_struct(a, root)),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions_struct(base, root),
+        UnionForm::One(Ty::Tagged { payload, .. }) => mentions_struct(payload, root),
+        _ => false,
+    }
+}
+
 fn mentions_key(t: &Ty, key: &str) -> bool {
     match t.union_form() {
         UnionForm::One(Ty::Inst { key: k, args, view }) => k == key || args.iter().any(|a| mentions_key(a, key)) || (view.union_arms().is_some() && view.parts().iter().any(|a| mentions_key(a, key))),

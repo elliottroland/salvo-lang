@@ -148,6 +148,13 @@ pub fn print_module_with<'a>(module: &'a Module, notes: &'a dyn Notes, reading: 
     let mut p = Printer::new(notes, reading);
     p.wrap = reading == Reading::Source;
     p.lowered = module.trivia.lowered;
+    for item in &module.items {
+        if let Item::Struct(st) = item {
+            if st.union_arm.is_some() {
+                p.struct_arms.insert(st.name.name.clone(), st.fields.clone());
+            }
+        }
+    }
     if !module.trivia.is_empty() && (!module.trivia.lowered || reading == Reading::Dump) {
         p.trivia = Some(&module.trivia);
         p.file = module.file_tag;
@@ -296,6 +303,12 @@ fn message_effects(arms: &[Type]) -> Option<Vec<&Type>> {
     effects.filter(|m| m.len() > 1)
 }
 
+/// [union-struct-arm] Whether a declaration's arms, one of them declaring its fields, would not
+/// read on one line (its obligation clause counted as a line's share): one arm per line then.
+fn struct_arms_are_long(arms: &[Type], obligations: usize) -> bool {
+    arms.iter().any(|a| matches!(a, Type::StructArm { .. })) && arms.iter().map(|a| a.to_string().len() + 3).sum::<usize>() + obligations * 24 > 70
+}
+
 fn is_message_union(arms: &[Type]) -> bool {
     message_effects(arms).is_some()
 }
@@ -365,6 +378,9 @@ fn type_fn_callee(name: &str) -> Option<String> {
 
 struct Printer<'n> {
     out: String,
+    /// [union-struct-arm] The fields of every struct-like arm's declared struct, by its name: the
+    /// arm naming it is printed as the arm it was written as.
+    struct_arms: HashMap<String, Vec<FieldDecl>>,
     nodes: HashMap<NodeKey, Placed>,
     indent: usize,
     notes: &'n dyn Notes,
@@ -503,6 +519,7 @@ impl<'n> Printer<'n> {
     fn new(notes: &'n dyn Notes, reading: Reading) -> Self {
         Printer {
             out: String::new(),
+            struct_arms: HashMap::new(),
             nodes: HashMap::new(),
             indent: 0,
             notes,
@@ -1937,7 +1954,7 @@ impl<'n> Printer<'n> {
         if let Some(a) = &t.alias {
             self.push(" = ");
             match a {
-                Type::Union { arms, qualifier: None, .. } if a.parens() == 0 && !is_message_union(arms) && (arms.len() > MAX_ARMS_ONE_LINE || self.arms_hold_comment(arms)) => self.union_arms_by_line(arms),
+                Type::Union { arms, qualifier: None, .. } if a.parens() == 0 && !is_message_union(arms) && (arms.len() > MAX_ARMS_ONE_LINE || self.arms_hold_comment(arms) || struct_arms_are_long(arms, t.obligations.len())) => self.union_arms_by_line(arms),
                 _ => self.ty(a),
             }
         }
@@ -1967,6 +1984,11 @@ impl<'n> Printer<'n> {
         // wherever its effect is: shown, but as a comment.
         if let Some(effect) = &st.message_arm {
             self.push(&format!("// the message arm the compiler declares for `{}`: struct {}", effect.name, st.name.name));
+            return;
+        }
+        // [union-struct-arm] A struct-like arm's struct is written in its union, as the arm.
+        if let Some(union) = &st.union_arm {
+            self.push(&format!("// the struct the compiler declares for an arm of `{}`: struct {}", union.name, st.name.name));
             return;
         }
         let s = self.at();
@@ -2898,6 +2920,22 @@ impl<'n> Printer<'n> {
             return;
         }
         match t {
+            Type::Named { qualifiers, base }
+                if self.struct_arms.contains_key(&base.name.name) && qualifiers.first().is_some_and(|tag| base.name.name.ends_with(&format!("_{}", tag.name.name))) =>
+            {
+                // [union-struct-arm] The arm over its declared struct, written as it was: the
+                // qualifiers after the tag, the tag, the braces of the fields.
+                let fields = self.struct_arms[&base.name.name].clone();
+                for q in &qualifiers[1..] {
+                    self.type_ref(q);
+                    self.push(" ");
+                }
+                self.type_ref(&qualifiers[0]);
+                self.push(" {");
+                self.push(" ");
+                self.list(&fields, ", ", |p, f| p.field(f));
+                self.push(" }");
+            }
             Type::Named { qualifiers, base } => {
                 // [actor-message] `Message<E>` is written `message[E]`.
                 for q in qualifiers {
@@ -2990,6 +3028,23 @@ impl<'n> Printer<'n> {
                 }
             }
             Type::Literal { value, .. } => self.push(&value.to_string()),
+            Type::StructArm { qualifiers, tag, fields, .. } => {
+                for q in qualifiers {
+                    self.type_ref(q);
+                    self.push(" ");
+                }
+                self.ident(tag);
+                self.push(" {");
+                if fields.iter().any(|f| !f.docs.is_empty()) {
+                    let close = self.close_after(fields.last().map_or(tag.span.end, |f| f.span.end), '}');
+                    self.fields_body(fields, close);
+                } else {
+                    self.push(" ");
+                    self.list(fields, ", ", |p, f| p.field(f));
+                    self.push(" ");
+                }
+                self.push("}");
+            }
             Type::QualifiedLiteral { qualifier, value, .. } => {
                 if self.strip_head && self.strip_union.as_deref() == Some(qualifier.name.as_str()) {
                     self.strip_head = false;

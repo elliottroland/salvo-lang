@@ -1900,6 +1900,15 @@ Conventions:
   before the other join rules, the expected type included (`return if c { a } else { b }` into the wider
   instance). Checker: `Checker::join_rows`, from `join_branches`. Tests: `check/named_unions/rows_join.sv`,
   `run/named_unions/rows_join.sv`.
+* [union-join-claims] **A join drops the claims not every branch has** (user decision 2027-03,
+  eighty-sixth batch): `if c { a } else { b }` with `a: NonEmpty Str`, `b: Str` is a `Str`, and
+  `if c { Good a } else { Good b }` is a `Good Str` (a `Verdict` where one is expected), as a
+  variable's join already drops them. The arms of one shape (the claims a retype may drop set
+  aside; not a claim about a value, a borrow, an effect or `Mut`) are one arm keeping the claims
+  every one of them holds (`Checker::fold_plain_claims`, from `join_union_arms`). Tag
+  applications of one tag that enter the expected union one by one join to it, not to the tag
+  (`lift_tails_into_expected`: the tag would be placed twice). Tests: `check/named_unions/joins.sv`
+  (`a_join_drops_the_claims_not_every_branch_has`), `run/named_unions/widen_and_join.sv`.
 * [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
   4.5). **A join with an expected union lifts each branch into it first** (user decision,
   N6a1): at a return, an annotated `let`, a field or any position whose expected type is a
@@ -2442,15 +2451,39 @@ Conventions:
   its bases, collapsed by [type-literal] (`literal::collapse_ty`); the IR
   erases it there (`erase`), never as an instance. Checker: `Ty::is_lit_set`,
   `Ty::is_literal_list`, `union_model::literal_info`.
+* [union-struct-arm] **An arm declares its fields in place** (user decisions 2027-03, NAMED_UNIONS.md
+  eightieth and eighty-fifth batches): in a type declaration's arm list, `Tag { f: T, … }` (with the `Mut` it
+  may carry, `Mut Rect { … }`) is a tagged arm over a struct of those fields. Parser: `Type::StructArm`,
+  recognised at a `{` after the arm's name followed by a field and its `:` (the union's body begins with `fn`,
+  `refn` or `}`), only in a declaration's own arm list. The per-file expansion declares the struct
+  (`desugar::declare_struct_arms`, a flat `Union_Tag` carrying `StructDecl::union_arm`, the union's generics
+  and obligations, `canbe Mut` for a `Mut` arm) and rewrites the arm to `Tag Union_Tag<…>`, so every struct
+  feature (fields, defaults, docs, derive, wire, emission) is the struct's. A binder binds that struct. The
+  narrowed arm (`Union.Tag`, a parameter or `Err` binder of it) reads the struct's fields: the one field read
+  the payload-read rule exempts (`note_field_read`, `is_struct_arm`); every other use is arm-typed. A write goes
+  through a binder (`union-struct-arm:write-through-name` through the name); a field read on the whole union
+  is `struct-field-resolve:not-a-struct`. A struct literal written with the tag is the tag over a literal of
+  the struct (`check_struct_arm_lit`); `Done { }` for a unit tag stays `tag-unit:not-a-struct`. A field named
+  twice is `union-struct-arm:duplicate-field`, one named like a function of its union
+  `union-struct-arm:field-fn-collision` (a function whose first parameter is the union or the arm type), a function among the fields
+  `union-struct-arm:fn-in-fields`, an arm no expansion declared (a compiler fault) `union-struct-arm:undeclared`. A
+  struct-like arm's own union is no cycle edge (`type-no-cycle`: the arm is held indirectly). `T.name` of the
+  struct is the tag; the arm prints as `Union.Tag` in every message, `type?` and hover, never as the struct's flat name
+  (`desugar::struct_arm_spelling`, `respell_struct_arms`). A literal with no expected type is the arm type
+  `Union.Tag` when one union in scope declares the tag (`let err = InvalidValue { pos: 3, message: "bad" }`),
+  ambiguous otherwise (`union-tag-scope:ambiguous`). Tests: `check/named_unions/struct_arms.sv`,
+  `run/named_unions/struct_arms.sv`, `tests/corpus/struct_arms.sv`.
 * [union-literal-binder] **A literal test takes a binder** (user decision 2027-03, eighty-sixth
   batch, question 105 (b)): `x is "fast" s`, `x is "fast" | "slow" s` and a `when` head
   `is "a" | "b" t` bind the payload of the run-time arm the literals are, their base type (`Str`,
   `Int`, `Long`, `Bool`; `literal_binder_base`). One binder follows the last of several literal tests
   and only literal tests take one (`is-union:binding` otherwise); `x is "a" | "b" s` is written out as
-  `(x is "a" || x is "b") && x is Str s` (`desugar::lower_is`). A one-arm part of a union holding
-  other arms (`Mixed."x"`) is that arm: reading it as its payload is `union-arm-reading:payload-read`
-  like any arm's (the allowance `allowed_payload_read` kept for literal arms is gone; what it still
-  allows is a payload-less arm, a row arm, a union of one arm).
+  `(x is "a" || x is "b") && x is Str s` (`desugar::lower_is`). **A part of only literals is a
+  literal union, a subset of its base, whatever its size** (user decision 2027-03, after the
+  eighty-sixth batch): `Mixed."x"` (and `m` after `m is "x"`) fits a `"x"` or `"x" | "y"` slot and
+  `Str`, as `Mixed.("x" | "y")` does (`allowed_payload_read`). A one-arm part of any other arm of a
+  union holding other arms is that arm: reading it as its payload is `union-arm-reading:payload-read`
+  (what `allowed_payload_read` still allows is a payload-less arm, a row arm, a union of one arm).
 * [union-arm-reading] **`x :: Str` on a one-arm value is a payload read** (user decision 2027-03,
   eighty-sixth batch, question 108 (a)): `j :: Str` with `j` known to be `Json.Str`, or `j :: Int`
   on `Json.Num`, is `union-arm-reading:payload-read` like any read of the payload; `let Str s = j` and

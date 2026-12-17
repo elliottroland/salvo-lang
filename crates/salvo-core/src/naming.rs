@@ -278,6 +278,7 @@ fn render(ty: &Type, args: bool, quals: bool, own: &[salvo_syntax::span::Span]) 
             out
         }
         Type::Union { arms, .. } => arms.iter().map(r).collect::<Vec<_>>().join("Or"),
+        Type::StructArm { tag, .. } => tag.name.clone(),
         Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => format!("{value:?}").chars().filter(|c| c.is_ascii_alphanumeric()).collect(),
         Type::Tuple { elems, .. } => {
             let mut out = "Tuple".to_string();

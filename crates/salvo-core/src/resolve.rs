@@ -958,11 +958,15 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             let is_core = module.is_std_core();
             for (kind, name, subject, file, span) in items.non_fn_names() {
                 if let Some(_first) = module_seen.get(&(kind, name, subject.clone())) {
-                    errors.push(FileDiagnostic::error(
-                        file,
-                        span,
-                        messages::mod_collision_duplicate(&kind.describe(), name, module),
-                    ));
+                    let mut message = messages::mod_collision_duplicate(&kind.describe(), name, module);
+                    // [union-struct-arm] The flat name is the one a struct is written with, so the
+                    // message keeps it, and says whose struct it is.
+                    if let (NameKind::Struct, Some(arm)) = (kind, salvo_syntax::desugar::struct_arm_spelling(name)) {
+                        message.text = format!(
+                            "duplicate struct `{name}` in module `{module}`: the arm `{arm}` declares a struct of that name, so a struct of that name cannot be written beside it"
+                        );
+                    }
+                    errors.push(FileDiagnostic::error(file, span, message));
                     continue;
                 }
                 module_seen.insert((kind, name, subject.clone()), span);
@@ -2455,7 +2459,7 @@ fn add_namespace_items<'p>(
 fn mentions_type(ty: &salvo_syntax::ast::Type, name: &str) -> bool {
     use salvo_syntax::ast::Type as T;
     match ty {
-        T::Literal { .. } | T::QualifiedLiteral { .. } => false,
+        T::Literal { .. } | T::QualifiedLiteral { .. } | T::StructArm { .. } => false,
         T::Named { base, .. } => {
             base.name.name == name || base.args.iter().any(|a| mentions_type(a, name))
         }

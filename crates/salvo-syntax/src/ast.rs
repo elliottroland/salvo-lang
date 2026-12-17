@@ -610,6 +610,10 @@ pub struct StructDecl {
     /// of `Message<Inventory>`. Linear exactly when a field is, settled by
     /// moving its linear fields out, as a tuple is [linear-container].
     pub message_arm: Option<Ident>,
+    /// [union-struct-arm] A struct-like arm: the struct the compiler declares for the arm
+    /// `InvalidValue { pos: Int, message: Str }` of the union named here, `JsonParseError_InvalidValue`.
+    /// Its fields are the arm's, its generics the union's, and it carries the union's obligations.
+    pub union_arm: Option<Ident>,
     pub span: Span,
 }
 
@@ -1776,6 +1780,12 @@ pub enum Type {
     /// (`"A" | "B" | Other Str`), which collapse a base type's literals into
     /// one arm of that base [type-union-arm-identity].
     Literal { value: TypeLit, span: Span },
+    /// [union-struct-arm] `InvalidValue { pos: Int, message: Str }`: an arm of a type
+    /// declaration's union that declares its payload, a struct of those fields, in place. The
+    /// qualifiers are those written before the tag (`Mut Rect { … }`). Only the parser builds one,
+    /// as an arm of a declaration's union, and the per-file expansion declares its struct
+    /// (`declare_struct_arms`) and leaves the arm naming it.
+    StructArm { qualifiers: Vec<TypeRef>, tag: Ident, fields: Vec<FieldDecl>, span: Span },
     /// `(A, B, C)`
     Tuple { elems: Vec<Type>, span: Span },
     /// [type-array] `Array<T>`. Qualifiers written before `Array` are the
@@ -1827,6 +1837,7 @@ impl Type {
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
             | Type::Marked { span, .. }
+            | Type::StructArm { span, .. }
             | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => *span,
         }
@@ -1845,6 +1856,7 @@ impl Type {
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
             | Type::Marked { span, .. }
+            | Type::StructArm { span, .. }
             | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => span,
         }
@@ -2133,6 +2145,13 @@ impl fmt::Display for Type {
                 write!(f, "{text}")
             }
             Type::Literal { value, .. } => write!(f, "{value}"),
+            Type::StructArm { qualifiers, tag, fields, .. } => {
+                for q in qualifiers {
+                    write!(f, "{q} ")?;
+                }
+                let fields: Vec<String> = fields.iter().map(|d| format!("{}: {}", d.name.name, d.written_ty())).collect();
+                write!(f, "{} {{ {} }}", tag.name, fields.join(", "))
+            }
             Type::Tuple { elems, .. } => {
                 let elems: Vec<String> = elems.iter().map(|e| e.to_string()).collect();
                 write!(f, "({})", elems.join(", "))

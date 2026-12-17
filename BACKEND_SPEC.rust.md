@@ -3364,6 +3364,10 @@ the blanket rule:
   set's arms, the set keeps its own enum (neither is what the arms are spelled as). Examples below
   write a free set's enum as `Free_AB<…>` with variants `V1`, `V2`, …; the generated names are
   the set's ([rs-free-enum]).
+* [union-struct-arm] **A struct-like arm is the variant over its struct**: `Node(Tree_Node)` for `Node { left: Tree, … }`
+  (the struct is the ordinary `struct Tree_Node`), boxed like a recursive arm where the struct holds the union
+  again (`struct_holds`, `enums.rs`): `Node(Box<Tree_Node>)`. A Rust struct variant is a later representation
+  change; nothing depends on the spelling.
 * [rs-union-recursive] **A recursive union's arms that hold it are boxed**
   (2026-12-31, N13c; [union-recursive]): a variant whose declared payload holds
   the union inline (directly, in a tuple, an optional or a struct's arguments;

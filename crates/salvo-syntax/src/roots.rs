@@ -807,7 +807,7 @@ impl Occurrences<'_> {
                 self.ty(ret, site, path);
                 path.pop();
             }
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         }
     }
 }

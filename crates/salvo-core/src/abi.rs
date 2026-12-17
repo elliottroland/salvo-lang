@@ -167,7 +167,7 @@ impl Walk<'_, '_> {
                 }
                 self.ty(ret);
             }
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         }
     }
 }

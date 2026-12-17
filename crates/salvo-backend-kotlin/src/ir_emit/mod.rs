@@ -445,11 +445,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.s.errors.push(format!("{}: {}", self.module.file_name, salvo_syntax::messages::rendered(&msg)));
     }
 
-    #[cfg(test)]
-    fn module(self) -> String {
-        self.module_with(None)
-    }
-
     /// The module's Kotlin; with `keep`, only the declarations named there
     /// and the platform items, as declarations [platform-abi].
     fn module_with(mut self, keep: Option<&BTreeSet<String>>) -> String {
@@ -3179,6 +3174,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return if from.strip_quals().has_none_arm() && !to.strip_quals().has_none_arm() { format!("{code}!!") } else { code.to_string() };
         }
         let rebuilt = inner.is_some_and(|v| v.iter().flatten().any(|r| !self.noop_rebuild(r)));
+        // Another declared union with the same arms is another class: its value is rebuilt, not passed on.
+        let other_class = match (from.instance(), to.instance()) {
+            (Some((f, _)), Some((t, _))) => f != t && f.contains('§') && t.contains('§'),
+            _ => false,
+        };
         let from_arms: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
         let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
         debug_assert!(
@@ -3204,7 +3204,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [kt-union-class] A sealed union into the same arms held through a projection
         // (`S (Str in item) | …`, a borrowed read the core re-lends): Kotlin holds no
         // projection, so the value is that union's object already.
-        if !permuted && !rebuilt && identity && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() && self.same_sealed_arms(from, &from_arms, &to_arms) {
+        if !other_class && !permuted && !rebuilt && identity && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() && self.same_sealed_arms(from, &from_arms, &to_arms) {
             return code.to_string();
         }
         // Where source arm `a` lands directly in the target.
@@ -3252,7 +3252,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return format!("({code} as {})", self.ty(to));
         }
-        if from_arms == to_arms && identity {
+        if from_arms == to_arms && identity && !other_class {
             // The same wrapper: only the `None` arm may go.
             return if from.strip_quals().has_none_arm() && !to.strip_quals().has_none_arm() { format!("{code}!!") } else { code.to_string() };
         }

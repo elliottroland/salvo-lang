@@ -351,7 +351,7 @@ impl<'a, 'p> DeclEnv<'a, 'p> {
             Type::Union { arms, .. } => arms.iter().find_map(|a| self.alias_block_at(a, depth + 1)),
             Type::Tuple { elems, .. } => elems.iter().find_map(|e| self.alias_block_at(e, depth + 1)),
             Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => self.alias_block_at(inner, depth + 1),
-            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } => None,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => None,
         }
     }
 

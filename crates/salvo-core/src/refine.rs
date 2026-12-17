@@ -892,7 +892,7 @@ fn strip_all_quals(ty: &Type) -> &Type {
 /// excluded: `Mut` and friends are the language's, not declarations).
 fn base_names<'t>(ty: &'t Type, out: &mut Vec<&'t Ident>) {
     match ty {
-        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Named { base, .. } => {
             out.push(&base.name);
             for a in &base.args {
@@ -1077,6 +1077,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
     };
     match ty {
         Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
+        Type::StructArm { tag, .. } => tag.name.clone(),
         Type::Named { qualifiers, base } => {
             let mut s = String::new();
             // [proj-root-slot] A type variable's own slot (`T in ?r`)
