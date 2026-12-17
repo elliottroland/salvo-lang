@@ -175,9 +175,6 @@ fn main() [use] {
 //= int 7
 
 //--- a_once_arm_is_called
-// BACKENDS: kotlin
-// Rust does not spell a fn value held in a declared union's arm yet (rustc E0308 at the
-// `Arc` the arm's payload is; ROADMAP 0ed).
 type Verdict<T> = Good T | Bad T
 
 fn call_once(f: Verdict<once () -> Int>.Good) -> Int

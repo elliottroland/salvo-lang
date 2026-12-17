@@ -5984,8 +5984,8 @@ messages! {
     );
     /// [qual-retype] A tag named in a re-typing's drop or keep list.
     qual_retype_tag_not_claim = "qual-retype:tag-not-claim" (tag: &str) => format!(
-        "`{tag}` is a tag, not a claim: `::` cannot drop or keep it (a tagged value is already \
-         its payload where one is wanted)"
+        "`{tag}` is a tag, not a claim: `::` cannot drop or keep it (a tag names an arm of its union, and \
+         a binder reaches the arm's payload: `is {tag} name`)"
     );
     /// [union-tag-apply] A name written before a value as a tag is
     /// applied (`Mut x`) that no union in scope declares.

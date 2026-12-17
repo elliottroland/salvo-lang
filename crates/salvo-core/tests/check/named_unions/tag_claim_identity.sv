@@ -1,4 +1,4 @@
-// [tag-transparent] [qual-depend] A tagged value is its payload where a plain value is wanted,
+// [union-arm-reading] [qual-depend] A tagged value is its payload where a plain value is wanted,
 // so the dependent claim its payload carries reaches the callee: `get(xs, i)` for a
 // `Good (Idx(xs) Int)` is the `Idx` overload.
 

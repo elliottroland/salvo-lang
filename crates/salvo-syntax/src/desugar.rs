@@ -2012,7 +2012,7 @@ fn lower_one(sugar: Sugar) -> Expr {
     }
 }
 
-/// [is-check] [is-union] `x !is Q` is `!(x is Q)`, and `x is A | B` is `x is
+/// [is-union] `x !is Q` is `!(x is Q)`, and `x is A | B` is `x is
 /// A || x is B` (each test spanning from the subject to its last name, so
 /// the second starts where the `||` does: how a printing tells it from a
 /// written one), `!is` negating the whole. The binding is kept on a single

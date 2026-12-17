@@ -184,6 +184,11 @@ Defects that ROADMAP kept open in 0ej, 0ee, 0cy and 0dz, in which the checker ac
   enters the union first (`lift_into_nested_option`). A tag over an optional of a union (`G 3` for `G (IntOrStr?)`) takes the
   expected union's lowered payload type, so the union is built before the optional (Rust E0308 before, with no nesting). `G 3`
   into a union with a `None` arm of its own stays open (ROADMAP 0cy).
+- **A fn value held in a declared union's arm** (`let g: Verdict<() -> Int> = Good(() -> 41)`, `Af = Mut A | F (…)`) is built on Rust
+  as the `Arc<dyn Fn>` the enum stores (`MakeUnion` takes the arm's payload through `fn_arg` at `FnPos::Stored`, cast to the
+  arm's type so a `let` with no annotation infers the trait object); `a_once_arm_is_called` runs on both backends now. The
+  second shape of that item, `when f { is Good { return f() } }`, is a `union-arm-reading:payload-read` refusal since N23c.
+- **Cleanups**: `qual-retype:tag-not-claim` says a binder reaches a tag's payload (not that a tagged value is its payload); comments citing `[tag-transparent]` cite `[union-arm-reading]`, and `[is-check]` is `[is-union]`.
 - **The `Expr` stack overflow of 0dz does not reproduce** (`a_recursive_union_read_through_a_list_get_compiles`).
 
 ### 2027-03-02 — N23 summary, and N23d: the docs describe the known-arm model ([union-narrow-arm] [binder-projection] [let-arm] [union-arm-reading] [pick-last-binder] [pick-chain-arm])

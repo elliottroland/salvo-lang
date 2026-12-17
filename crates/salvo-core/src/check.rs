@@ -13263,7 +13263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             param
         };
-        // [tag-transparent] [union-root] A narrowed arm (`View Str in l`) is its
+        // [union-arm-reading] [union-root] A narrowed arm (`View Str in l`) is its
         // payload where a plain value is wanted, a borrowed payload too.
         if (arg.is_one_arm_subset() || matches!(arg, Ty::Tagged { .. })) && !param.is_union_like() && !matches!(param, Ty::Tagged { .. }) && !crate::types::converts_into(arg, param) {
             // [union-nominal] A one-arm union is its payload to a plain value, never to
@@ -19246,7 +19246,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ty.is_unknown() || matches!(ty, Ty::Never) {
             return;
         }
-        // [tag-transparent] [union-root] A narrowed arm reads as its payload, a
+        // [union-arm-reading] [union-root] A narrowed arm reads as its payload, a
         // borrowed one too (`View Str in l`).
         if (ty.is_one_arm_subset() || matches!(ty, Ty::Tagged { .. })) && ty.untag().is_proj() {
             let payload = ty.untag().clone();
@@ -53661,7 +53661,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
             });
         }
-        // [tag-transparent] A tagged argument is its payload where a plain value is wanted, so
+        // [union-arm-reading] A tagged argument is its payload where a plain value is wanted, so
         // the claim its payload carries is the claim the value carries (`Good (Idx(xs) Int)`
         // for an `Idx(xs) Int`); a value of one arm of a named union likewise
         // (`Verdict<Idx(xs) Int>.Good`).

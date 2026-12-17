@@ -7771,7 +7771,7 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// [is-check] An `is`/`!is` tail, folded onto `lhs` as the subject. `not`
+    /// [is-union] An `is`/`!is` tail, folded onto `lhs` as the subject. `not`
     /// is the `!is` form, sugar for `!(x is Q)` (user decision 2026-09-22),
     /// kept as written with the union form (`Sugar::Is`) [syntax-lowered]:
     /// one `Expr::Is` under a `Not` once lowered, so narrowing, `when` heads

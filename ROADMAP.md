@@ -135,12 +135,9 @@ name, as for self-recursion. Not needed by S4f.
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
   (`Ok Str`) for now.
-- **Stale wording: `qual-retype:tag-not-claim`'s message says "a tagged value is already its payload where one is wanted"**
-  (`messages.rs`), which is true of a value built by a tag and false of a name narrowed to an arm; the message should say a
-  binder reaches the payload. `x :: Str` on a `Json.Str` is accepted (an arm and its payload type fit each other,
-  `[union-narrow-arm]`), so a `::` to the payload type is one explicit payload read the model does not name; decide whether it stays.
-- **Stale labels in comments** (not N23): `[tag-transparent]` (`check/named_unions/tag_claim_identity.sv`) and `[is-check]`
-  (`desugar.rs`) name rules LANGUAGE_SPEC.md no longer defines.
+- **Question: `x :: Str` on a `Json.Str` is accepted** (an arm and its payload type fit each other, `[union-narrow-arm]`), so a `::`
+  to the payload type is one explicit payload read the model does not name. Decide whether it stays (language question; the
+  `qual-retype:tag-not-claim` message and the stale `[tag-transparent]` / `[is-check]` citations were corrected by N23f).
 - **Finding: the unwrap spellings are gone, not refused by a message of their own.** `U.*` and `x :: -Expr.*` are parse errors;
   `x :: -Tag` parses as a claim drop and is `qual-retype:tag-not-claim`; `x ::= U.Tag` is the plain conversion
   (`qual-retype:missing-arms` from a wider union).
@@ -181,6 +178,12 @@ The check-phase structural unions S4f part 2b listed (sets with an arm that name
 body read as a type, `Box<>`) are anonymous sets since N17b-3 S9 (`Ty::anon_union`; the `Ty::Union` variant is gone,
 COMPLETED.md). Nothing below depends on that.
 
+**Found by N23f (fn values in arms), both loud on Rust, Kotlin runs them:** a capturing closure bound to a local and then held in a
+declared arm (`let f = () -> base + 1; let a: Verdict<() -> Int> = Good(f)`) is rustc E0373 (the local closure borrows `base`
+and the `Arc` is `'static`; the same literal written in the arm is `move`); and an arm that is an optional fn
+(`type Slot = Held (() -> Int)? | Empty`, `Held(() -> k * 2)`) builds `Some(closure)` without the `Arc` (E0308) and calls the
+narrowed optional as `h()` (E0618).
+
 **Left by the message-set build (2027-02):** a message narrowed to a strict subset of its protocol and sent on with
 `send(to, m)` is forwarded by a switch over the arms the part holds, when the call is in a handler for a concrete protocol
 (`message_send` reads the part from the checker's type of `m`). In a handler generic over its face (`lower_forwards`, after
@@ -198,13 +201,6 @@ switch arm's test).
 - A `when` arm does not reach into a tag's payload (`is Good Bad` or `is Good Str` as an arm over `Verdict<Verdict<Int>>`
   or `Verdict<IntOrStr>`: `when-exhaustive:dead-branch`), though the same `is` check does (`reach_through`); the `when`
   side's reach (`when_reach_in`) covers rows of free unions only. Check data `tags/selection.sv` `nested_when` pins it.
-
-**Found by the explicit-arm defect fixes (2027-02), not fixed:** a fn value held in a declared union's arm. Rust
-does not spell one (`let g: Verdict<() -> Int> = Good(() -> 41)` builds `Verdict::Good(|| …)` where the enum holds an
-`Arc<dyn Fn>`, rustc E0308; run data `named_unions/arm_conversions.sv` `a_once_arm_is_called` is Kotlin-only for it), and
-on both backends a call of the payload under a `when` arm (`when f { is Good { return f() } }` over `f: Verdict<() ->
-Int>`) unwraps the narrowing a second time (`unwrap_arm(read f~1)`: a Kotlin ClassCastException at run time, rustc E0308).
-Repro: those two lines over `type Verdict<T> = Good T | Bad T`.
 
 ### 0dv — Left by N17b-3 S4d-2: values owned on some path (`Str in (xs | None)`, 2027-01)
 
@@ -848,10 +844,6 @@ of a value holding `Mut` elements is the place".)
 - **Loud on Rust: an optional holding `Mut` elements written through its narrowed arm** (`fn f(o: List<Mut P>?) { if o is
   List<Mut P> { for p in o { p.n += 1 } } }`, and the same on a local) is `rs-mut-field:shared-borrow`: the arm of an optional
   is bound by `as_ref().unwrap()`; Kotlin runs it. Needs the arm bound from `as_mut()` when the walk writes.
-
-Loud (rustc), Kotlin runs it:
-- **A `Mut`-armed union with a fn arm** (`type Af = Mut A | F ((n: Int) -> Int)`): `poke(F((n: Int) -> n + 1) ::)`
-  builds the variant from a bare closure where the enum holds an `Arc<dyn Fn>` (E0308).
 
 Owner: unassigned (Rust backend).
 

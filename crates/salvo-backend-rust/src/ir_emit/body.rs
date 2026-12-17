@@ -3969,6 +3969,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let v = self.value(value, indent);
                         format!("({v}).clone()")
                     }
+                    // [rs-fn-arm] A fn value held in an arm is the `Arc<dyn Fn>` the enum stores.
+                    _ if matches!(self.s.unalias(at.untag()).strip_quals(), Ty::Fn { .. }) => {
+                        let stored = self.fn_arg(value, at.untag(), FnPos::Stored, indent);
+                        let slot = self.fn_ty(at.untag(), FnPos::Stored);
+                        format!("({stored} as {slot})")
+                    }
                     _ => self.value_into(value, &at, indent),
                 };
                 let wrapped = if arms.len() >= 2 {

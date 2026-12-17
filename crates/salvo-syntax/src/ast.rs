@@ -3038,7 +3038,7 @@ pub enum Sugar {
     /// qualifier `Q`. `op` is the `as` and `mark` the `!` or `?`: the lowering
     /// gives the names it writes spans of their own out of them.
     AsQual { subject: Expr, check: Vec<TypeRef>, trap: bool, op: Span, mark: Span, span: Span },
-    /// [is-check] [is-union] `x !is Q` (`not`, the span of its `!`), `x is A |
+    /// [is-union] `x !is Q` (`not`, the span of its `!`), `x is A |
     /// B` and `x !is A | B` (`checks`, one per alternative): `!(x is Q)`,
     /// `x is A || x is B`, `!(x is A || x is B)`. A plain `x is Q` is an
     /// `Expr::Is`. `binding` is the one written after the first check, which

@@ -3516,6 +3516,11 @@ the blanket rule:
     `FsError`, `NetError`, `StreamError`, `ArgError`, `Work`, `WaitStep`,
     `PoolWork`, `Target`, `Entry`, `Token`, …), but for the declarations
     above; `Option` is Rust's own.
+* [rs-fn-arm] **A fn value held in an arm is the `Arc<dyn Fn>` its variant stores**
+  (`Verdict<() -> Int>`'s `Good`): building the arm passes the payload through `fn_arg` at the stored
+  position and casts it to the arm's type, so a `let` with no annotation infers the trait object
+  (`Verdict::Good(Arc::new(move || …) as Arc<dyn Fn() -> i32 + Send + Sync>)`). Emitter: `MakeUnion`
+  in `ir_emit/body.rs`. Run data `named_unions/defects_n23f.sv`, `arm_conversions.sv`.
 * [rs-message-union] **A `message[E]` is its effect's message enum, and `message[A, B]` a
   free enum with a member per protocol** [actor-message]: the synthesized named union has no
   declaration, so its instance is the effect's `<Effect>__Message` enum of the arm structs (a
