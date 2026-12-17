@@ -156,12 +156,11 @@ type AgeCheck = Valid Int | Rejected Str   // the union that holds the claimed a
 
 let verdict: Valid Int | Rejected Str = check_age()
 
-if verdict is Valid {
-    // `verdict` is `Valid Int` here
-    println("Age is ${verdict}")
-} else { // No need to check for Rejected, because all other options are excluded by the other branches
-    // `verdict` is `Rejected Str` here
-    println("Something went wrong calculating age: ${verdict}")
+if verdict is Valid age {
+    // `verdict` is in its `Valid Int` arm here, and `age` is the `Int`
+    println("Age is ${age}")
+} elif verdict is Rejected why { // `verdict` can only be in its `Rejected Str` arm here
+    println("Something went wrong calculating age: ${why}")
 }
 ```
 
@@ -209,11 +208,11 @@ such unions:
 let verdict: Valid Str | Rejected Int | Rejected Bool = some_function()
 
 if verdict is Rejected Int {
-    // `verdict` is of type `Rejected Int`
+    // `verdict` is in its `Rejected Int` arm
 }
 
 if verdict is Rejected {
-    // `verdict` is of type `Rejected Int | Rejected Bool`
+    // `verdict` is in one of its `Rejected Int | Rejected Bool` arms
 }
 ```
 

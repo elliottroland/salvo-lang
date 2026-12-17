@@ -614,13 +614,13 @@ that matches, and an earlier test removes what it handled:
 let p: Surname Person | Person | None = check_surname2(person)
 
 if p is Person {
-    // Type of `p` is `Surname Person | Person` because both branches match the check
+    // `p` holds `Surname Person | Person` because both arms match the check
 }
 
 if p is Surname {
-    // Type of `p` is `Surname Person` because only one branch matches
+    // `p` holds its `Surname Person` arm because only one arm matches
 } elif p is Person {
-    // Type of `p` is `Person` because the `Surname Person` branch was already handled
+    // `p` holds its `Person` arm because the `Surname Person` arm was already handled
 }
 ```
 

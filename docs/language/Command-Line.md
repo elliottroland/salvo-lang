@@ -201,8 +201,8 @@ it:
 
 ```salvo
 when c = git.command {
-    is Clone { clone(c) }
-    is Remote { remote(c) }
+    is Clone cmd { clone(cmd) }
+    is Remote cmd { remote(cmd) }
 }
 ```
 

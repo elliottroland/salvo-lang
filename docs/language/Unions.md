@@ -30,6 +30,12 @@ No function takes the union whole, so the call says how to split it: `over *` is
 `over` with a written list of parts (`eq(a, b) over Json | Str else { false }`) compares two `Json`s
 with `Json`'s `eq`, two strings with `Str`'s, and anything else as unequal.
 
+A test narrows a value without converting it. After `s is Circle`, `s` is still a `Shape`, now known to hold its
+`Circle` arm: the type a parameter written `Shape.Circle` has. It passes whole wherever a `Shape` is wanted and never
+reads as the `Circle` inside it. The payload is named by a **binder**, `s is Circle c`, which is a projection of the
+payload in `s` as a `for` element is of its list: reads borrow, a write lands in `s`, and `s` stays usable beside it
+([Narrowing a named union to a subset](#narrowing-a-named-union-to-a-subset)).
+
 A union is closest to a Kotlin `sealed interface` or a Rust `enum`, with arms that may be types declared
 elsewhere. A name (`type Shape = Circle | Rect`) declares a type of its own that can carry functions, as a
 sealed class does; a set written inline, as a TypeScript union type is, is a subset of the declared union that holds it,
@@ -56,8 +62,8 @@ type Verdict = Good Int | Bad Str | Unsure
 
 fn describe(v: Verdict) -> Str {
     return when v {
-        is Good { "good ${v}" }
-        is Bad { "bad: ${v}" }
+        is Good n { "good ${n}" }
+        is Bad why { "bad: ${why}" }
         is Unsure { "unsure" }
     }
 }
@@ -313,8 +319,8 @@ fn kept(e: Expr) -> Int => e {
 }
 ```
 
-No `::` form unwraps an arm: `x :: -Tag` is `qual-retype:tag-not-claim` (a tag is not a claim), and `x :: Expr.*` is not a
-spelling. A written type `x :: Expr.Neg` is the plain conversion to that arm, refused where `x` may hold others. In Rust terms,
+Only a binder reaches an arm's payload. `::` never does: `x :: -Neg` is `qual-retype:tag-not-claim` (a tag is not a claim),
+and a written type `x :: Expr.Neg` is the plain conversion to that arm, refused where `x` may hold others. In Rust terms,
 the binder is the `child` of an `if let Expr::Neg(child) = &e`, and the narrowed `e` is the enum value; Kotlin's smart cast
 reads a narrowed name as its narrower type in the same way. An `over` is no such call: each part goes to the function for its
 arm.
@@ -382,9 +388,9 @@ type Shape = Circle | Square | Tri
 
 fn area(s: Shape) -> Int {
     return when s {
-        is Circle { s.r * s.r }
-        is Square { s.s * s.s }
-        is Tri { s.b }
+        is Circle c { c.r * c.r }
+        is Square q { q.s * q.s }
+        is Tri t { t.b }
     }
 }
 
@@ -585,12 +591,15 @@ type:
 ```salvo
 type Text = Plain Str | Full NonEmpty Str
 
-fn show(t: Text.Plain) [] -> Int { return size(t) }
+fn show(t: Text.Plain) [] -> Int {
+    let Plain s = t
+    return size(s)
+}
 
 fn f(words: List<Str>) [] -> Int {
     let t: Text.Plain = "x"               // the wrap into `Plain`
     // let ts: List<Text.Plain> = words   // error: a `List<Str>` holds no `Text.Plain`
-    return show("y") + size(t)            // the wrap at an argument
+    return show("y") + show(t)            // the wrap at an argument
 }
 ```
 
@@ -606,15 +615,15 @@ struct Square { side: Int }
 type Shape = Circle | Square : ToStr<self> {
     fn to_str(shape: Shape) -> Str {
         return when shape {
-            is Circle { "a circle of ${shape.radius}" }
-            is Square { "a square of ${shape.side}" }
+            is Circle c { "a circle of ${c.radius}" }
+            is Square q { "a square of ${q.side}" }
         }
     }
 
     fn area(shape: Shape) -> Int {
         return when shape {
-            is Circle { 3 * shape.radius * shape.radius }
-            is Square { shape.side * shape.side }
+            is Circle c { 3 * c.radius * c.radius }
+            is Square q { q.side * q.side }
         }
     }
 }
@@ -764,7 +773,7 @@ type Code = ParseError | Timeout
 fn parse(p: ParseError) -> Str {
     return when p {
         is UnexpectedEnd { "end" }
-        is InvalidValue { "invalid ${p}" }
+        is InvalidValue why { "invalid ${why}" }
     }
 }
 
@@ -773,8 +782,8 @@ fn describe(c: Code) -> Str {
         return "the input ended"
     }
     return when c {
-        is ParseError { parse(c) }               // the `ParseError` arm, a `ParseError` here
-        is Timeout { "timed out after ${c.after}" }
+        is ParseError e { parse(e) }             // the binder is the `ParseError`
+        is Timeout t { "timed out after ${t.after}" }
     }
 }
 ```
@@ -925,15 +934,19 @@ Outcome<Int, Str> = Fine 3` says it. So does a parameter: `take(Broke "x")` for 
 every overload of `take` the call could still mean takes that one type there.
 
 A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1` is `(Good x) + 1`
-and an `Int`, and a field read, a dot call or a `for` over a tagged value is the payload's. So is a one-arm subset of a
-named union. A container is not: a `List<Good Int>` is no `List<Int>`.
+and an `Int`, and a field read, a dot call or a `for` over a tagged value is the payload's. That holds of a value *built
+by* a tag with no type expected of it. A value whose type is the arm (a parameter written `Verdict.Good Int`, a name
+narrowed to `Good`) is not transparent: it is its union holding that arm, and its payload is reached through a binder
+([Narrowing a named union to a subset](#narrowing-a-named-union-to-a-subset)). A container is not transparent either: a
+`List<Good Int>` is no `List<Int>`.
 
 ```salvo
 type Verdict<T> = Good T | Bad T
 
 fn describe(n: Int) -> Int { return n }
 
-fn run(g: Good Int) -> Int {
+fn run() -> Int {
+    let g = Good 3
     return describe(g) + g + 1
 }
 ```
@@ -975,25 +988,24 @@ type Expr = Num Int | Add (Expr, Expr) | Neg Expr | Wrap Expr?
 
 fn eval(e: Expr) -> Int => e {
     return when e {
-        is Num { e }
-        is Add { eval(e.0) + eval(e.1) }
-        is Neg { 0 - eval(e) }        // `e` is the child here
-        is Wrap {
-            if e is None {
+        is Num n { n }
+        is Add pair { eval(pair.0) + eval(pair.1) }
+        is Neg child { 0 - eval(child) }   // the binder is the child
+        is Wrap inner {
+            if inner is None {
                 0
             } else {
-                eval(e)               // and here, past the `None`
+                eval(inner)                // the child, past the `None`
             }
         }
     }
 }
 ```
 
-A name narrowed to an arm is a view of that arm's payload, and that holds when the payload is of the
-union's own type too: under `is Neg`, `e` is `Expr in e` and `eval(e)` recurses on the child, never on the
-whole value, and so it does after a test inside the payload (`e is None`). The same holds wherever an `Expr` is
-wanted: `return e`, `let z: Expr = e`, a field or a list element take the child. To pass the whole value, write
-the arm, `eval(e :: Expr.Neg)`.
+The binder is the arm's payload, and that holds when the payload is of the union's own type too: under `is Neg child`,
+`child` is an `Expr in e` and `eval(child)` recurses on the child. The narrowed `e` is still the whole value: under
+`if e is Neg`, `eval(e)` passes the `Neg` itself, and `return e`, `let z: Expr = e`, a field or a list element take
+the value, never its child.
 
 A recursive union refers to itself at its own type arguments: `type Tree<T> = Leaf T | Node (Tree<T>,
 Tree<T>)` is one type at every level, and `Deeper Grow<List<T>>` inside `Grow<T>` would be a new type at
@@ -1005,9 +1017,8 @@ On Rust an arm that holds the union holds it boxed, which costs an allocation pe
 nothing. A recursive union with a row parameter cannot be declared at its own arguments (`union-decl:non-regular`, then `union-row:bare`), and one with roots cannot be used (`union-decl:not-yet`); `?|` arms are fine.
 
 A field or a tuple element narrowed to an arm that holds its own union (`if b.e is Neg { depth(b.e) }`) is
-refused: read in place it would be the whole value, and there is no name to say the arm. The `::` forms do not
-help there either (`b.e :: -Neg` and `b.e :: Expr.*` are refused too); bind the arm instead, `when b.e { is Neg
-child { depth(child) } … }`.
+refused: read in place it would be the whole value, and there is no name to say the arm. Bind the arm instead,
+`when b.e { is Neg child { depth(child) } … }`.
 
 ### The `?|` arms
 
@@ -1023,12 +1034,17 @@ fn first(e: Either<Int, Str>) -> Int {
 }
 
 fn only_a(t: Two) -> Int {
-    let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is `Two.(B Str | C Bool)`
-    return n                // `t` is `Int in t` below, and `n` a copy of that `Int`
+    let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is the `Two.(B Str | C Bool)` subset
+    return n                // `t` is a `Two.A` below, and `n` a copy of its `Int`
 }
 ```
 
-A union may mark several arms, and `_` on the right of `?:` is the subset of them. Every `?|` arm comes after all the
+The kept side of a pick is a value, not a view: `t ?: return 0` is the payload of the one arm it keeps (an `Int` above,
+bound as a `let` binds, a copy or a move), and the subset of the kept arms where it keeps several. `_` on the right is the
+same for the removed arms: with one removed arm it is that arm's payload (`r ?: throw(_)` throws the `Err`'s
+payload, and `?: return Fail _` hands it on under a tag), and with several it is their subset.
+
+Every `?|` arm comes after all the
 `|` arms (`union-decl:marked-order` otherwise), so the first arm is never marked and a union always has an arm a pick
 keeps; a `?` prefix on an arm is not syntax. A `?` that touches the `|` after it is the separator, so
 `Held Int? | Empty` is an optional payload then an unmarked arm, `Held Int? ?| Empty` is an optional payload then a
@@ -1183,8 +1199,8 @@ A function generic over a row takes `...E` as a type argument and passes the row
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) -> Outcome<U, ...E> => !r, f {
-    if r is Done {
-        return Done f(r)
+    if r is Done v {
+        return Done f(v)
     }
     return r                // the `Fail` arm, whatever its members
 }
@@ -1240,11 +1256,11 @@ larger row does not have is no widening. The rebuild consumes its source, so it 
 borrowed, or a place such as a field (`copy(x) ::` converts a copy), and for a container of the union (a
 `List<Outcome<Int, A>>` is no `List<Outcome<Int, A | B>>`) or an optional of it: narrow the optional first.
 
-**Passing an error on** is the same rebuild for one arm. In `let n = parse(s) ?: return _` the `_` is the arm the
-pick removed, an `Outcome.Fail ParseError`, returned from a function whose own type is another `Outcome`, say
-`Outcome<Str, ParseError | HttpError | Timeout>`: the arm enters the `Fail` arm there and its payload is rebuilt as that
-row. The `Done` types need not agree (`Int` and `Str` above), since the `Done` arm is not there. `Fail(_)` says the
-same with the tag written: any one-arm value of the expected union's own tag passes its payload on, `_` being the common one.
+**Passing an error on** is the same rebuild for one arm. In `let n = parse(s) ?: return _` the `_` is what the pick
+removed holds, the `ParseError` of an `Outcome.Fail ParseError`, returned from a function whose own type is another
+`Outcome`, say `Outcome<Str, ParseError | HttpError | Timeout>`: the payload lifts into the `Fail` arm there as a bare value
+does, rebuilt as that row. The `Done` types need not agree (`Int` and `Str` above), since the `Done` arm is not there.
+`Fail(_)` and `Fail _` say the same with the tag written, as a value of a tag that carries a payload is made anywhere.
 
 ## Converting a union
 
@@ -1257,8 +1273,8 @@ puts a `Yes Int` into the `Yes Int` arm, and a `NonEmpty Str` into `NonEmpty Str
 **A union of several arms is never a value of a type that is not a union.** `Result<Int, Int>` is not
 an `Int`, though each of its arms holds one, and `Text` (`Full NonEmpty Str | Plain Str`) is not a
 `Str`: giving such a union where one is wanted would lose which arm the value was in, so it is an error
-at a `let` with a type, a return, a field, a default, an assignment and a call alike. Test it first; the
-arm it is narrowed to reads as its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
+at a `let` with a type, a return, a field, a default, an assignment and a call alike. Test it first and bind
+the arm's payload ([narrowing](#narrowing-a-named-union-to-a-subset)):
 
 ```salvo
 fn read() -> Result<Int, Int> { return Ok 1 }
@@ -1266,8 +1282,8 @@ fn read() -> Result<Int, Int> { return Ok 1 }
 fn demo() {
     // let n: Int = read()        // error: the union fits `Int` only arm by arm
     let r = read()
-    if r is Ok {
-        let n: Int = r            // fine: `r` is the `Ok` arm here, an `Int`
+    if r is Ok v {
+        let _n: Int = v           // fine: the binder is the `Ok` payload, an `Int`
     }
 }
 ```
@@ -1332,8 +1348,7 @@ borrowed arms is never rebuilt (it is a place), and a container is converted ele
 `map`. Within one named union nothing is rebuilt: a subset widens in place, and a `::` there does
 nothing.
 
-**Re-typing** with `::` converts explicitly: it rebuilds a value as another declared union, or says what a narrowed
-name is read as. A type written after `::` is the target: `p :: Key` rebuilds a `Plain` as a `Key`. The type is read to
+**Re-typing** with `::` converts explicitly: it rebuilds a value as another declared union. A type written after `::` is the target: `p :: Key` rebuilds a `Plain` as a `Key`. The type is read to
 the end of its line, a union included, so a pipeline after one needs parentheses (`(p :: Key) |> f(_)`).
 The bare form, `::` with nothing after it, converts to the type the position expects:
 
@@ -1385,7 +1400,7 @@ type MAbc = Mut A | Mut B | Mut C
 
 fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A a { add(a.xs, 7) }
         is B { }
         is C { }
     }
@@ -1427,8 +1442,8 @@ fn short(u: A | B) -> Int | Str {
 
 fn long(u: A | B) -> Int | Str {
     return when u {
-        is A { f(u) }
-        is B { f(u) }
+        is A a { f(a) }
+        is B b { f(b) }
     }
 }
 
@@ -1438,8 +1453,8 @@ fn dot(u: A | B) -> Int | Str {
 
 fn field(u: A | B) -> Int | Str {
     return when u {           // `u.x` alone is refused: a union has no fields
-        is A { u.x }
-        is B { u.x }
+        is A a { a.x }
+        is B b { b.x }
     }
 }
 ```
@@ -1461,7 +1476,7 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
 - **Operators and field reads are not carved.** An operator on a union with no function for the union
   whole is refused: `l + 1` on an `Int | Long` has no `plus(Int | Long, Int)`, and the refusal asks
   for narrowing. So does a field read, since a union has no fields (`u.x` on an `A | B`). Narrow with
-  `is` or `when`, where each arm is its own type and `l + 1` and `u.x` mean what they do on it. A
+  `is` or `when` with a binder (`is A a`), where each arm's payload is its own type and `l + 1` and `a.x` mean what they do on it. A
   function that takes the union (`fn plus(a: Int | Long, b: Int)`, a function `fn x(u: A | B)`) is
   found as for any call. `&&`, `||` and `!` work on `Bool` alone.
 - **Several union arguments.** `two(u, v)` with two union arguments is refused too; `over (*, *)` runs
@@ -2112,7 +2127,7 @@ warning points at `Other Str`.
 **`Mut` never applies to a union.** A named union is a type of its own and a fixed one, so `Mut Shape` and
 `Mut (Shape.Circle | Square)` are errors (`union-claim:mut-on-union`). A union whose payloads are written
 through says so in its declaration, on the arms: `type Shapes = Mut Circle | Mut Square`. A write through an arm,
-narrowed by `is` or `when`, then lands in the caller's value, and a subset of it passed where the whole union is
+bound by `is` or `when`, then lands in the caller's value, and a subset of it passed where the whole union is
 wanted is re-lent with `::`:
 
 ```salvo
@@ -2123,16 +2138,16 @@ type Shapes = Mut Circle | Mut Square | Mut Tri
 
 fn grow(s: Shapes) -> None {
     when s {
-        is Circle { s.r = s.r + 1 }
-        is Square { s.side = s.side + 1 }
-        is Tri { s.base = s.base + 1 }
+        is Circle c { c.r = c.r + 1 }
+        is Square q { q.side = q.side + 1 }
+        is Tri t { t.base = t.base + 1 }
     }
 }
 
 fn round(s: Shapes.(Circle | Square)) -> None {
     grow(s ::)              // lent again into the whole union
-    if s is Circle {
-        s.r = 0
+    if s is Circle c {
+        c.r = 0
     }
 }
 ```
@@ -2220,8 +2235,8 @@ fn label(xs: List<Str>, i: Int) -> Text(xs) {
 
 fn show(t: Text(?l)) -> Str {      // a slot: any root
     return when t {
-        is View { "view ${t}" }
-        is Owned { t }
+        is View v { "view ${v}" }
+        is Owned o { copy(o) }
     }
 }
 ```

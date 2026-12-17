@@ -405,8 +405,8 @@ fn tag(xs: List<Str>, i: Int) -> Text(xs) {
 
 let t = tag(xs, 7)                      // Text(xs)
 when t {
-    is View { println("a view: ${t}") }
-    is Owned { println("our own: ${t}") }
+    is View v { println("a view: ${v}") }
+    is Owned o { println("our own: ${o}") }
 }
 let mixed: Mut List<Text(xs)> = Mut List()
 add(mixed, Owned label(6))              // fine: the owned arm
@@ -989,6 +989,43 @@ fn check(o: Order, p: Order) -> None {
     let d: Str in p = o.customer         // error: write `in o` or `in o.customer`
 }
 ```
+
+### A binder of a union arm
+
+The name an `is` test or a `when` arm binds (`is Circle c`) is a projection too:
+it is the payload of the arm the subject holds, and it lives in the subject. Its
+claims come from the arm. A `Mut` arm gives a writable `Mut Circle in s`, and a
+plain arm a read-only `Circle in s`. A read of the binder borrows, a write through it
+lands in the subject, and the subject stays usable beside it. Anything that could
+end the payload ends the binder (assigning the subject, testing it into another
+arm, a call that takes it `Mut`), as for any view of a place.
+
+```salvo
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shapes = Mut Circle | Mut Square
+
+fn grow(s: Shapes) -> Int {
+    if s is Circle c {
+        type?(c)                 // warning: type of `c`: Mut Circle in s
+        c.r = c.r + 1            // writes the circle `s` holds
+        let again = c.r
+        type?(s)                 // warning: type of `s`: Shapes.Mut Circle
+        return again
+    }
+    return 0
+}
+```
+
+The binder is the payload and the narrowed `s` is the arm: after the test `s` is
+still a `Shapes`, known to hold its `Circle` arm, and passes whole wherever a
+`Shapes` is wanted. A binder is never assigned as a whole (`c = Circle { r: 1 }`
+is refused; assign `s`), and a binder of a Copy scalar (`is Int n`) is a copy. A
+`let` of a place can bind the same projection without a test when the value's
+type is exactly one arm (`let Circle c = s` for an `s: Shapes.Circle`). An
+`alias` is not a way to bind a payload: it rewrites field paths and has no name
+for the data inside an arm
+([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ## Locators: functions that answer a projection
 

@@ -575,8 +575,8 @@ actor effect Inventory {
 
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-        is .Restock { "restock ${m.qty}" }
+        is .Reserve r { "reserve ${r.qty} of ${r.sku}" }
+        is .Restock r { "restock ${r.qty}" }
     }
 }
 ```

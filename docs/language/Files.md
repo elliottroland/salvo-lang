@@ -14,9 +14,9 @@ import std.fs.path
 fn word_count(name: Str) [Fs] -> Int => name {
     let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
     when text {
-        is Ok { return size(split(text, " ")) }
-        is Err {
-            ignore(text)                 // an error must be looked at
+        is Ok contents { return size(split(contents, " ")) }
+        is Err failure {
+            ignore(failure)              // an error must be looked at
             return 0
         }
     }
@@ -85,14 +85,14 @@ fn first_line(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     if opened is Err {
         return opened                    // the error travels; it still owes
     }
-    let s: InStream = opened             // s owes: a stream must be closed
+    let Ok s = opened                    // s owes: a stream must be closed
     let line = read_line(s)              // a `Streams` member, in scope through `Fs`
     let closed = close(s)                // the discharger, and it reports
-    if closed is Err {
-        return Err(checked<FsError>(Streaming {error: detach(closed)}))
+    if closed is Err failure {
+        return Err(checked<FsError>(Streaming {error: detach(failure)}))
     }
     when line {
-        is Str { return Ok(line) }
+        is Str l { return Ok(l) }
         is None { return Err(checked<FsError>(IoError {path: to_str(path), message: "empty"})) }
     }
 }
@@ -164,8 +164,8 @@ fn main() [use] {
     use DefaultFs()       // Salvo: mints the tokens, maps the errors
     let text = read_to_str(path("notes.txt"))
     when text {
-        is Ok { println(text) }
-        is Err { println(to_str(detach(text))) }
+        is Ok contents { println(contents) }
+        is Err failure { println(to_str(detach(failure))) }
     }
 }
 ```
@@ -279,9 +279,9 @@ while reading {
     clear(buf)
     let got = read_to(s, buf, 65536)     // Result<Int, Checked<StreamError>>
     when got {
-        is Ok { if got == 0 { reading = false } else { consume(buf) } }
-        is Err {
-            ignore(got)
+        is Ok n { if n == 0 { reading = false } else { consume(buf) } }
+        is Err failure {
+            ignore(failure)
             reading = false
         }
     }
@@ -309,12 +309,12 @@ Replies and `send fn` are explained in [Concurrency](Concurrency.md).
 ```salvo
 send fn on_chunk(total: Long, got: Read<Packet, Checked<StreamError>>) [Streams, Console] => !got {
     when got {
-        is Ok {
-            let {bytes, stream} = got              // the stream comes back with the bytes
+        is Ok packet {
+            let {bytes, stream} = packet           // the stream comes back with the bytes
             receive(stream, replyto on_chunk(total + to_long(size(bytes))))
         }
         is End { println("${total} bytes") }       // closed already: nothing owed
-        is Err { ignore(got) }
+        is Err failure { ignore(failure) }
     }
 }
 ```

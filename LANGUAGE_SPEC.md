@@ -569,8 +569,8 @@ Conventions:
     `x :: Int` and `x ::` into a non-union are `qual-retype:missing-arms`, naming every
     arm. An element write (`xs[i] = u`) is a written target too, and a join is no way
     round it: a branch of several runtime arms beside a one-arm subset is refused
-    (`unwrap_tails_into_expected`). The value is narrowed to one arm first, whose one-arm subset is its payload
-    [union-unwrap]; a union of literals is its base [type-literal].
+    (`unwrap_tails_into_expected`). The value is narrowed to one arm first and its payload bound
+    (`is Tag name`, `let Tag name = x`) [union-arm-reading]; a union of literals is its base [type-literal].
 * [type-widen] **A union changes into another union only where the program
   says so** (user decisions 2026-12, the declared-tags plan's decisions 7 and
   8; package 4a): a union widened (an arm of the target that none of its
@@ -847,15 +847,13 @@ Conventions:
   with a plain `Int`). A reader that asks which type a value is (an
   expected, declared or implicit type, a union arm, an `is` test, an
   equality of types) keeps the tag: `Good Int` is no `Bad Int` at any of them.
-  **A narrowed name is its payload** wherever the payload fits, the whole union
-  wanted included (user decision, 2026-12-31, the thirty-first batch): under
-  `is Neg` on `type Expr = … | Neg Expr`, `eval(e)` passes the child, and so it
-  does after a narrowing inside the payload (`is Wrap { if e is None {…} else {
-  eval(e) } }` on `Wrap Expr?`). `Checker::coerce_repr` reads a name narrowed to
-  one tagged arm (logical type unlike its storage) as the payload; the IR
-  narrows the name below the arm even where the payload's type is the
-  declared one (`narrowed_local`, at a narrowing binding), and Rust destructures
-  an arm test's narrowing even when the payload's type is the union's
+  **A narrowed name is its arm and passes whole** (the seventy-ninth batch,
+  replacing the thirty-first's): under `is Neg` on `type Expr = … | Neg Expr`,
+  `eval(e)` passes the `Neg`, and the child is a binder's (`is Neg child`, `is Wrap
+  inner` on `Wrap Expr?`) [union-arm-reading] [union-narrow-arm]. In the
+  representation the IR narrows a binder below the arm even where the payload's
+  type is the declared one (`narrowed_local`, at a narrowing binding), and Rust
+  destructures an arm test's narrowing even when the payload's type is the union's
   ([rs-union-recursive]).
 * [union-recursive] **A named union may hold itself** (NAMED_UNIONS.md 4.8;
   user decisions 2026-12-31): directly, in a tuple, under `?` or in a container
@@ -1334,7 +1332,7 @@ Conventions:
   union, `Checker::qualified_arm`; a lone tag qualified with its generic union,
   with R6's holes in a `let`, or with the union's arguments written before the tag, [union-subset-arguments]) **or reached by narrowing**. It prints with its
   ceiling (`Number.Int`), is no union (`is_union_like` is false: one arm leaves
-  nothing to test), reads as its payload [union-unwrap] and is its ceiling's
+  nothing to test), is never read as its payload [union-arm-reading] and is its ceiling's
   union at run time. An arm written inside a written set (`Round.(Circle | Square)`) is the
   set's arm, no subset of its own (`Checker::set_arm`). `Number.Int` and `Int`
   fit each other; `Number.Int` fits `Number` and any subset holding the arm (a
@@ -1770,8 +1768,8 @@ Conventions:
   plan's N6a2, user): a value that fits the payload of a one-arm subset is a value of it
   (`let s: Text.Plain = "something"`), at an annotated `let`, a return, a field, an
   assignment and a call argument (`show("x")` for `fn show(t: Text.Plain)`; a wrap is
-  implicit everywhere [union-lift]). The payload is the run-time value [union-unwrap]:
-  no rebuild is made, and inside a type argument, a tuple or a function type the two stay
+  implicit everywhere [union-lift]). The payload is wrapped into the arm at run time
+  [union-arm-reading]: no rebuild of the payload is made, and inside a type argument, a tuple or a function type the two stay
   apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
   `NonEmpty Str`); two arms are no lift (write the tag).
   It is a conversion, never a subtype [union-subtype-arms]: the sites that convert
@@ -2067,7 +2065,7 @@ Conventions:
   `#{kept}` hole: `Good T ?| Bad E` keeps `Good`, `B Str | C Bool ?| A Int` keeps `B | C`,
   and a union may mark several arms (`A Int ?| B Str ?| C Bool` keeps `A`). `_` on the right of `?:` is the subset of the marked arms (`Two.B Str | C
   Bool`), and the kept side narrows to the subset of the others. The kept side is one arm
-  more often than not: a one-arm subset reads as its payload, so a join of it with a value
+  more often than not: the kept side is the payload's value, so a join of it with a value
   of the payload's type is that type (`x ?: 0` over `Good Int ?| Bad Str` is an `Int`, as
   over `Int?`; `unwrap_tails_alike`), and `?:` on `Int?` is an `Int`, never an `Option`.
   `Option`'s `None` is marked, so every program over an `Option` picks as before.
@@ -2373,7 +2371,8 @@ Conventions:
   holds, one arm as that arm), `Ty::union_arms()` or `Ty::is_union_like()`; one
   that positions arms in the run-time union reads `Ty::runtime_form()`. At the IR boundary `erase` lowers a subset of several arms to the
   positional union of **all** its ceiling's arms in declared order, a one-arm
-  subset to its arm's payload [union-unwrap], and a free union to its members in
+  subset to its ceiling's union holding that arm [union-arm-reading] (an `Option`'s `Some`, a payload-less arm and the
+  other exclusions of [union-unwrap] stay their payload), and a free union to its members in
   canonical order. A declared union's name builds its
   whole ceiling [union-ceiling], and a written set a subset of one [union-set];
   a row argument of two or more members builds a free union [free-union]. A walker that rewrites the arms of a type (the claim and root mappers
@@ -4248,15 +4247,16 @@ Conventions:
   * **A plain payload lifts into the union payload of its tag** (the orchestrator's call on N6b's
     open reading): `Good Int` rebuilt as `Good (Int | Str)` lifts its payload into the union, as a
     lift does anywhere [union-convert].
-  * **A `when` over a one-arm subset whose payload is a union** matches the payload's arms
-    (`when w { is Int i { … } is Str s { … } }` after `w is Good`): the subset is its payload by
-    value [union-unwrap].
+  * **A `when` over a one-arm subset whose payload is a union** takes the arm alone
+    (`is Good g { … }`); a head naming a type of the payload's own arms (`is Int i` over a `Wide.Good`) reads the
+    payload through the name and is `union-arm-reading:payload-read`: bind it first, `is Good g { when g { … } }`
+    [union-narrow-arm].
 * [call-expected-binds] **The expected type binds a generic call's type arguments first**
   (NAMED_UNIONS.md sixty-second batch, Q91 (a); N17d-2): where a generic call has an expected type,
   its type arguments come from that type wherever it determines them, and the arguments are checked
   against the result, each wrapping where needed; the arguments decide only what the expected type
   leaves open. `let m: Map<Str, Json> = Map("name": "roland", "age": 35)` is a `Map<Str, Json>`,
-  each value wrapped into `Json`; a one-arm annotation reads as its payload, so `let o: Json.Object
+  each value wrapped into `Json`; a one-arm annotation binds the payload's type, so `let o: Json.Object
   = Map("name": "roland")` is one too. Every generic call: free functions, dot calls (`"x".wrap()`
   into a `List<Json>`), constructors, a call nested in an argument (`same(List("x"))` into a
   `List<Json>`) and a tag's payload (`Ok List("x")` into a `Result<List<Json>, E>`, `Ok(wrap("x"))`).
@@ -6615,11 +6615,12 @@ Conventions:
   and nothing else. There is no truthiness — no rule could turn an `Int`,
   a `Str` or a possibly-absent `Bool?` into a decision, and guessing one
   is how a backend divergence gets in (Kotlin has no truthiness either;
-  Rust would reject the `Option`). `is` checks evaluate to `Bool`. **A one-arm
-  subset or a tag over a `Bool` is its payload there** (user decision 2026-12,
-  NAMED_UNIONS.md thirty-second batch (4), N14e): `if g` for `g: Verdict.Good` with
-  `Good Bool`, and an operand of `&&`, `||` and `!` alike (`reads_as_bool`); at run
-  time the value is that `Bool`.
+  Rust would reject the `Option`). `is` checks evaluate to `Bool`. **A value built by a tag over
+  a `Bool` is its payload there** (user decision 2026-12, NAMED_UNIONS.md thirty-second
+  batch (4), N14e): `let g = Good true; if g`, and an operand of `&&`, `||` and `!`
+  alike (`reads_as_bool`); at run time the value is that `Bool`. A one-arm subset (a
+  parameter `g: Verdict.Good`, a name narrowed to the arm) is no condition: it is
+  `union-arm-reading:payload-read`, and the payload is a binder's.
   * Checked per **leaf** of a `&&`/`||`/`!` condition, which is where the
     wrong type was written; `Unknown` and `Never` stay lenient
     [type-unknown-lenient].

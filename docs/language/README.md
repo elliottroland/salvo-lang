@@ -35,8 +35,8 @@ type Shape = Circle | Rect
 
 fn area(s: Shape) -> Double {
     when s {
-        is Circle { return 3.14159 * s.radius * s.radius }
-        is Rect { return s.w * s.h }
+        is Circle c { return 3.14159 * c.radius * c.radius }
+        is Rect r { return r.w * r.h }
     }
 }
 
@@ -149,7 +149,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Data and Types](Data-and-Types.md) | primitives, strings, tuples, unions, structs, and optional values without `null` |
-| [Unions](Unions.md) | testing arms, named unions, calls over a union's arms, carving a union with `over`, comparing unions, operators on unions, tags, rows and free unions, unions of literals, claims on a union's arms |
+| [Unions](Unions.md) | testing arms, narrowing to an arm, binders, named unions, calls over a union's arms, carving a union with `over`, comparing unions, operators on unions, tags, rows and free unions, unions of literals, claims on a union's arms |
 | [Collections](Collections.md) | `List`, `Set`, `Map` and their sorted kin, deques, buffers, arrays, `Any` and `Never` |
 | [Qualifiers](Qualifiers.md) | claims in a type: `Mut`, predicates, constructive qualifiers, state versus provenance, refinements |
 | [Dependent Qualifiers](Dependent-Qualifiers.md) | claims about one value's relation to another (`Idx`, `KeyOf`, `Disjoint`), and the total operations that consume them |
@@ -173,7 +173,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Deductions and Ownership](Deductions-and-Ownership.md) | the deduction clause, moves, shared fate and `copy` |
-| [Projections](Projections.md) | views of a place (`proj`): reading and writing through them, locators, roots, proving two apart (`Disjoint`), slices, views held in lists and structs |
+| [Projections](Projections.md) | views of a place (`proj`): reading and writing through them, the binders of `is` and `when`, locators, roots, proving two apart (`Disjoint`), slices, views held in lists and structs |
 | [Linear Types](Linear-Types.md) | values that must be used |
 | [Throwing](Throwing.md) | leaving early with a message, and `try` |
 | [Effects and Handlers](Effects-and-Handlers.md) | capabilities, `use`, dependencies, interception, monitors, mixed handlers |

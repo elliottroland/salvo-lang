@@ -31,17 +31,20 @@ fn greeting(p: Person) -> Str {
     return "hello ${nick}, aged ${p.age}"
 }
 
-fn describe(value: Int | Str) -> Str {
-    if value is Int {
-        return "the number ${value + 1}"      // `value` is an `Int` here
+type IntOrStr = Int | Str
+
+fn describe(value: IntOrStr) -> Str {
+    return when value {
+        is Int n { "the number ${n + 1}" }    // `n` is the `Int` payload
+        is Str s { "the text \"${s}\"" }
     }
-    return "the text \"${value}\""            // and a `Str` here
 }
 ```
 
-`is` tests which arm of a union a value holds, and inside the test the value
-reads as that arm; that is called *narrowing*, and it is how every union is
-taken apart. The rest of this page goes through each kind of data in turn:
+`is` tests which arm of a union a value holds, and inside the test the value is
+known to be in that arm; that is called *narrowing*, and it is how every union is
+taken apart. A binder (`is Int n`) names the arm's payload; the narrowed value
+itself stays the union's, in that arm ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)). The rest of this page goes through each kind of data in turn:
 the scalars and their arithmetic, strings, tuples, unions, structs, and the
 optional values built from unions.
 
@@ -498,7 +501,7 @@ fn func() -> StrOrInt { return 1 }
 fn demo() {
     let string_or_number: StrOrInt = func()
     if string_or_number is Str s {
-        // The type of `string_or_number` is `Str` in this block
+        // `string_or_number` is a `StrOrInt` in its `Str` arm in this block, and `s` is the `Str`
     }
 }
 ```
@@ -745,11 +748,13 @@ the variable, or a call that takes it as `Mut`. Array elements do not narrow,
 since `numbers[i]` cannot be told apart from `numbers[j]`, so for those, bind
 the checked value with `is Str name` as shown for unions above.
 
-Narrowing changes how a place reads, not where it is: writing a narrowed
-variable writes the variable. After `if count is Int { count++ }`, `count`
-holds the stepped value, below the branch as well as in it. A binding made
-with `is Int n` is a variable of its own, so writing `n` leaves `count` as it
-was.
+Narrowing changes what a place is known to hold, not where it is: writing a
+narrowed variable writes the variable. After `if count is Int { count++ }`,
+`count` holds the stepped value, below the branch as well as in it. That is an
+`Int?`, whose `Some` arm reads as its payload. A binder of a scalar arm (`is
+Int n`) is a copy, so writing `n` leaves `count` as it was; a binder of a
+struct arm is a projection of the payload, and writing it writes the payload
+in place ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ```salvo
 fn start() [] -> Int? {
@@ -800,7 +805,8 @@ if x is Point {
 } else {
     return
 }
-draw(x)                         // `x` is a `Point` here
+let Point p = x                 // `x` is known to hold its `Point` arm here
+draw(p)
 ```
 
 After a `when`, the subject is one of the arms whose branches fall through. A
@@ -822,15 +828,15 @@ fn f(x: Wide, c: Bool) -> None {
         if v !is Int {
             return
         }
-        // `v` is an `Int` here
+        // `v` is a `Wide.Int` here
     }
-    // `v` is an `Int | Str | Bool` here: when `c` is false, nothing tested it
+    // `v` is a `Wide` here: when `c` is false, nothing tested it
     if c {
         if v !is Bool { return }
     } else {
         if v !is Int { return }
     }
-    // `v` is an `Int | Bool` here
+    // `v` is a `Wide.(Int | Bool)` here
 }
 ```
 
@@ -890,9 +896,9 @@ fn twice(text: Str) -> Result<Int, Str> {
 }
 ```
 
-`_` is **the arm the pick elided** (the subset of them, when it elides several), tag and all. In `?: return _` on
-a `Result<Int, Str>`, `_` is the `Err Str`, so the right side can hand it to
-something that expects an error. That is the one place the placeholder is
+`_` is **what the elided arm holds**: its payload, or the subset of the elided arms when there are several. In
+`?: return _` on a `Result<Int, Str>`, `_` is the `Str` the `Err` held, so the right side can hand it to
+something that expects an error (a function returning a `Result<_, Str>` lifts it back into `Err`). That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
 
 An optional of a named union is an `Option` of that union: with `type Json =
@@ -910,8 +916,8 @@ A pick whose right side leaves also **narrows its subject** below, because the
 subject must have been one of the kept arms for the code to be running:
 
 ```salvo
-let v: Str = t ?: return        // `t` reads as `Str` from here on
-let n: Int = r ?: return        // `n` is the `Ok` payload; `r` reads as `Ok Int`, the kept arm
+let v: Str = t ?: return        // `t` is a `Str` from here on (`t` is an optional)
+let n: Int = r ?: return        // `n` is the `Ok` payload; `r` is a `Result.Ok Int` from here on, the kept arm
 ```
 
 A right side that yields a value narrows nothing, since that is the path where
@@ -927,7 +933,7 @@ The rest of the rules:
   arms joins into the result, so `n ?: "none"` on an `Int?` is an `Int | Str`.
 * The operator works on any union: on `Str | Int | None` it keeps
   `Str | Int`, and `_` is the `None`; on `Str | Int | Bool` it keeps
-  `Str | Int`, and `_` is the `Bool`.
+  `Str | Int`, and `_` is the `Bool` that arm held.
 * It binds looser than every operator but the pipe, `||` and `&&`
   included, unlike Kotlin's `?:` (which is tighter than comparison): its
   right side is a whole expression, so `count ?: 0 > 3` reads as
@@ -986,16 +992,16 @@ struct B { x: Str }
 
 fn f(v: A | B) -> Int | Str {
     return when v {
-        is A { v.x }
-        is B { v.x.copy() }
+        is A a { a.x }
+        is B b { b.x.copy() }
     }
 }
 
 fn both(ab: A | B | None) -> Int | Str | None {
     let short = ab?.f()          // `f` takes the kept arms whole
     let long = when ab {
-        is A { ab.x }
-        is B { ab.x.copy() }
+        is A a { a.x }
+        is B b { b.x.copy() }
         is None { None }
     }
     return short ?: long

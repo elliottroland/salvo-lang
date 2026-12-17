@@ -28,8 +28,9 @@ A few things work differently from the languages you may know:
 * **Conditions are `Bool`.** There is no truthiness: a number, a string or an
   optional is not a decision, so compare explicitly.
 * **`is` narrows.** A condition `x is T` tests which arm of a union `x` holds,
-  and inside the branch `x` reads as a `T`
-  ([Data and types](Data-and-Types.md#unions)).
+  and inside the branch `x` is known to hold that arm. `x is T name` also
+  binds the arm's payload as `name`
+  ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 * **`when` is exhaustive.** It either covers every arm of a union, or ends in
   a mandatory `else`.
 * **`for` only walks iterators.** There is no C-style
@@ -122,8 +123,11 @@ Conditions are boolean expressions: `if`, `elif` and `while` accept `Bool` and
 nothing else. There is no truthiness: a number, a string or a possibly-absent
 `Bool?` is not a decision, so compare explicitly (`n != 0`,
 `name.size() > 0`, `flag ?: unreachable!()`). The `is` tests used for unions
-*are* booleans, with the extra syntax `is T name` to bind the narrowed value in
-the scope of the block.
+*are* booleans, with the extra syntax `is T name` to bind the arm's payload in
+the scope of the block. The binder is a projection of the tested value, as a
+`for` element is of its collection ([Projections](Projections.md)): it reads
+and, for a `Mut` arm, writes the payload in place, and the tested value stays
+usable beside it.
 
 The right side of `&&` runs only where its left side held, and the right side
 of `||` only where its left side failed, so each reads the places the left side
@@ -181,13 +185,13 @@ let result: Outcome = some_function()
 
 // `value` of type `Str` because the `Failed | Refused` branch does not resolve to a value
 let value = when result {
-    is Done {
-        // `result` is of type `Outcome.Done Str`
-        result
+    is Done text {
+        // `result` is of type `Outcome.Done Str`, and `text` is its `Str`
+        text.copy()
     }
     is Failed | Refused {
         // `result` is of type `Outcome.(Failed Str | Refused Bool)`
-        println("Error: ${result}")
+        println("An error")
         return
     }
 }
@@ -201,7 +205,7 @@ two. It takes no binding, since there is no single type to name:
 
 ```salvo
 let label = when v {           // v: Point | Circle | None
-    is Point { "point at ${v.x}" }
+    is Point p { "point at ${p.x}" }
     is Circle | None { "something else" }
 }
 ```
@@ -214,13 +218,16 @@ needed and the arms refer to `name`:
 
 ```salvo
 let nanos = when last_updated = meta.last_updated {
-    is Long { last_updated }   // `last_updated` is `Long` here
+    is Long { last_updated }   // `last_updated` is the `Long` of the optional here
     is None { -1 }
 }
 ```
 
 The binding is scoped to the `when`: a `last_updated` after it is an unrelated
-name.
+name. `name` binds as a `let` does, borrowing when the arms only read it and taking
+ownership of the subject when one moves or changes it. The binder of an arm
+(`is Long n`) is the other kind of name: a projection of the payload of `name`
+([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ### A borrowed subject
 
@@ -234,20 +241,20 @@ anything, and they read as borrows too.
 ```salvo
 type Json = Str Str | Number Int | Null
 
-fn to_str(json: Json in _) -> Str {
+fn to_str(json: Json in ?j) -> Str {
     return when json {
-        is Json.Str { "\"${json}\"" }   // `json` is a `Str in _`
-        is Number { "${json}" }
+        is Json.Str s { "\"${s}\"" }   // `s` is a `Str in ?j`
+        is Number n { "${n}" }
         is Null { "null" }
     }
 }
 ```
 
 The same rules as for any `when` apply: it must cover every arm, an arm may
-cover several (`is Json.Str | Null`, a borrowed union of the two), and a binding
-binds the borrowed arm. What a borrow cannot do, a narrowed borrow cannot do
-either: assigning through `json` in `is Json.Str`, or passing it where the
-value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
+cover several (`is Json.Str | Null`, a borrowed union of the two), and a binder
+is a borrow of the arm's payload. What a borrow cannot do, a binder cannot do
+either: assigning through `s` in `is Json.Str s`, or passing it where the
+value is consumed or mutated, needs `copy(s)` first. A borrow of a union is
 a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 (B in _)`.
 
@@ -283,7 +290,8 @@ narrows its branch, and a later branch sees the earlier ones ruled out.
 ```salvo
 when {
     value is Str s { println("a string: ${s}") }
-    else { println("an int: ${value}") }   // `value` is an `Int` here
+    value is Int n { println("an int: ${n}") }
+    else { println("neither") }
 }
 ```
 
@@ -573,7 +581,10 @@ writes the field, an `is` test on `pos` narrows the field, `Idx(str)` is
 `Idx(cursor.str)`, and `cursor` stays usable in full beside its aliases.
 What may be done through a name is what may be done through its place: when
 `cursor` is a plain `Cursor`, `pos` can be read, and writing it is the same
-error writing `cursor.pos` is; when it is `Mut`, both may be written.
+error writing `cursor.pos` is; when it is `Mut`, both may be written. An alias is
+how to write into a source under a name. It rewrites field paths, so it cannot
+name a union's payload: that is what an `is` binder is for (`is Circle c`), a
+projection that reads and writes the payload in place.
 
 Beside the braced form above, an entry may rename its field, and a single
 place may be named by its path:
@@ -767,17 +778,19 @@ part of the right side).
 ### The pick: `?:`
 
 The pick `?:` keeps **every arm of the subject union but its `?|`-marked ones** as the
-value when the subject holds one of them; otherwise the right side runs, with
-`_` bound to the marked arms. `None` is the marked arm of an optional, and a union
+value when the subject holds one of them (the payload of the one arm it keeps, or
+the subset of the several it keeps); otherwise the right side runs, with
+`_` bound to what the marked arms hold (the payload of the one marked arm, or
+the subset of the several). `None` is the marked arm of an optional, and a union
 you declare marks its own (`type Either<T, E> = Good T ?| Bad E`; see
-[The `?|` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good` and `_` is `Bad`.
+[The `?|` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good`'s `Int` and `_` is `Bad`'s `Str`.
 A union may mark several arms, then `_` is their subset; one that marks none among the
 arms the subject holds has no pick (`arm-marked:none`). A union with no declaration (a
 written `Int | Str`, a literal union) has none marked, so the pick removes its `None`
 arm when it has one and otherwise the arm written last.
 `maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`, and is an `Int`;
 `(Int | Str) ?: return _` keeps the `Int` and hands the `Str` to
-the escape (a `Result<Int, Str>` marks `Err`, so its pick is the same arm); on an `Int | Str | None` it keeps `Int | Str`. A diverging right
+the escape (a `Result<Int, Str>` marks `Err`, so its pick is the same arm, and `_` is the error's `Str`); on an `Int | Str | None` it keeps `Int | Str`. A diverging right
 side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
 has the whole story.
 
@@ -847,8 +860,8 @@ type IntOrStr = Int | Str              // `Int | Str` is a written set: a union 
 fn show(v: Valid (Int | Str)) [Console] -> None => !v {
     v ::= -Valid                       // `v` reads as `Int | Str`
     when v {
-        is Int { println("number ${v}") }
-        is Str { println("text ${v}") }
+        is Int n { println("number ${n}") }
+        is Str s { println("text ${s}") }
     }
 }
 ```

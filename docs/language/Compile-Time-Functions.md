@@ -591,8 +591,9 @@ export comptime fn hash<T is Struct>(value: T) [] -> Long => value {
 
 A comptime fn over a union walks its arms. `[when value] { [arm] { … } }`
 dispatches on a union value: the one written arm is stamped once per declared
-arm, with `value` narrowed to that arm inside, producing an ordinary
-exhaustive `when`. `None` is an arm like any other, with `arm.type` `None`:
+arm, with `value` standing for that arm's payload inside (a binder the stamp
+makes, as a `let` binds), producing an ordinary exhaustive `when`. `None` is an arm like
+any other, with `arm.type` `None`:
 
 ```salvo
 export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
@@ -798,9 +799,9 @@ list of the union, say) expands once and the copies call it.
 The expansion has no type checker to ask, so the argument has to be one whose
 type it knows: a binder's read (`t.[field]`, `t.[index]`), a parameter of the
 comptime fn, or a local that declares its type (`let x: [index.type] =
-t.[index]`). In the arm of a `[when value]`, `value` is the arm's type, as
-the `when` it unrolls into narrows it; a parameter read anywhere else is its
-declared type. A type no template stamps (a basic, opaque or function type,
+t.[index]`). In the arm of a `[when value]`, `value` is the arm's payload type,
+as the generated binder of the `when` it unrolls into makes it; a parameter read
+anywhere else is its declared type. A type no template stamps (a basic, opaque or function type,
 an unnamed union such as `Str?`) is an error that says to write an ordinary
 call `to_json@[site](…)` for it, and so is a type that mentions a type
 parameter: in a stamp at a generic tuple, an element of type `A` is the

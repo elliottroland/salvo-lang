@@ -40,11 +40,11 @@ let outcome = try {
 // outcome: Result<Int, Str>
 
 when outcome {
-    is Ok {
-        println("length doubled: ${outcome}")
+    is Ok doubled {
+        println("length doubled: ${doubled}")
     }
-    is Err {
-        println("could not parse: ${outcome}")
+    is Err why {
+        println("could not parse: ${why}")
     }
 }
 ```
@@ -169,8 +169,8 @@ fn load_again(url: Str) [Throw<ParseError | HttpError>] -> Int {
   that throws narrows the rest of the body, not what follows the `try`:
   ```salvo
   let r = try {
-      if v !is Int {
-          throw("not an int")
+      if v is None {          // `v` is an `Int?`
+          throw("absent")
       }
       v + 1                   // `v` is an `Int` here
   }

@@ -439,8 +439,8 @@ of its path, `.Thing` being the shortest (here over the `Wire` arms above):
 ```salvo
 fn describe(v: AttributeValue) -> Str {
     when v {
-        is .S { return "string ${v.value}" }
-        is .N { return "number ${v.value}" }
+        is .S s { return "string ${s.value}" }
+        is .N n { return "number ${n.value}" }
         is .Null { return "null" }
     }
 }
@@ -687,8 +687,9 @@ The language server shows these on hover: for a declaration, for a *use* of
 it, and for anything nested inside one. Hovering a field, wherever it is
 written, shows that field's own documentation and says which struct declares
 it. Hover also shows a variable's type as it is *known at the position you
-hover*: narrowed by any `is` test or `when` arm you are inside, qualifiers
-included, with the declared type named below when the two differ.
+hover*: narrowed by any `is` test or `when` arm you are inside (a union
+narrowed to one arm shows that arm, `Shape.Circle`), qualifiers included, with the
+declared type named below when the two differ.
 
 It adds a few things beyond the declaration text:
 

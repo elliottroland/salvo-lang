@@ -135,6 +135,22 @@ name, as for self-recursion. Not needed by S4f.
   `type Json = Str | Num Int | Nul`, `fn f(j: Json) -> Ok Json.Str | Err Int` is typed `Result<Str, Int>` (check: `type?(f(x))`),
   while the value `Json.Str x` stays the arm, so `Ok Json.Str x` is a payload read. The demo's JSON cases write the payload type
   (`Ok Str`) for now.
+- **Defect: `over *` on a name narrowed to a one-arm subset whose payload is a union is accepted and does not compile** (found by
+  N23d on the demo copy, notes/NU-N23d-demo.md). The checker lets an `over` leaf read the payload through the narrowed name
+  (`over_leaf_args`), but both emitters bind the arm and not the payload union: rustc E0308 (`expected i32, found Number`),
+  kotlinc `initializer type mismatch`. Loud. Repro: `type J = Number | Text Str`, `fn show(j: J) -> Str { return when j { is Number {
+  "${j.to_str() over *}" } is Text s { s.copy() } } }`, `salvo run --backend rust`. The binder form (`is Number n { n.to_str() over * }`)
+  works. Either the emitters carry the read, or the leaf is refused with the bind-first error.
+- **Defect: a conditional of `Double?` and `Int?` assigned to `Number?` lifts the `Double?` through the `Long` arm** (found by
+  N23d; not narrowing). `let v: Number? = if c { parse_double(s) } else { parse_int(s) }` is `Number::Long(__v_)` over an `f64`
+  (Rust E0308) and a `Long(it as Double)` (Kotlin). Loud. A direct `let v: Number? = parse_double(s)` and an `if` whose branch
+  first binds `let d: Number? = parse_double(s)` are correct. Not checked whether it predates N23c.
+- **Stale wording: `qual-retype:tag-not-claim`'s message says "a tagged value is already its payload where one is wanted"**
+  (`messages.rs`), which is true of a value built by a tag and false of a name narrowed to an arm; the message should say a
+  binder reaches the payload. `x :: Str` on a `Json.Str` is accepted (an arm and its payload type fit each other,
+  `[union-narrow-arm]`), so a `::` to the payload type is one explicit payload read the model does not name; decide whether it stays.
+- **Stale labels in comments** (not N23): `[tag-transparent]` (`check/named_unions/tag_claim_identity.sv`) and `[is-check]`
+  (`desugar.rs`) name rules LANGUAGE_SPEC.md no longer defines.
 - **Finding: the unwrap spellings are gone, not refused by a message of their own.** `U.*` and `x :: -Expr.*` are parse errors;
   `x :: -Tag` parses as a claim drop and is `qual-retype:tag-not-claim`; `x ::= U.Tag` is the plain conversion
   (`qual-retype:missing-arms` from a wider union).

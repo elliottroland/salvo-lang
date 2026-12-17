@@ -451,7 +451,7 @@ inlined call.
 let ys = if fast { counter(100) } else { primes(100) }   // Counter | Primes
 
 when ys {
-    is Counter { for n in ys { ... } }
-    is Primes { for n in ys { ... } }
+    is Counter c { for n in c { ... } }
+    is Primes p { for n in p { ... } }
 }
 ```

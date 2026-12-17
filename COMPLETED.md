@@ -168,6 +168,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03-02 — N23 summary, and N23d: the docs describe the known-arm model ([union-narrow-arm] [binder-projection] [let-arm] [union-arm-reading] [pick-last-binder] [pick-chain-arm])
+
+User decisions: NAMED_UNIONS.md seventy-ninth to eighty-fourth batches (UNION_MODELS.md position P2). N23 is the change from
+"a test gives a view of the payload" to "a test says which arm a value is in".
+
+- **The model change.** A name narrowed to one arm is that arm (`Verdict.Good Int`), the type the same arm written has; it ranks
+  as its union's, passes whole where its union is wanted, and is never read as its payload (`union-arm-reading:payload-read`).
+  The payload is named by a binder: `is Neg child`, a `when` arm, `let Neg child = x` on a name that is exactly the arm. A binder
+  is a projection of the subject's payload, as a `for` element and a `let` of a place are (claims from the arm, a write lands in
+  the subject, the subject stays usable, a change to the subject poisons the binder, a move out of an owned subject takes the
+  payload, never assigned whole); a scalar binder is a copy and the local is assigned. `let` keeps its shared-fate modes;
+  `alias` is a textual rewrite and cannot name a payload. A chain (`v is Good Bad`) narrows to the outer arm; a `when` over a
+  one-arm subset takes that arm; `?:`'s kept side is a value and `_` the removed arm's payload.
+- **The packages.** N23a (binders as projections; the six parts below), N23b (the sweep of narrowed reads to binders, picks and comptime
+  stamps through generated binders: `46a26eb4`..`af43ae79`), N23c (`8934afd6`, `e658f30c`: the view and the unwrap forms removed),
+  N23d (this entry: docs, specs, the demo note). N23e (struct-like arms) follows and writes its own docs.
+- **Decisions built:** 79th Q1 to Q11, 81st Q1 (1a)/(1d), Q2, Q3 (a), Q4 (b), Q5, Q6, 82nd QS (2), 83rd (1) and (2), 84th
+  question 107 (A). The 80th (struct-like arms) is built by N23e, which has not landed.
+- **Rules in the old docs, restated or removed.** Restated: `is` narrows and exhaustive `when` (Control-Flow, Unions); a narrowing
+  survives guards, exits and joins (Data-and-Types); a binder's borrow and move modes (Unions, Projections, Deductions-and-Ownership);
+  `?:`'s narrowing of its subject (Data-and-Types). Removed: a narrowed name read as its payload (`n + 1`, `s.r`, `for x in n`,
+  `"${n}"` through the payload's `to_str`); the unwrapping re-typings `x :: -Tag`, `x :: -U.(…)`, `x :: U.*` and `U.*` as a
+  type; `union-narrow:unwrap-several`; a `when` that reaches into a one-arm subset's payload union; `is`/`when` binders as
+  shared-fate bindings. Pages rewritten: Unions (Overview, narrowing, binders, `let Arm b = x`, picks, written arm types and every
+  example), Control-Flow, Data-and-Types, Deductions-and-Ownership ("Shared fate and `copy`": two binding behaviours), Projections (a
+  new section on a union arm's binder), Throwing, Iterators, Generics-and-Aliases, Files, Concurrency, Command-Line, Lambdas, Modules,
+  Qualifiers, Testing, Compile-Time-Functions, the language README's first example and index lines.
+- **Meanings that changed** (programs that compile under both readings): passing a name narrowed to `Neg` to a parameter of the union
+  passes the `Neg`, not its child; a call with a function on the arm and on its payload picks the arm; `x ::` and `return` of a narrowed
+  name take the arm. The record of the two run programs is in the N23c entry.
+- **The transitional allowance that remains:** `allowed_payload_read` (`check.rs`): a literal-set arm and a payload-less arm may
+  still be read as the payload until question 105 (literal arms) is answered.
+- **Found by N23d.** `over *` on a name narrowed to an arm holding a union is accepted and emits uncompilable code; a conditional of
+  `Double?` and `Int?` into `Number?` lifts through the `Long` arm; stale wording of `qual-retype:tag-not-claim` (ROADMAP §0ej). The
+  demo's rewrites are in notes/NU-N23d-demo.md.
+- **Docs method.** Every Salvo block of Unions.md checks (66 blocks, 16 `no-check`), the blocks of Projections.md's new section and
+  the binder rewrites of Files, Throwing, Lambdas, Control-Flow, Data-and-Types and Generics-and-Aliases were run through `salvo analyze`
+  as scratch programs; the other fragment blocks of those pages are statements outside a function and were read, not run.
+
 ### 2027-03-01 — N23c: the narrowing view is gone; a narrowed name is its written arm ([union-narrow-arm] [union-arm-reading] [union-unwrap] [pick-last-binder] [pick-chain-arm])
 
 User decisions: NAMED_UNIONS.md seventy-ninth to eighty-fourth batches (Q1 (1a)/(1d), Q2, Q3 (a), Q4 (b), Q5; question 107 (A)).

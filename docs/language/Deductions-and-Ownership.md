@@ -430,8 +430,20 @@ Salvo has no references, but variables can still overlap: `let m = n` and
 `let name = person.name` both make a new name for data that another variable
 already owns. Salvo tracks this as **shared fate**. When one variable is bound
 to the value or a projection of another (by `let`, assignment, destructuring,
-a `for`-loop binding, or an `is`/`when` binding), the new variable becomes
+or the `name` of `when name = subject`), the new variable becomes
 *derived from* its source, transitively down to the ultimate root.
+
+Binding has two behaviours, and which one a name gets depends on the form that
+binds it. A **`let`** (with assignment and destructuring) makes a derived
+variable with the mode described below, inferred from how the variable is used.
+A **projection** (an `alias` name, a `for` element, and the binder of an `is`
+test or a `when` arm, `is Circle c`) is a view of a place that stays where it is:
+nothing is inferred. Reading a projection borrows; a write through it lands in
+its source; a move out of an owned source takes the data out of it; and a change
+to the source that could end the data (assigning it, a shape change, another arm
+of a union) poisons the projection ([Projections](Projections.md)). A binder is
+never assigned as a whole (assign the source), and `let` keeps its modes even
+when its right side is a binder.
 
 Reading either variable is always fine; reads never consume anything.
 Operations that need *ownership* of the data are governed by the binding's

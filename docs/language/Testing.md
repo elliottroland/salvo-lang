@@ -482,9 +482,12 @@ answers. (Both keep every value arm of a `T?` or an `A | B | None`.)
 **narrows**:
 
 ```salvo
-fn describe(value: Int | Str) [Console] -> None {
-    assert!(value is Str, "expected a string, got ${value}")
-    println("len ${size(value)}")       // `value` is a `Str` here
+type IntOrStr = Int | Str
+
+fn describe(value: IntOrStr) [Console] -> None {
+    assert!(value is Str, "expected a string")
+    let Str text = value                // `value` holds its `Str` arm here
+    println("len ${size(text)}")
 }
 ```
 
