@@ -83,7 +83,7 @@ project's root or a directory with no manifest above it.
 A `--src` inside the found project's root (`--src lib/std`, or `--src src/app`
 under `[build] src = "src"`) is refused with one error naming the root to
 pass, because the modules under it would take new paths: `src/app/util.sv`
-would become `util`, and the project's own `import app.util` would break. So
+would become `util`, and the project's own `import app/util` would break. So
 is a `--src` around the root: the manifest's own directory, when `[build] src`
 names a subdirectory, would make `salvo/main.sv` the module `salvo.main`.
 

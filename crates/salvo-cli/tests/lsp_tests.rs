@@ -2324,6 +2324,71 @@ fn show() [Console] {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
+/// [path-slash] A module named with `/` hovers as one named with `.` or
+/// `@`: the module part of an import, the module before a name in a call, a
+/// leading-`/` name, and the function after the module.
+#[test]
+fn hover_reaches_module_paths_written_with_a_slash() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_slash_paths");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("salvo/shop")).unwrap();
+    std::fs::write(root.join("salvo.toml"), "[project]\nname = \"app\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"salvo\"\n").unwrap();
+    std::fs::write(
+        root.join("salvo/shop/shapes.sv"),
+        "// Shapes for the shop.\n\n// Labels [n].\nexport fn label(n: Int) -> Str {\n    return \"shape ${n}\"\n}\n",
+    )
+    .unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+import shop/shapes/label
+import std/time
+
+fn label(n: Int) -> Str {
+    return \"own ${n}\"
+}
+
+fn show() [Console] {
+    println(shapes/label(1))
+    println(/label(2))
+    println(main/label(3))
+}
+";
+    std::fs::write(root.join("salvo/main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("salvo/main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "diagnostics: {params}");
+
+    // The module part of an import written with `/`.
+    let value = hover(&mut lsp, 30, &uri, 0, 8);
+    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.contains("Shapes for the shop."), "{value}");
+    let value = hover(&mut lsp, 31, &uri, 1, 9);
+    assert!(value.starts_with("```salvo\nmodule std.time\n```"), "{value}");
+    // The module before a name, and the name after it.
+    let value = hover(&mut lsp, 32, &uri, 8, 13);
+    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    let value = hover(&mut lsp, 33, &uri, 8, 20);
+    assert!(value.contains("From `shop.shapes`."), "{value}");
+    // A leading `/` names this module's own `label`; `main/label` hovers as this file.
+    let value = hover(&mut lsp, 34, &uri, 9, 14);
+    assert!(value.contains("label(n: Int)"), "{value}");
+    let value = hover(&mut lsp, 35, &uri, 10, 14);
+    assert!(value.starts_with("```salvo\nmodule main\n```"), "{value}");
+
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
+    expect_response(&lsp.rx, 99);
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
+    lsp.child.wait().expect("failed to wait for salvo lsp");
+}
+
 /// [lsp-definition] [manifest-discovery] A definition's location joins the
 /// file's name to the analysis's source root — the project's `src`, here a
 /// subdirectory — not the workspace root (a defect until 2026-09-30, when it
@@ -5107,7 +5172,7 @@ fn the_editor_formats_and_organizes_imports() {
     assert_eq!(edits.len(), 1, "[formatting] one edit: {edits:?}");
     assert_eq!(edits[0]["range"], json!({"start": {"line": 0, "character": 0}, "end": {"line": 6, "character": 0}}), "[formatting] the whole document");
     let formatted = apply_edits(text, &edits);
-    assert_eq!(formatted, "import std.heap.Heap\nimport std.random.DefaultRandom\n\nfn main() -> Int {\n    return 1\n}\n", "[formatting]");
+    assert_eq!(formatted, "import std/heap/Heap\nimport std/random/DefaultRandom\n\nfn main() -> Int {\n    return 1\n}\n", "[formatting]");
     set_text(&mut lsp, &uri, 2, &formatted);
     assert_eq!(format(&mut lsp, 3), json!([]), "[formatting] a formatted document");
     set_text(&mut lsp, &uri, 3, "fn main( -> Int {\n  return 1\n}\n");

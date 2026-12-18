@@ -2165,7 +2165,24 @@ fn resolve_import<'p>(
         .path
         .iter()
         .all(|seg| !seg.name.starts_with(|c: char| c.is_uppercase()));
-    if all_lower {
+    // [path-slash] `import shop/list` is the member `list` of the module `shop`
+    // when `shop` declares one, and the module `shop/list` otherwise;
+    // `import shop/list/` is always the module.
+    let member_wins = !import.module_mark && import.path.len() >= 2 && {
+        let (last, parent) = import.path.split_last().map(|(l, p)| (l.name.as_str(), p)).unwrap_or(("", &[]));
+        by_module.iter().any(|(path, items)| {
+            path.0.len() == parent.len() && path.0.iter().zip(parent).all(|(a, b)| *a == b.name) && items.has_name_or_base(last)
+        })
+    };
+    if import.module_mark && !all_lower {
+        ctx.errors.push(FileDiagnostic::error(
+            file_idx,
+            import.span,
+            salvo_syntax::messages::path_slash_import_mark_on_type(&import.path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("/")),
+        ));
+        return;
+    }
+    if all_lower && !member_wins {
         let prefix: Vec<&str> = import.path.iter().map(|i| i.name.as_str()).collect();
         // An import is **fully qualified** — it says where a name comes from,
         // so it writes the whole path; the suffix rule is for selectors
@@ -2244,7 +2261,7 @@ fn resolve_import<'p>(
         // [mod-import-module] A single-segment path can only ever have been
         // a module: there is no `module.item` split to fall back to, so say
         // what is wrong rather than reporting the shape.
-        if import.path.len() == 1 {
+        if import.path.len() == 1 || import.module_mark {
             let mut known: Vec<String> = by_module
                 .keys()
                 .filter(|m| !m.is_std_core())

@@ -66,7 +66,9 @@ plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECI
 **Progress** (NAMING_PLAN.md is the plan; hard stop 1 passed 2026-12-17): P0 and P1 (the docs draft and the std table) are on the local branch
 `wip/naming-docs`; P1's script and table landed with P2. **P2 landed** (checker: a namespaced function is a candidate for its base name in a
 call, a dot call, an implicit, a by-name value, an `@module` selector and an import of a base name; `Fs.close(h)`; G5 and N3 made errors).
-Next P3 (`/` module paths, `h.(Net.close)()`, the leading `/`, a type slot's `Heap<Person>(Person.cmp)`), then P4, P5 and the stop after it.
+**P3 landed** (`/` module paths in every position, the leading `/`, `h.(Net.close)()` and `xs.(core/list/size)()`, a slot's `Heap<Person>(Person.cmp)` and `(/by_len)`, the
+import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). Next P4 (dotted heads, nested claim namespaces, refn targets with a namespace, a member
+import), P5 and the stop after it; P7d takes the `@module` selectors left in the docs pages.
 
 ### Then: error traces (ERROR_TRACES.md)
 

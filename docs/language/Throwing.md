@@ -17,7 +17,7 @@ a function that may throw says so in its effect list, and keeps its own
 return type:
 
 ```salvo
-import std.throw
+import std/throw
 
 fn parse(line: Str) [Throw<Str>] -> Int {
     if size(line) == 0 {
@@ -67,7 +67,7 @@ effect Throw<...M> {
 }
 ```
 
-`import std.throw` brings [`Throw`](../../lib/std/throw.sv#effect-throw),
+`import std/throw` brings [`Throw`](../../lib/std/throw.sv#effect-throw),
 so a program that never throws links none of it. A test annex is the exception: the harness, not the
 author, puts `[Throw<Failure>]` on a test body, so a test file behaves as if
 it had written the import (see [Testing](Testing.md)). A test body may throw any error, not only a `Failure`: any

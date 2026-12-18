@@ -164,7 +164,7 @@ comptime fn describe<T is Struct>(t: T) -> Str {
         }
         [when field.type.kind] {
             is Struct {
-                add(out, [describe@main(t.[field])])
+                add(out, [main/describe(t.[field])])
             }
             is Union {
                 [when t.[field]] {

@@ -42,7 +42,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::ast::*;
-use crate::parser::{is_site_selector, EFF_TYPE_NAME, SITE_SELECTOR};
+use crate::parser::{is_own_selector, is_site_selector, EFF_TYPE_NAME, SITE_SELECTOR};
 use crate::span::Span;
 use crate::trivia::{Trivia, TriviaComment};
 
@@ -1798,7 +1798,20 @@ impl<'n> Printer<'n> {
     fn import(&mut self, i: &ImportDecl) {
         let s = self.at();
         self.push("import ");
-        self.list(&i.path, ".", |p, id| p.ident(id));
+        // [path-slash] Modules by `/`; what follows a capitalized segment,
+        // a namespace's member, by `.`.
+        // A dump keeps the dotted module path [dump-resolve].
+        let mut dotted = self.reading == Reading::Dump;
+        for (n, id) in i.path.iter().enumerate() {
+            if n > 0 {
+                self.push(if dotted { "." } else { "/" });
+            }
+            dotted = dotted || id.name.starts_with(|c: char| c.is_uppercase());
+            self.ident(id);
+        }
+        if i.module_mark && self.reading == Reading::Source {
+            self.push("/");
+        }
         if let Some(a) = &i.alias {
             self.push(" as ");
             self.ident(a);
@@ -1901,13 +1914,25 @@ impl<'n> Printer<'n> {
 
     fn by(&mut self, by: &ByRef) {
         self.push(" by ");
-        if matches!(by.at, Some(ByAt::Module(_))) {
-            self.push("@");
+        // [path-slash] `by auto/` the module, `by mymod/auto` the fn.
+        if self.reading == Reading::Dump {
+            if matches!(by.at, Some(ByAt::Module(_))) {
+                self.push("@");
+            }
+            self.list(&by.path, ".", |p, id| p.ident(id));
+            if let Some(ByAt::Fn(path)) = &by.at {
+                self.push("@");
+                self.list(path, ".", |p, id| p.ident(id));
+            }
+            return;
         }
-        self.list(&by.path, ".", |p, id| p.ident(id));
         if let Some(ByAt::Fn(path)) = &by.at {
-            self.push("@");
-            self.list(path, ".", |p, id| p.ident(id));
+            self.list(path, "/", |p, id| p.ident(id));
+            self.push("/");
+        }
+        self.list(&by.path, if matches!(by.at, Some(ByAt::Module(_))) { "/" } else { "." }, |p, id| p.ident(id));
+        if matches!(by.at, Some(ByAt::Module(_))) {
+            self.push("/");
         }
     }
 
@@ -2296,8 +2321,14 @@ impl<'n> Printer<'n> {
         self.docs(&r.docs, r.span);
         let s = self.at();
         self.push("refn ");
+        // [path-slash] `refn core/list/size(…)`: a module before the name.
+        let module_at = r.at.as_ref().filter(|a| self.reading == Reading::Source && a.name.starts_with(|c: char| c.is_lowercase()));
+        if let Some(at) = module_at {
+            self.ident_as(at, &at.name.replace('.', "/"));
+            self.push("/");
+        }
         self.ident(&r.name);
-        if let Some(at) = &r.at {
+        if let Some(at) = r.at.as_ref().filter(|_| module_at.is_none()) {
             self.push("@");
             self.ident(at);
         }
@@ -3151,6 +3182,24 @@ impl<'n> Printer<'n> {
         } else {
             let mut skip_head = false;
             let mut tail: Option<String> = None;
+            // [path-slash] `errors/Cancelled`, `core/list/size`: a module
+            // before the name.
+            // `/by_len` and `Person.cmp` name a fn by its full name, the
+            // same place the selector `@` took.
+            let source = self.reading == Reading::Source;
+            let full_at = r.at.as_ref().filter(|a| source && !a.name.starts_with(|c: char| c.is_lowercase()));
+            let module_at = r.at.as_ref().filter(|a| source && a.name.starts_with(|c: char| c.is_lowercase()));
+            if let Some(at) = module_at {
+                self.ident_as(at, &at.name.replace('.', "/"));
+                self.push("/");
+            } else if let Some(at) = full_at {
+                if is_own_selector(&at.name) {
+                    self.ident_as(at, "/");
+                } else {
+                    self.ident(at);
+                    self.push(".");
+                }
+            }
             match type_splice_text(&r.name.name) {
                 // [comptime-inline] `[field.type]`, a ref named `field.type`.
                 Some(splice) => self.ident_as(&r.name, &splice),
@@ -3175,7 +3224,7 @@ impl<'n> Printer<'n> {
                 self.push(": ");
                 self.ident(alias);
             }
-            if let Some(at) = &r.at {
+            if let Some(at) = r.at.as_ref().filter(|_| !source) {
                 self.push("@");
                 self.ident(at);
             }
@@ -3551,7 +3600,7 @@ impl<'n> Printer<'n> {
                 Sugar::Pair { .. } => 0,
                 // As a spawn or a mint: its clauses read greedily.
                 Sugar::UseOn { .. } | Sugar::TrailingReply { .. } => 1,
-                Sugar::Fields { .. } => POSTFIX,
+                Sugar::Fields { .. } | Sugar::RecvCall { .. } => POSTFIX,
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
@@ -3729,26 +3778,42 @@ impl<'n> Printer<'n> {
                 let _ = write!(self.out, ".{index}");
             }
             Expr::Scoped { base, name, module, .. } => {
+                // [path-slash] `module/name`, `x.(module/name)` after a
+                // receiver, `/name` for the file's own module.
+                let slash = self.reading == Reading::Source;
                 if let Some(b) = base {
                     self.expr(b, POSTFIX);
-                    self.push(".");
+                    self.push(if slash { ".(" } else { "." });
                 }
-                self.ident(name);
                 // [comptime-hygiene] `name@[site]` in a stamped body is the
                 // stamping site's `name`: the file it is printed in, where a
                 // bare name means just that. In the template, as written, it
                 // is written.
                 match module.as_slice() {
                     [m] if is_site_selector(&m.name) => {
+                        self.ident(name);
                         if e.span().is_written() {
                             self.push("@");
                             self.ident_as(m, if m.name == SITE_SELECTOR { "[site]" } else { "[site canbe self]" });
                         }
                     }
+                    [m] if is_own_selector(&m.name) => {
+                        self.ident_as(m, "/");
+                        self.ident(name);
+                    }
+                    _ if slash => {
+                        self.list(module, "/", |p, m| p.ident(m));
+                        self.push("/");
+                        self.ident(name);
+                    }
                     _ => {
+                        self.ident(name);
                         self.push("@");
                         self.list(module, ".", |p, m| p.ident(m));
                     }
+                }
+                if base.is_some() && slash {
+                    self.push(")");
                 }
             }
             Expr::EffectScoped { base, name, effect, .. } => {
@@ -3766,7 +3831,11 @@ impl<'n> Printer<'n> {
                 if let Expr::Ident(id) = callee.as_ref() {
                     if let Some(text) = id.name.strip_prefix('[').and_then(|n| n.strip_suffix("()]")) {
                         self.push("[");
-                        let text = text.to_string();
+                        // [path-slash] `to_json@demo` is written `demo/to_json`.
+                        let text = match text.split_once('@') {
+                            Some((name, module)) if self.reading == Reading::Source => format!("{}/{name}", module.replace('.', "/")),
+                            _ => text.to_string(),
+                        };
                         self.ident_as(id, &text);
                         self.type_args_in(type_args, Some(id.span));
                         let after = self.after_type_args(type_args, id.span.end);
@@ -4184,8 +4253,13 @@ impl<'n> Printer<'n> {
             }
             Expr::ReplyTo { member, module, captures, gated, pool, .. } => {
                 self.push(if *gated { "replyto! " } else { "replyto " });
+                let slash = self.reading == Reading::Source;
+                if let Some(m) = module.as_ref().filter(|_| slash) {
+                    self.list(m, "/", |p, id| p.ident(id));
+                    self.push("/");
+                }
                 self.ident(member);
-                if let Some(m) = module {
+                if let Some(m) = module.as_ref().filter(|_| !slash) {
                     self.push("@");
                     self.list(m, ".", |p, id| p.ident(id));
                 }
@@ -4255,6 +4329,17 @@ impl<'n> Printer<'n> {
                 self.push(".(");
                 self.list(fields, ", ", |p, f| p.ident(f));
                 self.push(")");
+            }
+            Sugar::RecvCall { base, call, span } => {
+                self.expr(base, POSTFIX);
+                self.push(".(");
+                if let Expr::Call { callee, type_args, args, named, .. } = call {
+                    self.expr(callee, POSTFIX);
+                    self.push(")");
+                    self.type_args_in(type_args, Some(callee.span()));
+                    let from = self.after_type_args(type_args, callee.span().end);
+                    self.args_in(args, named, Some(region_of(*span, from, span.end)));
+                }
             }
             Sugar::TrailingReply { base, reply, .. } => {
                 // A mint in the base would take the `replyto` as its own.

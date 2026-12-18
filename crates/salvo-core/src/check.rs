@@ -366,6 +366,9 @@ enum Selector<'p> {
     Type(&'p ast::Ident),
     /// [effect-at] `m@E(x)`: that effect's members alone compete.
     Effect(&'p EffectDecl),
+    /// [path-slash] `/name`: the file's own module's declaration of exactly
+    /// that name, which no other module's and no namespaced one's tail is.
+    Own,
 }
 
 impl<'p> Selector<'p> {
@@ -379,6 +382,7 @@ impl<'p> Selector<'p> {
                 .join("."),
             Selector::Type(t) => t.name.clone(),
             Selector::Effect(e) => e.name.name.clone(),
+            Selector::Own => "/".to_string(),
         }
     }
 
@@ -392,7 +396,7 @@ impl<'p> Selector<'p> {
                 // [node-id] Keyed as its first segment's node.
                 Some(Span { end: last.span.end, ..first.span })
             }
-            Selector::Type(_) | Selector::Effect(_) => None,
+            Selector::Type(_) | Selector::Effect(_) | Selector::Own => None,
         }
     }
 }
@@ -11727,6 +11731,43 @@ impl<'p, 'r> Checker<'p, 'r> {
         FnId::Named { name: decl.name.name.clone(), at, module, qualify }
     }
 
+    /// [path-slash] Reports `module/name` where no module this file can see
+    /// ends in `module`: a `/` between two names with no space is a module
+    /// path, so `total/count` is this error, and a division is `total / count`.
+    /// The leading-`/` selector and a template's site selector name no module.
+    fn no_such_module(&mut self, module: &[ast::Ident], name: &ast::Ident) -> bool {
+        if module.is_empty() || module.iter().any(|m| salvo_syntax::parser::is_own_selector(&m.name) || salvo_syntax::parser::is_site_selector(&m.name)) {
+            return false;
+        }
+        let wanted = module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(".");
+        let own = self.own_module_text();
+        let known = ModulePath::text_matches_suffix(&own, &wanted)
+            || self.scope.modules.iter().any(|m| ModulePath::text_matches_suffix(&m.to_string(), &wanted))
+            || self.resolution.scopes.iter().flat_map(|s| s.modules.iter()).any(|m| ModulePath::text_matches_suffix(&m.to_string(), &wanted));
+        if known {
+            return false;
+        }
+        let span = module[0].span.to(name.span);
+        self.error(span, messages::path_slash_no_module(&wanted.replace('.', "/"), &name.name));
+        true
+    }
+
+    /// [path-slash] Reports `/name` where this module's top level declares no
+    /// `name`.
+    fn own_missing(&mut self, name: &ast::Ident) -> bool {
+        let own = self.own_module_text();
+        if !self.module_overloads(&name.name, &own).is_empty() {
+            return false;
+        }
+        self.error(name.span, messages::path_slash_own_no_fn(&name.name, &own));
+        true
+    }
+
+    /// [path-slash] The module a leading `/` names: the file's own.
+    fn own_module_text(&self) -> String {
+        self.files.get(self.file_idx).map(|f| f.module.to_string()).unwrap_or_default()
+    }
+
     /// [cmp-carry] The overloads of `name` its declaring `module` itself
     /// declares, seen from one of the module's own files.
     fn module_overloads(&self, name: &str, module: &str) -> Vec<crate::resolve::FnEntry<'p>> {
@@ -12375,6 +12416,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut pool: Vec<crate::resolve::FnEntry<'p>> = entries;
         if let Some(sel) = at {
             let wanted = sel.render();
+            let own = self.own_module_text();
             let named: Vec<crate::resolve::FnEntry<'p>> = pool
                 .iter()
                 .copied()
@@ -12393,6 +12435,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     // A member is not a declaration a value names this way.
                     Selector::Effect(_) => false,
+                    // [path-slash] `/cmp`: the own module's `cmp`, by its full name.
+                    Selector::Own => e.module.to_string() == own && e.decl.name.name == name,
                 })
                 .collect();
             // [mod-suffix] A suffix fitting two modules is refused, as at a call.
@@ -12430,6 +12474,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     match sel {
                         Selector::Module(_) => messages::fn_overload_at_no_fn_in_module(&name, &wanted),
                         Selector::Type(_) | Selector::Effect(_) => messages::fn_attached_no_fn_on_type(&name, &wanted),
+                        Selector::Own => messages::path_slash_own_no_fn(&name, &own),
                     },
                 );
                 return Ty::Unknown;
@@ -12964,6 +13009,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut pool: Vec<usize> = (0..viable.len()).collect();
         if let Some(sel) = at {
             let wanted = sel.render();
+            let own = self.own_module_text();
             let selected: Vec<usize> = pool
                 .iter()
                 .copied()
@@ -12980,6 +13026,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }),
                     // [effect-at] Only that effect's members.
                     Selector::Effect(e) => viable[i].effect.is_some_and(|ve| std::ptr::eq(ve, e)),
+                    // [path-slash] `/cmp`: the own module's declaration of
+                    // exactly that name.
+                    Selector::Own => viable[i].module == own && viable[i].decl.name.name == name,
                 })
                 .collect();
             // [mod-suffix] A suffix that fits two modules is refused rather than
@@ -13026,6 +13075,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         messages::fn_attached_no_fit_on_type(&name, &wanted, &shown_args()),
                     ),
                     Selector::Effect(_) => self.error(span, messages::effect_at_no_member(&wanted, &name)),
+                    Selector::Own => self.error(span, messages::path_slash_own_no_fn(&name, &own)),
                 }
                 return None;
             }
@@ -13147,7 +13197,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .unqualified_winner(viable)
                     .is_some_and(|un| std::ptr::eq(viable[un].decl, viable[winner].decl))
             {
-                let written = written.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
+                let written = written.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("/");
                 self.warn(
                     span,
                     messages::fn_overload_at_not_needed(&written, &name, &shown_args()),
@@ -30381,6 +30431,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base.alias.as_ref().map(|a| a.name.clone()).unwrap_or(name),
             ));
         }
+        // [path-slash] `/by_len`: this module's own `by_len`, by its full
+        // name, as a written identity.
+        if base.at.as_ref().is_some_and(|a| salvo_syntax::parser::is_own_selector(&a.name)) {
+            let own = self.own_module_text();
+            if self.module_overloads(&name, &own).is_empty() {
+                self.error(arg.span(), messages::path_slash_own_no_fn(&name, &own));
+                return None;
+            }
+            return self.written_identity_in(&name, &own, want, arg.span());
+        }
+        // [path-slash] [fn-reach] `Person.cmp`: a namespaced fn by its full
+        // name, where no canonical `cmp` is attached to `Person`.
+        if let Some(at) = &base.at {
+            let full = format!("{}.{name}", at.name);
+            if at.name.starts_with(|c: char| c.is_uppercase()) && !self.fn_exists_at(&name, &at.name) && self.scope.reaches(&full) {
+                return self.written_declaration(&full, None, want, arg.span());
+            }
+        }
         if let Some(at) = &base.at {
             let at_name = at.name.clone();
             if !self.fn_exists_at(&name, &at_name) {
@@ -30409,6 +30477,31 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         self.written_declaration(&name, None, want, arg.span())
+    }
+
+    /// [path-slash] The identity of `module`'s own declaration of `name`,
+    /// as the position's fn type picks among its overloads.
+    fn written_identity_in(&mut self, name: &str, module: &str, want: Option<&Ty>, span: Span) -> Option<FnId> {
+        if let Some(want) = want {
+            let before = self.out.errors.len();
+            let found = self.resolve_implicit_fn_in(name, None, Some(module), want);
+            self.out.errors.truncate(before);
+            match found {
+                Ok((_, id)) => return Some(id),
+                Err(ImplicitMiss::Ambiguous(cands)) => {
+                    if self.judging_annotation || self.reported_identities.insert((self.file_idx, span)) {
+                        let text = Self::implicit_ambiguity(name, &cands, None);
+                        self.error(span, messages::cmp_carry_ambiguous(&format!("/{name}"), &want, &text));
+                    }
+                    return None;
+                }
+                Err(_) => {}
+            }
+        }
+        match self.module_overloads(name, module).as_slice() {
+            [e] => Some(self.identity_of(e.key, e.decl)),
+            _ => Some(FnId::Named { name: name.to_string(), at: None, module: Some(module.to_string()), qualify: false }),
+        }
     }
 
     /// [cmp-carry] The identity a written name (`my_hash`, `cmp@Person`,
@@ -39814,6 +39907,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return ty;
                 }
                 let written = self.written_scope(name);
+                if self.no_such_module(module, name) {
+                    return Ty::Unknown;
+                }
+                let sel = if salvo_syntax::parser::is_own_selector(&module[0].name) { Selector::Own } else { Selector::Module(module) };
+                if matches!(sel, Selector::Own) && self.own_missing(name) {
+                    return Ty::Unknown;
+                }
                 if self.overloads_in(written, &name.name).is_empty() {
                     self.error_unresolved(
                         name.span,
@@ -39823,7 +39923,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return Ty::Unknown;
                 }
                 self.written_fns = written;
-                self.fn_value_by_name(&name.name, name.span, Some(Selector::Module(module)), expected)
+                self.fn_value_by_name(&name.name, name.span, Some(sel), expected)
             }
             Expr::Field { base, field, span, grouped } => {
                 // [fn-reach] `Idx.get`, `Person.cmp`, `Net.close`: a function
@@ -52973,6 +53073,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let written = if at_site { None } else { self.written_scope(name) };
+            if !at_site && self.no_such_module(module, name) {
+                for a in &all_args {
+                    self.check_expr(a, None);
+                }
+                return Ty::Unknown;
+            }
+            let sel = if salvo_syntax::parser::is_own_selector(&module[0].name) { Selector::Own } else { Selector::Module(module) };
+            if matches!(sel, Selector::Own) && self.own_missing(name) {
+                for a in &all_args {
+                    self.check_expr(a, None);
+                }
+                return Ty::Unknown;
+            }
             if self.overloads_in(written, &name.name).is_empty() && !(at_site && self.effect_members_here(&name.name).is_some()) {
                 for a in &all_args {
                     self.check_expr(a, None);
@@ -53011,7 +53124,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 || receiver_member
                 || self.effect_members_here(&name.name).is_some()
             {
-                if let Some(s) = Selector::Module(module).module_span() {
+                if let Some(s) = sel.module_span() {
                     self.at_needed.insert(s);
                 }
             }
@@ -53023,7 +53136,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 &all_args,
                 named,
                 expected,
-                Some(Selector::Module(module)),
+                Some(sel),
                 span,
             );
         }

@@ -168,6 +168,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-18 — Module paths with `/`, the leading `/` and the parenthesized receiver form (naming P3) ([path-slash], [name-recv-qual])
+
+User decisions 2026-12-17 (NAMING.md 1a decisions 1 to 3, 9 and 10: Q-O, Q-P, Q-R; NAMING_PLAN.md P3). The build stays additive (Q-F): the `.`
+imports and the `@module` selectors are read as before, and `salvo fmt` writes the new spellings.
+
+- **Lexer.** One token for `ident/ident…`: `TokenKind::Path { segments, trailing }`. The head starts lowercase (or `_`), an uppercase segment ends
+  the run (`errors/Cancelled`, `shop/Person` then `.cmp`), and a `/` that no identifier touches closes it as a trailing mark when white space,
+  `)`, `,`, `]` or `}` follows (`by auto/`). `x/2`, `x/(n)`, `(a)/b`, `a//c` and `a/=b` keep their meaning.
+- **Parser.** Every `/` form parses to the tree its `@` form has, so the checker's selector code is the one it already had: `seq/map` is
+  `Expr::Scoped`, `errors/Cancelled` a `TypeRef` with `at` (also after a qualifier: `Mut shop/Cart`, `+errors/Q Int`; `at_type_name` and the
+  qualifier loop read the token), `by auto/` and `by m/auto` a `ByAt`, `refn m/n`, `replyto m/k` and `[m/f(x)]` the same, `import a/b/` an
+  `ImportDecl::module_mark`. A leading `/name` or `/Type.name` is `Expr::Scoped` with the one-segment module selector `/` (`OWN_SELECTOR`, as
+  `[site]` is one for the template selector). `x.(m/f)(a)` is the old `x.f@m(a)` tree; `h.(Net.close)(a)` and `xs.(List.get)(i)` are
+  `Sugar::RecvCall`, lowered to the plain qualified call. `p.(f)(3)`, a type or an effect alone, and a missing argument list are errors;
+  `p.(a, b)` is the field tuple. A fn identity in a value-argument block is written by its full name: `Heap<Person>(Person.cmp)` (the plan's
+  type-position slot: parser here, P2's resolution) and `(/by_len)`.
+- **Printer and `salvo fmt`.** The `Source` reading writes `/` (module before the name, `x.(m/f)` after a receiver, `import std/json`, `by
+  auto/eq`, `Person.cmp` in a slot) and spaces around every binary arithmetic operator (V11, pinned by the print fixture `canonical/slash_paths`);
+  the `Dump` reading keeps the `@` and `.` spellings (T5: the dumps change in P9, so no dump snapshot moved).
+- **Checker.** `Selector::Own` (this file's module, the declaration of exactly that flat name, so `/cmp` never reaches `Person.cmp`) for a call, a
+  value and an implicit override; a slot identity `/name` resolves through `resolve_implicit_fn_in`'s exact module lookup, and `Person.cmp` falls
+  back to the namespaced full name when no canonical `cmp` is attached to `Person`. `path-slash:no-module` reports `total/count` when no module of
+  the program ends in `total`. `import shop/list` is the member `list` when `shop` declares one and the module otherwise, `import shop/list/`
+  always the module (Q-R; `resolve_import`'s `member_wins`).
+- **Tools.** The TextMate grammar has a `module-paths` rule set (generated; `lang.rs`); the LSP needed no change (hover on the module, the name and
+  the leading `/` of a path is tested).
+- **`TokenKind::Slash` sites** (all classified): the lexer's one creation (`'/'` before `=` is `SlashEq`, a path run is `Path`), `symbol`/`describe`
+  text (token.rs), the infix table `infix_bp` (division, now with the `a /b` check), the comptime-expression operator table (division of compile-time
+  integers, unchanged), `at_binary_operator`'s symbol list (the line-break rule), and the new operand-position uses `parse_own_expr` (a prefix, the
+  leading `/`) and `identity_by_full_name_at` (a slot identity's `/name`).
+- **Tight-division search (V12 repeat).** A scan of every `.sv` file, of the Rust sources of `crates/` and of the `salvo` fences of `docs/`, the
+  specs, README and TOUR for a lowercase name, `/`, a name outside comments and strings: none outside the new tests.
+- **Docs.** `Names-and-Modules.md` ("Writing a name"), `Modules.md` (paths, the import mark, hover), `Compile-Time-Functions.md` (`by auto/`),
+  `Formatting.md`, the `.` imports of every page respelled with `/` (not `Dumps.md`, which shows dump text), `Functions.md`'s module selectors;
+  LANGUAGE_SPEC [path-slash], [name-recv-qual], [mod-import] and [mod-suffix] edited with the old text marked `removed by naming P8a`. Left for P7d:
+  the `@module` selectors in the other pages and in `Dumps.md`.
+- **Tests.** Parser corpus `names_slash.sv` and its snapshot, lexer and parser unit tests; check data `names/{slash_own,slash_positions,
+  recv_qualified}.sv`, `module_imports/slash_paths.sv`; print fixture `canonical/slash_paths`; run data `modules/slash_paths.sv` (both backends);
+  LSP `hover_reaches_module_paths_written_with_a_slash`; grammar test `grammar_has_module_path_rules`. Existing tests moved: four assertions on
+  the `@` "not needed" warning's text, one LSP formatting assertion, three print fixtures that format to themselves and `imports_sorted.out.sv`.
+- **Gates.** One cold `cargo nextest run --build-jobs 4 --test-threads 4` after the `salvo-syntax` rebuild: 1076 tests, 1075 passed in 427 s (`run_data`
+  123 s) and the wiki test passed once the wiki was regenerated; `salvo docs --check`, `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh`
+  green. One review (two blocking: a path after a qualifier, and this entry; four non-blocking, all taken but the member-wins warning).
+
 ### 2026-12-17 — Namespaced functions are candidates for their base name (naming P2) ([fn-reach], [ns-claim], [fn-overload-ambiguous])
 
 User decisions 2026-12-17 (NAMING.md 1a, decisions 0 to 10; NAMING_PLAN.md Q-C (a), Q-I N1 to N3): a function in a namespace is

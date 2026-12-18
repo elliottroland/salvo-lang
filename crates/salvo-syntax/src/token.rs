@@ -18,6 +18,11 @@ pub struct Token {
 pub enum TokenKind {
     // Literals and identifiers
     Ident(String),
+    /// [path-slash] A module path: a lowercase identifier, `/`, and more
+    /// identifiers, no space anywhere in the run (`std/core/seq`,
+    /// `seq/map`, `errors/Cancelled`). `trailing` is a final `/` no
+    /// identifier touches (`auto/`): the module named on its own.
+    Path { segments: Vec<String>, trailing: bool },
     /// Integer literal [type-lit-numeric]: `1` is `Int`; the `L` suffix
     /// (`1L`, `long: true`) makes it a `Long`.
     Int { value: i64, long: bool },
@@ -217,6 +222,9 @@ impl TokenKind {
     pub fn describe(&self) -> String {
         match self {
             TokenKind::Ident(name) => format!("identifier `{name}`"),
+            TokenKind::Path { segments, trailing } => {
+                format!("module path `{}{}`", segments.join("/"), if *trailing { "/" } else { "" })
+            }
             TokenKind::Int { value, long } => {
                 format!("integer `{value}{}`", if *long { "L" } else { "" })
             }

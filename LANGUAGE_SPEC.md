@@ -7847,6 +7847,65 @@ Conventions:
 
 <!-- naming: each rule in this section lands with the package that builds it (NAMING_PLAN.md); the rest of the section arrives with its package -->
 
+<!-- naming P3 -->
+* [path-slash] **A module path is written with `/`, everything inside a module with `.`** (user decision
+  2026-12-17, NAMING.md decision 1, design D). A **qualified name** is a lowercase identifier, `/`, an identifier,
+  with no space anywhere in the run (`a/b`, `std/core/seq/map`, `shop/Person.cmp`, `errors/Cancelled`); after the
+  last `/` the `.` continues inside the module, in the order namespace, then name. The lexer reads the run as one
+  token (`TokenKind::Path`).
+  * **Spacing decides** (decision 2). Division is written `a / b`. The lexer reads `a/b` as one name when both
+    neighbours are identifiers, so `total/count` is a name, never a quiet division, and the checker reports
+    `path-slash:no-module` when no module in the program ends in `total`. A digit or a bracket is not an identifier:
+    `x/2`, `a/(b)` and `(a)/b` are divisions. `a /b` (a space before the `/` only) is `path-slash:space-before-only`.
+    After a dot the run is refused (`p.x/n`, `path-slash:after-dot`). `salvo fmt` prints every binary arithmetic
+    operator with a space on each side, so a formatted program has no `a/b` division.
+  * **Where a qualified name stands**: a callee and a value (`seq/map(xs, f)`, `twice(a/double)`), a type
+    (`errors/Cancelled`, in a struct literal, an `is` test and every type position), an import, a `by` clause, a
+    `refn` target, a mint (`replyto net/finish(…)`), a comptime call (`[json/to_json(x)]`), the parenthesized
+    receiver form [name-recv-qual], and a slot's fn identity (`SortedSet<Str>(core/str/by_len)`). Each reads as the
+    module selector `f@m` does [mod-suffix]: the module by any unambiguous suffix of its path, then the name.
+  * **Trailing `/`** (decision 3) names a module on its own: `by auto/` is the module `std/core/auto`, `by auto`
+    the comptime fn, `by auto/eq` the fn `eq` of the module `auto`. The `/` is trailing when no identifier touches
+    it on the right and what follows it cannot start a division operand (white space, `)`, `,`, `]`, `}`). In an
+    import (Q-R, user decision 2026-12-17) the mark says the last segment is a module: without it the last segment
+    names the member when the module before it declares one of that name and a module otherwise (`import
+    shop/list` is the function `list` of `shop` if `shop` declares one, else the module `shop/list`);
+    `import shop/list/` is always the module (`mod-import-module:unknown-module` when none matches). A function that
+    makes an unmarked import mean the function instead of a module fails loudly at every use of the module.
+  * **Leading `/`** (user decision 2026-12-17) names the top level of **the file's own module**: `/cmp`,
+    `/Person.cmp`, the short form of writing the module's own path. It is a callee, a value and an implicit
+    override (`/cmp(a, b)`, `let f = /cmp`, `sort(xs, cmp = /cmp)`), and a slot's identity
+    (`Heap<Person>(/cmp)`). It is the declaration of exactly that full name in the file's own module: another
+    module's `cmp`, and a namespaced function whose full name only ends in `cmp`, are not candidates
+    (`path-slash:own-no-fn` when there is none). It is relative to the file's own module, not to the source root.
+    A `/` where an operand starts is this prefix; after an operand `/` is a division. `/` alone names nothing
+    (`path-slash:own-no-name`), and `/a/b` is refused (`path-slash:own-is-one-name`).
+  * **A slot's fn identity** is written by its full name (`Heap<Person>(Person.cmp)`, `SortedSet<Str>(/by_len)`,
+    `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp` where no canonical `cmp`
+    is attached to `Person` [fn-attached] [cmp-carry].
+  * **A lowercase head written with `.` is always a value** (no module-versus-value rule, no two pools, no
+    backticks). `@` keeps `k@self`, `self@Face` and `name@[site]`, and the selector spellings of the other forms
+    are read as well.
+  * Parser: `lexer.rs` `path`; `parse_path_expr`, `parse_own_expr`, `path_name`, `parse_import`, `parse_by`,
+    `parse_refn`, `parse_replyto`, `parse_comptime_call` and `parse_type_ref_opts` read the token. The `/` forms
+    parse to the trees the `@` forms have (`Expr::Scoped`, `TypeRef::at`, `ByAt`), and the printer writes the `/`
+    spelling.
+
+<!-- naming P3 (parser, receiver form), P2 (resolution) -->
+* [name-recv-qual] **After a receiver dot, a qualified function is parenthesized** (user decision 2026-12-17):
+  `h.(Net.close)()` is `Net.close(h)`, `xs.(List.get)(i)` is `List.get(xs, i)`, and a module path works inside
+  (`xs.(core/list/size)()`). The parenthesized form is the only one: `h.Net.close()` and `xs.core/list/size()` are
+  not calls (Q-O).
+  * It shares `.( … )` with the field-tuple sugar `p.(a, b)` (`(p.a, p.b)`). Casing and `/` tell them apart: a
+    field is lowercase and has no `/`, so an uppercase head, or a module path, inside `.( … )` followed by an
+    argument list is the qualified call; `.( … )` of lowercase names without `/` is the field tuple. A single
+    lowercase name before an argument list, `p.(f)(3)`, is `path-slash:recv-lowercase` (Q-P): `f(p, 3)` and `p.f(3)`
+    say it. A type or an effect alone names no function (`path-slash:recv-no-function`), and the parentheses are
+    followed by an argument list (`path-slash:recv-no-args`).
+  * An uppercase head (`Net.close`, `List.get`, `Idx.get`) is lowered to the plain call with the receiver as the
+    first argument (`Sugar::RecvCall`), resolved by [fn-reach]. A module path is the selector `x.f@m(args)`
+    [fn-overload-at]: the call keeps `x` as its receiver.
+
 * [fn-reach] **A written name is a filter over full names** (user decision 2026-12-17, design D rules 5 and 6; Q-C
   (a)). A function's **full name** is its module path, its namespace path and its name (`shop.Person.cmp`; the
   checker's flat name for it is the namespace path and the name, `Person.cmp`, the module being the fn's own
@@ -7878,9 +7937,9 @@ Conventions:
   * **An effect is the namespace of its members**: `Fs.close(h)` is `close@Fs(h)` and `Net.close` as a value is
     `close@Net` [effect-at]; the argument types still choose among the overloads inside one effect
     [effect-member-overload]. A name the effect has no member of is `effect-at:no-member`.
-  * The identity a result type carries and a leading `/` (`/cmp`, the file's own module top level) are not built yet:
-    an identity names the declaration's own full name, and the declaration's own module's candidates for it are the
-    exact ones (`module_overloads`).
+  * The identity a result type carries names the declaration's own full name, and the declaration's own module's
+    candidates for it are the exact ones (`module_overloads`); a leading `/` (`/cmp`) writes that lookup
+    [path-slash].
 
 * [ns-claim] **A claim-refined overload lives in its claim's namespace** (user decision 2026-12-17, decision 8): the
   checked and the precise pair keep one base name, `List.get(list, index: Int) -> (T in list)?` beside
@@ -19501,7 +19560,19 @@ between endpoints and delivers what arrives into the scheduler.
     internal helpers (`earliest_due`, `mem_*`, `fs_resolve`,
     `MemRead`/`MemWrite`) are now genuinely unreachable instead of merely
     undocumented.
-<!-- naming P2: base-name import; P3 respells the path -->
+<!-- naming P2: base-name import; P3: the `/` spelling -->
+* [mod-import] `import path/Name` / `import path/Name as Alias`, written with `/` [path-slash]; aliasing
+  resolves ambiguity. Unresolved/ambiguous imports are errors. A lowercase last
+  segment that no function of the module is declared under names every function
+  of the module with that **base name**, namespaced ones included (`import
+  shop/peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
+  function of the name exists too, the flat and the namespaced ones are imported
+  together. A last segment that the module before it declares is that member;
+  one it does not is a module, and a trailing `/` always says module
+  (`import shop/list/`) [path-slash].
+  * Import prefixes match module paths exactly or as a leading path
+    (`import std/core/Str` finds `std/core/string`).
+<!-- removed by naming P8a: the `.` between modules in an import -->
 * [mod-import] `import path.Name` / `import path.Name as Alias`; aliasing
   resolves ambiguity. Unresolved/ambiguous imports are errors. A lowercase last
   segment that no function of the module is declared under names every function
@@ -19513,10 +19584,11 @@ between endpoints and delivers what arrives into the scheduler.
     (`import std.core.Str` finds `std.core.string`).
 <!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
 * [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
-  filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `f@m(x)` looks in the modules whose path
-  ends in `m`, then in any namespace of them, then by base name [fn-reach]: `size@core.list(xs)` finds `List.size` as
-  it finds a flat `size`, and `size@List(xs)` does not take `List` for a module (a capitalized selector is a type
-  [fn-attached]). A module `mm` is not `m`.
+  filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `m/f(x)` looks in the modules whose path
+  ends in `m`, then in any namespace of them, then by base name [fn-reach]: `core/list/size(xs)` finds `List.size` as
+  it finds a flat `size`, and a capitalized name before the `/` is no module. A module `mm` is not `m`. A module
+  that no module of the program ends in is `path-slash:no-module` [path-slash]. `f@m(x)` is the same selector
+  with the module after the name.
 <!-- removed by naming P8a: the selector spelling `f@module` -->
 * [mod-suffix] **A module *selector* names a module by any unambiguous suffix
   of its path** (user decision 2026-09-29), and the rule is the same for every

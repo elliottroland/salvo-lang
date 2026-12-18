@@ -731,7 +731,7 @@ fn main() [use] {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "a redundant `@` is not an error: {stderr}");
     assert!(
-        stderr.contains("warning: this `@core.list` is not needed"),
+        stderr.contains("warning: the module `core/list` written before `size` is not needed"),
         "stderr: {stderr}"
     );
     assert!(stderr.contains("0 errors, 1 warning"), "stderr: {stderr}");

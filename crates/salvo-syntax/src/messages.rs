@@ -2488,6 +2488,65 @@ messages! {
          spelling — rename one of them"
     );
 
+    // [path-slash]
+    /// A module path ending in `/` where a name is wanted.
+    path_slash_trailing_not_a_name = "path-slash:trailing-not-a-name" (text: &str) => format!(
+        "`{text}/` names a module, not a function or a type: a trailing `/` marks a module \
+         standing alone (`by auto/`, `import shop/list/`), and a division is written with \
+         spaces (`a / b`)"
+    );
+    /// A module path after a receiver dot.
+    path_slash_after_dot = "path-slash:after-dot" (text: &str) => format!(
+        "a module path does not follow a `.`: write the qualified function in parentheses, \
+         `x.({text})()`, which calls it with `x` first; a division is written with spaces \
+         (`a / b`)"
+    );
+    /// A `/` with a space before it and none after.
+    path_slash_space_before_only = "path-slash:space-before-only" () =>
+        "`/` has a space before it and none after: a division is written with a space on \
+         both sides (`a / b`)";
+    /// A trailing `/` on an import whose last segment is a type or a namespace.
+    path_slash_import_mark_on_type = "path-slash:import-mark-on-type" (path: &str) => format!(
+        "a trailing `/` on an import marks a module, and `{path}` ends in a type or a \
+         namespace: write `import {path}`"
+    );
+    /// A leading `/` with no name after it.
+    path_slash_own_no_name = "path-slash:own-no-name" () =>
+        "`/` alone names nothing: `/name` is the top-level `name` of this module, and \
+         `/Type.name` its `Type.name`";
+    /// A leading `/` followed by a module path.
+    path_slash_own_is_one_name = "path-slash:own-is-one-name" (text: &str) => format!(
+        "a leading `/` names this module's own `name` or `Type.name`, not a path: `/{text}` \
+         reads as `/` and the module path `{text}`"
+    );
+    /// `.( … )` holding a lowercase name before an argument list.
+    path_slash_recv_lowercase = "path-slash:recv-lowercase" (name: &str) => format!(
+        "`.({name})(…)` takes a qualified function (`.(Net.close)()`, `.(core/list/size)()`), \
+         and a field tuple is `p.(a, b)`: to call `{name}` with this value first, write \
+         `{name}(…)` or `x.{name}(…)`"
+    );
+    /// A qualified function in `.( … )` with no argument list after it.
+    path_slash_recv_no_args = "path-slash:recv-no-args" (found: &str) => format!(
+        "a qualified function in `.( … )` is called: its argument list follows the \
+         parenthesis, `x.(Net.close)()`; found {found}"
+    );
+    /// A qualified function in `.( … )` with no function name.
+    path_slash_recv_no_function = "path-slash:recv-no-function" (text: &str) => format!(
+        "`.({text})` names no function: write the function after the type or the module, \
+         `.({text}.name)` or `.(module/name)`"
+    );
+    /// `/name` where the module's top level declares no `name`.
+    path_slash_own_no_fn = "path-slash:own-no-fn" (name: &str, module: &str) => format!(
+        "module `{module}` declares no function `{name}` at its top level: a leading `/` names \
+         this module's own `name` or `Type.name`, and another module's is written `module/name`"
+    );
+    /// A module named where a function is called, which no module in scope
+    /// matches.
+    path_slash_no_module = "path-slash:no-module" (module: &str, name: &str) => format!(
+        "no module `{module}` is in scope for `{module}/{name}`: a `/` between two names with \
+         no space is a module path, and a division is written `{module} / {name}`"
+    );
+
     // [name-dot-import]
     /// An import naming a member more than one namespace deep.
     name_dot_import_too_many_segments = "name-dot-import:too-many-segments" () =>
@@ -4236,8 +4295,8 @@ messages! {
     );
     /// An `@` selector the call does not need (a warning).
     fn_overload_at_not_needed = "fn-overload-at:not-needed" (written: &dyn std::fmt::Display, name: &dyn std::fmt::Display, args: &dyn std::fmt::Display) => format!(
-        "this `@{written}` is not needed: `{name}({args})` resolves to the same function \
-         without it, and no refinement of it disagrees here"
+        "the module `{written}` written before `{name}` is not needed: `{name}({args})` \
+         resolves to the same function without it, and no refinement of it disagrees here"
     );
     /// A function identity `name@module` whose module declares no such fn.
     fn_overload_at_no_identity_in_module = "fn-overload-at:no-identity-in-module" (name: &dyn std::fmt::Display, at_name: &dyn std::fmt::Display) => format!(

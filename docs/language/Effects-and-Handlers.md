@@ -469,7 +469,7 @@ For the same reason `Ordered IO` is not a thing you can write at a call site:
 write the claim on the individual effect.
 
 An alias is exported like anything else (`export effects IO = [...]`) and
-imported by name (`import caps.IO`). Using it pulls in whatever its members
+imported by name (`import caps/IO`). Using it pulls in whatever its members
 need, so a consumer writes `[IO]` without importing each effect separately.
 The members are the effects the alias's own module named, whatever those
 names mean in the consumer's module.

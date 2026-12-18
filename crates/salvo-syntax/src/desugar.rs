@@ -2096,6 +2096,15 @@ fn lower_one(sugar: Sugar) -> Expr {
         // read spans its field's name only, and the tuple runs from the base
         // (a written one starts at its `(`), which is how a printing tells
         // the two apart.
+        // [name-recv-qual] `h.(Net.close)(a)` is `Net.close(h, a)`: the base
+        // is the first argument of the qualified call.
+        Sugar::RecvCall { base, call, span } => match call {
+            Expr::Call { callee, type_args, mut args, named, .. } => {
+                args.insert(0, base);
+                Expr::Call { callee, type_args, args, named, span }
+            }
+            other => other,
+        },
         Sugar::Fields { base, fields, span } => {
             let elems = fields.into_iter().map(|f| Expr::Field { base: Box::new(base.clone()), span: f.span, field: f, grouped: false }).collect();
             Expr::Tuple { elems, span }

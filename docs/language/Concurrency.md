@@ -336,7 +336,7 @@ At the bottom is module `net`'s transport: bytes between two **endpoints**
 ([`NodeEndpoint`](../../lib/std/net.sv#struct-nodeendpoint)).
 
 ```salvo
-import std.net
+import std/net
 
 handler Receiving() [Console] for Ordered Inbound {           // frames arrive as messages
     mailbox { capacity: 16 }
@@ -400,7 +400,7 @@ struct Frame { title: Str, canvas: Canvas }       // therefore none either, tran
 
 - [`encode(value)`](../../lib/std/codec.sv#fn-encode) answers the bytes and
   [`decode<Point>(data)`](../../lib/std/codec.sv#fn-decode) reads them back
-  (both from `import std.codec`), `None` when the bytes are not a well-formed
+  (both from `import std/codec`), `None` when the bytes are not a well-formed
   `Point`. Both are refused at the call for a type with no wire form, naming
   the field or declaration that stops it.
 - std's process-local handles, `Pool` and the file streams, are `noremote` by
@@ -563,7 +563,7 @@ send member is its struct itself), tagged by the member's name and sent by that
 name on the wire. The union needs no declaration: its arms are named types. The arms live in a namespace named after the
 effect, one per member, named after it in CamelCase, so they are reached as
 any namespace's types are: `Inventory.Reserve`, `.Reserve` where the type is
-known, and `import shop.Inventory` brings them with the effect. Because each
+known, and `import shop/Inventory` brings them with the effect. Because each
 send member is one arm, an actor effect's send members are not overloaded,
 and two that would CamelCase alike (`get_all`, `getAll`) are refused.
 
@@ -677,7 +677,7 @@ std has three, each generic over the protocol it routes, so the group is all
 it is told:
 
 ```salvo
-import std.net.shard
+import std/net/shard
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out

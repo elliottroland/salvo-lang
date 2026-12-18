@@ -4084,3 +4084,51 @@ fn marked_arm_separator() {
     assert!(salvo_syntax::parse_type("?Err E").is_none());
     assert!(!ids("fn f(x: ?Err Int) -> Int {\n    return 1\n}\n").is_empty());
 }
+
+// --- Module paths [path-slash] ---
+
+/// [path-slash] The `/` forms parse to the tree the `@` forms have, so the
+/// checker reads one thing.
+#[test]
+fn a_module_path_parses_to_the_selector_tree() {
+    use salvo_syntax::ast::Expr;
+    let Expr::Call { callee, .. } = parse_expr_stmt("seq/map(xs, f)") else { panic!("not a call") };
+    let Expr::Scoped { base: None, name, module, .. } = *callee else { panic!("not a selector") };
+    assert_eq!((name.name.as_str(), module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>()), ("map", vec!["seq"]));
+    let Expr::Call { callee, .. } = parse_expr_stmt("xs.(core/list/size)()") else { panic!("not a call") };
+    let Expr::Scoped { base: Some(_), name, module, .. } = *callee else { panic!("not a receiver selector") };
+    assert_eq!((name.name.as_str(), module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>()), ("size", vec!["core", "list"]));
+    let Expr::Scoped { name, module, .. } = parse_expr_stmt("/Person.cmp") else { panic!("not an own name") };
+    assert_eq!((name.name.as_str(), module[0].name.as_str()), ("Person.cmp", "/"));
+    let Expr::Scoped { name, module, .. } = parse_expr_stmt("shop/Person.cmp") else { panic!("not a path") };
+    assert_eq!((name.name.as_str(), module[0].name.as_str()), ("Person.cmp", "shop"));
+    assert!(matches!(parse_expr_stmt("a / b"), Expr::Binary { .. }));
+}
+
+/// [name-recv-qual] An uppercase head inside `.( … )` is the qualified
+/// call; the field tuple is untouched; a lowercase name before an argument
+/// list is refused.
+#[test]
+fn a_parenthesized_receiver_form_is_a_qualified_call() {
+    use salvo_syntax::ast::{Expr, Sugar};
+    let Expr::Sugar(s) = parse_expr_stmt("h.(Net.close)(1)") else { panic!("not sugar") };
+    assert!(matches!(*s, Sugar::RecvCall { .. }));
+    let Expr::Call { callee, args, .. } = parse_expr_stmt_lowered("xs.(List.get)(i)") else { panic!("not a call") };
+    assert!(matches!(*callee, Expr::Field { .. }));
+    assert_eq!(args.len(), 2, "the receiver is the first argument");
+    assert!(ids_of("fn f(p: Mut P) -> None {\n    p.(a, b) = (1, 2)\n}\n").is_empty());
+    assert_eq!(ids_of("fn f(p: P) -> Int {\n    return p.(f)(3)\n}\n"), ["path-slash:recv-lowercase"]);
+    assert_eq!(ids_of("fn f(p: P) -> Int {\n    return p.(Net)()\n}\n"), ["path-slash:recv-no-function"]);
+    assert_eq!(ids_of("fn f(p: P) -> Int {\n    return p.(Net.close)\n}\n"), ["path-slash:recv-no-args"]);
+}
+
+/// [path-slash] `a /b` is no division and no name; `p.x/n` reads a path
+/// after a dot; a trailing `/` names a module where a value stands.
+#[test]
+fn the_slash_spacing_errors() {
+    assert_eq!(ids_of("fn f(a: Int, b: Int) -> Int {\n    return a /b\n}\n"), ["path-slash:space-before-only"]);
+    assert_eq!(ids_of("fn f(p: P, n: Int) -> Int {\n    return p.x/n\n}\n"), ["path-slash:after-dot"]);
+    assert_eq!(ids_of("fn f() -> Int {\n    return core/list/\n}\n"), ["path-slash:trailing-not-a-name"]);
+    assert_eq!(ids_of("fn f() -> Int {\n    return /\n}\n"), ["path-slash:own-no-name"]);
+    assert!(ids_of("fn f(a: Int, b: Int) -> Int {\n    return a / b + a/2 + (a)/b + a/(b)\n}\n").is_empty());
+}

@@ -894,7 +894,7 @@ fn main() [use] {
 /// the compile does not show).
 #[test]
 fn a_warning_reaches_the_builder_without_failing_the_run() {
-    let warned = |stderr: &str| stderr.contains("warning: this `@core.list` is not needed") && stderr.contains("main.sv:");
+    let warned = |stderr: &str| stderr.contains("warning: the module `core/list` written before `size` is not needed") && stderr.contains("main.sv:");
     for backend in ["kotlin", "rust"] {
         let dir = work_dir(&format!("warn_{backend}"));
         fs::write(dir.join("main.sv"), REDUNDANT_SELECTOR).unwrap();

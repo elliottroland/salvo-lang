@@ -940,7 +940,7 @@ fn a_redundant_selector_warns_without_stopping_emission() {
     assert!(!files.is_empty(), "the program should still emit");
     assert_eq!(warnings.len(), 1, "warnings: {warnings:?}");
     assert!(
-        warnings[0].starts_with("warning: this `@core.list` is not needed")
+        warnings[0].starts_with("warning: the module `core/list` written before `size` is not needed")
             && warnings[0].contains("main.sv:"),
         "a rendered warning with its location: {}",
         warnings[0]

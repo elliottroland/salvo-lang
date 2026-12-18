@@ -229,8 +229,8 @@ fn more(m: Thing?, xs: List<Int>) {
 }
 
 comptime fn describe<T is Struct>(t: T) -> Str {
-    let c = [describe@main(t, t)]
-    let c = [describe@main(
+    let c = [main/describe(t, t)]
+    let c = [main/describe(
         t,
         t
     )]

@@ -386,6 +386,9 @@ pub struct OverPartsDecl {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImportDecl {
     pub path: Vec<Ident>,
+    /// [path-slash] `import shop/list/`: the trailing `/` says the last
+    /// segment names a module, never a member of the one before it.
+    pub module_mark: bool,
     pub alias: Option<Ident>,
     pub span: Span,
 }
@@ -3083,18 +3086,25 @@ pub enum Sugar {
     /// (or an element of a tuple there) may be one, which the parser checks;
     /// `span` runs from the base to the `)`.
     Fields { base: Expr, fields: Vec<Ident>, span: Span },
+    /// [name-recv-qual] `h.(Net.close)()`, `xs.(core/list/size)(a)`: the call
+    /// `Net.close(h)`, `core/list/size(xs, a)` of a qualified function, written
+    /// with its first argument before the dot. `call` is the [`Expr::Call`]
+    /// as the parentheses and what follows them read: the qualified name as
+    /// its callee, and the arguments after `base`. `span` runs from the base
+    /// to the `)` of the argument list.
+    RecvCall { base: Expr, call: Expr, span: Span },
 }
 
 impl Sugar {
     pub fn span(&self) -> Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => *span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::RecvCall { span, .. } => *span,
         }
     }
 
     fn span_mut(&mut self) -> &mut Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::RecvCall { span, .. } => span,
         }
     }
 }

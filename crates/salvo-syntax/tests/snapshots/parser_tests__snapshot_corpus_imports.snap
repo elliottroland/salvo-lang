@@ -21,6 +21,7 @@ Module {
                         span: 18..24,
                     },
                 ],
+                module_mark: false,
                 alias: None,
                 span: 0..24,
             },
@@ -37,6 +38,7 @@ Module {
                         span: 37..40,
                     },
                 ],
+                module_mark: false,
                 alias: None,
                 span: 25..40,
             },
@@ -57,6 +59,7 @@ Module {
                         span: 57..60,
                     },
                 ],
+                module_mark: false,
                 alias: Some(
                     Ident {
                         name: "ext_add",
@@ -82,6 +85,7 @@ Module {
                         span: 88..91,
                     },
                 ],
+                module_mark: false,
                 alias: None,
                 span: 72..91,
             },

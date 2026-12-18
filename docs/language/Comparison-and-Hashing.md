@@ -220,7 +220,7 @@ files its arms come from ([Unions](Unions.md#stamping-at-a-union)). A union
 with a row (`type Outcome<T, ...E> = Done T ?| Fail ...E`) takes no clause:
 what it compares depends on the members of an instance's row, so you stamp at
 the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool
-by eq@auto`, where two different members are never equal.
+by auto/eq`, where two different members are never equal.
 
 A named union also has a body, after the clause, in which its functions are
 declared on it as a struct's are: a hand-written member there meets the
@@ -308,7 +308,7 @@ export struct Person { name: Str, age: Int }
 export fn cmp(a: Person, b: Person) -> Int { return cmp(a.age, b.age) }
 
 // other.sv
-import people.Person
+import people/Person
 fn cmp(a: Person, b: Person) -> Int { … }   // ERROR: `cmp` on `Person` is
                                             // declared only in people.sv
 ```
@@ -595,8 +595,8 @@ compares with its own function (`Json`'s arms are spelled out, so
 
 ```salvo
 type Key = Json | Str
-fn key_eq(a: Key, b: Key) -> Bool by eq@auto
-fn key_hash(value: Key) -> Long by hash@auto
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq
+fn key_hash(value: Key) -> Long by auto/hash
 ```
 
 The function is passed explicitly in both cases, and a lambda will not do,

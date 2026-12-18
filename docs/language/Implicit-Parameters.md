@@ -419,7 +419,7 @@ implicits on a function: `struct HashMap<K, V>(?Hashed<K>)` has the slots
 
 ## Worked example: `std`'s heap
 
-`import std.heap` brings a binary heap that is **not a container**: it is a
+`import std/heap` brings a binary heap that is **not a container**: it is a
 claim on an ordinary `List<T>`, arranged and kept by the ordering it was
 built with. Every piece of this page appears in it; its module page is
 [std.heap](../../lib/std/heap.sv).
@@ -473,7 +473,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
 Using it:
 
 ```salvo
-import std.heap
+import std/heap
 
 fn main() [use] {
     use StdConsole()

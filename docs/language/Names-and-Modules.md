@@ -3,12 +3,12 @@
 ## Overview
 
 Every function in a Salvo program has a **full name** made of three parts: the
-module it is declared in, an optional namespace, and its own name. Inside a
-module the parts are joined with `.`:
+module it is declared in, an optional namespace, and its own name. A module is
+written with `/` between its segments, and everything inside a module with `.`:
 
 ```salvo
-shop.Person.cmp          // module shop, namespace Person, function cmp
-std.core.seq.map         // module std.core.seq, no namespace, function map
+shop/Person.cmp          // module shop, namespace Person, function cmp
+std/core/seq/map         // module std/core/seq, no namespace, function map
 ```
 
 What makes full names affordable to write is that **a use may write any
@@ -32,7 +32,7 @@ export namespace Square {
 
 ```salvo
 // main.sv
-import shop.shapes
+import shop/shapes
 
 fn main() [use] -> None {
     use StdConsole()
@@ -56,9 +56,120 @@ only from a module. Koka also lets a call write any suffix of a name; Salvo
 adds the namespace between the module and the name. Lean writes `List.map` for
 a function in the namespace of a type, and so does Roc.
 
-The rest of this page covers how a written name finds its functions and how the
-answer is ranked, claim namespaces, which hold the checked and the precise
-version of one operation under one name, and effect members.
+The rest of this page covers how a name is written and what the spacing around
+`/` means, how a written name finds its functions and how the answer is ranked,
+claim namespaces, which hold the checked and the precise version of one
+operation under one name, and effect members.
+
+## Writing a name
+
+**`/` goes between modules, `.` inside one.** A module path is a run of
+lowercase segments joined by `/`. After the last segment a `.` continues inside
+the module: a namespace, then a function, a type or a tag.
+
+```salvo
+std/json                     // a module
+shop/Person                  // the namespace Person of module shop
+shop/Person.cmp              // its function cmp
+errors/Cancelled             // the type Cancelled of module errors
+seq/map                      // `seq` is a suffix of std/core/seq: the function map
+```
+
+A module may be written by **any unambiguous trailing part** of its path:
+`list/size` is `std/core/list/size` when no other visible module ends in
+`list`. A suffix that fits two modules is an error naming both ("`list` is
+ambiguous: it is a suffix of `std/core/list` and `shop/list`"), and the
+remedy is more of the path. The full path always works. An `import` is the
+exception: it says where a name comes from, so it writes the whole path.
+
+A name written with a module path stands wherever the bare name does: as a
+callee, as a value, as a type (`errors/Cancelled`, in a type position, a struct
+literal or an `is` test), as the target of a `refn`, of a `by` clause and of a
+mint (`replyto net/finish("row")`), as a comptime call (`[json/to_json(x)]`) and
+as the function a slot carries (`SortedSet<Str>(core/str/by_len)`).
+
+A lowercase head followed by `.` is **always a value**: `shop.name` is the
+field `name` of the variable `shop`, whatever modules exist. A module is only
+ever reached through `/`.
+
+**Spacing decides what `/` means.** An identifier, `/` and an identifier with no
+space anywhere in the run is one qualified name. Division is written with
+spaces:
+
+```salvo
+let share = total / count        // division
+let f = seq/map                  // a name
+```
+
+`total/count` is never quietly division. It is read as a name, and the checker
+reports that no module `total` is in scope. A digit or a bracket is not an
+identifier, so `x/2`, `x/(n)` and `(a)/b` are divisions, and `salvo fmt` prints
+every binary arithmetic operator with a space on each side, so a formatted
+program never has the question. A `/` with a space before it and none after,
+`a /b`, is an error, and so is a qualified name after a receiver's `.`
+(`p.x/n`): both ask for the spaces of a division.
+
+**A trailing `/` names a module on its own.** Where a module and a function
+could both be meant, the slash says which:
+
+```salvo
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq    // the function eq of module auto
+fn key_hash(a: Key) -> Long by auto/hash
+```
+
+In `by auto` the name is the comptime function `auto`; `by auto/` is the module
+`std/core/auto` ([Compile-Time Functions](Compile-Time-Functions.md)). The `/`
+counts as trailing when no identifier touches it on the right and what follows
+it is white space, `)`, `,`, `]` or `}`. In an import the mark says the last
+segment is a module (see [Modules](Modules.md#imports)).
+
+**A leading `/` names the current module's own top level.** `/cmp` is the
+top-level function `cmp` of the module the line is in, and `/Person.cmp` its
+`Person.cmp`. It is the short way to write the module's own path, `shop/cmp`,
+and it is relative to the file's own module, not to the source root. It is a
+callee, a value and an implicit's override like any full name, and names exactly
+that function: another module's `cmp` is not a candidate, and neither is a
+`Person.cmp` that merely ends in `cmp`:
+
+```salvo
+sort(xs, cmp = /cmp)             // this module's own top-level cmp, not Person.cmp
+let f = /Person.cmp
+let n = /cmp(a, b)
+let heap: Mut Heap<Person>(/cmp) = Mut Heap(cmp = /cmp)
+```
+
+Spacing tells it from division: a `/` where an operand starts is this prefix,
+after an operand `/` is division and wants a space on each side (`a / b`). A `/`
+standing alone means nothing, and `/core/list/size` is two things, not one name.
+
+**After a receiver dot, a qualified function is parenthesized.** The dot call
+`xs.size()` is the call `size(xs)`. To name a particular function in that form,
+put its qualified name in parentheses:
+
+```salvo
+xs.(List.get)(i)                 // List.get(xs, i)
+h.(Net.close)()                  // Net.close(h)
+xs.(core/list/size)()            // core/list/size(xs)
+```
+
+The parentheses are the only form: `xs.core/list/size()` and `h.Net.close()`
+are not calls. The same parentheses carry the field-tuple form `p.(a, b)`, which
+reads two fields as the tuple `(p.a, p.b)`. Casing and `/` tell them apart: a
+field is lowercase and has no `/`, so an uppercase head, or a module path, inside
+`.( … )` and followed by an argument list is the qualified call. `p.(a, b)` is a
+tuple of fields; `h.(Net.close)()` is a call. A single lowercase name in the
+parentheses before an argument list, `p.(f)(3)`, is an error: write `f(p, 3)` or
+`p.f(3)`. This is the one place where something after a value's `.` is not one
+of its members.
+
+**A slot's function is written by its full name.** A type that carries a function
+(`Heap<Person>(Person.cmp)`, `SortedSet<Str>(/by_len)`) names it as a call would:
+`Person.cmp` is the namespaced function, `/by_len` this module's own, and
+`shop/by_len` the one of another module.
+
+`@` marks `k@self(args)` (a handler's own message), `self@Face` (its own
+address) and `name@[site]` (the function a comptime template's stamping site
+sees).
 
 ## Reaching a function
 
@@ -83,7 +194,8 @@ The same filter serves every way of naming a function:
 | `cmp(a, b)` | every visible function ending in `cmp`; the arguments choose |
 | `a.cmp(b)` | the same, with `a` as the first argument |
 | `Person.cmp(a, b)` | only those in a namespace ending in `Person` |
-| `size@core.list(xs)` | only those of a module ending in `core.list` ([Functions](Functions.md#saying-which-one-you-meant)) |
+| `core/list/size(xs)` | only those of a module ending in `core/list` ([Functions](Functions.md#saying-which-one-you-meant)) |
+| `/cmp(a, b)` | only the top-level `cmp` of this module |
 | `sort(xs, cmp = Person.cmp)` | an implicit's override, by full name |
 | `let f = Idx.get` | a function value: the one function `Idx.get` |
 
@@ -117,13 +229,13 @@ not say which, so the use must (`apply_any(Int.tag)`), or an argument must fix
 `T`.
 
 **Imports.** An import brings what it names. A whole-module import brings every
-function of the module, and a namespace import (`import shop.Person`) brings the
+function of the module, and a namespace import (`import shop/Person`) brings the
 namespace's functions both under `Person.` and as bare candidates. An import of
 a base name brings every function of the module with that name, flat or
 namespaced:
 
 ```salvo
-import shop.peek     // every function of shop named peek: peek, Heap.peek, Deque.peek
+import shop/peek     // every function of shop named peek: peek, Heap.peek, Deque.peek
 ```
 
 So an import reads the same whichever way the module arranges its functions. It
@@ -137,10 +249,10 @@ filter left: the most specific signature wins, no single winner is an error, and
 a candidate wins only by being at least as specific in every argument and more
 specific in one.
 
-**A selector's module is a trailing part of the module's path.** `size@m(xs)`
+**A module in a name is a trailing part of the module's path.** `m/size(xs)`
 looks for `size` in the modules whose path ends in `m`, then in any namespace of
 them, then by base name: it finds the `size` inside `namespace Box` of module
-`m`. A module `mm` is not `m`, and a capitalized selector names a type, not a
+`m`. A module `mm` is not `m`, and a capitalized name before the `/` is not a
 module. A suffix that fits two modules that both hold a fitting function is an
 error naming both.
 

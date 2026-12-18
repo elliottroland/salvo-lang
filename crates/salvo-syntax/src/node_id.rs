@@ -601,7 +601,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
 }
 
 fn import<V: MutVisitor>(n: &mut V, i: &mut ImportDecl) {
-    let ImportDecl { path, alias, span } = i;
+    let ImportDecl { path, module_mark: _, alias, span } = i;
     n.visit_span(span);
     idents(n, path);
     if let Some(a) = alias {

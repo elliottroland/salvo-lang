@@ -196,6 +196,14 @@ pub const SITE_SELF_SELECTOR: &str = "[site canbe self]";
 pub fn is_site_selector(name: &str) -> bool {
     name == SITE_SELECTOR || name == SITE_SELF_SELECTOR
 }
+/// [path-slash] The one-segment module selector a leading `/` writes
+/// (`/cmp`): the file's own module, its top level. No module is named `/`.
+pub const OWN_SELECTOR: &str = "/";
+
+/// [path-slash] Whether a module segment is the leading-`/` selector.
+pub fn is_own_selector(name: &str) -> bool {
+    name == OWN_SELECTOR
+}
 /// [handler-init] The contextual name of a handler's `init { … }` block.
 pub const INIT_BLOCK: &str = "init";
 
@@ -835,6 +843,34 @@ impl<'s> Parser<'s> {
                 None
             }
         }
+    }
+
+    /// [path-slash] Whether the cursor is on a module path token
+    /// (`seq/map`, `core/list/`).
+    fn at_path(&self) -> bool {
+        matches!(self.kind(), TokenKind::Path { .. })
+    }
+
+    /// [path-slash] The segments of a module path token, each with its own
+    /// span (they sit contiguous in the source, `/` between), and whether a
+    /// trailing `/` closes it.
+    fn path_idents(tok: &Token) -> Option<(Vec<Ident>, bool)> {
+        let TokenKind::Path { segments, trailing } = &tok.kind else { return None };
+        let mut at = tok.span.start;
+        let mut out = Vec::with_capacity(segments.len());
+        for seg in segments {
+            let end = at + seg.len() as u32;
+            out.push(Ident { name: seg.clone(), span: Span::new(at, end) });
+            at = end + 1;
+        }
+        Some((out, *trailing))
+    }
+
+    /// [path-slash] Consumes the module path token at the cursor.
+    fn take_path(&mut self) -> Option<(Vec<Ident>, bool)> {
+        let parsed = Self::path_idents(self.peek())?;
+        self.bump();
+        Some(parsed)
     }
 
     fn at_ident(&self) -> bool {
@@ -1587,9 +1623,18 @@ impl<'s> Parser<'s> {
 
     fn parse_import(&mut self) -> Option<ImportDecl> {
         let start = self.expect(&TokenKind::KwImport)?.span;
-        let mut path = vec![self.ident()?];
-        while self.eat(&TokenKind::Dot).is_some() {
-            path.push(self.ident()?);
+        // [path-slash] `import std/json`: the modules of the path are
+        // separated by `/`, and what follows a capitalized segment by `.`
+        // (`import shop/Person.cmp`). The `.` between modules is the old
+        // spelling, still read.
+        let (mut path, module_mark) = match self.take_path() {
+            Some((path, mark)) => (path, mark),
+            None => (vec![self.ident()?], false),
+        };
+        if !module_mark {
+            while self.eat(&TokenKind::Dot).is_some() {
+                path.push(self.ident()?);
+            }
         }
         let alias = if self.at(&TokenKind::KwAs) && self.same_line() {
             self.bump();
@@ -1603,6 +1648,7 @@ impl<'s> Parser<'s> {
             .unwrap_or_else(|| path.last().unwrap().span);
         Some(ImportDecl {
             path,
+            module_mark,
             alias,
             span: start.to(end),
         })
@@ -2382,6 +2428,19 @@ impl<'s> Parser<'s> {
             return Some(None);
         }
         let start = self.bump().span;
+        // [path-slash] `by auto/` is the module `auto`, `by mymod/auto` the
+        // comptime fn `auto` of the module `mymod`.
+        if self.at_path() {
+            let (mut segs, trailing) = self.take_path()?;
+            let last = segs.last()?.span;
+            if trailing {
+                let slash = Span::new(last.end, last.end + 1);
+                return Some(Some(ByRef { path: segs, at: Some(ByAt::Module(slash)), span: start.to(slash) }));
+            }
+            let name = segs.pop()?;
+            let span = start.to(name.span);
+            return Some(Some(ByRef { path: vec![name], at: Some(ByAt::Fn(segs)), span }));
+        }
         // [obligation-by] `by @auto`: a leading `@` says the path is a module
         // (a module stands on the right of `@`, as in `size@list`).
         let mut at = None;
@@ -2730,9 +2789,16 @@ impl<'s> Parser<'s> {
     fn parse_refn(&mut self) -> Option<RefnDecl> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwRefn)?.span;
-        let name = self.ident_value("refinement")?;
+        // [path-slash] `refn core/list/size(…)`: the module before the name.
+        let (name, path_at) = match self.path_name() {
+            Some(Some((name, module))) => (name, Some(module)),
+            Some(None) => (self.ident_value("refinement")?, None),
+            None => return None,
+        };
         // [qual-refn-match] An optional `@module` selector scopes the match.
-        let at = if self.at(&TokenKind::At) && self.same_line() {
+        let at = if path_at.is_some() {
+            path_at
+        } else if self.at(&TokenKind::At) && self.same_line() {
             self.bump();
             self.ident_dotted_path()
         } else {
@@ -3743,8 +3809,12 @@ impl<'s> Parser<'s> {
     /// Whether the next token is an identifier naming a *type*
     /// [name-casing] — which is what tells `?Field<T>` from `?cmp: …`.
     fn at_type_name(&self) -> bool {
-        matches!(&self.kind(), TokenKind::Ident(name)
-            if name.starts_with(|c: char| c.is_uppercase()))
+        match self.kind() {
+            TokenKind::Ident(name) => name.starts_with(|c: char| c.is_uppercase()),
+            // [path-slash] `shop/Cart`: a type through its module.
+            TokenKind::Path { segments, trailing: false } => segments.last().is_some_and(|l| l.starts_with(|c: char| c.is_uppercase())),
+            _ => false,
+        }
     }
 
     fn parse_effect_list(&mut self) -> Option<Vec<EffectRef>> {
@@ -4927,7 +4997,8 @@ impl<'s> Parser<'s> {
         // `+` in a type is meaningless and the checker reports it.
         let mut established_first = false;
         if self.at(&TokenKind::Plus)
-            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+            && (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+                || matches!(&self.peek_at(1).kind, TokenKind::Path { segments, trailing: false } if segments.last().is_some_and(|l| l.starts_with(|c: char| c.is_uppercase()))))
         {
             self.bump();
             established_first = true;
@@ -4960,7 +5031,8 @@ impl<'s> Parser<'s> {
         loop {
             let established = if self.at(&TokenKind::Plus)
                 && self.same_line()
-                && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+                && (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+                    || matches!(&self.peek_at(1).kind, TokenKind::Path { segments, trailing: false } if segments.last().is_some_and(|l| l.starts_with(|c: char| c.is_uppercase()))))
             {
                 self.bump();
                 true
@@ -4969,6 +5041,7 @@ impl<'s> Parser<'s> {
             };
             if !established
                 && !((self.at_ident()
+                    || self.at_type_name()
                     || matches!(
                         self.kind(),
                         TokenKind::KwOnce | TokenKind::KwLinear
@@ -5345,6 +5418,87 @@ impl<'s> Parser<'s> {
         Some(Ident { name, span })
     }
 
+    /// [path-slash] A module path at the cursor, as a written name: the
+    /// segments after the modules (a capitalized last one takes the
+    /// `.Name` segments that follow it, `shop/Person.cmp`) as one name, and
+    /// the modules as one dotted selector, the form `name@module` has. `Some(None)`
+    /// when the cursor is on no path, `None` after a reported error.
+    fn path_name(&mut self) -> Option<Option<(Ident, Ident)>> {
+        if !self.at_path() {
+            return Some(None);
+        }
+        let (name, module) = self.path_name_parts()?;
+        let mut text = String::new();
+        for (i, m) in module.iter().enumerate() {
+            if i > 0 {
+                text.push('.');
+            }
+            text.push_str(&m.name);
+        }
+        let span = module.first()?.span.to(module.last()?.span);
+        Some(Some((name, Ident { name: text, span })))
+    }
+
+    /// [path-slash] The name and the modules of the path token at the cursor
+    /// (consumed). A path that ends in `/` names a module and no name: an
+    /// error here.
+    fn path_name_parts(&mut self) -> Option<(Ident, Vec<Ident>)> {
+        let (mut segs, trailing) = self.take_path()?;
+        if trailing {
+            let span = segs.first()?.span.to(segs.last()?.span);
+            let text = segs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join("/");
+            self.error(messages::path_slash_trailing_not_a_name(&text), span);
+            return None;
+        }
+        let mut name = segs.pop()?;
+        if segs.is_empty() {
+            return Some((name, segs));
+        }
+        // `shop/Person.cmp`: what follows a capitalized segment is its member.
+        while name.name.starts_with(|c: char| c.is_uppercase())
+            && self.at(&TokenKind::Dot)
+            && self.touches_prev()
+            && matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+            && self.peek_at(1).span.start == self.peek().span.end
+        {
+            self.bump();
+            let seg = self.ident()?;
+            name = Ident { name: format!("{}.{}", name.name, seg.name), span: name.span.to(seg.span) };
+        }
+        Some((name, segs))
+    }
+
+    /// [path-slash] At offset `at` from the cursor, a fn identity written by
+    /// its full name in a value-argument block: `/by_len`, `/Person.cmp`
+    /// (this module's own), `Person.cmp`, `Outer.Inner.cmp` (a namespaced
+    /// fn), each followed by `,` or `)`. The tokens it takes.
+    fn identity_by_full_name_at(&self, at: usize) -> Option<usize> {
+        let mut i = at;
+        let own = matches!(self.peek_at(i).kind, TokenKind::Slash)
+            && self.peek_at(i).span.end == self.peek_at(i + 1).span.start;
+        if own {
+            i += 1;
+        }
+        let upper = |k: &TokenKind| matches!(k, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()));
+        let lower = |k: &TokenKind| matches!(k, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()));
+        if own && lower(&self.peek_at(i).kind) {
+            return matches!(self.peek_at(i + 1).kind, TokenKind::Comma | TokenKind::RParen).then_some(i + 1 - at);
+        }
+        if !upper(&self.peek_at(i).kind) {
+            return None;
+        }
+        while matches!(self.peek_at(i + 1).kind, TokenKind::Dot) && upper(&self.peek_at(i + 2).kind) {
+            i += 2;
+        }
+        if matches!(self.peek_at(i + 1).kind, TokenKind::Dot)
+            && lower(&self.peek_at(i + 2).kind)
+            && matches!(self.peek_at(i + 3).kind, TokenKind::Comma | TokenKind::RParen)
+        {
+            return Some(i + 3 - at);
+        }
+        None
+    }
+
     fn parse_type_ref(&mut self) -> Option<TypeRef> {
         self.parse_type_ref_opts(true)
     }
@@ -5389,7 +5543,13 @@ impl<'s> Parser<'s> {
                 span,
             });
         }
-        let name = self.type_ref_name()?;
+        // [path-slash] `errors/Cancelled`, `core/list/size`: the module
+        // path before the name, read as the `@` selector after it.
+        let (name, mut at) = match self.path_name() {
+            Some(Some((name, module))) => (name, Some(module)),
+            Some(None) => (self.type_ref_name()?, None),
+            None => return None,
+        };
         let mut args = Vec::new();
         let mut end = name.span;
         // [cmp-carry] `cmp@Person` / `size@core.list` — a function **identity**
@@ -5397,8 +5557,7 @@ impl<'s> Parser<'s> {
         // ordering carries. The selector is what tells an identity from a type
         // without knowing the slot; a bare name is decided by the slot at
         // lowering, and where no slot expects one it stays an ordinary type.
-        let mut at = None;
-        if self.at(&TokenKind::At) && self.same_line() {
+        if at.is_none() && self.at(&TokenKind::At) && self.same_line() {
             self.bump();
             let sel = self.ident_dotted_path()?;
             end = sel.span;
@@ -5465,6 +5624,11 @@ impl<'s> Parser<'s> {
                 && matches!(self.peek_at(2).kind, TokenKind::Int { .. })
                 && matches!(self.peek_at(3).kind, TokenKind::Comma | TokenKind::RParen));
         let value_first = matches!(self.peek_at(1).kind, TokenKind::Question)
+            // [path-slash] `SortedSet<Str>(core/str/by_len)`: a fn identity
+            // written through its module.
+            || (matches!(self.peek_at(1).kind, TokenKind::Path { trailing: false, .. })
+                && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RParen))
+            || self.identity_by_full_name_at(1).is_some()
             || (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
                 && matches!(
                     self.peek_at(2).kind,
@@ -5531,6 +5695,46 @@ impl<'s> Parser<'s> {
                             from: Vec::new(),
                             at: None,
                             binder: true,
+                            established: false,
+                            union_head: false,
+                            span,
+                        },
+                    });
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        break;
+                    }
+                    continue;
+                }
+                // [path-slash] A fn identity by its full name: `/by_len` (this
+                // module's own), `Person.cmp` (a namespaced fn).
+                if self.identity_by_full_name_at(0).is_some() {
+                    let slash = self.at(&TokenKind::Slash).then(|| self.bump().span);
+                    let mut segs = vec![self.ident()?];
+                    while self.eat(&TokenKind::Dot).is_some() {
+                        segs.push(self.ident()?);
+                    }
+                    let join = |segs: &[Ident]| Ident {
+                        name: segs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join("."),
+                        span: segs[0].span.to(segs[segs.len() - 1].span),
+                    };
+                    let (name, at) = match slash {
+                        Some(slash) => (join(&segs), Ident { name: OWN_SELECTOR.to_string(), span: slash }),
+                        None => {
+                            let last = segs.pop()?;
+                            (last, join(&segs))
+                        }
+                    };
+                    let span = at.span.to(name.span);
+                    value_args.push(Type::Named {
+                        qualifiers: Vec::new(),
+                        base: TypeRef {
+                            alias: None,
+                            name,
+                            args: Vec::new(),
+                            value_args: Vec::new(),
+                            from: Vec::new(),
+                            at: Some(at),
+                            binder: false,
                             established: false,
                             union_head: false,
                             span,
@@ -7743,6 +7947,15 @@ impl<'s> Parser<'s> {
             // A plain binary operator. `rbp = lbp + 1` makes it left-associative.
             let InfixKind::Binary(op) = kind else { break };
             let at = self.bump().span;
+            // [path-slash] A division has a space on both sides; `a /b` is
+            // neither that nor a name.
+            if op == BinaryOp::Div
+                && self.pos >= 2
+                && self.tokens[self.pos - 2].span.end != at.start
+                && self.peek().span.start == at.end
+            {
+                self.error(messages::path_slash_space_before_only(), at);
+            }
             if !matches!(op, BinaryOp::Or | BinaryOp::And) {
                 self.refuse_trailing(crate::print::binary_symbol(op), at);
             }
@@ -8079,6 +8292,11 @@ impl<'s> Parser<'s> {
                 refs.push(self.parse_type_ref()?);
                 continue;
             }
+            // [path-slash] `is errors/Cancelled`: a type through its module.
+            if matches!(self.kind(), TokenKind::Path { trailing: false, .. }) {
+                refs.push(self.parse_type_ref()?);
+                continue;
+            }
             let TokenKind::Ident(name) = self.kind() else {
                 break;
             };
@@ -8309,6 +8527,104 @@ impl<'s> Parser<'s> {
     /// fields of `base`, which must be a place whose subscripts are names or
     /// literals (the lowering writes the base once per field). A path
     /// (`p.(a.x, b)`) is refused: the long form writes one.
+    /// [name-recv-qual] At the `(` after a receiver dot: whether the
+    /// parentheses hold a qualified function (a module path, or a name with a
+    /// capital: a type, an effect) and not field names, which are lowercase
+    /// and have no `/`. A lone lowercase name followed by an argument list is
+    /// taken here too, to refuse it [name-recv-qual].
+    fn recv_form_ahead(&self) -> bool {
+        match &self.peek_at(1).kind {
+            TokenKind::Path { .. } => true,
+            TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()) => true,
+            TokenKind::Ident(_) => {
+                matches!(self.peek_at(2).kind, TokenKind::RParen)
+                    && matches!(self.peek_at(3).kind, TokenKind::LParen)
+                    && self.peek_at(3).span.start == self.peek_at(2).span.end
+            }
+            _ => false,
+        }
+    }
+
+    /// [name-recv-qual] `x.(Net.close)(a)`, `x.(List.get)(i)`,
+    /// `x.(core/list/size)()`: the qualified function in the parentheses,
+    /// then its argument list, and `x` is the first argument. The parentheses
+    /// hold nothing else: `p.(f)(3)` is refused, `p.(a, b)` is the field tuple.
+    fn parse_recv_call(&mut self, base: Expr) -> Option<Expr> {
+        self.bump(); // (
+        self.group_depth += 1;
+        let callee = self.parse_recv_callee();
+        self.group_depth -= 1;
+        let Some(callee) = callee else {
+            // Reported: read through the parentheses and the argument list.
+            while !self.at(&TokenKind::RParen) && !self.at_eof() {
+                self.bump();
+            }
+            let close = self.bump().span;
+            if self.at(&TokenKind::LParen) && self.same_line() {
+                let _ = self.parse_call_args();
+            }
+            return Some(Expr::Error { span: base.span().to(close) });
+        };
+        self.expect(&TokenKind::RParen)?;
+        // A module path is the selector `x.f@m(…)` has: the call keeps `x`
+        // as its receiver, and the arguments that follow parse as any call's.
+        if let Expr::Scoped { base: None, name, module, span } = callee {
+            let span = base.span().to(span);
+            return Some(Expr::Scoped { base: Some(Box::new(base)), name, module, span });
+        }
+        let call = if self.at(&TokenKind::Lt) && self.same_line() {
+            match self.try_parse_generic_call(&callee) {
+                Some(call) => call,
+                None => {
+                    let found = self.kind().describe();
+                    let span = callee.span();
+                    self.error(messages::path_slash_recv_no_args(&found), span);
+                    return Some(Expr::Error { span: base.span().to(span) });
+                }
+            }
+        } else if self.at(&TokenKind::LParen) && self.same_line() {
+            let (args, named, end) = self.parse_call_args()?;
+            let span = callee.span().to(end);
+            Expr::Call { callee: Box::new(callee), type_args: Vec::new(), args, named, span }
+        } else {
+            let found = self.kind().describe();
+            self.error(messages::path_slash_recv_no_args(&found), callee.span());
+            return Some(Expr::Error { span: base.span().to(callee.span()) });
+        };
+        let span = base.span().to(call.span());
+        Some(Expr::Sugar(Box::new(Sugar::RecvCall { base, call, span })))
+    }
+
+    /// [name-recv-qual] The name inside `.( … )`: a module path (`core/list/size`,
+    /// `shop/Person.cmp`) or a capitalized head and the `.name`s after it
+    /// (`Net.close`, `List.get`, `Idx.get`).
+    fn parse_recv_callee(&mut self) -> Option<Expr> {
+        if self.at_path() {
+            let (name, module) = self.path_name_parts()?;
+            let span = module.first()?.span.to(name.span);
+            return Some(Expr::Scoped { base: None, name, module, span });
+        }
+        let first = self.ident()?;
+        if !first.name.starts_with(|c: char| c.is_uppercase()) {
+            self.error(messages::path_slash_recv_lowercase(&first.name), first.span);
+            return None;
+        }
+        let mut callee = Expr::Ident(first.clone());
+        let mut dotted = false;
+        while self.at(&TokenKind::Dot) && matches!(self.peek_at(1).kind, TokenKind::Ident(_)) {
+            self.bump();
+            let field = self.ident()?;
+            let span = callee.span().to(field.span);
+            callee = Expr::Field { base: Box::new(callee), field, span, grouped: false };
+            dotted = true;
+        }
+        if !dotted {
+            self.error(messages::path_slash_recv_no_function(&first.name), first.span);
+            return None;
+        }
+        Some(callee)
+    }
+
     fn parse_field_tuple(&mut self, base: Expr) -> Option<Expr> {
         let open = self.bump().span;
         self.group_depth += 1;
@@ -8373,7 +8689,10 @@ impl<'s> Parser<'s> {
                     // [assign-tuple] `p.(a, b)`: the short form of `(p.a,
                     // p.b)`, kept as written [syntax-lowered].
                     if self.at(&TokenKind::LParen) {
-                        expr = self.parse_field_tuple(expr)?;
+                        // [name-recv-qual] `h.(Net.close)()`: a qualified
+                        // function called with `h` first, in the same
+                        // parentheses.
+                        expr = if self.recv_form_ahead() { self.parse_recv_call(expr)? } else { self.parse_field_tuple(expr)? };
                         continue;
                     }
                     // `t.0` — a tuple element by constant index
@@ -8402,6 +8721,17 @@ impl<'s> Parser<'s> {
                             grouped: false,
                         };
                         continue;
+                    }
+                    // [path-slash] `p.x/n` reads `x/n` as a module path: a
+                    // division is written with spaces.
+                    if self.at_path() {
+                        let tok = self.bump();
+                        let text = match &tok.kind {
+                            TokenKind::Path { segments, .. } => segments.join("/"),
+                            _ => String::new(),
+                        };
+                        self.error(messages::path_slash_after_dot(&text), tok.span);
+                        return Some(Expr::Error { span: expr.span().to(tok.span) });
                     }
                     let field = self.ident()?;
                     let span = expr.span().to(field.span);
@@ -9022,16 +9352,31 @@ impl<'s> Parser<'s> {
     /// no splice call either — a binder's name has no `@` — and is reported
     /// with the spelling it may have meant.
     fn parse_comptime_call(&mut self) -> Option<Expr> {
-        if !(self.at(&TokenKind::LBracket) && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))) {
+        if !(self.at(&TokenKind::LBracket)
+            && (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
+                || matches!(&self.peek_at(1).kind, TokenKind::Path { trailing: false, .. })))
+        {
             return None;
         }
         let snap = self.snapshot();
         let parsed = (|| {
             let open = self.bump().span;
-            let name = self.ident()?;
+            // [path-slash] `[json/to_json(x)]` is `[to_json@json(x)]`.
+            let (name, written_module) = if self.at_path() {
+                let (name, module) = self.path_name_parts()?;
+                (name, Some(module))
+            } else {
+                (self.ident()?, None)
+            };
             let mut text = name.name.clone();
             let mut name_span = name.span;
-            if self.at(&TokenKind::At) {
+            if let Some(module) = &written_module {
+                text.push('@');
+                text.push_str(&module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("."));
+                if let Some(first) = module.first() {
+                    name_span = first.span.to(name_span);
+                }
+            } else if self.at(&TokenKind::At) {
                 self.bump();
                 let m = self.ident()?;
                 text.push('@');
@@ -9479,9 +9824,9 @@ impl<'s> Parser<'s> {
                 }
                 // [actor-replyto] `replyto k(...)` / `replyto! k(...)`.
                 if self.at_word("replyto")
-                    && (matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+                    && (matches!(self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::Path { .. })
                         || (matches!(self.peek_at(1).kind, TokenKind::Bang)
-                            && matches!(self.peek_at(2).kind, TokenKind::Ident(_))))
+                            && matches!(self.peek_at(2).kind, TokenKind::Ident(_) | TokenKind::Path { .. })))
                 {
                     return self.parse_replyto();
                 }
@@ -9502,6 +9847,12 @@ impl<'s> Parser<'s> {
                 }
                 self.parse_ident_expr()
             }
+            // [path-slash] `seq/map`, `errors/Cancelled`: a name through its
+            // module.
+            TokenKind::Path { .. } => self.parse_path_expr(),
+            // [path-slash] `/cmp`, `/Person.cmp`: a name of this module's own
+            // top level, where an operand starts.
+            TokenKind::Slash => self.parse_own_expr(),
             TokenKind::LParen => {
                 // [struct-lit-condition] As in call arguments.
                 let saved = std::mem::replace(&mut self.no_struct, false);
@@ -9530,6 +9881,83 @@ impl<'s> Parser<'s> {
                 None
             }
         }
+    }
+
+    /// [path-slash] A module path as an operand: `seq/map` is the function
+    /// `map` of the module `seq` (the `map@seq` selector), `errors/Cancelled`
+    /// a type through its module, a struct literal when braces follow it. A
+    /// path after a `.` is a division written without spaces.
+    fn parse_path_expr(&mut self) -> Option<Expr> {
+        let tok = self.peek().clone();
+        if self.pos > 0
+            && matches!(self.tokens[self.pos - 1].kind, TokenKind::Dot)
+            && self.tokens[self.pos - 1].span.end == tok.span.start
+        {
+            let text = match &tok.kind {
+                TokenKind::Path { segments, .. } => segments.join("/"),
+                _ => String::new(),
+            };
+            self.error(messages::path_slash_after_dot(&text), tok.span);
+        }
+        let upper_last = matches!(&tok.kind, TokenKind::Path { segments, trailing: false }
+            if segments.last().is_some_and(|l| l.starts_with(|c: char| c.is_uppercase())));
+        if upper_last && !self.no_struct {
+            let snap = self.snapshot();
+            if let Some(ty) = self.parse_type_atom() {
+                let shorthand = matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+                    && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RBrace);
+                let braced = self.at(&TokenKind::LBrace)
+                    && self.same_line()
+                    && (self.brace_is_struct_lit() || shorthand || matches!(self.peek_at(1).kind, TokenKind::RBrace));
+                if braced {
+                    return self.parse_struct_lit_body(Some(ty));
+                }
+            }
+            self.rollback(snap);
+        }
+        if matches!(&tok.kind, TokenKind::Path { trailing: true, .. }) {
+            // Reported by `path_name_parts`; the operand stays an error node.
+            let _ = self.path_name_parts();
+            return Some(Expr::Error { span: tok.span });
+        }
+        let (name, module) = self.path_name_parts()?;
+        let span = module.first()?.span.to(name.span);
+        Some(Expr::Scoped { base: None, name, module, span })
+    }
+
+    /// [path-slash] A leading `/` where an operand starts: `/name` is the
+    /// top-level `name` of the file's own module, `/Type.name` its `Type.name`.
+    /// Written as the selector `[/]`, which no module is named.
+    fn parse_own_expr(&mut self) -> Option<Expr> {
+        let slash = self.bump().span;
+        let touching = self.peek().span.start == slash.end;
+        match self.kind().clone() {
+            TokenKind::Ident(_) if touching => {}
+            TokenKind::Path { segments, .. } if touching => {
+                let span = self.peek().span;
+                self.error(messages::path_slash_own_is_one_name(&segments.join("/")), slash.to(span));
+                self.bump();
+                return Some(Expr::Error { span: slash.to(span) });
+            }
+            _ => {
+                self.error(messages::path_slash_own_no_name(), slash);
+                return Some(Expr::Error { span: slash });
+            }
+        }
+        let mut name = self.ident()?;
+        while name.name.starts_with(|c: char| c.is_uppercase())
+            && self.at(&TokenKind::Dot)
+            && self.touches_prev()
+            && matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+            && self.peek_at(1).span.start == self.peek().span.end
+        {
+            self.bump();
+            let seg = self.ident()?;
+            name = Ident { name: format!("{}.{}", name.name, seg.name), span: name.span.to(seg.span) };
+        }
+        let module = vec![Ident { name: OWN_SELECTOR.to_string(), span: slash }];
+        let span = slash.to(name.span);
+        Some(Expr::Scoped { base: None, name, module, span })
     }
 
     /// An identifier — possibly the start of a struct literal
@@ -10239,12 +10667,18 @@ impl<'s> Parser<'s> {
             self.name_suffix_touch();
         }
         let gated = self.eat(&TokenKind::Bang).is_some();
-        let member = self.ident()?;
+        // [path-slash] `replyto net/k(…)`: the module before the member.
+        let (member, path_module) = if self.at_path() {
+            let (member, module) = self.path_name_parts()?;
+            (member, Some(module))
+        } else {
+            (self.ident()?, None)
+        };
         // [task-mint] [fn-overload-at] `replyto k@module(…)`: the module whose
         // `send fn` is meant. A mint names a function, so only a module
         // selector applies.
-        let mut module = None;
-        if self.at(&TokenKind::At) && self.same_line() {
+        let mut module = path_module;
+        if module.is_none() && self.at(&TokenKind::At) && self.same_line() {
             let at = self.bump().span;
             let first = self.ident()?;
             let misplaced = first.name.chars().next().is_some_and(|c| c.is_uppercase()) || first.name == SELF_SELECTOR;

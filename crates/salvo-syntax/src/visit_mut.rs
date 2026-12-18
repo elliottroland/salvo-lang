@@ -1101,5 +1101,10 @@ pub fn walk_sugar<V: MutVisitor>(v: &mut V, sugar: &mut Sugar) {
                 v.visit_ident(f);
             }
         }
+        Sugar::RecvCall { base, call, span } => {
+            v.visit_span(span);
+            walk_expr(v, base);
+            walk_expr(v, call);
+        }
     }
 }

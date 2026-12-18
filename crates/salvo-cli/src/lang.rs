@@ -360,6 +360,7 @@ pub fn tm_grammar() -> String {
     {{ "include": "#strings" }},
     {{ "include": "#chars" }},
     {{ "include": "#numbers" }},
+    {{ "include": "#module-paths" }},
     {{ "include": "#declarations" }},
     {{ "include": "#keywords" }},
     {{ "include": "#types" }},
@@ -449,12 +450,32 @@ pub fn tm_grammar() -> String {
           }},
           "patterns": [
             {{ "include": "#numbers" }},
+            {{ "include": "#module-paths" }},
             {{ "include": "#keywords" }},
             {{ "include": "#types" }},
             {{ "include": "#functions" }},
             {{ "include": "#operators" }},
             {{ "include": "#identifiers" }}
           ]
+        }}
+      ]
+    }},
+    "module-paths": {{
+      "patterns": [
+        {{
+          "comment": "[path-slash] a module before a `/`: `seq` in `seq/map`, `std`, `core` and `list` in `std/core/list/size`",
+          "name": "entity.name.namespace.salvo",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=/(?:[A-Za-z_]|[\\s)\\],}}]|$))"
+        }},
+        {{
+          "comment": "[path-slash] the `/` between a module and what follows it, touching both",
+          "name": "punctuation.separator.namespace.salvo",
+          "match": "(?<=[A-Za-z0-9_])/(?=[A-Za-z_]|[\\s)\\],}}]|$)"
+        }},
+        {{
+          "comment": "[path-slash] a leading `/`: this module's own top level, `/cmp`, `/Person.cmp`",
+          "name": "keyword.operator.own-module.salvo",
+          "match": "(?<![A-Za-z0-9_)\\]\"'}}])/(?=[A-Za-z_])"
         }}
       ]
     }},
@@ -822,6 +843,17 @@ mod tests {
         assert_eq!(ops[marked]["name"], "keyword.operator.union.salvo");
         assert!(marked < at("\\?").expect("the optional rule"), "`?|` before `?`");
         assert!(!KEYWORDS.iter().any(|(w, _)| *w == "tag"));
+    }
+
+    // [path-slash] A module path highlights as modules and a separator, and a
+    // leading `/` as its own scope; the rules are reachable from the top.
+    #[test]
+    fn grammar_has_module_path_rules() {
+        let value: serde_json::Value = serde_json::from_str(&tm_grammar()).unwrap();
+        assert!(value["patterns"].as_array().unwrap().iter().any(|p| p["include"] == "#module-paths"));
+        let rules = value["repository"]["module-paths"]["patterns"].as_array().expect("module path rules");
+        let scopes: Vec<&str> = rules.iter().filter_map(|r| r["name"].as_str()).collect();
+        assert_eq!(scopes, ["entity.name.namespace.salvo", "punctuation.separator.namespace.salvo", "keyword.operator.own-module.salvo"]);
     }
 
     // [cli-lang] The checked-in VS Code extension grammar matches the

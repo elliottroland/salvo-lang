@@ -322,7 +322,7 @@ more specific places:
 
 ```text
 core                    // implicitly visible, least specific
-explicit imports        // `import lib.describe`
+explicit imports        // `import lib/describe`
 this module's own declarations
 the function's own scope    // fn-typed parameters, locals, implicit parameters, effect members
 inner scopes                // a `rename` in a block, a local in a block
@@ -339,8 +339,8 @@ fn size<T>(list: List<T>) -> Int => list {
 }
 
 size(List(1, 2, 3))          // error: ambiguous, two `size`s fit
-size@main(List(1, 2, 3))     // 99: yours
-size@core.list(List(1, 2))   // 2: std's
+main/size(List(1, 2, 3))     // 99: yours
+core/list/size(List(1, 2))   // 2: std's
 size("abcd")                 // 4: core's, the only one that fits
 ```
 
@@ -421,21 +421,22 @@ List.size(xs)            // only those in a namespace ending in `List`
 Beside that there are two ways, both compile-time only and both erased from the
 output.
 
-**`@module` names the module whose overload you mean.** It overrides scope
+**A module before the name says whose overload you mean.** It overrides scope
 precedence and reaches past a local of the same name:
 
 ```salvo
-size@core.list(xs)      // std's, though this module declares its own
-size@list(xs)           // the same: a module is named by any unambiguous suffix of its path
-size@main(xs)           // this module's, said explicitly (and no warning)
-xs.size@core.list()     // dot notation, since `@` attaches to the name
+core/list/size(xs)      // std's, though this module declares its own
+list/size(xs)           // the same: a module is named by any unambiguous suffix of its path
+main/size(xs)           // this module's, said explicitly (and no warning)
+/size(xs)               // this module's own top-level `size`, by a leading `/`
+xs.(core/list/size)()   // after a receiver, in parentheses
 ```
 
-The suffix rule holds for every module *selector* (`@module` and `by`), and
-a suffix that fits two modules (`@list` with a `std.core.list` and a
-`shop.list` in play) is refused, naming both; write more of the path. An
-`import` is not a selector: it says where a name comes from, and writes the
-whole path.
+The suffix rule holds wherever a module is named (`module/name` and `by`), and
+a suffix that fits two modules (`list/` with a `std/core/list` and a
+`shop/list` in play) is refused, naming both; write more of the path. An
+`import` writes the whole path: it says where a name comes from. See
+[Writing a name](Names-and-Modules.md#writing-a-name).
 
 **`rename` gives one overload a name of its own**, which is how an
 ambiguity is settled:

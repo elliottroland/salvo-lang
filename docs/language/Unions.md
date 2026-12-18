@@ -490,7 +490,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   With a type written for the value, each branch is checked against that type, as a single value would be:
 
   ```salvo
-  import std.throw
+  import std/throw
 
   type ParseError = Empty | Bad { pos: Int }
 
@@ -1888,7 +1888,7 @@ directly or through others, is an error.
 - **Names.** The name is capitalized and shares the names of types and effects: a list and a type, or
   a list and an effect, of one name in a module, or one beside a standard-library type such as `Int`, or
   two that meet through imports, are an error. `export over` exports a list, and it is imported as any
-  declaration is (`import keys.Key`). A list cannot be declared inside a `namespace`.
+  declaration is (`import keys/Key`). A list cannot be declared inside a `namespace`.
 - **Its types are its own.** They are resolved where the list is declared, so a module using an imported
   list does not need to import the types it names. They are concrete types: a list has no type variables
   (`over K = T | Str` is an error), so carve a generic position at the call.
@@ -1989,7 +1989,7 @@ There are three ways to give one:
   `Json | Str` written out, since it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 - **A function of your own, by hand, with `over`**: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.
-- **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
+- **A function of your own, stamped** with `by auto/eq` and `by auto/hash`: each arm compares with that
   arm's own `eq` ([Stamping at a union](#stamping-at-a-union)).
 
 A keyed collection over a union with the second way, `Json`'s `eq` deciding for the `Json` arms and
@@ -2010,21 +2010,21 @@ each: the named list is what keeps them together. Without `over`, the same funct
 
 ### Stamping at a union
 
-`by auto` and `by eq@auto` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std.core.auto`'s
+`by auto` and `by auto/eq` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std.core.auto`'s
 templates, which take a value apart arm by arm and call each arm's own function. A named union stamps
 through its clause (`type Source = Manual | Imported : Ordered<self> by auto`), or through one function
 declared under a name of your own:
 
 ```salvo
 type Key = Json | Str
-fn key_eq(a: Key, b: Key) -> Bool by eq@auto
-fn key_hash(value: Key) -> Long by hash@auto
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq
+fn key_hash(value: Key) -> Long by auto/hash
 ```
 
 The parameters keep the template's names (`a` and `b`, `value`). What a stamp sees:
 
 - **A union written out can be stamped at**, with no alias: `fn key_eq(a: Json | Str, b: Json | Str) ->
-  Bool by eq@auto`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
+  Bool by auto/eq`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
   `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both. A union written
   out over the declaration's own type parameters is not stamped.
 - **A stamp sees the union in the order it is spelled where it is stamped**, for a named union and a
@@ -2045,7 +2045,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   writes its name. `cmp` orders by the arm's position, then by the payload.
 - **A union with a row is stamped at an instance**, since its row arm holds members only the instance knows: a
   clause on `type Outcome<T, ...E> = Done T ?| Fail ...E` is an error (`union-derive:row-clause`), and you write
-  the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`.
+  the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by auto/eq`.
   There the row arm is one arm per member (`Fail A`, `Fail B`, in the order of the members' names), so two
   different members are unequal and each member compares with its own `eq`. A generic union is read at the
   arguments the instance gives it.
@@ -2065,7 +2065,7 @@ error: in `eq` from `auto` for …: no matching overload for `eq(U.A, U.A)`: `eq
 ```
 
 Give the arm its function, or stamp it too. An arm whose only other function is an optional's takes
-that one: in `type Pair = Json | Str` stamped `fn eq(a: Pair, b: Pair) -> Bool by eq@auto`, beside
+that one: in `type Pair = Json | Str` stamped `fn eq(a: Pair, b: Pair) -> Bool by auto/eq`, beside
 `fn eq(a: Json?, b: Json?) -> Bool`, the arm `Json` is compared by `Json?`'s `eq`.
 
 The exclusion is the call's own: what the function it picks fills its implicits with is found as

@@ -12,8 +12,8 @@ other capability (see [The raw arguments, exit and
 environment](#the-raw-arguments-exit-and-environment) below).
 
 ```salvo
-import std.args
-import std.process
+import std/args
+import std/process
 
 // Serve files over HTTP.
 struct Serve : FromArgs<self> by args {
@@ -267,7 +267,7 @@ can demand, and throws an `ArgError` when the rule is broken
 ([Throwing](Throwing.md)):
 
 ```salvo
-import std.throw
+import std/throw
 
 struct Range : FromArgs<self> by args {
     min: Int = 0
@@ -334,7 +334,7 @@ global, and a test can bind a handler of its own instead of the host's (see
 host handler [`HostArgs`](../../lib/std/args.sv#handler-hostargs):
 
 ```salvo
-import std.args
+import std/args
 
 fn main() [use] -> None {
     use StdConsole()
@@ -363,8 +363,8 @@ ends the program with an exit status, and
 [`Env`](../../lib/std/env.sv#effect-env) reads environment variables:
 
 ```salvo
-import std.process
-import std.env
+import std/process
+import std/env
 
 fn main() [use] -> None {
     use StdConsole()

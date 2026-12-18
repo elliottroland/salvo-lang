@@ -8,8 +8,8 @@ one for tests, or either confined to one directory. The code that reads and
 writes does not change.
 
 ```salvo
-import std.fs
-import std.fs.path
+import std/fs
+import std/fs/path
 
 fn word_count(name: Str) [Fs] -> Int => name {
     let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
@@ -66,8 +66,8 @@ The filesystem is two effects, layered.
 `Fs` is, `Streams` is, and a program that reads a file still declares `[Fs]`
 alone.
 
-Both are **imported, not implicit**: `import std.fs` brings the path surface
-and `import std.stream` the stream one (a program that names `InStream` or
+Both are **imported, not implicit**: `import std/fs` brings the path surface
+and `import std/stream` the stream one (a program that names `InStream` or
 `StreamError` imports it). Each implementation is its own module:
 `std.stream.host` and `std.fs.host` for the machine's, `std.fs.mem` for an
 in-memory fake of both, `std.fs.restricted` for a sandbox. A whole-module
@@ -151,10 +151,10 @@ The composition root is where the filesystem is chosen: streams first, since
 `Fs` needs them bound.
 
 ```salvo
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream.host
+import std/fs
+import std/fs/path
+import std/fs/host
+import std/stream/host
 
 fn main() [use] {
     use StdConsole()
@@ -189,10 +189,10 @@ Two more handlers ship beside the surface, each in its own module, and neither
 is a special case of anything:
 
 ```salvo
-import std.fs
-import std.fs.path
-import std.fs.mem
-import std.fs.restricted
+import std/fs
+import std/fs/path
+import std/fs/mem
+import std/fs/restricted
 
 fn main() [use] {
     use StdConsole()
@@ -333,10 +333,10 @@ be piped into a file opened with `open_write`, and a file opened with
 ## Paths
 
 A path is a value of its own, [`Path`](../../lib/std/fs/path.sv#struct-path),
-from `import std.fs.path`, so path operations stay out of `Str`'s way:
+from `import std/fs/path`, so path operations stay out of `Str`'s way:
 
 ```salvo
-import std.fs.path
+import std/fs/path
 
 let db = path("/var/data/board.db")
 let dir = parent(db)              // Path?: /var/data
@@ -365,8 +365,8 @@ value with a wire form in Salvo's canonical encoding, behind its length, and
 which is what a file of records needs:
 
 ```salvo
-import std.codec.encode
-import std.codec.decode
+import std/codec/encode
+import std/codec/decode
 
 let _n = write_value(out, Notice { id: "a1", body: "hello" })
 let back = read_value<Notice>(input)   // Read<Notice, Checked<StreamError>>
