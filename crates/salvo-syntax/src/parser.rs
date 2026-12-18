@@ -92,6 +92,10 @@ pub struct Parser<'s> {
     /// (`type`, `effect`, `fn`) just before it reads its generics; the list
     /// reads and clears it, and any other `...E` in a list is refused.
     row_ok: bool,
+    /// [fn-dotted-head] Set while a body that is not a namespace holds the
+    /// fns being parsed (a type, a qualifier, an effect, a `fns` group): a
+    /// dotted head names a namespace there is nothing to put the fn in.
+    in_body_fns: bool,
     /// [union-row] The row parameter the last generics list declared.
     row_param: Option<Ident>,
     /// [union-decl] Set by a type declaration just before it reads its
@@ -383,6 +387,7 @@ impl<'s> Parser<'s> {
             in_compfn: false,
             in_comp_pattern: false,
             row_ok: false,
+            in_body_fns: false,
             row_param: None,
             marked_ok: false,
             glue_marked: false,
@@ -2395,7 +2400,7 @@ impl<'s> Parser<'s> {
             return Some(Some(self.parse_compfn()?));
         }
         if self.at(&TokenKind::KwFn) {
-            return Some(Some(self.parse_fn(false)?));
+            return Some(Some(self.parse_body_member_fn(false)?));
         }
         Some(None)
     }
@@ -2693,7 +2698,7 @@ impl<'s> Parser<'s> {
             self.bump();
             while !self.at(&TokenKind::RBrace) && !self.at_eof() {
                 if self.at(&TokenKind::KwFn) {
-                    fns.push(self.parse_fn(false)?);
+                    fns.push(self.parse_body_member_fn(false)?);
                 } else if self.at(&TokenKind::KwRefn) {
                     // [qual-refn] A refinement of a function this
                     // qualifier does not own.
@@ -2792,6 +2797,9 @@ impl<'s> Parser<'s> {
         // [path-slash] `refn core/list/size(…)`: the module before the name.
         let (name, path_at) = match self.path_name() {
             Some(Some((name, module))) => (name, Some(module)),
+            // [fn-dotted-head] `refn Deque.replace(…)`: a namespace in the
+            // target narrows the functions it considers.
+            Some(None) if self.at_dotted_head() => (self.parse_dotted_head()?, None),
             Some(None) => (self.ident_value("refinement")?, None),
             None => return None,
         };
@@ -3044,7 +3052,7 @@ impl<'s> Parser<'s> {
         self.expect(&TokenKind::LBrace)?;
         let mut fns = Vec::new();
         while !self.at(&TokenKind::RBrace) && !self.at_eof() {
-            fns.push(self.parse_member_fn()?);
+            fns.push(self.parse_body_member_fn(true)?);
         }
         let end = self.expect(&TokenKind::RBrace)?.span;
         Some(EffectDecl {
@@ -3104,7 +3112,7 @@ impl<'s> Parser<'s> {
         self.expect(&TokenKind::LBrace)?;
         let mut fns = Vec::new();
         while !self.at(&TokenKind::RBrace) && !self.at_eof() {
-            fns.push(self.parse_fn(false)?);
+            fns.push(self.parse_body_member_fn(false)?);
         }
         let end = self.expect(&TokenKind::RBrace)?.span;
         Some(FnsDecl {
@@ -3235,7 +3243,7 @@ impl<'s> Parser<'s> {
                 let is_init = self.at_word(INIT_BLOCK)
                     && matches!(self.peek_at(1).kind, TokenKind::LBrace);
                 if self.at(&TokenKind::KwFn) || is_send_member {
-                    fns.push(self.parse_member_fn()?);
+                    fns.push(self.parse_body_member_fn(true)?);
                 } else if is_init {
                     let name_tok = self.bump();
                     let body = self.parse_block()?;
@@ -3437,6 +3445,56 @@ impl<'s> Parser<'s> {
         self.parse_fn(false)
     }
 
+    /// [fn-dotted-head] A fn of a body that is not a namespace's or a
+    /// handler's: the head is one segment. `member`: an effect's member list,
+    /// which also takes the `send` modifier.
+    fn parse_body_member_fn(&mut self, member: bool) -> Option<FnDecl> {
+        let saved = std::mem::replace(&mut self.in_body_fns, true);
+        let f = if member { self.parse_member_fn() } else { self.parse_fn(false) };
+        self.in_body_fns = saved;
+        f
+    }
+
+    /// [fn-dotted-head] Whether the tokens here are a dotted head: capitalized
+    /// segments each followed by a touching `.`, then the lowercase function
+    /// name (`List.get`, `IntBuffer.Idx.get`).
+    fn at_dotted_head(&self) -> bool {
+        let mut i = 0;
+        loop {
+            let (a, b) = (self.peek_at(i), self.peek_at(i + 1));
+            let TokenKind::Ident(seg) = &a.kind else { return false };
+            if !seg.starts_with(|c: char| c.is_uppercase()) || b.kind != TokenKind::Dot || a.span.end != b.span.start {
+                return false;
+            }
+            let next = self.peek_at(i + 2);
+            if b.span.end != next.span.start {
+                return false;
+            }
+            match &next.kind {
+                TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase() || c == '_') => return true,
+                TokenKind::Ident(_) => i += 2,
+                _ => return false,
+            }
+        }
+    }
+
+    /// [fn-dotted-head] `Idx.get`: the namespace path and the name as one
+    /// dotted identifier. Its span is the function's own name (the last
+    /// segment), as a block member's is, so a rename or a diagnostic lands on
+    /// the name and not on the namespaces.
+    fn parse_dotted_head(&mut self) -> Option<Ident> {
+        let mut name = String::new();
+        loop {
+            let seg = self.ident()?;
+            name.push_str(&seg.name);
+            if seg.name.starts_with(|c: char| c.is_lowercase() || c == '_') {
+                return Some(Ident { name, span: seg.span });
+            }
+            self.expect(&TokenKind::Dot)?;
+            name.push('.');
+        }
+    }
+
     fn parse_fn_flavored(&mut self, intrinsic: bool, flavor: FnFlavor) -> Option<FnDecl> {
         // The docs sit above the whole declaration; `external`/`intrinsic`
         // is on the same line as `fn`, so the line lookup finds them
@@ -3447,6 +3505,15 @@ impl<'s> Parser<'s> {
         // `fn Ok<T>(…)`. The type's generics become the fn's; `name` holds the
         // canonical key derived from the type. Otherwise an ordinary lowercase
         // fn name.
+        if self.at_dotted_head() {
+            let mut name = self.parse_dotted_head()?;
+            if self.in_body_fns {
+                self.error(messages::fn_dotted_head_in_body(&name.name), name.span);
+                // Read under its own name, so the one mistake is the one diagnostic.
+                name.name = name.name.rsplit('.').next().unwrap_or_default().to_string();
+            }
+            return self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor);
+        }
         if self.at_type_name() {
             let (ty, generics, canbe) = self.parse_type_fn_name()?;
             let (key, _) = type_fn_key(&ty);

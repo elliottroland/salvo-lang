@@ -67,8 +67,12 @@ plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECI
 `wip/naming-docs`; P1's script and table landed with P2. **P2 landed** (checker: a namespaced function is a candidate for its base name in a
 call, a dot call, an implicit, a by-name value, an `@module` selector and an import of a base name; `Fs.close(h)`; G5 and N3 made errors).
 **P3 landed** (`/` module paths in every position, the leading `/`, `h.(Net.close)()` and `xs.(core/list/size)()`, a slot's `Heap<Person>(Person.cmp)` and `(/by_len)`, the
-import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). Next P4 (dotted heads, nested claim namespaces, refn targets with a namespace, a member
-import), P5 and the stop after it; P7d takes the `@module` selectors left in the docs pages.
+import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). **P4 landed** (dotted heads `fn Idx.get`, `fn IntBuffer.Idx.get`; a `refn`
+target as a call writes a name, a bare one reaching namespaced functions too (N4), an exact duplicate refinement an error; `import shop/Person.cmp`; the
+import splitter's `trailing_upper > 2` cap gone). Next P5 and the stop after it; P7d takes the `@module` selectors left in the docs pages.
+**Unassigned from P4:** a handler method written in its effect's namespace (`fn A.close` beside `fn B.close` in `handler H for A, B`, decision 10 Q-J (b)) has
+no package in the plan: a dotted head in a handler body is `fn-dotted-head:in-body` until `handler_member_faces` (effects.rs), the checker's conformance
+check and both emitters (two methods of one name and one parameter list, one per face) are built; P6b's std needs none (`Streams` is renamed instead).
 
 ### Then: error traces (ERROR_TRACES.md)
 
@@ -84,15 +88,6 @@ After naming and error traces; the user wants the three designed together (2026-
 - **`over` is only syntactic sugar**: each leaf is exactly the `when` a user could write, with no rule of its own. Today an `over` leaf's argument may be read as the arm's payload ([union-arm-reading]'s exception, `ConvertStep::UnwrapArm`, ranked by [union-rank-payload]: `over_part_as_payload` / `over_part_as_union` in check.rs), which a written `if x is Number { g(x) }` refuses. Direction: `desugar::over_when` builds leaves with binders (`x is #{over} x_p`, the call passing `x_p` where the chosen overload takes the payload and `x` where it takes the arm), and the exception goes. Revisit [call-over-leaf]'s strictness and [call-over-unit]'s tag answers in that light.
 - **Function-call ambiguity in general**: the user wants to rethink how ambiguity is handled (G5, the silent pick, is made an error in naming P2); the `over` change may be made with it.
 - **`pick(1, None, c)` and the unifier's two kinds of meeting** (left by NV3, 2026-12-17, [type-union-join]): `pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`. A type variable met by several arguments should join (as branches do), but the unifier also meets `None` as an arm of an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining binds `T` to an optional and `flat(get(xs, i))` becomes `Int??` (std's doc example of `flat`). Fix: tell the join (several arguments, one variable) apart from the arm-wise match (one argument's arms against a union pattern, which stays exact) in `unify_inner`'s union forms. Written `pick<Int?>(1, None, c)` works.
-
-### N — A nested-namespace import (left by namespaces, 2026-10-16)
-
-`namespace X { … }` is built (COMPLETED.md, "Namespaces"). A **nested-namespace
-import** `import mod.Outer.Inner` may hit
-the import splitter's `trailing_upper > 2` cap in `resolve_import` — only
-`import mod.X` (whole namespace) and `import mod.X.Thing` (one member) are
-exercised. Relax the cap if a case needs importing a nested namespace as a
-unit.
 
 ### 0dn — A one-other-arm `None` declaration (recorded 2026-12, N17b-3 S4m2)
 

@@ -168,6 +168,40 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — Dotted function heads, refinement targets by tail and imports of a namespace member (naming P4) ([fn-dotted-head], [qual-refn-match], [mod-import])
+
+User decisions 2026-12-17 (NAMING.md 1a decisions 8 to 10, Q26, Q27; NAMING_PLAN.md Q-A (b), Q-I N4). Additive (Q-F) but for N4.
+
+- **Dotted heads.** `fn List.get(...)`, `fn IntBuffer.Idx.get(...)`: `Upper(.Upper)*.lower`, each segment touching its `.` (`at_dotted_head`,
+  `parse_dotted_head`), before `export`, `platform`, `intrinsic` and `iter`/`send` alike. The head is one `Ident` named `A.B.f` whose span is the last
+  segment (a block member's is the plain name, so a rename or a diagnostic lands on the name). `desugar::flatten_item` prefixes it as a block member
+  and declares the head's namespaces (`Module.namespaces`), so a whole-namespace import and `[mod-collision]` see them; the checker, the IR and
+  the backends see the flat name a block gives (run data pins both backends). A struct's, type's, qualifier's, effect's, handler's or `fns` body
+  reports `fn-dotted-head:in-body` and reads the fn under its last segment. `salvo fmt` prints the head as written; the TextMate grammar (generated:
+  `lang.rs`) colours the namespaces as types.
+- **Refinement targets.** `refn Deque.replace(...)`, `refn IntBuffer.Idx.replace(...)`, `refn shop/Bag.push(...)` parse (`path_name`, `parse_dotted_head`).
+  `resolve_refn` takes its candidates from `ModuleScope::reach` (P2's filter), so a bare target also matches namespaced functions (N4) and a
+  namespace narrows. `rename fn` selectors (`match_overload`) stay exact until P8a. **std's refns whose match set grows: none** (`lib/std` declares no
+  namespaced function yet); after P6a the sets stay the same, since the namespaced functions are the flat ones the refns matched. One P6b follow-up:
+  `core/string.sv:92` `refn append(str: Mut Str, char: Char)` must name `append_char` once P6b renames that overload.
+- **Duplicate refinements.** `qual-refn:duplicate`: an owner (qualifier, struct, type body) declaring the same refinement twice (target, module
+  selector, type parameters, parameters, wildcard, entries, response) is an error at the second. The plan put the lint in P8b; P4's acceptance
+  and the task place it here. No std owner has one.
+- **Imports.** `resolve_import` splits a path whose last segment is a function and that holds a capitalized segment after the module prefix at
+  the first capitalized segment (`import shop/Person.cmp`, `import shop/Outer.Inner.make`); `import shop/Person` and `import shop/Outer.Inner.Deep`
+  are whole namespaces. The `trailing_upper > 2` cap (ROADMAP "N") and `name-dot-import:too-many-segments` are gone. Exact full names only: a suffix of a
+  member's name (`import shop/Idx.get` for `IntBuffer.Idx.get`) is no import, and `import shop/get` brings every `get` (P2).
+- **Not built.** A handler method in its effect's namespace (`fn A.close`, decision 10 Q-J (b)): neither the plan's P4 section nor the docs cut table
+  assign its code (the cut table lands the docs with P6b and P8b), and it needs `handler_member_faces`, the conformance check and both emitters
+  (ROADMAP "Next: naming"). `fn cmp@Person` heads were already `fn-attached:at-selector`; P8a deletes that error.
+- **Docs.** `Names-and-Modules.md` (Namespaces, the nested claim declarations, Refinements), `Modules.md` (dotted heads, member imports),
+  `Functions.md`, `Qualifiers.md`; LANGUAGE_SPEC [fn-dotted-head] (new), [name-dot], [qual-refn-match], [mod-import], [name-dot-import], [ns-claim]
+  edited, old text marked `removed by naming P8a`.
+- **Tests.** Check data `names/dotted_heads.sv`, `refinements/namespace_targets.sv`, `module_imports/import_namespace_member.sv`; parser corpus
+  `names_dotted_heads.sv` and its snapshot; print fixture `canonical/dotted_heads`; run data `qualifiers/claim_namespace.sv` (both backends). No existing
+  expectation changed.
+- **Gates.** One warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1076 tests, all passed in 418 s (`run_data` 124 s); `salvo docs`, `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh` green. One review before the run (three blocking, all taken: this entry and ROADMAP, the stale `[name-dot-import]` rule, a P8b sentence in the docs; the head's span and the cascading diagnostic fixed; tests added for a struct beside a namespace, a module in a refn target).
+
 ### 2026-12-18 — Module paths with `/`, the leading `/` and the parenthesized receiver form (naming P3) ([path-slash], [name-recv-qual])
 
 User decisions 2026-12-17 (NAMING.md 1a decisions 1 to 3, 9 and 10: Q-O, Q-P, Q-R; NAMING_PLAN.md P3). The build stays additive (Q-F): the `.`

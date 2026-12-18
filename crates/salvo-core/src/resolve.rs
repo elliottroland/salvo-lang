@@ -2287,23 +2287,28 @@ fn resolve_import<'p>(
     }
     // Split the path into module prefix and item name. Module segments are
     // lowercase [name-casing], so *trailing* uppercase segments are the
-    // item: one for a plain name, two for a namespace member `Ns.Name`
-    // [name-dot]. A lowercase last segment is a value (a fn).
+    // item: a capitalized run (`Ns.Name`, a type or a namespace of any depth),
+    // or from the first capitalized segment through a lowercase last one (a
+    // function of a namespace) [name-dot]. A lowercase last segment after no
+    // capitalized one is a value (a fn).
     let trailing_upper = import
         .path
         .iter()
         .rev()
         .take_while(|seg| seg.name.starts_with(|c: char| c.is_uppercase()))
         .count();
-    if trailing_upper > 2 {
-        ctx.errors.push(FileDiagnostic::error(
-            file_idx,
-            import.span,
-            messages::name_dot_import_too_many_segments(),
-        ));
-        return;
-    }
-    let name_segs = trailing_upper.max(1);
+    // [fn-dotted-head] A function of a namespace is imported by its full name:
+    // the item starts at the first capitalized segment and ends at the
+    // lowercase function (`shop/Person.cmp`, `shop/IntBuffer.Idx.get`). A
+    // namespace or type through namespaces of any depth (`shop/Outer.Inner.Deep`)
+    // is the capitalized run itself.
+    let first_upper = import.path.iter().position(|seg| seg.name.starts_with(|c: char| c.is_uppercase())).filter(|u| *u > 0);
+    let member_of_namespace = first_upper
+        .filter(|_| import.path.last().is_some_and(|l| !l.name.starts_with(|c: char| c.is_uppercase())));
+    let name_segs = match member_of_namespace {
+        Some(u) => import.path.len() - u,
+        None => trailing_upper.max(1),
+    };
     if name_segs >= import.path.len() {
         ctx.errors.push(FileDiagnostic::error(
             file_idx,

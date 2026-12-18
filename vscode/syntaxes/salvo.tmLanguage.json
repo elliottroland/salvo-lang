@@ -355,6 +355,15 @@
     "declarations": {
       "patterns": [
         {
+          "comment": "[fn-dotted-head] fn Idx.get — the namespaces of a dotted head, then the declared function name",
+          "match": "\\b(fn)\\s+((?:[A-Z][A-Za-z0-9_]*\\.)+)([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.salvo" },
+            "2": { "name": "entity.name.type.salvo" },
+            "3": { "name": "entity.name.function.salvo" }
+          }
+        },
+        {
           "comment": "fn name — the declared function name",
           "match": "\\b(fn)\\s+([a-z_][A-Za-z0-9_]*)",
           "captures": {

@@ -57,9 +57,10 @@ adds the namespace between the module and the name. Lean writes `List.map` for
 a function in the namespace of a type, and so does Roc.
 
 The rest of this page covers how a name is written and what the spacing around
-`/` means, how a written name finds its functions and how the answer is ranked,
-claim namespaces, which hold the checked and the precise version of one
-operation under one name, and effect members.
+`/` means, how a function is put in a namespace, how a written name finds its
+functions and how the answer is ranked, claim namespaces, which hold the checked
+and the precise version of one operation under one name, how a refinement names
+the functions it refines, and effect members.
 
 ## Writing a name
 
@@ -171,6 +172,47 @@ of its members.
 address) and `name@[site]` (the function a comptime template's stamping site
 sees).
 
+## Namespaces
+
+A **namespace** is a capitalized name a function lives under. A function is put
+in one with a dotted head:
+
+```salvo
+export fn Circle.area(c: Circle) -> Double => c { ... }
+export fn IntBuffer.Idx.get(buf: IntBuffer, index: Idx(buf) Int) [] -> Int => buf, index { ... }
+```
+
+The head `fn Circle.area` is the function `area` in the namespace `Circle`. The
+first segment is a namespace, so the declaration needs no block around it. A
+`namespace X { ... }` block is the way to put types, qualifiers, effects
+and further namespaces together under a name
+([Modules](Modules.md#namespaces)); a function written inside one has the same
+full name as one with the dotted head, and a dotted head inside a block adds its
+segments to the block's (`fn Inner.make` in `namespace Outer` is `Outer.Inner.make`).
+The head is for a function at the top of a module or in a `namespace` block; a
+type, qualifier, effect or `fns` body takes plain names.
+
+**A type is a namespace, and so can be anything else you name.** There is no
+connection to enforce between a namespace and the type it is named after: the
+functions of `Circle` are the functions whose full name has a `Circle` segment. By
+convention a function on one type goes in the namespace of that type, named
+after the type of its first parameter:
+
+| Function | Written | Full name |
+|---|---|---|
+| the `Int` overload of `tag` | `fn Int.tag(v: Int)` | `Int.tag` |
+| the `Str` overload of `tag` | `fn Str.tag(v: Str)` | `Str.tag` |
+| a list's first element | `fn List.first(list: List<T>)` | `List.first` |
+| an effect's member | `close` in `effect Fs` | `Fs.close` |
+
+A function on a bare type variable or one with no parameter has no type to name:
+it takes a namespace of its author's choosing, or stays at the top level.
+
+**An import names a namespace member by its full name.** `import shop/Person.cmp`
+brings the function `cmp` of the namespace `Person` of the module `shop`;
+`import shop/Person` brings the namespace, and `import shop/Outer.Inner.make` a
+member of a nested one. See [Modules](Modules.md#namespaces).
+
 ## Reaching a function
 
 A written name is a **filter**: it denotes the visible functions whose full name
@@ -263,13 +305,8 @@ version and the precise version of an operation share one name, and a bare call
 ranks across both, so one call site serves either:
 
 ```salvo
-namespace List {
-    fn get<T>(list: List<T>, index: Int) [] -> (T in list)? { ... }            // may be out of range
-}
-
-namespace Idx {
-    fn get<T>(list: List<T>, index: Idx(list) Int) [] -> T in list { ... }     // in range, proven
-}
+fn List.get<T>(list: List<T>, index: Int) [] -> (T in list)? { ... }            // may be out of range
+fn Idx.get<T>(list: List<T>, index: Idx(list) Int) [] -> T in list { ... }      // in range, proven
 
 xs.get(i)            // List.get, or Idx.get when `i is Idx(xs)` has been shown
 Idx.get(xs, i)       // the precise one only: it is an error unless the claim holds
@@ -280,7 +317,14 @@ the claim-refined overload, and `Idx.get(xs, i)` demands the proof.
 
 Where one module holds several receivers that need the same refined name, the
 claim's namespace is written under the type's, so that the two do not collide and
-one file stays one file: `IntBuffer.Idx.get` beside `LongBuffer.Idx.get`.
+one file stays one file:
+
+```salvo
+fn IntBuffer.get(buf: IntBuffer, index: Int) [] -> Int? { ... }
+fn IntBuffer.Idx.get(buf: IntBuffer, index: Idx(buf) Int) [] -> Int { ... }
+fn LongBuffer.get(buf: LongBuffer, index: Int) [] -> Long? { ... }
+fn LongBuffer.Idx.get(buf: LongBuffer, index: Idx(buf) Int) [] -> Long { ... }
+```
 
 **Where a claim namespace sits is not fixed by the language.** A type namespace
 and a claim namespace may each be top level, and either may nest in the other
@@ -293,6 +337,28 @@ is in scope: the namespace `Idx` and the qualifier `Idx` are read by position
 `qualifier Idx { ... }` body and a `namespace Idx { ... }` in one module share the
 name `Idx`, and a function of one name in both is an error rather than a silent
 shadow.
+
+## Refinements
+
+A refinement is a matcher over functions, so it is one-to-many: its target
+is written as a call writes a name, any suffix of a full name, and it applies
+to every visible function that matches the target and passes its gate. A
+namespace in the target only narrows what it considers:
+
+```salvo
+qualifier Idx {
+    refn replace<T>(list: Mut List<T>, i: Idx(list) Int, v: T) ...    // every function ending in replace
+    refn Deque.replace<T>(d: Mut Deque<T>, i: Idx(d) Int, v: T) ...    // only those in a namespace ending in Deque
+    refn IntBuffer.Idx.replace(buf: Mut IntBuffer, i: Idx(buf) Int, v: Int) ...   // one
+}
+```
+
+A bare target matches namespaced functions too, as every other name lookup
+does. `refn core/list/add(...)` scopes a refinement to a module. A refinement has
+no full name of its own and no uniqueness rule: it is never referred to, never
+called and not a value, and every refinement that matches applies, in no order.
+Declaring the same refinement twice in one owner (same target, parameters and
+entries) is an error.
 
 ## Effect members
 

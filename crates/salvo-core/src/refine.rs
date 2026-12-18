@@ -223,6 +223,9 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
     let mut resolved: Vec<Resolved<'p>> = Vec::new();
 
     for (file_idx, ast) in program.modules.iter().enumerate() {
+        // [qual-refn-match] An owner declaring the same refinement twice.
+        let top: Vec<&RefnDecl> = ast.items.iter().filter_map(|i| if let Item::Refn(r) = i { Some(r) } else { None }).collect();
+        duplicate_refns(file_idx, top, &mut errors);
         for item in &ast.items {
             match item {
                 Item::Refn(r) => {
@@ -233,6 +236,7 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
                     }
                 }
                 Item::Qualifier(q) => {
+                    duplicate_refns(file_idx, q.refns.iter().collect(), &mut errors);
                     for r in &q.refns {
                         if let Some(res) =
                             resolve_refn(program, resolution, file_idx, r, Owner::Qualifier(q), &mut errors)
@@ -244,6 +248,7 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
                 // [qual-refn-type] A type's own refinements.
                 Item::Struct(sd) => {
                     let owner = Owner::Type { name: &sd.name, generics: &sd.generics };
+                    duplicate_refns(file_idx, sd.refns.iter().collect(), &mut errors);
                     for r in &sd.refns {
                         if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
                             resolved.push(res);
@@ -252,6 +257,7 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
                 }
                 Item::Type(td) => {
                     let owner = Owner::Type { name: &td.name, generics: &td.generics };
+                    duplicate_refns(file_idx, td.refns.iter().collect(), &mut errors);
                     for r in &td.refns {
                         if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
                             resolved.push(res);
@@ -386,6 +392,48 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
     Refinements { groups, responses: response_index, errors }
 }
 
+/// [qual-refn-match] A refinement as its text says it: target (module
+/// selector and name), type parameters, parameters, wildcard, entries and
+/// response. Two refinements of one owner with the same text are one
+/// refinement written twice.
+fn refn_text(r: &RefnDecl) -> String {
+    let quals = |l: &[salvo_syntax::ast::TypeRef]| l.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" ");
+    let generics = r.generics.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
+    let params = r.params.iter().map(|p| format!("{}: {}", p.name.name, p.ty)).collect::<Vec<_>>().join(", ");
+    let entries = r
+        .deductions
+        .iter()
+        .map(|e| format!("{}: +[{}] -[{}] ~[{}]", e.param.name, quals(&e.add), quals(&e.remove), quals(&e.preserve)))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let response = r
+        .response
+        .iter()
+        .flatten()
+        .map(|c| format!("{}{} is {}", c.subject.name, if c.negated { " !" } else { "" }, c.qual))
+        .collect::<Vec<_>>()
+        .join(" && ");
+    format!(
+        "{}/{}<{generics}>({params}{}) => {entries} -> {response}",
+        r.at.as_ref().map(|a| a.name.as_str()).unwrap_or(""),
+        r.name.name,
+        if r.wildcard { ", *" } else { "" },
+    )
+}
+
+/// [qual-refn-match] One owner's refinements: declaring the exact same one
+/// twice (same target, parameters and entries) is an error, reported at the
+/// second. Refinements are otherwise many-to-many matchers with no uniqueness
+/// rule.
+fn duplicate_refns(file_idx: usize, refns: Vec<&RefnDecl>, errors: &mut Vec<FileDiagnostic>) {
+    let mut seen: HashSet<String> = HashSet::new();
+    for r in refns {
+        if !seen.insert(refn_text(r)) {
+            errors.push(FileDiagnostic::error(file_idx, r.name.span, messages::qual_refn_duplicate(&r.name.name)));
+        }
+    }
+}
+
 /// Resolves one refinement to the overload it refines and validates it
 /// [qual-refn-match].
 fn resolve_refn<'p>(
@@ -451,7 +499,12 @@ fn resolve_refn<'p>(
         return None;
     }
 
-    let candidates = scope.fns.get(name).map(|v| v.as_slice()).unwrap_or(&[]);
+    // [qual-refn-match] [fn-reach] The target is written as a call writes a
+    // name: the fns declared under it, then the namespaced ones whose full
+    // name ends in it, so `refn replace` reaches `Idx.replace` and
+    // `refn Deque.replace` only the fns of that namespace.
+    let candidates = scope.reach(name);
+    let candidates = candidates.as_slice();
     if candidates.is_empty() {
         errors.push(FileDiagnostic::error(
             file_idx,

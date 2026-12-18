@@ -62,6 +62,10 @@ The `generic_param`s declare generics, which can be used throughout the rest
 of the signature. The effect list and the deduction clause are both
 optional.
 
+The name may carry a namespace: `fn List.get(list: List<T>, i: Int) …` is the
+function `get` in the namespace `List`, and `fn IntBuffer.Idx.get(…)` the one in
+`Idx` inside `IntBuffer` ([Names and modules](Names-and-Modules.md#namespaces)).
+
 The parameter list touches the function's name (or its generics' `>`), and
 a call's arguments touch what is called, as in most languages: `fn
 area(s: Shape)`, `area(s)`, `xs.size()`. Unlike most, a space there is an

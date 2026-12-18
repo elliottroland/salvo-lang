@@ -980,9 +980,22 @@ qualifier Q2<T> for List<T> { ... refn something(list: List<T>, *) => list: +Q2 
 
 Both `Q1` and `Q2` are established, since qualifiers compose freely.
 
+<!-- removed by naming P8a -->
 A `@module` selector on the refinement itself (`refn add@core.list(...)`)
 scopes *which* functions it matches, when a same-named function in another
 module should be left alone.
+<!-- end removed by naming P8a -->
+
+**A refinement names its functions as a call does.** Its target is any trailing
+part of a full name, and a module or namespace written in it only narrows what
+the refinement considers. A bare `refn replace(...)` matches every visible
+function ending in `replace`, namespaced ones included; `refn Deque.replace(...)`
+only those in a namespace ending in `Deque`; `refn IntBuffer.Idx.replace(...)`
+one; and `refn core/list/add(...)` scopes it to a module, when a same-named
+function in another module should be left alone. A refinement is never referred
+to (it is not a value and not called), so it has no full name and no
+uniqueness rule: declaring exactly the same refinement twice in one owner, with
+the same target, parameters and entries, is the one error.
 
 ### Conditional refinements: keeping versus establishing
 

@@ -6092,6 +6092,7 @@ Conventions:
   * Effect members are **not** refinable (deferred, user decision
     2026-09-06): the checker keys no member's facts by its
     `DeclId` [decl-id], and naming one needs an effect-qualified form.
+<!-- removed by naming P8a: the `@module` selector on a refinement and the exact-name match -->
 * [qual-refn-match] A refinement **names** a function and refines **every
   in-scope overload of that name** whose parameters its gate accepts
   (one-to-many, user decision 2026-10-12). The gate is **positional base
@@ -6105,6 +6106,37 @@ Conventions:
   entry names one of the *refinement's own* parameters, mapped to each matched
   overload by position; a `@module` selector on the refn (`refn add@core.list(…)`)
   scopes the match to that module's overloads. A name in the parameter list
+  that is neither a type parameter nor a visible type is reported, naming the
+  type-parameter remedy.
+  * **At the call site, all matching refinements apply**, order-independent:
+    a refinement fires on a call when every argument is a subtype of the
+    corresponding refinement parameter (or covered by `*`), so a refn can
+    match a function yet apply to none of its calls. There is no call-site
+    disambiguation — a `@module` on a *call* only selects an overload, never
+    a refinement.
+  * **A `+Q`/`-Q` contradiction** for one parameter and qualifier is refused
+    at the **declaration** (user decision 2026-10-12), replacing the old
+    call-site conflict suppression. Two refinements establishing *different*
+    qualifiers simply both apply.
+<!-- naming P4: refinement targets by suffix of a full name -->
+* [qual-refn-match] A refinement **names** a function and refines **every
+  in-scope overload of that name** whose parameters its gate accepts
+  (one-to-many, user decision 2026-10-12). The gate is **positional base
+  type**: position by position, the refinement's parameter base type (every
+  qualifier, including `Mut`, stripped) must be a super- or subtype of the
+  candidate's. A trailing `*` matches all remaining parameters, so a refn
+  need not spell every one; implicit parameters take no position. The gate is
+  deliberately loose — it only checks that *something* exists for the refn to
+  modify; the strict work is at the call site (see below). **Zero matches is
+  an error** at the refinement (a typo cannot silently never fire). A deduction
+  entry names one of the *refinement's own* parameters, mapped to each matched
+  overload by position; the target is written as a call writes a name, any suffix of a full name [fn-reach] (`refn
+  replace`, `refn Deque.replace`, `refn IntBuffer.Idx.replace`, `refn core/list/add`): a namespace or module in it only
+  narrows what the refinement considers, and a bare target matches namespaced functions too (N4, user decision
+  2026-12-17), so its match set is every visible function whose full name ends in the target and whose gate passes. A
+  refinement has no full name and no uniqueness rule, and several may match one function; declaring the same
+  refinement twice in one owner (same target, module selector, type parameters, parameters, wildcard, entries and
+  response) is `qual-refn:duplicate`, reported at the second. A name in the parameter list
   that is neither a type parameter nor a visible type is reported, naming the
   type-parameter remedy.
   * **At the call site, all matching refinements apply**, order-independent:
@@ -7947,13 +7979,33 @@ Conventions:
   ranks across both [fn-reach], so one call site serves either; the full name forces one.
   * **Where the namespace sits is not fixed by the language** (Q27, user decision 2026-12-17): a type namespace and a
     claim namespace may each be top level and either may nest in the other (`IntBuffer.Idx.get` or
-    `Idx.IntBuffer.get`); which is used is std's convention, and user code may choose differently.
+    `Idx.IntBuffer.get`); which is used is std's convention, and user code may choose differently. Either order is
+    written in a dotted head [fn-dotted-head] (`fn IntBuffer.Idx.get`, `fn Idx.IntBuffer.get`) or in nested blocks, and
+    the full name is what a use matches, by its trailing segments.
   * A namespace may be named like a qualifier in scope (`Idx`, `NonEmpty`); position tells them apart (`Idx(xs) Int`
     is the qualifier, `Idx.get` the namespace). Verified (NAMING_PLAN.md V1 to V6) and pinned by
     `check/names/claim_namespaces.sv`.
   * **A qualifier body and a namespace of one name in one module are one namespace** (N3, user decision 2026-12-17):
     a same-named function in both is the declaration error `ns-claim:body-and-namespace`, not a silent shadow (the
     body's function won a call and the namespace's was unreachable).
+
+<!-- naming P4 -->
+* [fn-dotted-head] **A function in a namespace is declared with a dotted head** (Q-A (b), user decision
+  2026-12-17): `fn Idx.get(...)`, `fn IntBuffer.Idx.get(...)`, with any of `export`, `platform`, `intrinsic` and `iter`
+  before `fn`. Every segment before the last is a capitalized namespace and the last is the lowercase function name,
+  each touching its `.`. The head is sugar for the `namespace` block: `desugar::flatten_namespaces` flattens it to
+  the same dotted name a block gives [name-dot] [mod-namespace], so the checker sees one thing, and the namespaces
+  of the head are declared as a block would declare them, so a whole-namespace import finds them [mod-import].
+  Inside a `namespace X` block the head's segments follow the block's (`fn Inner.make` in `namespace Outer` is
+  `Outer.Inner.make`). A dotted head works in a module that declares the claim or type of its first segment and in
+  one that does not.
+  * Types, qualifiers, effects and handlers take the block (`struct Environment.Id` is a parse error). The head is
+    for a function at the top of a module or in a block: in a struct's, union's, qualifier's, effect's, handler's or
+    `fns` group's body it is `fn-dotted-head:in-body`, and the fn is read under its last segment, so the one mistake
+    is the one diagnostic. (A handler method in its effect's namespace, `fn A.close`, is decision 10's Q-J (b); it is
+    not built, ROADMAP.)
+  * A refinement's target takes the same dotted spelling [qual-refn-match]; a function is imported by its full name
+    [mod-import].
 
 ## Functions
 
@@ -19569,7 +19621,12 @@ between endpoints and delivers what arrives into the scheduler.
   function of the name exists too, the flat and the namespaced ones are imported
   together. A last segment that the module before it declares is that member;
   one it does not is a module, and a trailing `/` always says module
-  (`import shop/list/`) [path-slash].
+  (`import shop/list/`) [path-slash]. A **namespace member** is imported by its full name: the item starts at the
+  first capitalized segment and ends at the lowercase function (`import shop/Person.cmp`,
+  `import shop/Outer.Inner.make`); a namespace of any depth is imported whole by the capitalized run
+  (`import shop/Outer.Inner`) [mod-namespace] [fn-dotted-head]. Only the exact full name is imported: a member
+  written by a suffix of its full name (`import shop/Idx.get` for `IntBuffer.Idx.get`) is no import, and `import
+  shop/get` brings every `get`.
   * Import prefixes match module paths exactly or as a leading path
     (`import std/core/Str` finds `std/core/string`).
 <!-- removed by naming P8a: the `.` between modules in an import -->
@@ -19950,12 +20007,49 @@ between endpoints and delivers what arrives into the scheduler.
     report only the arm mismatch (the name was silently read as a base
     type) plus a bogus consumed-value error, and never the missing
     declaration.
+<!-- removed by naming P8a: a namespace block as the only way to write a dotted name -->
 * [name-dot] **A namespaced name is one dotted name.** A member `Id` of
   `namespace Environment { … }` [mod-namespace] is the declaration
   `Environment.Id`, giving the Kotlin wrapper-type idiom without nested
   declarations. A declaration's own name is one segment: `struct
   Environment.Id { … }` is a parse error, and the dotted name is written
   with a `namespace` block (user decision 2026-10-31, retiring the inline
+  dot-name `struct Ns.Name` and its rule that a same-file struct or `type`
+  namespaces its dot-named members: one way to spell a namespaced name, and
+  no exception in naming). Dotted names are legal in every type position:
+  annotations, `for` types, `is` checks, `+Q` constructors, `canbe`
+  clauses, deduction clauses, struct literals; the leading-dot shorthand
+  (`.Id`) applies wherever an expected type is in view [mod-namespace].
+  * A struct may share its name with the namespace beside it (`struct
+    Environment { id: Environment.Id }`). The struct may be generic: the
+    namespace's members cannot see its type parameters, and Kotlin nests them
+    as plain nested classes [kt-nested-dot-name]. A **union** may not
+    [union-decl-namespace-name]: its arms are its tags, which is how a
+    generated enum keeps its cases apart from another enum's (`type
+    StorageClass = Standard | Glacier | Other Str`).
+  * **Collision ban:** nothing visible in the file may carry the
+    *concatenated* spelling (`EnvironmentId` beside `Environment.Id`).
+    The Rust backend flattens namespaced names, and overload mangling embeds
+    the same spelling [rs-fn-mangling] [fn-emit-name], so the ban is
+    checked against the whole scope — own module (all its files),
+    `std.core.*`, and imports — not just the declaring file. No encoding
+    escapes this: Rust identifiers are `[A-Za-z0-9_]`, so every encoding
+    is also a legal name.
+  * The name is carried as *one dotted string*, so scope keys, checker
+    types, and `ty_base_name` / `type_base_name` agree by construction.
+    Backends translate at the point
+    a Salvo name becomes target syntax: Kotlin renders a *type* verbatim (a
+    valid nested reference) and flattens a *fn* name to underscores
+    (`Outer_Inner_make`); Rust flattens every dotted name.
+<!-- naming P4: dotted heads for functions -->
+* [name-dot] **A namespaced name is one dotted name.** A member `Id` of
+  `namespace Environment { … }` [mod-namespace] is the declaration
+  `Environment.Id`, giving the Kotlin wrapper-type idiom without nested
+  declarations. A declaration's own name is one segment: `struct
+  Environment.Id { … }` is a parse error, and the dotted name is written
+  with a `namespace` block, or, for a *function*, with a dotted head
+  [fn-dotted-head] that flattens to the same name (user decision 2026-10-31
+  and 2026-12-17, retiring the inline
   dot-name `struct Ns.Name` and its rule that a same-file struct or `type`
   namespaces its dot-named members: one way to spell a namespaced name, and
   no exception in naming). Dotted names are legal in every type position:
@@ -20042,10 +20136,19 @@ between endpoints and delivers what arrives into the scheduler.
     (`Outer.Inner.make(x)`): a `Field` chain of uppercase namespace segments
     ending in a lowercase fn name resolves to the flat key `Outer.Inner.make`,
     a direct call with no receiver (not dot-notation).
+<!-- removed by naming P8a: the `.` between modules in an import, and the two-segment cap -->
 * [name-dot-import] `import path.Ns.Name` imports a namespace member; the
   path splits by casing — trailing uppercase segments are the item name
   (two of them for a member), everything before is the module prefix,
   and a lowercase last segment is a value (a fn), as before
+  [mod-import].
+<!-- naming P4: a namespace member by its full name, a namespace of any depth -->
+* [name-dot-import] `import path/Ns.Name` imports a namespace member; the
+  path splits by casing — the item starts at the first capitalized segment
+  and runs to the end (a type or a nested namespace through namespaces of any
+  depth, `shop/Outer.Inner.Deep`; a function of one, `shop/Outer.Inner.make`
+  [fn-dotted-head]), everything before is the module prefix, and a lowercase
+  last segment after no capitalized one is a value (a fn), as before
   [mod-import].
   * **A whole namespace is importable** [mod-namespace]: `import mod.X` brings
     every exported member under the `X.` prefix (kept written `X.member` — not

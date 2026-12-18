@@ -896,6 +896,13 @@ messages! {
          `{target}`'s obligations (`: Hashed<self>`) in this file"
     );
 
+    // [fn-dotted-head]
+    /// A dotted head in a body that is not a namespace's.
+    fn_dotted_head_in_body = "fn-dotted-head:in-body" (name: &str) => format!(
+        "`fn {name}` names a namespace, which a type, qualifier, effect, handler or `fns` \
+         body is not: write the head at the top of the module or inside a `namespace` block"
+    );
+
     // [fn-by]
     /// A function that says `by` and has a body.
     fn_by_body = "fn-by:body" (name: &str) => format!(
@@ -2547,12 +2554,6 @@ messages! {
          no space is a module path, and a division is written `{module} / {name}`"
     );
 
-    // [name-dot-import]
-    /// An import naming a member more than one namespace deep.
-    name_dot_import_too_many_segments = "name-dot-import:too-many-segments" () =>
-        "an import names a namespace member one level deep (`module.Ns.Name`); import \
-         the outer namespace (`module.Ns`) to reach deeper members";
-
     // [obligation-by]
     /// A fn a `by` clause stamps that the file also declares by hand.
     obligation_by_stamped_and_written = "obligation-by:stamped-and-written" (name: &str, params: &str, module: &dyn std::fmt::Display) => format!(
@@ -2677,7 +2678,11 @@ messages! {
          claims depend on"
     );
 
-    // [qual-refn]
+    // [qual-refn-match]
+    /// An owner declaring one refinement twice: the same target, parameters and entries.
+    qual_refn_duplicate = "qual-refn:duplicate" (name: &str) => format!(
+        "this refinement of `{name}` is already declared in this body: the same target, parameters and entries say nothing new"
+    );
     /// A refinement deduction naming one parameter twice.
     qual_refn_duplicate_param = "qual-refn:duplicate-param" (param: &str) => format!(
         "`{param}` appears twice in this refinement's deductions"

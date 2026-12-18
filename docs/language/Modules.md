@@ -409,6 +409,10 @@ let t = Environment.tag("x")   // a namespaced function, called by its path
 let u = tag("x")               // or by its bare name, when the arguments decide
 ```
 
+A namespace of functions is how a type, an effect or a claim gets its own
+operations without a method syntax; [Names and modules](Names-and-Modules.md)
+covers how a function in one is reached, ranked and imported.
+
 This gives you the wrapper-type pattern (distinct types for the strings and
 ids hanging off a value, so an incomplete refactor is a type error instead of
 a silently mis-wired value) and keeps a family of related names out of the
@@ -520,9 +524,18 @@ namespace Environment {
 }
 ```
 
+<!-- removed by naming P8a -->
 A `namespace` block is the only way to write a dotted name: `struct
 Environment.Id { … }` is a syntax error. A declaration's own name is always
 one segment, and the namespace around it supplies the rest.
+<!-- end removed by naming P8a -->
+
+A `namespace` block is the way to write a dotted name for a type, a qualifier or
+an effect: `struct Environment.Id { … }` is a syntax error. A *function* may
+be written with a dotted head instead, as sugar for the block:
+`fn Environment.tag(v: Str) -> … { … }` has the same full name as a `tag`
+inside `namespace Environment`. Either way a declaration's own name is one
+segment and the namespace supplies the rest.
 
 **Nothing else visible may be called `NsName`**, the concatenation. The Rust
 backend renders `Environment.Id` as `EnvironmentId`, so that spelling has to
@@ -550,8 +563,9 @@ A whole-namespace import brings the members under the namespace's prefix (or
 the alias's). For *functions* it also brings the bare name as a candidate
 (`import env/types/Environment` lets `tag("x")` reach `Environment.tag`, ranked
 by the arguments like any overload). Types, tags and qualifiers need
-`Environment.Thing`. Every function of one base name, flat or namespaced, may be
-imported at once by that name (`import env/types/tag`); see
+`Environment.Thing`. A function of a namespace may be imported by its full name
+(`import env/types/Environment.tag`), or every function of one base name at once
+(`import env/types/tag`); see
 [Reaching a function](Names-and-Modules.md#reaching-a-function).
 
 ### How the backends spell them

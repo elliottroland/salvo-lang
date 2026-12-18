@@ -1782,6 +1782,19 @@ fn flatten_item(
             }
         }
         other => {
+            // [fn-dotted-head] `fn Idx.get` declares in the namespace `Idx`
+            // as a block would, so the namespaces of its head are declared
+            // too (a whole-namespace import finds them).
+            if let Item::Fn(f) = &other {
+                let mut segs: Vec<&str> = f.name.name.split('.').collect();
+                segs.pop();
+                for n in 1..=segs.len() {
+                    let ns = under(&segs[..n].join("."));
+                    if !namespaces.contains(&ns) {
+                        namespaces.push(ns);
+                    }
+                }
+            }
             let prefixed = prefix_item_name(other, prefix, force_export, diags);
             if let Some(prefixed) = prefixed {
                 out.push(prefixed);
