@@ -76,6 +76,7 @@ After naming and error traces; the user wants the three designed together (2026-
 - **Call arguments lift into a union**, as returns, annotated lets, fields and defaults already do ([union-lift]): with `type J = Number Int | Text Str` and `fn k(j: J)`, `k(5)` calls `k(Number 5)` (today `call-resolve:no-overload`). A lift ranks as conversions do, below an exact match ([fn-overload-rank]). User decision.
 - **`over` is only syntactic sugar**: each leaf is exactly the `when` a user could write, with no rule of its own. Today an `over` leaf's argument may be read as the arm's payload ([union-arm-reading]'s exception, `ConvertStep::UnwrapArm`, ranked by [union-rank-payload]: `over_part_as_payload` / `over_part_as_union` in check.rs), which a written `if x is Number { g(x) }` refuses. Direction: `desugar::over_when` builds leaves with binders (`x is #{over} x_p`, the call passing `x_p` where the chosen overload takes the payload and `x` where it takes the arm), and the exception goes. Revisit [call-over-leaf]'s strictness and [call-over-unit]'s tag answers in that light.
 - **Function-call ambiguity in general**: the user wants to rethink how ambiguity is handled (G5, the silent pick, is made an error in naming P2); the `over` change may be made with it.
+- **`pick(1, None, c)` and the unifier's two kinds of meeting** (left by NV3, 2026-12-17, [type-union-join]): `pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`. A type variable met by several arguments should join (as branches do), but the unifier also meets `None` as an arm of an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining binds `T` to an optional and `flat(get(xs, i))` becomes `Int??` (std's doc example of `flat`). Fix: tell the join (several arguments, one variable) apart from the arm-wise match (one argument's arms against a union pattern, which stays exact) in `unify_inner`'s union forms. Written `pick<Int?>(1, None, c)` works.
 
 ### N — A nested-namespace import (left by namespaces, 2026-10-16)
 
@@ -208,10 +209,6 @@ arm handled in another arm now passes the linear check and compiles on both back
   "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
 
 **Left by NV3 (2026-12-17, [type-union-join]):**
-- **`pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`.** The unifier meets `None` as an arm of
-  an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining `T` with `None` binds `T` to an optional
-  (`flat(get(xs, i))` became `Int??`, the std doc example of `flat`). Joining there needs the join told apart from the arm-wise
-  match (`unify_inner`'s union forms). Written `pick<Int?>(1, None, c)` works.
 - **A generic struct literal whose fields are tag applications infers no type argument** (pre-existing, found by NV3):
   `struct Pair<T> { a: T, b: T }`, `let p = Pair { a: Ok 1, b: Ok 2 }` is a `Pair` with no argument, and the generated code is
   refused by both toolchains (rustc E0107 "missing generics for struct `Pair`"; Kotlin "a value of type `Int | Str` reached
