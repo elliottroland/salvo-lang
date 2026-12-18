@@ -460,7 +460,10 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 - **Joining.** The branches of an `if`, a `when` or a `?:` whose types no union holds yet join to the
   subset of the one union in scope that holds them all (`1` and `1L` to `Int | Long` of `Number`). With
   none, or with several and no written type to choose (`let x: Number = …` chooses), it is an error
-  asking for the type.
+  asking for the type. A generic's type parameter bound by such values, a list's elements and a generic
+  struct's fields join the same way, in the unions visible where the call or literal is written: with
+  `type IntOrStr = Int | Str`, `pick(1, "s", c)` for `fn pick<T>(a: T, b: T, c: Bool) -> T` is an
+  `IntOrStr`, as `if c { 1 } else { "s" }` is ([A generic binds the subset](Generics-and-Aliases.md#a-generic-binds-the-subset)).
 - **Joining places.** Branches that name places (a projection such as `Str in xs`, a `ref`, a `Mut`)
   and differ in type are a join only a union declared over the root holds, and with no type written
   for the value they are `union-join:none` otherwise. With `type Got(l) = Text (Str in l) | Num Int`,

@@ -199,11 +199,17 @@ arm handled in another arm now passes the linear check and compiles on both back
   unions only. The same shape written as nested `if x is Shop.Add | Shop.Clear { … } else { if x is Shop.Report r { … } }` is
   "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
 
-**Left by NV2 (2026-12-17, [type-union-join]):**
-- **A type variable bound by two plain types is not joined in a declared union** (deliberate, for the user to decide): with
-  `type IntOrStr = Int | Str`, `if c { 1 } else { "s" }` is an `IntOrStr` ([union-join]), but `pick(1, "s", c)` for `fn pick<T>(a: T,
-  b: T, c: Bool) -> T` stays `call-resolve:no-overload`: the generic join is for sets and tag applications (`joins_as_arms` in
-  check.rs). Extending it would let a generic candidate apply where it did not, which can change which overload a call picks.
+**Left by NV3 (2026-12-17, [type-union-join]):**
+- **`pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`.** The unifier meets `None` as an arm of
+  an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining `T` with `None` binds `T` to an optional
+  (`flat(get(xs, i))` became `Int??`, the std doc example of `flat`). Joining there needs the join told apart from the arm-wise
+  match (`unify_inner`'s union forms). Written `pick<Int?>(1, None, c)` works.
+- **A generic struct literal whose fields are tag applications infers no type argument** (pre-existing, found by NV3):
+  `struct Pair<T> { a: T, b: T }`, `let p = Pair { a: Ok 1, b: Ok 2 }` is a `Pair` with no argument, and the generated code is
+  refused by both toolchains (rustc E0107 "missing generics for struct `Pair`"; Kotlin "a value of type `Int | Str` reached
+  kotlin code generation" for `Pair { a: Ok 1, b: Err "x" }`). A field of a bare `T` gets no binding from a `Ty::Tagged`
+  value (`check_struct_lit_typed`, the `unify(&pattern, &vty, &mut inferred)` after each field); goes with the `Ty::Tagged`
+  removal below. Never-wrong-code: it should at least be refused by the checker.
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

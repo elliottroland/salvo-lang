@@ -2321,7 +2321,7 @@ impl Ty {
                         ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() }
                     })
                     .collect();
-                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls, none_arm: info.none_arm });
+                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls, none_arm: info.none_arm, row: None });
                 Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
             }
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
@@ -4107,7 +4107,7 @@ fn join_row(a: &Ty, b: &Ty, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> 
         _ => false,
     };
     if one_union {
-        if let Some(joined) = join_types(a, b, None, resolve) {
+        if let Some(joined) = join_types(a, b, resolve) {
             return Some(joined);
         }
     }
@@ -4122,13 +4122,13 @@ fn join_row(a: &Ty, b: &Ty, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> 
 /// * subsets of one union join to the smallest subset holding both, each type argument the join of
 ///   the two (`Result<Int, Never>.Ok` and `Result<Never, Str>.Err`: `Result<Int, Str>`); a subset
 ///   and a value of one of its arms (an auto-tagged arm's payload, or the tag itself) add that arm;
-/// * for the declaration's row argument (`row`, the position among the arguments), two rows join to
+/// * for the declaration's row argument (`UnionInfo::row`, its position among the arguments), two rows join to
 ///   the free union of their members [union-join-rows];
 /// * two values no union holds yet (`E.Empty` and `E.Bad` written as their tags) are what `resolve`
 ///   finds: the checker's lookup of the one declared union in scope holding them [union-join].
 ///
 /// `None` when no common supertype exists (`Int` and `Str` under one tag): no free union is formed.
-pub fn join_types(a: &Ty, b: &Ty, row: Option<usize>, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> Option<Ty> {
+pub fn join_types(a: &Ty, b: &Ty, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> Option<Ty> {
     if a == b || matches!(b, Ty::Never) {
         return Some(a.clone());
     }
@@ -4155,6 +4155,7 @@ pub fn join_types(a: &Ty, b: &Ty, row: Option<usize>, resolve: &mut dyn FnMut(&T
     }
     let mut held: Vec<usize> = arms.iter().collect();
     let mut ceiling = ceiling.clone();
+    let row = ceiling.info.row;
     match rest {
         Ty::Subset { ceiling: c, arms: more, .. } => {
             if c.key != ceiling.key || c.args.len() != ceiling.args.len() || !c.narrowed.is_empty() || !ceiling.narrowed.is_empty() || rest.is_lit_set() {
@@ -4162,7 +4163,7 @@ pub fn join_types(a: &Ty, b: &Ty, row: Option<usize>, resolve: &mut dyn FnMut(&T
             }
             let mut args = Vec::with_capacity(c.args.len());
             for (i, (x, y)) in ceiling.args.iter().zip(&c.args).enumerate() {
-                args.push(if row == Some(i) { join_row(x, y, resolve)? } else { join_types(x, y, None, resolve)? });
+                args.push(if row == Some(i) { join_row(x, y, resolve)? } else { join_types(x, y, resolve)? });
             }
             ceiling = ceiling.with_args(args);
             held.extend(more.iter());
@@ -4177,7 +4178,7 @@ pub fn join_types(a: &Ty, b: &Ty, row: Option<usize>, resolve: &mut dyn FnMut(&T
             };
             match param {
                 Some(k) if ceiling.narrowed.is_empty() => {
-                    let joined = if row == Some(k) { join_row(&ceiling.args[k], payload, resolve)? } else { join_types(&ceiling.args[k], payload, None, resolve)? };
+                    let joined = if row == Some(k) { join_row(&ceiling.args[k], payload, resolve)? } else { join_types(&ceiling.args[k], payload, resolve)? };
                     let mut args = ceiling.args.clone();
                     args[k] = joined;
                     ceiling = ceiling.with_args(args);
@@ -4239,6 +4240,20 @@ pub fn converts_into(a: &Ty, b: &Ty) -> bool {
 fn enters_named_arm(a: &Ty, b: &Ty) -> bool {
     let (a, b) = (a.strip_quals(), b.strip_quals());
     matches!(b, Ty::Subset { .. }) && !b.is_option() && !b.is_lit_set() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Var(_))
+}
+
+/// [union-unwrap] Runs `f` with the entry of a bare value into a named union's arm off: a tag's payload
+/// read where the union is wanted (`C1 Int` as the `Int` it holds) is the payload as it is, never a bare
+/// value that wraps into some other union's arm (`C1 Int` is no `A1 Int`, nor a member of `A | B`).
+fn without_entering_arms<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ENTERS_ARMS.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(ENTERS_ARMS.with(|c| c.replace(false)));
+    f()
 }
 
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
@@ -4420,7 +4435,7 @@ fn is_subtype_inner(a: &Ty, b: &Ty) -> bool {
         // [union-unwrap] A tagged value fits the union of an arm it fits
         // as it is, or else as its payload (`Good (Int | Str)` is an `Int |
         // Str`, every tag dropped).
-        (UnionForm::One(Ty::Tagged { payload, .. }), UnionForm::Arms(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
+        (UnionForm::One(Ty::Tagged { payload, .. }), UnionForm::Arms(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || without_entering_arms(|| is_subtype(payload.untag(), b)),
         // A non-union is a subtype of a union when it fits some arm.
         // [literal-other] A value of the literals' base is in the open arm `Other` of a union of
         // literals, which tells it from the listed literals by value. (A written literal the union

@@ -325,6 +325,20 @@ Bad "x", true)` over `type V = Good Int | Bad Str` binds `T = V`. The order of t
 arguments does not matter. Arguments with no common type (`pick(Ok 1, Ok "s", true)`,
 or arms of two different unions) are refused: `T` is never a union made up for them.
 
+Arguments no union holds yet join in the declared union that holds them, exactly as the
+branches of an `if` over the same values do ([Joining](Unions.md#lifting-widening-and-joining-inside-one-union)).
+With `type IntOrStr = Int | Str`, `pick(1, "s", true)` binds `T = IntOrStr`, and so do
+`List(1, "s")` (a `NonEmpty List<IntOrStr>`) and the literal `Pair { a: 1, b: "s" }` of
+`struct Pair<T> { a: T, b: T }`. The unions looked in are the ones visible where the call is
+written, not the callee's. With no union holding them, or two, the call is refused, as the
+`if` is; a type written for the result chooses (`let x: IntOrStr = pick(1, "s", true)`).
+`None` is the one value an `if` joins and a generic does not: `if c { 1 } else { None }` is an
+`Int?`, but `pick(1, None, c)` is refused; write `pick<Int?>(1, None, c)`.
+
+An overload that needs no join wins over one that does. Beside `which<A, B>(a: A, b: B)`,
+`which<T>(a: T, b: T)` does not take `which(1, "s")`, just as an overload that takes every
+argument as its own type wins over one that converts it.
+
 A one-arm subset in a **parameter** names every argument of its union, written or
 declared: `fn spend<B>(l: Either<Lines, B>.Left)` takes the `Left` arm of any
 `Either<Lines, B>`, and each call infers `B` from its argument. Two overloads,

@@ -506,6 +506,7 @@ fn analyze<'p>(
             .map(|(a, payload)| ArmDecl { tag: a.tag.clone(), payload: payload.clone(), marked: a.marked, auto_tagged: a.auto_tagged, home: module.to_string() })
             .collect(),
         none_arm: false,
+        row: crate::check::row_position(t),
     };
     let mut info = info;
     if info.is_option() {

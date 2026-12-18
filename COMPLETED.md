@@ -168,6 +168,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — A type variable joins its arguments as branches join (NV3) ([type-union-join])
+
+User decision 2026-12-17, "make pick agree with if": a type variable bound by several arguments joins them with the same
+`types::join_types` and the same lookup of the declared union as the branches of an `if` (`union_model::select_holding`), for every
+pair. With `type IntOrStr = Int | Str`, `pick(1, "s", c)`, `List(1, "s")` and `Pair { a: 1, b: "s" }` are `IntOrStr`, as `if c { 1 }
+else { "s" }` is; refused pairs stay refused (`call-resolve:no-overload` through a generic where an `if` says `union-join:none`).
+
+- **What it took.** `unify_inner` calls `join_types` for every pair that neither fits the other (`joins_as_arms` is gone); the row
+  position moved into `UnionInfo::row`, so the join takes no row argument. The unions visible where an expression is checked
+  are a `JoinScope` (the unions and the claims their arms carry) that `Checker::ensure_joins` sets in `check_expr`, keyed by scope
+  and writer; every change of scope (`set_scope`) drops it, and a stretch that reads another scope (a stamp's, a handler's, a
+  type lowered where its tag was written) takes it away and gives it back. NV2's `with_join_ceilings` per `check_call` is gone: a
+  unify outside a call (a struct literal, a return, a default argument) saw the enclosing call's set. A candidate that binds a
+  type variable by a join yields to one that does not (`Viable::joins_args`, counted by `note_join`/`joins_made`, forgotten by a
+  unify that fails). A generic struct literal's field is converted into its field's type under a joined argument.
+- **Sweep.** A temporary listing of every call with a joining candidate over check data, run data (all examples) and std: no
+  call changed which candidate it takes; every accept is new (`pick`, `pick3`, `List`, `two` and the ranked `which`/`eq`/`flat`
+  of the new tests only).
+- **The one-arm union into a row.** `type C = C1 Int` was accepted into a row `A | B` by `is_subtype` through the payload read of a
+  tag (`C1 Int`'s `Int` wrapping into `A1 Int`). A tag's payload read where a union is wanted no longer enters a union's arms
+  (`types::without_entering_arms`); check data pins the refusal through a let, an argument, a return, a field, a list element,
+  a tag's payload, `?:` and a generic's row.
+- **Left** (ROADMAP): `pick(1, None, c)` stays refused where `if c { 1 } else { None }` is `Int?` (the unifier meets `None` as an
+  arm of an optional pattern); a generic struct literal whose fields are tag applications infers no type argument.
+- **Tests.** Check data `named_unions/join_type_variable.sv` (each case an `if` beside a generic over the same values; the scope
+  of the join; stamped templates; the one-arm refusals; rows), run data `run/named_unions/join_type_variable.sv`; unit tests for
+  `UnionInfo::row`.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 422s (run data 134s);
+  `modules/aws/check.sh` all checks passed (116s), `salvo analyze` in `lib/` clean, std's 175 tests green. Two reviews: the first
+  found `UnionInfo::row` copied into a rewritten ceiling where it means nothing (`rebuild_set`), a struct literal's join flag
+  that counted nested calls' joins, and a trial unify's joins counted for the candidate; all fixed before the run.
+
 ### 2026-12-17 — Arm subsets of one union join into their union (NV2) ([type-union-join])
 
 User decisions 2026-12-17: wherever values meet one type they join by the subtype order, recursively, using a supertype only where
@@ -199,8 +231,8 @@ it. Locals never widen.
   unspellable `Empty | E.Bad`, also for a written `let b: Result<Never, E>.Err = a`.
 - **Sites with no join to make.** A fn's and a block lambda's return types are written, never inferred from their `return`s; an
   expression lambda's is its expression's, a join when that is an `if`.
-- **Left, deliberately** (ROADMAP): a type variable bound by two plain types (`pick(1, "s")`) is not joined in a declared union as
-  an `if` is.
+- **Left, deliberately:** a type variable bound by two plain types (`pick(1, "s")`) was not joined in a declared union as an `if`
+  is; NV3 (above) joins it.
 - **demo/json.sv** (analyzed as a copy under `tmp/`): both TODOs at its `parse_json` go, `Err(Empty)` needs no `::` and the
   `let result` no annotation; its tests pass.
 - **Tests.** Check data `named_unions/join_by_subtype.sv` (six cases: arm subsets through a generic, an `if`, `?:`, a `when`, a

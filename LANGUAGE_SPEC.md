@@ -866,7 +866,10 @@ Conventions:
   `List<Good Int>` is not a `List<Int>` (a type argument is invariant), and
   a union of tags fits a plain parameter only arm by arm, as any union does
   [type-union], and so does a tag over a union (`Good (Bad Int | Good Int)`
-  into `Int` is `type-union:no-whole`). The readers of a value's shape see
+  into `Int` is `type-union:no-whole`). A tag's payload read where a union is
+  wanted is the payload as it is, never a value entering one of that union's
+  arms: with `type A = A1 Int`, `type C = C1 Int`, `C1 Int` is no member of a
+  row `A | B` though its `Int` would wrap into `A1` (`types::without_entering_arms`). The readers of a value's shape see
   through its tags: a field read, a struct pattern, a dot call, an index
   (`g[i]`, `g[a..b]`) and a tuple index, a tuple pattern and a tuple
   assignment, a call of a tagged fn value (a local or a fn-typed field), a
@@ -1913,17 +1916,22 @@ Conventions:
   ranking. Checker: `takes_by_conversion`, in the overload pool before [fn-overload-return].
   Likewise a candidate that fits only by rebuilding a free union's row (`Outcome<Int, A>` at
   `Outcome<Int, A | B>`) yields to one that fits without (`Viable::rebuilds_row`), so a call
-  that resolved before the row widening became implicit resolves the same way.
+  that resolved before the row widening became implicit resolves the same way, and a candidate
+  that binds a type variable to the join of its arguments' types [type-union-join] yields to one
+  that binds every variable without a join (`Viable::joins_args`): with `which<T>(a: T, b: T)`
+  and `which<A, B>(a: A, b: B)`, `which(1, "s")` is the second, as a conversion ranks below an
+  exact match.
 * [option-level] **`Some x` and `None` take their level from the expected type** (user
   decision 2026-12, thirtieth batch, Q32): a `None` under `Some` is the `None` of the payload
   type the expected optional holds, so `let t: Int??? = Some None` is the outer `Some` around
   the `Int??`'s `None` (`t is Some None`, Rust's `Some(None)`) and `Some (Some None)` is one
   level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
 
-* [type-union-join] **Values that meet one type join by the subtype order** (user decisions 2026-12-17, NV2):
+* [type-union-join] **Values that meet one type join by the subtype order** (user decisions 2026-12-17, NV2
+  and NV3):
   wherever several values meet one type (a type variable bound by several arguments, the branches of an
-  `if` or a `when`, `?:` with a tag on the right, a list's elements), they join to the least type both fit,
-  recursively, using a supertype only where one already exists:
+  `if` or a `when`, `?:` with a tag on the right, a list's elements, a generic struct literal's fields), they
+  join to the least type both fit, recursively, using a supertype only where one already exists:
   * **arm subsets of one union** join to the smallest subset holding both, each type argument the join of
     the two, `Never` the bottom: `Result<Int, Never>.Ok` with `Result<Never, Str>.Err` is `Result<Int, Str>`,
     so `pick(Ok 1, Err "x", c)` for `fn pick<T>(a: T, b: T, c: Bool) -> T`, `if c { Ok 1 } else { Err "x" }`
@@ -1941,6 +1949,16 @@ Conventions:
     declared types [union-join-rows];
   * **the join is an upper bound**: both values convert into it (one arm that is its payload at run time by
     its payload), so a union's variance [union-variance] refuses what reads as a join argument by argument;
+  * **values no union holds yet join in the declared union in scope that holds both**, the lookup of
+    [union-join], the same for a type variable as for an `if` (user decision 2026-12-17, "make pick agree
+    with if"): with `type IntOrStr = Int | Str`, `pick(1, "s", c)`, `if c { 1 } else { "s" }`, `List(1,
+    "s")`'s element and `Pair { a: 1, b: "s" }`'s `T` are all `IntOrStr`; with `type Three = Int | Str |
+    Bool` they are `Three.(Int | Str)`; claimed values join in a claimed union (`good(1)` with `bad("x")` in
+    `type Verdict = Good Int | Bad Str`). Two unions holding the values is `union-join:ambiguous` in an `if`
+    and `call-resolve:no-overload` through a generic, and a type written for the result names the union
+    (`let x: Second = pick(1, "s", c)`). The unions looked in are those visible where the expression is
+    checked: a stamped template's are its file's and the site's (its stamp scope), a callee's own unions
+    are not the caller's;
   * **no common supertype stays refused**, and no free union is formed implicitly: `Ok 1` with `Ok "s"` is
     `call-resolve:no-overload` through a generic and `type-union:tag-payload-conflict` in an `if`; subsets
     of two different named unions are `union-join:none` (an `if`) or `call-resolve:no-overload` (a generic).
@@ -1948,17 +1966,25 @@ Conventions:
   **With an expected type each branch is checked against it**, as a direct initializer is: `let r:
   Result<Int, E> = if s.size() == 0 { Err(Empty) } else { try { inner(s) } }` is accepted, the tag entering
   the expected union (`lift_tails_into_expected`). A local still never widens: `e = Ok 3` after `let e = Err
-  "a"` is an assignment, `var-no-widen:open-arm` [type-union-open-never]. A type variable bound by two plain
-  types (`pick(1, "s")`) is not looked up in the declared unions as an `if` over them is: the generic join is
-  for sets and tag applications (`joins_as_arms`). A fn's return type and a block lambda's are written, never
+  "a"` is an assignment, `var-no-widen:open-arm` [type-union-open-never]. **A candidate that fits only by
+  joining yields to one that fits without** [fn-overload-exact]: beside `which<A, B>(a: A, b: B)`,
+  `which<T>(a: T, b: T)` does not take `which(1, "s")`. One difference from an `if` stays: `None` beside a
+  value is the value's optional in an `if` (`if c { 1 } else { None }` is `Int?`), while `pick(1, None, c)`
+  is `call-resolve:no-overload`, because the unifier meets `None` as an arm of an optional pattern (`flat<T>(t:
+  T??)`), where joining would bind `T` to an optional. A fn's return type and a block lambda's are written, never
   joined from its `return`s; an expression lambda's is its expression's type, a join when that is an `if`.
   At run time the joined type is an ordinary instance or subset: a value of one arm that is its payload at
   run time (`Result<Never, Empty>.Err`) converts into another instance's same arm as its payload does
-  (`payload_held_pair`). Code: `types::join_types` (the one join), `union_model::ceilings_holding` (the
-  lookup of the union holding two values, shared with `join_arms_in_ceiling`, and set for the unifier by
-  `with_join_ceilings` in `check_call`, a nested call setting its own), `Checker::join_rows`/`join_values`, `unify_inner`. Tests:
-  `check/named_unions/join_by_subtype.sv`, `check/named_unions/open_never.sv#a_generic_that_returns_its_parameter`,
-  `run/named_unions/join_by_subtype.sv`.
+  (`payload_held_pair`); a struct literal's field converts into its field's type under the joined argument,
+  as a call's argument does. Code: `types::join_types` (the one join; the row is the ceiling's
+  `UnionInfo::row`), `union_model::select_holding` (the lookup of the union holding the values, for
+  `join_arms_in_ceiling` and the unifier's `join_in_visible` alike), the unions visible at the expression
+  set for the unifier by `Checker::ensure_joins` in `check_expr` (a `union_model::JoinScope`: the unions and
+  the claims their arms carry), taken away while the checker reads another scope (`set_scope`,
+  `take_join_ceilings`), `Checker::join_rows`/`join_values`, `unify_inner`, `Viable::joins_args`. Tests:
+  `check/named_unions/join_by_subtype.sv`, `check/named_unions/join_type_variable.sv` (each case an `if`
+  beside a generic over the same values), `check/named_unions/open_never.sv#a_generic_that_returns_its_parameter`,
+  `run/named_unions/join_by_subtype.sv`, `run/named_unions/join_type_variable.sv`.
 * [union-join-rows] **Two instances of one union whose rows differ join to the instance whose row
   is the union of the rows** (the named-unions design record sixtieth batch (1); built by N17e): `if c { parse(1) } else {
   read(1) }` over `Result<Int, ParseError>` and `Result<Int, IoError>` is `Result<Int, IoError | ParseError>`,
