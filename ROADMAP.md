@@ -628,6 +628,63 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0cf — Open defects in union conversions (found 2026-11-28, reviewing UNION_DISPATCH.md)
+
+Most are [backend-never-wrong] violations today. UNION_DISPATCH.md 6.4 designs the conversion fix;
+the copying ones are being investigated first (UNION_DISPATCH.md section 14, SUB_UNION_DISPATCH.md
+section 4).
+
+- **A union collapsed into a non-union fails to compile on both backends.** `fn rr() -> Ok Int | Err
+  Int`, then `let e: Int = rr()`, `c = rr()` or `b.add(rr())`: the checker accepts it and the IR passes
+  the union straight through (`assign c = call rr@main()`); rustc reports E0308 (`expected i32, found
+  Union2`) and kotlinc "expected 'Int', actual 'Union2<Int, Int>'".
+- **A re-wrap across tags traps at run time.** `let x: Err Int | Ok Int | Str = y` with `y: Ok Int |
+  Str` lowers to `rewrap[Int | Str -> Err Int | Ok Int | Str]`, which panics with "salvo: unreachable
+  union arm" on both backends: `ConvertStep::Rewrap` matches arms by type equality with tags erased
+  (check.rs ~536).
+- **A narrowed `NonEmpty Str` wraps into the wrong arm.** `let u: NonEmpty Str | Str = s` with `s`
+  narrowed to `NonEmpty` wraps into the `Str` arm (`make_union[…]#1`), so a `when` on `u` takes the
+  `Str` branch (not wrong code, but not the most specific arm).
+- **`if v is A | B` does not narrow a borrowed `for` element** over a `List<A | B | C>`: `show(v)` then
+  reports "no `show` takes `C`". `when v { is A | B { … } is C { } }` narrows it.
+- **On Rust, a field of a `when` arm narrowed out of an owned local fails rustc when lent `Mut`**
+  (found 2026-11-29, building the several-arm narrowing; loud, not wrong). `let loc: Mut A | Mut B =
+  Mut A { xs: Mut List(1) }` then `when loc { is A { add(loc.xs, 1) } is B { } }`: the arm binds `let
+  mut loc__3_ = match &loc { … => __v_, … }` and `&mut loc__3_.xs` is E0596. The scan
+  (`ir_emit/body.rs` `scan`) records only a *bare* name lent `Mut` (`lent_mut`) or a field assigned
+  (`written_through`), not a field lent `Mut`; counting it there is right but the scan's sets are
+  keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
+  turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
+
+### 0cg — What the lent form left on Rust (built 2026-11-29 to 2026-12-02)
+
+The lent form is built ([rs-lent]; COMPLETED.md "Design record: the lent form" has the problem, the
+user's rule and decisions, the trait and the seven packages): a generic body holds a kept `T` as
+`crate::lent::Ref<'a, T>` / `Mut<'a, T>` and never clones to lend one. What is open:
+
+- **Lent results that still answer an owned `T`**: a lent result over `T?` (`-> (T in ?r)?`), a
+  mixed one (`-> T in ?s | T`) and one answering a fn value's result (`h3`'s `return f(x)`) keep the
+  owned `T`, `Own::own` of the lent value: a copy of a reference at every binding seen, a clone at an
+  owned binding (IMPLICIT_CLONING.md §3.3).
+- **The last use of a `Mut` lent value reborrows** (`<T as LentMut>::reborrow(&mut v)`) where a move
+  would do: harmless, cosmetic; a move needs a liveness pass over loops, branches and captures.
+- **A held lent answer whose source is written while it is read is refused**, `rs-lent:written-source`
+  (2026-12-02; it failed rustc E0506 before, and was silently a copy before package 5): `let x = Mut A
+  { n: 1 }`, `let q = pick(x, y, true)`, `x.n = 2`, `println("${q.n}")` (Kotlin prints `2`). Rust
+  needs the answer as something re-resolved after the write (a choice among the source locals, as
+  [rs-generic-proj] makes a position for a writable binding) to render it. The analysis reads the let's
+  block statement by statement (a loop as a whole, a branch by its conditions and then arm by arm), so
+  a write through an alias bound earlier (`let z = x`, then `z.n = 2`) and a read and a write in one
+  plain statement are not caught: those stay rustc errors (E0506, E0502), never wrong output.
+- **Plain borrows at a read-only projection binding where fn types are handed a bundle of roots**
+  ([rs-root-bundle]): `mapping`'s `f` at `T = &Player` takes `&&Player` and its closure peels `let q
+  = *q;` (emit data `iteration/rooted_adaptors.sv#a_mapping_answering_places_of_another_list_takes_both_roots`).
+  Lending there means the bundled structs' fn fields and step callbacks take lent forms
+  (`Fn(&E, Ref<'_, T>, &__R0_)`, `Mut<'_, It>`) and std's adaptor bodies lend at each call; tried in
+  package 6 and left, as it changes every adaptor and the bundled walk protocol. Callbacks over a rooted
+  variable's elements (`elem(&*__r0_)`) keep `&E` too: the element is `?Sized` (`str`), which has no
+  lent form.
+
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 
 The roots-in-types build put a projection's roots into the checker's
@@ -1028,6 +1085,18 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   `Mut` elements (`holds_mut_field`'s twin), or the checker poisoning `u`
   at `heal(xs)` (a call writing a list's `Mut` elements is no mutation
   event of the list today).
+  **A stored closure has the same defect** (found 2026-11-29 by the
+  implicit-cloning census, IMPLICIT_CLONING.md case 2): `let probe = Probe
+  { f: () -> (get(ys, 0) ?: unreachable!()).hp }`, then `heal(ys)`, then
+  `probe.f()` prints 1 on Rust and 9 on Kotlin; the closure clones `ys`,
+  and `rs-mut-field:kept-closure` looks for `Mut` fields only, not `Mut`
+  elements.
+- **A stored closure capturing a kept `Str` fails rustc** (found
+  2026-11-29 by the census, IMPLICIT_CLONING.md case 18): `fn make(name:
+  Str) -> (n: Int) -> Int => name { return (n: Int) -> Int { return n +
+  size(name) } }` emits `let mut name = name.clone(); move |…|` with `name:
+  &str`, and `.clone()` of a `&str` is the reference, so rustc reports "`'1`
+  must outlive `'static`"; Kotlin prints the right answer.
 - **The refusals WP-J added**: `rs-slot-root:element` and `:position` (a
   bare `T` beside a top-level slot bound to positions; a written top-level
   slot whose argument is no handle), `:two-roots` and `:shared` (one
@@ -5302,6 +5371,15 @@ reports one error, since many `eq`s suppress it as an ambiguity).
 nor hides this.
 
 ## Recorded, not scheduled
+
+- **Excluding non-transitive equality by construction** (user, 2026-11-28, from the union
+  dispatch design, UNION_DISPATCH.md): with incompatible provenance tags (`provenance qualifier
+  Ok<T> for T !canbe Err`), equality over a union holding an untagged arm and two incompatible
+  tagged arms of one base is not transitive (`eq(ok(1), 1)` and `eq(1, err(1))` are `true`,
+  `ok(1)` and `err(1)` unequal), so a `Set<Ok Int | Err Int | Int>` misbehaves. No rule is
+  hardcoded for collections; instead the language should let a container exclude such element
+  types by construction, the way `!canbe Mut` excludes `Mut` (a bound on `T` saying its equality
+  is an equivalence). Not designed yet.
 
 - **A by-name capture handed too** (user likes it, later; the roots-in-types
   record §5.4 "Parked", COMPLETED.md): a by-name capture whose root is also handed through a

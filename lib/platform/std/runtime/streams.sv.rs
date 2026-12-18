@@ -32,17 +32,18 @@ pub fn __module_use0_0_() -> &'static crate::std_runtime_streams::StreamTable {
 
 /// [platform-type] The host's `HostIn`.
 pub use crate::platform_std_runtime_streams::HostIn;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<HostIn>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<HostIn>(); };
 
 /// [platform-type] The host's `HostOut`.
 pub use crate::platform_std_runtime_streams::HostOut;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<HostOut>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<HostOut>(); };
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostRead {
     pub data: crate::std_core_bytes::Bytes,
     pub error: Option<String>,
 }
+crate::lent::lent_by_clone!([] HostRead);
 
 impl crate::wire::__Wire_ for HostRead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -90,6 +91,7 @@ pub struct Fault {
     pub utf8: bool,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] Fault);
 
 impl crate::wire::__Wire_ for Fault {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -111,6 +113,7 @@ pub struct InEntry {
     pub ahead: crate::std_core_bytes::Bytes,
     pub failed: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_ref!([] InEntry);
 
 impl std::fmt::Debug for InEntry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -130,6 +133,7 @@ pub struct OutEntry {
     pub position: i64,
     pub failed: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_ref!([] OutEntry);
 
 impl std::fmt::Debug for OutEntry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -164,6 +168,7 @@ pub fn drop_out_entry(mut e: crate::std_runtime_streams::OutEntry) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Busy {
 }
+crate::lent::lent_by_clone!([] Busy);
 
 impl crate::wire::__Wire_ for Busy {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -177,6 +182,7 @@ impl crate::wire::__Wire_ for Busy {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unknown {
 }
+crate::lent::lent_by_clone!([] Unknown);
 
 impl crate::wire::__Wire_ for Unknown {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -191,6 +197,7 @@ pub struct Pending {
     pub handle: i64,
     pub done: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] Pending);
 
 impl std::fmt::Debug for Pending {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -218,7 +225,7 @@ pub fn drop_pending(mut p: crate::std_runtime_streams::Pending) {
     let mut __destructured__1_: crate::std_runtime_streams::Pending = p;
     let mut handle: i64 = __destructured__1_.handle;
     let mut done: crate::scheduler::SalvoReply = __destructured__1_.done;
-    crate::scheduler::salvo_reply_wire::<crate::std_runtime_streams::Chunk>(done, crate::std_runtime_streams::Chunk { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: None, source: String::from("") });
+    crate::scheduler::salvo_reply_wire::<crate::std_runtime_streams::Chunk>(done, crate::std_runtime_streams::Chunk { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: None, source: String::from("") });
 }
 
 pub trait __Stateless_StreamTable_: Send + Sync {
@@ -323,6 +330,7 @@ impl StreamTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] StreamTable);
 
 pub struct Streams {
     next: i64,
@@ -334,6 +342,7 @@ pub struct Streams {
     waiting: Vec<crate::std_runtime::Parker>,
     pending: Vec<crate::std_runtime_streams::Pending>,
 }
+crate::lent::lent_by_ref!([] Streams);
 
 impl Streams {
     pub fn new() -> Self {
@@ -490,7 +499,7 @@ pub fn fresh_handle() -> i64 {
 
 pub fn register_in(mut source: String, mut host: crate::std_runtime_streams::HostIn, mut position: i64) -> i64 {
     let mut handle: i64 = crate::std_runtime_streams::fresh_handle();
-    crate::std_runtime_streams::__module_use0_0_().put_in(handle, crate::std_runtime_streams::InEntry { source: source, host: host, position: position, ahead: crate::std_core_bytes::mut_bytes(vec![]), failed: None });
+    crate::std_runtime_streams::__module_use0_0_().put_in(handle, crate::std_runtime_streams::InEntry { source: source, host: host, position: position, ahead: crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![])), failed: None });
     return handle;
 }
 
@@ -596,7 +605,7 @@ pub fn take_ahead(e: &mut crate::std_runtime_streams::InEntry, mut n: i32) -> cr
             let mut __pick6__1_ = __pick6_.unwrap();
             __pick6__1_
         } else {
-            crate::std_core_bytes::bytes_of(vec![])
+            crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
         }
     };
     let mut rest: crate::std_core_bytes::Bytes = {
@@ -605,10 +614,10 @@ pub fn take_ahead(e: &mut crate::std_runtime_streams::InEntry, mut n: i32) -> cr
             let mut __pick7__2_ = __pick7_.unwrap();
             __pick7__2_
         } else {
-            crate::std_core_bytes::bytes_of(vec![])
+            crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
         }
     };
-    e.ahead = crate::std_core_bytes::mut_bytes(vec![rest.clone()]);
+    e.ahead = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![rest.clone()]));
     e.position = i64::wrapping_add(e.position, ((n) as i64));
     return front;
 }
@@ -619,6 +628,7 @@ pub struct Read {
     pub end: bool,
     pub fault: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_clone!([] Read);
 
 impl crate::wire::__Wire_ for Read {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -638,7 +648,7 @@ impl crate::wire::__Wire_ for Read {
 pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Read {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
     loop {
         let mut at: Option<i32> = crate::std_core_bytes::index_of_platform_(&e.ahead, (((10i32) as i32) as u8));
@@ -663,18 +673,18 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
                     let mut __pick9__2_ = __pick9_.unwrap();
                     __pick9__2_
                 } else {
-                    crate::std_core_bytes::bytes_of(vec![])
+                    crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![]))
                 }
             }, end: false, fault: None };
         };
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 8192i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
             if (crate::std_core_bytes::size_platform_(&e.ahead) == 0i32) {
-                return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: None };
+                return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: None };
             };
             let mut rest: crate::std_core_bytes::Bytes = { let __arg1__ = crate::std_core_bytes::size_platform_(&e.ahead); crate::std_runtime_streams::take_ahead(&mut *e, __arg1__) };
             return crate::std_runtime_streams::Read { data: rest, end: false, fault: None };
@@ -688,14 +698,14 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
 pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runtime_streams::Read {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
-    let mut out: crate::std_core_bytes::Bytes = { let __arg2__ = vec![{ let __arg1__ = crate::std_core_bytes::size_platform_(&e.ahead); crate::std_runtime_streams::take_ahead(&mut *e, __arg1__) }]; crate::std_core_bytes::mut_bytes(__arg2__) };
+    let mut out: crate::std_core_bytes::Bytes = { let __arg2__ = crate::lent::SalvoArray(vec![{ let __arg1__ = crate::std_core_bytes::size_platform_(&e.ahead); crate::std_runtime_streams::take_ahead(&mut *e, __arg1__) }]); crate::std_core_bytes::mut_bytes(__arg2__) };
     loop {
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 65536i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
             return crate::std_runtime_streams::Read { data: (out).clone(), end: true, fault: None };
@@ -710,10 +720,10 @@ pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runti
 pub fn read_up_to(e: &mut crate::std_runtime_streams::InEntry, mut max: i32) -> crate::std_runtime_streams::Read {
     if e.failed.is_some() {
         let mut f = e.failed.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some((f).clone()) };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some((f).clone()) };
     };
     if (max <= 0i32) {
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: false, fault: None };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: false, fault: None };
     };
     if (crate::std_core_bytes::size_platform_(&e.ahead) > 0i32) {
         let mut n: i32 = max;
@@ -725,7 +735,7 @@ pub fn read_up_to(e: &mut crate::std_runtime_streams::InEntry, mut max: i32) -> 
     let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, max);
     if got.error.is_some() {
         let mut message = got.error.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![])), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
     };
     e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(&got.data)) as i64));
     return crate::std_runtime_streams::Read { data: (got.data).clone(), end: (crate::std_core_bytes::size_platform_(&got.data) == 0i32), fault: None };
@@ -776,6 +786,7 @@ pub struct Chunk {
     pub fault: Option<crate::std_runtime_streams::Fault>,
     pub source: String,
 }
+crate::lent::lent_by_clone!([] Chunk);
 
 impl crate::wire::__Wire_ for Chunk {
     fn __enc_(&self, out: &mut Vec<u8>) {

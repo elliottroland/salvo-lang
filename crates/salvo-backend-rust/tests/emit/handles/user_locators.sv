@@ -18,7 +18,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-//~ emits: pub fn get<T: Clone>(list: &crate::ArrayList<T>, mut i: i32) -> Option<usize> {
+//~ emits: pub fn get<T: crate::lent::Own>(list: &crate::ArrayList<T>, mut i: i32) -> Option<usize> {
 fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     //~ emits: return Some({ let __i_ = crate::index::SalvoIx(((i) as usize), "main:19:43"); let _ = &list.items[__i_]; __i_.0 });
     if i is Idx(list) { return list.items[i] }

@@ -6,6 +6,7 @@
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
 }
+crate::lent::lent_by_clone!([] Finished);
 
 impl crate::wire::__Wire_ for Finished {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -16,7 +17,7 @@ impl crate::wire::__Wire_ for Finished {
     }
 }
 
-pub fn emitted<T>(mut value: T) -> T {
+pub fn emitted<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 

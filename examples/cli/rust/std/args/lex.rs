@@ -10,6 +10,7 @@ pub struct LongToken {
     pub name: String,
     pub value: Option<String>,
 }
+crate::lent::lent_by_clone!([] LongToken);
 
 impl crate::wire::__Wire_ for LongToken {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -28,6 +29,7 @@ impl crate::wire::__Wire_ for LongToken {
 pub struct ShortToken {
     pub letters: String,
 }
+crate::lent::lent_by_clone!([] ShortToken);
 
 impl crate::wire::__Wire_ for ShortToken {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -44,6 +46,7 @@ impl crate::wire::__Wire_ for ShortToken {
 pub struct WordToken {
     pub value: String,
 }
+crate::lent::lent_by_clone!([] WordToken);
 
 impl crate::wire::__Wire_ for WordToken {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -59,6 +62,7 @@ impl crate::wire::__Wire_ for WordToken {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EndToken {
 }
+crate::lent::lent_by_clone!([] EndToken);
 
 impl crate::wire::__Wire_ for EndToken {
     fn __enc_(&self, out: &mut Vec<u8>) {

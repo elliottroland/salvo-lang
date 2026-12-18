@@ -5,10 +5,10 @@ use crate::std_core_iterator::finished;
 
 /// [platform-type] The host's `Bytes`.
 pub use crate::platform_std_core_bytes::Bytes;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Bytes>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Bytes>(); };
 const _: fn() = || { fn __each_(x: &Bytes) -> impl Iterator<Item = u8> + '_ { crate::platform_std_core_bytes::each(x).map(|e| e.clone()) } let _ = __each_; };
 
-pub fn bytes_of(mut elems: Vec<u8>) -> crate::std_core_bytes::Bytes {
+pub fn bytes_of(mut elems: crate::lent::SalvoArray<u8>) -> crate::std_core_bytes::Bytes {
     let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::empty_bytes_platform_();
     for mut b in elems.iter().copied() {
         crate::std_core_bytes::add_platform_(&mut out, b);
@@ -16,7 +16,7 @@ pub fn bytes_of(mut elems: Vec<u8>) -> crate::std_core_bytes::Bytes {
     return out;
 }
 
-pub fn mut_bytes(mut parts: Vec<crate::std_core_bytes::Bytes>) -> crate::std_core_bytes::Bytes {
+pub fn mut_bytes(mut parts: crate::lent::SalvoArray<crate::std_core_bytes::Bytes>) -> crate::std_core_bytes::Bytes {
     let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::empty_bytes_platform_();
     for mut part in parts.iter().cloned() {
         crate::std_core_bytes::append_platform_(&mut out, &part);
@@ -89,6 +89,7 @@ pub struct BytesIter<'s_> {
     pub data: &'s_ crate::std_core_bytes::Bytes,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] BytesIter<'s_>);
 
 pub fn next(p: &mut crate::std_core_bytes::BytesIter<'_>) -> crate::unions::Union2<u8, crate::std_core_iterator::Finished> {
     let mut b: Option<u8> = crate::std_core_bytes::get_platform_(p.data, p.at);

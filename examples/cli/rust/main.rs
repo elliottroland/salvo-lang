@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -107,6 +109,7 @@ pub struct Tool {
     pub verbose: bool,
     pub command: Option<crate::unions::Union2<crate::Serve, crate::Fetch>>,
 }
+crate::lent::lent_by_clone!([] Tool);
 
 impl crate::wire::__Wire_ for Tool {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -129,6 +132,7 @@ pub struct Serve {
     pub tls: Option<crate::Tls>,
     pub files: Vec<String>,
 }
+crate::lent::lent_by_clone!([] Serve);
 
 impl crate::wire::__Wire_ for Serve {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -154,6 +158,7 @@ pub struct Net {
     pub host: String,
     pub workers: Option<i32>,
 }
+crate::lent::lent_by_clone!([] Net);
 
 impl crate::wire::__Wire_ for Net {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -173,6 +178,7 @@ pub struct Tls {
     pub cert: String,
     pub key: String,
 }
+crate::lent::lent_by_clone!([] Tls);
 
 impl crate::wire::__Wire_ for Tls {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -192,6 +198,7 @@ pub struct Fetch {
     pub source: crate::unions::Union3<crate::FromUrl, crate::FromFile, crate::FromStdin>,
     pub header: Vec<String>,
 }
+crate::lent::lent_by_clone!([] Fetch);
 
 impl crate::wire::__Wire_ for Fetch {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -211,6 +218,7 @@ pub struct FromUrl {
     pub url: String,
     pub timeout: i32,
 }
+crate::lent::lent_by_clone!([] FromUrl);
 
 impl crate::wire::__Wire_ for FromUrl {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -229,6 +237,7 @@ impl crate::wire::__Wire_ for FromUrl {
 pub struct FromFile {
     pub file: String,
 }
+crate::lent::lent_by_clone!([] FromFile);
 
 impl crate::wire::__Wire_ for FromFile {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -244,6 +253,7 @@ impl crate::wire::__Wire_ for FromFile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FromStdin {
 }
+crate::lent::lent_by_clone!([] FromStdin);
 
 impl crate::wire::__Wire_ for FromStdin {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -313,8 +323,8 @@ pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
                 let mut one__3_ = match &one { crate::unions::Union11::U11(__v_) => __v_, _ => unreachable!() };
                 console_.print(&one__3_.text);
             } else {
-                let mut one__4_ = (match one.clone() { crate::unions::Union11::U1(__v_) => crate::unions::Union10::U1(__v_), crate::unions::Union11::U2(__v_) => crate::unions::Union10::U2(__v_), crate::unions::Union11::U3(__v_) => crate::unions::Union10::U3(__v_), crate::unions::Union11::U4(__v_) => crate::unions::Union10::U4(__v_), crate::unions::Union11::U5(__v_) => crate::unions::Union10::U5(__v_), crate::unions::Union11::U6(__v_) => crate::unions::Union10::U6(__v_), crate::unions::Union11::U7(__v_) => crate::unions::Union10::U7(__v_), crate::unions::Union11::U8(__v_) => crate::unions::Union10::U8(__v_), crate::unions::Union11::U9(__v_) => crate::unions::Union10::U9(__v_), crate::unions::Union11::U10(__v_) => crate::unions::Union10::U10(__v_), crate::unions::Union11::U11(__v_) => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
-                crate::std_core_console::println__Str_(console_, &format!("  error: {}", crate::std_args::message((&((match one__4_.clone() { crate::unions::Union10::U1(__v_) => crate::unions::Union11::U1(__v_), crate::unions::Union10::U2(__v_) => crate::unions::Union11::U2(__v_), crate::unions::Union10::U3(__v_) => crate::unions::Union11::U3(__v_), crate::unions::Union10::U4(__v_) => crate::unions::Union11::U4(__v_), crate::unions::Union10::U5(__v_) => crate::unions::Union11::U5(__v_), crate::unions::Union10::U6(__v_) => crate::unions::Union11::U6(__v_), crate::unions::Union10::U7(__v_) => crate::unions::Union11::U7(__v_), crate::unions::Union10::U8(__v_) => crate::unions::Union11::U8(__v_), crate::unions::Union10::U9(__v_) => crate::unions::Union11::U9(__v_), crate::unions::Union10::U10(__v_) => crate::unions::Union11::U10(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") }))).as_ref())));
+                let mut one__4_ = (match &one { crate::unions::Union11::U1(__v_) => crate::unions::Union10::U1(__v_), crate::unions::Union11::U2(__v_) => crate::unions::Union10::U2(__v_), crate::unions::Union11::U3(__v_) => crate::unions::Union10::U3(__v_), crate::unions::Union11::U4(__v_) => crate::unions::Union10::U4(__v_), crate::unions::Union11::U5(__v_) => crate::unions::Union10::U5(__v_), crate::unions::Union11::U6(__v_) => crate::unions::Union10::U6(__v_), crate::unions::Union11::U7(__v_) => crate::unions::Union10::U7(__v_), crate::unions::Union11::U8(__v_) => crate::unions::Union10::U8(__v_), crate::unions::Union11::U9(__v_) => crate::unions::Union10::U9(__v_), crate::unions::Union11::U10(__v_) => crate::unions::Union10::U10(__v_), crate::unions::Union11::U11(__v_) => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+                crate::std_core_console::println__Str_(console_, &format!("  error: {}", crate::std_args::message((match one__4_ { crate::unions::Union10::U1(__v_) => crate::unions::Union11::U1(__v_), crate::unions::Union10::U2(__v_) => crate::unions::Union11::U2(__v_), crate::unions::Union10::U3(__v_) => crate::unions::Union11::U3(__v_), crate::unions::Union10::U4(__v_) => crate::unions::Union11::U4(__v_), crate::unions::Union10::U5(__v_) => crate::unions::Union11::U5(__v_), crate::unions::Union10::U6(__v_) => crate::unions::Union11::U6(__v_), crate::unions::Union10::U7(__v_) => crate::unions::Union11::U7(__v_), crate::unions::Union10::U8(__v_) => crate::unions::Union11::U8(__v_), crate::unions::Union10::U9(__v_) => crate::unions::Union11::U9(__v_), crate::unions::Union10::U10(__v_) => crate::unions::Union11::U10(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") }))));
             };
         }
     } else {
@@ -329,15 +339,15 @@ pub fn main() {
     let __handle__4_ = crate::std_args::Args::shared(__use__3_);
     let mut __use__5_: crate::std_process::__Platform_HostProcess_ = crate::std_process::__Platform_HostProcess_::new();
     let __handle__6_ = crate::std_process::Process::shared(__use__5_);
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("-v"), vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--from-stdin")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("deploy"), vec![]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("--help"), vec![]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("--help")]));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("-v"), crate::lent::SalvoArray(vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--from-stdin")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("deploy"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("--help"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("--help")])));
     let mut tool: crate::Tool = crate::std_args::args_or_exit::<crate::Tool>(&__handle__2_, &__handle__6_, &__handle__4_.args(), &mut || crate::arg_spec__SpecTool_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_OkToolOrErrsNonEmptyListArgError_(__a0_));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("argv: {}", crate::describe(&tool)));
 }
@@ -492,8 +502,8 @@ pub fn from_found__Found_OkServeOrErrsNonEmptyListArgError_(found: &crate::std_a
     let mut what: String = String::from("a valid value");
     what = String::from("an integer");
     crate::std_args::check_value::<i32>(&mut errors, found, &String::from("port"), &shown, &what, &mut |mut v| -> Option<String> {
-        if !(crate::std_core_range::InRange__Int_qualifies_(*v, 1i32, 65535i32)) {
-            Some(format!("{} is not in 1..65535", *v))
+        if !(crate::std_core_range::InRange__Int_qualifies_(v, 1i32, 65535i32)) {
+            Some(format!("{} is not in 1..65535", v))
         } else {
             None
         }

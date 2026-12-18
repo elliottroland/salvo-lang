@@ -21,7 +21,7 @@
 // such function since the lazy pair was removed 2026-09-10.
 
 // The plain generic higher-order fn: borrowed `FnMut`.
-//~ emits(main.rs): f: &mut dyn FnMut(&'value T) -> U
+//~ emits(main.rs): f: &'i_ mut dyn FnMut(crate::lent::Ref<'value, T>) -> U
 fn apply<T, U>(value: T, f: (T) -> U) -> U {
     return f(value)
 }
@@ -35,15 +35,14 @@ fn main() [use] {
     let ns = List(1, 2)
     for v in map(iter(copy(ns)), (n) -> n * 2) { println("bare=${v}") }
     // The lambda's *inner* convention follows the declaration: its
-    // parameter arrives borrowed, whatever the annotation says.
+    // parameter arrives lent (an `Int` by value), whatever the annotation says.
     //~ emits(main.rs): &mut |mut __leff0_, mut n| -> i32 {
-    //~|         i32::wrapping_mul(*n, 3i32)
+    //~|         i32::wrapping_mul(n, 3i32)
     for v in map(iter(ns), (n: Int) -> n * 3) { println("ann=${v}") }
     let ws = List("hi")
-    // [iter-yield-proj] The element is a borrow, so the parameter is one
-    // reference deeper than the annotation, and is peeled once.
+    // [iter-yield-proj] The element is a borrow, and its lent form is the
+    // borrow itself: no reference to peel.
     //~ emits(main.rs): &mut |mut __leff0_, mut s| -> String {
-    //~|         let s = *s;
     //~|         crate::shout(s)
     for w in map(iter(copy(ws)), (s: Str) -> shout(s)) { println("str=${w}") }
     for w in map(iter(copy(ws)), shout) { println("named=${w}") }

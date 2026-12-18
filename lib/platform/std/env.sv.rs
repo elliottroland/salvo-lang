@@ -49,9 +49,11 @@ impl Env {
         }
     }
 }
+crate::lent::lent_by_clone!([] Env);
 
 /// The adapter a `use` of a platform handler of `Env` constructs [platform-abi].
 pub struct __Platform_Env_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Env_<T>);
 
 /// What a `threadsafe platform handler` of `Env` implements [platform-abi].
 pub trait EnvPlatformSync: Send + Sync {

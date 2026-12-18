@@ -13,7 +13,8 @@
 //! Argument conventions match what the templates relied on
 //! [rs-borrows]: a *place* argument is spliced raw so a method-style
 //! lowering borrows it natively (`list.push(..)`), while a variadic tail
-//! is spliced owned because it lands inside a constructor (`vec![..]`).
+//! is spliced owned because it lands inside a constructor (an array's
+//! `crate::lent::SalvoArray(vec![..])`).
 //! The caller decides which is which.
 
 /// [fn-variadic] How a call supplied its variadic tail, which decides the
@@ -81,7 +82,7 @@ pub fn fn_call(
     // which every length test rejects, which is the answer std promises.
     let index = |i: usize| format!("({}) as i64 as usize", a(i));
     let spread_any = spread != Spread::None;
-    // The variadic tail as an **owned** `Vec`: already owned when the emitter
+    // The variadic tail as an **owned** array: already owned when the emitter
     // assembled it, cloned when it is a borrowed forward.
     let owned_vec = || match spread {
         Spread::Owned => a(0).to_string(),
@@ -339,12 +340,12 @@ pub fn fn_call(
         }
         ("swap", Some("[]")) => format!("crate::index::salvo_swap(&mut ({})[..], {}, {}, {})", a(0), a(1), a(2), a(3)),
         ("sort_in_place", Some("[]")) => format!(
-            "{{ let mut __f_ = {}; crate::index::salvo_sort_by(&mut ({})[..], &mut |__x_, __y_| __f_(__x_, __y_)) }}",
+            "{{ let mut __f_ = {}; crate::index::salvo_sort_by(&mut ({})[..], &mut |__x_, __y_| __f_(crate::lent::LentAt::lend(__x_), crate::lent::LentAt::lend(__y_))) }}",
             a(1),
             a(0)
         ),
         ("array_of", Some("[]")) if spread_any => owned_vec(),
-        ("array_of", Some("[]")) => format!("vec![{}]", args.join(", ")),
+        ("array_of", Some("[]")) => format!("crate::lent::SalvoArray(vec![{}])", args.join(", ")),
 
         // [col-by] The generated constructors: the callback is called once
         // per index, in order. `(0..n)` yields `i32`, which is what the
@@ -353,7 +354,7 @@ pub fn fn_call(
         // every index.
         ("array_by", Some("Int")) => {
             format!(
-                "{{ let __e_ = &({}); let __n_ = {}; let mut __f_ = {}; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<Vec<_>>() }}",
+                "{{ let __e_ = &({}); let __n_ = {}; let mut __f_ = {}; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<crate::lent::SalvoArray<_>>() }}",
                 a(0),
                 a(1),
                 a(2)

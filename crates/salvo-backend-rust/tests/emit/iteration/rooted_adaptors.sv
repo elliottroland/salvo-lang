@@ -11,7 +11,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 })
     //~ emits(std/core/seq.rs): pub struct Filtering<It, T, E, __R0_> {
-    //~ emits(std/core/seq.rs): pub fn next__Filtering_<It, T: Clone, E: Clone, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
+    //~ emits(std/core/seq.rs): pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
     //~ emits: = crate::std_core_seq::next__Filtering_(&(), &mut __pass__3_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
         p.hp = 10
@@ -34,7 +34,7 @@ struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mu
     keep: (x: T in e) [E] -> Bool
 }
 
-//~ emits: pub fn next<It, T: Clone, E: Clone, __R0_>(e_: &E, t: &mut crate::Picking<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
+//~ emits: pub fn next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::Picking<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
 fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep

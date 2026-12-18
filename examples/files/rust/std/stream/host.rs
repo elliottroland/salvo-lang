@@ -190,6 +190,7 @@ impl RawStreams {
         }
     }
 }
+crate::lent::lent_by_clone!([] RawStreams);
 
 pub fn host_received(mut reply: crate::scheduler::SalvoReply, mut handle: i64, mut got: crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>) {
     if matches!(got, crate::unions::Union3::U1(_)) {
@@ -209,6 +210,7 @@ pub fn host_received(mut reply: crate::scheduler::SalvoReply, mut handle: i64, m
 #[derive(Clone)]
 pub struct HostRawStreams {
 }
+crate::lent::lent_by_clone!([] HostRawStreams);
 
 impl HostRawStreams {
     pub fn new() -> Self {
@@ -386,6 +388,7 @@ pub fn kind(mut source: String, f: &crate::std_runtime_streams::Fault) -> crate:
 pub struct DefaultStreams {
     __dep0_: crate::std_stream_host::RawStreams,
 }
+crate::lent::lent_by_clone!([] DefaultStreams);
 
 impl DefaultStreams {
     pub fn new(__dep0_: crate::std_stream_host::RawStreams) -> Self {

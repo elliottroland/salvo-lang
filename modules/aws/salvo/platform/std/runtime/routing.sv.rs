@@ -89,6 +89,7 @@ pub struct MsgFrame {
     pub proto: String,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] MsgFrame);
 
 impl crate::wire::__Wire_ for MsgFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -120,6 +121,7 @@ pub struct AnswerFrame {
     pub bits: i64,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] AnswerFrame);
 
 impl crate::wire::__Wire_ for AnswerFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -150,6 +152,7 @@ pub struct GrantFrame {
     pub bits: i64,
     pub n: i32,
 }
+crate::lent::lent_by_clone!([] GrantFrame);
 
 impl crate::wire::__Wire_ for GrantFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -177,6 +180,7 @@ pub struct OpenFrame {
     pub bits: i64,
     pub from: i64,
 }
+crate::lent::lent_by_clone!([] OpenFrame);
 
 impl crate::wire::__Wire_ for OpenFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -202,6 +206,7 @@ pub struct ControlFrame {
     pub channel: String,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] ControlFrame);
 
 impl crate::wire::__Wire_ for ControlFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -226,6 +231,7 @@ pub struct RemoteRef {
     pub actor: i64,
     pub bits: i64,
 }
+crate::lent::lent_by_clone!([] RemoteRef);
 
 impl crate::wire::__Wire_ for RemoteRef {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -250,6 +256,7 @@ pub struct ReplyParts {
     pub slot: i64,
     pub bits: i64,
 }
+crate::lent::lent_by_clone!([] ReplyParts);
 
 impl crate::wire::__Wire_ for ReplyParts {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -275,6 +282,7 @@ pub struct ControlKey {
     pub node: i64,
     pub channel: String,
 }
+crate::lent::lent_by_clone!([] ControlKey);
 
 impl crate::wire::__Wire_ for ControlKey {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -295,6 +303,7 @@ pub struct Parked {
     pub to: i64,
     pub frame: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] Parked);
 
 impl crate::wire::__Wire_ for Parked {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -317,6 +326,7 @@ pub struct Staged {
     pub to: crate::std_core_bytes::Bytes,
     pub frame: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] Staged);
 
 impl crate::wire::__Wire_ for Staged {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -337,6 +347,7 @@ pub struct ExportedTask {
     pub pool: i32,
     pub body: crate::std_runtime::Body,
 }
+crate::lent::lent_by_ref!([] ExportedTask);
 
 impl std::fmt::Debug for ExportedTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -358,6 +369,7 @@ pub fn drop_exported_task(mut t: crate::std_runtime_routing::ExportedTask) {
 pub struct Found {
     pub idx: i32,
 }
+crate::lent::lent_by_clone!([] Found);
 
 impl crate::wire::__Wire_ for Found {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -373,6 +385,7 @@ impl crate::wire::__Wire_ for Found {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MakeProxy {
 }
+crate::lent::lent_by_clone!([] MakeProxy);
 
 impl crate::wire::__Wire_ for MakeProxy {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -386,6 +399,7 @@ impl crate::wire::__Wire_ for MakeProxy {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MakeDead {
 }
+crate::lent::lent_by_clone!([] MakeDead);
 
 impl crate::wire::__Wire_ for MakeDead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -730,9 +744,10 @@ impl RouteTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] RouteTable);
 
 pub fn version_in(versions: &crate::std_core_map::Map<i32, i64>, mut group: i32) -> i64 {
-    let mut v: Option<i64> = { match crate::std_core_map::get_platform_(versions, &group, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(versions[__l1__]), None => None } };
+    let mut v: Option<i64> = { match crate::std_core_map::get_platform_(versions, group, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(versions[__l1__]), None => None } };
     if v.is_some() {
         let mut n = v.unwrap();
         return n;
@@ -741,7 +756,7 @@ pub fn version_in(versions: &crate::std_core_map::Map<i32, i64>, mut group: i32)
 }
 
 pub fn bump_in(versions: &mut crate::std_core_map::Map<i32, i64>, waiters: &mut Vec<crate::std_runtime_routing::ViewWaiter>, mut group: i32) {
-    { let __arg1__ = group; let __arg2__ = i64::wrapping_add(crate::std_runtime_routing::version_in(&*versions, group), 1i64); crate::std_core_map::put_platform_::<i32, i64>(&mut *versions, __arg1__, __arg2__, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) };
+    { let __arg1__ = group; let __arg2__ = i64::wrapping_add(crate::std_runtime_routing::version_in(&*versions, group), 1i64); crate::std_core_map::put_platform_::<i32, i64>(&mut *versions, __arg1__, __arg2__, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) };
     let mut i: i32 = 0i32;
     loop {
         if !((i < crate::std_core_list::size_platform_::<crate::std_runtime_routing::ViewWaiter>(&*waiters))) {
@@ -781,6 +796,7 @@ pub struct ViewWaiter {
     pub id: i64,
     pub parker: crate::std_runtime::Parker,
 }
+crate::lent::lent_by_clone!([] ViewWaiter);
 
 impl std::fmt::Debug for ViewWaiter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -817,31 +833,32 @@ pub struct Routes {
     view_waiters: Vec<crate::std_runtime_routing::ViewWaiter>,
     next_waiter: i64,
 }
+crate::lent::lent_by_ref!([] Routes);
 
 impl Routes {
     pub fn new() -> Self {
         let mut __s_ = Self {
             node_id: 0i64,
-            hosted: crate::std_core_set::Mut_Set_platform_::<i64>(vec![], &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))),
-            pool_node: crate::std_core_map::Mut_Map_platform_::<i32, i64>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            bits: crate::std_core_map::Mut_Map_platform_::<i32, i64>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            remote: crate::std_core_map::Mut_Map_platform_::<i32, crate::std_runtime_routing::RemoteRef>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            proxies: crate::std_core_map::Mut_Map_platform_::<crate::std_runtime_routing::RemoteRef, i32>(vec![], &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_)),
-            credits: crate::std_core_map::Mut_Map_platform_::<i32, i32>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            held_n: crate::std_core_map::Mut_Map_platform_::<i32, i32>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            routes: crate::std_core_map::Mut_Map_platform_::<i64, crate::std_core_bytes::Bytes>(vec![], &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))),
-            outbound: crate::std_core_set::Mut_Set_platform_::<i64>(vec![], &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))),
+            hosted: crate::std_core_set::Mut_Set_platform_::<i64>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))),
+            pool_node: crate::std_core_map::Mut_Map_platform_::<i32, i64>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            bits: crate::std_core_map::Mut_Map_platform_::<i32, i64>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            remote: crate::std_core_map::Mut_Map_platform_::<i32, crate::std_runtime_routing::RemoteRef>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            proxies: crate::std_core_map::Mut_Map_platform_::<crate::std_runtime_routing::RemoteRef, i32>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_)),
+            credits: crate::std_core_map::Mut_Map_platform_::<i32, i32>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            held_n: crate::std_core_map::Mut_Map_platform_::<i32, i32>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            routes: crate::std_core_map::Mut_Map_platform_::<i64, crate::std_core_bytes::Bytes>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))),
+            outbound: crate::std_core_set::Mut_Set_platform_::<i64>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))),
             parked: vec![],
             outbox: vec![],
             task_keys: vec![],
             tasks: vec![],
-            controls: crate::std_core_map::Mut_Map_platform_::<crate::std_runtime_routing::ControlKey, i32>(vec![], &mut |__a0_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::hash__ControlKey_(__a0_), &mut |__a0_: &crate::std_runtime_routing::ControlKey, __a1_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::eq__ControlKey_ControlKey_(__a0_, __a1_)),
+            controls: crate::std_core_map::Mut_Map_platform_::<crate::std_runtime_routing::ControlKey, i32>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::hash__ControlKey_(__a0_), &mut |__a0_: &crate::std_runtime_routing::ControlKey, __a1_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::eq__ControlKey_ControlKey_(__a0_, __a1_)),
             local: crate::std_core_list::List::<(String, String)>(),
-            peers: crate::std_core_map::Mut_Map_platform_::<i64, Vec<(String, String)>>(vec![], &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))),
+            peers: crate::std_core_map::Mut_Map_platform_::<i64, Vec<(String, String)>>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))),
             dead_entry: i32::wrapping_neg(1i32),
             credit_waiters: vec![],
-            views: crate::std_core_map::Mut_Map_platform_::<i32, Vec<i32>>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
-            versions: crate::std_core_map::Mut_Map_platform_::<i32, i64>(vec![], &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))),
+            views: crate::std_core_map::Mut_Map_platform_::<i32, Vec<i32>>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
+            versions: crate::std_core_map::Mut_Map_platform_::<i32, i64>(crate::lent::SalvoArray(vec![]), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))),
             view_waiters: vec![],
             next_waiter: 0i64
         };
@@ -850,8 +867,8 @@ impl Routes {
     }
     fn init(&mut self) {
         self.node_id = crate::std_runtime_routing::fresh_node();
-        crate::std_core_set::add_platform_::<i64>(&mut self.hosted, self.node_id, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
-        crate::std_core_map::put_platform_::<i32, i64>(&mut self.pool_node, 0i32, self.node_id, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        crate::std_core_set::add_platform_::<i64>(&mut self.hosted, self.node_id, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
+        crate::std_core_map::put_platform_::<i32, i64>(&mut self.pool_node, 0i32, self.node_id, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
     }
 }
 
@@ -860,15 +877,15 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return crate::std_runtime_routing::node_in(&self.pool_node, self.node_id, pool);
     }
     fn adopt_pool(&mut self, pool: i32, node: i64) {
-        crate::std_core_map::put_platform_::<i32, i64>(&mut self.pool_node, pool, node, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i32, i64>(&mut self.pool_node, pool, node, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
     }
     fn add_node(&mut self) -> i64 {
         let mut n: i64 = crate::std_runtime_routing::fresh_node();
-        crate::std_core_set::add_platform_::<i64>(&mut self.hosted, n, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        crate::std_core_set::add_platform_::<i64>(&mut self.hosted, n, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
         return n;
     }
     fn hosts(&mut self, node: i64) -> bool {
-        return crate::std_core_set::contains_platform_::<i64>(&self.hosted, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        return crate::std_core_set::contains_platform_::<i64>(&self.hosted, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
     }
     fn identity_of(&mut self, addr: i32, pool: i32) -> crate::std_runtime_routing::RemoteRef {
         return crate::std_runtime_routing::identity_in(&self.remote, &mut self.bits, &self.pool_node, self.node_id, addr, pool);
@@ -876,8 +893,8 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn find_import(&mut self, r: &crate::std_runtime_routing::RemoteRef, here: i64) -> crate::unions::Union3<crate::std_runtime_routing::Found, crate::std_runtime_routing::MakeProxy, crate::std_runtime_routing::MakeDead> {
         if (r.node == here) {
             let mut idx: i32 = ((r.actor) as i32);
-            let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&self.bits, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(self.bits[__l1__]), None => None } };
-            if if (!(crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)))) && b.is_some()) {
+            let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&self.bits, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(self.bits[__l1__]), None => None } };
+            if if (!(crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)))) && b.is_some()) {
                 let mut known = b.unwrap();
                 (known == r.bits)
             } else {
@@ -904,9 +921,9 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
             let mut e = existing.unwrap();
             return e;
         };
-        crate::std_core_map::put_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&mut self.remote, idx, (r).clone(), &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&mut self.remote, idx, (r).clone(), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
         crate::std_core_map::put_platform_::<crate::std_runtime_routing::RemoteRef, i32>(&mut self.proxies, (r).clone(), idx, &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_));
-        crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, idx, 0i32, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, idx, 0i32, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
         let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U4(crate::std_runtime_routing::OpenFrame { to: r.node, actor: r.actor, bits: r.bits, from: here }); crate::wire::salvo_encode(&__enc_) };
         crate::std_runtime_routing::stage_in(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked, here, r.node, frame);
         return idx;
@@ -919,10 +936,10 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return self.dead_entry;
     }
     fn is_proxy(&mut self, addr: i32) -> bool {
-        return crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        return crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
     }
     fn proxy_ref(&mut self, addr: i32) -> Option<crate::std_runtime_routing::RemoteRef> {
-        let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(&self.remote, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&self.remote[__l1__]), None => None } };
+        let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(&self.remote, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&self.remote[__l1__]), None => None } };
         if r.is_some() {
             let mut found = r.unwrap();
             return Some((found).clone());
@@ -930,12 +947,12 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return None;
     }
     fn take_credit(&mut self, addr: i32, me: crate::std_runtime::Parker) -> i32 {
-        let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(self.credits[__l1__]), None => None } };
+        let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(self.credits[__l1__]), None => None } };
         if c.is_some() {
             let mut n = c.unwrap();
             if (n > 0i32) {
-                crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, addr, i32::wrapping_sub(n, 1i32), &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
-                { let __arg2__ = addr; let __arg3__ = i32::wrapping_add(crate::std_runtime_routing::held_in(&self.held_n, addr), 1i32); crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, __arg2__, __arg3__, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) };
+                crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, addr, i32::wrapping_sub(n, 1i32), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
+                { let __arg2__ = addr; let __arg3__ = i32::wrapping_add(crate::std_runtime_routing::held_in(&self.held_n, addr), 1i32); crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, __arg2__, __arg3__, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) };
                 return 1i32;
             };
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.credit_waiters, me);
@@ -947,7 +964,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         crate::std_runtime_routing::stage_in(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked, from, to, frame);
     }
     fn grant(&mut self, addr: i32, pool: i32, from: i64, n: i32) {
-        { let __arg1__ = addr; let __arg2__ = i32::wrapping_add(crate::std_runtime_routing::held_in(&self.held_n, addr), n); crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, __arg1__, __arg2__, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) };
+        { let __arg1__ = addr; let __arg2__ = i32::wrapping_add(crate::std_runtime_routing::held_in(&self.held_n, addr), n); crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, __arg1__, __arg2__, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) };
         let mut me: crate::std_runtime_routing::RemoteRef = crate::std_runtime_routing::identity_in(&self.remote, &mut self.bits, &self.pool_node, self.node_id, addr, pool);
         let mut frame: crate::std_core_bytes::Bytes = { let __enc_: crate::unions::Union5<crate::std_runtime_routing::MsgFrame, crate::std_runtime_routing::AnswerFrame, crate::std_runtime_routing::GrantFrame, crate::std_runtime_routing::OpenFrame, crate::std_runtime_routing::ControlFrame> = crate::unions::Union5::U3(crate::std_runtime_routing::GrantFrame { to: from, host: me.node, actor: me.actor, bits: me.bits, n: n }); crate::wire::salvo_encode(&__enc_) };
         crate::std_runtime_routing::stage_in(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked, me.node, from, frame);
@@ -971,23 +988,23 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return out;
     }
     fn add_route(&mut self, node: i64, at: crate::std_core_bytes::Bytes) {
-        crate::std_core_map::put_platform_::<i64, crate::std_core_bytes::Bytes>(&mut self.routes, node, at, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i64, crate::std_core_bytes::Bytes>(&mut self.routes, node, at, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
         crate::std_runtime_routing::restage(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked);
     }
     fn set_outbound(&mut self, node: i64) {
-        crate::std_core_set::add_platform_::<i64>(&mut self.outbound, node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        crate::std_core_set::add_platform_::<i64>(&mut self.outbound, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
         crate::std_runtime_routing::restage(&self.routes, &self.outbound, &mut self.outbox, &mut self.parked);
     }
     fn has_outbound(&mut self, node: i64) -> bool {
-        return crate::std_core_set::contains_platform_::<i64>(&self.outbound, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        return crate::std_core_set::contains_platform_::<i64>(&self.outbound, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
     }
     fn accepts(&mut self, to: i64, actor: i64, claimed: i64) -> bool {
-        if !(crate::std_core_set::contains_platform_::<i64>(&self.hosted, &to, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)))) {
+        if !(crate::std_core_set::contains_platform_::<i64>(&self.hosted, to, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)))) {
             return false;
         };
         let mut idx: i32 = ((actor) as i32);
-        let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&self.bits, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(self.bits[__l1__]), None => None } };
-        if if (!(crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)))) && b.is_some()) {
+        let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&self.bits, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(self.bits[__l1__]), None => None } };
+        if if (!(crate::std_core_map::contains_key_platform_::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)))) && b.is_some()) {
             let mut known = b.unwrap();
             (known == claimed)
         } else {
@@ -1001,29 +1018,29 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn received(&mut self, idx: i32) {
         let mut h: i32 = crate::std_runtime_routing::held_in(&self.held_n, idx);
         if (h > 0i32) {
-            crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, idx, i32::wrapping_sub(h, 1i32), &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+            crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, idx, i32::wrapping_sub(h, 1i32), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
         };
     }
     fn credited(&mut self, r: crate::std_runtime_routing::RemoteRef, to: i64, n: i32) -> bool {
-        if !(crate::std_core_set::contains_platform_::<i64>(&self.hosted, &to, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)))) {
+        if !(crate::std_core_set::contains_platform_::<i64>(&self.hosted, to, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)))) {
             return false;
         };
         let mut p: Option<i32> = { match crate::std_core_map::get_platform_(&self.proxies, &r, &mut |__a0_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::hash__RemoteRef_(__a0_), &mut |__a0_: &crate::std_runtime_routing::RemoteRef, __a1_: &crate::std_runtime_routing::RemoteRef| crate::std_runtime_routing::eq__RemoteRef_RemoteRef_(__a0_, __a1_)) { Some(__l1__) => Some(self.proxies[__l1__]), None => None } };
         if p.is_some() {
             let mut idx = p.unwrap();
             let mut i: i32 = idx;
-            let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, &i, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l2__) => Some(self.credits[__l2__]), None => None } };
+            let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, i, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l2__) => Some(self.credits[__l2__]), None => None } };
             let mut now: i32 = 0i32;
             if c.is_some() {
                 let mut have = c.unwrap();
                 now = have;
             };
-            crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, i, i32::wrapping_add(now, n), &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+            crate::std_core_map::put_platform_::<i32, i32>(&mut self.credits, i, i32::wrapping_add(now, n), &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
             let mut h: i32 = i32::wrapping_sub(crate::std_runtime_routing::held_in(&self.held_n, i), n);
             if (h < 0i32) {
                 h = 0i32;
             };
-            crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, i, h, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+            crate::std_core_map::put_platform_::<i32, i32>(&mut self.held_n, i, h, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
             crate::std_runtime_routing::wake_senders(&mut self.credit_waiters);
             return true;
         };
@@ -1076,10 +1093,10 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return (self.local).clone();
     }
     fn set_peer(&mut self, node: i64, table: Vec<(String, String)>) {
-        crate::std_core_map::put_platform_::<i64, Vec<(String, String)>>(&mut self.peers, node, table, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i64, Vec<(String, String)>>(&mut self.peers, node, table, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
     }
     fn peer_hash(&mut self, node: i64, protocol: &str) -> Option<String> {
-        let mut t: Option<&Vec<(String, String)>> = { match crate::std_core_map::get_platform_(&self.peers, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&self.peers[__l1__]), None => None } };
+        let mut t: Option<&Vec<(String, String)>> = { match crate::std_core_map::get_platform_(&self.peers, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&self.peers[__l1__]), None => None } };
         if t.is_some() {
             let mut table = t.unwrap();
             for mut entry in table.iter() {
@@ -1094,8 +1111,8 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return None;
     }
     fn forget_node(&mut self, node: i64) -> Vec<i32> {
-        let mut _route: Option<crate::std_core_bytes::Bytes> = crate::std_core_map::remove_platform_::<i64, crate::std_core_bytes::Bytes>(&mut self.routes, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
-        let mut _peer: Option<Vec<(String, String)>> = crate::std_core_map::remove_platform_::<i64, Vec<(String, String)>>(&mut self.peers, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
+        let mut _route: Option<crate::std_core_bytes::Bytes> = crate::std_core_map::remove_platform_::<i64, crate::std_core_bytes::Bytes>(&mut self.routes, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
+        let mut _peer: Option<Vec<(String, String)>> = crate::std_core_map::remove_platform_::<i64, Vec<(String, String)>>(&mut self.peers, node, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
         let mut gone: Vec<i32> = vec![];
         let mut __pass__1_: crate::std_core_map::MapKeyIter<i32> = crate::std_core_map::keys::<i32, crate::std_runtime_routing::RemoteRef>(&self.remote);
         loop {
@@ -1103,7 +1120,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
             if matches!(__step__2_, crate::unions::Union2::U1(_)) {
                 let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
                 let mut idx: i32 = __emitted__3_;
-                let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(&self.remote, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&self.remote[__l1__]), None => None } };
+                let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(&self.remote, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&self.remote[__l1__]), None => None } };
                 if r.is_some() {
                     let mut found = r.unwrap();
                     if (found.node == node) {
@@ -1118,7 +1135,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return gone;
     }
     fn credits_of(&mut self, addr: i32) -> Option<i32> {
-        let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(self.credits[__l1__]), None => None } };
+        let mut c: Option<i32> = { match crate::std_core_map::get_platform_(&self.credits, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(self.credits[__l1__]), None => None } };
         if c.is_some() {
             let mut n = c.unwrap();
             return Some(n);
@@ -1126,11 +1143,11 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
         return None;
     }
     fn set_view(&mut self, group: i32, members: Vec<i32>) {
-        crate::std_core_map::put_platform_::<i32, Vec<i32>>(&mut self.views, group, members, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+        crate::std_core_map::put_platform_::<i32, Vec<i32>>(&mut self.views, group, members, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
         crate::std_runtime_routing::bump_in(&mut self.versions, &mut self.view_waiters, group);
     }
     fn view_of(&mut self, group: i32) -> Vec<i32> {
-        let mut v: Option<&Vec<i32>> = { match crate::std_core_map::get_platform_(&self.views, &group, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&self.views[__l1__]), None => None } };
+        let mut v: Option<&Vec<i32>> = { match crate::std_core_map::get_platform_(&self.views, group, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&self.views[__l1__]), None => None } };
         if v.is_some() {
             let mut found = v.unwrap();
             return (found).clone();
@@ -1178,7 +1195,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
 }
 
 pub fn node_in(pool_node: &crate::std_core_map::Map<i32, i64>, mut node_id: i64, mut pool: i32) -> i64 {
-    let mut n: Option<i64> = { match crate::std_core_map::get_platform_(pool_node, &pool, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(pool_node[__l1__]), None => None } };
+    let mut n: Option<i64> = { match crate::std_core_map::get_platform_(pool_node, pool, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(pool_node[__l1__]), None => None } };
     if n.is_some() {
         let mut v = n.unwrap();
         return v;
@@ -1187,7 +1204,7 @@ pub fn node_in(pool_node: &crate::std_core_map::Map<i32, i64>, mut node_id: i64,
 }
 
 pub fn held_in(held_n: &crate::std_core_map::Map<i32, i32>, mut idx: i32) -> i32 {
-    let mut h: Option<i32> = { match crate::std_core_map::get_platform_(held_n, &idx, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(held_n[__l1__]), None => None } };
+    let mut h: Option<i32> = { match crate::std_core_map::get_platform_(held_n, idx, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(held_n[__l1__]), None => None } };
     if h.is_some() {
         let mut n = h.unwrap();
         return n;
@@ -1196,19 +1213,19 @@ pub fn held_in(held_n: &crate::std_core_map::Map<i32, i32>, mut idx: i32) -> i32
 }
 
 pub fn identity_in(remote: &crate::std_core_map::Map<i32, crate::std_runtime_routing::RemoteRef>, bits: &mut crate::std_core_map::Map<i32, i64>, pool_node: &crate::std_core_map::Map<i32, i64>, mut node_id: i64, mut addr: i32, mut pool: i32) -> crate::std_runtime_routing::RemoteRef {
-    let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(remote, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&remote[__l1__]), None => None } };
+    let mut r: Option<&crate::std_runtime_routing::RemoteRef> = { match crate::std_core_map::get_platform_(remote, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&remote[__l1__]), None => None } };
     if r.is_some() {
         let mut found = r.unwrap();
         return (found).clone();
     };
     let mut n: i64 = crate::std_runtime_routing::node_in(pool_node, node_id, pool);
-    let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&*bits, &addr, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l2__) => Some(bits[__l2__]), None => None } };
+    let mut b: Option<i64> = { match crate::std_core_map::get_platform_(&*bits, addr, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_))) { Some(__l2__) => Some(bits[__l2__]), None => None } };
     if b.is_some() {
         let mut known = b.unwrap();
         return crate::std_runtime_routing::RemoteRef { node: n, actor: ((addr) as i64), bits: known };
     };
     let mut minted: i64 = crate::std_runtime::identity_bits();
-    crate::std_core_map::put_platform_::<i32, i64>(&mut *bits, addr, minted, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_)));
+    crate::std_core_map::put_platform_::<i32, i64>(&mut *bits, addr, minted, &mut |__a0_: i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i32, __a1_: i32| ((__a0_) == (__a1_)));
     return crate::std_runtime_routing::RemoteRef { node: n, actor: ((addr) as i64), bits: minted };
 }
 
@@ -1230,10 +1247,10 @@ pub fn wake_senders(waiters: &mut Vec<crate::std_runtime::Parker>) {
 }
 
 pub fn stage_in(routes: &crate::std_core_map::Map<i64, crate::std_core_bytes::Bytes>, outbound: &crate::std_core_set::Set<i64>, outbox: &mut Vec<crate::std_runtime_routing::Staged>, parked: &mut Vec<crate::std_runtime_routing::Parked>, mut from: i64, mut to: i64, mut frame: crate::std_core_bytes::Bytes) {
-    let mut ep: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::get_platform_(routes, &to, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&routes[__l1__]), None => None } };
+    let mut ep: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::get_platform_(routes, to, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&routes[__l1__]), None => None } };
     if ep.is_some() {
         let mut at = ep.unwrap();
-        if crate::std_core_set::contains_platform_::<i64>(outbound, &from, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))) {
+        if crate::std_core_set::contains_platform_::<i64>(outbound, from, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))) {
             crate::std_core_list::add_platform_::<crate::std_runtime_routing::Staged>(&mut *outbox, crate::std_runtime_routing::Staged { from: from, to: (at).clone(), frame: frame });
             return;
         };

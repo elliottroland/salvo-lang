@@ -3,13 +3,13 @@
 //--- effects_lower_to_traits_and_mut_dyn_params
 // [rs-effects] Effects are traits, deps are `&mut dyn` params, `use`
 // locals thread as `&mut local`.
-//~ emits: pub trait __Stateless_Random_<T>: Send + Sync {
+//~ emits: pub trait __Stateless_Random_<T: 'static + crate::lent::Lent>: Send + Sync {
 //~ emits: fn next_random(&self) -> T;
 effect Random<T> {
     fn next_random() -> T
 }
 
-//~ emits: impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T>
+//~ emits: impl<T: crate::lent::Own + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T>
 handler CyclicRandom<T>(values: List<T>, ?copy: (v: T) -> T) for Random<T> {
     state {
         i: Int = 0
@@ -45,7 +45,7 @@ fn main() [use] {
     use StdConsole
     // [effect-handler-generics] The handler is constructed *at* a type: the
     // local's annotation says which.
-    //~ emits: let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, vec![20i32, 30i32]), move |__a0_: &i32| *__a0_);
+    //~ emits: let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, crate::lent::SalvoArray(vec![20i32, 30i32])), move |__a0_: i32| __a0_);
     //~ emits: let __handle__4_ = crate::Random::locked(__use__3_);
     use CyclicRandom(List(10, 20, 30))
     use CyclicRandom(List("a", "b"))

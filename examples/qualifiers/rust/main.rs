@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -41,7 +43,7 @@ use crate::std_core_console::println__Str_;
 use crate::std_core_list::size_platform_;
 
 
-pub fn NonEmpty__List_qualifies_<T: Clone>(list: &Vec<T>) -> bool {
+pub fn NonEmpty__List_qualifies_<T: crate::lent::Own>(list: &Vec<T>) -> bool {
     return (crate::std_core_list::size_platform_::<T>(list) > 0i32);
 }
 
@@ -83,6 +85,7 @@ pub struct Request {
     pub path: String,
     pub touches: i32,
 }
+crate::lent::lent_by_clone!([] Request);
 
 impl crate::wire::__Wire_ for Request {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -127,7 +130,7 @@ pub fn main() {
     let mut xs: Vec<i32> = vec![];
     crate::std_core_list::add_platform_::<i32>(&mut xs, 3i32);
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. head after add: {}", crate::head(&xs)));
-    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(7i32, vec![8i32]);
+    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(7i32, crate::lent::SalvoArray(vec![8i32]));
     if crate::NonEmpty__List_qualifies_::<i32>(&maybe_empty) {
         crate::std_core_console::println__Str_(&__handle__2_, &format!("2. checked at run time, head is {}", crate::head(&maybe_empty)));
     };

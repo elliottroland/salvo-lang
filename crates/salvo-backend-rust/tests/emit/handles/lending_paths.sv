@@ -305,7 +305,7 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
 }
 
 // Generic over the container: the handle's path is opaque here.
-//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Path<C, crate::Player>>(c: &mut C, __c1_: __P0_)
+//~ emits: pub fn bump<C: crate::lent::Own, __P0_: crate::seq::Path<C, crate::Player>>(c: &mut C, __c1_: __P0_)
 fn bump<C>(c: C, a: Mut Player in c) -> None {
     //~ emits: (*__c1_.resolve(&mut *c)).goals
     a.goals = a.goals + 1
@@ -404,7 +404,7 @@ export fn main() [use] -> None {
     if i is Idx(xs) {
         if j is Idx(xs) {
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] });
+            //~ emits(std/core/list.rs): f(e_, crate::lent::LentMutAt::lend_mut(&mut *{ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] }));
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = get(xs, i)
             //~ emits: let __h8__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, j);

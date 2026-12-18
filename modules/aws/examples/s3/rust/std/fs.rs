@@ -55,6 +55,7 @@ impl FsError {
 pub struct NotFound {
     pub path: String,
 }
+crate::lent::lent_by_clone!([] NotFound);
 
 impl crate::wire::__Wire_ for NotFound {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -71,6 +72,7 @@ impl crate::wire::__Wire_ for NotFound {
 pub struct PermissionDenied {
     pub path: String,
 }
+crate::lent::lent_by_clone!([] PermissionDenied);
 
 impl crate::wire::__Wire_ for PermissionDenied {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -87,6 +89,7 @@ impl crate::wire::__Wire_ for PermissionDenied {
 pub struct AlreadyExists {
     pub path: String,
 }
+crate::lent::lent_by_clone!([] AlreadyExists);
 
 impl crate::wire::__Wire_ for AlreadyExists {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -103,6 +106,7 @@ impl crate::wire::__Wire_ for AlreadyExists {
 pub struct NotADirectory {
     pub path: String,
 }
+crate::lent::lent_by_clone!([] NotADirectory);
 
 impl crate::wire::__Wire_ for NotADirectory {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -119,6 +123,7 @@ impl crate::wire::__Wire_ for NotADirectory {
 pub struct PathEscapes {
     pub path: String,
 }
+crate::lent::lent_by_clone!([] PathEscapes);
 
 impl crate::wire::__Wire_ for PathEscapes {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -136,6 +141,7 @@ pub struct IoError {
     pub path: String,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] IoError);
 
 impl crate::wire::__Wire_ for IoError {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -154,6 +160,7 @@ impl crate::wire::__Wire_ for IoError {
 pub struct Streaming {
     pub error: crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>,
 }
+crate::lent::lent_by_clone!([] Streaming);
 
 impl crate::wire::__Wire_ for Streaming {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -202,6 +209,7 @@ pub struct FileInfo {
     pub size: i64,
     pub is_dir: bool,
 }
+crate::lent::lent_by_clone!([] FileInfo);
 
 impl crate::wire::__Wire_ for FileInfo {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -334,6 +342,7 @@ impl Fs {
         }
     }
 }
+crate::lent::lent_by_clone!([] Fs);
 
 pub fn open_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> crate::unions::Union2<crate::std_stream::Lines, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {
     let mut opened: crate::unions::Union2<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.open_read(path);
@@ -435,7 +444,7 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
     };
     let mut opened__2_ = match opened { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut s: crate::std_stream::InStream = opened__2_;
-    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut filling: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::fill_from(streams_, &s, &mut buf);
     if matches!(filling, crate::unions::Union2::U2(_)) {
         let mut filling__3_ = match filling { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };

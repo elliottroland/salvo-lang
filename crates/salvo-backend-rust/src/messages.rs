@@ -289,11 +289,67 @@ salvo_syntax::messages! {
          `Mut` use), and Rust holds it either as its own copy or as a borrow of the value it narrows, not both. \
          Bind a new name for the reassigned value."
     );
+    /// A union narrowed to several of its arms, written through, that cannot
+    /// be held as borrows of the storage.
+    rs_narrow_mut_sub_union = "rs-narrow-mut:sub-union" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower `{name}` on Rust: it narrows a union to several of its arms and is written through, but \
+         it cannot be held as a borrow of the value it narrows (an arm is a fn, a nested union or a type \
+         variable, or a closure captures it), and a copy would leave the writes behind. Narrow to one arm at \
+         a time."
+    );
 
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "cannot lend a `{from}` as a `{to}`"
+    );
+    /// A union of `&mut` borrows needed as the owned union it borrows from.
+    rs_opt_borrow_mut_copy = "rs-opt-borrow:mut-copy" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this use of `{name}` on Rust: `{name}` holds its `Mut` arms as borrows of the value it \
+         came from (a kept parameter, or a union narrowed to several arms), and this position needs the owned \
+         union, which would be a copy that writes do not reach. Pass it where a `Mut` union of the same arms is \
+         kept, or narrow it to one arm."
+    );
+
+    // [rs-lent]
+    /// A kept closure capturing a union holding lent arms beside a plain
+    /// borrow: no `Own` makes the closure's own copy of it.
+    rs_lent_kept_capture = "rs-lent:kept-capture" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this closure on Rust: it is kept past the call, so it owns a copy of what it captures, \
+         and `{name}` holds a generic value lent beside a plain borrow, which the backend cannot copy arm by \
+         arm yet (the Kotlin backend runs it). Narrow `{name}` first, or capture a `copy` of it."
+    );
+    /// A call answering a lent result (`-> T in ?r`) at a binding that carries
+    /// `Mut`, used where an owned value is wanted.
+    rs_lent_mut_result = "rs-lent:mut-result" (callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{callee}` answers a value it was lent, here a `{ty}`, and it is \
+         used where an owned value is wanted, so Rust would copy it, and a write through the copy or to the \
+         value it came from would miss the other (the Kotlin backend shares it). Use the answer where it \
+         is only read, or take a `copy` of it."
+    );
+    /// A local holding a lent result as a borrow of the call's arguments,
+    /// one of which is written while the local is still read.
+    rs_lent_written_source = "rs-lent:written-source" (local: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, source: &dyn std::fmt::Display) => format!(
+        "cannot lower this binding on Rust: `{local}` holds what `{callee}` answers, a value it was lent, \
+         which Rust holds as a borrow of `{source}`, and `{source}` is written while `{local}` is still \
+         read (the Kotlin backend shares the value, so the read sees the write). Read `{local}` before \
+         writing `{source}`, or take a `copy` of the answer."
+    );
+    /// A call of a fn answering a lent result whose binding of the result's
+    /// variable is not known.
+    rs_lent_result_binding = "rs-lent:result-binding" (callee: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{callee}` answers a value it was lent, and the backend cannot tell \
+         what this call binds its type to, so it cannot spell the answer (the Kotlin backend runs it). Name \
+         the type arguments at the call."
+    );
+    /// A writable run of a list (`slice(xs, a, b)` of a `Mut` list) bound to
+    /// a type variable the callee does not hold only lent.
+    rs_lent_writable_run = "rs-lent:writable-run" (callee: &dyn std::fmt::Display, var: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: it binds `{var}` of `{callee}` to a writable run of a list, which \
+         Rust lends as the run where it stands (`&mut [T]`), and `{callee}` holds a `{var}` other than lent \
+         (takes or answers one by value, or holds it in another type), which would need an owned array \
+         (the Kotlin backend runs it). Have `{callee}` take `{var}` only as a kept or `Mut` parameter, \
+         itself or in a fn type's parameters."
     );
 
     // [rs-view]

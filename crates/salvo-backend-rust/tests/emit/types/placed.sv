@@ -9,7 +9,7 @@
 //--- a_locator_over_its_own_element_is_generic_over_how_it_is_held
 struct Player canbe Mut { hp: Int }
 
-//~ emits: pub fn second<T: Clone + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+//~ emits: pub fn second<T: crate::lent::Own + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
 //~|     return crate::std_core_list::get_platform_::<_, __M_>(xs, 1i32);
 fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
@@ -46,14 +46,15 @@ fn main() [use] {
 // A caller generic over its own `T` with no `Placed` bound passes `Owned` and
 // reads through the path; a locator answering the callee's place of its own
 // `T` takes the bound and passes its own marker.
-//~ emits: pub fn second_then<T: Clone>(xs: &Vec<T>, f: &mut dyn FnMut(&T) -> i32) -> i32 {
-//~|     let __h1__: usize = crate::second::<_, crate::seq::Owned>(xs).expect("salvo: value is absent at main:7:27");
+//~ emits: pub fn second_then<'i_, T: crate::lent::Own + 'i_>(xs: &Vec<T>, f: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32) -> i32 {
+//~|     let __h1__: usize = crate::second::<_, crate::seq::Owned>(xs).expect("salvo: value is absent at main:8:27");
+//~|     return f(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(&xs[__h1__])));
 fn second_then<T>(xs: List<T>, f: (x: T) -> Int) -> Int {
     let p = second(xs) ?: unreachable!()
     return f(p)
 }
 
-//~ emits: pub fn second_on<T: Clone + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+//~ emits: pub fn second_on<T: crate::lent::Own + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
 //~|     return crate::second::<_, __M_>(xs);
 fn second_on<T>(xs: List<T>) -> (T in xs)? => xs {
     return second(xs)
@@ -61,7 +62,7 @@ fn second_on<T>(xs: List<T>) -> (T in xs)? => xs {
 
 // A place of its own `T` used as a handle in a `Placed` body: the path,
 // passed `Owned` under the body's own bound, then wrapped.
-//~ emits: let __h1__: usize = crate::second::<_, crate::seq::Owned>(xs).expect("salvo: value is absent at main:22:27");
+//~ emits: let __h1__: usize = crate::second::<_, crate::seq::Owned>(xs).expect("salvo: value is absent at main:23:27");
 //~|     return Some(T::place_in(&*xs, __h1__));
 fn second_kept<T>(xs: List<T>) -> (T in xs)? => xs {
     let p = second(xs) ?: unreachable!()
@@ -88,8 +89,8 @@ import std.heap.push
 
 struct Player canbe Mut { hp: Int }
 
-//~ emits(std/heap.rs): pub fn peek__HeapList_<T: Clone + crate::seq::Placed<__M_>, __M_>(heap: &Vec<T>) -> Option<T::Place<usize>> {
-//~ emits(std/core/deque.rs): pub fn first<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
+//~ emits(std/heap.rs): pub fn peek__HeapList_<T: crate::lent::Own + crate::seq::Placed<__M_>, __M_>(heap: &Vec<T>) -> Option<T::Place<usize>> {
+//~ emits(std/core/deque.rs): pub fn first<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
 fn main() [use] {
     use StdConsole()
     // `peek` over owned elements: the path into the heap.

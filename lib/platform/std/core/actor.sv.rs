@@ -16,6 +16,7 @@ pub fn eq(mut a: usize, mut b: usize) -> bool {
 pub struct Mailbox {
     pub capacity: i32,
 }
+crate::lent::lent_by_clone!([] Mailbox);
 
 impl crate::wire::__Wire_ for Mailbox {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -38,6 +39,7 @@ pub fn pool(mut size: i32) -> usize {
 pub struct Fault {
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] Fault);
 
 impl crate::wire::__Wire_ for Fault {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -96,11 +98,13 @@ impl Faults {
         }
     }
 }
+crate::lent::lent_by_clone!([] Faults);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exit {
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] Exit);
 
 impl crate::wire::__Wire_ for Exit {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -126,6 +130,7 @@ pub struct Idle {
     pub parked_gates: i32,
     pub parked_tokens: i32,
 }
+crate::lent::lent_by_clone!([] Idle);
 
 impl crate::wire::__Wire_ for Idle {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -152,6 +157,7 @@ pub fn on_idle(mut p: usize, mut notify: crate::scheduler::SalvoReply) {
 pub struct FaultsFaulted {
     pub fault: crate::std_core_actor::Fault,
 }
+crate::lent::lent_by_clone!([] FaultsFaulted);
 
 impl crate::wire::__Wire_ for FaultsFaulted {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -167,6 +173,7 @@ impl crate::wire::__Wire_ for FaultsFaulted {
 pub enum __Msg_Faults_ {
     Faulted(crate::std_core_actor::Fault),
 }
+crate::lent::lent_by_ref!([] __Msg_Faults_);
 
 impl crate::wire::__Wire_ for __Msg_Faults_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -192,6 +199,7 @@ pub const __PROTO_Faults_: &str = "b2ab28f759af3855";
 pub struct __Stub_Faults_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Faults_);
 
 impl __Stub_Faults_ {
     pub fn new(addr_: usize) -> Self {

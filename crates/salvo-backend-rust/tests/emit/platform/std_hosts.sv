@@ -376,7 +376,7 @@ fn main() [use] -> None {
 // `slot_key`.
 fn main() [use] -> None {
     use StdConsole()
-    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
+    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
     //~|     crate::platform_std_core_list::get(list, index)
     let xs = List(1, 2)
     //~ emits(std/core/map.rs): crate::platform_std_core_map::get(map, key, hash, eq)

@@ -321,6 +321,9 @@ pub struct Cursor {
     at: i32,
 }
 
+crate::lent::lent_by_clone!([] Tally, [] Shared);
+crate::lent::lent_by_ref!([] Cursor);
+
 pub fn new_tally(start: i32) -> Tally {
     Tally { n: Arc::new(Mutex::new(start)) }
 }
@@ -352,13 +355,17 @@ pub fn close(c: Cursor) {
     let _ = c;
 }
 "#;
-    for (backend, skeleton_line) in [("kotlin", "class Cursor {"), ("rust", "#[derive(Clone)]\npub struct Tally {")] {
+    // [rs-lent] The Rust skeleton writes the lent form the contract asks for.
+    let rust_lines: &[&str] = &["#[derive(Clone)]\npub struct Tally {", "crate::lent::lent_by_clone!([] Tally);", "crate::lent::lent_by_ref!([] Cursor);"];
+    for (backend, skeleton_lines) in [("kotlin", &["class Cursor {"][..]), ("rust", rust_lines)] {
         let dir = work_dir(&format!("ptype_{backend}"));
         project(&dir);
         fs::write(dir.join("host.sv"), HOST_SV).unwrap();
         fs::write(dir.join("main.sv"), MAIN_SV).unwrap();
         let skeleton = generate(&dir, backend, "host");
-        assert!(skeleton.contains(skeleton_line), "{backend} skeleton:\n{skeleton}");
+        for line in skeleton_lines {
+            assert!(skeleton.contains(line), "{backend} skeleton lacks `{line}`:\n{skeleton}");
+        }
         if backend == "rust" && have("rustc") {
             let path = dir.join("platform/host.rs");
             fs::write(&path, HOST_RS.replacen("#[derive(Clone)]\npub struct Tally", "pub struct Tally", 1)).unwrap();
@@ -524,8 +531,8 @@ fn main() [use] {
 
 /// [platform-generic] [rs-host-abi] Generic platform types and fns: the
 /// host's `T` is opaque — Rust binds a `canbe linear` one as a Salvo fn's
-/// (no bound: not `Clone`, and not `Send + 'static`, which only std's
-/// runtime asks for) — as the skeletons say. The host storing, moving and
+/// (`crate::lent::Lent` only [rs-lent]: not `Clone`, and not `Send +
+/// 'static`, which only std's runtime asks for) — as the skeletons say. The host storing, moving and
 /// handing back a `T` (a linear `T`, a borrow) is run data
 /// (`tests/run/platform/boundary.sv#generic_platform_types_and_fns`).
 #[test]
@@ -544,7 +551,7 @@ fn main() [use] {
 "#;
     for (backend, sigs) in [
         ("kotlin", &["fun<T> take(c: salvo.platform.host.Cell<T>): T {"][..]),
-        ("rust", &["pub fn take<T>(c: crate::host::Cell<T>) -> T {", "pub struct Cell<T> {"][..]),
+        ("rust", &["pub fn take<T: crate::lent::Lent>(c: crate::host::Cell<T>) -> T {", "pub struct Cell<T> {"][..]),
     ] {
         let dir = work_dir(&format!("pgen_{backend}"));
         project(&dir);

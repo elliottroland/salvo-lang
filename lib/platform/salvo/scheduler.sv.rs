@@ -506,3 +506,6 @@ impl crate::wire::__Wire_ for SalvoReply {
         Some(salvo_reply_import(crate::std_runtime_routing::ReplyParts { node, kind, id, slot, bits }))
     }
 }
+
+// [rs-lent] A reply token: linear, lent but never owned.
+crate::lent::lent_by_ref!([] SalvoReply);

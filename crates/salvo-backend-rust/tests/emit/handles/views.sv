@@ -336,7 +336,7 @@ fn make(xs: Mut Array<Int>, ys: Mut Array<Int>, mk: (xs: Mut Array<Int>, ys: Mut
 }
 
 fn main() -> None {
-    //~ emits: crate::make(&mut vec![1i32], &mut vec![2i32], &mut |__a0_: &mut [i32], __a1_: &mut [i32]| crate::pair_up(&mut *__a0_, &mut *__a1_));
+    //~ emits: crate::make(&mut crate::lent::SalvoArray(vec![1i32]), &mut crate::lent::SalvoArray(vec![2i32]), &mut |__a0_: &mut [i32], __a1_: &mut [i32]| crate::pair_up(&mut *__a0_, &mut *__a1_));
     make(array_of(1), array_of(2), pair_up)
 }
 
@@ -789,7 +789,7 @@ fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     c.v = v
 }
 
-//~ emits: pub fn window_of<T: Clone>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
+//~ emits: pub fn window_of<T: crate::lent::Own>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
 fn window_of<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }

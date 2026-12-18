@@ -49,7 +49,7 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
 // root, a list of owned values `()`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ emits: pub fn names<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
+//~ emits: pub fn names<T: crate::lent::Own + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
 fn names<T>(xs: List<T in ?root>, ?to_str: (T) -> Str) -> Str => xs {
     //~ emits: let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_| to_str(__x0_.elem(&*__r0_));
     let out = Mut Str()
@@ -165,7 +165,7 @@ fn has(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
     let b = get(squad, 1) ?: unreachable!()
-    //~ emits: crate::std_core_list::contains::<usize>(&hurt, &__h
+    //~ emits: crate::std_core_list::contains::<usize>(&hurt, __h
     println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
 }
 
@@ -242,7 +242,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: crate::std_core_index::Idx__Int_qualifies_(i, &hurt,
+    //~ emits: crate::std_core_index::Idx__Int_qualifies_::<Vec<usize>>(i, &hurt,
     if i is Idx(hurt) {
         //~ emits: let __h3__: usize = crate::std_core_list::get::<_, crate::seq::Stored>(&hurt, i);
         let p = get(hurt, i)
@@ -253,7 +253,7 @@ fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
 //--- a_pick_with_its_natural_body_answers_a_borrow
 // [rs-slot-root] `pick`'s slot is a top-level lent parameter: it takes no
 // root, and given read-only projections its `T` is the borrow, each
-// argument lent as `&&X` and the answer the borrow. (A body answering
+// argument lent as the borrow `&X` (its `Ref`) and the answer the borrow. (A body answering
 // `copy(a)` there is the checker's `proj-type:owned-value`.)
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -268,7 +268,7 @@ fn one(squad: List<Player>, c: Bool) [use] -> None {
     use StdConsole()
     let a = get(squad, 0) ?: return
     let b = get(squad, 1) ?: return
-    //~ emits:     let mut w: &crate::main::Player = crate::main::pick::<&crate::main::Player>(&a, &b, c);
+    //~ emits:     let mut w: &crate::main::Player = crate::main::pick::<&crate::main::Player>(a, b, c);
     let w = pick(a, b, c)
     println(w.name)
 }
@@ -291,7 +291,7 @@ fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
     let q = get(squad, 1)
     if p is None { return }
     if q is None { return }
-    //~ emits:     let __h5__: usize = crate::pick::<usize>(&__h3__, &__h4__, c);
+    //~ emits:     let __h5__: usize = crate::pick::<usize>(__h3__, __h4__, c);
     //~|     squad[__h5__].hp = 9i32;
     let w = pick(p, q, c)
     w.hp = 9
@@ -318,7 +318,7 @@ fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
     //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let p = get(squad, 0) ?: return
     let q = get(squad, 1) ?: return
-    //~ emits:     let __h7__: usize = crate::pick::<usize>(&__h3__, &__h6__, c);
+    //~ emits:     let __h7__: usize = crate::pick::<usize>(__h3__, __h6__, c);
     //~|     squad[__h7__].hp = 9i32;
     let w = pick(p, q, c)
     w.hp = 9
@@ -357,7 +357,7 @@ fn main() -> None {
 
 //--- a_bare_t_beside_a_read_only_slot_is_lent_as_the_borrow
 // [rs-slot-root] Read only, a bare `T` beside the slot is lent as the
-// borrow (`&&X`) and a callback over `T` takes it; no root. A fn value over
+// borrow (`&X`, its `Ref`) and a callback over `T` takes it; no root. A fn value over
 // `T` answering no `T` is no refusal.
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -372,7 +372,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     //~ emits: crate::hp_or::<&crate::Player>(
-    //~ emits: &&crate::Player { name: String::from("d"), hp: 5i32 }, &mut |mut p| -> i32 {
+    //~ emits: &crate::Player { name: String::from("d"), hp: 5i32 }, &mut |mut p| -> i32 {
     println(hp_or(get(squad, 1), Mut Player { name: "d", hp: 5 }, (p) -> p.hp))
 }
 

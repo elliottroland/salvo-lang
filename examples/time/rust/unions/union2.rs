@@ -79,3 +79,56 @@ where
         }
     }
 }
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for Union2<T1, T2> {
+    type Ref = Union2<T1::Ref, T2::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            Union2::U1(v) => Union2::U1(crate::lent::LentAt::lend(v)),
+            Union2::U2(v) => Union2::U2(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent> crate::lent::Lent for Union2<T1, T2> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            Union2::U1(v) => Union2::U1(T1::shorten(v)),
+            Union2::U2(v) => Union2::U2(T2::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own> crate::lent::Own for Union2<T1, T2> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            Union2::U1(v) => Union2::U1(T1::own(v)),
+            Union2::U2(v) => Union2::U2(T2::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for Union2<T1, T2> {
+    type Mut = Union2<T1::Mut, T2::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            Union2::U1(v) => Union2::U1(crate::lent::LentMutAt::lend_mut(v)),
+            Union2::U2(v) => Union2::U2(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut> crate::lent::LentMut for Union2<T1, T2> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            Union2::U1(v) => Union2::U1(T1::reborrow(v)),
+            Union2::U2(v) => Union2::U2(T2::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            Union2::U1(v) => Union2::U1(T1::read(v)),
+            Union2::U2(v) => Union2::U2(T2::read(v)),
+        }
+    }
+}

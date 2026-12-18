@@ -9,11 +9,13 @@ use std::io::{Read as _, Write as _};
 pub struct HostIn {
     pub input: Box<dyn std::io::Read + Send>,
 }
+crate::lent::lent_by_ref!([] HostIn);
 
 /// `linear platform type HostOut canbe Mut`: a host stream to write.
 pub struct HostOut {
     pub output: Box<dyn std::io::Write + Send>,
 }
+crate::lent::lent_by_ref!([] HostOut);
 
 pub fn host_read(h: &mut HostIn, max: i32) -> crate::std_runtime_streams::HostRead {
     let mut buf = vec![0u8; max.max(0) as usize];

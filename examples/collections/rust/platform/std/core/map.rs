@@ -7,8 +7,11 @@
 
 use std::fmt;
 
-type HashFn<'a, K> = &'a mut dyn FnMut(&K) -> i64;
-type EqFn<'a, K> = &'a mut dyn FnMut(&K, &K) -> bool;
+use crate::lent::{Lent, LentAt, Ref};
+
+// [rs-lent] The identity's fns take each key in its lent form.
+type HashFn<'a, K> = &'a mut dyn FnMut(Ref<'_, K>) -> i64;
+type EqFn<'a, K> = &'a mut dyn FnMut(Ref<'_, K>, Ref<'_, K>) -> bool;
 
 /// Entries in first-insertion order (`None` where one was removed), each
 /// key's digest, and an open-addressing index over a power-of-two table
@@ -23,6 +26,9 @@ pub struct Map<K, V> {
 }
 
 pub type MutMap<K, V> = Map<K, V>;
+
+// [rs-lent] Lent as a borrow of the whole, owned by `clone`.
+crate::lent::lent_by_clone!([K, V] Map<K, V>);
 
 impl<K, V> Map<K, V> {
     fn new() -> Self {
@@ -53,11 +59,6 @@ impl<K, V> Map<K, V> {
             }
             i = (i + 1) & mask;
         }
-    }
-
-    fn find(&self, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<usize> {
-        let digest = hash(key);
-        self.find_by(digest, |k| eq(k, key))
     }
 
     fn place(&mut self, s: usize) {
@@ -98,11 +99,11 @@ impl<K, V> Map<K, V> {
         self.place(self.slots.len() - 1);
     }
 
-    /// Stores `value` under `key`: an existing key keeps its place and takes
-    /// the new key and value. Answers the displaced value.
-    fn store(&mut self, key: K, value: V, hash: HashFn<K>, eq: EqFn<K>) -> Option<V> {
-        let digest = hash(&key);
-        match self.find_by(digest, |k| eq(k, &key)) {
+    /// Stores `value` under `key`, filed under `digest`: an existing key
+    /// (`same`) keeps its place and takes the new key and value. Answers the
+    /// displaced value.
+    fn store_by(&mut self, key: K, value: V, digest: i64, mut same: impl FnMut(&K, &K) -> bool) -> Option<V> {
+        match self.find_by(digest, |k| same(k, &key)) {
             Some(i) => self.slots[i].replace((key, value)).map(|(_, old)| old),
             None => {
                 self.append(digest, key, value);
@@ -123,6 +124,26 @@ impl<K, V> Map<K, V> {
     /// The entries, in insertion order.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> + '_ {
         self.slots.iter().flatten().map(|(k, v)| (k, v))
+    }
+}
+
+impl<K: Lent, V> Map<K, V> {
+    fn find<'i>(&self, key: Ref<'_, K>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Option<usize>
+    where
+        K: 'i,
+    {
+        let digest = hash(key);
+        self.find_by(digest, |k| eq(k.lend(), key))
+    }
+
+    /// Stores `value` under `key`: an existing key keeps its place and takes
+    /// the new key and value. Answers the displaced value.
+    fn store<'i>(&mut self, key: K, value: V, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Option<V>
+    where
+        K: 'i,
+    {
+        let digest = hash(key.lend());
+        self.store_by(key, value, digest, |a, b| eq(a.lend(), b.lend()))
     }
 }
 
@@ -179,12 +200,17 @@ pub fn canonical_hash<K: std::hash::Hash + ?Sized>(k: &K) -> i64 {
 /// repeated key keeps its first place and takes its last value
 /// [col-duplicate-keys].
 pub fn canonical_map<K: std::hash::Hash + PartialEq, V>(entries: Vec<(K, V)>) -> Map<K, V> {
-    Map(entries, &mut |k: &K| canonical_hash(k), &mut |a: &K, b: &K| a == b)
+    let mut m = Map::new();
+    for (k, v) in entries {
+        let digest = canonical_hash(&k);
+        m.store_by(k, v, digest, |a, b| a == b);
+    }
+    m
 }
 
 // A repeated key keeps the position of its first appearance and takes the
 // value of its last [col-duplicate-keys].
-pub fn Map<K, V>(entries: Vec<(K, V)>, hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V> {
+pub fn Map<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     let mut m = Map::new();
     for (k, v) in entries {
         m.store(k, v, &mut *hash, &mut *eq);
@@ -192,11 +218,11 @@ pub fn Map<K, V>(entries: Vec<(K, V)>, hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V
     m
 }
 
-pub fn Mut_Map<K, V>(entries: Vec<(K, V)>, hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V> {
+pub fn Mut_Map<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     Map(entries, hash, eq)
 }
 
-pub fn map_by<K, V>(size: i32, init: &mut dyn FnMut(i32) -> (K, V), hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V> {
+pub fn map_by<'i, K: Lent + 'i, V>(size: i32, init: &mut dyn FnMut(i32) -> (K, V), hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     let mut m = Map::new();
     for i in 0..size.max(0) {
         let (k, v) = init(i);
@@ -205,19 +231,19 @@ pub fn map_by<K, V>(size: i32, init: &mut dyn FnMut(i32) -> (K, V), hash: HashFn
     m
 }
 
-pub fn mut_map_by<K, V>(size: i32, init: &mut dyn FnMut(i32) -> (K, V), hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V> {
+pub fn mut_map_by<'i, K: Lent + 'i, V>(size: i32, init: &mut dyn FnMut(i32) -> (K, V), hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     map_by(size, init, hash, eq)
 }
 
-pub fn to_map<K: Clone, V: Clone>(pairs: &Vec<(K, V)>, hash: HashFn<K>, eq: EqFn<K>) -> Map<K, V> {
-    Map(pairs.clone(), hash, eq)
+pub fn to_map<'i, K: Clone + Lent + 'i, V: Clone>(pairs: &Vec<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
+    Map(crate::lent::SalvoArray(pairs.clone()), hash, eq)
 }
 
 // [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a map is
 // its entry's slot, the value read through `Index<usize>` and the key
 // through `slot_key`. Slots are stable until an entry is added or removed,
 // which ends every handle [fate-poison].
-pub fn get<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<usize> {
+pub fn get<'i, K: Lent + 'i, V>(map: &Map<K, V>, key: Ref<'_, K>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Option<usize> {
     map.find(key, hash, eq)
 }
 
@@ -257,24 +283,24 @@ impl<K, V> std::ops::IndexMut<usize> for Map<K, V> {
 }
 
 // The claim proved the key present [qual-depend].
-pub fn get_present<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> usize {
+pub fn get_present<'i, K: Lent + 'i, V>(map: &Map<K, V>, key: Ref<'_, K>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> usize {
     get(map, key, hash, eq).expect("salvo: a `KeyOf` key is absent")
 }
 
-pub fn put<K, V>(map: &mut Map<K, V>, key: K, value: V, hash: HashFn<K>, eq: EqFn<K>) {
+pub fn put<'i, K: Lent + 'i, V>(map: &mut Map<K, V>, key: K, value: V, hash: HashFn<'i, K>, eq: EqFn<'i, K>) {
     map.store(key, value, hash, eq);
 }
 
-pub fn replace<K, V>(map: &mut Map<K, V>, key: K, value: V, hash: HashFn<K>, eq: EqFn<K>) -> Option<V> {
+pub fn replace<'i, K: Lent + 'i, V>(map: &mut Map<K, V>, key: K, value: V, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Option<V> {
     map.store(key, value, hash, eq)
 }
 
-pub fn remove<K, V>(map: &mut Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<V> {
+pub fn remove<'i, K: Lent + 'i, V>(map: &mut Map<K, V>, key: Ref<'_, K>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Option<V> {
     let i = map.find(key, hash, eq)?;
     map.remove_at(i)
 }
 
-pub fn contains_key<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> bool {
+pub fn contains_key<'i, K: Lent + 'i, V>(map: &Map<K, V>, key: Ref<'_, K>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> bool {
     map.find(key, hash, eq).is_some()
 }
 

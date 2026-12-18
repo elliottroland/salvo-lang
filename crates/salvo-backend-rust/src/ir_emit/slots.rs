@@ -748,6 +748,9 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     pub fn top_slot_args(&mut self, f: &FnDecl, args: &[salvo_core::ir::Expr], reps: &[(String, String, TopRep)], a: &mut [String]) {
         let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| p.ty.clone()).collect();
         let mut root: Option<super::paths::Handle> = None;
+        // [rs-lent] A kept slot's variable is taken in its lent form: a borrow
+        // as itself, a position by value.
+        let lent: Vec<bool> = self.fn_params(f).iter().map(|p| super::lent::holds_lent(&p.ty)).collect();
         for (v, s, rep) in reps {
             for (i, t) in tys.iter().enumerate().take(args.len().min(a.len())) {
                 let t = self.s.unalias(t);
@@ -758,7 +761,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
                         // A projection argument is held as the element's
                         // borrow (`&X`) and lent one deeper; an owned one
                         // is already lent as the representation.
-                        if !optional && (at_slot || bare_at(&t, v)) && f.params[i].mode != PassMode::Moved && self.s.holds_proj(&args[i].ty) {
+                        if !optional && (at_slot || bare_at(&t, v)) && f.params[i].mode != PassMode::Moved && self.s.holds_proj(&args[i].ty) && !lent.get(i).copied().unwrap_or(false) {
                             let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
                             a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };
                         }
@@ -786,7 +789,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
                         }
                         // A body never writes a position it is lent: a
                         // `Mut` one is lent as a copy.
-                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else { format!("&{code}") };
+                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else if lent.get(i).copied().unwrap_or(false) { code } else { format!("&{code}") };
                         root = Some(h);
                     }
                     TopRep::Position => {}
@@ -918,6 +921,39 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
 }
 
 impl Shared<'_> {
+    /// [rs-root-bundle] The type arguments of a call of `f` where a
+    /// variable under one of its handed struct's roots has no binding from
+    /// the checker (`name_of(s: Swapping<It, T, U>(?i, ?e, ?u), x: T)`, whose
+    /// result names no slot, so the call binds none): the struct's value
+    /// holds the variable as the projection it was built over
+    /// (`Swapping<…, Player in squad, …>`), so the call spells it so too,
+    /// read off that argument's type. `None` when nothing changes.
+    pub(crate) fn handed_reps(&self, f: &FnDecl, args: &[salvo_core::ir::Expr], type_args: &[Ty]) -> Option<Vec<Ty>> {
+        let slots = self.slotted.handed.get(&f.id)?;
+        let over = self.slotted.over.get(&f.id)?;
+        let mut out = type_args.to_vec();
+        let mut changed = false;
+        for (_, ti) in over.iter().filter(|(s, _)| slots.contains(s)) {
+            let Some(tp) = f.type_params.get(*ti) else { continue };
+            if out.get(*ti).is_none_or(|t| t.is_proj() || t.is_unknown()) {
+                continue;
+            }
+            let found = f.params.iter().zip(args).find_map(|(p, a)| {
+                let (Ty::Named { name, args: pa, .. }, Ty::Named { name: an, args: aa, .. }) = (p.ty.strip_quals(), a.ty.strip_quals()) else { return None };
+                if name != an || pa.len() != aa.len() || self.slotted.structs.get(name).is_none() {
+                    return None;
+                }
+                let j = pa.iter().position(|x| matches!(x, Ty::Var(v) if *v == tp.name))?;
+                aa[j].is_proj().then(|| aa[j].clone())
+            });
+            if let Some(rep) = found {
+                out[*ti] = rep;
+                changed = true;
+            }
+        }
+        changed.then_some(out)
+    }
+
     /// [rs-canbe-proj] The type arguments of a call
     /// of `callee` as this backend spells them: each whose variable sits
     /// right under one of the callee's slots is the projection the slot

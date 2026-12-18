@@ -1,4 +1,4 @@
 
-pub fn other<T: Clone>(mut value: T) -> T {
+pub fn other<T: crate::lent::Own>(mut value: T) -> T {
     return value;
 }

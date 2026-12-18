@@ -13,6 +13,7 @@ use crate::std_core_string::trim_suffix_platform_;
 pub struct Path {
     pub value: String,
 }
+crate::lent::lent_by_clone!([] Path);
 
 impl crate::wire::__Wire_ for Path {
     fn __enc_(&self, out: &mut Vec<u8>) {

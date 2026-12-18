@@ -145,3 +145,74 @@ where
         }
     }
 }
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>, T4: crate::lent::LentAt<'a>, T5: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for Union5<T1, T2, T3, T4, T5> {
+    type Ref = Union5<T1::Ref, T2::Ref, T3::Ref, T4::Ref, T5::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            Union5::U1(v) => Union5::U1(crate::lent::LentAt::lend(v)),
+            Union5::U2(v) => Union5::U2(crate::lent::LentAt::lend(v)),
+            Union5::U3(v) => Union5::U3(crate::lent::LentAt::lend(v)),
+            Union5::U4(v) => Union5::U4(crate::lent::LentAt::lend(v)),
+            Union5::U5(v) => Union5::U5(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent, T4: crate::lent::Lent, T5: crate::lent::Lent> crate::lent::Lent for Union5<T1, T2, T3, T4, T5> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            Union5::U1(v) => Union5::U1(T1::shorten(v)),
+            Union5::U2(v) => Union5::U2(T2::shorten(v)),
+            Union5::U3(v) => Union5::U3(T3::shorten(v)),
+            Union5::U4(v) => Union5::U4(T4::shorten(v)),
+            Union5::U5(v) => Union5::U5(T5::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own, T4: crate::lent::Own, T5: crate::lent::Own> crate::lent::Own for Union5<T1, T2, T3, T4, T5> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            Union5::U1(v) => Union5::U1(T1::own(v)),
+            Union5::U2(v) => Union5::U2(T2::own(v)),
+            Union5::U3(v) => Union5::U3(T3::own(v)),
+            Union5::U4(v) => Union5::U4(T4::own(v)),
+            Union5::U5(v) => Union5::U5(T5::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>, T4: crate::lent::LentMutAt<'a>, T5: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for Union5<T1, T2, T3, T4, T5> {
+    type Mut = Union5<T1::Mut, T2::Mut, T3::Mut, T4::Mut, T5::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            Union5::U1(v) => Union5::U1(crate::lent::LentMutAt::lend_mut(v)),
+            Union5::U2(v) => Union5::U2(crate::lent::LentMutAt::lend_mut(v)),
+            Union5::U3(v) => Union5::U3(crate::lent::LentMutAt::lend_mut(v)),
+            Union5::U4(v) => Union5::U4(crate::lent::LentMutAt::lend_mut(v)),
+            Union5::U5(v) => Union5::U5(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut, T4: crate::lent::LentMut, T5: crate::lent::LentMut> crate::lent::LentMut for Union5<T1, T2, T3, T4, T5> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            Union5::U1(v) => Union5::U1(T1::reborrow(v)),
+            Union5::U2(v) => Union5::U2(T2::reborrow(v)),
+            Union5::U3(v) => Union5::U3(T3::reborrow(v)),
+            Union5::U4(v) => Union5::U4(T4::reborrow(v)),
+            Union5::U5(v) => Union5::U5(T5::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            Union5::U1(v) => Union5::U1(T1::read(v)),
+            Union5::U2(v) => Union5::U2(T2::read(v)),
+            Union5::U3(v) => Union5::U3(T3::read(v)),
+            Union5::U4(v) => Union5::U4(T4::read(v)),
+            Union5::U5(v) => Union5::U5(T5::read(v)),
+        }
+    }
+}

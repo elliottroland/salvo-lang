@@ -34,6 +34,7 @@ impl StreamError {
 pub struct InvalidUtf8 {
     pub source: String,
 }
+crate::lent::lent_by_clone!([] InvalidUtf8);
 
 impl crate::wire::__Wire_ for InvalidUtf8 {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -51,6 +52,7 @@ pub struct StreamFailed {
     pub source: String,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] StreamFailed);
 
 impl crate::wire::__Wire_ for StreamFailed {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -81,21 +83,25 @@ pub fn to_str(mut kind: crate::unions::Union2<&crate::std_stream::InvalidUtf8, &
 pub struct InStream {
     pub handle: i64,
 }
+crate::lent::lent_by_ref!([] InStream);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutStream {
     pub handle: i64,
 }
+crate::lent::lent_by_ref!([] OutStream);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Packet {
     pub bytes: crate::std_core_bytes::Bytes,
     pub stream: crate::std_stream::InStream,
 }
+crate::lent::lent_by_ref!([] Packet);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct End {
 }
+crate::lent::lent_by_clone!([] End);
 
 impl crate::wire::__Wire_ for End {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -279,6 +285,7 @@ impl Streams {
         }
     }
 }
+crate::lent::lent_by_clone!([] Streams);
 
 pub fn pipe(streams_: &crate::std_stream::Streams, mut from: crate::std_stream::InStream, mut to: crate::std_stream::OutStream, mut done: crate::scheduler::SalvoReply) {
     streams_.receive(from, ({ let __e0_ = streams_.clone(); let __c0_ = to; let __c1_ = done; let __c2_ = 0i64; crate::scheduler::salvo_mint_task(crate::scheduler::salvo_current_pool(), std::boxed::Box::new(move |__v_| crate::std_stream::pipe_step(&__e0_, __c0_, __c1_, __c2_, *__v_.downcast::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>().expect("the awaited answer"))), (|_| None)) }));
@@ -325,6 +332,7 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
 pub struct Lines {
     pub s: crate::std_stream::InStream,
 }
+crate::lent::lent_by_ref!([] Lines);
 
 pub fn lines(mut s: crate::std_stream::InStream) -> crate::std_stream::Lines {
     return crate::std_stream::Lines { s: s };
@@ -351,6 +359,7 @@ pub struct Chunks {
     pub s: crate::std_stream::InStream,
     pub size: i32,
 }
+crate::lent::lent_by_ref!([] Chunks);
 
 pub fn chunks(mut s: crate::std_stream::InStream, mut size: i32) -> crate::std_stream::Chunks {
     return crate::std_stream::Chunks { s: s, size: size };
@@ -402,7 +411,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
 }
 
 pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, w: &crate::std_stream::OutStream) -> crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
-    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut total: i64 = 0i64;
     let mut copying: bool = true;
     loop {
@@ -434,7 +443,7 @@ pub fn write_long(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
     return streams_.write_bytes(s, &crate::std_stream::fixed_bytes(v, 8i32));
 }
 
-pub fn write_value<T: Clone>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: T, encode: &mut dyn FnMut(T) -> crate::std_core_bytes::Bytes) -> i64 {
+pub fn write_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: T, encode: &mut dyn FnMut(T) -> crate::std_core_bytes::Bytes) -> i64 {
     let mut data: crate::std_core_bytes::Bytes = encode(v);
     let mut n: i64 = crate::std_stream::write_int(streams_, s, crate::std_core_bytes::size_platform_(&data));
     return i64::wrapping_add(n, streams_.write_bytes(s, &data));
@@ -460,7 +469,7 @@ pub fn read_long(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
     return crate::std_stream::read_fixed(streams_, s, 8i32);
 }
 
-pub fn read_value<T: Clone>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, decode: &mut dyn FnMut(&crate::std_core_bytes::Bytes) -> Option<T>) -> crate::unions::Union3<T, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
+pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, decode: &mut dyn FnMut(&crate::std_core_bytes::Bytes) -> Option<T>) -> crate::unions::Union3<T, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     let mut len: crate::unions::Union3<i32, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::read_int(streams_, s);
     if matches!(len, crate::unions::Union3::U2(_)) {
         let mut len__1_ = match &len { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
@@ -491,7 +500,7 @@ pub fn read_value<T: Clone>(streams_: &crate::std_stream::Streams, s: &crate::st
 }
 
 pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
-    let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut rest: i64 = v;
     let mut i: i32 = 0i32;
     loop {
@@ -506,7 +515,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
         rest = i64::wrapping_div(i64::wrapping_sub(rest, low), 256i64);
         i = i32::wrapping_add(i, 1i32);
     }
-    let mut back: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut back: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut j: i32 = i32::wrapping_sub(width, 1i32);
     loop {
         if !((j >= 0i32)) {

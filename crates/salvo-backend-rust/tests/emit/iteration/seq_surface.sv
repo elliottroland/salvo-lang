@@ -13,10 +13,10 @@
 
 // The generic body drives its subject through the `next` the call site
 // resolved, which arrives as an ordinary borrowed callback [implicit-group].
-//~ emits(std/core/seq.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
+//~ emits(std/core/seq.rs): next: &'i_ mut dyn FnMut(crate::lent::Mut<'_, It>) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
 // [fn-contract] A kept `Mut` position of an implicit's fn type borrows
 // mutably: `add` cannot append to a destination handed over by value.
-//~ emits(std/core/seq.rs): add: &mut dyn FnMut(&mut D, U)
+//~ emits(std/core/seq.rs): add: &'i_ mut dyn FnMut(crate::lent::Mut<'_, D>, U)
 // [proj-infer-fn-type] The lend inference is scoped to an opaque return and
 // a lend names a source, so a slot with no parameter name (std's
 // `?copy: (T) -> T`) gets no lifetime: `std.core.seq`'s combinators carry

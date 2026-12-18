@@ -101,3 +101,62 @@ where
         }
     }
 }
+
+impl<'a, T1: crate::lent::LentAt<'a>, T2: crate::lent::LentAt<'a>, T3: crate::lent::LentAt<'a>> crate::lent::LentAt<'a> for Union3<T1, T2, T3> {
+    type Ref = Union3<T1::Ref, T2::Ref, T3::Ref>;
+    fn lend(&'a self) -> Self::Ref {
+        match self {
+            Union3::U1(v) => Union3::U1(crate::lent::LentAt::lend(v)),
+            Union3::U2(v) => Union3::U2(crate::lent::LentAt::lend(v)),
+            Union3::U3(v) => Union3::U3(crate::lent::LentAt::lend(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Lent, T2: crate::lent::Lent, T3: crate::lent::Lent> crate::lent::Lent for Union3<T1, T2, T3> {
+    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match r {
+            Union3::U1(v) => Union3::U1(T1::shorten(v)),
+            Union3::U2(v) => Union3::U2(T2::shorten(v)),
+            Union3::U3(v) => Union3::U3(T3::shorten(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::Own, T2: crate::lent::Own, T3: crate::lent::Own> crate::lent::Own for Union3<T1, T2, T3> {
+    fn own(r: crate::lent::Ref<'_, Self>) -> Self {
+        match r {
+            Union3::U1(v) => Union3::U1(T1::own(v)),
+            Union3::U2(v) => Union3::U2(T2::own(v)),
+            Union3::U3(v) => Union3::U3(T3::own(v)),
+        }
+    }
+}
+
+impl<'a, T1: crate::lent::LentMutAt<'a>, T2: crate::lent::LentMutAt<'a>, T3: crate::lent::LentMutAt<'a>> crate::lent::LentMutAt<'a> for Union3<T1, T2, T3> {
+    type Mut = Union3<T1::Mut, T2::Mut, T3::Mut>;
+    fn lend_mut(&'a mut self) -> Self::Mut {
+        match self {
+            Union3::U1(v) => Union3::U1(crate::lent::LentMutAt::lend_mut(v)),
+            Union3::U2(v) => Union3::U2(crate::lent::LentMutAt::lend_mut(v)),
+            Union3::U3(v) => Union3::U3(crate::lent::LentMutAt::lend_mut(v)),
+        }
+    }
+}
+
+impl<T1: crate::lent::LentMut, T2: crate::lent::LentMut, T3: crate::lent::LentMut> crate::lent::LentMut for Union3<T1, T2, T3> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {
+        match m {
+            Union3::U1(v) => Union3::U1(T1::reborrow(v)),
+            Union3::U2(v) => Union3::U2(T2::reborrow(v)),
+            Union3::U3(v) => Union3::U3(T3::reborrow(v)),
+        }
+    }
+    fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {
+        match m {
+            Union3::U1(v) => Union3::U1(T1::read(v)),
+            Union3::U2(v) => Union3::U2(T2::read(v)),
+            Union3::U3(v) => Union3::U3(T3::read(v)),
+        }
+    }
+}

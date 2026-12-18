@@ -8,7 +8,10 @@
 
 use std::fmt;
 
-type CmpFn<'a, T> = &'a mut dyn FnMut(&T, &T) -> i32;
+use crate::lent::{Lent, LentAt, Ref};
+
+// [rs-lent] The ordering takes each member in its lent form.
+type CmpFn<'a, T> = &'a mut dyn FnMut(Ref<'_, T>, Ref<'_, T>) -> i32;
 
 /// Where `x` is in `items`: `Ok(i)`, or `Err(insertion point)`.
 ///
@@ -16,11 +19,16 @@ type CmpFn<'a, T> = &'a mut dyn FnMut(&T, &T) -> i32;
 /// so an ordering that is no total order (the floats' `cmp`, where a `NaN`
 /// ties with everything) meets the same element on both backends;
 /// `binary_search_by` may answer any of several ties.
-fn bisect<T>(items: &[T], x: &T, cmp: CmpFn<T>) -> Result<usize, usize> {
+fn bisect<'i, T: Lent + 'i>(items: &[T], x: Ref<'_, T>, cmp: CmpFn<'i, T>) -> Result<usize, usize> {
+    bisect_by(items, |m| cmp(m.lend(), x))
+}
+
+/// `bisect`, `against(member)` comparing a member with what is looked for.
+fn bisect_by<T>(items: &[T], mut against: impl FnMut(&T) -> i32) -> Result<usize, usize> {
     let (mut lo, mut hi) = (0usize, items.len());
     while lo < hi {
         let mid = (lo + hi - 1) / 2;
-        let c = cmp(&items[mid], x);
+        let c = against(&items[mid]);
         if c < 0 {
             lo = mid + 1;
         } else if c > 0 {
@@ -47,6 +55,9 @@ pub struct SortedMap<K, V> {
 
 pub type MutSortedMap<K, V> = SortedMap<K, V>;
 
+// [rs-lent] Lent as a borrow of the whole, owned by `clone`.
+crate::lent::lent_by_clone!([T] SortedSet<T>, [K, V] SortedMap<K, V>);
+
 impl<T> SortedSet<T> {
     /// The members, in order.
     pub fn iter(&self) -> impl Iterator<Item = &T> + '_ {
@@ -62,8 +73,8 @@ impl<K, V> SortedMap<K, V> {
 
     /// Stores under `key`; an equal key is replaced, key and value. Answers
     /// the displaced value.
-    fn store(&mut self, key: K, value: V, cmp: CmpFn<K>) -> Option<V> {
-        match bisect(&self.keys, &key, cmp) {
+    fn store(&mut self, key: K, value: V, mut cmp: impl FnMut(&K, &K) -> i32) -> Option<V> {
+        match bisect_by(&self.keys, |m| cmp(m, &key)) {
             Ok(i) => {
                 self.keys[i] = key;
                 Some(std::mem::replace(&mut self.values[i], value))
@@ -120,13 +131,13 @@ impl<K: fmt::Display, V: fmt::Display> fmt::Display for SortedMap<K, V> {
 /// ordering of an intrinsic type, which is `Ord` (a `String` compares by
 /// bytes, which is code-point order).
 pub fn canonical_sorted_set<T: Ord>(elems: Vec<T>) -> SortedSet<T> {
-    SortedSet(elems, &mut |a: &T, b: &T| a.cmp(b) as i32)
+    sorted_set_by(elems, |a, b| a.cmp(b) as i32)
 }
 
 /// [platform-value-type] For host code: a sorted map under the canonical
 /// ordering of an intrinsic key type.
 pub fn canonical_sorted_map<K: Ord, V>(entries: Vec<(K, V)>) -> SortedMap<K, V> {
-    SortedMap(entries, &mut |a: &K, b: &K| a.cmp(b) as i32)
+    sorted_map_by(entries, |a, b| a.cmp(b) as i32)
 }
 
 // [platform-iterable] The host's loop over a set's elements, in order. An
@@ -144,10 +155,14 @@ pub fn into_each<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
 }
 
 // A repeated member: the last wins, in the place they share.
-pub fn SortedSet<T>(elems: Vec<T>, cmp: CmpFn<T>) -> SortedSet<T> {
+pub fn SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
+    sorted_set_by(elems.0, |a, b| cmp(a.lend(), b.lend()))
+}
+
+fn sorted_set_by<T>(elems: Vec<T>, mut cmp: impl FnMut(&T, &T) -> i32) -> SortedSet<T> {
     let mut s = SortedSet { items: Vec::with_capacity(elems.len()) };
     for e in elems {
-        match bisect(&s.items, &e, &mut *cmp) {
+        match bisect_by(&s.items, |m| cmp(m, &e)) {
             Ok(i) => s.items[i] = e,
             Err(i) => s.items.insert(i, e),
         }
@@ -155,12 +170,12 @@ pub fn SortedSet<T>(elems: Vec<T>, cmp: CmpFn<T>) -> SortedSet<T> {
     s
 }
 
-pub fn Mut_SortedSet<T>(elems: Vec<T>, cmp: CmpFn<T>) -> SortedSet<T> {
+pub fn Mut_SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
     SortedSet(elems, cmp)
 }
 
-pub fn add<T>(set: &mut SortedSet<T>, elem: T, cmp: CmpFn<T>) -> bool {
-    match bisect(&set.items, &elem, cmp) {
+pub fn add<'i, T: Lent + 'i>(set: &mut SortedSet<T>, elem: T, cmp: CmpFn<'i, T>) -> bool {
+    match bisect(&set.items, elem.lend(), cmp) {
         Ok(_) => false,
         Err(i) => {
             set.items.insert(i, elem);
@@ -169,7 +184,7 @@ pub fn add<T>(set: &mut SortedSet<T>, elem: T, cmp: CmpFn<T>) -> bool {
     }
 }
 
-pub fn remove_elem<T>(set: &mut SortedSet<T>, elem: &T, cmp: CmpFn<T>) -> bool {
+pub fn remove_elem<'i, T: Lent + 'i>(set: &mut SortedSet<T>, elem: Ref<'_, T>, cmp: CmpFn<'i, T>) -> bool {
     match bisect(&set.items, elem, cmp) {
         Ok(i) => {
             set.items.remove(i);
@@ -179,7 +194,7 @@ pub fn remove_elem<T>(set: &mut SortedSet<T>, elem: &T, cmp: CmpFn<T>) -> bool {
     }
 }
 
-pub fn contains<T>(set: &SortedSet<T>, elem: &T, cmp: CmpFn<T>) -> bool {
+pub fn contains<'i, T: Lent + 'i>(set: &SortedSet<T>, elem: Ref<'_, T>, cmp: CmpFn<'i, T>) -> bool {
     bisect(&set.items, elem, cmp).is_ok()
 }
 
@@ -199,15 +214,19 @@ pub fn to_list<T: Clone>(set: &SortedSet<T>) -> Vec<T> {
     set.items.clone()
 }
 
-pub fn SortedMap<K, V>(entries: Vec<(K, V)>, cmp: CmpFn<K>) -> SortedMap<K, V> {
+pub fn SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
+    sorted_map_by(entries.0, |a, b| cmp(a.lend(), b.lend()))
+}
+
+fn sorted_map_by<K, V>(entries: Vec<(K, V)>, mut cmp: impl FnMut(&K, &K) -> i32) -> SortedMap<K, V> {
     let mut m = SortedMap { keys: Vec::with_capacity(entries.len()), values: Vec::with_capacity(entries.len()) };
     for (k, v) in entries {
-        m.store(k, v, &mut *cmp);
+        m.store(k, v, &mut cmp);
     }
     m
 }
 
-pub fn Mut_SortedMap<K, V>(entries: Vec<(K, V)>, cmp: CmpFn<K>) -> SortedMap<K, V> {
+pub fn Mut_SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
     SortedMap(entries, cmp)
 }
 
@@ -215,7 +234,7 @@ pub fn Mut_SortedMap<K, V>(entries: Vec<(K, V)>, cmp: CmpFn<K>) -> SortedMap<K, 
 // map is its entry's slot, its index in key order, the value read through
 // `Index<usize>` and the key through `slot_key`. Slots are stable until an
 // entry is added or removed, which ends every handle [fate-poison].
-pub fn get<K, V>(map: &SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<usize> {
+pub fn get<'i, K: Lent + 'i, V>(map: &SortedMap<K, V>, key: Ref<'_, K>, cmp: CmpFn<'i, K>) -> Option<usize> {
     bisect(&map.keys, key, cmp).ok()
 }
 
@@ -251,17 +270,17 @@ impl<K, V> std::ops::IndexMut<usize> for SortedMap<K, V> {
     }
 }
 
-pub fn put<K, V>(map: &mut SortedMap<K, V>, key: K, value: V, cmp: CmpFn<K>) {
-    map.store(key, value, cmp);
+pub fn put<'i, K: Lent + 'i, V>(map: &mut SortedMap<K, V>, key: K, value: V, cmp: CmpFn<'i, K>) {
+    map.store(key, value, |a, b| cmp(a.lend(), b.lend()));
 }
 
-pub fn remove_key<K, V>(map: &mut SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<V> {
+pub fn remove_key<'i, K: Lent + 'i, V>(map: &mut SortedMap<K, V>, key: Ref<'_, K>, cmp: CmpFn<'i, K>) -> Option<V> {
     let i = bisect(&map.keys, key, cmp).ok()?;
     map.keys.remove(i);
     Some(map.values.remove(i))
 }
 
-pub fn contains_key<K, V>(map: &SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> bool {
+pub fn contains_key<'i, K: Lent + 'i, V>(map: &SortedMap<K, V>, key: Ref<'_, K>, cmp: CmpFn<'i, K>) -> bool {
     bisect(&map.keys, key, cmp).is_ok()
 }
 

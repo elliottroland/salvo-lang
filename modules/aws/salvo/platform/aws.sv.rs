@@ -8,6 +8,7 @@ pub struct ProfileCredentials {
     pub profile: String,
     pub path: String,
 }
+crate::lent::lent_by_clone!([] ProfileCredentials);
 
 impl crate::wire::__Wire_ for ProfileCredentials {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -25,6 +26,7 @@ impl crate::wire::__Wire_ for ProfileCredentials {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnvironmentCredentials {
 }
+crate::lent::lent_by_clone!([] EnvironmentCredentials);
 
 impl crate::wire::__Wire_ for EnvironmentCredentials {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -38,6 +40,7 @@ impl crate::wire::__Wire_ for EnvironmentCredentials {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DefaultChain {
 }
+crate::lent::lent_by_clone!([] DefaultChain);
 
 impl crate::wire::__Wire_ for DefaultChain {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -67,6 +70,7 @@ impl Credentials {
 pub struct Region {
     pub code: String,
 }
+crate::lent::lent_by_clone!([] Region);
 
 impl crate::wire::__Wire_ for Region {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -85,6 +89,7 @@ pub struct AwsConfig {
     pub region: crate::aws::Region,
     pub endpoint: Option<String>,
 }
+crate::lent::lent_by_clone!([] AwsConfig);
 
 impl crate::wire::__Wire_ for AwsConfig {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -106,6 +111,7 @@ pub struct AwsError {
     pub code: String,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] AwsError);
 
 impl crate::wire::__Wire_ for AwsError {
     fn __enc_(&self, out: &mut Vec<u8>) {

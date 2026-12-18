@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -84,10 +86,12 @@ impl Clock {
         }
     }
 }
+crate::lent::lent_by_clone!([] Clock);
 
 pub struct TickingClock {
     tick: i32,
 }
+crate::lent::lent_by_ref!([] TickingClock);
 
 impl TickingClock {
     pub fn new() -> Self {
@@ -159,11 +163,13 @@ impl Logger {
         }
     }
 }
+crate::lent::lent_by_clone!([] Logger);
 
 #[derive(Clone)]
 pub struct PlainLogger {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] PlainLogger);
 
 impl PlainLogger {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -182,6 +188,7 @@ impl crate::__Stateless_Logger_ for PlainLogger {
 #[derive(Clone)]
 pub struct QuietLogger {
 }
+crate::lent::lent_by_clone!([] QuietLogger);
 
 impl QuietLogger {
     pub fn new() -> Self {
@@ -201,6 +208,7 @@ pub struct Stamped {
     __dep0_: crate::Logger,
     __dep1_: crate::Clock,
 }
+crate::lent::lent_by_clone!([] Stamped);
 
 impl Stamped {
     pub fn new(__dep0_: crate::Logger, __dep1_: crate::Clock) -> Self {
@@ -221,6 +229,7 @@ pub struct Numbered {
     __dep0_: crate::Logger,
     seen: i32,
 }
+crate::lent::lent_by_ref!([] Numbered);
 
 impl Numbered {
     pub fn new(__dep0_: crate::Logger) -> Self {
@@ -309,6 +318,7 @@ impl Audit {
         }
     }
 }
+crate::lent::lent_by_clone!([] Audit);
 
 pub trait __Stateless_Metrics_: Send + Sync {
     fn record(&self, what: &str);
@@ -356,11 +366,13 @@ impl Metrics {
         }
     }
 }
+crate::lent::lent_by_clone!([] Metrics);
 
 #[derive(Clone)]
 pub struct ConsoleAudit {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] ConsoleAudit);
 
 impl ConsoleAudit {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -380,6 +392,7 @@ impl crate::__Stateless_Audit_ for ConsoleAudit {
 pub struct ConsoleMetrics {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] ConsoleMetrics);
 
 impl ConsoleMetrics {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -404,24 +417,24 @@ pub fn audit_and_measure(audit_: &crate::Audit, metrics_: &crate::Metrics, what:
     metrics_.record(what);
 }
 
-pub trait __Stateless_Setting_<T>: Send + Sync {
-    fn setting(&self, copy: &mut dyn FnMut(&T) -> T) -> T;
+pub trait __Stateless_Setting_<T: 'static + crate::lent::Lent>: Send + Sync {
+    fn setting(&self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T;
 }
 
-pub trait __Stateful_Setting_<T>: Send {
-    fn setting(&mut self, copy: &mut dyn FnMut(&T) -> T) -> T;
+pub trait __Stateful_Setting_<T: 'static + crate::lent::Lent>: Send {
+    fn setting(&mut self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T;
 }
 
-pub struct Setting<T: 'static> {
+pub struct Setting<T: 'static + crate::lent::Lent> {
     inner: __Inner_Setting_<T>,
 }
 
-pub enum __Inner_Setting_<T: 'static> {
+pub enum __Inner_Setting_<T: 'static + crate::lent::Lent> {
     Shared(std::sync::Arc<dyn __Stateless_Setting_<T>>),
     Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Setting_<T>>>),
 }
 
-impl<T: 'static> Clone for Setting<T> {
+impl<T: 'static + crate::lent::Lent> Clone for Setting<T> {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
             __Inner_Setting_::Shared(h) => __Inner_Setting_::Shared(h.clone()),
@@ -430,7 +443,7 @@ impl<T: 'static> Clone for Setting<T> {
     }
 }
 
-impl<T: 'static> Setting<T> {
+impl<T: 'static + crate::lent::Lent> Setting<T> {
     pub fn shared<__H_: __Stateless_Setting_<T> + 'static>(inner: __H_) -> Self {
         Self { inner: __Inner_Setting_::Shared(std::sync::Arc::new(inner)) }
     }
@@ -443,20 +456,22 @@ impl<T: 'static> Setting<T> {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Setting_<T>>>) -> Self {
         Self { inner: __Inner_Setting_::Locked(inner) }
     }
-    pub fn setting(&self, copy: &mut dyn FnMut(&T) -> T) -> T {
+    pub fn setting(&self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T {
         match &self.inner {
             __Inner_Setting_::Shared(h) => h.setting(copy),
             __Inner_Setting_::Locked(h) => h.lock().unwrap().setting(copy),
         }
     }
 }
+crate::lent::lent_by_clone!([T: 'static + crate::lent::Lent] Setting<T>);
 
 #[derive(Clone)]
-pub struct Fixed<T: Clone + Send + Sync + 'static> {
+pub struct Fixed<T: crate::lent::Own + Send + Sync + 'static> {
     value: T,
 }
+crate::lent::lent_by_clone!([T: crate::lent::Own + Send + Sync + 'static] Fixed<T>);
 
-impl<T: Clone + Send + Sync + 'static> Fixed<T> {
+impl<T: crate::lent::Own + Send + Sync + 'static> Fixed<T> {
     pub fn new(value: T) -> Self {
         Self {
             value
@@ -464,15 +479,15 @@ impl<T: Clone + Send + Sync + 'static> Fixed<T> {
     }
 }
 
-impl<T: Clone + Send + Sync + 'static> crate::__Stateless_Setting_<T> for Fixed<T> {
-    fn setting(&self, copy: &mut dyn FnMut(&T) -> T) -> T {
-        return copy(&self.value);
+impl<T: crate::lent::Own + Send + Sync + 'static> crate::__Stateless_Setting_<T> for Fixed<T> {
+    fn setting(&self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T {
+        return copy(crate::lent::LentAt::lend(&*&self.value));
     }
 }
 
 pub fn settings(setting_: &crate::Setting<i32>, setting_1_: &crate::Setting<String>, console_: &crate::std_core_console::Console) {
-    let mut retries: i32 = setting_.setting(&mut |__a0_| *__a0_);
-    let mut region: String = setting_1_.setting(&mut |__a0_| (__a0_).to_string());
+    let mut retries: i32 = setting_.setting(&mut |__a0_: i32| __a0_);
+    let mut region: String = setting_1_.setting(&mut |__a0_: &str| (__a0_).to_string());
     crate::std_core_console::println__Str_(console_, &format!("   retries={} region={}", retries, region));
 }
 

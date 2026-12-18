@@ -1,13 +1,13 @@
 // Fn values adapted to the slot they fill on the Rust backend: a retagged
-// borrow peeled, a convention changed, a kept parameter reading a borrow.
+// borrow passed on lent, a convention changed, a kept parameter reading a borrow.
 
 //--- forwarded_fn_values
 // [rs-proj-arm] [rs-fn-param-convention] [backend-never-wrong] ROADMAP 0y:
 // a fn *value* passed to a slot whose element generic the call retags to a
 // borrow (`filter`, `map`, `reduce` over a list iterator: `T = &String`, so
-// the slot is `&mut dyn FnMut(&&String)`) is adapted as a lambda or a named
-// fn already was: a closure peels the extra reference
-// (`let __a0 = *__a0; keep(__a0)`). Since the combinators take an effect
+// the slot is `&mut dyn FnMut(Ref<'_, &str>)`, which is `&str`) is adapted
+// as a lambda or a named fn already was [rs-lent]: a closure hands the lent
+// borrow on as it is (`keep(__a0)`). Since the combinators take an effect
 // variable [effect-var], that closure is the IR's pack adapter, which also
 // takes the empty effect pack (`__fx0`). The repro (a parameter) and its
 // neighbours: forwarded two levels down, a local bound from a lambda or a
@@ -29,9 +29,8 @@ fn long(s: Str) -> Bool {
 // iterator, whose element the call retags to a borrow.
 fn longs(ws: List<Str>, keep: (Str) -> Bool) [] -> Int => ws, keep {
     let it = iter(ws)
-    // A parameter (and a forwarded implicit) peels the retagged borrow.
+    // A parameter (and a forwarded implicit) takes the lent borrow as it is.
     //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
-    //~|         let __a0_ = *__a0_;
     //~|         keep(__a0_)
     return size(filter(it, keep))
 }
@@ -48,7 +47,7 @@ fn local_lambda(ws: List<Str>) [] -> Int => ws {
     let k: (Str) -> Bool = (s) -> size(s) > 1
     let it = iter(ws)
     // A local closure, a field, a generic body's parameter.
-    //~ emits: let __a0_ = *__a0_;
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         k(__a0_)
     return size(filter(it, k))
 }
@@ -63,7 +62,7 @@ fn local_named(ws: List<Str>) [] -> Int => ws {
 // A field read, into a retagged slot and into a plain generic one.
 fn field(ws: List<Str>, p: Picker) [] -> Int => ws, p {
     let it = iter(ws)
-    //~ emits: let __a0_ = *__a0_;
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         let mut __adapted__1_ = p.keep.clone();
     //~|         __adapted__1_(__a0_)
     return size(filter(it, p.keep))
@@ -92,8 +91,7 @@ fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
     let it = iter(ws)
     // A convention change and a retag in one adapter.
     //~ emits: &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
-    //~|         let __a1_ = *__a1_;
-    //~|         f(*__a0_, __a1_)
+    //~|         f(__a0_, __a1_)
     return reduce(it, 0, f)
 }
 
@@ -120,7 +118,7 @@ fn from_call(ws: List<Str>) [] -> Int => ws {
 fn from_call_local(ws: List<Str>) [] -> Int => ws {
     let k = picker()
     let it = iter(ws)
-    //~ emits: let __a0_ = *__a0_;
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         k(__a0_)
     return size(filter(it, k))
 }
@@ -149,12 +147,12 @@ fn main() [use] -> None {
 // [fn-kept-borrow] [rs-proj-arm] A written fn value whose parameter is an
 // owned `Str` it keeps fills a slot whose parameter is `Str in _` (user
 // decision 2026-10-14, ROADMAP §7 option (b)). Rust adapts the convention:
-// a named fn's forwarding closure peels the element's extra reference
-// (`let __a0 = *__a0; crate::longer(__a0)`) — into an effect-polymorphic
+// a named fn's forwarding closure takes the element's lent form, the borrow
+// (`crate::longer(__a0)`) — into an effect-polymorphic
 // combinator [effect-var], the IR's pack adapter, whatever the value — a slot
 // written `proj` passes the borrow as it is (`|__a0: &String|
 // crate::longer(__a0)`), and an owned key at a slot the call instantiates as
-// a borrow is lent twice (`&&String::from("def")`). The resolved implicits
+// a borrow is lent as the borrow (`"def"`, the `Ref` of a `&str`). The resolved implicits
 // over the view type (`hash`, `eq`, `cmp`, `to_str` of `Str`) take the same
 // rule. `kotlinc_compiles_and_runs_kept_fns_over_views` runs the same program.
 fn long(s: Str) -> Bool {
@@ -176,7 +174,6 @@ fn add_len(a: Int, s: Str) -> Int {
 // A parameter forwarded into a view-element slot.
 fn keep_count(vs: List<Str in ?root>, keep: (Str) -> Bool) [] -> Int => vs, keep {
     //~ emits: count::<&str, ()>(&(), vs, &mut |mut __fx0_, mut __a0_| -> bool {
-    //~|         let __a0_ = *__a0_;
     //~|         keep(__a0_)
     return count(vs, keep)
 }
@@ -192,7 +189,6 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // Each combinator over the view list, with a named kept fn.
     //~ emits: any::<&str, ()>(&(), &vs, &mut |mut __fx0_, mut __a0_| -> bool {
-    //~|         let __a0_ = *__a0_;
     //~|         crate::longer(__a0_)
     println("any ${any(vs, longer)} ${any(vs, (s) -> size(s) > 5)}")
     println("all ${all(vs, long)} ${all(vs, longer)}")
@@ -206,8 +202,7 @@ fn main() [use] -> None {
         println("filter ${f}")
     }
     //~ emits: reduce__List_A_Fn_::<&str, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
-    //~|         let __a1_ = *__a1_;
-    //~|         crate::add_len(*__a0_, __a1_)
+    //~|         crate::add_len(__a0_, __a1_)
     println("reduce ${reduce(vs, 0, add_len)}")
     // By a parameter, into a written `proj` slot, and through a local.
     println("param ${keep_count(vs, longer)} ${keep_count(vs, long)}")
@@ -218,7 +213,7 @@ fn main() [use] -> None {
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))
-    //~ emits: get_platform_(&m, &"def"
+    //~ emits: get_platform_(&m, "def"
     let n = get(m, "def") ?: unreachable!()
     println("map ${n} ${size(m)} ${contains_key(m, "ab")}")
     let st = to_set(vs)

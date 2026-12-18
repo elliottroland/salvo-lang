@@ -193,6 +193,16 @@ impl<T: __Wire_> __Wire_ for Vec<T> {
     }
 }
 
+/// [rs-array] An array is coded as the list it holds.
+impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        self.0.__enc_(out)
+    }
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
+        Some(crate::lent::SalvoArray(Vec::<T>::__dec_(r)?))
+    }
+}
+
 /// An optional — `T?`, or any union with a `None` arm — is a presence byte.
 impl<T: __Wire_> __Wire_ for Option<T> {
     fn __enc_(&self, out: &mut Vec<u8>) {

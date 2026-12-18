@@ -122,6 +122,7 @@ impl DeadlineTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] DeadlineTable);
 
 pub struct Deadlines {
     ats: Vec<i64>,
@@ -130,6 +131,7 @@ pub struct Deadlines {
     parker: Option<crate::std_runtime::Parker>,
     forgotten: Vec<crate::scheduler::SalvoReply>,
 }
+crate::lent::lent_by_ref!([] Deadlines);
 
 impl Deadlines {
     pub fn new() -> Self {
@@ -277,11 +279,13 @@ impl Wheel {
         }
     }
 }
+crate::lent::lent_by_clone!([] Wheel);
 
 pub struct Wheeling {
     pub __mailbox_capacity_: i32,
     __addr_: Option<usize>,
 }
+crate::lent::lent_by_ref!([] Wheeling);
 
 impl Wheeling {
     pub fn new() -> Self {
@@ -393,6 +397,7 @@ pub fn reset_timers() {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WheelRun {
 }
+crate::lent::lent_by_clone!([] WheelRun);
 
 impl crate::wire::__Wire_ for WheelRun {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -406,6 +411,7 @@ impl crate::wire::__Wire_ for WheelRun {
 pub enum __Msg_Wheel_ {
     Run,
 }
+crate::lent::lent_by_ref!([] __Msg_Wheel_);
 
 impl crate::wire::__Wire_ for __Msg_Wheel_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -428,6 +434,7 @@ pub const __PROTO_Wheel_: &str = "df3353758a650c52";
 pub struct __Stub_Wheel_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Wheel_);
 
 impl __Stub_Wheel_ {
     pub fn new(addr_: usize) -> Self {

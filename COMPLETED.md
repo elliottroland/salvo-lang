@@ -47,7 +47,10 @@ over the parsed tree, also the language server's, and the layout std and the
 examples are written in), a language server, a VS Code
 extension (Salvo and its platform templates), worked [examples/](examples/), and `salvo test` — `test "name" { … }`
 blocks in `*.test.sv` annexes, run by a generated Salvo harness with one report
-on both backends, which is how std's own modules are tested.
+on both backends, which is how std's own modules are tested. On Rust, generic code
+holds a kept value of a type variable in its *lent form* (`crate::lent::Ref<'a,
+T>`, [rs-lent]: a borrow, a union of borrows, a scalar itself, a slice for an
+array), so lending one never copies it.
 
 Companion documents: [docs/language/](docs/language/) is the narrative spec (source of
 truth); [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md) states every feature as a labeled
@@ -158,6 +161,519 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-02 — Projection bindings lend as themselves, the last lent defects, and LENT_FORM.md retired (the lent form's package 6; [rs-lent] [rs-generic-proj] [rs-root-bundle])
+
+**What was decided.** Nothing new for the language: the package builds the lent form's last package
+and retires its document. The agent's calls, within the brief: the plain borrows that remain at a
+read-only projection binding, in kept fn types handed a bundle of roots (`mapping`'s `f` at `T =
+&Player` takes `&&Player` and peels) and in callbacks over a rooted variable's elements (`elem(&*__r0_)`
+over a `?Sized` element), stay, recorded in ROADMAP §0cg (lending the first rewrites every std
+adaptor's struct and the bundled walk protocol; tried and backed out; the second has no lent form for
+`str`); a held lent answer whose source is written while it is read is refused rather than rendered
+(Rust would need the answer re-resolved after the write); a handed struct's variable the checker binds
+no slot for is spelled as the struct's argument holds it, read off the argument's type.
+
+**What it built** (Rust emitter only):
+- **Point 1, projection bindings.** `free_plan` no longer lends a projection argument at a bare `T`
+  one deeper where the callee lends that parameter (`Ref<'_, &X>` is `&X`): `two::<&crate::Player>(&fine,
+  b, …)`, where it was `&b` (a `&&Player` deref-coerced). The `let __a0_ = *__a0_` peels the document
+  named were already gone with packages 2–3's arrivals: across the examples, the snapshots and the
+  emit annotations three peels were left, two of positions (`let x: usize = *x;`, by design) and the
+  bundled `mapping` closure above.
+- **Point 2, the defects ROADMAP §0cg listed after package 5.** (a) `let q = pick(x, y, true)` at `T
+  = Mut A`, `x.n = 2`, then `q.n` failed rustc E0506; now refused, `rs-lent:written-source`
+  (`ModuleEmitter::lent_written_sources`, by statement order in the let's block; `FnState::lent_written`).
+  (b) A program's own adaptor with a fn field over its element (`label: (x: T)`) read through a generic
+  `name_of(s: Swapping<…>(?i, ?e, ?u), x: T)` failed rustc (E0631, E0308): the checker binds `T :=
+  Player` there (the result names no slot, so the call carries no root binding) while the adaptor's
+  value holds `T = &Player`. Fixed: `Shared::handed_reps` (`slots.rs`) spells such a variable as the
+  struct argument's type holds it, a projection argument at a plain bare `x: T` is lent one deeper
+  (`&p0`), and `closure_params_at` gives a plain slot `(x: T)` bound to a projection `&&Player`
+  whatever the lambda's own type says. It prints `a`, as Kotlin does.
+- **Point 3, LENT_FORM.md retired.** Its record and reasoning are "Design record: the lent form"
+  below (the problem, the user's rule and decisions, the trait and why the GAT failed, the packages);
+  every rule it cited was in BACKEND_SPEC.rust.md, where [rs-lent] gains "Projection bindings" and
+  the written-source refusal and [rs-root-bundle] the handed variable; what is open is ROADMAP §0cg,
+  rewritten as the remainder (lent results over `T?`, mixed and fn-value answers; the last `Mut` use
+  reborrowing; the written-source refusal; the bundled and rooted plain borrows). References in
+  IMPLICIT_CLONING.md, ROADMAP.md, COMPLETED.md and BACKEND_SPEC.rust.md now point here or at ROADMAP.
+
+**Tests.** Run data `iteration/rooted_adaptors.sv` +1 (the adaptor with a `label` field read by
+`name_of`, and walked by `for`, both backends) and `types/lent_results.sv` +2 (a held answer read
+before its source is written, and in another branch arm than the write; a write in an arm that
+returns). Emit data `functions/lent_generics.sv` +1 (the
+projection binding passed as the borrow, `!emits: &b,`), `functions/lent_results.sv` +1 (the
+written-source refusals, after the binding and in a branch's condition, and the shapes that
+render: read before the write, a write in a branch guarded by a read, a read and a write in different
+arms, a write in an arm that returns). No golden, example,
+host glue or `modules/aws` output changed; the lines spelling a copy (`.clone()`, `Own>::own`,
+`.to_string()`, `.cloned()`, `to_vec()`) in `examples/*/rust/**/*.rs`, the Rust snapshots and
+`lib/platform/**/*.rs` are 1637 before and after (counted over every line of those files; L6's 399
+was a narrower count).
+834 under `cargo nextest`, 832 green and the two docs tests red only on the user's uncommitted
+`docs/language` draft (`salvo docs --check` names the draft pages, `Unions.md` and `_Sidebar.md`);
+warm run 4m23 (256s of tests), over the ~1m30 budget because the Rust emitter changed, so every Rust
+toolchain stamp missed. `modules/aws/check.sh` passes (nothing there changed).
+
+### 2026-12-02 — Lent results, `Lent::shorten`, and std's hosts in the lent form (the lent form's package 5 and what packages 2–4 deferred; [rs-lent] [rs-str-borrow])
+
+**What was decided.** Nothing new for the language: the package builds the lent form's case 3 and
+decision 4 as approved. The agent's calls, within the brief: a fn answers a lent result only when
+every `return` answers a lent value of `T` (a lent parameter, a local holding one, a call answering a
+lent result at `T`); any other body keeps today's owned `T` rather than being refused, since those
+bodies (`h3`'s `return f(x)`, the mixed `-> T in ?s | T`) ran before and their copy is not new; a lent
+call where an owned value is wanted is copied at the call (`<X as Own>::own(call)`), the copy the
+callee made before, so no clone is added; `shorten` is spelled at calls of a fn whose lent result
+borrows two or more parameters and for reassigned locals, not at every read; the last use of a `Mut`
+lent value still reborrows (a move needs a liveness pass; recorded).
+
+**What it built** (Rust emitter only):
+- **Host fns (point 1).** The audit of `lib/platform/std/**/*.rs` found every host fn whose Salvo
+  signature keeps a bare type variable already lent (package 2: map, set and sorted's key fns,
+  list's `search_sorted_by`, every `cmp`/`eq`/`hash` fn type `Ref<'_, K>`); the rest take the value
+  or a container. Private helpers behind the lending entry points keep `&T` (no generic body calls
+  them). Nothing to regenerate (`salvo platform generate` in `lib/`).
+- **Lent results (point 2).** `ModuleEmitter::lent_result` (cached in `Shared::lent_results`, `None`
+  while being decided so a recursive fn terminates): a non-locator fn whose IR result is a bare `T`
+  and whose slotted signature writes `T in ?r` over lent parameters answers `crate::lent::Ref<'a_,
+  T>`, those parameters at `'a_`, returning them as they are (`FnState::take_lent`). A call
+  (`lent_call_inst`, the binding after `slot_reps`) is held by a `let` as a kept parameter of the
+  bound type (`bind_kept_local`: `&A`, `Union2<&A, &B>`, `&str`, a caller's `Ref<'_, T>`), handed
+  raw to a slot keeping that type (`lent_call_arg`), and owned at the call elsewhere; `call()` now
+  wraps `call_inner` to do that. A binding to a projection or a scalar is the value itself, as before.
+- **`Lent::shorten` (point 3).** `FnState::shorten_lent` shortens each held lent value handed to a
+  callee whose lent result has two or more sources (`lend_to_var`); `lent_rebound_locals` finds the
+  locals bound and assigned only lent values of a type variable, held as the lent form with every
+  value shortened (`let mut best = <T as crate::lent::Lent>::shorten(a)`), where each was
+  `Own::own`.
+- **`plain_kept_params` (point 5)** keeps a parameter `&T` only where it is handed to a fn value read
+  out of a struct with roots (a bundled struct's field) or to a plain callee parameter. Emptied
+  entirely, every test still passed; the two parameters it held in the tests (`touch_twice`'s `x`,
+  `both`'s `x`, `y` in `types/lent_fn_types.sv`) are now `Mut<'_, T>` / `Ref<'_, T>`.
+
+**What fell out of building it.**
+- The IR erases a free slot over a variable (`T in ?r` is `T` in the fn's IR signature): the
+  slotted signature (`Shared::slotted.of_fn`) is what says the result is lent.
+- At `T = A`, `A | B` and `Str` over owned locals, `pick` cloned the struct, each arm, or the string
+  at every `return` (`Own::own`); `lmeasure`-style bodies at their own `T` copied the same way. All
+  gone. A lent value of one lifetime handed to `pick` beside another fails rustc without `shorten`
+  (`argument requires that '1 must outlive '2`), as the prototype's constraint 3 said.
+- A program whose user struct with roots holds a `(x: T) -> Str` field and is called with a kept
+  `T` (tried for point 5) fails rustc for another reason (the closure's `T` is bound `&Player`
+  where the struct's is `Player`), with the previous `plain_kept_params` rule too: recorded in
+  ROADMAP §0cg with its repro.
+- **A pre-existing silent divergence, found in review.** At `T = Mut A` over writable locals
+  (`let q = pick(x, y, true)`), the old callee's `Own::own` gave `q` a copy: Rust printed the
+  value before a later `x.n = 2` and lost a write through `q`, where Kotlin's `q` is `x`. Now `q`
+  is a borrow when only read (and rustc refuses a write to `x` while it lives, E0506, recorded in
+  ROADMAP §0cg); a copy at a binding carrying `Mut` is refused, `rs-lent:mut-result` (new), and a
+  call whose binding cannot be found, `rs-lent:result-binding` (new).
+- Review found two shapes the first cut broke (both now in the tests): a lent-result fn used as a fn
+  value, whose forwarding call carries no type arguments (`lent_call_inst` binds them from the
+  arguments, as `call_inner` does, so the answer is owned there), and one source's answer meeting
+  another lifetime (`best = id(b)`, `pick(id(a), b, c)`), which is shortened too. The decision is
+  read with the callee's own slots, so it does not depend on which caller asks first, and a
+  lambda's `return`s are its own.
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_results.sv` (7 programs, both backends:
+`pick` at a struct, a union and `Str` over owned locals, read, passed on and kept by a list; over
+list elements and a user locator `head` at the three; inside generic bodies (`outer`, `measure`);
+the shortened local `best`; a generic body handing its lent value to `contains`, `contains_key`
+and `binary_search`'s host search; `pick` as a fn value, one source's answer shortened, callers
+declared first, a lambda inside a lent-result fn; `pick` at `T = Mut A`, only read). Emit data `crates/salvo-backend-rust/tests/emit/functions/
+lent_results.sv` (5 programs: the `Ref<'a_, T>` signature and returns with `!emits: clone()`, the
+caller's borrow, the copy at an owning slot, the `shorten`s, one source's answer shortened and a
+fn value's copy, the `rs-lent:mut-result` refusal) and `lent_fn_types.sv` +1 (a parameter
+handed to a field's fn value stays lent). No golden, example or host glue changed: the lines spelling a copy (`.clone()`, `Own>::own`,
+`.to_string()`, `.cloned()`, `to_vec()`) in `examples/*/rust`, the snapshots and `lib/platform` are
+399 before and after. 834 under `cargo nextest`, 832 green and the two docs tests red only on
+the user's uncommitted `docs/language` draft; warm run 5m22 (315s of tests), over the ~1m30 budget
+because the Rust emitter changed, so every Rust toolchain stamp missed. `modules/aws/check.sh` passes
+(nothing there changed).
+
+### 2026-12-02 — Lend effect members and writable runs without copies (the lent form's open defects; [rs-lent] [rs-array] [rs-effects] [rs-opt-borrow])
+
+**What was decided.** Nothing new: the package fixes the three defects ROADMAP §0cg recorded from the
+lent form's packages 2–4 and 7 (Kotlin ran all three programs; Rust refused or failed rustc). The
+agent's calls, within the brief: an effect's traits are `'static` like its handle (a member with a
+fn-typed `Mut T` parameter needed it, E0311); a writable run of a list binds `T = SalvoArray<X>` only
+where the callee lends `T` mutably and holds it only lent, and the read-only run keeps `T = &[X]`
+(unchanged); every other writable-run binding is refused, not copied.
+
+**What it built** (Rust emitter only):
+- **An effect member over a union of the effect's variables.** A member call now lends at the
+  instance's arguments: `call_subst` is the interface's variables at the instance type's
+  (`Measure<A, B>`), so `measure(x: T | S)`'s slot `Union2<Ref<'_, T>, Ref<'_, S>>` is
+  `Union2<&A, &B>` at the call, which is the handler's own parameter once the lent forms
+  normalize (`measure(Union2::U2(&B { … }))`, no copy). A union of lent arms lent mutably (`Mut
+  T | Mut S`) is reborrowed arm by arm at each call (`lend_value`/`hoist_lend` count a `Mut<'_,
+  T>` arm as mutable; it was moved, E0382 at the second use, for generic fns too), and a handler
+  member taking one rebinds it `let mut x = x`.
+- **An effect member taking `Mut T`.** `effect_lent_bounds` (cached in `Shared::effect_lent`) names
+  the effect's variables its members lend (mutably), from the members' kept forms and fn types;
+  the stateless and stateful traits, the handle, its inner enum and its lent impl bound those
+  `LentMut`. A fn naming the handle (`fn twice<T>(x: Mut T) [Poke<T>]`) bounds its own variable
+  `LentMut` (`mark_effect_lent_mut`, from `ty()`, as for a struct's fn fields), and so does a
+  generic handler whose face or dependency is such an effect at it (`handler Twice<X> for
+  Poke<X>`).
+- **A writable run bound to a type variable.** The IR binds the run's read-only type (`T =
+  Array<Int> in xs`), spelled `&[i32]`, and `Mut<'_, &[i32]>` does not exist. Where the callee lends
+  `T` mutably and holds it only lent (`var_lent_use`: every parameter, implicit and fn type's
+  parameter mentioning `T` is its lent form, and no result names it), the call spells `T =
+  SalvoArray<i32>`, whose `Mut` form is `&mut [i32]`, the run as it stands: `poke::<SalvoArray<i32>>(&mut
+  xs[a..b], &mut |__a0_: &mut [i32]| bump(&mut *__a0_))`. Elsewhere the callee could take or answer a
+  `T` by value, which would need an owned array: `rs-lent:writable-run` refuses the call.
+
+**What fell out of building it.**
+- Member calls passed their arguments with no substitution at all, so an enclosing fn call's
+  `call_subst` could reach a member call nested in its arguments; the member call now takes its
+  own. Closures built for a member's fn-typed parameter take their parameters typed
+  (`|__a0_: i32|` in `examples/effects`).
+- `ty()` asks every named type for its effect bounds; `Shared::effect_lent` caches the answer per
+  name, each type parameter in order and empty for a type that is no effect, so the declaration
+  scan runs once per name (found in review).
+- A refusal program is hard to write: the checker refuses most ways of handing a callee an owned
+  `T` bound to a projection. The one in the emit data answers `List<T>` (an empty one).
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_effects.sv` (7 programs, both backends:
+the §0cg `Measure` repro; `Mut T | Mut S` through a member and generic fns that pass it on twice;
+the same reborrow at a plain generic call; the §0cg `Poke` repro; a stateful handler whose writes
+are the caller's, from a generic fn over `[Poke<T>]` and through a member's fn-typed `Mut T`
+parameter; a generic handler `Twice<X> for Poke<X>`, and one depending on it, `Relay<X> [Poke<X>]
+for Bump<X>`), `lent_arrays.sv` +1 (the §0cg writable run
+and the read-only one beside it); emit data `crates/salvo-backend-rust/tests/emit/functions/
+lent_effects.sv` (7 programs: the traits' and handle's bounds, the member call's lend, a generic
+handler's bound from its face and from a dependency alone, the reborrows, the `SalvoArray<i32>` / `&[i32]` spellings, and the
+`rs-lent:writable-run` refusal). Emit annotation `effects/traits.sv` (the traits' `'static`),
+golden `golden_effects_rust` (the same, 2 lines), `examples/effects/rust` (the same, and the
+typed closure parameters); no clone added. 834 under `cargo nextest`, 832 green and the two docs
+tests red only on the user's uncommitted `docs/language` draft; warm run 4m35 (267s of tests), over
+the ~1m30 budget because the Rust emitter changed, so every Rust toolchain stamp missed.
+`modules/aws/check.sh` passes (nothing there changed).
+
+### 2026-12-02 — An array is a Rust type of its own, `SalvoArray` (the lent form's package 7; [rs-array] [rs-lent] [type-array] [fn-variadic] [col-slice])
+
+**What was decided.** Nothing new: package 7 builds the user's 2026-11-29 decision on the lent form's
+question 7 (a Rust type of its own for `Array`, named `SalvoArray`, a newtype over `Vec`). The
+agent's calls, within the brief: the type lives in `runtime/lent.rs` (`crate::lent::SalvoArray`),
+which every program and the ABI crate already mount, rather than in a new runtime file with a
+reserved module name of its own (std has no `array.rs` host: every array operation is an
+intrinsic); it reads as its slice through `Deref`/`DerefMut`, which keeps the emitted code as it was
+apart from the constructors; a writable run bound to a type variable was left as it was (below).
+
+**What it built** (Rust emitter, its runtime, std's hosts; Kotlin untouched):
+- `pub struct SalvoArray<T>(pub Vec<T>)`: `Clone`, `Default`, `Eq`, `Ord`, `Hash` derived, `Debug`
+  as the `Vec`, `Deref<Target = [T]>`, `DerefMut`, `From` both ways, `FromIterator`, `IntoIterator`
+  (owned, `&`, `&mut`), the wire codec as its `Vec`, and the position traits
+  (`Proj`/`ProjMut`/`Path<SalvoArray<E>, E> for usize`, beside the list's). Lent forms: `Ref` is
+  `&'a [T]`, `Mut` `&'a mut [T]`, `Own` `SalvoArray(r.to_vec())`.
+- `Ty::Array` renders `crate::lent::SalvoArray<T>`; a borrowed array stays `[T]` behind its
+  reference, so every kept and `Mut` array parameter is unchanged. Constructors wrap their `Vec`:
+  `array_of`, array literals and variadic tails (`SalvoArray(__v_)` with spreads), `array_by`
+  (`collect::<SalvoArray<_>>()`), and `copy` of an array.
+- A closure built for a slot bound to `Array<X>` takes `&[X]` / `&mut [X]` (`lent_arrival`). That
+  fixes ROADMAP §0cg's defect: `measure(a, sz = asize)` at `T = Array<Int>` lends a kept `a: &[i32]`
+  as it is (`measure::<SalvoArray<i32>>(a, &mut |__a0_: &[i32]| crate::asize(__a0_))`), and so an
+  owned local and a variadic tail; `Mut T` at `T = Array<Int>` writes the caller's array.
+- std's hosts taking an array take `SalvoArray<T>`: `list.rs` `append`, `deque.rs` `deque_from`,
+  `set.rs` `Set`, `map.rs` `Map`, `sorted.rs` `SortedSet`/`SortedMap` and their `Mut` forms (their
+  internal callers `to_set`/`to_map` wrap the copy they already made); the host-facing
+  `canonical_*` builders keep `Vec`. ABI glue regenerated in `lib/platform` and `modules/aws`.
+
+**What fell out of building it.**
+- The emitted code relies on the `Deref` in these places, now recorded in [rs-array]: `.len()`,
+  `.iter()`, `.get()`, `.first()`, the `SalvoIx` subscript, runs `&xs[a..b]` and `&mut (xs)[..]`,
+  and deref coercion of `&a` / `&mut a` at a `&[T]` / `&mut [T]` parameter.
+- The concrete position impls `proj_impls` writes skipped a list's pairs because the runtime has a
+  blanket one; arrays used to fall under it by rendering as `Vec`, so the array got its own blanket
+  impls and the skip names `SalvoArray` too (found in review).
+- `runtime/seq.rs` now names `crate::lent`, so `runtime_tests.rs` compiles it with `lent.rs`.
+- Older defect found and recorded (ROADMAP §0cg): a writable run bound to a type variable
+  (`poke(slice(xs, 2, 4), f = bump)` at `Mut T`) is spelled `T = &[i32]` and fails rustc E0277; a
+  read-only run binds `T = &[i32]` and runs. A list cannot be subscripted, so the brief's
+  `xs[1..3]` is `slice(xs, 1, 3)` in the tests.
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_arrays.sv` (5 programs, both backends: the
+§0cg `measure` from a lent array and an owned local; from a variadic tail; from a run of a list,
+with `T = List<Int>` beside it; `Mut T` at `T = Array<Int>` from an owned and a lent array, the
+writes visible; a generic answering a lent element of an array, and `copy` of an array) and emit
+data `crates/salvo-backend-rust/tests/emit/functions/lent_arrays.sv` (2 programs: `SalvoArray` in
+signatures, `&[i32]` / `&mut [i32]` lends and arrivals, `!emits: clone()`); the runtime `placed`
+program resolves and splits positions in an array. Emit-data annotations updated (7 lines, the
+constructor wrapper). Goldens (5): the type rename in signatures, constructors wrapped, the
+runtime's additions; no clone added. Examples and `modules/aws` recompiled: Rust only, the same
+categories, clone count unchanged (`modules/aws/check.sh` passes). 834 under `cargo nextest`, 832
+green and the two docs tests red only on the user's uncommitted `docs/language` draft; warm run 4m39
+(269s of tests), over the ~1m30 budget because the emitter, its runtime files and std's hosts
+changed, so every Rust toolchain stamp missed.
+
+### 2026-12-02 — Fn types take their parameters' lent forms on Rust (the lent form's package 4; [rs-lent] [rs-fn-field] [rs-opt-borrow] [rs-root-bundle])
+
+**What was decided.** Nothing new: package 4 builds the user's 2026-11-29 decision 6 ("render a kept
+parameter in a fn type as its lent form everywhere"). The agent's calls, within the brief: a kept fn
+type handed a bundle of roots keeps plain borrows (it serves the bundled walks, which hand `&T`); a
+parameter handed to a held fn value stays `&T` (`plain_kept_params`, no copy) rather than retiring
+that rule in this package; `-> T in x` answering `Ref` and `shorten` stay open (they did not fall
+out).
+
+**What it built** (Rust emitter and tests; Kotlin untouched):
+- One rule for a fn type's kept parameter, `ModuleEmitter::fn_ty_kept` (`ir_emit/lent.rs`), used by
+  `fn_ty` at every position and by `closure_params_at`: its kept form (`Shared::kept_as`), so `(v: A |
+  B) -> Int` is `Fn(Union2<&A, &B>)` stored, owned, local or lent, `(x: T)` `Ref<'_, T>`, `(v: T | S)`
+  `Union2<Ref<'_, T>, Ref<'_, S>>`, `Mut` ones their lent-mutably forms (a union with a `Mut` arm
+  included). Plain borrows stay for locator callbacks, rooted variables, and kept fn types handed a
+  bundle (`fn_ty_handed_roots`, `slot_handed_roots`, `FnState::slot_stored`).
+- Struct bounds: a struct whose fn fields lend a variable bounds it `crate::lent::Lent` (`LentMut`
+  for `Mut<'_, T>`), transitively through struct fields (`struct_lent_bounds`: every struct's bounds
+  computed once, to a fixpoint, into `Shared::struct_lent`), on its definition, lent macro line, `Debug` and codec; a fn naming one bounds
+  the variable `LentMut` where the struct needs it; a handler bounds a variable its constructor fn
+  parameters lend mutably.
+- The ROADMAP §0cg defect is fixed: `outer<T, S, U>(x: T | S | U, ?f: (v: T | S) -> Int, …)`
+  forwarding to `pair<T | S, U>(x)` runs, the `f` passed as `&mut *f`. A union parameter of two or
+  more lent arms names one lifetime (`'u{i}_`, not on a trait member's impl), since regrouping its
+  arms into a nested slot needs them alike.
+- Calls through a held fn value (a local, a field, a handler's constructor parameter, now in
+  `f.tys`) hand the arguments in its type's forms; fn-value adapters forward a union of borrows as
+  it is (`|__a0_: Union2<&A, &B>| crate::fab(__a0_)`, no `.as_ref()`).
+- Kept closures: a lent capture is typed as its owned copy inside the closure (so the closure's own
+  lent parameters are seen as lent); a captured union of lent arms is owned arm by arm
+  (`own_lent_union`), one with a plain borrow beside them refused (`rs-lent:kept-capture`, new).
+
+**What fell out of building it.**
+- Making every stored fn type lent broke std's adaptors at first (`Mapping<It, T, …>`'s
+  `Arc<dyn Fn(&E, Mut<'_, It>, &__R0_)>` needed struct bounds, and its owned callbacks are plain in
+  the bundled `mapping`): the bundle rule above is what keeps them consistent. Applying it to a
+  bundled fn's `&mut dyn` callbacks too broke `count`/`total` (their lent `c` cannot give `&C`), so
+  it is for kept fn types only.
+- A union parameter's lent arms each took their own elided lifetime, and a lent form is invariant:
+  regrouping them failed with "lifetime may not live long enough".
+- A handler's constructor fn parameters had no type in `f.tys`, so a call through one passed every
+  argument `&` by default; harmless while the field was `&T`, wrong once it is `Ref<'_, T>`.
+- `(v: Mut A | Mut B)` in a fn type was lent read-only (`fn_ty_param_mode` read `Mut` only at the
+  top), which could not reach `fix`'s `Union2<&mut A, &mut B>`.
+- Older defects found and recorded (ROADMAP §0cg): an effect member over `T | S` is refused, and one
+  taking `Mut T` fails rustc (the effect's traits bound `T` `Lent` only).
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_fn_types.sv` (8 programs, both backends:
+a union fn value in a local, a field and a list passed to `pair`; the §0cg program; a struct fn field
+over a lent `T` and a kept closure capturing a lent value; `Mut` parameters in stored fn types, the
+write reaching the original; transitive struct bounds and a kept closure owning lent union arms; a
+handler's lent constructor fns; kept closures owning `T?`, `T | S | None` and `T | Int`; structs
+naming each other) and emit data `crates/salvo-backend-rust/tests/emit/functions/lent_fn_types.sv`
+(7 programs: the fn-type signatures, bounds (to a fixpoint over structs naming each other), closures,
+`!emits: clone()`, and the `rs-lent:kept-capture` refusal). Goldens: one category,
+`golden_effects_rust`'s `CyclicRandom` (its `copy` field and constructor `Ref<'_, T>`, the call lent
+through `Peel`, the closures `|__a0_: i32| __a0_` and `|__a0_: &str|` with the `*` peel gone); no
+clone added. Examples recompiled: no change; `lib/platform` and `modules/aws` unchanged (`modules/aws/check.sh`
+passes). 834 under `cargo nextest`, 832 green and the two docs tests red only on the user's uncommitted
+`docs/language` draft; warm run 3m42 (210s of tests), over the ~1m30 budget because the emitter
+changed, so every Rust toolchain stamp missed.
+
+### 2026-12-02 — Generic code lends its values without cloning them on Rust (the lent form's packages 2 and 3; [rs-lent] [rs-opt-borrow] [rs-mut-arg-hoist] [generic-union-span])
+
+**What was decided.** Nothing new: packages 2 (signatures and bounds) and 3 (bodies) build the
+user's 2026-11-29 decisions (the entry below), together, since a signature taking `Ref<'_, T>`
+breaks every body and call site not changed with it. The agent's scope calls, within the brief:
+`-> T in x` answering `Ref<'a_, T>` (point 4) and `Lent::shorten` are left for a later lent-form
+package (ROADMAP §0cg), since everything compiles and runs without them.
+
+**What it built** (Rust emitter, runtime hosts and tests; Kotlin untouched):
+- Bounds: every type variable `crate::lent::Own` (`Lent` for `canbe linear`, platform wrappers,
+  effect traits and handles), `LentMut` where taken `Mut`, `'i_` and `T: 'i_` on a fn whose `&mut
+  dyn` parameters take a lent form; handlers `Own + Send + Sync + 'static`.
+- Kept type-variable parameters `Ref<'_, T>` / `Mut<'_, T>` by value, `T?` and `T | S` as the union
+  of the arms' lent forms ([rs-opt-borrow]'s type-variable exclusion is gone); implicits and
+  fn-typed parameters `&'i_ mut dyn FnMut(Ref<'_, T>) -> R`, the [rs-fn-lend] tie over the lent
+  form. The parameters that stay `&T` are decided in one place, `ModuleEmitter::fn_params`
+  (`ir_emit/lent.rs`, new): rooted and bundled-slotted variables, a parameter handed to a fn value
+  the fn holds (`plain_kept_params`, a fixpoint), locator anchors, path-walked containers. Stored
+  and owned fn types keep `&T` (package 4).
+- Bodies and call sites: a lent value held as its lent form, passed on as it is, another name for it
+  the `Ref` again, a `Mut` one reborrowed; lent from an owned value or a borrow with
+  `LentAt::lend` / `LentMutAt::lend_mut` (`crate::lent::Peel` for a value one or two `&` deep);
+  `copy` is `Own::own`. A slot whose arm is bound to a union is nested (`pair<A | B, C>(u)` takes
+  `Union2<Union2<&A, &B>, &C>`): lent flat and regrouped by moving the borrows (`lend_nested`).
+  Closures built for a lent slot receive the normalized lent form, so the `let __a0_ = *__a0_;`
+  peels are gone.
+- std's hosts `map.rs`, `set.rs`, `sorted.rs`, `list.rs` take the lent forms where generic code
+  lends to them (`HashFn`/`EqFn`/`CmpFn` over `Ref<'_, K>`; `list.rs`'s `lower_bound` now takes a
+  comparator against the element, shared by `insert_sorted_by` and `search_sorted_by`); `deque.rs`
+  has no kept type-variable parameter. The run data's test hosts follow; ABI glue regenerated.
+- IMPLICIT_CLONING.md cases 16 (`pair<T, S>` at `T = A | B`, which failed rustc) and 17 (a kept
+  `Str` at a generic slot, copied with `to_string`) and case 1's generic-slot copy are gone.
+
+**What fell out of building it.**
+- A lent parameter is re-typed `Moved` (`kept_as`), so every check keyed on `PassMode::LentMut`
+  missed a `Mut<'_, T>` one: [rs-mut-arg-hoist] took a place lent `Mut` beside a call writing it for
+  a by-value argument and would have written into a copy, and the mutable-use pre-pass stopped
+  marking such arguments used mutably. `param_lends_mut` / `param_lends` (`ir_emit/mod.rs`) now
+  decide it from the lent form too (found in review; run data
+  `a_mut_t_argument_beside_a_call_that_writes_it`, emit data's refusal).
+- A wrap into a union of borrows found its arm by identity over the slot's arms, which a union of
+  alike borrows (`Str in xs | Str`, both `&str`) cannot tell apart: an owned `label(4)` landed in
+  the borrowed arm. The wrap's own `MakeUnion` index is used where the unions line up.
+- A refused mixed call (`rs-mixed-arg:arms`) now renders no arguments, so it is the call's one
+  diagnostic (it cascaded into `rs-opt-borrow:cannot-lend`).
+- An explicit `copy` of a `Mut T` is the snapshot (`Own::own(LentMut::read(&v))`); only an implicit
+  copy of one is refused.
+- Left open (ROADMAP §0cg): a fn-typed parameter over a union of type variables keeps
+  `&UnionN<T, S>`, so a generic body forwarding one into a union-bound slot fails rustc (tried and
+  backed out: the concrete callers' closures need the same form); a `Mut T` at a union `T` exists
+  only through the checker's per-arm dispatch (`Mut (A | B)` is no Salvo type); the `Array`
+  defect is package 7's.
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_generics.sv` (15 programs, two Rust only
+for Kotlin's missing copy plan of a type variable) and emit data
+`crates/salvo-backend-rust/tests/emit/functions/lent_generics.sv` (9 programs: the `Ref`/`Mut`
+signatures, the nested lend, no `clone()`). Goldens changed by category: bounds (`Clone` →
+`crate::lent::Own`/`Lent`), lent parameters with `'i_`, call-site lends
+(`LentAt::lend(&*&value.0)`, `Peel`), `Option<Ref<'_, T>>` parameters (no `.as_ref()`), and the
+host's `lower_bound`; no clone added in any of them. Examples recompiled (11 clones removed), and
+`modules/aws`'s examples and host glue regenerated. 834 under `cargo nextest`, 832 green and the
+two docs tests red only on the user's uncommitted `docs/language` draft; warm run 4m42, over the
+~1m30 budget because every generated program changed, so every toolchain stamp missed.
+`modules/aws/check.sh` passes.
+
+### 2026-11-29 — Every Rust type gets a lent form (the lent form's package 1; [rs-lent])
+
+**The user's decisions** (2026-11-29; "Design record: the lent form" below, "Decisions"): the agent's
+recommendations on questions 1–6, 8 and 9 were accepted ("I'm fine with all of
+these but (7)"): the `LentAt<'a, _B = &'a Self>` trait with the `Lent`/`Own`/
+`LentMut` traits and the `Ref`/`Mut` aliases; implicits as `&'i_ mut dyn FnMut`
+with one `'i_` and `T: 'i_`; an implicit answering a kept `T` tied to the
+caller's named lifetime; `shorten` only at local bindings and assignments, each
+kept parameter with its own lifetime; every type variable bounded (`Own`, or
+`Lent` for `canbe linear`); a kept parameter in a fn type rendered as its lent
+form everywhere; tuples lent whole; an `rs-lent` rule in BACKEND_SPEC.rust.md
+(plus a sentence in the generics page, when bodies change). On question 7 the
+user chose **a Rust type of its own for `Array`, `SalvoArray`** (a newtype over
+`Vec<T>`, lent as `&[X]` / `&mut [X]` while a `List` stays `&Vec<X>` / `&mut
+Vec<X>`), as the last of the seven packages.
+
+**What package 1 built** (a Rust emitter and runtime change only; Kotlin
+untouched; no signature, bound or body changed):
+- `runtime/lent.rs`, the traits as prototyped (`notes/lent-proto-files`), the
+  macros `lent_by_ref!`, `lent_by_clone!` (adds `Own` by `clone`, `where Self:
+  Clone`) and `lent_by_value!`, and the impls for the Rust scalars, `String`,
+  `Vec`, `VecDeque`, tuples to arity 12, `Option`, `&'x X` and `Arc<F>`.
+  Always part of a program and of the ABI crate (`crate::lent`); `lent` is a
+  reserved module name.
+- Impls beside every emitted type: each `UnionN` (arm by arm), every struct
+  (generic, borrowing `'s_`, bundled `__R0_`; `Own` unless linear or holding
+  something uncloneable), effect handles, handler structs, platform adapters,
+  message and continuation enums (no `Own`), path enums (by value), and the
+  scheduler's `SalvoReply` (appended to the emitted `scheduler.rs`, so
+  `lent.rs` is the same text in every program and the run data's batches do
+  not split on it).
+- Platform types: the contract asserts `crate::lent::LentMut` (+ `Own` unless
+  linear); the hosts write the impl line, since several platform types are
+  aliases of Rust types the emitter cannot see through. std's hosts (`Map`,
+  `Set`, `SortedSet`, `SortedMap`, `Parker`, `Dyn`, `Body`, `Slot`, `HostIn`,
+  `HostOut`), the test hosts and the skeletons `salvo platform generate` writes
+  carry it.
+- Tests: `crates/salvo-backend-rust/tests/lent_tests.rs` emits a program
+  (structs, a union, an optional, a generic struct, a linear struct), appends
+  generic bodies written as package 2/3 will write them, and runs them under
+  `rustc --test` (lend a `Union2<A, B>` to `Union2<&A, &B>`, own it back,
+  regroup a kept union by moving its borrows, lend mutably and write through,
+  every `Ref` `Copy`), plus a compile that must fail with E0277 because a
+  linear struct is not `Own`. `lent.rs` is in `runtime_tests.rs`'s
+  warning-free list. Every rustc toolchain test compiles the new impls. The
+  five Rust goldens and every example changed by the added file, its mount
+  and the impl lines only (and the platform contract lines).
+
+**What fell out of building it.**
+- The macros are path-scoped (`pub(crate) use`, invoked as
+  `crate::lent::lent_by_ref!`), not `#[macro_export]`: `run_data.rs` batches
+  programs as modules of one crate and rewrites each program's `crate::x` to
+  `crate::pN::x` unless `x` is a shared module, which a crate-root macro path
+  does not survive. `lent` joined its shared runtime list.
+- A user host written before this change fails its platform type's contract
+  until it adds the one macro line; nothing outside the repository writes
+  hosts yet.
+
+- Two harness fixes the suite found: a macro's path resolves where it is
+  invoked, so a program's own `Clone` struct broke `where $t: Clone`
+  (now `::core::clone::Clone`); and `run_data.rs`'s batching took a program's
+  root fn `lent` (`crate::lent(…)`) for the shared module, so it now leaves
+  a shared name alone only before `::`.
+
+**Tests**: 834 under `cargo nextest` (one new, `lent_tests.rs`), 832 green and
+the two docs tests red only on the user's uncommitted `docs/language` draft;
+warm run 3m47, over the ~1m30 budget because every generated program changed,
+so every toolchain stamp missed. `modules/aws/check.sh` passes.
+
+`T: Clone` stays in every signature until package 2.
+
+### 2026-11-29 — A union narrowed to several arms, and a kept union re-wrapped wider, borrow instead of cloning on Rust (P0; [rs-opt-borrow] [rs-union-convert] [rs-narrow-mut])
+
+The first fix of the implicit-cloning census (IMPLICIT_CLONING.md cases 1
+and 3; ROADMAP §0cf's "a write through a union narrowed to several of its
+arms is lost", "narrowing a union to several of its arms deep-copies it" and
+"re-wrapping a kept union fails rustc"). The user's direction: "I ultimately
+want absolutely all implicit cloning gone, but I'm happy to start with this
+one." A Rust emitter fix only [backend-core-layers]: no Salvo rule changed,
+Kotlin untouched (it re-wraps the same objects already).
+
+- **What was wrong.** `narrow` bound a sub-union (`if u is A | B`, a `when`
+  head `is A | B`, `if o !is None` on an `A | B | None`, a `?:`'s kept arms)
+  as an owned copy: `convert_union(…, own = true)` cloned each `&A` of a kept
+  parameter, an owned or borrowed source was cloned whole (`match u.clone()`),
+  and from a `Mut` kept parameter the clone was what `grow(u)` wrote, so the
+  write was lost (Rust printed 3 and 1 where Kotlin printed 6 and 2). A
+  re-wrap into a wider kept slot (`fn pass(v: A | B) { take(v) }`, `take(v: A
+  | B | C)`) lent a re-wrap of a clone, `&(match v.clone() { … }).as_ref()`,
+  which from a kept source failed rustc (E0308, `Union3<&&A, …>`).
+- **What it does now.** The narrowed name is the union of borrows of the arms
+  it keeps, held as a kept parameter of that type is (`lent_narrows`):
+  shared borrows move (`match u { U1(__v_) => Union2::U1(__v_), … }`), `&mut`
+  ones are reborrowed (`match &mut u { … => Union2::U1(&mut **__v_) }`), an
+  owned or borrowed source is matched by reference where it stands (`match &u`,
+  `&mut u` when the name or a narrowing of it is used mutably). A `Rewrap`
+  at a kept slot builds the slot's union of borrows the same way
+  (`lend_value`). One helper spells both, `ModuleEmitter::borrow_rewrap`;
+  arms land by representation first, then by identity with borrow and `Mut`
+  erased.
+- **Mutable use** is decided by the body scan, now `narrowed_mut`: a name
+  lent `Mut` or written through, or given to a kept `Mut` union (which takes
+  its `&mut` borrows by value, so it was not in `lent_mut`), re-wrapped on
+  the way or not, propagated back through chains of narrowings and other
+  names (`let w = u`). The reviewer found the re-wrap and the `let` missing
+  (rustc errors, not wrong code); both are run data now.
+- **Refused, never copied**: an owned copy of a narrowed union of `Mut` arms
+  (`let v = o ?: Mut Q { … }` then `bump(v)`; it compiled and lost the write
+  before) is `rs-opt-borrow:mut-copy`, as is lending such a name mutably as
+  the owned union and binding a union of `&mut` borrows to a reassigned name
+  written through (`let w = u; grow(w); w = …`); a narrowing written through
+  that no borrow can hold (an arm a fn, a nested union or a type variable, or
+  the narrowing captured by a closure) is `rs-narrow-mut:sub-union`.
+- **Kept, read-only, listed in IMPLICIT_CLONING.md case 1**: a narrowed name
+  read where the IR needs the owned union (`let v = o ?: B { … }` binds an
+  owned `A | B`), at a generic `&UnionN<T, S>` slot, and a narrowing a
+  closure captures (a kept closure owns its captures, which a union of
+  borrows would not outlive: the reviewer's probe, `Probe { f: () -> show(u)
+  }`, failed rustc's `'static` bound) are copies; the lent form removes the
+  second.
+- **What fell out.** Sites that read a stored union of borrows as it stands
+  (`union_read`) no longer clone it first (`examples/cli`'s `match key.clone()`
+  in std.args is `match key`). A pre-existing defect found and recorded, not
+  fixed (ROADMAP §0cf): a field of a `when` arm narrowed out of an owned local
+  lent `Mut` fails rustc (E0596), because the scan's sets miss a field lent
+  `Mut`, and they are keyed by IR local names two branches may share —
+  counting it changed `parker.as_ref()` into `as_mut()` in std.runtime, so
+  the fix was taken out again.
+- **Tests**: run data `crates/salvo-cli/tests/run/types/narrow_several_arms.sv`
+  (the lost writes from a parameter, an `is`, a `when` head, an optional, a
+  local and a chain; the reads from a parameter, a local, a `for` element, an
+  optional, a field, string and scalar arms, local and stored captures; the
+  re-wrap from kept, named, `Mut` and owned sources) on both backends; emit
+  data `crates/salvo-backend-rust/tests/emit/unions/narrow_several_arms.sv`
+  (no `.clone()`, the borrows spelled, the refusals). Suite: 833 tests (the new
+  cases are data), warm nextest 831 green in 3m39 after the emitter rebuild;
+  the 2 failures are the docs tests over the user's uncommitted
+  `docs/language/` draft (`Unions.md` not indexed, the wiki stale).
+  `modules/aws/check.sh` passes.
 
 ### 2026-11-27 — One view path for fields of parameters and locals; lists of views stored, hidden copies refused, owner writes end views (W3 of the 2026-11-27 batch; [proj-local] [let-in-roots] [proj-local-holder] [fate-partial-move] [deduce-field] [rs-mut-field] [rs-proj-lends])
 
@@ -57589,7 +58105,128 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 833 under `cargo nextest` on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Design record: the lent form (LENT_FORM.md, retired 2026-12-02)
+
+LENT_FORM.md was the design document of the lent form on Rust, written 2026-11-28/29 from a
+hand-written prototype and built in seven packages between 2026-11-29 and 2026-12-02. Each package's
+decision-log entry above ("… (the lent form's package N; …)", and "Lend effect members and writable
+runs without copies" for the open defects found between them) is its record: what it built, its
+ids, its tests and its suite time; this section does not repeat them. The rules are
+BACKEND_SPEC.rust.md [rs-lent] (with [rs-array], [rs-opt-borrow], [rs-fn-field], [rs-root-bundle],
+[rs-generic-proj], [rs-place] and [rs-fn-lend] where they meet it); what it left is ROADMAP §0cg.
+
+**The problem.** On Rust a kept parameter is a borrow, and a kept union is a union of borrows
+(`Union2<&A, &B>`, [rs-opt-borrow]), so kept-ness already distributed over a union's arms. A kept `T`
+in a generic body was `&T`, though, so a generic called at `T = A | B` needed an owned `Union2<A, B>`
+to borrow; from a kept `Union3<&A, &B, &C>` there is none, and the call either failed rustc or needed
+a clone: the class-B cases of IMPLICIT_CLONING.md (16 and 17), and `pair::<A, Union2<B, C>>((match
+u.clone() { … }), …)` (E0308) and `outer::<&A>(&xs[l], &mut |__a0_: &&A| { let __a0_ = *__a0_; fa(__a0_)
+})` (E0308) in the prototype's "today" output.
+
+**The user's rule** (2026-11-28): "if a parameter of type T is kept, and T ends up being a union, then
+we should treat that as every branch of the union being kept." Direction approved the same day ("Views
+look good. Let's proceed with them. If they become too cumbersome we can always evolve them later");
+the backend already used "view" for [rs-view], so this is the *lent form*. *Kept* means a fn does
+not consume a parameter; one without `Mut` is *lent* (`Ref<'a, T>`), one with `Mut` *lent mutably*
+(`Mut<'a, T>`).
+
+**The idea.** Every type gets a lent form, the shape a kept value of it takes: `&A` for a struct, `&str`
+for a `Str`, the value itself for a `Copy` scalar, `Union2<&A, &B>` for a union, `Option<&A>` for an
+optional, `&[T]` for an array. A generic body holds a kept `T` as `Ref<'a, T>`; an owned `T` comes only
+from an explicit `copy`, which becomes `T::own`. For a concrete type `Ref` normalizes to the existing
+kept-parameter rendering, so the lent form extends [rs-opt-borrow] to type variables.
+
+**The trait, and why the GAT failed.** The brief proposed a lifetime GAT (`type Ref<'a>: Copy where
+Self: 'a`). Under a higher-ranked implicit (`&mut dyn FnMut(T::Ref<'_>)`, i.e. `dyn for<'b>`) proving it
+well-formed for every `'b` needs `T: 'b` for every `'b`, i.e. `T: 'static`: rustc reported "`X` does
+not live long enough" inside a generic body calling `pair::<Union2<X, Y>, C>`, and E0521 at `T = &'x A`
+(a projection binding). The shape that passed is Sabrina Jewson's "better alternative to lifetime
+GATs", a lifetime-parameterized trait whose default parameter carries the implied bound:
+
+```rust
+pub trait LentAt<'a, _B = &'a Self> { type Ref: Copy; fn lend(&'a self) -> Self::Ref; }
+pub trait Lent: for<'a> LentAt<'a> { fn shorten<'b, 'a: 'b>(r: Ref<'a, Self>) -> Ref<'b, Self>; }
+pub type Ref<'a, T> = <T as LentAt<'a>>::Ref;
+pub trait Own: Lent + Clone { fn own(r: Ref<'_, Self>) -> Self; }
+pub trait LentMutAt<'a, _B = &'a Self> { type Mut; fn lend_mut(&'a mut self) -> Self::Mut; }
+pub type Mut<'a, T> = <T as LentMutAt<'a>>::Mut;
+pub trait LentMut: Lent + for<'a> LentMutAt<'a> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut Mut<'a, Self>) -> Mut<'b, Self>;
+    fn read<'b, 'a: 'b>(m: &'b Mut<'a, Self>) -> Ref<'b, Self>;
+}
+```
+
+The default `&'a Self` puts `Self: 'a` inside the `for<'a>` binder. Three more rustc constraints shaped
+the emitted code: (2) a borrowed `dyn` over a projection needs a named lifetime (E0311 for `&mut dyn
+FnMut(Ref<'_, T>)` alone; a plain `&T` gets an implied bound, a projection does not), hence one `'i_`
+per fn for its implicit borrows plus `T: 'i_`; (3) a lent `T` is invariant in its lifetime (a
+projection does not shrink as `&T` does), hence `Lent::shorten` where lends of two lifetimes meet one
+slot (E0597 otherwise); (4) an implicit answering a kept `T` cannot be higher-ranked over a projection
+(E0582 for `dyn for<'l> FnMut(Ref<'l, T>, Ref<'l, T>) -> Ref<'l, T>`), so it is tied to the caller's
+named lifetime as [rs-fn-lend] ties `&T`. `Ref` is `Copy` for every impl (borrows, scalars, `Option`
+and `UnionN` of `Copy`); `Mut` deliberately is not. The prototype (8 tests, stable rustc, no clone
+anywhere: `pair` over regrouped unions, returning a kept `T`, keep-one-own-another, nested generics,
+`Mut T` with the write reaching the original, trait objects and stored implicits, `Copy`) is kept in
+the gitignored `notes/lent-proto-files/`.
+
+**The user's decisions** (2026-11-29: "I'm fine with all of these but (7)"):
+1. the `LentAt<'a, _B>` trait with `Lent`/`Own`/`LentMutAt`/`LentMut` and the `Ref`/`Mut` aliases,
+   not the GAT;
+2. implicit borrows as `&'i_ mut dyn FnMut` + `T: 'i_`, not `&mut impl FnMut` (which would
+   monomorphize each implicit and risk unbounded instantiation through recursive generics);
+3. an implicit answering a kept `T` tied to a named lifetime (today's behaviour), not a witness
+   `&'l ()` parameter;
+4. each kept parameter its own lifetime unless the result borrows it, `shorten` only at local bindings
+   and assignments;
+5. every type variable bounded `Own` (`Lent` for `canbe linear`), replacing `Clone`, so a missing impl
+   is a loud E0277;
+6. a kept parameter in a fn type rendered as its lent form everywhere, so fn types match fns;
+7. **the user's call, against the recommendation (`&Vec<T>` for both)**: `Array` gets a Rust type of
+   its own, **`SalvoArray`** ("like we've done for SalvoMap and SalvoSet elsewhere"), a newtype over
+   `Vec<T>` lent as `&[T]` / `&mut [T]` while a `List` is `&Vec<T>` / `&mut Vec<T>` (an array may be
+   a run of a list with no `Vec` of its own; a `Mut List` must be `&mut Vec` to grow);
+8. kept tuples lent whole (`&(A, B)`), not per element;
+9. the rule is a Rust spelling ([backend-core-layers]: Kotlin does nothing different), so it is
+   BACKEND_SPEC.rust.md's [rs-lent], not a LANGUAGE_SPEC rule.
+
+**Fit with `Placed` and [rs-generic-proj].** `Placed<M>` ([rs-place]) decides how a locator answers a
+place of its `T` (a path for `Owned`, the element for `Stored`); the lent form decides how a kept `T`
+value is held. They are independent and a locator takes both bounds. A read-only projection binding
+(`T = A in xs`, spelled `T = &'x A`) lends as itself (`impl LentAt for &'x X { type Ref = &'x X }`),
+which only the implied-bound trait allows (the GAT failed with E0521); position bindings are `Copy`
+and lend as themselves; [rs-generic-proj]'s refusals concern keeping fn values, not lending, and stay.
+
+**The packages** (each its decision-log entry above):
+1. **runtime and per-type impls** (2026-11-29): `runtime/lent.rs` in every program and the ABI crate,
+   path-scoped macros, impls for every emitted type, `UnionN`, tuples, host types by contract;
+   byte-identical output apart from the added impls;
+2. and 3. **signatures, bounds and bodies** (2026-12-02, one change): `Own` bounds, `'i_`, kept
+   type-variable parameters `Ref<'_, T>` / `Mut<'_, T>`, call sites lending at the instantiation,
+   nested slots regrouped by moving the borrows, closures receiving the normalized lent form (the
+   `let __a0_ = *__a0_` peels gone), host key fns over `Ref<'_, K>`;
+4. **fn types** (2026-12-02): a fn type's kept parameter is its lent form at every position; structs
+   bound the variables their fn fields lend;
+5. **host fns, lent results and `shorten`** (2026-12-02): every std host fn keeping a bare type
+   variable audited lent; a non-locator `-> T in ?r` answers `Ref<'a_, T>` and the caller holds the
+   borrow; `shorten` at calls sharing a lifetime and for a reseeded local;
+6. **the projection-binding cleanup** (2026-12-02, last): a projection argument at a lent bare `T` is
+   passed as the borrow it is (no `&&X`); plain borrows stay where fn types are handed a bundle of
+   roots and over rooted elements (ROADMAP §0cg says why); with it, the two defects package 5 found
+   (a written source of a held lent answer, refused `rs-lent:written-source`; an adaptor with a fn
+   field over its element read by a generic, fixed by `handed_reps`);
+7. **`SalvoArray`** (2026-12-02, built before 5 and 6): decision 7.
+
+After packages 4 and 7, "Lend effect members and writable runs without copies" fixed the defects
+they had recorded (an effect member over a union of the effect's variables, an effect member taking `Mut
+T`, a writable run bound to a type variable).
+
+**Explored and left.** The GAT (above). `&mut impl FnMut` implicits (decision 2). Stored fn types in
+their lent forms with struct bounds in package 2 (it broke the rooted walks' closures; package 4 built
+it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn types handed a bundle (package
+6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
+protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
+
+## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -58901,6 +59538,25 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **The checker's binding of a type variable can differ from what a handed struct holds** (2026-12-02,
+   the lent form's package 6): `name_of(s: Swapping<It, T, U>(?i, ?e, ?u), x: T)` with a result naming
+   no slot gets no root binding, so the IR binds `T := Player`, while the struct value (built over
+   `iter(squad)`) holds `T = Player in squad`, `&Player` on Rust. A call's type arguments over a
+   handed struct are read off the argument's type (`Shared::handed_reps`), and the closures for its
+   plain slots off the instantiated slot, not the lambda's own IR type.
+- **A fn type's Rust spelling depends on where it is rendered** (2026-12-02, the lent form's package
+   4): a kept fn type handed a bundle of roots takes plain borrows, any other its lent forms. The
+   signature (`fn_ty`), a closure built for a slot and a call through a held fn value
+   (`closure_params_at`) must ask the same question, `ModuleEmitter::fn_ty_kept`, with the same bundle
+   (`fn_ty_handed_roots` for this scope's fn values, `slot_handed_roots` for a callee's slot): a
+   mismatch is an E0308 between `&T` and `Ref<'_, T>`, or an unbounded `Mut<'_, It>` in a struct.
+- **A lent parameter is `Moved` in `fn_params`** (2026-12-02, the lent form's packages 2–3): the
+  re-typing puts the lending in the type (`Ref<'_, T>`, `Mut<'_, T>`, a union of lent arms), so a
+  check that reads `p.mode == PassMode::LentMut` misses a `Mut T` one and treats its argument as a
+  value (a copy, then a lost write). Ask `param_lends_mut` / `param_lends` (`ir_emit/mod.rs`).
+- **A `Ref<'_, T>` is not `LentAt`**: lending a lent value again (`LentAt::lend(&*y)` with `y: &Ref<'_,
+  T>`) fails rustc E0277 in a generic body. Pass a held lent value on as it is, and hold another
+  name for it as the `Ref` itself, never `&x`.
 - **Rust's `peel_wrappers` does not peel `Held`** (2026-11-27, W3): a
   view bound to a place reads `held(read t.cells)`, which `fresh_value`
   takes for a fresh value, so `mut_field_overlaps` saw no borrow of the

@@ -22,6 +22,7 @@ use std::process::Command;
 /// this test complete rather than a sample.
 const RUNTIME_MODULES: &[&str] = &[
     "strings.rs",
+    "lent.rs",
     "seq.rs",
     "index.rs",
     "scheduler.rs",
@@ -56,7 +57,14 @@ fn compile_runtime_module(file: &str) {
         compile_in_example(file, &rustc.version);
         return;
     }
-    let source = runtime_source(file);
+    // [rs-lent] The lent form's macros name it as `$crate::lent`, so it
+    // compiles in the module it is part of a program as.
+    // `seq.rs` names an array, which `lent.rs` defines.
+    let source = match file {
+        "lent.rs" => format!("pub mod lent {{\n{}}}\n", runtime_source(file)),
+        "seq.rs" => format!("{}\npub mod lent {{\n{}}}\n", runtime_source(file), runtime_source("lent.rs")),
+        _ => runtime_source(file),
+    };
     let parts: Vec<&[u8]> = vec![
         b"rust-runtime-module",
         rustc.version.as_bytes(),
@@ -326,14 +334,23 @@ fn main() {
     println!("write {} {:?} {} {}", at, ints, at2, squad.len());
     println!("callers {} {:?} {:?}", second_then(&squad, &mut |x: &Player| x.hp), second_on::<usize, Stored>(&hurt), second_on::<Player, Owned>(&squad));
     println!("kept {:?} {:?}", second_kept::<usize, Stored>(&hurt), second_kept::<Player, Owned>(&squad));
+    // [rs-array] A position in an array: read, written, and split from another.
+    let mut arr = lent::SalvoArray(vec![Player { hp: 1 }, Player { hp: 2 }]);
+    let (i, j): (usize, usize) = (0, 1);
+    <usize as seq::ProjMut<lent::SalvoArray<Player>, Player>>::elem_mut(&mut { i }, &mut arr).hp += 10;
+    let (a, b) = <usize as seq::Path<lent::SalvoArray<Player>, Player>>::resolve_split(&i, &j, &mut arr).unwrap();
+    std::mem::swap(&mut a.hp, &mut b.hp);
+    let same = <usize as seq::Path<lent::SalvoArray<Player>, Player>>::resolve_split(&i, &i, &mut arr).is_none();
+    let written = <usize as seq::Path<lent::SalvoArray<Player>, Player>>::resolve(&j, &mut arr).hp;
+    println!("array {} {} {} {}", <usize as seq::Proj<lent::SalvoArray<Player>, Player>>::elem(&i, &arr).hp, <usize as seq::Path<lent::SalvoArray<Player>, Player>>::resolve_ref(&j, &arr).hp, written, same);
     let _ = (Player { hp: 0 }).clone();
 }
 "#;
     run_runtime_program(
         "placed",
-        &["seq.rs"],
+        &["seq.rs", "lent.rs"],
         driver,
-        "owned 1 5\nposition 2 7\nborrow a\nscalar 5\ndeque owned 0 40\ndeque position 2 70\nnested [0, 2] 2\nnested owned 2\nwrite 3 [3, 3] 0 4\ncallers 5 Some(2) Some(1)\nkept Some(2) Some(1)\n",
+        "owned 1 5\nposition 2 7\nborrow a\nscalar 5\ndeque owned 0 40\ndeque position 2 70\nnested [0, 2] 2\nnested owned 2\nwrite 3 [3, 3] 0 4\ncallers 5 Some(2) Some(1)\nkept Some(2) Some(1)\narray 2 11 11 true\n",
     );
 }
 

@@ -9,6 +9,7 @@ pub struct RangeIter {
     pub step: i32,
     pub i: i32,
 }
+crate::lent::lent_by_clone!([] RangeIter);
 
 impl crate::wire::__Wire_ for RangeIter {
     fn __enc_(&self, out: &mut Vec<u8>) {

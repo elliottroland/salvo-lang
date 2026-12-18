@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -119,6 +121,7 @@ pub struct SteppingTicker {
     step: crate::std_time::Duration,
     at: i64,
 }
+crate::lent::lent_by_ref!([] SteppingTicker);
 
 impl SteppingTicker {
     pub fn new(step: crate::std_time::Duration) -> Self {
@@ -190,6 +193,7 @@ impl Session {
         }
     }
 }
+crate::lent::lent_by_clone!([] Session);
 
 pub struct Sessions {
     __dep0_: crate::std_time::Timer,
@@ -197,6 +201,7 @@ pub struct Sessions {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Sessions_>,
 }
+crate::lent::lent_by_ref!([] Sessions);
 
 impl Sessions {
     pub fn new(__dep0_: crate::std_time::Timer) -> Self {
@@ -266,6 +271,7 @@ fn __decode_msg_Sessions_(proto: &str, payload: &[u8]) -> Option<crate::schedule
 pub struct TestTicker {
     timer: usize,
 }
+crate::lent::lent_by_clone!([] TestTicker);
 
 impl TestTicker {
     pub fn new(timer: usize) -> Self {
@@ -341,6 +347,7 @@ impl Sleeper {
         }
     }
 }
+crate::lent::lent_by_clone!([] Sleeper);
 
 pub struct Napping {
     __dep0_: crate::std_time::Timer,
@@ -349,6 +356,7 @@ pub struct Napping {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Napping_>,
 }
+crate::lent::lent_by_ref!([] Napping);
 
 impl Napping {
     pub fn new(__dep0_: crate::std_time::Timer, __dep1_: crate::std_time::Ticker) -> Self {
@@ -476,6 +484,7 @@ pub struct SessionOpen {
     pub budget: crate::std_time::Duration,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] SessionOpen);
 
 impl std::fmt::Debug for SessionOpen {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -508,6 +517,7 @@ pub struct SessionExpire {
     pub out: crate::scheduler::SalvoReply,
     pub f: crate::std_time::Fired,
 }
+crate::lent::lent_by_ref!([] SessionExpire);
 
 impl std::fmt::Debug for SessionExpire {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -541,6 +551,7 @@ pub struct SleeperNap {
     pub wait: crate::std_time::Duration,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] SleeperNap);
 
 impl std::fmt::Debug for SleeperNap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -569,6 +580,7 @@ pub struct SleeperWoke {
     pub out: crate::scheduler::SalvoReply,
     pub f: crate::std_time::Fired,
 }
+crate::lent::lent_by_ref!([] SleeperWoke);
 
 impl std::fmt::Debug for SleeperWoke {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -599,6 +611,7 @@ pub enum __Msg_Session_ {
     Open(crate::std_time::Tick, crate::std_time::Duration, crate::scheduler::SalvoReply),
     Expire(crate::std_time::Tick, crate::std_time::Duration, crate::scheduler::SalvoReply, crate::std_time::Fired),
 }
+crate::lent::lent_by_ref!([] __Msg_Session_);
 
 impl crate::wire::__Wire_ for __Msg_Session_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -634,6 +647,7 @@ pub enum __Msg_Sleeper_ {
     Nap(crate::std_time::Duration, crate::scheduler::SalvoReply),
     Woke(crate::std_time::Tick, crate::scheduler::SalvoReply, crate::std_time::Fired),
 }
+crate::lent::lent_by_ref!([] __Msg_Sleeper_);
 
 impl crate::wire::__Wire_ for __Msg_Sleeper_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -667,16 +681,19 @@ pub enum __Cont_Sessions_ {
     Open(crate::std_time::Tick, crate::std_time::Duration),
     Expire(crate::std_time::Tick, crate::std_time::Duration, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Cont_Sessions_);
 
 pub enum __Cont_Napping_ {
     Nap(crate::std_time::Duration),
     Woke(crate::std_time::Tick, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Cont_Napping_);
 
 #[derive(Clone)]
 pub struct __Stub_Session_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Session_);
 
 impl __Stub_Session_ {
     pub fn new(addr_: usize) -> Self {
@@ -699,6 +716,7 @@ impl crate::__Stateless_Session_ for __Stub_Session_ {
 pub struct __Stub_Sleeper_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Sleeper_);
 
 impl __Stub_Sleeper_ {
     pub fn new(addr_: usize) -> Self {

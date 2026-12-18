@@ -4,31 +4,31 @@ use crate::std_core_list::add_platform_;
 use crate::std_core_list::size_platform_;
 
 
-pub fn ok<T>(mut value: T) -> T {
+pub fn ok<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
-pub fn err<T>(mut value: T) -> T {
+pub fn err<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
-pub fn Ok<T>(mut value: T) -> T {
+pub fn Ok<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
-pub fn Err<T>(mut value: T) -> T {
+pub fn Err<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
-pub fn errs<E: Clone>(mut first: E) -> Vec<E> {
-    return crate::std_core_list::List__T_TArray_::<E>(first, vec![]);
+pub fn errs<E: crate::lent::Own>(mut first: E) -> Vec<E> {
+    return crate::std_core_list::List__T_TArray_::<E>(first, crate::lent::SalvoArray(vec![]));
 }
 
-pub fn Errs<T>(mut value: T) -> T {
+pub fn Errs<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
-pub fn both<A: Clone, B: Clone, E: Clone>(mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2<(A, B), Vec<E>> {
+pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own + 'i_>(mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, copy: &'i_ mut dyn FnMut(crate::lent::Ref<'_, E>) -> E) -> crate::unions::Union2<(A, B), Vec<E>> {
     return if matches!(a, crate::unions::Union2::U1(_)) {
         let mut a__1_ = match a { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         if matches!(b, crate::unions::Union2::U1(_)) {
@@ -56,7 +56,7 @@ pub fn both<A: Clone, B: Clone, E: Clone>(mut a: crate::unions::Union2<A, Vec<E>
     };
 }
 
-pub fn map2<A: Clone, B: Clone, C: Clone, E: Clone, Fx: Clone>(fx_: &Fx, mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, f: &mut dyn FnMut(&Fx, A, B) -> C, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2<C, Vec<E>> {
+pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, E: crate::lent::Own + 'i_, Fx: crate::lent::Own>(fx_: &Fx, mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, f: &mut dyn FnMut(&Fx, A, B) -> C, copy: &'i_ mut dyn FnMut(crate::lent::Ref<'_, E>) -> E) -> crate::unions::Union2<C, Vec<E>> {
     return if matches!(a, crate::unions::Union2::U1(_)) {
         let mut a__1_ = match a { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         if matches!(b, crate::unions::Union2::U1(_)) {
@@ -84,13 +84,13 @@ pub fn map2<A: Clone, B: Clone, C: Clone, E: Clone, Fx: Clone>(fx_: &Fx, mut a: 
     };
 }
 
-pub fn joined<X: Clone>(mut a: Vec<X>, mut b: Vec<X>, copy: &mut dyn FnMut(&X) -> X) -> Vec<X> {
+pub fn joined<'i_, X: crate::lent::Own + 'i_>(mut a: Vec<X>, mut b: Vec<X>, copy: &'i_ mut dyn FnMut(crate::lent::Ref<'_, X>) -> X) -> Vec<X> {
     let mut errors: Vec<X> = vec![];
     for mut e in a.iter() {
-        crate::std_core_list::add_platform_::<X>(&mut errors, copy(e));
+        crate::std_core_list::add_platform_::<X>(&mut errors, copy(crate::lent::LentAt::lend(crate::lent::Peel::<'_, X>::peel(e))));
     }
     for mut e in b.iter() {
-        crate::std_core_list::add_platform_::<X>(&mut errors, copy(e));
+        crate::std_core_list::add_platform_::<X>(&mut errors, copy(crate::lent::LentAt::lend(crate::lent::Peel::<'_, X>::peel(e))));
     }
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<X>>(&errors, &mut |__a0_: &Vec<X>| crate::std_core_list::size_platform_(__a0_)) {
         return errors;

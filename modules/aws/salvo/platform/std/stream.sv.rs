@@ -7,3 +7,4 @@
 pub struct InStream {
     pub handle: i64,
 }
+crate::lent::lent_by_ref!([] InStream);

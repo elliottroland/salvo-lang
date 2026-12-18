@@ -11,12 +11,12 @@ use crate::std_core_range::range__Int_;
 
 /// [platform-type] The host's `IntBuffer`.
 pub use crate::platform_std_core_buffer::IntBuffer;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<IntBuffer>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<IntBuffer>(); };
 const _: fn() = || { fn __each_(x: &IntBuffer) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_buffer::each_int_buffer(x).map(|e| e.clone()) } let _ = __each_; };
 
 /// [platform-type] The host's `LongBuffer`.
 pub use crate::platform_std_core_buffer::LongBuffer;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<LongBuffer>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<LongBuffer>(); };
 const _: fn() = || { fn __each_(x: &LongBuffer) -> impl Iterator<Item = i64> + '_ { crate::platform_std_core_buffer::each_long_buffer(x).map(|e| e.clone()) } let _ = __each_; };
 
 pub fn int_buffer(mut size: i32, mut fill: i32) -> crate::std_core_buffer::IntBuffer {
@@ -82,6 +82,7 @@ pub struct IntBufferIter<'s_> {
     pub buf: &'s_ crate::std_core_buffer::IntBuffer,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] IntBufferIter<'s_>);
 
 pub fn next__IntBufferIter_(p: &mut crate::std_core_buffer::IntBufferIter<'_>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
     if (p.at >= crate::std_core_buffer::int_size_platform_(p.buf)) {
@@ -101,6 +102,7 @@ pub struct LongBufferIter<'s_> {
     pub buf: &'s_ crate::std_core_buffer::LongBuffer,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] LongBufferIter<'s_>);
 
 pub fn next__LongBufferIter_(p: &mut crate::std_core_buffer::LongBufferIter<'_>) -> crate::unions::Union2<i64, crate::std_core_iterator::Finished> {
     if (p.at >= crate::std_core_buffer::long_size_platform_(p.buf)) {
@@ -112,7 +114,7 @@ pub fn next__LongBufferIter_(p: &mut crate::std_core_buffer::LongBufferIter<'_>)
 }
 
 pub fn to_str__IntBuffer_(buf: &crate::std_core_buffer::IntBuffer) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__IntBuffer_(buf));
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);
@@ -132,7 +134,7 @@ pub fn to_str__IntBuffer_(buf: &crate::std_core_buffer::IntBuffer) -> String {
 }
 
 pub fn to_str__LongBuffer_(buf: &crate::std_core_buffer::LongBuffer) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__LongBuffer_(buf));
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);

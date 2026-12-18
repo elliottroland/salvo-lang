@@ -51,7 +51,7 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let h = get(squad, 1) ?: unreachable!()
-    //~ emits: crate::two::<usize>(&hurt, &__h3__, &mut |p| -> i32 {
+    //~ emits: crate::two::<usize>(&hurt, __h3__, &mut |p| -> i32 {
     println(two(hurt, h, (p) -> p.hp))
 }
 
@@ -150,9 +150,9 @@ fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __arg3__ = &mut { let __f_ = crate::below(2i32); move |__a0_: &crate::Player| __f_(__a0_) }; crate::keep_if::<usize>(&hurt, &mut |__x0_| (__arg3__)(&squad[*__x0_]))
+    //~ emits: let __arg3__ = &mut { let __f_ = crate::below(2i32); move |__a0_: &crate::Player| __f_(__a0_) }; crate::keep_if::<usize>(&hurt, &mut |__x0_| (__arg3__)(crate::lent::LentAt::lend(&squad[__x0_])))
     println(keep_if(hurt, below(2)))
-    //~ emits: crate::show_all::<usize>(&__handle__2_, &hurt, &mut |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(&squad[*__x0_]));
+    //~ emits: crate::show_all::<usize>(&__handle__2_, &hurt, &mut |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(crate::lent::LentAt::lend(&squad[__x0_])));
     show_all(hurt, label)
 }
 
@@ -170,7 +170,7 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: crate::lmap::<usize, usize>(&hurt, &mut |p| -> usize {
-    //~|         let p: usize = *p;
+    //~|         let p: usize = p;
     //~|         p
     println(size(lmap(hurt, (p) -> p)))
     //~ emits: crate::lmap::<usize, String>(&hurt, &mut |p| -> String {
@@ -293,7 +293,7 @@ fn bump(p: Mut Player) -> None => p: Mut {
 fn boost(squad: Mut List<Mut Player>) -> None => squad: Mut {
     let low = filter(squad, (p) -> p.hp < 9)
     //~ emits: |__a0_: &mut crate::main::Player| crate::main::bump(
-    //~ emits: (&mut squad[*__x0_])
+    //~ emits: (crate::lent::LentMutAt::lend_mut(&mut squad[__x0_]))
     each(low, bump)
 }
 
