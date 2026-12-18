@@ -1,0 +1,666 @@
+//! The rewrite rules: text edits keyed to the spans of a parsed file.
+//!
+//! A file is parsed (`salvo_syntax::parse_module`, before any desugaring, so
+//! the spans are the written text's), walked once, and every rule that
+//! applies adds an edit. What a rule needs from the checker (which overload a
+//! call chose) comes through [`View::decls`], the call table of the file as
+//! the tree stands before any declaration changes. A rule never rewrites a
+//! form unless the old spelling is textually present, which is what makes a
+//! second run empty.
+
+use std::collections::{HashMap, HashSet};
+
+use salvo_syntax::ast::*;
+use salvo_syntax::node_id;
+use salvo_syntax::visit_mut::MutVisitor;
+use salvo_syntax::Span;
+
+use crate::edit::{line_of, Edit, Kind};
+use crate::table::{Row, RowKind};
+
+/// The std type-named heads the constructor rule knows without a checker.
+const STD_CTORS: &[&str] = &["List", "Map", "Set", "SortedSet", "SortedMap", "Str"];
+
+/// What the checker resolved a name token to.
+#[derive(Clone, Debug)]
+pub struct DeclInfo {
+    /// The declaration's own name (its last path segment).
+    pub name: String,
+    pub is_fn: bool,
+    pub module: String,
+    pub sig: String,
+    /// The table row of the declaration, when it has one.
+    pub row: Option<Row>,
+}
+
+/// What a pass knows about the file it rewrites.
+pub struct View<'a> {
+    pub text: &'a str,
+    /// The file checks: the call table is usable.
+    pub checks: bool,
+    /// The tree is std: its type-named heads are P6a's, not the tool's.
+    pub std_tree: bool,
+    /// A call expression `(start, end)` to the declaration it resolved to.
+    pub calls: HashMap<(u32, u32), DeclInfo>,
+    /// Name token `(start, end)` to what it resolved to, for names that are not callees (a fn passed by name).
+    pub decls: HashMap<(u32, u32), DeclInfo>,
+    /// The table rows of this file's module, when it is a std file the table covers.
+    pub rows: Vec<Row>,
+    /// Apply constructor rules (the standard library of this tree has `List.new`).
+    pub ctors: bool,
+    /// Apply the std renames (declarations and callers).
+    pub renames: bool,
+    /// Give std declarations their namespaces (and let an alias use take the full name).
+    pub namespaces: bool,
+    /// Every old base name the table renames, in any module.
+    pub renamed_bases: &'a std::collections::BTreeSet<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Note {
+    pub kind: &'static str,
+    pub offset: usize,
+    pub msg: String,
+}
+
+#[derive(Default)]
+pub struct Out {
+    pub edits: Vec<Edit>,
+    pub notes: Vec<Note>,
+}
+
+/// Runs every rule over `module`, which was parsed from `view.text`.
+pub fn rewrite(view: &View, module: &mut Module, out: &mut Out) {
+    let mut pass = Pass { view, out, handled: HashSet::new(), tokens: HashSet::new(), head_spans: HashSet::new(), std_heads: Vec::new(), local_heads: HashMap::new() };
+    pass.collect(&module.items);
+    pass.items(&module.items);
+    node_id::walk_module(&mut pass, module);
+    pass.post_renames();
+}
+
+struct Pass<'v, 'o> {
+    view: &'v View<'v>,
+    out: &'o mut Out,
+    /// Name tokens of scoped callees a call rule already rewrote.
+    handled: HashSet<u32>,
+    /// Callee name tokens a call rule looked at; the by-name pass leaves them.
+    tokens: HashSet<(u32, u32)>,
+    /// The name tokens of this file's own declarations: not callers, whatever the call table says of them.
+    head_spans: HashSet<(u32, u32)>,
+    /// Spans of std type-named heads: constructor calls inside them stay.
+    std_heads: Vec<(u32, u32)>,
+    /// Type-named functions this file declares.
+    local_heads: HashMap<String, Vec<usize>>,
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut cs = s.chars();
+    cs.next().is_some_and(|c| c.is_alphabetic() || c == '_') && cs.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+impl<'v, 'o> Pass<'v, 'o> {
+    fn slice(&self, sp: Span) -> &'v str {
+        &self.view.text[sp.start as usize..sp.end as usize]
+    }
+
+    fn push(&mut self, start: u32, end: u32, text: impl Into<String>, kind: Kind) {
+        self.out.edits.push(Edit::replace(start as usize, end as usize, text, kind));
+    }
+
+    fn note(&mut self, kind: &'static str, at: u32, msg: impl Into<String>) {
+        self.out.notes.push(Note { kind, offset: at as usize, msg: msg.into() });
+    }
+
+    // ---- collection ------------------------------------------------------
+
+    fn collect(&mut self, items: &[Item]) {
+        for it in items {
+            self.each_fn(it, &mut |this, f| {
+                this.head_spans.insert((f.name.span.start, f.name.span.end));
+                if f.type_name.is_some() && f.name.name.starts_with(|c: char| c.is_uppercase()) {
+                    let base = f.name.name.strip_prefix("Mut_").unwrap_or(&f.name.name).to_string();
+                    this.local_heads.entry(base).or_default().push(f.params.len());
+                    if this.view.std_tree {
+                        this.std_heads.push((f.span.start, f.span.end));
+                    }
+                }
+            });
+        }
+    }
+
+    /// Calls `f` for every function declaration `item` holds, however nested.
+    fn each_fn(&mut self, item: &Item, f: &mut dyn FnMut(&mut Self, &FnDecl)) {
+        match item {
+            Item::Fn(d) => f(self, d),
+            Item::Effect(e) => e.fns.iter().for_each(|d| f(self, d)),
+            Item::Handler(h) => h.fns.iter().chain(h.init.iter()).for_each(|d| f(self, d)),
+            Item::Qualifier(q) => q.fns.iter().for_each(|d| f(self, d)),
+            Item::Fns(g) => g.fns.iter().for_each(|d| f(self, d)),
+            Item::Struct(s) => s.fns.iter().for_each(|d| f(self, d)),
+            Item::Type(t) => t.fns.iter().for_each(|d| f(self, d)),
+            Item::Namespace(n) => {
+                for i in &n.items {
+                    self.each_fn(i, f);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---- declarations and file-level items --------------------------------
+
+    fn items(&mut self, items: &[Item]) {
+        for it in items {
+            match it {
+                Item::Import(i) => self.import(i),
+                Item::Refn(r) => self.refn(r),
+                Item::Rename(r) => self.rename_fn(r),
+                Item::Namespace(n) => {
+                    self.items(&n.items);
+                    continue;
+                }
+                Item::Qualifier(q) => q.refns.iter().for_each(|r| self.refn(r)),
+                Item::Struct(s) => {
+                    s.refns.iter().for_each(|r| self.refn(r));
+                    s.obligations.iter().for_each(|o| self.obligation(o));
+                }
+                Item::Type(t) => {
+                    t.refns.iter().for_each(|r| self.refn(r));
+                    t.obligations.iter().for_each(|o| self.obligation(o));
+                }
+                _ => {}
+            }
+            self.each_fn(it, &mut |this, f| this.decl(f));
+        }
+    }
+
+    fn import(&mut self, i: &ImportDecl) {
+        let (Some(first), Some(last)) = (i.path.first(), i.path.last()) else { return };
+        let mut text = String::new();
+        let mut dotted = false;
+        for (n, id) in i.path.iter().enumerate() {
+            if n > 0 {
+                text.push(if dotted { '.' } else { '/' });
+            }
+            dotted = dotted || id.name.starts_with(|c: char| c.is_uppercase());
+            text.push_str(&id.name);
+        }
+        let old = &self.view.text[first.span.start as usize..last.span.end as usize];
+        if old != text {
+            self.push(first.span.start, last.span.end, text, Kind::ImportPath);
+        }
+    }
+
+    fn refn(&mut self, r: &RefnDecl) {
+        if self.view.renames && self.view.renamed_bases.contains(&r.name.name) {
+            let name = r.name.name.clone();
+            self.note("refn-target", r.name.span.start, format!("`refn {name}` targets a name a std rename moves; check its match set by hand"));
+        }
+        let Some(at) = &r.at else { return };
+        if at.span.start < r.name.span.start || self.slice(at.span).starts_with('[') {
+            return;
+        }
+        let module = self.slice(at.span).replace('.', "/");
+        let name = r.name.name.clone();
+        self.push(r.name.span.start, at.span.end, format!("{module}/{name}"), Kind::RefnSelector);
+    }
+
+    fn rename_fn(&mut self, r: &RenameDecl) {
+        if !self.view.renames || !self.view.namespaces {
+            return;
+        }
+        let line = line_of(self.view.text, r.span.start as usize);
+        if self.view.rows.iter().any(|row| row.kind == RowKind::RenameFn && row.line == line && row.old == r.name.name) {
+            self.delete_item(r.span, Kind::DeclDrop);
+        } else {
+            self.note("rename-fn", r.span.start, format!("`rename fn {}` stays: it is not a std alias the table removes (P7b migrates it)", r.name.name));
+        }
+    }
+
+    fn obligation(&mut self, o: &Obligation) {
+        if let Some(by) = &o.by {
+            self.by(by);
+        }
+    }
+
+    fn by(&mut self, by: &ByRef) {
+        let (Some(first), Some(last)) = (by.path.first(), by.path.last()) else { return };
+        match &by.at {
+            Some(ByAt::Module(sp)) => {
+                if self.slice(*sp) == "@" {
+                    self.push(sp.start, sp.end, "", Kind::By);
+                    self.out.edits.push(Edit::insert(last.span.end as usize, "/", Kind::By));
+                }
+            }
+            Some(ByAt::Fn(sel)) => {
+                let Some(sel_last) = sel.last() else { return };
+                if sel[0].span.start > first.span.start && !self.slice(sel[0].span).starts_with('[') {
+                    let module = sel.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join("/");
+                    let path = by.path.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(".");
+                    self.push(first.span.start, sel_last.span.end, format!("{module}/{path}"), Kind::By);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// One function declaration: its `by`, its type-named head, its table row.
+    fn decl(&mut self, f: &FnDecl) {
+        if let Some(by) = &f.by {
+            self.by(by);
+        }
+        if f.name.name.contains('.') {
+            return;
+        }
+        if f.type_name.is_some() && f.name.name.starts_with(|c: char| c.is_uppercase()) {
+            if !self.view.std_tree && self.view.ctors {
+                self.type_head(f);
+            }
+            return;
+        }
+        if !self.view.renames && !self.view.namespaces {
+            return;
+        }
+        let Some(row) = find_row(self.view.text, &self.view.rows, f) else { return };
+        if !matches!(row.kind, RowKind::Fn | RowKind::Effect) {
+            return;
+        }
+        self.head_spans.insert((f.name.span.start, f.name.span.end));
+        if f.compfn.is_some() && row.new.contains('.') && self.view.namespaces {
+            self.note("comptime-head", f.name.span.start, format!("`comptime fn {}` cannot be written `{}`: dotted heads are not accepted on comptime functions; left as it is", f.name.name, row.new));
+            return;
+        }
+        if row.module == "std.core.range" && row.old == "range" {
+            if self.view.renames {
+                self.range_decl(f, &row);
+            }
+            return;
+        }
+        if row.dropped() {
+            if !self.view.renames {
+                return;
+            }
+            self.delete_item(f.span, Kind::DeclDrop);
+        } else if row.new_base() == row.old {
+            if self.view.namespaces && row.new != row.old {
+                self.push(f.name.span.start, f.name.span.end, row.new.clone(), Kind::DeclNamespace);
+            }
+        } else {
+            let text = if self.view.namespaces { row.new.clone() } else { row.new_base().to_string() };
+            self.push(f.name.span.start, f.name.span.end, text, Kind::DeclRename);
+        }
+    }
+
+    /// Q-M: `range(end)` goes, and the two- and three-argument forms become one with a default step.
+    fn range_decl(&mut self, f: &FnDecl, row: &Row) {
+        if row.dropped() || f.params.len() == 1 {
+            self.delete_item(f.span, Kind::DeclDrop);
+        } else if f.params.len() == 2 {
+            self.delete_item(f.span, Kind::DeclDrop);
+            self.note("range-docs", f.span.start, "the two-argument `range` is merged into the three-argument one; its doc comment goes with it, so the merged doc needs a hand edit");
+        } else if f.params.len() == 3 && f.params[2].default.is_none() {
+            let at = f.params[2].ty.span().end;
+            self.out.edits.push(Edit::insert(at as usize, " = 1", Kind::DeclEdit));
+        }
+    }
+
+    /// A user's `fn Good<T>(..)` or `fn Mut List<T>(..)` head, in the type's namespace.
+    fn type_head(&mut self, f: &FnDecl) {
+        let name = f.name.name.as_str();
+        let (is_mut, base) = match name.strip_prefix("Mut_") {
+            Some(b) => (true, b),
+            None => (false, name),
+        };
+        let text = self.slice(f.name.span);
+        if text != base && text != format!("Mut {base}") {
+            return;
+        }
+        let method = if is_mut {
+            "mut"
+        } else if f.params.is_empty() {
+            "empty"
+        } else {
+            "new"
+        };
+        self.push(f.name.span.start, f.name.span.end, format!("{base}.{method}"), Kind::TypeHead);
+    }
+
+    /// Deletes a whole declaration: the comment block directly above it, its text, its line end.
+    fn delete_item(&mut self, span: Span, kind: Kind) {
+        let text = self.view.text;
+        let mut start = text[..span.start as usize].rfind('\n').map_or(0, |i| i + 1);
+        // the comment block directly above, with no blank line between
+        loop {
+            if start == 0 {
+                break;
+            }
+            let prev_end = start - 1;
+            let prev_start = text[..prev_end].rfind('\n').map_or(0, |i| i + 1);
+            if text[prev_start..prev_end].trim_start().starts_with("//") {
+                start = prev_start;
+            } else {
+                break;
+            }
+        }
+        let mut end = span.end as usize;
+        if let Some(i) = text[end..].find('\n') {
+            end += i + 1;
+        } else {
+            end = text.len();
+        }
+        // one blank line goes with it when both neighbours are blank
+        let blank_before = start == 0 || text[..start].ends_with("\n\n") || text[..start].is_empty();
+        let blank_after = text[end..].starts_with('\n');
+        if blank_before && blank_after {
+            end += 1;
+        }
+        self.out.edits.push(Edit::replace(start, end, "", kind));
+    }
+
+    // ---- expressions and types ---------------------------------------------
+
+    fn call(&mut self, callee: &Expr, args: &[Expr], named: &[NamedArg], span: Span) {
+        let info = self.view.calls.get(&(span.start, span.end));
+        let token = match callee {
+            Expr::Ident(id) => Some(id.span),
+            Expr::Field { field, .. } => Some(field.span),
+            Expr::Scoped { name, .. } | Expr::EffectScoped { name, .. } => Some(name.span),
+            _ => None,
+        };
+        if let Some(t) = token {
+            self.tokens.insert((t.start, t.end));
+        }
+        match callee {
+            Expr::Ident(id) => self.ctor(id, info, args, named),
+            Expr::Scoped { .. } => self.scoped(callee, true, info),
+            Expr::EffectScoped { .. } => self.effect_scoped(callee, true, info),
+            Expr::Field { field, .. } => {
+                if let Some((new, kind)) = info.and_then(|i| self.rename_text(i, field.span)) {
+                    if new.contains('.') {
+                        self.note("alias-method", field.span.start, format!("`x.{}()` goes through an alias that becomes `{new}`; write `x.({new})()` by hand", self.slice(field.span)));
+                    } else {
+                        self.push(field.span.start, field.span.end, new, kind);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let Some(t) = token else { return };
+        let Some(info) = info else {
+            if self.view.checks && self.view.renames && self.view.renamed_bases.contains(self.slice(t)) {
+                self.note("unresolved-call", t.start, format!("a call of `{}` the checker did not resolve (inside a comptime body or a stamped template?): rename it by hand if it means a renamed std function", self.slice(t)));
+            }
+            return;
+        };
+        if let Expr::Ident(id) = callee {
+            if let Some((new, kind)) = self.rename_text(info, id.span) {
+                self.push(id.span.start, id.span.end, new, kind);
+            }
+        }
+        if !self.view.renames {
+            return;
+        }
+        if info.name == "range" && info.module == "std.core.range" {
+            let params = param_count(&info.sig);
+            if info.row.as_ref().is_some_and(|r| r.dropped()) && args.len() == 1 && named.is_empty() {
+                self.out.edits.push(Edit::insert(args[0].span().start as usize, "0, ", Kind::RangeEnd));
+            } else if params == 2 && args.len() == 2 && !ascending_literals(&args[0], &args[1]) {
+                self.note("range-direction", t.start, "two-argument `range` counted down when start > end; with the default step it is empty (check the bounds)");
+            }
+        }
+    }
+
+    fn ctor(&mut self, id: &Ident, info: Option<&DeclInfo>, args: &[Expr], named: &[NamedArg]) {
+        if !self.view.ctors {
+            return;
+        }
+        let name = id.name.as_str();
+        let (is_mut, base) = match name.strip_prefix("Mut_") {
+            Some(b) => (true, b),
+            None => (false, name),
+        };
+        let known = if self.view.checks {
+            info.is_some_and(|d| d.is_fn && d.name.rsplit('.').next().is_some_and(|t| t.starts_with(|c: char| c.is_uppercase())))
+        } else {
+            (STD_CTORS.contains(&base) && (is_mut || base != "Str")) || self.local_heads.contains_key(base)
+        };
+        if !known {
+            return;
+        }
+        let text = self.slice(id.span);
+        if text != base && text != format!("Mut {base}") {
+            return;
+        }
+        if self.std_heads.iter().any(|(s, e)| *s <= id.span.start && id.span.end <= *e) {
+            return;
+        }
+        if is_mut && base == "List" && !args.is_empty() {
+            self.note("mut-nonempty", id.span.start, "`Mut List(x, ..)` was known non-empty; `List.mut(x, ..)` is not (decision 5): a use that needs the claim must add or check");
+        }
+        let (method, kind) = if is_mut {
+            ("mut", Kind::CtorMut)
+        } else if args.is_empty() && named.is_empty() {
+            // A user's head with parameters only (a variadic one) is declared `new`, so its bare call is too.
+            let user_heads = if self.view.checks {
+                info.filter(|d| !d.module.starts_with("std.")).map(|d| vec![param_count(&d.sig)])
+            } else {
+                self.local_heads.get(base).cloned()
+            };
+            match user_heads {
+                Some(counts) if !counts.contains(&0) => {
+                    self.note("ctor-variadic", id.span.start, format!("`{base}()` calls a head with parameters only; written `{base}.new()`, the name its head gets"));
+                    ("new", Kind::CtorNew)
+                }
+                _ => ("empty", Kind::CtorEmpty),
+            }
+        } else {
+            ("new", Kind::CtorNew)
+        };
+        self.push(id.span.start, id.span.end, format!("{base}.{method}"), kind);
+    }
+
+    /// The text a name token becomes when the table moves it, else its own.
+    fn new_name(&self, info: Option<&DeclInfo>, sp: Span, written: &str) -> String {
+        info.and_then(|i| self.rename_text(i, sp)).map(|(t, _)| t).unwrap_or_else(|| written.to_string())
+    }
+
+    /// The replacement for a caller's name token, when a table row changes it, and the kind of edit.
+    fn rename_text(&self, info: &DeclInfo, sp: Span) -> Option<(String, Kind)> {
+        let row = info.row.as_ref()?;
+        if row.dropped() || !row.changes_callers_or_aliased() {
+            return None;
+        }
+        let written = self.slice(sp);
+        if !is_ident(written) {
+            return None;
+        }
+        match row.kind {
+            RowKind::CtorFn if self.view.ctors => {
+                let kind = if row.new.ends_with(".empty") {
+                    Kind::CtorEmpty
+                } else if row.new.ends_with(".mut") {
+                    Kind::CtorMut
+                } else {
+                    Kind::CtorNew
+                };
+                Some((row.new.clone(), kind))
+            }
+            RowKind::Fn | RowKind::Effect if self.view.renames => {
+                if written == row.old {
+                    (row.new_base() != row.old).then(|| (row.new_base().to_string(), Kind::CallRename))
+                } else if self.view.namespaces {
+                    Some((row.new.clone(), Kind::CallRename))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn scoped(&mut self, e: &Expr, in_call: bool, info: Option<&DeclInfo>) {
+        let Expr::Scoped { base, name, module, .. } = e else { return };
+        if self.handled.contains(&name.span.start) {
+            return;
+        }
+        let (Some(first), Some(last)) = (module.first(), module.last()) else { return };
+        if first.span.start < name.span.start || self.slice(first.span).starts_with('[') {
+            return;
+        }
+        self.handled.insert(name.span.start);
+        let module_text = module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("/");
+        let new = self.new_name(info, name.span, &name.name);
+        match base {
+            None => self.push(name.span.start, last.span.end, format!("{module_text}/{new}"), Kind::ModuleSelector),
+            Some(_) if in_call => self.push(name.span.start, last.span.end, format!("({module_text}/{new})"), Kind::ModuleSelector),
+            Some(_) => self.note("receiver-value", name.span.start, format!("`x.{}@{}` used as a value, not called: the parenthesized receiver form needs a call", name.name, module_text)),
+        }
+    }
+
+    fn effect_scoped(&mut self, e: &Expr, in_call: bool, info: Option<&DeclInfo>) {
+        let Expr::EffectScoped { base, name, effect, .. } = e else { return };
+        if self.handled.contains(&name.span.start) {
+            return;
+        }
+        if effect.span.start < name.span.start {
+            return;
+        }
+        self.handled.insert(name.span.start);
+        let new = self.new_name(info, name.span, &name.name);
+        match base {
+            None => self.push(name.span.start, effect.span.end, format!("{}.{new}", effect.name), Kind::TypeSelector),
+            Some(_) if in_call => self.push(name.span.start, effect.span.end, format!("({}.{new})", effect.name), Kind::TypeSelector),
+            Some(_) => self.note("receiver-value", name.span.start, format!("`x.{}@{}` used as a value, not called: the parenthesized receiver form needs a call", name.name, effect.name)),
+        }
+    }
+
+    fn type_ref(&mut self, t: &TypeRef) {
+        let Some(at) = &t.at else { return };
+        if at.span.start < t.name.span.start || self.slice(at.span).starts_with('[') {
+            return;
+        }
+        let text = self.view.text;
+        let Some(sign) = text[t.name.span.end as usize..at.span.start as usize].rfind('@').map(|i| i + t.name.span.end as usize) else { return };
+        let target = self.slice(at.span);
+        if target.starts_with(|c: char| c.is_uppercase()) {
+            let new = self.new_name(self.view.decls.get(&(t.name.span.start, t.name.span.end)), t.name.span, &t.name.name);
+            self.push(t.name.span.start, t.name.span.end, format!("{target}.{new}"), Kind::TypeSelector);
+        } else {
+            let module = target.replace('.', "/");
+            self.push(t.name.span.start, t.name.span.end, format!("{module}/{}", t.name.name), Kind::ModuleType);
+        }
+        self.out.edits.push(Edit::replace(sign, at.span.end as usize, "", if target.starts_with(|c: char| c.is_uppercase()) { Kind::TypeSelector } else { Kind::ModuleType }));
+    }
+
+    fn replyto(&mut self, member: &Ident, module: &[Ident]) {
+        let (Some(first), Some(last)) = (module.first(), module.last()) else { return };
+        if first.span.start < member.span.start || self.slice(first.span).starts_with('[') {
+            return;
+        }
+        let m = module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("/");
+        self.push(member.span.start, last.span.end, format!("{m}/{}", member.name), Kind::ReplyTo);
+    }
+
+    /// Names of renamed functions used as values (passed by name), which no call rule saw.
+    fn post_renames(&mut self) {
+        if !self.view.renames && !self.view.ctors {
+            return;
+        }
+        let mut spans: Vec<(u32, u32)> = self.view.decls.iter().filter(|(_, d)| d.row.is_some()).map(|(k, _)| *k).collect();
+        spans.sort_unstable();
+        for (start, end) in spans {
+            if self.head_spans.contains(&(start, end)) || self.tokens.contains(&(start, end)) {
+                continue;
+            }
+            if self.out.edits.iter().any(|e| e.start <= start as usize && end as usize <= e.end && e.start != e.end) {
+                continue;
+            }
+            let sp = Span { start, end, ..Span::default() };
+            let info = &self.view.decls[&(start, end)];
+            if let Some((new, kind)) = self.rename_text(info, sp) {
+                self.push(start, end, new, kind);
+            }
+        }
+    }
+}
+
+fn param_count(sig: &str) -> usize {
+    let inner = sig.strip_prefix('(').and_then(|s| s.split(')').next()).unwrap_or("");
+    if inner.trim().is_empty() {
+        0
+    } else {
+        let mut depth = 0i32;
+        let mut n = 1;
+        for c in inner.chars() {
+            match c {
+                '(' | '<' | '[' => depth += 1,
+                ')' | '>' | ']' => depth -= 1,
+                ',' if depth == 0 => n += 1,
+                _ => {}
+            }
+        }
+        n
+    }
+}
+
+/// The table row of a function declaration: the row of its module that names its line and name.
+pub fn find_row(text: &str, rows: &[Row], f: &FnDecl) -> Option<Row> {
+    if f.name.name.contains('.') {
+        return None;
+    }
+    let line = line_of(text, f.name.span.start as usize);
+    rows.iter().find(|r| matches!(r.kind, RowKind::Fn | RowKind::Effect | RowKind::CtorFn) && r.line == line && r.old == f.name.name).cloned()
+}
+
+/// Every function declaration `items` hold, however nested.
+pub fn all_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
+    for it in items {
+        match it {
+            Item::Fn(d) => out.push(d),
+            Item::Effect(e) => out.extend(e.fns.iter()),
+            Item::Handler(h) => out.extend(h.fns.iter().chain(h.init.iter())),
+            Item::Qualifier(q) => out.extend(q.fns.iter()),
+            Item::Fns(g) => out.extend(g.fns.iter()),
+            Item::Struct(s) => out.extend(s.fns.iter()),
+            Item::Type(t) => out.extend(t.fns.iter()),
+            Item::Namespace(n) => all_fns(&n.items, out),
+            _ => {}
+        }
+    }
+}
+
+/// Every declaration of `module` with a table row, by its name token.
+pub fn head_rows(text: &str, module: &Module, rows: &[Row]) -> Vec<((u32, u32), Row)> {
+    let mut fns = Vec::new();
+    all_fns(&module.items, &mut fns);
+    fns.into_iter().filter_map(|f| find_row(text, rows, f).map(|r| ((f.name.span.start, f.name.span.end), r))).collect()
+}
+
+fn ascending_literals(a: &Expr, b: &Expr) -> bool {
+    match (a, b) {
+        (Expr::Int { value: x, .. }, Expr::Int { value: y, .. }) => x < y,
+        _ => false,
+    }
+}
+
+impl<'v, 'o> MutVisitor for Pass<'v, 'o> {
+    fn visit_expr(&mut self, e: &mut Expr) {
+        match e {
+            Expr::Call { callee, args, named, span, .. } => self.call(callee, args, named, *span),
+            Expr::Scoped { name, .. } => {
+                let info = self.view.decls.get(&(name.span.start, name.span.end));
+                self.scoped(e, false, info)
+            }
+            Expr::EffectScoped { name, .. } => {
+                let info = self.view.decls.get(&(name.span.start, name.span.end));
+                self.effect_scoped(e, false, info)
+            }
+            Expr::ReplyTo { member, module: Some(m), .. } => self.replyto(member, m),
+            _ => {}
+        }
+    }
+
+    fn visit_type_ref(&mut self, t: &mut TypeRef) {
+        self.type_ref(t);
+    }
+}

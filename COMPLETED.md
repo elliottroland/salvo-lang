@@ -168,6 +168,27 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — The naming migration tool (naming P5)
+
+Tooling only: `tools/naming-migrate/` (a workspace member, removed at P10), `tools/naming-table.py --json` (the std table as data). No compiler code changed.
+
+- **Method.** The tree is analyzed first (`salvo_cli::analysis`), so every edit is computed against the declarations as they stand. Rules are text edits keyed to the spans of
+  `parse_module`'s raw tree (`syntax.rs`); the checker's `Checked::calls` says which declaration each call chose (a declared fn, or an effect member by its effect and index),
+  the table's rows are bound to declarations by module, line and name, so a call of one overload of a renamed pair changes and its twin's does not. All of a file's edits apply
+  together; an overlap is an error; a rewrite that no longer parses is not written; a rule fires only on the old spelling, so a second run is empty. A file that does not
+  check gets the syntactic rules only and is reported, with each mention of a renamed name.
+- **Forms produced.** Imports and module paths with `/`; `name@module` as `module/name`, the receiver form `x.(m/f)()`, `name@Type`/`@Effect` as `Type.name`, `Cancelled@errors` as
+  `errors/Cancelled`, `by auto/`; constructors `List.new/empty/mut` and the same for `Map`, `Set`, `SortedSet`, `SortedMap`, `Str.mut`, a user's `fn Good.new`; `range(n)` as
+  `range(0, n)` and the collapsed `range` (decision 10 Q-M); the table's namespaces as dotted heads, base-name renames with their callers, dropped declarations and the four
+  `rename fn` aliases of `core/sorted.sv`. Doc-comment examples of `.sv` files, fenced blocks of `.md` and the Salvo in `.rs` string literals are rewritten too.
+- **Dry run** (nothing applied; `notes/NM-P5-dryrun/`): 4,926 edits in 663 of 1,404 files read, none skipped; `lib/` 1,061 edits. Acceptance on copies: the rewritten `lib/` analyzes clean
+  for imports and selectors and with two errors (compiler-named `arg_or_manifest`) for the base renames; with namespaces and constructors it shows six places where the compiler
+  matches std names flat (`range_step`, `slice` on `Mut`; `arg_or`; `pow`; `rename fn` by exact name) and one `NonEmpty` the constructors' decision drops. All 12 examples
+  compile and run on both backends after the syntactic rules and analyze after all of them over the rewritten std. Second runs are empty.
+- **Left to the hand.** Two table rows whose new base name the module already declares (`index_of_from`, `append_char`), the ten `comptime fn` heads, `range`'s doc, the unresolved calls.
+- **Tests.** Eight tests in `tools/naming-migrate`: `tests/fixtures.rs` runs eight fixtures (paths, selectors, constructors, a checked program, test data cases, Markdown, Rust strings, a std project for the
+  rename mode) rewriting `before` to `after`, a second run, a run over `after`, and a rule group switched off; six unit tests of the edit applier, the Rust string decoder and the Salvo-or-not test of a string.
+
 ### 2026-12-19 — Dotted function heads, refinement targets by tail and imports of a namespace member (naming P4) ([fn-dotted-head], [qual-refn-match], [mod-import])
 
 User decisions 2026-12-17 (NAMING.md 1a decisions 8 to 10, Q26, Q27; NAMING_PLAN.md Q-A (b), Q-I N4). Additive (Q-F) but for N4.

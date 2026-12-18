@@ -546,7 +546,7 @@ def rename_fn_rows(files):
         for i, line in enumerate(open(p, encoding="utf-8").read().split("\n")):
             m = re.match(r"^\s*rename fn (\w+)\s*=\s*(\w+)", line)
             if m:
-                out.append(dict(module=module, line=i + 1, sig=line.strip(), alias=m.group(1), target=m.group(2)))
+                out.append(dict(module=module, path=p, line=i + 1, sig=line.strip(), alias=m.group(1), target=m.group(2)))
     return out
 
 
@@ -815,7 +815,39 @@ def render():
     return "\n".join(out) + "\n"
 
 
+def rows_json():
+    """The table as data for tools/naming-migrate: one object per declaration
+    that changes. `kind` is `fn` (a function gets its proposed full name),
+    `ctor_fn` (a std function whose callers move to a constructor; its
+    declaration is P6a's), `typed` (a type-named head, left to P6a and P8a)
+    `effect` (an effect or handler member renamed) or `rename_fn` (an alias
+    that goes with `rename fn`)."""
+    import json
+    allf, ordered, tn, rf, eff = build()
+    out = []
+    for r in ordered:
+        f = r["f"]
+        new = ".".join((r["path"] or []) + [r["name"]])
+        kind = "ctor_fn" if r["cls"] == "6" else "fn"
+        out.append(dict(kind=kind, file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=new, owner=[n for _, n in f["owner"]], host=host(f)))
+    for r in tn:
+        f = r["f"]
+        out.append(dict(kind="typed", file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=r["full"], mut=f["mut"], owner=[], host=host(f)))
+    for e in eff:
+        f = e["f"]
+        out.append(dict(kind="effect", file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=e["new"], owner=[n for _, n in f["owner"]], host=host(f)))
+    for r in rf:
+        out.append(dict(kind="rename_fn", file=os.path.relpath(r["path"], ROOT), module=r["module"], line=r["line"], old=r["alias"], new=r["target"], owner=[], host="-"))
+    out.sort(key=lambda o: (o["file"], o["line"]))
+    return json.dumps(out, indent=1, sort_keys=True) + "\n"
+
+
 def main():
+    if "--json" in sys.argv:
+        path = sys.argv[sys.argv.index("--json") + 1]
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(rows_json())
+        return
     text = render()
     if "--verify" in sys.argv:
         old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""

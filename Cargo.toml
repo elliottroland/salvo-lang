@@ -9,6 +9,7 @@ members = [
     "crates/salvo-backend-rust",
     "crates/salvo-testkit",
     "crates/salvo-test",
+    "tools/naming-migrate",
 ]
 
 [workspace.package]

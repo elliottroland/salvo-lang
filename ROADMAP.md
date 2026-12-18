@@ -69,7 +69,9 @@ call, a dot call, an implicit, a by-name value, an `@module` selector and an imp
 **P3 landed** (`/` module paths in every position, the leading `/`, `h.(Net.close)()` and `xs.(core/list/size)()`, a slot's `Heap<Person>(Person.cmp)` and `(/by_len)`, the
 import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). **P4 landed** (dotted heads `fn Idx.get`, `fn IntBuffer.Idx.get`; a `refn`
 target as a call writes a name, a bare one reaching namespaced functions too (N4), an exact duplicate refinement an error; `import shop/Person.cmp`; the
-import splitter's `trailing_upper > 2` cap gone). Next P5 and the stop after it; P7d takes the `@module` selectors left in the docs pages.
+import splitter's `trailing_upper > 2` cap gone). **P5 built** (`tools/naming-migrate/`; its dry run is at hard stop 2, awaiting the user). P7d takes the `@module` selectors left in the docs pages.
+**Found by the P5 dry run, for P6a and P6b:** the checker's name checks for `range_step` and `slice` match the flat name (a `Mut` namespace breaks writable slices); the compiler names `arg_or`, `arg_or_manifest`, `pow` and `pool`;
+`rename fn` selects by exact name; a `comptime fn` has no dotted head; `List.mut(x, ..)` has no `NonEmpty`; two table rows collide with private platform fns (`append_char`, `index_of_from`).
 **Unassigned from P4:** a handler method written in its effect's namespace (`fn A.close` beside `fn B.close` in `handler H for A, B`, decision 10 Q-J (b)) has
 no package in the plan: a dotted head in a handler body is `fn-dotted-head:in-body` until `handler_member_faces` (effects.rs), the checker's conformance
 check and both emitters (two methods of one name and one parameter list, one per face) are built; P6b's std needs none (`Streams` is renamed instead).
