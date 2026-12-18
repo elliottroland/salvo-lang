@@ -490,8 +490,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 |---|---|---|---|
 | P0 | done, approved 2026-12-17 (hard stop 1) | wip/naming-docs e27fc5cae, 3e3db7bda, 412d6ba9c | answers: NAMING.md decisions 9, 10 |
 | P1 | done, approved 2026-12-17 | wip/naming-docs 90aed15c4, 7fa018f1e | script and table committed with P2 |
-| P2 | running (dispatched 2026-12-17) | | |
-| P3 | not started | | |
+| P2 | done | c8fb9e4e7 | notes/NM-P2.md; items for P3/P4 there |
+| P3 | done | a99c58138 | notes/NM-P3.md |
 | P4 | not started | | |
 | P5 | not started | | |
 | P6a | not started | | |
